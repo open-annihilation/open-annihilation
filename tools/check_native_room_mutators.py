@@ -26,47 +26,31 @@ that multiplayer set and the guest's hold none. A room that never starts, and
 a match with no mutator, store nothing. The host's next battle room opens the
 picker on that set, with the remembered hint.
 """
-import argparse
 import hashlib
-import json
-import os
 from pathlib import Path
-import queue
 import re
-import shlex
 import shutil
-import socket
-import subprocess
-import sys
 import tempfile
-import threading
 import time
 
 import check_native_automation as automation
+import native_check
 import native_offline
+from native_offline import Failure
+from native_room import (ADDRESS, click_enabled, clients_of, control_named, free_port, Game, LINE_TIMEOUT,
+                         play_match, preferences_file, same_integrity, start_match)
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
-ADDRESS = "127.0.0.1"
-HOST_BIND_ADDRESS = "0.0.0.0"
 # Frames a joiner runs before it ends by itself: enough to join and exchange
 # presence many times over.
 JOIN_FRAMES = "900"
-# Seconds a game may take to print a line the check waits for, or to end.
-LINE_TIMEOUT = 120
-# Seconds a driven match may take to pass the integrity report.
-MATCH_TIMEOUT = 300
-# The tick at which a disagreement would be reported. The match plays past it.
-INTEGRITY_TICK = 600
 BUILT = re.compile(
     r"open-annihilation: mutators: room built \d+ in \d+ ms "
     r"loadout ([0-9a-f]{16}) layer ([0-9a-f]{16}) "
     r"mutators ([0-9a-f]{16}) dropped (\d+|none)"
 )
-INTEGRITY = re.compile(r"multiplayer: integrity game data ([0-9a-f]{16})")
 MULTIPLAYER_SET = "open-annihilation.mutators.multiplayer"
 REMEMBERED_HINT = "last multiplayer set"
+ROOM = 'multiplayer: in the battle room of "Open Room" as '
 RESOLVE = "open-annihilation: mutators: room resolve "
 FETCH_READS = re.compile(
     r"open-annihilation: host mutators: read (\d+) times in (\d+) ticks, at most (\d+) in a tick"
@@ -98,145 +82,24 @@ HACKS_LUA = (
     "end\n"
 )
 
-# A launch whose preferences file nothing wrote runs on the defaults, with both
-# online checks on. This is the file such a launch starts from.
-OFFLINE_PREFERENCES = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-    '"open-annihilation.content-updates" "never"\n'
-)
-
-
-class RoomMutatorsFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-def free_port():
-    """Returns a free UDP port using the native host's wildcard bind."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind((HOST_BIND_ADDRESS, 0))
-        return probe.getsockname()[1]
-
-
-class Game:
-    """One running game, whose standard output the check reads line by line."""
-
-    def __init__(self, native, game_dir, workdir, name, user_folder, arguments, fark_file=None):
-        self.name = name
-        self.lines = []
-        self.fark_file = fark_file
-        self._queue = queue.Queue()
-        self._ended = False
-        environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                           SDL_RENDER_DRIVER="software")
-        self.preferences = workdir / f"{name}.conf"
-        if not self.preferences.exists():
-            self.preferences.write_text(OFFLINE_PREFERENCES, encoding="utf-8")
-        data_dir = workdir / f"{name}.data"
-        data_dir.mkdir(exist_ok=True)
-        command = [*RUNNER, str(native), "--game-dir", str(game_dir), "--mute", "--skip-intro",
-                   "--preferences-file", str(self.preferences), "--user-folder", str(user_folder),
-                   "--data-dir", str(data_dir)]
-        if fark_file is not None:
-            fark_file.parent.mkdir(parents=True, exist_ok=True)
-            command.extend(["--fark", "--fark-file", str(fark_file)])
-        command.extend(arguments)
-        self.process = subprocess.Popen(
-            command, cwd=workdir, env=environment, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, errors="replace")
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _read(self):
-        for line in self.process.stdout:
-            self._queue.put(line.rstrip("\n"))
-        self._queue.put(None)
-
-    def _take(self, timeout):
-        """Moves the next line read into self.lines, waiting up to timeout seconds.
-
-        Returns False once the output has ended.
-        """
-        if self._ended:
-            return False
-        try:
-            line = self._queue.get(timeout=timeout)
-        except queue.Empty:
-            return True
-        if line is None:
-            self._ended = True
-            return False
-        self.lines.append(line)
-        return True
-
-    def drain(self):
-        """Takes every line already queued. An empty queue ends the drain."""
-        while True:
-            if self._ended:
-                return
-            try:
-                line = self._queue.get_nowait()
-            except queue.Empty:
-                return
-            if line is None:
-                self._ended = True
-                return
-            self.lines.append(line)
-
-    def wait_for(self, expected):
-        """Waits for a line of the game's output; raises when it never comes."""
-        deadline = time.monotonic() + LINE_TIMEOUT
-        while expected not in self.lines and time.monotonic() < deadline:
-            if not self._take(0.5):
-                break
-        if expected not in self.lines:
-            raise RoomMutatorsFailure(f"{self.name} never printed: {expected}")
-
-    def wait_until(self, description, predicate):
-        """Waits until predicate(self.lines) is true; raises when it never is."""
-        deadline = time.monotonic() + LINE_TIMEOUT
-        while time.monotonic() < deadline:
-            if predicate(self.lines):
-                return
-            if not self._take(0.5):
-                break
-        raise RoomMutatorsFailure(f"{self.name} never reached: {description}")
-
-    def wait_end(self):
-        """Waits for the game to end by itself; raises unless it ends with status 0."""
-        try:
-            status = self.process.wait(timeout=LINE_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            self.stop()
-            raise RoomMutatorsFailure(f"{self.name} did not end within {LINE_TIMEOUT} s") from None
-        self.drain()
-        if status != 0:
-            raise RoomMutatorsFailure(f"{self.name} exited with {status}")
-
-    def stop(self):
-        """Ends the game if it still runs."""
-        if self.process.poll() is None:
-            self.process.kill()
-            self.process.wait()
-
-    def output(self):
-        """Returns what the game printed, each line under its name."""
-        self.drain()
-        return "".join(f"{self.name}: {line}\n" for line in self.lines)
-
-
-def last_match(lines, pattern):
-    """Returns the last match of pattern in lines, or None."""
-    found = None
-    for line in lines:
-        match = pattern.search(line)
-        if match:
-            found = match
-    return found
-
 
 def built_lines(lines):
     """Returns every room-built line."""
     return [line for line in lines if "open-annihilation: mutators: room built " in line]
+
+
+def wait_built(game):
+    """Waits until the game has built its room's mutators."""
+    game.wait_until("room built", lambda lines: any(map(BUILT.search, lines)))
+
+
+def wait_start_allowed(game, wanted):
+    """Waits until the last word on START is that the mutators allow it."""
+    def allowed(lines):
+        said = [line for line in lines if line.startswith("multiplayer: mutators ")]
+        return said[-1:] == ["multiplayer: mutators allow START"]
+
+    game.wait_until(wanted, allowed)
 
 
 def install_package(source, user_folder, origin_sha=None):
@@ -297,65 +160,35 @@ def copy_package(folder, user_folder, package_id):
 def write_clash_default(path, mode):
     """Writes mutators.clash-default before the game reads its preferences."""
     path.write_text(
-        "open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n"
+        native_offline.preferences_text() +
         f'"mutators.clash-default" "{mode}"\n',
         encoding="utf-8",
     )
 
 
-def host_game(native, game_dir, workdir, name, user_folder, port, mutator, fark_file=None,
+def host_game(native, game_dir, workdir, name, user_folder, port, mutator, served=False,
               clash=None):
     """Starts a host. mutator is a --mutator value, or None for a plain room."""
     user_folder.mkdir(parents=True, exist_ok=True)
     if clash is not None:
-        write_clash_default(workdir / f"{name}.conf", clash)
+        write_clash_default(preferences_file(workdir, name), clash)
     arguments = ["--dplay-port", str(port), "--host", "--player-name", "Hoster",
                  "--game-name", "Open Room"]
     if mutator is not None:
         arguments.extend(["--mutator", mutator])
-    return Game(native, game_dir, workdir, name, user_folder, arguments, fark_file)
+    return Game(native, game_dir, workdir, name, arguments, user_folder=user_folder, served=served)
 
 
 def joiner_game(native, game_dir, workdir, name, user_folder, port, frames=JOIN_FRAMES,
-                fark_file=None, clash=None):
+                served=False, clash=None):
     """Starts a joiner. frames None keeps it until the check quits it."""
     user_folder.mkdir(parents=True, exist_ok=True)
     if clash is not None:
-        write_clash_default(workdir / f"{name}.conf", clash)
+        write_clash_default(preferences_file(workdir, name), clash)
     arguments = ["--dplay-port", str(port), "--join", ADDRESS, "--player-name", "Visitor"]
     if frames is not None:
         arguments.extend(["--frames", frames])
-    return Game(native, game_dir, workdir, name, user_folder, arguments, fark_file)
-
-
-def open_client(game):
-    """Connects to the game's automation endpoint and says hello."""
-    if game.fark_file is None:
-        raise RoomMutatorsFailure(f"{game.name} has no automation endpoint")
-    deadline = time.monotonic() + LINE_TIMEOUT
-    while time.monotonic() < deadline:
-        game.drain()
-        if game.fark_file.is_file():
-            break
-        if game.process.poll() is not None:
-            raise RoomMutatorsFailure(f"{game.name} ended before it served automation")
-        time.sleep(0.1)
-    else:
-        raise RoomMutatorsFailure(f"{game.name} wrote no automation file")
-    endpoint = json.loads(game.fark_file.read_text(encoding="utf-8"))
-    client = automation.Client(endpoint["address"])
-    hello = client.request("hello", versions=[1], client="room-mutators", token=endpoint["token"])
-    if not hello.get("ok"):
-        raise RoomMutatorsFailure(f"{game.name} answered hello with {hello}")
-    return client
-
-
-def control_named(client, name):
-    """Returns the shown control of that name, or nothing."""
-    for control in client.request("controls").get("controls", []):
-        if control.get("name", "").lower() == name.lower():
-            return control
-    return None
+    return Game(native, game_dir, workdir, name, arguments, user_folder=user_folder, served=served)
 
 
 def wait_mutators(game, count, name, mutator_id):
@@ -367,10 +200,9 @@ def wait_mutators(game, count, name, mutator_id):
     on names each by its name, never by its id. Returns the button's text and
     that line.
     """
-    client = open_client(game)
     text = None
     turned_on = []
-    try:
+    with clients_of(game) as (client,):
         deadline = time.monotonic() + LINE_TIMEOUT
         while time.monotonic() < deadline:
             control = control_named(client, "oa.mutators")
@@ -381,127 +213,19 @@ def wait_mutators(game, count, name, mutator_id):
             if text == f"Mutators · {count} on" and named:
                 return text, named[-1]
             time.sleep(0.1)
-    finally:
-        client.close()
-    raise RoomMutatorsFailure(
+    raise Failure(
         f"{game.name}'s Mutators button reads {text!r}, not 'Mutators · {count} on', or its "
         f"turned-on lines {turned_on!r} do not name {name} by its name")
 
 
-def room_picture(client):
-    """The seated players and START, for a failure that never leaves the room."""
-    room = client.request("room")
-    players = [
-        {"slot": player.get("slot"), "ready": player.get("ready"), "team": player.get("team")}
-        for player in room.get("players") or []
-    ]
-    start = control_named(client, "START")
-    shown = {
-        "enabled": start.get("enabled"), "visible": start.get("visible")
-    } if start is not None else None
-    return {"players": players, "start": shown, "chat": (room.get("chat") or [])[-4:]}
-
-
-def wait_enabled(client, name, screen):
-    """Waits until a control is shown and enabled."""
-    deadline = time.monotonic() + LINE_TIMEOUT
-    while time.monotonic() < deadline:
-        shown = client.request("screen")
-        if shown.get("screen") == screen:
-            control = control_named(client, name)
-            if control is not None and control.get("enabled"):
-                return
-        time.sleep(0.1)
-    raise RoomMutatorsFailure(f"{screen} never enabled {name}: {room_picture(client)}")
-
-
-def click_ready(client):
-    """Clicks this machine's own READY and waits until its player is ready."""
-    room = client.request("room")
-    name = f"READY{room.get('local_slot')}"
-    wait_enabled(client, name, "mp_battleroom")
-    automation.click_control(client, name, "mp_battleroom")
-    deadline = time.monotonic() + LINE_TIMEOUT
-    slot = room.get("local_slot")
-    while time.monotonic() < deadline:
-        pictured = client.request("room")
-        for player in pictured.get("players") or []:
-            if player.get("slot") == slot and player.get("ready"):
-                return
-        time.sleep(0.1)
-    raise RoomMutatorsFailure(f"{name} did not ready the local player: {room_picture(client)}")
-
-
-def play_match(host, visitor):
-    """Presses each machine's READY and the host's START, and plays past the report.
-
-    START stays gray until every seated player, the host included, is ready.
-    """
-    host_client = open_client(host)
-    guest_client = open_client(visitor)
-    try:
-        automation.wait_screen(guest_client, "mp_battleroom")
-        automation.wait_screen(host_client, "mp_battleroom")
-        click_ready(guest_client)
-        click_ready(host_client)
-        wait_enabled(host_client, "START", "mp_battleroom")
-        automation.click_control(host_client, "START", "mp_battleroom")
-        deadline = time.monotonic() + MATCH_TIMEOUT
-        room_deadline = time.monotonic() + LINE_TIMEOUT
-        host_tick = 0
-        guest_tick = 0
-        host_screen = {}
-        guest_screen = {}
-        while time.monotonic() < deadline and (host_tick <= INTEGRITY_TICK or
-                                               guest_tick <= INTEGRITY_TICK):
-            host.drain()
-            visitor.drain()
-            host_screen = host_client.request("screen")
-            guest_screen = guest_client.request("screen")
-            host_tick = host_screen.get("tick") or 0
-            guest_tick = guest_screen.get("tick") or 0
-            host_name = host_screen.get("screen")
-            guest_name = guest_screen.get("screen")
-            if host_name == "mp_battleroom" and time.monotonic() > room_deadline:
-                raise RoomMutatorsFailure(
-                    f"START left the host in the battle room: {room_picture(host_client)}"
-                )
-            if host_name == "main_menu" or guest_name == "main_menu":
-                host.drain()
-                visitor.drain()
-                raise RoomMutatorsFailure(
-                    f"the match returned to the menu on {host_name} and {guest_name}"
-                )
-            time.sleep(0.2)
-        if host_tick <= INTEGRITY_TICK or guest_tick <= INTEGRITY_TICK:
-            raise RoomMutatorsFailure(
-                f"the match reached tick {host_tick} and {guest_tick} on "
-                f"{host_screen.get('screen')} and {guest_screen.get('screen')}, "
-                f"not past {INTEGRITY_TICK}"
-            )
-        host.drain()
-        visitor.drain()
-        for game in (host, visitor):
-            if any("reports VerCheck issues" in line for line in game.lines):
-                raise RoomMutatorsFailure(f"{game.name} reported VerCheck issues")
-        host_client.request("quit")
-        guest_client.request("quit")
-    finally:
-        host_client.close()
-        guest_client.close()
-    host.wait_end()
-    visitor.wait_end()
-
-
 def require_same_build(host, visitor):
     """Returns the two room-built matches when they name the same digests."""
-    host_built = last_match(host.lines, BUILT)
-    guest_built = last_match(visitor.lines, BUILT)
-    if host_built is None or guest_built is None or host_built.groups() != guest_built.groups():
-        raise RoomMutatorsFailure(
+    host_built, guest_built = (game.found(BUILT)[-1:] for game in (host, visitor))
+    if not host_built or not guest_built or host_built[0].groups() != guest_built[0].groups():
+        raise Failure(
             "the host and the joiner did not log the same loadout, layer and mutator digests"
         )
-    return host_built, guest_built
+    return host_built[0], guest_built[0]
 
 
 def confirm_clash_mode(host, visitor, note, other):
@@ -510,21 +234,14 @@ def confirm_clash_mode(host, visitor, note, other):
     `note` is the line the host's mode writes. `other` is the line the other
     mode would write. Both machines must log `note` and neither may log `other`.
     """
-    host_client = open_client(host)
-    guest_client = open_client(visitor)
-    try:
-        automation.wait_screen(guest_client, "mp_battleroom")
-        automation.wait_screen(host_client, "mp_battleroom")
-        click_ready(guest_client)
-        click_ready(host_client)
-        wait_enabled(host_client, "START", "mp_battleroom")
-        automation.click_control(host_client, "START", "mp_battleroom")
+    with clients_of(host, visitor) as (host_client, guest_client):
+        start_match(host_client, guest_client)
         deadline = time.monotonic() + LINE_TIMEOUT
         while time.monotonic() < deadline:
             host.drain()
             visitor.drain()
             if any(other in line for line in host.lines + visitor.lines):
-                raise RoomMutatorsFailure(f"a machine played the other clash mode: {other}")
+                raise Failure(f"a machine played the other clash mode: {other}")
             if (any(note in line for line in host.lines) and
                     any(note in line for line in visitor.lines)):
                 host_client.request("quit")
@@ -532,10 +249,7 @@ def confirm_clash_mode(host, visitor, note, other):
                 break
             time.sleep(0.2)
         else:
-            raise RoomMutatorsFailure(f"the match did not log the host's clash mode: {note}")
-    finally:
-        host_client.close()
-        guest_client.close()
+            raise Failure(f"the match did not log the host's clash mode: {note}")
     host.wait_end()
     visitor.wait_end()
 
@@ -551,13 +265,13 @@ def require_remembered(path):
     """The host's preferences name ridge-tough as the multiplayer set."""
     text = preferences_text(path)
     if MULTIPLAYER_SET not in text or "ridge-tough" not in text:
-        raise RoomMutatorsFailure(f"{path.name} does not hold the multiplayer set ridge-tough")
+        raise Failure(f"{path.name} does not hold the multiplayer set ridge-tough")
 
 
 def require_not_remembered(path, why):
     """The preferences file does not hold a multiplayer set."""
     if MULTIPLAYER_SET in preferences_text(path):
-        raise RoomMutatorsFailure(why)
+        raise Failure(why)
 
 
 def open_remembered_picker(native, game_dir, workdir, source, preferences, user_folder):
@@ -568,17 +282,16 @@ def open_remembered_picker(native, game_dir, workdir, source, preferences, user_
     """
     install_package(source, user_folder)
     port = free_port()
-    shutil.copyfile(preferences, workdir / "remembered-host.conf")
+    shutil.copyfile(preferences, preferences_file(workdir, "remembered-host"))
     host = host_game(
         native, game_dir, workdir, "remembered-host", user_folder, port, None,
-        workdir / "remembered-host-fark" / "automation.json")
-    try:
-        host.wait_for('multiplayer: in the battle room of "Open Room" as Hoster')
-        client = open_client(host)
-        try:
+        served=True)
+    with native_check.stopped_at_end() as games:
+        games.append(host)
+        host.wait_for(ROOM + "Hoster")
+        with clients_of(host) as (client,):
             automation.wait_screen(client, "mp_battleroom")
-            wait_enabled(client, "oa.mutators", "mp_battleroom")
-            automation.click_control(client, "oa.mutators", "mp_battleroom")
+            click_enabled(client, "oa.mutators")
             deadline = time.monotonic() + LINE_TIMEOUT
             hint = None
             switch = None
@@ -591,52 +304,33 @@ def open_remembered_picker(native, game_dir, workdir, source, preferences, user_
                 time.sleep(0.1)
             else:
                 shown = hint.get("text") if hint is not None else None
-                raise RoomMutatorsFailure(
+                raise Failure(
                     "the next battle room did not open the picker on the remembered "
                     f"multiplayer set ({shown})"
                 )
             client.request("quit")
-        finally:
-            client.close()
         host.wait_end()
-    except Exception:
-        host.stop()
-        print(host.output(), end="")
-        raise
-    finally:
-        host.stop()
-
-
-def require_same_integrity(host, visitor):
-    """Returns the shared game-data digest."""
-    host_integrity = last_match(host.lines, INTEGRITY)
-    guest_integrity = last_match(visitor.lines, INTEGRITY)
-    if (host_integrity is None or guest_integrity is None or
-            host_integrity.group(1) != guest_integrity.group(1)):
-        raise RoomMutatorsFailure("the host and the joiner did not log the same integrity digest")
-    return host_integrity.group(1)
 
 
 def check(native, game_dir, workdir, source):
-    """Runs the rooms; raises RoomMutatorsFailure when a game differs.
+    """Runs the rooms; raises Failure when a game differs.
 
     Returns the lines the success report prints.
     """
-    games = []
     evidence = []
-    try:
+    with native_check.stopped_at_end() as games:
         port = free_port()
         host = host_game(native, game_dir, workdir, "lacking-host", workdir / "lacking-host-user",
                          port, str(source / "tests" / "data" / "mutators" / "packages" /
                                    "ridge-tough"))
         games.append(host)
-        host.wait_for('multiplayer: in the battle room of "Open Room" as Hoster')
-        host.wait_until("room built", lambda lines: last_match(lines, BUILT) is not None)
+        host.wait_for(ROOM + "Hoster")
+        wait_built(host)
         joined_at = time.monotonic()
         lacking = joiner_game(native, game_dir, workdir, "lacking-joiner",
                               workdir / "lacking-joiner-user", port)
         games.append(lacking)
-        lacking.wait_for('multiplayer: in the battle room of "Open Room" as Visitor')
+        lacking.wait_for(ROOM + "Visitor")
         host.wait_until(
             "START held because the joiner lacks position 0",
             lambda lines: any(
@@ -652,7 +346,7 @@ def check(native, game_dir, workdir, source):
         seconds = time.monotonic() - joined_at
         resolves = sum(1 for line in lacking.lines if RESOLVE in line)
         if resolves == 0 or resolves > int(seconds) + 5:
-            raise RoomMutatorsFailure(
+            raise Failure(
                 f"the joiner resolved the missing mutator {resolves} times in {seconds:.0f} s"
             )
         # One read a frame. The joiner counts its reads in a line a second;
@@ -667,7 +361,7 @@ def check(native, game_dir, workdir, source):
         ticks = sum(count[1] for count in counts)
         most = max((count[2] for count in counts), default=0)
         if reads == 0 or most > 1 or reads > ticks:
-            raise RoomMutatorsFailure(
+            raise Failure(
                 f"the joiner read the host's mutators {reads} times in {ticks} ticks, "
                 f"at most {most} in a tick"
             )
@@ -691,23 +385,17 @@ def check(native, game_dir, workdir, source):
         host = host_game(
             native, game_dir, workdir, "built-host", built_host_user, port,
             str(source / "tests" / "data" / "mutators" / "packages" / "ridge-tough"),
-            workdir / "built-host-fark" / "automation.json")
+            served=True)
         games.append(host)
-        host.wait_for('multiplayer: in the battle room of "Open Room" as Hoster')
-        host.wait_until("room built", lambda lines: last_match(lines, BUILT) is not None)
+        host.wait_for(ROOM + "Hoster")
+        wait_built(host)
         visitor = joiner_game(
             native, game_dir, workdir, "built-joiner", built_joiner_user, port, frames=None,
-            fark_file=workdir / "built-joiner-fark" / "automation.json")
+            served=True)
         games.append(visitor)
-        visitor.wait_for('multiplayer: in the battle room of "Open Room" as Visitor')
-        visitor.wait_until("room built", lambda lines: last_match(lines, BUILT) is not None)
-        host.wait_until(
-            "START allowed after the joiner built",
-            lambda lines: (
-                (mutator_lines := [line for line in lines if line.startswith("multiplayer: mutators ")])
-                and mutator_lines[-1] == "multiplayer: mutators allow START"
-            ),
-        )
+        visitor.wait_for(ROOM + "Visitor")
+        wait_built(visitor)
+        wait_start_allowed(host, "START allowed after the joiner built")
         host.wait_until(
             "unit sync complete",
             lambda lines: any(line == "multiplayer: unit sync OK" for line in lines),
@@ -716,7 +404,7 @@ def check(native, game_dir, workdir, source):
         evidence.append(host_built.group(0))
         evidence.append(guest_built.group(0))
         play_match(host, visitor)
-        mutated = require_same_integrity(host, visitor)
+        mutated = same_integrity(host, visitor)
         evidence.append(f"multiplayer: integrity game data {mutated}")
         evidence.append(f"multiplayer: integrity game data {mutated}")
         require_remembered(host.preferences)
@@ -731,18 +419,18 @@ def check(native, game_dir, workdir, source):
         port = free_port()
         host = host_game(
             native, game_dir, workdir, "plain-host", workdir / "plain-host-user", port, None,
-            workdir / "plain-host-fark" / "automation.json")
+            served=True)
         games.append(host)
-        host.wait_for('multiplayer: in the battle room of "Open Room" as Hoster')
+        host.wait_for(ROOM + "Hoster")
         visitor = joiner_game(
             native, game_dir, workdir, "plain-joiner", workdir / "plain-joiner-user", port,
-            frames=None, fark_file=workdir / "plain-joiner-fark" / "automation.json")
+            frames=None, served=True)
         games.append(visitor)
-        visitor.wait_for('multiplayer: in the battle room of "Open Room" as Visitor')
+        visitor.wait_for(ROOM + "Visitor")
         play_match(host, visitor)
-        plain = require_same_integrity(host, visitor)
+        plain = same_integrity(host, visitor)
         if plain == mutated:
-            raise RoomMutatorsFailure(
+            raise Failure(
                 "a match with no mutator logged the same game-data digest as ridge-tough"
             )
         require_not_remembered(
@@ -762,24 +450,18 @@ def check(native, game_dir, workdir, source):
         host = host_game(native, game_dir, workdir, "noop-host", workdir / "noop-host-user", port,
                          str(noop))
         games.append(host)
-        host.wait_for('multiplayer: in the battle room of "Open Room" as Hoster')
+        host.wait_for(ROOM + "Hoster")
         visitor = joiner_game(native, game_dir, workdir, "noop-joiner", noop_joiner, port)
         games.append(visitor)
-        visitor.wait_for('multiplayer: in the battle room of "Open Room" as Visitor')
-        visitor.wait_until("room built", lambda lines: last_match(lines, BUILT) is not None)
-        host.wait_until(
-            "START allowed for a mutator that changes nothing",
-            lambda lines: (
-                (mutator_lines := [line for line in lines if line.startswith("multiplayer: mutators ")])
-                and mutator_lines[-1] == "multiplayer: mutators allow START"
-            ),
-        )
+        visitor.wait_for(ROOM + "Visitor")
+        wait_built(visitor)
+        wait_start_allowed(host, "START allowed for a mutator that changes nothing")
         visitor.wait_end()
         host.stop()
         host.drain()
         visitor.drain()
         if len(built_lines(host.lines)) != 1 or len(built_lines(visitor.lines)) != 1:
-            raise RoomMutatorsFailure(
+            raise Failure(
                 "a mutator that changes nothing was built "
                 f"{len(built_lines(host.lines))} and {len(built_lines(visitor.lines))} times"
             )
@@ -794,21 +476,15 @@ def check(native, game_dir, workdir, source):
         host = host_game(native, game_dir, workdir, "hacks-host", workdir / "hacks-host-user",
                          port, str(hacks))
         games.append(host)
-        host.wait_for('multiplayer: in the battle room of "Open Room" as Hoster')
+        host.wait_for(ROOM + "Hoster")
         visitor = joiner_game(native, game_dir, workdir, "hacks-joiner", hacks_joiner, port)
         games.append(visitor)
-        visitor.wait_for('multiplayer: in the battle room of "Open Room" as Visitor')
-        visitor.wait_until("room built", lambda lines: last_match(lines, BUILT) is not None)
-        host.wait_until(
-            "START allowed after a refused hack",
-            lambda lines: (
-                (mutator_lines := [line for line in lines if line.startswith("multiplayer: mutators ")])
-                and mutator_lines[-1] == "multiplayer: mutators allow START"
-            ),
-        )
+        visitor.wait_for(ROOM + "Visitor")
+        wait_built(visitor)
+        wait_start_allowed(host, "START allowed after a refused hack")
         host_built, guest_built = require_same_build(host, visitor)
         if host_built.group(4) != "0":
-            raise RoomMutatorsFailure(
+            raise Failure(
                 f"the refused hack was dropped at {host_built.group(4)}, not position 0"
             )
         visitor.wait_end()
@@ -823,21 +499,15 @@ def check(native, game_dir, workdir, source):
         install_package(source, id_host_user, origin)
         install_package(source, id_joiner_user, origin)
         host = host_game(native, game_dir, workdir, "id-host", id_host_user, port, "ridge-tough",
-                         workdir / "id-host-fark" / "automation.json")
+                         served=True)
         games.append(host)
-        host.wait_for('multiplayer: in the battle room of "Open Room" as Hoster')
-        host.wait_until("room built", lambda lines: last_match(lines, BUILT) is not None)
+        host.wait_for(ROOM + "Hoster")
+        wait_built(host)
         visitor = joiner_game(native, game_dir, workdir, "id-joiner", id_joiner_user, port)
         games.append(visitor)
-        visitor.wait_for('multiplayer: in the battle room of "Open Room" as Visitor')
-        visitor.wait_until("room built", lambda lines: last_match(lines, BUILT) is not None)
-        host.wait_until(
-            "START allowed for an installed id",
-            lambda lines: (
-                (mutator_lines := [line for line in lines if line.startswith("multiplayer: mutators ")])
-                and mutator_lines[-1] == "multiplayer: mutators allow START"
-            ),
-        )
+        visitor.wait_for(ROOM + "Visitor")
+        wait_built(visitor)
+        wait_start_allowed(host, "START allowed for an installed id")
         host_built, guest_built = require_same_build(host, visitor)
         # The host never opened the picker, yet its button counts the
         # installed copy and its room's chat names it by its name, not by
@@ -863,60 +533,32 @@ def check(native, game_dir, workdir, source):
             copy_package(commander, guest_user, "ridge-commander-copy")
             host = host_game(
                 native, game_dir, workdir, f"{name}-host", host_user, port,
-                "ridge-commander-copy", workdir / f"{name}-host-fark" / "automation.json",
+                "ridge-commander-copy", served=True,
                 clash=host_mode)
             games.append(host)
-            host.wait_for('multiplayer: in the battle room of "Open Room" as Hoster')
-            host.wait_until("room built", lambda lines: last_match(lines, BUILT) is not None)
+            host.wait_for(ROOM + "Hoster")
+            wait_built(host)
             visitor = joiner_game(
                 native, game_dir, workdir, f"{name}-joiner", guest_user, port, frames=None,
-                fark_file=workdir / f"{name}-joiner-fark" / "automation.json", clash=guest_mode)
+                served=True, clash=guest_mode)
             games.append(visitor)
-            visitor.wait_for('multiplayer: in the battle room of "Open Room" as Visitor')
-            visitor.wait_until("room built", lambda lines: last_match(lines, BUILT) is not None)
-            host.wait_until(
-                f"START allowed when the host's clash mode is {host_mode}",
-                lambda lines: (
-                    (mutator_lines := [
-                        line for line in lines if line.startswith("multiplayer: mutators ")
-                    ]) and mutator_lines[-1] == "multiplayer: mutators allow START"
-                ),
-            )
+            visitor.wait_for(ROOM + "Visitor")
+            wait_built(visitor)
+            wait_start_allowed(host, f"START allowed when the host's clash mode is {host_mode}")
             host_built, guest_built = require_same_build(host, visitor)
             evidence.append(host_built.group(0))
             evidence.append(guest_built.group(0))
             confirm_clash_mode(host, visitor, note, other)
             evidence.append(note)
             evidence.append(note)
-    except RoomMutatorsFailure:
-        for game in games:
-            game.stop()
-            print(game.output(), end="")
-        raise
-    finally:
-        for game in games:
-            game.stop()
     return evidence
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True, help="open-annihilation")
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    parser.add_argument("--source", type=Path, required=True, help="the engine source tree")
-    args = parser.parse_args()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    # The automation helper lives beside this script.
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    with tempfile.TemporaryDirectory(prefix="native-net-room-mutators-",
-                                     dir=args.scratch_root.resolve()) as scratch:
-        try:
-            evidence = check(args.native.resolve(), args.game_dir.resolve(), Path(scratch),
-                             args.source.resolve())
-        except RoomMutatorsFailure as failure:
-            print(f"room mutators check: {failure}", file=sys.stderr)
-            return 1
+    args = native_check.arguments(
+        __doc__, source={"type": Path, "required": True, "help": "the engine source tree"})
+    with tempfile.TemporaryDirectory(prefix="native-net-room-mutators-", dir=args.scratch_root) as scratch:
+        evidence = check(args.native, args.game_dir, Path(scratch), args.source)
     for line in evidence:
         print(line)
     print("room mutators check: a joiner without ridge-tough held START at position 0, and a "
@@ -925,8 +567,7 @@ def main():
           "two machines whose clash defaults differ played the host's mode, and a host set "
           "to Add reached the guest as Add; the host's preferences held ridge-tough "
           "and the next battle room offered that set, and the guest's held none")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "room mutators check")

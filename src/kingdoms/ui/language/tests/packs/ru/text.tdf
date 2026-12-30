@@ -1,0 +1,31 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+[Play the Machine]
+{
+Russian=В замок;
+}
+[Play a Friend]
+{
+Russian=Позвать друга;
+}
+[Options]
+{
+Russian=Настройки;
+}
+[Exit]
+{
+Russian=Выход;
+}
+[Mana]
+{
+Russian=Мана;
+}
+[Victory]
+{
+Russian=Победа;
+}
+[Defeat]
+{
+Russian=Поражение;
+}

@@ -15,19 +15,13 @@ same per-tick digest and the same line for every unit at every tick. The
 formation run must print one line a formation, and a formation that runs
 off the map must stop the run at its line before it places any unit.
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+
 
 TICKS = 3
 SEED = 7
@@ -39,21 +33,17 @@ BLOCKS = ((3088, 4048, 4544, 5744), (3520, 4048, 1184, 2528), (3520, 4048, 7856,
           (1120, 4048, 2576, 3200), (1120, 4048, 7088, 7808), (1120, 4048, 512, 1136),
           (1120, 4048, 9248, 9872), (1120, 1504, 3248, 7040), (496, 1072, 512, 9872))
 SIDES = ((1, "ARMPW", "ARMROCK", "east", False), (0, "CORAK", "CORSTORM", "west", True))
-PREFERENCES = """open-annihilation-preferences 1
-"open-annihilation.first-run" "done"
-"open-annihilation.update-check" "never"
-"open-annihilation.content-updates" "never"
-"open-annihilation.enhanced-mode" "1"
-"open-annihilation.unit-limit" "10000"
-"Total Annihilation\\\\Skirmish|Player0Controller" "1"
-"Total Annihilation\\\\Skirmish|Player0Side" "1"
-"Total Annihilation\\\\Skirmish|Player1Controller" "2"
-"Total Annihilation\\\\Skirmish|Player1Side" "0"
-"Total Annihilation|NumSkirmishPlayers" "2"
-"Total Annihilation|SkirmishMap" "Core Prime Industrial Area"
-"Total Annihilation|SkirmishLocation" "1"
-"Total Annihilation|SkirmishCommanderDeath" "0"
-"""
+ROWS = [("open-annihilation.first-run", "done"),
+        ("open-annihilation.enhanced-mode", 1),
+        ("open-annihilation.unit-limit", 10000),
+        (r"Total Annihilation\Skirmish|Player0Controller", 1),
+        (r"Total Annihilation\Skirmish|Player0Side", 1),
+        (r"Total Annihilation\Skirmish|Player1Controller", 2),
+        (r"Total Annihilation\Skirmish|Player1Side", 0),
+        ("Total Annihilation|NumSkirmishPlayers", 2),
+        ("Total Annihilation|SkirmishMap", "Core Prime Industrial Area"),
+        ("Total Annihilation|SkirmishLocation", 1),
+        ("Total Annihilation|SkirmishCommanderDeath", 0)]
 FORMATION = re.compile(
     r"^stage: formation (\d+) (\S+) of player (\d) from (\d+),(\d+) to (\d+),(\d+): "
     r"units (\d+) to (\d+)$", re.M)
@@ -99,53 +89,33 @@ def place_stage():
     return "".join(text)
 
 
-def run(native, game_dir, workdir, name, stage_text):
+def run(native, game_dir, workdir, name, stage_text, **options):
     folder = workdir / name
     folder.mkdir()
-    stage = folder / f"{name}.stage"
-    stage.write_text(stage_text, encoding="utf-8")
-    preferences = folder / "preferences.conf"
-    preferences.write_text(PREFERENCES, encoding="utf-8")
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--enhanced-mode", "--seed", str(SEED), "--match-ticks", str(TICKS),
-         "--stage", str(stage), "--trace-digest", str(folder / "digest.txt"),
-         "--trace-units", str(folder / "units.txt"), "--preferences-file", str(preferences),
-         "--data-dir", str(folder / "data")],
-        cwd=folder, env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=900, check=False, capture_output=True, text=True, errors="replace")
-    return folder, result
+    return play_stage(native, game_dir, folder, name, stage_text, TICKS, "--enhanced-mode",
+                      "--seed", SEED, "--data-dir", folder / "data", rows=ROWS, **options)
 
 
-def finished(folder, result, name):
-    if result.returncode != 0:
-        print(result.stdout[-4000:] + result.stderr[-4000:], end="")
-        raise SystemExit(f"the {name} run exited with {result.returncode}")
-    digest = (folder / "digest.txt").read_bytes()
-    units = (folder / "units.txt").read_bytes()
-    if not digest or not units:
+def traces(name, units):
+    """Returns a run's digest and units traces, neither of them empty."""
+    digest = units.with_suffix(".trace").read_bytes()
+    lines = units.read_bytes()
+    if not digest or not lines:
         raise SystemExit(f"the {name} run wrote no digest or units trace")
-    return digest, units
+    return digest, lines
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    arguments.native = arguments.native.absolute()
-    arguments.game_dir = arguments.game_dir.absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__)
+
     expected = formations()
     if sum(words[2] for words in expected) != 2 * TROOPS_A_SIDE:
         raise SystemExit("the formations do not hold 9,999 units a side")
     with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
-        formed_folder, formed = run(arguments.native, arguments.game_dir, workdir, "formed",
-                                    formation_stage())
-        formed_traces = finished(formed_folder, formed, "formation")
+        formed, formed_units = run(arguments.native, arguments.game_dir, workdir, "formed",
+                                   formation_stage())
+        formed_traces = traces("formation", formed_units)
         lines = FORMATION.findall(formed.stdout)
         if [(int(count), kind, int(player)) for count, kind, player, *_ in lines] != \
                 [(count, kind, player) for player, kind, count, *_ in expected]:
@@ -153,9 +123,9 @@ def main():
                              f"not one for each of the {len(expected)} formations")
         if formed.stdout.count("stage: unit ") != 0:
             raise SystemExit("the formation run printed a line for each unit")
-        placed_folder, placed = run(arguments.native, arguments.game_dir, workdir, "placed",
-                                    place_stage())
-        placed_traces = finished(placed_folder, placed, "place")
+        placed, placed_units = run(arguments.native, arguments.game_dir, workdir, "placed",
+                                   place_stage())
+        placed_traces = traces("place", placed_units)
         if placed.stdout.count("stage: unit ") != 2 * TROOPS_A_SIDE:
             raise SystemExit("the place run did not place 19,998 units")
         if formed_traces[0] != placed_traces[0]:
@@ -163,8 +133,9 @@ def main():
         if formed_traces[1] != placed_traces[1]:
             raise SystemExit("the formation and place runs placed different units")
         units = len(re.findall(rb"^", placed_traces[1], re.M)) // (TICKS + 1)
-        off_folder, off = run(arguments.native, arguments.game_dir, workdir, "off",
-                              "place 0 CORAK 6192 128\nformation 0 CORAK 30 10000 128 20 48 west\n")
+        off, _ = run(arguments.native, arguments.game_dir, workdir, "off",
+                     "place 0 CORAK 6192 128\nformation 0 CORAK 30 10000 128 20 48 west\n",
+                     status=None)
         if off.returncode == 0 or "off.stage:2: the formation from 10000,128 to 10912,176 is " \
                 "not all on the map" not in off.stdout + off.stderr or \
                 "stage: unit " not in off.stdout:
@@ -176,4 +147,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "stage formation")

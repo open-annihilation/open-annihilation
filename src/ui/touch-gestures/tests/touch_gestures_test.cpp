@@ -159,6 +159,15 @@ int tap_count(Timeline& line, float x, float y, uint64_t down_ms) {
 
 /// Checks the double tap's time and distance windows, and that a third quick tap counts one.
 void a_second_quick_tap_nearby_is_a_double_tap() {
+    // A button needs the count on landing, even if the lift will be later.
+    for (const uint64_t gap : {300u, 301u}) {
+        Timeline line;
+        line.down(1, 100.0f, 100.0f, 0);
+        line.up(1, 100.0f, 100.0f, 100);
+        const auto press = line.down(2, 124.0f, 100.0f, 100 + gap);
+        OA_CHECK(kinds_are(press, {GestureKind::press}));
+        OA_CHECK(press.size() == 1 && press[0].taps == (gap == 300 ? 2 : 1));
+    }
     {
         Timeline line;
         line.down(1, 100.0f, 100.0f, 0);
@@ -625,6 +634,24 @@ void a_finger_put_back_resumes_the_pair() {
     OA_CHECK(line.count(GestureKind::two_finger_tap) == 0);
 }
 
+/// A map let go at a speed goes on, slows down to about a third in a quarter of a second, and
+/// stops under 20 points a second.
+void a_map_let_go_coasts_to_a_stop() {
+    gestures::Coast coast{800.0F, -400.0F};
+    OA_CHECK(coast.moving());
+    const auto first = coast.step(0.01, 1.0F);
+    OA_CHECK(near(first[0], 8.0F) && near(first[1], -4.0F));
+    coast = {800.0F, -400.0F};
+    (void)coast.step(0.25, 1.0F);
+    OA_CHECK(near(coast.x, 294.304F, 0.01F) && near(coast.y, -147.152F, 0.01F));
+    coast = {21.0F, 0.0F};
+    (void)coast.step(0.001, 1.0F);
+    OA_CHECK(coast.moving());
+    // On a screen of two pixels to the point the same speed is too slow.
+    (void)coast.step(0.001, 2.0F);
+    OA_CHECK(!coast.moving());
+}
+
 } // namespace
 
 int main() {
@@ -645,5 +672,6 @@ int main() {
     a_cancelled_finger_drops_the_sequence();
     reset_is_silent();
     a_finger_put_back_resumes_the_pair();
+    a_map_let_go_coasts_to_a_stop();
     return oa::test::check_exit_status();
 }

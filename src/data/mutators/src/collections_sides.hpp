@@ -22,6 +22,21 @@ struct lua_State;
 
 namespace oa::data::mutators {
 
+/// Returns the path the game opens a gamedata table by: the language
+/// variant's when the store has that file, else the plain one.
+///
+/// @param store the store the files are read from
+/// @param layout the mod's directory names
+/// @param variant the game-data variant word; empty for the base files
+/// @param name the table's name without its extension, such as "sidedata"
+/// @return the path, its last separator a '\\'
+[[nodiscard]] std::string gamedata_table_path(
+    const oa::AssetStore& store,
+    const oa::data::defs::DataLayout& layout,
+    const std::string& variant,
+    const char* name
+);
+
 /// Puts `sides` and `tables` on a context table.
 ///
 /// `variant` empty selects the base side file. The store, the layout and

@@ -143,16 +143,17 @@ void merging() {
 
 void order() {
     const mb::Browser browser = sample();
-    // One alphabetical list. An online map sits among the others, not after them.
+    // The game's own maps, the mod's, the installed packs', then those to
+    // download, each part in the order of its titles.
     const std::vector<std::string> expected{
         "Big Wars",
-        "black_shoals@archipelago",
         "Coast To Coast",
-        "fen_crossing@lowlands",
-        "isle_of_ashes@archipelago",
         "Painted Desert",
         "ridge_valley",
+        "fen_crossing@lowlands",
         "tidewater@lowlands",
+        "black_shoals@archipelago",
+        "isle_of_ashes@archipelago",
     };
     OA_CHECK(shown_names(browser) == expected);
 }
@@ -173,10 +174,10 @@ void source_filter() {
     mb::apply_filters(browser);
     OA_CHECK(
         shown_names(browser) == (std::vector<std::string>{
-                                    "black_shoals@archipelago",
                                     "fen_crossing@lowlands",
-                                    "isle_of_ashes@archipelago",
                                     "tidewater@lowlands",
+                                    "black_shoals@archipelago",
+                                    "isle_of_ashes@archipelago",
                                 })
     );
     browser.filters.source = mb::Filters::Source::all;
@@ -330,7 +331,7 @@ void players_filter() {
     OA_CHECK(
         shown_names(browser) ==
         (std::vector<std::string>{
-            "isle_of_ashes@archipelago", "Painted Desert", "tidewater@lowlands"
+            "Painted Desert", "tidewater@lowlands", "isle_of_ashes@archipelago"
         })
     );
     browser.filters.players = 2;
@@ -344,7 +345,7 @@ void players_filter() {
     browser.filters.players = 3;
     mb::apply_filters(browser);
     OA_CHECK(
-        shown_names(browser) == (std::vector<std::string>{"fen_crossing@lowlands", "ridge_valley"})
+        shown_names(browser) == (std::vector<std::string>{"ridge_valley", "fen_crossing@lowlands"})
     );
 }
 
@@ -367,12 +368,12 @@ void size_filter() {
     mb::apply_filters(browser);
     OA_CHECK(
         shown_names(browser) == (std::vector<std::string>{
-                                    "black_shoals@archipelago",
                                     "Coast To Coast",
-                                    "fen_crossing@lowlands",
-                                    "isle_of_ashes@archipelago",
                                     "Painted Desert",
                                     "ridge_valley",
+                                    "fen_crossing@lowlands",
+                                    "black_shoals@archipelago",
+                                    "isle_of_ashes@archipelago",
                                 })
     );
     browser.filters.size = 'L';

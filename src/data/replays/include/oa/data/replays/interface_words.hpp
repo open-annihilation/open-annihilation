@@ -16,6 +16,13 @@ namespace oa::data::replays {
 /// A `.tad` that does not parse as a TA Demo recording.
 inline constexpr std::string_view tad_unreadable = "This recording cannot be read.";
 
+/// A recording that ends partway through a chunk.
+inline constexpr std::string_view recording_incomplete = "The recording is incomplete.";
+
+/// A recording whose file version is later than this game reads.
+inline constexpr std::string_view recording_newer =
+    "The recording was made by a newer version of Open Annihilation.";
+
 /// A file that cannot be opened or read to its end.
 inline constexpr std::string_view file_unreadable = "This file cannot be read.";
 
@@ -33,6 +40,12 @@ inline constexpr std::string_view replay_not_copied =
 inline constexpr std::string_view tad_unsupported_version =
     "This recording is in version {version} of the format, which Open Annihilation does not play";
 
+/// A network recording whose players had different unit files, and that does not hold every
+/// player's list of them.
+inline constexpr std::string_view shared_units_unknown =
+    "The players had different unit files, and this recording does not say which units they all "
+    "had.";
+
 /// The notice when a replay opened from outside is copied into Replays. `{title}` is the map.
 inline constexpr std::string_view added_to_replays = "Added {title} to Replays";
 
@@ -41,12 +54,15 @@ inline constexpr std::string_view added_to_replays = "Added {title} to Replays";
 /// lists together and keeps one of each text.
 inline constexpr std::string_view interface_words[] = {
     tad_unreadable,
+    recording_incomplete,
+    recording_newer,
     file_unreadable,
     file_too_large,
     tad_not_a_recording,
     tad_unsupported_version,
     replay_not_copied,
     added_to_replays,
+    shared_units_unknown,
 };
 
 } // namespace oa::data::replays

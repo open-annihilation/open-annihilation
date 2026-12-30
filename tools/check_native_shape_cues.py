@@ -13,17 +13,15 @@ peewee stays as it was. Both runs save the battle, and the saves match.
 Each run writes its own preferences file and user folder under a fresh
 scratch directory.
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import fail
+from native_offline import preferences_text
+from native_pictures import components, read_ppm, span
+
 
 WIDTH = 640
 HEIGHT = 480
@@ -97,10 +95,6 @@ BODY_RGB = tuple(rgb(index) for index in BODIES)
 DOT_RGB = tuple(rgb(index) for index in DOTS)
 
 
-def quoted(text):
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def preferences(path, cues):
     """Writes one fresh preferences file. The skirmish section keeps one backslash."""
     rows = [
@@ -115,11 +109,7 @@ def preferences(path, cues):
         rows.append((section + f"Player{player}Color", str(player)))
         rows.append((section + f"Player{player}AllyGroup", "5"))
         rows.append((section + f"Player{player}Side", str(player % 2)))
-    lines = ["open-annihilation-preferences 1",
-            '"open-annihilation.update-check" "never"',
-            '"open-annihilation.content-updates" "never"']
-    lines.extend(quoted(key) + " " + quoted(value) for key, value in rows)
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text(preferences_text(*rows))
 
 
 def stage_text():
@@ -144,71 +134,17 @@ def run(native, game_dir, workdir, label, cues):
     stage.write_text(stage_text())
     snapshot = folder / "battle.ppm"
     save = folder / "battle.sav"
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--mute", "--skip-intro",
-         "--headless-check", "--match-ticks", "1", "--save-after", "1", "--save-file", str(save),
-         "--seed", "1", "--resolution", "640x480",
-         "--camera", f"{CAMERA_X},{CAMERA_Z}", "--stage", str(stage), "--snapshot", str(snapshot),
-         "--preferences-file", str(folder / "preferences.conf"), "--user-folder", str(user)],
-        cwd=folder,
-        env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=TIMEOUT, check=False, capture_output=True, text=True, errors="replace")
+    result = native_check.play(
+        native, game_dir, folder, "preferences", "--headless-check", "--match-ticks", 1,
+        "--save-after", 1, "--save-file", save, "--seed", 1, "--resolution", "640x480",
+        "--camera", f"{CAMERA_X},{CAMERA_Z}", "--stage", stage, "--snapshot", snapshot,
+        user_folder=user, status=None, timeout=TIMEOUT)
     return result, snapshot, save
-
-
-def fail(result, message):
-    if result is not None:
-        text = result.stdout + result.stderr
-        tail = text[-4000:]
-        print(tail, end="" if tail.endswith("\n") or not tail else "\n")
-    raise SystemExit(message)
-
-
-def read_ppm(path):
-    data = path.read_bytes()
-    if not data.startswith(b"P6\n"):
-        return None
-    _header, _, pixels = data.partition(b"\n")
-    size, _, pixels = pixels.partition(b"\n")
-    depth, _, pixels = pixels.partition(b"\n")
-    try:
-        width, height = (int(part) for part in size.split())
-    except ValueError:
-        return None
-    if depth != b"255" or width != WIDTH or height != HEIGHT or len(pixels) != width * height * 3:
-        return None
-    return pixels
 
 
 def pixel(frame, x, y):
     at = (y * WIDTH + x) * 3
     return frame[at:at + 3]
-
-
-def components(points):
-    """Connected groups of pixels, each as a list of (x, y)."""
-    remaining = set(points)
-    groups = []
-    while remaining:
-        start = remaining.pop()
-        group = [start]
-        stack = [start]
-        while stack:
-            x, y = stack.pop()
-            for next_x, next_y in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-                neighbour = (next_x, next_y)
-                if neighbour in remaining:
-                    remaining.remove(neighbour)
-                    group.append(neighbour)
-                    stack.append(neighbour)
-        groups.append(group)
-    return groups
-
-
-def span(group):
-    xs = [x for x, _ in group]
-    ys = [y for _, y in group]
-    return max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
 
 
 def check_players(output):
@@ -337,18 +273,11 @@ def companion_unchanged(off, on, centre_x, centre_y):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    arguments.native = arguments.native.absolute()
-    arguments.game_dir = arguments.game_dir.absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__)
+
     if len(PALETTE) != 256 * 3:
         raise SystemExit("the stock palette table is not 256 colours")
-    with tempfile.TemporaryDirectory(prefix="A08-", dir=arguments.scratch_root) as scratch:
+    with tempfile.TemporaryDirectory(prefix="shape-cues-", dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
         off_result, off_snapshot, off_save = run(
             arguments.native, arguments.game_dir, workdir, "off", "0"
@@ -358,9 +287,7 @@ def main():
         placed = check_players(off_result.stdout + off_result.stderr)
         if placed:
             fail(off_result, placed)
-        off = read_ppm(off_snapshot)
-        if off is None:
-            fail(off_result, "the cues-off snapshot is not a 640x480 picture")
+        off = read_ppm(off_snapshot, (WIDTH, HEIGHT))[2]
         on_result, on_snapshot, on_save = run(
             arguments.native, arguments.game_dir, workdir, "on", "1"
         )
@@ -369,9 +296,7 @@ def main():
         placed = check_players(on_result.stdout + on_result.stderr)
         if placed:
             fail(on_result, placed)
-        shown = read_ppm(on_snapshot)
-        if shown is None:
-            fail(on_result, "the cues-on snapshot is not a 640x480 picture")
+        shown = read_ppm(on_snapshot, (WIDTH, HEIGHT))[2]
         problems = []
         differed = saves_differ(off_save, on_save)
         if differed:
@@ -408,4 +333,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "shape cues")

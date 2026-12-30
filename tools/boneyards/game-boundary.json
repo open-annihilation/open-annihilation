@@ -1,0 +1,9 @@
+{
+  "games": ["src/boneyards/kingdoms"],
+  "game_names": [
+    ["src/boneyards/client/", 2, "the game of the client session and its files"],
+    ["src/boneyards/rover/", 58, "the interface and connection profile each game asks for"],
+    ["src/boneyards/screens/", 1, "the game of the online screens"],
+    ["src/boneyards/toolkit/", 2, "the releases the toolkit serves"]
+  ]
+}

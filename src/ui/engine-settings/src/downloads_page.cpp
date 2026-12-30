@@ -24,18 +24,6 @@
 #include <utility>
 #include <vector>
 
-namespace oa::ui::engine_settings::geometry {
-
-void fit_control(oa::ui::kit::RowView& shown, int32_t content_width, const TextWidth& measure);
-void fit_measured(
-    oa::ui::kit::RowView& shown,
-    int32_t content_width,
-    const TextWidth& small,
-    const TextWidth* regular
-);
-
-} // namespace oa::ui::engine_settings::geometry
-
 namespace oa::ui::engine_settings::downloads {
 
 static_assert(
@@ -46,7 +34,7 @@ static_assert(
         (manage_registries_action < geometry::first_folder_action ||
          manage_registries_action >=
              geometry::first_folder_action + static_cast<int32_t>(folder_button_count)),
-    "REGISTRIES IN THE LIBRARY… asks for an action no other row's button asks for"
+    "Registries asks for an action no other row's button asks for"
 );
 
 namespace {
@@ -92,7 +80,7 @@ enum class Role : uint8_t {
     toggle,   ///< an install ID's switch
     id_value, ///< an install ID's value and RESET
     files,    ///< Downloaded files and EMPTY
-    link,     ///< REGISTRIES IN THE LIBRARY…, on the main menu
+    link,     ///< Registries, on the main menu
 };
 
 const InstallIdRow* offered(const Dialog& dialog, std::size_t registry) noexcept;
@@ -487,11 +475,14 @@ kit::RowSpec<RowModel> spec_for(const RowModel& model) {
         return spec;
     }
     if (role == Role::link) {
-        kit::RowSpec<RowModel> spec = kit::link<RowModel>(
-            "registries-in-library", "Registries in the Library…", manage_registries_action
+        return kit::value_and_button<RowModel>(
+            "registries-in-library",
+            "Registries",
+            nullptr,
+            "Open the Library…",
+            "",
+            manage_registries_action
         );
-        spec.hint = {"Registries are in the Library.", {}};
-        return spec;
     }
     kit::RowSpec<RowModel> spec = kit::value_and_button(
         "downloaded-files",
@@ -600,19 +591,21 @@ geometry::Rows place(
         const RowModel model{const_cast<Dialog*>(&dialog), &locks, index};
         const kit::RowSpec<RowModel> spec = spec_for(model);
         kit::RowView shown = kit::view_of(spec, model, &geometry::shown_text);
-        wrap_shown_hints(shown, room, measure);
-        // With no install ID yet, "Made at your first download" is the
+        geometry::fit_control(shown, sized.content_width, measure, dialog);
+        geometry::fit_measured(shown, sized.content_width, measure, regular, dialog);
+        wrap_shown_hints(
+            shown, geometry::hint_room(shown, sized.content_width, room, dialog), measure
+        );
+        // With no install ID yet, "Made at your first download." is the
         // switch's second hint line, not a row of its own.
         const Role role = role_of(dialog, index);
         if (role == Role::toggle && !id_exists(dialog, registry_of(dialog, index)) &&
             shown.hints.size() < geometry::most_row_lines) {
             shown.hints.emplace_back(
-                std::string(geometry::shown_text("Made at your first download"))
+                std::string(geometry::shown_text("Made at your first download."))
             );
             shown.notices.push_back(false);
         }
-        geometry::fit_control(shown, sized.content_width, measure);
-        geometry::fit_measured(shown, sized.content_width, measure, regular);
         if (role == Role::toggle || role == Role::id_value) {
             const InstallIdRow* row = offered(dialog, registry_of(dialog, index));
             shown.id =
@@ -632,7 +625,7 @@ geometry::Rows place(
     placement.tall = oa::data::languages::interface_language().needs !=
                      oa::data::languages::TextNeeds::game_fonts;
     placement.first_control = first_row_control;
-    geometry::modern_control_heights(placement, dialog, sized.size_class);
+    geometry::modern_control_heights(placement, dialog, sized);
     kit::PlacedRows kit_rows = kit::place_rows(row_views, placement);
 
     geometry::Rows rows;

@@ -11,6 +11,11 @@ is paused, the speed, the markers, the heat, and whether the end card is up.
 `lay_out` places the bar. `draw` paints it. `hit_control` and `marker_index`
 say what a press landed on.
 
+Both games host the same `Screen` (`oa/ui/replay_viewer/screen.hpp`) on
+the OA layer. It handles pointer presses, dragging, Tab focus, button
+activation and jumps. The game supplies playback, views and the available
+actions. A host can omit the camera and photo buttons.
+
 ## Entry points
 
 - `time_text` and `clock_text` write game time. One second is 30 ticks.

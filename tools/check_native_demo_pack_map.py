@@ -15,18 +15,15 @@ Every file is under a scratch folder named for this check. The folder is
 removed at the start and after a pass. A failure leaves the logs in place.
 """
 
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
 import shutil
-import subprocess
 import sys
 
-import native_offline
+import native_check
+from native_offline import Failure, RUNNER
+from native_recording import run, show_down_recording
 
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
 RUN_TIMEOUT = 900
 TICKS = 50000
 SKIP = 77
@@ -64,36 +61,6 @@ maps:
 """
 
 
-class PackMapFailure(Exception):
-    """The pack play did not match the game's own map."""
-
-
-def fixture_folder(argument):
-    """The folder that holds the archive recordings."""
-    candidates = []
-    if argument:
-        candidates.append(Path(argument))
-    if os.environ.get("OA_REPLAY_FIXTURES"):
-        candidates.append(Path(os.environ["OA_REPLAY_FIXTURES"]))
-    if os.environ.get("OA_SUITE"):
-        candidates.append(Path(os.environ["OA_SUITE"]) / "fixtures" / "recordings")
-    for folder in candidates:
-        if folder.is_dir() and any(folder.glob("720 - Show Down*.tad")):
-            return folder
-    return None
-
-
-def find_recording(fixtures):
-    """The one Show Down recording in the fixtures folder, or None."""
-    folder = fixture_folder(fixtures)
-    if folder is None:
-        return None
-    found = sorted(path for path in folder.glob("720 - Show Down*.tad") if path.is_file())
-    if len(found) != 1:
-        return None
-    return found[0]
-
-
 def fold_path(path):
     """An archive path compared without ASCII case."""
     return path.replace("\\", "/").lower()
@@ -101,18 +68,7 @@ def fold_path(path):
 
 def run_tool(oa_tool, work, arguments):
     """Runs oa-tool. Returns the finished process."""
-    try:
-        return subprocess.run(
-            [*RUNNER, str(oa_tool), *arguments],
-            cwd=work,
-            timeout=RUN_TIMEOUT,
-            check=False,
-            capture_output=True,
-            text=True,
-            errors="replace",
-        )
-    except subprocess.TimeoutExpired as error:
-        raise PackMapFailure(f"oa-tool {' '.join(arguments[:1])} timed out") from error
+    return native_check.finished([*RUNNER, oa_tool, *arguments], cwd=work, timeout=RUN_TIMEOUT)
 
 
 def archives_of(game_dir):
@@ -131,7 +87,7 @@ def extract_map(oa_tool, game_dir, work):
     """
     archives = archives_of(game_dir)
     if not archives:
-        raise PackMapFailure("the game folder has no archives")
+        raise Failure("the game folder has no archives")
     archive_args = [str(path) for path in archives]
     pulled = {}
     sources = {}
@@ -143,24 +99,24 @@ def extract_map(oa_tool, game_dir, work):
             ["asset-extract", str(game_dir), entry, str(output), *archive_args],
         )
         if result.returncode != 0:
-            raise PackMapFailure(
+            raise Failure(
                 f"asset-extract {entry} failed ({result.returncode}): {result.stderr.strip()}"
             )
         line = result.stdout.strip().splitlines()
         if len(line) != 1 or EXTRACTED.match(line[0]) is None:
-            raise PackMapFailure(f"asset-extract {entry} printed {result.stdout!r}")
+            raise Failure(f"asset-extract {entry} printed {result.stdout!r}")
         kind, source, _size = EXTRACTED.match(line[0]).groups()
         if kind != "archive":
-            raise PackMapFailure(f"{entry} is a loose file at {source}")
+            raise Failure(f"{entry} is a loose file at {source}")
         pulled[suffix] = output
         sources[suffix] = Path(source)
     if sources["ota"].resolve() != sources["tnt"].resolve():
-        raise PackMapFailure(
+        raise Failure(
             f"the OTA is in {sources['ota']} and the TNT is in {sources['tnt']}"
         )
     listed = run_tool(oa_tool, work, ["list", str(sources["ota"])])
     if listed.returncode != 0:
-        raise PackMapFailure(f"list failed: {listed.stderr.strip()}")
+        raise Failure(f"list failed: {listed.stderr.strip()}")
     exact = {}
     for line in listed.stdout.splitlines():
         path = line.split("\t", 1)[0]
@@ -169,7 +125,7 @@ def extract_map(oa_tool, game_dir, work):
             exact[folded] = path
     missing = [name for name in WANTED if name not in exact]
     if missing:
-        raise PackMapFailure(f"{sources['ota'].name} has no {', '.join(missing)}")
+        raise Failure(f"{sources['ota'].name} has no {', '.join(missing)}")
     return pulled["ota"], pulled["tnt"], sources["ota"], [exact[name] for name in WANTED]
 
 
@@ -188,7 +144,7 @@ def filtered_game(game_dir, work, archive, omitted):
         print(f"native-demo-pack-map: cannot link the game folder ({error})", file=sys.stderr)
         return None
     if archive_name is None:
-        raise PackMapFailure(f"{archive} is not a file in the game folder")
+        raise Failure(f"{archive} is not a file in the game folder")
     shutil.copyfile(omitted, filtered / archive_name)
     return filtered
 
@@ -203,43 +159,11 @@ def install_pack(user, ota, tnt):
 
 
 def play(native, game_dir, work, name, recording):
-    """Plays the recording. Returns the finished process."""
-    prefs = (work / f"{name}.conf").resolve()
-    user = (work / f"{name}-user").resolve()
+    """Plays the recording with a data folder of its own. Returns the finished process."""
     data = (work / f"{name}-data").resolve()
-    user.mkdir(parents=True, exist_ok=True)
-    native_offline.ensure(prefs)
-    arguments = [
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--headless-check",
-        "--preferences-file",
-        str(prefs),
-        "--user-folder",
-        str(user),
-        "--data-dir",
-        str(data),
-        "--play-demo",
-        str(recording),
-        "--match-ticks",
-        str(TICKS),
-    ]
-    try:
-        result = subprocess.run(
-            [*RUNNER, str(native), *arguments],
-            cwd=work,
-            timeout=RUN_TIMEOUT,
-            check=False,
-            capture_output=True,
-            text=True,
-            errors="replace",
-        )
-    except subprocess.TimeoutExpired as error:
-        raise PackMapFailure(f"{name} timed out after {RUN_TIMEOUT}s") from error
-    (work / f"{name}.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
-    return result
+    data.mkdir()
+    return run(native, game_dir, work, name, "--headless-check", "--play-demo", recording,
+               "--match-ticks", TICKS, "--data-dir", data, timeout=RUN_TIMEOUT)
 
 
 def report(result, name):
@@ -248,7 +172,7 @@ def report(result, name):
     ticks = TICK_LINE.findall(text)
     summaries = SUMMARY_LINE.findall(text)
     if len(ticks) != 1 or len(summaries) != 1:
-        raise PackMapFailure(
+        raise Failure(
             f"{name} printed {len(ticks)} demo tick lines and {len(summaries)} summary lines "
             f"(status {result.returncode}); see {name}.txt"
         )
@@ -262,18 +186,12 @@ def map_lines(result):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", required=True, type=Path)
-    parser.add_argument("--game-dir", required=True, type=Path)
-    parser.add_argument("--scratch-root", required=True, type=Path)
-    parser.add_argument("--fixtures", default="")
-    parser.add_argument("--oa-tool", required=True, type=Path)
-    args = parser.parse_args()
+    args = native_check.arguments(__doc__, fixtures={"default": ""}, oa_tool={"required": True, "type": Path})
 
     if not args.game_dir.is_dir():
         print("native-demo-pack-map: no game data", file=sys.stderr)
         return SKIP
-    recording = find_recording(args.fixtures)
+    recording = show_down_recording(args.fixtures)
     if recording is None:
         print(
             "native-demo-pack-map: the Show Down recording is not in the fixtures folder",
@@ -284,49 +202,45 @@ def main():
         print("native-demo-pack-map: oa-tool was not built", file=sys.stderr)
         return SKIP
 
-    work = args.scratch_root / "D04-demo-pack-map"
+    work = args.scratch_root / "demo-pack-map"
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
-    try:
-        ota, tnt, archive, entries = extract_map(args.oa_tool, args.game_dir.resolve(), work)
-        omitted = work / "omitted.ccx"
-        rewritten = run_tool(
-            args.oa_tool,
-            work,
-            ["hpi-omit", str(archive), str(omitted), *entries],
+    ota, tnt, archive, entries = extract_map(args.oa_tool, args.game_dir, work)
+    omitted = work / "omitted.ccx"
+    rewritten = run_tool(
+        args.oa_tool,
+        work,
+        ["hpi-omit", str(archive), str(omitted), *entries],
+    )
+    if rewritten.returncode != 0:
+        raise Failure(
+            f"hpi-omit failed ({rewritten.returncode}): {rewritten.stderr.strip()}"
         )
-        if rewritten.returncode != 0:
-            raise PackMapFailure(
-                f"hpi-omit failed ({rewritten.returncode}): {rewritten.stderr.strip()}"
-            )
-        if rewritten.stdout.strip() != "omitted 2":
-            raise PackMapFailure(f"hpi-omit printed {rewritten.stdout!r}")
-        filtered = filtered_game(args.game_dir.resolve(), work, archive, omitted)
-        if filtered is None:
-            return SKIP
-        game = play(args.native, args.game_dir.resolve(), work, "game", recording)
-        install_pack(work / "pack-user", ota, tnt)
-        pack = play(args.native, filtered, work, "pack", recording)
-        if game.returncode != 0 or pack.returncode != 0:
-            raise PackMapFailure(f"exit status {game.returncode} and {pack.returncode}")
-        if map_lines(game):
-            raise PackMapFailure(f"the game's own map printed {map_lines(game)}")
-        if map_lines(pack) != [MAP_LINE]:
-            raise PackMapFailure(f"the pack play printed {map_lines(pack)}")
-        game_report = report(game, "game")
-        pack_report = report(pack, "pack")
-        if game_report[0] != pack_report[0]:
-            raise PackMapFailure(f"demo tick line {game_report[0]} and {pack_report[0]}")
-        if game_report[1] != pack_report[1]:
-            raise PackMapFailure("the summary line differs")
-    except PackMapFailure as error:
-        print(f"native-demo-pack-map: {error}", file=sys.stderr)
-        return 1
+    if rewritten.stdout.strip() != "omitted 2":
+        raise Failure(f"hpi-omit printed {rewritten.stdout!r}")
+    filtered = filtered_game(args.game_dir, work, archive, omitted)
+    if filtered is None:
+        return SKIP
+    game = play(args.native, args.game_dir, work, "game", recording)
+    install_pack(work / "pack-user", ota, tnt)
+    pack = play(args.native, filtered, work, "pack", recording)
+    if game.returncode != 0 or pack.returncode != 0:
+        raise Failure(f"exit status {game.returncode} and {pack.returncode}")
+    if map_lines(game):
+        raise Failure(f"the game's own map printed {map_lines(game)}")
+    if map_lines(pack) != [MAP_LINE]:
+        raise Failure(f"the pack play printed {map_lines(pack)}")
+    game_report = report(game, "game")
+    pack_report = report(pack, "pack")
+    if game_report[0] != pack_report[0]:
+        raise Failure(f"demo tick line {game_report[0]} and {pack_report[0]}")
+    if game_report[1] != pack_report[1]:
+        raise Failure("the summary line differs")
     shutil.rmtree(work)
     print("native-demo-pack-map: the pack play matches the game's own map")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-demo-pack-map")

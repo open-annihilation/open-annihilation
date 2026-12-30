@@ -8,7 +8,7 @@
 // chains of pieces in random poses; with --data, every 3DO model of the
 // installed game in random poses. --long turns far more random pairs.
 
-#include "oa/present/gpu_world/card_rotation.hpp"
+#include "oa/present/card_model.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/formats/hpi.hpp"

@@ -10,6 +10,7 @@
 // at the canvas's own pixels; and a button drawn through the same draw
 // function as on the crisp form. The text checks read the bundled
 // fonts beside the test.
+#include "ink.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/controls.hpp"
@@ -17,7 +18,7 @@
 
 #include "oa/formats/fnt.hpp"
 #include "oa/platform/text_font.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/paint/painter.hpp"
 
 #include <array>
@@ -32,6 +33,7 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace paint = oa::ui::paint;
 namespace renderer = oa::ui::frontend_renderer;
 namespace text_font = oa::platform::text_font;
@@ -40,13 +42,13 @@ namespace text_font = oa::platform::text_font;
 constexpr int32_t kOneAndAHalf = 150;
 
 /// A colour the checks fill with.
-constexpr kit::Colour kInk{200, 100, 50};
+constexpr Ink kInk{200, 100, 50};
 
 /// A smooth canvas over a painter's canvas.
 struct Smooth {
-    paint::Canvas pixels;   ///< the painter's canvas
-    paint::Painter painter; ///< paints it
-    kit::Canvas canvas{};   ///< the kit's canvas over it
+    paint::Canvas pixels;                           ///< the painter's canvas
+    paint::Painter painter;                         ///< paints it
+    kit::Canvas canvas{.tones = &kit::olive_tones}; ///< the kit's canvas over it
 
     /// Makes a clear canvas of a size at a scale.
     ///
@@ -69,7 +71,7 @@ struct Smooth {
 /// @param y row
 /// @param ink the colour
 /// @return true when it is
-bool is(const paint::Canvas& pixels, int x, int y, kit::Colour ink) {
+bool is(const paint::Canvas& pixels, int x, int y, Ink ink) {
     return paint::pixel_at(pixels, x, y) == (paint::Rgba{ink.r, ink.g, ink.b, 255});
 }
 
@@ -107,7 +109,7 @@ void fills_cover_whole_pixels() {
     // Two fills side by side, and one under them: no gap, no overlap, and
     // an odd width takes its pixels by its edges, 1 or 2 a point.
     Smooth smooth(40, 40, kOneAndAHalf);
-    const kit::Colour other{10, 20, 30};
+    const Ink other{10, 20, 30};
     kit::fill_rect(smooth.canvas, {1, 1, 3, 4}, kInk);
     kit::fill_rect(smooth.canvas, {4, 1, 5, 4}, other);
     OA_CHECK(is(smooth.pixels, 5, 2, kInk) && is(smooth.pixels, 6, 2, other));
@@ -141,8 +143,8 @@ void lines_are_whole_pixels() {
     // A raised edge: light top and left, dark bottom and right, whose
     // corners at the top right and the bottom left are dark.
     Smooth raised(40, 40, kOneAndAHalf);
-    const kit::Colour light{250, 250, 250};
-    const kit::Colour dark{5, 5, 5};
+    const Ink light{250, 250, 250};
+    const Ink dark{5, 5, 5};
     kit::bevel_rect(raised.canvas, {0, 0, 10, 10}, light, dark);
     OA_CHECK(is(raised.pixels, 0, 0, light) && is(raised.pixels, 1, 1, light));
     OA_CHECK(is(raised.pixels, 14, 0, dark) && is(raised.pixels, 13, 1, dark));
@@ -452,7 +454,9 @@ void components_draw_on_the_smooth_form() {
         for (int x = 8; x < 82; ++x) {
             const auto pixel = paint::pixel_at(smooth.pixels, x, y);
             caption +=
-                pixel.r == kit::colour::on_accent.r && pixel.g == kit::colour::on_accent.g ? 1 : 0;
+                pixel.r == Ink{kit::colour::on_accent}.r && pixel.g == Ink{kit::colour::on_accent}.g
+                    ? 1
+                    : 0;
         }
     OA_CHECK(caption > 40);
     // A display list painted on it: a fill item, then a text item.
@@ -467,8 +471,7 @@ void components_draw_on_the_smooth_form() {
     OA_CHECK(inked(listed.pixels) == (paint::Box{0, 0, 30, 15}));
 }
 
-/// The synthetic font the crisp checks use: a few columns a glyph, so the
-/// bold face at 150% is wider than this measure.
+/// The synthetic font the crisp checks use, a few columns a glyph.
 ///
 /// @return the fonts
 kit::Fonts block_fonts() {
@@ -494,9 +497,30 @@ kit::Fonts block_fonts() {
     return {font, font, {}, {}};
 }
 
-/// At 150% the name is drawn in the bold face, which is wider than the game
-/// font, and the maker still starts list_row_gap after that drawn name. A
-/// name with spaces at either end draws as the trimmed name.
+/// The second glyph covers the last point of the first with a zero-ink
+/// palette entry. Only the outer points survive the indexed raster.
+void overlapping_glyphs_leave_only_the_last_index() {
+    auto modern = bundled_fonts();
+    OA_CHECK(modern != nullptr);
+    if (!modern)
+        return;
+    auto game = block_fonts();
+    auto& font = game.regular.font;
+    font.word_after_height = 1;
+    font.glyphs['A'] = oa::formats::fnt::Glyph{2, 1, 0, 0, {1, 1}, {1, 1}};
+    font.glyphs['B'] = oa::formats::fnt::Glyph{2, 1, 1, 0, {0, 1}, {1, 1}};
+    Smooth smooth(60, 40, kOneAndAHalf, modern.get());
+    smooth.canvas.fonts = &game;
+    kit::box_text(
+        smooth.canvas, kit::FontRole::regular, "AB", {4, 6, 20, 8}, kit::Align::left, kInk
+    );
+    OA_CHECK(is(smooth.pixels, 6, 6, kInk));
+    OA_CHECK(paint::pixel_at(smooth.pixels, 8, 6).a == 0);
+    OA_CHECK(is(smooth.pixels, 9, 6, kInk));
+}
+
+/// At 150% the maker starts list_row_gap after the name in the game font.
+/// A name with spaces at either end draws as the trimmed name.
 void the_maker_starts_after_the_drawn_name_at_one_and_a_half() {
     auto modern = bundled_fonts();
     OA_CHECK(modern != nullptr);
@@ -515,8 +539,8 @@ void the_maker_starts_after_the_drawn_name_at_one_and_a_half() {
     };
     Smooth spaced(700, 90, kOneAndAHalf, modern.get());
     Smooth plain(700, 90, kOneAndAHalf, modern.get());
-    draw(spaced, "  Lake  ", "by Cavedog Entertainment");
-    draw(plain, "Lake", "by Cavedog Entertainment");
+    draw(spaced, "  Lake  ", "by the developer");
+    draw(plain, "Lake", "by the developer");
     OA_CHECK(spaced.pixels.width == plain.pixels.width);
     OA_CHECK(spaced.pixels.height == plain.pixels.height);
     bool matches = true;
@@ -528,7 +552,7 @@ void the_maker_starts_after_the_drawn_name_at_one_and_a_half() {
 
     Smooth named(700, 90, kOneAndAHalf, modern.get());
     Smooth bare(700, 90, kOneAndAHalf, modern.get());
-    draw(named, "Lake", "by Cavedog Entertainment");
+    draw(named, "Lake", "by the developer");
     draw(bare, "Lake", "");
     int leftmost = named.pixels.width;
     for (int y = 0; y < named.pixels.height; ++y)
@@ -539,15 +563,11 @@ void the_maker_starts_after_the_drawn_name_at_one_and_a_half() {
     const int32_t side = std::min(rect.height - 2 * inset, kit::compact_metrics.list_row_badge);
     const int32_t text_left = rect.x + inset + side + inset;
     const int32_t measured = kit::measure_text(named.canvas, kit::FontRole::regular, "Lake");
-    const int32_t game_width = kit::text_width(game, kit::FontRole::regular, "Lake");
-    OA_CHECK(measured > game_width);
-    const int32_t by_left = text_left + measured + kit::compact_metrics.list_row_gap;
-    const int32_t old_left = text_left + game_width + kit::compact_metrics.list_row_gap;
+    // The four glyphs of Lake are 2, 3, 5 and 3 points wide.
+    OA_CHECK(measured == 13);
+    const int32_t by_left = text_left + 13 + kit::compact_metrics.list_row_gap;
     const int start = kit::to_canvas(kit::Rect{by_left, 0, 1, 1}, kOneAndAHalf).x;
-    const int old_start = kit::to_canvas(kit::Rect{old_left, 0, 1, 1}, kOneAndAHalf).x;
-    OA_CHECK(leftmost < named.pixels.width);
-    OA_CHECK(leftmost + 1 >= start);
-    OA_CHECK(leftmost > old_start);
+    OA_CHECK(leftmost == start);
 }
 
 /// A pill's edge at 150% is partly covered pixels, not a step.
@@ -567,9 +587,28 @@ void a_pill_is_smooth_at_one_and_a_half() {
     OA_CHECK(partial > 0);
 }
 
+/// Text drawn on a fill does not count as crossing the text it hides.
+void a_fill_covers_the_text_under_it() {
+#if !defined(NDEBUG)
+    Smooth smooth(20, 20, kOneAndAHalf);
+    kit::set_text_fit_screen("fill");
+    for (const bool hidden : {false, true}) {
+        kit::begin_text_fit_frame();
+        kit::text_fit_begin_paint();
+        kit::note_text_fit("under", 6, 4, 5, 8, 4, 4);
+        if (hidden)
+            kit::fill_rect(smooth.canvas, {2, 2, 8, 6}, {200, 100, 0});
+        kit::note_text_fit("over", 6, 4, 5, 8, 4, 4);
+        OA_CHECK(kit::text_fit_records().size() == (hidden ? 0U : 1U));
+    }
+    kit::begin_text_fit_frame();
+#endif
+}
+
 } // namespace
 
 int main() {
+    a_fill_covers_the_text_under_it();
     fills_cover_whole_pixels();
     lines_are_whole_pixels();
     text_is_drawn_in_the_modern_fonts();
@@ -579,6 +618,7 @@ int main() {
     coverage_lands_on_the_canvass_own_pixels();
     components_draw_on_the_smooth_form();
     a_pill_is_smooth_at_one_and_a_half();
+    overlapping_glyphs_leave_only_the_last_index();
     the_maker_starts_after_the_drawn_name_at_one_and_a_half();
     maker_marks_are_smooth_at_one_and_a_half();
     return oa::test::check_exit_status();

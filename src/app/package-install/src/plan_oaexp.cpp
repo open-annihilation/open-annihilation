@@ -11,8 +11,8 @@
 #include "files.hpp"
 #include "package_file.hpp"
 
-#include "oa/app/content_copy.hpp"
-#include "oa/app/game_directory.hpp"
+#include "oa/app/game_files/content_copy.hpp"
+#include "oa/app/game_files/game_directory.hpp"
 #include "oa/app/package_install/oaexp.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles/expansion_package.hpp"
@@ -368,7 +368,7 @@ bool offered_files(
             problem.subject = relative;
             return false;
         }
-        if (entry.bytes != expected->size) {
+        if (!bundles::size_allowed(*expected, entry.bytes)) {
             problem.refusal = Refusal::damaged;
             problem.subject = relative;
             return false;
@@ -673,6 +673,7 @@ void remove_empty_copies(const fs::path& dest, const std::vector<HeldFile>& held
 /// @param package the package the files came from
 /// @param held the package's files
 /// @param[out] problem why it stopped
+/// @param options the waits for files held by other programs
 /// @return true when `dest` holds the package's files and the new record
 bool replace_in_place(
     const fs::path& staging,
@@ -682,7 +683,8 @@ bool replace_in_place(
     const std::string& source,
     const std::optional<bundles::ContentRecordPackage>& package,
     const std::vector<HeldFile>& held,
-    Problem& problem
+    Problem& problem,
+    const ChangeOptions& options
 ) {
     bundles::ContentRecord cleared = present;
     cleared.package.reset();
@@ -713,13 +715,12 @@ bool replace_in_place(
             problem.detail = error.message();
             return false;
         }
-        if (fs::exists(fs::symlink_status(to, error)) && !detail::remove_entry(to, error)) {
-            problem.refusal = Refusal::not_placed;
-            problem.subject = file.name;
-            problem.detail = error.message();
-            return false;
-        }
-        fs::rename(from, to, error);
+        // Windows refuses to rename over a file marked read-only.
+        std::error_code ignored;
+        fs::permissions(to, fs::perms::owner_write, fs::perm_options::add, ignored);
+        // Replace the file in a single step. A refused rename leaves the
+        // old bytes in place, even when the staged file itself is held.
+        error = detail::move(options, from, to, true);
         if (error) {
             problem.refusal = Refusal::not_placed;
             problem.subject = file.name;
@@ -770,6 +771,7 @@ bool replace_in_place(
 /// @param package the package the files came from
 /// @param held the package's files
 /// @param[out] problem why it was not put in place
+/// @param options the waits for files held by other programs
 /// @return true when `dest` holds the new files and record
 bool put_in_place(
     const fs::path& staging,
@@ -779,7 +781,8 @@ bool put_in_place(
     const std::string& source,
     const std::optional<bundles::ContentRecordPackage>& package,
     const std::vector<HeldFile>& held,
-    Problem& problem
+    Problem& problem,
+    const ChangeOptions& options
 ) {
     const std::string_view id = bundle.id;
     if (link_on_the_way(user_folder, dest, problem) || is_link_or_junction(dest)) {
@@ -817,12 +820,14 @@ bool put_in_place(
             problem.detail = "The folder already holds something else.";
             return false;
         }
-        if (!replace_in_place(staging, dest, present, bundle, source, package, held, problem))
+        if (!replace_in_place(
+                staging, dest, present, bundle, source, package, held, problem, options
+            ))
             return false;
         discard_folder(staging);
         return true;
     }
-    fs::rename(staging, dest, error);
+    error = detail::move(options, staging, dest);
     if (error) {
         problem.refusal = Refusal::not_placed;
         problem.detail = error.message();
@@ -842,6 +847,7 @@ bool put_in_place(
 /// @param[out] installed the folder; may be null
 /// @param[out] problem why it was refused
 /// @param from the package's SHA-256, when known, and its catalogue release
+/// @param options the waits for files held by other programs
 /// @return true when the expansion is in place
 bool install_checked(
     const fs::path& package,
@@ -850,7 +856,8 @@ bool install_checked(
     const bundles::Bundle* files,
     fs::path* installed,
     Problem& problem,
-    const PackageFrom& from
+    const PackageFrom& from,
+    const ChangeOptions& options
 ) {
     problem = {};
     std::string source;
@@ -938,7 +945,7 @@ bool install_checked(
     if (!copy_files(archive, directory, located, staging, held, problem) ||
         !files_match(*table, held, problem) ||
         !write_record(staging, *table, source, named, held, problem) ||
-        !put_in_place(staging, user_folder, dest, *table, source, named, held, problem)) {
+        !put_in_place(staging, user_folder, dest, *table, source, named, held, problem, options)) {
         discard_folder(staging);
         return false;
     }
@@ -989,7 +996,7 @@ bool read_manifest(
                 break;
             }
         }
-        if (expected != nullptr && expected->size == item.size) {
+        if (expected != nullptr && bundles::size_allowed(*expected, item.size)) {
             if (context.read_entry == nullptr) {
                 problem.refusal = Refusal::unreadable;
                 return false;
@@ -1040,7 +1047,9 @@ bool install_oaexp(
     Problem& problem,
     const PackageFrom& from
 ) {
-    return install_checked(package, user_folder, registry_id, nullptr, installed, problem, from);
+    return install_checked(
+        package, user_folder, registry_id, nullptr, installed, problem, from, {}
+    );
 }
 
 bool install_expansion_package(
@@ -1050,9 +1059,12 @@ bool install_expansion_package(
     const bundles::Bundle& files,
     fs::path* installed,
     Problem& problem,
-    const PackageFrom& from
+    const PackageFrom& from,
+    const ChangeOptions& options
 ) {
-    return install_checked(package, user_folder, registry_id, &files, installed, problem, from);
+    return install_checked(
+        package, user_folder, registry_id, &files, installed, problem, from, options
+    );
 }
 
 bool uninstall_expansion(const fs::path& user_folder, std::string_view id, Problem& problem) {

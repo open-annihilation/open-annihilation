@@ -37,6 +37,10 @@ the player asks. There is one ID per registry. It is sent only on the key
 request, and only when that registry's `install-id` is `required`. Direct
 registries never send one.
 
+The report of a check for a new release is not part of this API. It carries
+the ID of the registry the engine feed names and, optionally, the game that
+was open ([What a feed holds](../development/engine-feed.md#what-a-feed-holds)).
+
 The player can reset the ID, which replaces it, or turn it off. While it is
 off, OA does not download from a registry that requires one, and it does not
 send a request.
@@ -66,7 +70,7 @@ string. A server MUST treat a missing `language` as empty.
 |---|---|
 | `install` | Present only when `install-id` is `required`. Lower-case hex, `8-4-4-4-12`. |
 | `package` | 1 to 64 characters of `[A-Za-z0-9][A-Za-z0-9._-]*`. This is wider than a catalogue key. |
-| `kind` | `oamod`, `oamap`, `oalang`, `expansion`, `oamut`, `oabrain`, `oakeys` or `oademo`. `oademo` is a replay file, not a catalogue kind. |
+| `kind` | `oamod`, `oamap`, `oalang`, `expansion`, `oamut`, `oabrain`, `oakeys`, `oagfx` or `oademo`. `oademo` is a replay file, not a catalogue kind. |
 | `release` | A whole number from 1 to 2147483647. |
 | `sha256` | 64 hex digits. A server accepts either case and compares them in lower case. The catalogue itself requires lower case. |
 | `engine` | 1 to 32 characters of `[0-9A-Za-z.+-]`. |
@@ -74,6 +78,12 @@ string. A server MUST treat a missing `language` as empty.
 | `arch` | 1 to 16 characters of `[a-z0-9_]`. |
 | `language` | Empty, or a tag of 2 or 3 letters, then up to three hyphen-joined parts of 1 to 8 letters or digits. |
 | `reason` | `install`, `update`, `repair`, `offered-in-lobby` or `mirror`. |
+
+The request names no game. Which game a package is for is the catalogue
+entry's `supportedGames`, and the catalogue's signature covers that member.
+The client asks only for a package a list for the game being played already
+shows. An entry that omits `supportedGames` is for Total Annihilation, and a
+language pack's is for every base game.
 
 A server that checks the fields checks them in that order and returns the
 first failure as `400 invalid_field` with `field` set to the member's name.

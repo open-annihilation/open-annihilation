@@ -182,8 +182,8 @@ void categories_and_letters() {
 
     const editor::CategoryEntry* photo = category_named(categories, "photo");
     expect(
-        photo != nullptr && photo->title == "Photo mode" && photo->letter.empty(),
-        "photo is not Photo mode with no letter"
+        photo != nullptr && photo->title == "Photo mode" && photo->letter == "F",
+        "photo is not Photo mode / F"
     );
     const editor::CategoryEntry* menus = category_named(categories, "menus");
     const editor::CategoryEntry* watching = category_named(categories, "watching");
@@ -192,7 +192,15 @@ void categories_and_letters() {
     const editor::CategoryEntry* mod = category_named(categories, "heading.mod");
     expect(menus != nullptr && menus->letter == "U", "menus letter is not U");
     expect(watching != nullptr && watching->letter == "A", "watching's letter is not A");
-    expect(screens != nullptr && screens->letter.empty(), "oa-screens has a letter");
+    expect(
+        screens != nullptr && screens->title == "Open Annihilation" && screens->letter == "OA",
+        "oa-screens is not Open Annihilation / OA"
+    );
+    for (const editor::CategoryEntry& category : categories)
+        expect(
+            category.id.starts_with("heading.") == category.letter.empty(),
+            category.id + " has no mark, or is a heading with one"
+        );
     expect(
         megamap != nullptr && megamap->title == "Megamap" && megamap->letter == "L",
         "ui.megamap is not Megamap / L"
@@ -217,6 +225,47 @@ void categories_and_letters() {
     expect(model.changes() == 1, "a fresh fixture does not count one own binding");
     expect(model.unsaved() == 0, "a fresh editor is not clean");
     expect(model.can_save(), "the Ridge fixture clashes");
+}
+
+/// A game without photo mode, a replay viewer and Clear selection, which opens
+/// its chat line by a set key.
+///
+/// @param action the action
+/// @return what the game does with it
+keys::ActionUse smaller_game(void*, std::string_view action, keys::PointerScheme) {
+    if (action.starts_with("photo.") || action.starts_with("watch.") || action == "select.clear" ||
+        action == "game.photo-mode")
+        return keys::ActionUse::none;
+    return action == "chat.open" ? keys::ActionUse::fixed : keys::ActionUse::bound;
+}
+
+/// The list names what the game does and nothing else, and has no category for
+/// what the game does not have. A key the game reads itself is shown locked.
+void only_the_games_commands() {
+    editor::EditorInputs inputs = editor_fixture();
+    inputs.action_use = smaller_game;
+    editor::Editor model(std::move(inputs));
+    const std::vector<editor::Row> rows = every_row(model);
+    for (const editor::Row& row : rows) {
+        expect(
+            smaller_game(nullptr, row.id, keys::PointerScheme::right_click) !=
+                keys::ActionUse::none,
+            row.id + " is not in the game"
+        );
+        expect(!row.read_only || row.id == "chat.open", row.id + " is read only");
+    }
+    expect(has_row(rows, "order.attack"), "the game's own commands are gone");
+    const std::vector<editor::CategoryEntry> categories = model.categories();
+    expect(category_named(categories, "photo") == nullptr, "photo mode has a category");
+    expect(category_named(categories, "watching") == nullptr, "watching has a category");
+    expect(category_named(categories, "orders") != nullptr, "orders has no category");
+
+    const editor::Details open = model.details("chat.open");
+    expect(open.read_only && open.chords.size() == 1, "the chat key is not shown locked");
+    for (const editor::ChordDetail& chord : open.chords)
+        expect(chord.fixed && !chord.removable, "the chat key can be taken off");
+    expect(!model.set_chords("chat.open", {parsed_chord("J")}), "the chat key was moved");
+    expect(!model.remove_chord("chat.open", 0), "the chat key was taken off");
 }
 
 /// Filters and a folded search.
@@ -893,6 +942,56 @@ void tag_group() {
     }
 }
 
+/// A game's own words name an order and a tag everywhere the list and the
+/// details do, a tag the loaded units lack among them. Every other action, and
+/// a game with no words of its own, keeps the usual names.
+void game_named_actions() {
+    static constexpr editor::ActionWords own[] = {
+        {"order.dgun", "Special weapon", "Uses the special weapon"},
+        {"select.tag-kbot", "Select walkers"},
+        {"select.tag-ridge-lancer", "Select lancers"},
+    };
+    editor::EditorInputs inputs = editor_fixture();
+    inputs.own.bindings.push_back(binding_of("select.tag-ridge-lancer", "Y"));
+    inputs.text.actions = own;
+    const editor::Editor model(std::move(inputs));
+    const std::vector<editor::Row> common = model.rows("common", editor::Filter::all, "");
+    const editor::Row* special = row_named(common, "order.dgun");
+    expect(
+        special != nullptr && special->name == "Special weapon",
+        "Common commands does not have the game's name for the order"
+    );
+    const editor::Details details = model.details("order.dgun");
+    expect(details.name == "Special weapon", "the details name it " + details.name);
+    expect(
+        details.description == "Uses the special weapon", "the details say " + details.description
+    );
+    expect(details.technical == "order.dgun", "it is also known as " + details.technical);
+    expect(model.rows("all", editor::Filter::all, "d-gun").empty(), "a search still finds D-gun");
+
+    const std::vector<editor::Row> tags = model.rows("mod.categories", editor::Filter::all, "");
+    const editor::Row* kbot = row_named(tags, "select.tag-kbot");
+    expect(kbot != nullptr && kbot->name == "Select walkers", "KBOT is not Select walkers");
+    const editor::Row* lancer = row_named(tags, "select.tag-ridge-lancer");
+    expect(lancer != nullptr && lancer->name == "Select lancers", "the missing tag is not named");
+    const editor::Row* scout = row_named(tags, "select.tag-ridge-scout");
+    expect(
+        scout != nullptr && scout->name == "Select RIDGE_SCOUT",
+        "a tag the game does not name lost its own word"
+    );
+    expect(
+        has_row(model.rows("all", editor::Filter::all, "kbot"), "select.tag-kbot"),
+        "the data's word no longer finds its tag"
+    );
+
+    const editor::Editor plain(editor_fixture());
+    expect(plain.details("order.dgun").name == "D-gun", "D-gun lost its usual name");
+    expect(
+        plain.details("order.dgun").technical == "order.dgun · BLAST",
+        "D-gun lost the word on its button"
+    );
+}
+
 /// Developer keys appear only while developer mode is on.
 void developer_category() {
     const editor::Editor off(editor_fixture());
@@ -995,6 +1094,16 @@ void menu_button_names() {
             card_names_it = true;
     }
     expect(card_names_it, "the key card still names gui.mainmenu.single");
+
+    // Menu buttons stay out of All actions, and out of its count, until a
+    // search or the clashes ask for one.
+    expect(!has_row(every_row(model), "gui.mainmenu.single"), "All actions lists the menu buttons");
+    const std::vector<editor::CategoryEntry> listed = model.categories();
+    const editor::CategoryEntry* all = category_named(listed, "all");
+    expect(
+        all != nullptr && all->count == every_row(model).size(),
+        "All actions does not count its own rows"
+    );
 
     const std::vector<std::string> ids = category_ids(model.categories());
     int menus_entries = 0;
@@ -1163,6 +1272,7 @@ void undo_steps() {
 
 int main() {
     categories_and_letters();
+    only_the_games_commands();
     common_commands();
     undo_steps();
     filters_and_search();
@@ -1181,8 +1291,9 @@ int main() {
     draft_chord_blocks_save();
     unknown_binding();
     tag_group();
+    game_named_actions();
     developer_category();
     menu_button_names();
     button_names_follow_the_interface_language();
-    return oa::test::failed_checks() == 0 ? 0 : 1;
+    return oa::test::check_exit_status();
 }

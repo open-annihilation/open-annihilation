@@ -181,6 +181,14 @@ void test_list_box() {
     end.key = key::home;
     window_dispatch(&list->base, &end);
     check(list->selected == 0 && list->top == 0, "home selects the first item");
+    end.key = key::end;
+    window_dispatch(&list->base, &end);
+    check(list->selected == 5, "end selects the last item");
+    end.key = key::page_up;
+    window_dispatch(&list->base, &end);
+    check(list->selected == 2, "page up goes back a page");
+    end.key = key::home;
+    window_dispatch(&list->base, &end);
     list_box_remove(list, items[0]);
     window_destroy(items[0]);
     check(list->count == 5 && list_box_item(list, 0) == items[1], "remove");

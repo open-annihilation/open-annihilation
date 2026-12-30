@@ -4,18 +4,24 @@ This module installs packages into a folder of the player's own folder. One
 table of kinds says what differs; it holds the mod kind, `oamod`, the
 map pack kind, `oamap`, the language pack kind, `oalang`, the expansion
 kind, `expansion`, the mutator kind, `oamut`, the brain kind,
-`oabrain`, and the key layout kind, `oakeys`. A mod package is a zip archive of a mod's folder, the one that
+`oabrain`, the key layout kind, `oakeys`, the graphics pack kind,
+`oagfx`, and the shader kind, `oashader`. A mod package is a zip archive
+of a mod's folder, the one that
 holds its `oamod.yaml`; it installs into `Mods/<id>`, by the id its profile
 gives, whatever the file is called. A map pack installs into `Maps/<id>`.
 A language pack installs into `Languages/<tag>`, by the tag its
 `language.yaml` gives. An expansion installs into `Expansions/<game>/<id>`
 and is copied by `install_oaexp`, which writes the table's files and a
 `.oa-content` record. A mutator installs into `Mutators/<id>`. A brain
-installs into `Brains/<id>`. A key layout installs into `Keys/<id>`. The module has no SDL: the game's runtime
-shows what it asks
-and answers (`src/app/runtime_mod_install.cpp`,
-"Mod packages" in [src/app](../README.md#mod-packages-oamod) and
-"Map packs" in [src/app](../README.md#map-packs-oamap)).
+installs into `Brains/<id>`. A key layout installs into `Keys/<id>`. A
+graphics pack installs into `Graphics/<id>`. The module has no SDL. The order of an
+install, from the file the player opened to what came of it, is `PackageSession`
+(`oa/app/shell/package_session.hpp`), which both games use. Each game's
+`PackageHost` shows the prompts and says what a change means to its run
+(`Runtime::ModInstallState` in `src/totala/app/runtime_mod_install.cpp`,
+`Installer` in `src/kingdoms/app/src/runtime_game_surface.cpp`; see
+"Mod packages" in [src/totala/app](../../totala/app/README.md#mod-packages-oamod) and
+"Map packs" in [src/totala/app](../../totala/app/README.md#map-packs-oamap)).
 
 ## Entry points
 
@@ -43,6 +49,11 @@ and answers (`src/app/runtime_mod_install.cpp`,
   player may have renamed it.
 - `uninstall_package` removes a package: its folder, and the `.backup`
   inside it, moved aside whole in one rename for the `Discarder`.
+- `ChangeWorker` (`oa/app/package_install/change_worker.hpp`) makes one of
+  these changes on a thread of its own. One that nothing holds has ended
+  when `start` returns. One that must wait goes on while the game draws, and
+  `pump`, asked once a frame, tells of it. `stop` gives it up as the game
+  closes.
 - `recover_changes` settles what a stop left, and `Discarder` deletes the
   folders a change drops a little at a time.
 - `read_installed_mod` and `read_backup`, the oamod kind's, read what a
@@ -76,7 +87,9 @@ makes when it is put in place then reaches no one.
 
 `oa/app/package_install/prompts.hpp` builds every prompt the install shows
 (`oa::ui::engine_settings::Prompt`): its text through the interface
-catalogue, its buttons and what each answers.
+catalogue, its buttons and what each answers. The questions and notices are
+written once in `src/prompts.cpp`; `src/kind_words.cpp` holds each kind's
+titles and sentences.
 
 `oa/app/package_install/handoff.hpp` has the instance lock and the hand-off
 folder a second start writes its files into for the copy already
@@ -92,7 +105,8 @@ there.
 
 `kKinds` in `src/kinds.cpp` is the table. It holds `oamod`, then `oamap`,
 then `oalang`, then `expansion`, then `oamut`, then `oabrain`, then
-`oakeys`. A mod uses the extension `.oamod`, the manifest `oamod.yaml`
+`oakeys`, `oagfx` and `oashader`. A mod uses the extension `.oamod`,
+the manifest `oamod.yaml`
 (at most 256 KiB), the root folder `Mods` and the prefix `.oamod-` on the
 installer's own folders and on the lock. A map pack uses `.oamap`,
 `oamap.yaml` (the same limit), the root folder `Maps` and the prefix
@@ -116,11 +130,17 @@ take the kind and build the seven folder names from its prefix
 fills what the package installs and the kind's own fields, `read_installed`
 and `read_backup` say what a folder holds, `plan` decides where it goes,
 `check_staged` checks the unpacked files before they are put in place (null
-checks nothing) and `prompts` words every prompt. The oamod hooks are
-`src/plan_oamod.cpp` and `src/prompts_oamod.cpp`
-(`oa/app/package_install/oamod.hpp`): the profile resolved twice, where a
-mod goes, and the words a mod install shows. `Package::profile` is that
-resolved profile, and null for every other kind.
+checks nothing) and `words` says what the prompts say. The oamod hooks are
+in `src/plan_oamod.cpp` (`oa/app/package_install/oamod.hpp`): the profile
+resolved twice, and where a mod goes. `Package::profile` is that resolved
+profile, and null for every other kind.
+
+`KindWords` (`src/kind_words.hpp`) gives a kind's titles, its sentences for
+the shared questions and its table of refusals. A refusal the table does not
+name is worded by the kind it follows (`rest`), then by the sentences every
+kind shares. Three hooks build what a kind asks in its own way: a mod's
+Install alongside, the sentence that replaces a language and an expansion's
+question.
 
 ### Adding a kind
 
@@ -130,10 +150,13 @@ A new kind is wired in five places, and nowhere in the generic files:
   `read_installed`, `read_backup`, `plan`, and `check_staged` when the
   staged files need a check of their own).
 - Its line in `add_library` in this module's `CMakeLists.txt`.
-- Its entry in `kKinds` in `src/kinds.cpp`.
-- Its branch in each function of `src/app/runtime_package_kinds.cpp`.
+- Its entry in `kKinds` in `src/kinds.cpp`, and its words in
+  `src/kind_words.cpp`.
+- Its branch in each function of `src/totala/app/runtime_package_kinds.cpp`,
+  and in Kingdoms' `Installer` where the kind needs one.
   `package_options` is where the runtime hands the hooks their `context`,
-  and `package_changed` is where the app takes in what a change put in place.
+  and `package_changed` is where the app takes in what a change put in place;
+  Kingdoms' are `options_for` and `changed`.
 - Its test `app-package-install-<kind>`.
 
 An expansion is the exception to the generic unpack. Its `plan` refuses
@@ -144,11 +167,11 @@ place it replaces the files where they are and keeps the files the game
 wrote beside them ([the standard](../../../docs/expansions/oaexp-standard.md)).
 
 A kind's own refusals go at the end of `Refusal`, worded by its
-`KindPrompts::refusal_text`.
+`KindWords::refusals`.
 
 ### Map packs (.oamap)
 
-The hooks are `src/plan_oamap.cpp` and `src/prompts_oamap.cpp`
+The hooks are in `src/plan_oamap.cpp`
 (`oa/app/package_install/oamap.hpp`). The shared reading, unpacking and
 renames are the ones above. Before a pack is put in place the kind checks,
 and refuses with every problem named:
@@ -158,13 +181,17 @@ and refuses with every problem named:
 - Every file a map lists, and every preview, is in the package. Names match
   ignoring ASCII case.
 - Every other file is one a map lists. A file outside `maps`, `features`,
-  `anims`, `objects3d` and `previews` is refused as outside those folders,
-  and one inside them that no map lists is refused as unused.
+  `anims`, `objects3d`, `previews` and `terrain` is refused as outside those
+  folders, and one inside them that no map lists is refused as unused.
+  `terrain` is where a Kingdoms pack keeps a picture the game does not
+  already have.
 - A preview is a PNG of at most 2 MiB and at most 1024 pixels on a side.
 - `requires.engine`, when the manifest writes one, is met by this build.
   The range is read with the shared engine-range rules, and the sentence
   names the range and this build's version.
-- Every map fits the game's content. `check_staged` calls the `FitHooks`
+- Every map fits the game's content, except a pack whose games are the
+  other title: that pack is not compared with this game's folders, and the
+  lists grey it. `check_staged` calls the `FitHooks`
   that `PackageOptions::context` points to, once per map, with the
   expansions the manifest's `requiredExpansions` names, and the runtime's
   hook builds the store from the base game, the expansions that are on and
@@ -196,7 +223,7 @@ another kind, still wait for the settled main menu.
 
 ### Language packs (.oalang)
 
-The hooks are `src/plan_oalang.cpp` and `src/prompts_oalang.cpp`
+The hooks are in `src/plan_oalang.cpp`
 (`oa/app/package_install/oalang.hpp`). The shared reading, unpacking,
 renames, lock, `.backup`, recovery and origin record are the ones above.
 Before a pack is put in place the kind checks, and refuses with the problem
@@ -232,7 +259,7 @@ installed again; any other folder already there is replaced and kept as
 
 ### Mutators (.oamut)
 
-The hooks are `src/plan_oamut.cpp` and `src/prompts_oamut.cpp`
+The hooks are in `src/plan_oamut.cpp`
 (`oa/app/package_install/oamut.hpp`). The shared reading, unpacking,
 renames, lock, `.backup`, recovery and origin record are the ones above.
 Nothing in an install reads a script as Lua or runs one. Before a mutator
@@ -281,7 +308,7 @@ on first use and again after every mutator package change.
 
 ### Brains (.oabrain)
 
-The hooks are `src/plan_oabrain.cpp` and `src/prompts_oabrain.cpp`
+The hooks are in `src/plan_oabrain.cpp`
 (`oa/app/package_install/oabrain.hpp`). The shared reading, unpacking,
 renames, lock, `.backup`, recovery and origin record are the ones above.
 Nothing in an install parses a script or runs one. Before anything is
@@ -339,7 +366,7 @@ use and again after every brain package change.
 
 ### Key layouts (.oakeys)
 
-The hooks are `src/plan_oakeys.cpp` and `src/prompts_oakeys.cpp`
+The hooks are in `src/plan_oakeys.cpp`
 (`oa/app/package_install/oakeys.hpp`). The shared reading, unpacking,
 renames, lock, `.backup`, recovery and origin record are the ones above.
 Nothing in an install parses a chord itself: the manifest reader and the
@@ -362,6 +389,11 @@ layout reader do that. Before anything is written the kind checks, in
   package, with the chord's line and column. A warning is kept: the
   question for a file the player opened lists up to three under "This
   version cannot use:", then "and {n} more".
+
+`open_named_layout` (`oa/app/package_install/named_layout.hpp`) reads what
+`--keys` names for one run of either game: a folder, its `oakeys.yaml`, or a
+package, which is checked as above, read in memory and not installed. An id is
+left to the caller's Keys folder.
 
 `check_staged` is null. The revision is always 0. A file the player opened
 asks "Install the key layout {name} {version}?" before a new folder is made.
@@ -389,6 +421,65 @@ The installed layouts are listed by `oa-data-key-library` from each
 folder's `oakeys.yaml` and `.oa-origin.yaml` alone. The game reads the
 layout in use again when a package change replaces that folder. It keeps
 no separate listing of layouts.
+
+### Graphics packs (.oagfx)
+
+The hooks are in `src/plan_oagfx.cpp`
+(`oa/app/package_install/oagfx.hpp`). The shared reading, unpacking,
+renames, lock, `.backup`, recovery and origin record are the ones above.
+Nothing in an install builds a lookup or draws a unit. Before anything is
+written the kind checks, in `read_manifest`, and refuses with the problem
+named:
+
+- `oagfx.yaml` reads with the graphics-pack manifest reader. Every
+  diagnostic is kept; the prompt shows the first three and the log has them
+  all.
+- An id that starts `own-` is kept for the player's own changes.
+- The id can name a folder on Windows.
+- Every file is the manifest, an asset `file`, or in a folder `shaders`
+  lists its `oashader.yaml` or a `.glsl` file directly inside it. A file
+  outside that list is refused. A named asset file that the archive does not
+  hold is refused; a shader folder's files are not required, since a shader
+  that cannot be read is passed over alone when the pack is drawn.
+- When the package reader can open an entry, a texture is exactly
+  width times height times the bytes of its format, a model is not empty
+  and at most 256 MiB, and each file of a shader folder is not empty and at
+  most 256 KiB. A model that lists `surfaces` is read, and every part of it
+  has a listed material and picture coordinates; the sentence names the
+  model's file and the material. A model that lists `kept-pieces` is read,
+  and has a node for each; the sentence names the model's file and the
+  piece. A model with neither is not read.
+  Archive paths match with ASCII case and `\` against `/` folded.
+- `requires.engine`, when the manifest writes one, is met by this build.
+  The sentence names the range and this build's version.
+
+`check_staged` is null. The revision is always 0. A file the player opened
+asks "Install the graphics pack {name} {version}?" before a new folder is
+made. The same version asks to reinstall. Another version asks to update.
+Nothing is installed alongside. A catalogue package whose target's origin
+record names the same registry replaces that folder with no question and
+keeps one `.backup`, before the versions are compared. The same id from
+another registry asks to replace, and the question names both registries. A
+folder named `own-…`, or one whose origin record says the player's own
+changes, is left as it is. A folder that holds nothing but empty folders
+reads as missing.
+
+The installed prompt says "{name} is installed. It changes how units are
+drawn. It does not change the game." and offers Open folder and OK. Play
+now is never offered: installing a graphics pack does not change the game,
+and a pack is not part of what network play compares.
+
+### Individual shaders (.oashader)
+
+`src/plan_oashader.cpp` checks the two files of a [shader package](../../../docs/mods/shader-packages.md)
+with the shader reader. The game comes from the menu's profile or defaults
+to Total Annihilation. Before placement, `load_shader_folder` checks the
+staged files again and the installer checks for required expansions in
+the player's folder and the folder of the game in play.
+A refusal shows the source check's own line.
+The kind shares the graphics pack's install plan, folder protection and
+backup rules, with `Shaders/<id>` as its target and `.oashader-` as its
+prefix for temporary names.
 
 ## What a package holds
 
@@ -567,7 +658,9 @@ a replace that fails leaves the previous record as it was.
 - `app-mod-install-change`: an install, three replaces, a reinstall, two roll
   backs and an install alongside in a scratch Mods folder; a rename refused
   at each step of each change; every crash point settled; the folders
-  recovery cannot settle; the retries and waits; a rename never replacing;
+  recovery cannot settle; the retries and waits; a change that waits on a
+  `ChangeWorker`, to its end or given up at each rename and then settled by
+  recovery; a rename never replacing;
   links in a discard folder; a `.backup` linked to a folder outside Mods,
   dropped by a replace and refused by a roll back, and a discard folder
   that is such a link, each leaving that folder whole; the Windows reparse
@@ -612,10 +705,15 @@ a replace that fails leaves the previous record as it was.
   `discard_pending_change`, leaving the installed version, its record and
   `.backup`, with no staged files, while a waiting roll back is left.
 - `app-package-install-kinds`: the kind table holds `oamod`, `oamap`,
-  `oalang`, `expansion`, `oamut`, `oabrain` and `oakeys`, a file is a package by
-  those extensions, the seven folder names of each, and a made-up kind
+  `oalang`, `expansion`, `oamut`, `oabrain`, `oakeys`, `oagfx` and `oashader`,
+  a file is a package by those extensions, the seven folder names of each, and a made-up kind
   built in the test installs, replaces, rolls back, recovers and discards
   through the generic code, including a staged check that refuses.
+- `app-package-install-oashader` checks the file questions, replacement,
+  reinstall, recovery, refusals and the Kingdoms Library with Iron Plague.
+  `native-shader-install` answers the main menu's questions for both
+  examples and checks the installed files. Damage Flash requires Core
+  Contingency in this check.
 - `app-package-install-oamut`: a mutator installed into a scratch Mutators
   folder, a reinstall question for the same package, an update that keeps
   `.backup` and a roll back that swaps them, a catalogue replace from the
@@ -637,8 +735,8 @@ a replace that fails leaves the previous record as it was.
   folder, a reinstall question for the same package, an update that keeps
   `.backup` and a roll back that swaps them, a catalogue replace from the
   same registry with no question and a question that names another
-  registry, a package inside one top folder, a binding this build does not
-  know listed on the question, and each refusal, including a missing
+  registry, what `--keys` names, a package inside one top folder, a binding
+  this build does not know listed on the question, and each refusal, including a missing
   manifest, a malformed chord, the ids `own-oa-default`, `classic` and
   `con`, a note inside a folder, an icon, an unmet engine, and an own
   folder left as it was. The installed prompt offers no Play now.
@@ -659,7 +757,7 @@ a replace that fails leaves the previous record as it was.
 
 The native checks `native-mod-install`, `native-library-install` and
 `native-language-install` (`docs/development/testing.md`,
-[src/app](../README.md#the-library)) install packages in the game itself.
+[src/totala/app](../../totala/app/README.md#the-library)) install packages in the game itself.
 
 ## Limitations
 

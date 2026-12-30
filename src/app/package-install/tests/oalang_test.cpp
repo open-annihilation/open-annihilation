@@ -8,6 +8,7 @@
 
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oalang.hpp"
+#include "oa/app/package_install/prompts.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/languages/language_pack.hpp"
 #include "oa/formats/zip.hpp"
@@ -35,6 +36,13 @@ namespace languages = oa::data::languages;
 namespace oalang = install::oalang;
 namespace zip = oa::formats::zip;
 using install::Change;
+
+/// Returns the kind the tests install, whose words the prompts show.
+///
+/// @return the language kind
+const install::PackageKind& tested_kind() {
+    return *install::find_kind("oalang");
+}
 
 /// The tag the pseudo pack installs.
 constexpr std::string_view kTag = "en-XA";
@@ -279,7 +287,7 @@ void expect_refused(
     const auto opened = install::open_package(file);
     OA_CHECK(!opened.package);
     OA_CHECK(opened.problem.refusal == refusal);
-    const std::string sentence = oalang::refusal_text(opened.problem);
+    const std::string sentence = install::refusal_text(tested_kind(), opened.problem);
     OA_CHECK(sentence.find(phrase) != std::string::npos);
     if (sentence.find(phrase) == std::string::npos)
         std::fprintf(stderr, "refusal: %s\n", sentence.c_str());
@@ -324,8 +332,8 @@ void test_installs(
     }
     OA_CHECK(first.package.has_value());
     if (first.package) {
-        const auto question = oalang::question_prompt(
-            first.plan, first.package->incoming, "pseudo-1.oalang", root, false
+        const auto question = install::question_prompt(
+            tested_kind(), first.plan, first.package->incoming, "pseudo-1.oalang", root, false
         );
         OA_CHECK(question.prompt.title.find("INSTALL") != std::string::npos);
         bool alongside = false;
@@ -338,8 +346,8 @@ void test_installs(
     OA_CHECK(again.plan.kind == install::PlanKind::ask_reinstall);
     OA_CHECK(again.package.has_value());
     if (again.package) {
-        const auto reinstall = oalang::question_prompt(
-            again.plan, again.package->incoming, "pseudo-1.oalang", root, false
+        const auto reinstall = install::question_prompt(
+            tested_kind(), again.plan, again.package->incoming, "pseudo-1.oalang", root, false
         );
         OA_CHECK(reinstall.prompt.title.find("REINSTALL") != std::string::npos);
     }
@@ -350,8 +358,8 @@ void test_installs(
     OA_CHECK(asked.plan.kind == install::PlanKind::ask_update);
     OA_CHECK(asked.package.has_value());
     if (asked.package) {
-        const auto replace = oalang::question_prompt(
-            asked.plan, asked.package->incoming, "pseudo-2.oalang", root, false
+        const auto replace = install::question_prompt(
+            tested_kind(), asked.plan, asked.package->incoming, "pseudo-2.oalang", root, false
         );
         bool replace_button = false;
         for (const auto& button : replace.prompt.buttons)
@@ -473,7 +481,10 @@ void test_refusals(
             unpacking.staging(), *opened.package, options, unreadable
         ));
     OA_CHECK(unreadable.refusal == install::Refusal::font_unreadable);
-    OA_CHECK(oalang::refusal_text(unreadable).find("fonts/Pseudo.ttf") != std::string::npos);
+    OA_CHECK(
+        install::refusal_text(tested_kind(), unreadable).find("fonts/Pseudo.ttf") !=
+        std::string::npos
+    );
     unpacking.cancel();
     install::Discarder discarder;
     discarder.add(unpacking.discards());

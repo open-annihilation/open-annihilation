@@ -29,28 +29,24 @@ The scratch folders are removed whatever happens, so a second run starts as the
 first did. The script exits 77 when no game data is installed.
 """
 
-import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import tempfile
 import time
 import zipfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import show
+from native_offline import Failure, preferences_text, quiet_environment, RUNNER
+from native_recording import recording_sectors
+
 
 RUN_TIMEOUT_SECONDS = 900
 KILL_WAIT_SECONDS = 240
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-)
 LOOPBACK_TICKS = 3000
 # The computer-player loopback reads every record one machine sent before the other plays its
 # tick, so its trace is the same on every run with one seed; the plain loopback's depends on
@@ -86,71 +82,20 @@ packaging: {revision: 1, date: 2026-11-06, packager: Open Annihilation}
 """
 
 
-class ScriptFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-def quote_preference(text):
-    """One preferences token, quoted as the file stores it."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def write_preferences(path, record):
     """A preferences file with the setting on or off, and nothing else that asks a question."""
-    lines = [
-        PREFERENCES_HEADER,
-        quote_preference("open-annihilation.content-updates") + " " + quote_preference("never"),
-        quote_preference("open-annihilation.update-check") + " " + quote_preference("never"),
-        quote_preference("open-annihilation.first-run") + " " + quote_preference("done"),
-        quote_preference("open-annihilation.replays.record")
-        + " "
-        + quote_preference("on" if record else "off"),
-    ]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def game_environment():
-    """The environment every run of the game takes: no window, no sound."""
-    return dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-
-
-def game_command(native, game_dir, arguments, headless=True):
-    """The command line of one run of the game, mute, and headless unless the run is a check of its own."""
-    return [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        *(["--headless-check"] if headless else []),
-        *arguments,
-    ]
+    path.write_text(preferences_text(("open-annihilation.first-run", "done"),
+                                     ("open-annihilation.replays.record", "on" if record else "off")),
+                    encoding="utf-8")
 
 
 def run_game(native, game_dir, work, arguments, headless=True):
-    """Runs the game to its end. Returns its status and combined output."""
-    result = subprocess.run(
-        game_command(native, game_dir, arguments, headless),
-        cwd=work,
-        env=game_environment(),
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
+    """Runs the game to its end, headless unless the run is a check of its own.
 
-
-def show(output):
-    """Prints a run's output, so that a failure carries it."""
-    print(output, end="" if output.endswith("\n") or output == "" else "\n")
+    Returns its status and combined output.
+    """
+    return native_check.run_game(native, game_dir, work, *(["--headless-check"] if headless else []),
+                                 *arguments, timeout=RUN_TIMEOUT_SECONDS)
 
 
 def loopback_arguments(user, preferences, extra, ticks=LOOPBACK_TICKS):
@@ -186,7 +131,7 @@ def read_meta(replay):
 
 
 def play_clean(native, game_dir, work, replay, label):
-    """Plays a replay to its end. Raises ScriptFailure unless no record and no tick failed."""
+    """Plays a replay to its end. Raises Failure unless no record and no tick failed."""
     user = work / ("play-" + label)
     status, output = run_game(native, game_dir, work, [
         "--play-demo",
@@ -203,35 +148,13 @@ def play_clean(native, game_dir, work, replay, label):
     found = DEMO_SUMMARY.search(output)
     if found is None or status != 0:
         show(output)
-        raise ScriptFailure(f"playing {replay.name} exited with {status} and no clean summary")
+        raise Failure(f"playing {replay.name} exited with {status} and no clean summary")
     if found.group(1) != "0" or found.group(2) != "0":
         show(output)
-        raise ScriptFailure(
+        raise Failure(
             f"playing {replay.name} had {found.group(1)} record errors and "
             f"{found.group(2)} tick errors"
         )
-
-
-def tad_sectors(path):
-    """The types of the sectors of a .tad recording, in order."""
-    data = path.read_bytes()
-    chunks = []
-    position = 0
-    while position + 2 <= len(data):
-        length = int.from_bytes(data[position:position + 2], "little")
-        if length < 2 or position + length > len(data):
-            break
-        chunks.append(data[position + 2:position + length])
-        position += length
-    if len(chunks) < 2 or len(chunks[1]) < 4:
-        raise ScriptFailure(f"{path.name} has no sector count")
-    count = int.from_bytes(chunks[1][:4], "little")
-    types = []
-    for body in chunks[2:2 + count]:
-        if len(body) < 4:
-            raise ScriptFailure(f"{path.name} has a short sector")
-        types.append(int.from_bytes(body[:4], "little"))
-    return types
 
 
 def expect_a_replay(native, game_dir, work):
@@ -245,18 +168,18 @@ def expect_a_replay(native, game_dir, work):
     ))
     if status != 0 or not target.is_file():
         show(output)
-        raise ScriptFailure(f"the recorded loopback exited with {status} and wrote no replay")
+        raise Failure(f"the recorded loopback exited with {status} and wrote no replay")
     kept = files_below(user / "Recordings")
     expected = ["default/loopback.oademo", "default/loopback.oademo.oa-content"]
     if kept != expected:
         show(output)
-        raise ScriptFailure(f"the recordings folder holds {kept}, not {expected}")
+        raise Failure(f"the recordings folder holds {kept}, not {expected}")
     meta, names = read_meta(target)
     if names[:3] != ["oademo", "meta.json", "manifest.json"] or "recording.tad.zst" not in names:
-        raise ScriptFailure(f"the replay holds the entries {names}")
+        raise Failure(f"the replay holds the entries {names}")
     players = [player.get("name", "") for player in meta.get("players", [])]
     if len(players) != 2 or "" in players or len(set(players)) != 2:
-        raise ScriptFailure(f"meta.json names the players {players}, not two")
+        raise Failure(f"meta.json names the players {players}, not two")
     recorded = meta.get("recorded", {})
     if (
         recorded.get("how") != "multiplayer"
@@ -265,7 +188,7 @@ def expect_a_replay(native, game_dir, work):
         or meta.get("game", {}).get("kind") != "multiplayer"
         or not meta.get("recording", {}).get("addresses_removed")
     ):
-        raise ScriptFailure(f"meta.json describes the game as {json.dumps(meta)[:400]}")
+        raise Failure(f"meta.json describes the game as {json.dumps(meta)[:400]}")
     play_clean(native, game_dir, work, target, "one")
     print(f"replays record: {target.name} names {players[0]} and {players[1]} and plays clean")
 
@@ -289,28 +212,28 @@ def expect_the_wire_unchanged(native, game_dir, work):
         presence = PRESENCE.search(output)
         if status != 0 or presenting is None or presence is None or not trace.is_file():
             show(output)
-            raise ScriptFailure(f"the loopback with the setting {label} exited with {status}")
+            raise Failure(f"the loopback with the setting {label} exited with {status}")
         if record and not (user / "Recordings" / "default" / "wire.oademo").is_file():
             show(output)
-            raise ScriptFailure("the loopback with the setting on wrote no replay")
+            raise Failure("the loopback with the setting on wrote no replay")
         if not record and (user / "Recordings").exists():
             show(output)
-            raise ScriptFailure("the loopback with the setting off wrote a Recordings folder")
+            raise Failure("the loopback with the setting off wrote a Recordings folder")
         results.append((trace.read_bytes(), presenting.group(0), presence.group(0)))
     (off_trace, off_presenting, off_presence), (on_trace, on_presenting, on_presence) = results
     if not off_trace or off_trace != on_trace:
-        raise ScriptFailure(
+        raise Failure(
             f"the trace digests differ with the setting on and off "
             f"({len(off_trace)} and {len(on_trace)} bytes)"
         )
     if off_presenting != on_presenting or off_presence != on_presence:
-        raise ScriptFailure(
+        raise Failure(
             f"the setup blocks differ: {off_presenting!r} and {on_presenting!r}, "
             f"{off_presence!r} and {on_presence!r}"
         )
     presented, blocks = (int(count) for count in re.findall(r"\d+", off_presenting))
     if presented != 0 or blocks == 0:
-        raise ScriptFailure(f"the game with no profile presents a recorder: {off_presenting!r}")
+        raise Failure(f"the game with no profile presents a recorder: {off_presenting!r}")
     print(
         f"replays record: the trace is the same {len(off_trace)} bytes with the setting on and "
         "off; no setup block presents a recorder"
@@ -337,9 +260,10 @@ def expect_a_crash_finished(native, game_dir, work):
     log = work / "crash-game.log"
     with log.open("w", encoding="utf-8", errors="replace") as written:
         game = subprocess.Popen(
-            game_command(native, game_dir, arguments),
+            [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
+             "--headless-check", *arguments],
             cwd=work,
-            env=game_environment(),
+            env=quiet_environment(),
             stdout=written,
             stderr=subprocess.STDOUT,
             text=True,
@@ -355,14 +279,14 @@ def expect_a_crash_finished(native, game_dir, work):
                 time.sleep(0.25)
             if game.poll() is not None or grown == 0:
                 show(log.read_text(encoding="utf-8", errors="replace"))
-                raise ScriptFailure("the recording did not grow while the game was played")
+                raise Failure("the recording did not grow while the game was played")
         finally:
             game.kill()
             game.wait()
     output = log.read_text(encoding="utf-8", errors="replace")
     if target.exists():
         show(output)
-        raise ScriptFailure("a killed game wrote its replay")
+        raise Failure("a killed game wrote its replay")
     # Both machines of the loopback record: each leaves a recording of its own.
     left = files_below(user / "Recordings" / ".replays" / "partial")
     streams = sorted(name for name in left if name.endswith(".part"))
@@ -371,10 +295,10 @@ def expect_a_crash_finished(native, game_dir, work):
         for suffix in (".start", ".lock"):
             if stem + suffix not in left:
                 show(output)
-                raise ScriptFailure(f"the killed game left {left}, with no {stem + suffix}")
+                raise Failure(f"the killed game left {left}, with no {stem + suffix}")
     if not streams:
         show(output)
-        raise ScriptFailure(f"the killed game left {left}")
+        raise Failure(f"the killed game left {left}")
     # The next start, of any run, finishes them.
     status, started = run_game(native, game_dir, work, [
         "--check-recording-hook",
@@ -386,12 +310,12 @@ def expect_a_crash_finished(native, game_dir, work):
     finished = sorted((user / "Recordings" / "default").glob("*.oademo"))
     if status != 0 or len(finished) != len(streams) or "finished the recording" not in started:
         show(started)
-        raise ScriptFailure(
+        raise Failure(
             f"the next start exited with {status} and finished {len(finished)} of "
             f"{len(streams)} recordings"
         )
     if files_below(user / "Recordings" / ".replays" / "partial"):
-        raise ScriptFailure("the files of the finished recordings are still being kept")
+        raise Failure("the files of the finished recordings are still being kept")
     packets = 0
     for index, replay in enumerate(finished):
         meta, _ = read_meta(replay)
@@ -401,12 +325,12 @@ def expect_a_crash_finished(native, game_dir, work):
             or len(meta.get("players", [])) != 2
             or meta.get("recording", {}).get("packets", 0) < 1
         ):
-            raise ScriptFailure(
+            raise Failure(
                 f"meta.json describes the finished {replay.name} as {json.dumps(meta)[:400]}"
             )
         packets = max(packets, meta["recording"]["packets"])
         if not Path(str(replay) + ".oa-content").is_file():
-            raise ScriptFailure(f"{replay.name} has no content note")
+            raise Failure(f"{replay.name} has no content note")
         play_clean(native, game_dir, work, replay, f"crash-{index}")
     print(
         f"replays record: a game killed at {grown} bytes was finished as {len(finished)} replays "
@@ -431,13 +355,13 @@ def expect_the_hack_layout(native, game_dir, work):
     replays = sorted(recordings.rglob("*.oademo")) if recordings.is_dir() else []
     if status != 0 or not tads:
         show(output)
-        raise ScriptFailure(f"the recorder hack's loopback exited with {status} and wrote no .tad")
+        raise Failure(f"the recorder hack's loopback exited with {status} and wrote no .tad")
     if replays:
-        raise ScriptFailure(f"the recorder hack's game also wrote {[path.name for path in replays]}")
+        raise Failure(f"the recorder hack's game also wrote {[path.name for path in replays]}")
     for tad in tads:
-        types = tad_sectors(tad)
+        types = [kind for kind, _ in recording_sectors(tad.read_bytes(), tad.name)]
         if ADDRESS_SECTOR in types:
-            raise ScriptFailure(f"{tad.name} holds a sector of network addresses")
+            raise Failure(f"{tad.name} holds a sector of network addresses")
     print(f"replays record: the recorder hack wrote {len(tads)} .tad and no .oademo, no address sector")
 
 
@@ -456,10 +380,10 @@ def expect_no_folder_for_a_headless_run(native, game_dir, work):
     ])
     if status != 0:
         show(output)
-        raise ScriptFailure(f"the headless loopback exited with {status}")
+        raise Failure(f"the headless loopback exited with {status}")
     if (user / "Recordings").exists():
         show(output)
-        raise ScriptFailure(f"a headless game wrote {files_below(user / 'Recordings')}")
+        raise Failure(f"a headless game wrote {files_below(user / 'Recordings')}")
     print("replays record: a headless game without --record-game writes no Recordings folder")
 
 
@@ -506,53 +430,44 @@ def expect_every_need_has_a_digest(native, game_dir, work):
         ])
         if status != 0 or not target.is_file():
             show(output)
-            raise ScriptFailure(f"the {label} mod's loopback exited with {status} and wrote no replay")
+            raise Failure(f"the {label} mod's loopback exited with {status} and wrote no replay")
         needs = manifest_needs(target)
         mods = [need for need in needs if need.get("kind") == "oamod"]
         if len(mods) != 1 or mods[0].get("id") != mod_id:
-            raise ScriptFailure(f"the {label} mod's manifest holds the needs {json.dumps(needs)}")
+            raise Failure(f"the {label} mod's manifest holds the needs {json.dumps(needs)}")
         digest = mods[0].get("sha256", "")
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
-            raise ScriptFailure(f"the {label} mod's need has the digest {digest!r}")
+            raise Failure(f"the {label} mod's need has the digest {digest!r}")
         if expected is not None and digest != expected:
-            raise ScriptFailure(f"the {label} mod's need has the digest {digest}, not the folder's {expected}")
+            raise Failure(f"the {label} mod's need has the digest {digest}, not the folder's {expected}")
         for need in needs:
             if need.get("kind") in ("oamod", "oamap", "oamut") and not re.fullmatch(
                 r"[0-9a-f]{64}", need.get("sha256", "")
             ):
-                raise ScriptFailure(f"{need.get('kind')} {need.get('id')} has no digest")
+                raise Failure(f"{need.get('kind')} {need.get('id')} has no digest")
         play_clean(native, game_dir, work, target, "digest-" + label)
     print("replays record: a mod folder's replay names the folder's digest, a profile's its own; every need has one")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    game_dir = args.game_dir.resolve()
+    args = native_check.arguments(__doc__)
+    game_dir = args.game_dir
     if not game_dir.is_dir():
         print("replays record: skipped, no installed game")
         return 77
-    native = args.native.resolve()
-    scratch_root = args.scratch_root.resolve()
-    scratch_root.mkdir(parents=True, exist_ok=True)
+    native = args.native
+    scratch_root = args.scratch_root
     with tempfile.TemporaryDirectory(prefix="native-replays-record-", dir=scratch_root) as temporary:
         work = Path(temporary)
-        try:
-            expect_a_replay(native, game_dir, work)
-            expect_the_wire_unchanged(native, game_dir, work)
-            expect_a_crash_finished(native, game_dir, work)
-            expect_the_hack_layout(native, game_dir, work)
-            expect_no_folder_for_a_headless_run(native, game_dir, work)
-            expect_every_need_has_a_digest(native, game_dir, work)
-        except ScriptFailure as failure:
-            print(f"replays record: FAILED: {failure}")
-            return 1
+        expect_a_replay(native, game_dir, work)
+        expect_the_wire_unchanged(native, game_dir, work)
+        expect_a_crash_finished(native, game_dir, work)
+        expect_the_hack_layout(native, game_dir, work)
+        expect_no_folder_for_a_headless_run(native, game_dir, work)
+        expect_every_need_has_a_digest(native, game_dir, work)
     print("replays record: all checks passed")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    native_check.run(main, "replays record")

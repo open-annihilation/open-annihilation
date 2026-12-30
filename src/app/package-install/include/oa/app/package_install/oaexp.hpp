@@ -8,7 +8,6 @@
 #pragma once
 
 #include "oa/app/package_install.hpp"
-#include "oa/app/package_install/prompts.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles.hpp"
 
@@ -74,80 +73,6 @@ struct PackageFrom {
 /// @return a refusal
 [[nodiscard]] InstallPlan plan_install(const Incoming& incoming, const FolderHooks& hooks);
 
-/// Returns the prompt shown while an expansion package is checked.
-///
-/// @param incoming the expansion
-/// @param done_bytes the bytes hashed or copied so far
-/// @param total_bytes the package file's size, or the bytes it copies
-/// @param phase what the prompt says
-/// @param file_name the package's name
-/// @return the prompt: CANCEL
-[[nodiscard]] PackagePrompt installing_prompt(
-    const Incoming& incoming,
-    uint64_t done_bytes,
-    uint64_t total_bytes,
-    InstallingPhase phase,
-    std::string_view file_name
-);
-
-/// Returns the question a file the player opened would ask.
-///
-/// @param plan the plan
-/// @param incoming the expansion
-/// @param file_name the package's name
-/// @param root the folder packages of this kind use
-/// @param played unused; an expansion is not played as a mod
-/// @return the prompt: CANCEL, and INSTALL
-[[nodiscard]] PackagePrompt question_prompt(
-    const InstallPlan& plan,
-    const Incoming& incoming,
-    std::string_view file_name,
-    const std::filesystem::path& root,
-    bool played
-);
-
-/// Returns the prompt shown when an expansion the player opened is in place.
-///
-/// @param incoming the expansion
-/// @param folder the folder it was copied into
-/// @param play_now unused; an expansion is turned on in the Library
-/// @return the prompt: OPEN FOLDER and OK
-[[nodiscard]] PackagePrompt
-installed_prompt(const Incoming& incoming, const std::filesystem::path& folder, bool play_now);
-
-/// Returns the prompt shown when an expansion already in place is copied again.
-///
-/// @param change what the copy did
-/// @param now the expansion
-/// @param before what the folder held
-/// @param folder the folder
-/// @param result what the copy left behind
-/// @param play_now unused
-/// @return the prompt: OPEN FOLDER and OK
-[[nodiscard]] PackagePrompt updated_prompt(
-    Change change,
-    const Incoming& now,
-    const InstalledPackage& before,
-    const std::filesystem::path& folder,
-    const ChangeResult& result,
-    bool play_now
-);
-
-/// Returns why an expansion package was refused, in the player's words.
-///
-/// @param problem the refusal
-/// @return the sentence
-[[nodiscard]] std::string refusal_text(const Problem& problem);
-
-/// Returns the prompt shown when an expansion package was refused.
-///
-/// @param file_name the package's name
-/// @param problem the refusal
-/// @param change_failed true when the copy itself failed
-/// @return the prompt: OK
-[[nodiscard]] PackagePrompt
-refused_prompt(std::string_view file_name, const Problem& problem, bool change_failed);
-
 /// Copies an expansion package into the player's folder.
 ///
 /// The manifest's id is a built-in expansion, and every file is checked
@@ -187,9 +112,8 @@ refused_prompt(std::string_view file_name, const Problem& problem, bool change_f
 ///
 /// The manifest is still read against the built-in table, so the id, the
 /// name, extends and needs are that expansion's. `files` is the table the
-/// bytes are compared to. The game does not call this: install_oaexp passes
-/// the built-in bundle. A test passes its own table, whose bytes the built-in
-/// table does not know, and install_oaexp refuses that package.
+/// bytes are compared to. A catalogue install passes the built-in bundle
+/// named by the listing so another expansion cannot take its place.
 ///
 /// @param package the .oaexp file
 /// @param user_folder the player's folder
@@ -198,6 +122,7 @@ refused_prompt(std::string_view file_name, const Problem& problem, bool change_f
 /// @param[out] installed the folder it was copied into; may be null
 /// @param[out] problem why it was refused
 /// @param from the package's SHA-256, when known, and its catalogue release
+/// @param options the waits for files held by other programs
 /// @return true when the expansion is in place
 [[nodiscard]] bool install_expansion_package(
     const std::filesystem::path& package,
@@ -206,7 +131,8 @@ refused_prompt(std::string_view file_name, const Problem& problem, bool change_f
     const oa::data::content_bundles::Bundle& files,
     std::filesystem::path* installed,
     Problem& problem,
-    const PackageFrom& from = {}
+    const PackageFrom& from = {},
+    const ChangeOptions& options = {}
 );
 
 /// Removes an installed expansion.

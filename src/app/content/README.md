@@ -3,7 +3,95 @@
 The content service keeps every registry in effect, built-in and added, and
 the catalogue cached for each one. A worker thread fetches a catalogue and
 its signature, checks them, and tries the next mirror when a source cannot
-be used. The main thread reads an immutable snapshot. There is no UI.
+be used. The main thread reads an immutable snapshot. The service runs without a window.
+
+Both games read installed map packs with `MapPacks` in
+`oa/app/content/map_packs.hpp`. `mount_pack_map` exposes one map's files
+and checks them with the game's terrain reader before play.
+
+Both games use `oa/app/content/expansion.hpp` to refresh the catalogues,
+compare the offered package with the installed record and follow the
+Library download through installation. An expansion must extend the game
+being played and its manifest must match the id in the catalogue.
+Kingdoms can enter the War Room with its own console when no package is
+listed. The session reads a complete package as it opens.
+
+Game files and the desktop setup use `DemoDownload` to offer a demo from
+the built-in Core Prime catalogue. A request uses the registry's install ID
+and a download key. Turning the ID off leaves only local choices. The
+worker checks the installer's length and SHA-256, then the demo unpacker
+checks the game archive before publishing it in Games. Interrupted files
+can resume on the next request without changing the Library's saved queue.
+
+`oa/app/content/library.hpp` builds the Library's listings and queue rows.
+Installers stay on the startup screens. Expansions go in the expansion
+chooser, and cancelled downloads leave the queue.
+
+The same header reads what an installed mutator, brain and key layout say of
+themselves, for every game: `facts_of`, `brain_facts_of` and `key_facts_of`
+copy a manifest's facts, `mutator_at`, `brain_at` and `layout_at` find the
+installed copy in a package's folder, `own_key_layout` tells the player's own
+key changes from a layout, `name_mutator_facts`, `name_brain_facts` and
+`name_key_facts` fill the names those facts show, and `fill_key_preferences`
+copies the layout in use. `key_moves_between` works out what USE would move
+from one layout to another, and `forget_key_layout` takes away every choice of
+one that was uninstalled. The game is a parameter: the id packages name its
+base game by, `LibraryFacts::base_game` (`oa/ui/library/facts.hpp`), copied
+onto `Inputs::base_game`. A works-with entry of that id stays unnamed.
+`fill_library_packages` takes the game's `LibraryFacts`, copies its base game
+and the mod it plays onto the inputs, and gives each installed mutator, brain
+and key layout its facts. Total Annihilation's own feed calls the same
+readers from its worker; Kingdoms' Library calls the function itself, with
+the facts of its game surface.
+
+`oa/app/content/language_cards.hpp` makes the cards of the first-run setup's
+language step for the setup before a game and for each game's welcome: the
+built-in languages, the installed packs and the packs Core Prime offers,
+each with its download. A game that draws only in its own fonts, as Kingdoms
+does, asks for the languages those fonts hold.
+
+`LanguageStep` (`oa/app/content/language_step.hpp`) is that step itself for
+all three: it queues the pack of a chosen card, waits for it, tries it again,
+stops it, and keeps a refusal on the card. A host gives it the download queue
+and says how a language is shown. The setup before a game installs no pack, so
+it never calls `follow`.
+
+The same header lists the languages to download in Settings, for both games:
+`list_languages_to_download` makes the rows under the installed languages, and
+`show_language_asked` shows on a chosen row whether its download was queued.
+
+`Session` (`oa/app/content/session.hpp`) holds one game's registries and
+download queue. It hands a finished download to the installer's inbox and
+gives the queue what the installer reports. Total Annihilation's runtime and
+Kingdoms' Library (`src/kingdoms/app/src/library_offers.hpp`) each make one
+with their own game id. `oa/app/content/offers.hpp` puts what a session
+offers onto the Library's lists: registries, listings, updates and the
+queue. `offer_library_packages` does all of it for a game whose Library has
+no worker, and asks it for a registry's picture. `fill_library_packages` then installs what was downloaded. It asks
+no question, so a download that would replace a copy from somewhere else is
+refused (`PackageOptions::refuse_to_ask`). The installer checks the folder
+it chose for the download. Only a later release of the same entry in the
+same registry may replace that copy.
+
+Kinds installed this way are added to the caller's `arrived` list. Kingdoms
+reads it to show a language pack or a key layout at once.
+
+`oa/app/content/package_changes.hpp` holds the changes that go on while
+another program holds the files: `PackageArrivals` for downloads, given to
+`fill_library_packages`, `PackageRemoval` for an Uninstall, given to
+`act_on_library_package`, and `roll_back_library_package`. Without the first
+two, both functions wait themselves. A download given up as the game closes
+goes back to the inbox.
+
+Both games offer Roll back for graphics packs with a readable kept copy.
+Kingdoms also offers it for an inactive mod whose kept copy the game can
+play. Total Annihilation can reload a mod in use. Restoring an older
+release brings back its update in the Library.
+
+`app-content-demo-screens` drives both startup windows on the dummy video
+driver against the signed loopback catalogue shared with `app-content-demo`.
+The two programs accept optional installer paths in game order. With no
+arguments they use a small program resource and a zipped cabinet.
 
 The same module stores the player's download settings: one install ID per
 registry, when to check for catalogue updates, and the size of the
@@ -18,6 +106,12 @@ downloaded files, and keeps the packages' badge pictures the Library shows.
   fetch. `snapshot` and `generation` are what a frame reads;
   `generation()` moves on whenever the snapshot changes.
 - `make_snapshot` merges registry views into that snapshot without a network.
+  Its entries are the packages listed for one game. An entry that omits
+  `supportedGames` is listed for Total Annihilation, and a language pack's
+  for every game: the catalogue's reader fills its list. `package_listed_for`
+  applies that rule to every kind, including map packs. `listed_package_count` is how many a
+  catalogue lists for the game; the registry card uses it with an empty
+  game id, which is the game being played.
 - `reference_urls` resolves a catalogue reference against the host that
   served the catalogue, then the registry's other sources.
 - `run_on_worker` queues a job on the worker, behind the work already
@@ -43,7 +137,8 @@ downloaded files, and keeps the packages' badge pictures the Library shows.
   folder. A registry that ships with the game can be turned off, not
   removed. `set_registry_enabled` turns a registry on or off and, when
   it is turned on, queues a refresh. `add_checked_mirror` stores a mirror
-  a check has accepted. These edits run on the calling thread. They write
+  a check has accepted. `remove_mirror` drops just the chosen player-added
+  address. These edits run on the calling thread. They write
   only `Registries.yaml` and the cache, and they write nothing while
   `Registries.yaml` could not be read. Nothing is trusted without its
   own catalogue verifying.
@@ -97,12 +192,16 @@ nothing writes it.
   these are the main thread's and touch no file or network.
   `fetch_waiting` is the worker's: it reads each picture from the folder,
   or fetches it, checks it and writes it there. `picture_digest` reads the
-  SHA-256 a picture's name gives. The Library's worker owns one
-  ([src/app](../README.md#the-library)).
+  SHA-256 a picture's name gives. Both games use `request_visible` to
+  choose rows and registry icons, then `apply` to give the pictures to
+  the Library. [Total Annihilation](../../totala/app/README.md#the-library)
+  reads installed badges during its package search. Kingdoms queues them
+  with `request_installed` on the catalogue worker. Both use
+  `read_installed_badge` for mod folders and manifest icons.
 
 The runtime owns one service and one queue from start to quit
 (`start_content`, `tick_content`, `content_service`, `content_downloads`
-in `src/app/runtime_content.cpp`). `queue_download` is how the game adds
+in `src/totala/app/runtime_content.cpp`). `queue_download` is how the game adds
 a package. `start_content` reads the update setting and each registry's
 install ID, without making one. `content_install_id` is how a download
 gets a registry's ID, making it then when none is stored.

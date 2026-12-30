@@ -20,20 +20,16 @@ unit-limit profile and the battle report, and the frame bench's turning
 view, built into the game. A suite without --benchmark-out, or naming a
 scene it does not know, is refused before it plays anything.
 """
-import argparse
 import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import RUNNER
+
 HERE = Path(__file__).resolve().parent
 QUICK = ["overview-2000-r1", "overview-5000-r1", "flyover-2000-r1", "flyover-5000-r1"]
 FALLBACK = "the Full tier's card path did not draw"
@@ -94,15 +90,8 @@ def check_run(result, scene, run, drawn):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    arguments.native = arguments.native.absolute()
-    arguments.game_dir = arguments.game_dir.absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__)
+
     with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
         shots = workdir / "shots"
@@ -157,4 +146,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "benchmark suite")

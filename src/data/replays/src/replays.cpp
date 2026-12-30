@@ -57,15 +57,6 @@ constexpr std::size_t read_chunk_bytes = 1U << 20U;
 /// Seconds in a day.
 constexpr int64_t seconds_per_day = 86400;
 
-/// The characters Windows-1252 gives the bytes 0x80 to 0x9F. The five bytes
-/// it leaves undefined, 0x81, 0x8D, 0x8F, 0x90 and 0x9D, stand for the
-/// characters of the same value, as every byte from 0xA0 does.
-constexpr std::array<uint16_t, 32> windows_1252_high = {
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
-
 /// Tells whether a text ends with an ending, without ASCII case.
 ///
 /// @param text the text
@@ -202,23 +193,6 @@ void take_content_note(const fs::path& file, Replay& replay) {
     }
 }
 
-/// Appends one character as UTF-8.
-///
-/// @param[in,out] out the text written so far
-/// @param code the character, below U+10000
-void append_utf8(std::string& out, uint32_t code) {
-    if (code < 0x80U) {
-        out.push_back(static_cast<char>(code));
-    } else if (code < 0x800U) {
-        out.push_back(static_cast<char>(0xC0U | (code >> 6U)));
-        out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
-    } else {
-        out.push_back(static_cast<char>(0xE0U | (code >> 12U)));
-        out.push_back(static_cast<char>(0x80U | ((code >> 6U) & 0x3FU)));
-        out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
-    }
-}
-
 /// Returns a recording's text as UTF-8.
 ///
 /// The text ends at its first NUL. A text that is UTF-8 is kept as it is; any
@@ -232,16 +206,7 @@ std::string recorded_text(std::string_view bytes) {
         bytes = bytes.substr(0, end);
     if (json::utf8_valid(bytes))
         return std::string(bytes);
-    std::string text;
-    text.reserve(bytes.size() * 2);
-    for (const char letter : bytes) {
-        const auto byte = static_cast<uint8_t>(letter);
-        uint32_t code = byte;
-        if (byte >= 0x80U && byte <= 0x9FU)
-            code = windows_1252_high[static_cast<std::size_t>(byte - 0x80U)];
-        append_utf8(text, code);
-    }
-    return text;
+    return oademo::utf8_of(bytes);
 }
 
 /// Reads a run of decimal digits.
@@ -403,6 +368,16 @@ void read_oademo(std::span<const uint8_t> bytes, Replay& replay) {
     fill_from_description(oademo::read_description(bytes), replay);
 }
 
+/// Names a short read only after the header has identified the recording.
+///
+/// @param error what the recording reader found
+/// @return the sentence for the Library
+std::string_view tad_problem(const std::optional<tad::Error>& error) {
+    if (error && error->offset != 0 && error->code == tad::ErrorCode::truncated)
+        return recording_incomplete;
+    return tad_unreadable;
+}
+
 /// Fills a replay from a `.tad`'s header, players and sectors, its last
 /// packet's time and its identity.
 ///
@@ -456,7 +431,7 @@ void fill_from_tad(
 void read_tad(std::span<const uint8_t> bytes, Replay& replay) {
     const tad::ParseResult parsed = tad::parse(bytes);
     if (!parsed.ok()) {
-        replay.damage = std::string(tad_unreadable);
+        replay.damage = tad_problem(parsed.error);
         return;
     }
     const tad::Demo& demo = *parsed.demo;
@@ -501,7 +476,7 @@ void read_long(ReplayFile& file, FileKind kind, Replay& replay) {
         oademo::RecordingWalk walk;
         if (!walk.open_tad(oademo::RecordingSource{&hashed, read_hashed})) {
             replay.damage =
-                std::string(walk.failure().unreadable ? file_unreadable : tad_unreadable);
+                walk.failure().unreadable ? file_unreadable : tad_problem(walk.failure().parse);
             return;
         }
         std::optional<uint64_t> last_time_ms;
@@ -510,7 +485,7 @@ void read_long(ReplayFile& file, FileKind kind, Replay& replay) {
             bool ended = false;
             if (!walk.next(packet, ended)) {
                 replay.damage =
-                    std::string(walk.failure().unreadable ? file_unreadable : tad_unreadable);
+                    walk.failure().unreadable ? file_unreadable : tad_problem(walk.failure().parse);
                 return;
             }
             if (ended)
@@ -705,10 +680,47 @@ Replay read_replay(std::span<const uint8_t> bytes, FileKind kind) {
     return replay;
 }
 
-Replay read_file(const fs::path& recordings, std::string_view path) {
+std::optional<FileKind> listed_kind_of(std::string_view name, const ReplayReader* reader) noexcept {
+    if (reader == nullptr)
+        return file_kind_of(name);
+    for (const std::string& ending : reader->endings)
+        if (ends_with_ascii(name, ending))
+            return FileKind::reader;
+    return std::nullopt;
+}
+
+namespace {
+
+/// Drops the files a reader hides while another file of the same name is listed.
+///
+/// @param reader the running game's reader
+/// @param[in,out] files the files, sorted by path in byte order
+void drop_hidden(const ReplayReader& reader, std::vector<Listed>& files) {
+    const auto& [hidden, shown] = reader.hidden_when_listed;
+    if (hidden.empty() || shown.empty())
+        return;
+    // The paths without their endings, so the folder is part of the name.
+    std::vector<std::string> stems;
+    for (const Listed& listed : files)
+        if (ends_with_ascii(listed.path, shown))
+            stems.push_back(listed.path.substr(0, listed.path.size() - shown.size()));
+    std::sort(stems.begin(), stems.end());
+    std::erase_if(files, [&](const Listed& listed) {
+        return ends_with_ascii(listed.path, hidden) &&
+               std::binary_search(
+                   stems.begin(),
+                   stems.end(),
+                   listed.path.substr(0, listed.path.size() - hidden.size())
+               );
+    });
+}
+
+} // namespace
+
+Replay read_file(const fs::path& recordings, std::string_view path, const ReplayReader* reader) {
     Replay replay;
     replay.path = std::string(path);
-    const std::optional<FileKind> named = file_kind_of(path);
+    const std::optional<FileKind> named = listed_kind_of(path, reader);
     replay.file = named.value_or(FileKind::oademo);
     const std::optional<fs::path> file = file_below(recordings, path);
     if (!file.has_value()) {
@@ -729,6 +741,12 @@ Replay read_file(const fs::path& recordings, std::string_view path) {
     replay.size = size;
     replay.modified = oa::platform::file_seconds_since_1970(written);
     replay.recorded = replay.modified;
+    if (replay.file == FileKind::reader) {
+        // The game's own reader opens the file, however long it is.
+        if (reader->fill == nullptr || !reader->fill(reader->context, *file, replay))
+            mark_damaged(replay, file_unreadable);
+        return replay;
+    }
     if (size > most_file_bytes) {
         // Too long to read whole: read a piece at a time, as nothing of it is held.
         ReplayFile opened;
@@ -779,9 +797,14 @@ namespace {
 /// @param folder the folder
 /// @param prefix the folder's path below Recordings, ending '/', or empty for Recordings
 /// @param depth how many folders below Recordings `folder` is
+/// @param reader the running game's reader; null is none
 /// @param[in,out] out the files found so far
 void walk(
-    const fs::path& folder, const std::string& prefix, std::size_t depth, std::vector<Listed>& out
+    const fs::path& folder,
+    const std::string& prefix,
+    std::size_t depth,
+    const ReplayReader* reader,
+    std::vector<Listed>& out
 ) {
     std::error_code error;
     fs::directory_iterator entries(folder, fs::directory_options::none, error);
@@ -794,9 +817,9 @@ void walk(
         if (!name.empty() && name.front() != '.' && !status_error && !fs::is_symlink(status)) {
             if (fs::is_directory(status)) {
                 if (depth < most_folder_depth)
-                    walk(entry.path(), prefix + name + "/", depth + 1, out);
+                    walk(entry.path(), prefix + name + "/", depth + 1, reader, out);
             } else if (fs::is_regular_file(status)) {
-                const std::optional<FileKind> kind = file_kind_of(name);
+                const std::optional<FileKind> kind = listed_kind_of(name, reader);
                 std::error_code size_error;
                 std::error_code time_error;
                 const uint64_t size = kind.has_value() ? entry.file_size(size_error) : 0;
@@ -818,17 +841,24 @@ void walk(
 
 } // namespace
 
-std::vector<Listed> list_folder(const fs::path& recordings) {
+std::vector<Listed> list_folder(const fs::path& recordings, const ReplayReader* reader) {
     std::vector<Listed> out;
-    walk(recordings, std::string(), 0, out);
+    walk(recordings, std::string(), 0, reader, out);
     std::sort(out.begin(), out.end(), [](const Listed& left, const Listed& right) {
         return left.path < right.path;
     });
+    if (reader != nullptr)
+        drop_hidden(*reader, out);
     return out;
 }
 
-Index scan(const fs::path& recordings, const Index& previous, const ScanHooks& hooks) {
-    const std::vector<Listed> files = list_folder(recordings);
+Index scan(
+    const fs::path& recordings,
+    const Index& previous,
+    const ScanHooks& hooks,
+    const ReplayReader* reader
+) {
+    const std::vector<Listed> files = list_folder(recordings, reader);
     std::vector<const Replay*> known;
     known.reserve(previous.replays.size());
     for (const Replay& replay : previous.replays)
@@ -847,10 +877,10 @@ Index scan(const fs::path& recordings, const Index& previous, const ScanHooks& h
             place != known.end() && (*place)->path == listed.path ? *place : nullptr;
         if (before != nullptr && before->size == listed.size &&
             before->modified == listed.modified && before->file == listed.file &&
-            before->needs_read) {
+            before->needs_read && before->refusal.empty()) {
             result.replays.push_back(*before);
         } else {
-            Replay replay = read_file(recordings, listed.path);
+            Replay replay = read_file(recordings, listed.path, reader);
             if (before != nullptr) {
                 replay.kept = before->kept;
                 // The file is read again for its needs. A timeline, a watched

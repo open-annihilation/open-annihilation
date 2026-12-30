@@ -16,7 +16,10 @@ file's findings rule by rule. Rules:
                          value, byte, word, dword or offset joined to two or
                          more hex digits;
   name-address           a name that ends in six to eight hex digits, one of
-                         them a digit, after an underscore;
+                         them a digit, after an underscore; or in five that
+                         hold both a letter and a digit, unless they read as
+                         a letter and a number (cells_d2005) or as a word and
+                         a bit width (atomic_add64);
   name-placeholder       a generated placeholder name: FUN, DAT, LAB or PTR,
                          an underscore and hex digits;
   name-unresolved        an unresolved name that carries its offset (unk and
@@ -26,6 +29,13 @@ file's findings rule by rule. Rules:
                          unk_7): name the field, constant or bit by what it
                          holds; a value that means "not known at run time"
                          carries no number and is left alone;
+  file-number            a source named by its place in a list: its stem, a
+                         test's _test or _cases left out, ends in a hyphen or
+                         an underscore and digits (orders-22.cpp,
+                         orders_03_test.cpp): name the file by what it does.
+                         A number that belongs to a word (sha256, rand15,
+                         save-2d) and a platform's own name (PLATFORM_NAMES)
+                         are left alone;
   flags-raw-mask         a hex literal masked into, or with, a name that ends
                          in flags (&, |, ^, their assignments, ~): name the
                          bit;
@@ -35,20 +45,26 @@ file's findings rule by rule. Rules:
                          digits; '+' and two to five hex digits holding a
                          digit and a hex letter or a leading zero; 'offset'
                          and a hex number) outside the file-format
-                         directories (FORMAT_DIRECTORIES): a record's
+                         directories (FORMAT_PATTERNS): a record's
                          OA_ASSERT_OFFSET pins give its offsets, and a
                          comment names the field instead;
   doc-block              a function declared or defined in a header without
                          a /// line directly above its declaration; a
                          defaulted or deleted function (= default,
                          = delete), whose behaviour a block could only
-                         restate, and the out-of-class definition of a
+                         restate, an override, documented where it is
+                         first declared, and the out-of-class definition of a
                          qualified name, documented where it is declared,
                          are left out;
   tier-virtual,          virtual, throw and the heap-allocating standard
-  tier-throw,            containers (HEAP_CONTAINERS) in the directories of
-  tier-heap-container    the core, base and simulation tiers (TIER_DIRECTORIES),
-                         outside their tests;
+  tier-throw,            containers (HEAP_CONTAINERS) in the core, base and
+  tier-heap-container    simulation tiers (TIER_PATTERNS: src/totala/core/, src/base/,
+                         src/sim/, src/totala/data/campaign/, and the same directories
+                         under src/<game>/), outside their tests. A Kingdoms
+                         tree starts from an empty baseline: every finding
+                         there fails, and the baseline cannot grow to allow
+                         one. A moved Total Annihilation file is allowed what
+                         the baseline records for it;
   test-assert            a check made with assert(), or an #undef NDEBUG, in
                          a test: a file under a tests directory or named
                          <name>_test. A build that defines NDEBUG removes
@@ -56,6 +72,12 @@ file's findings rule by rule. Rules:
                          code does; check with OA_CHECK
                          (tests/support/include/oa/test/check.hpp) or the
                          module's own check macro;
+  test-exit-status       a test that includes oa/test/check.hpp and defines
+                         main without mentioning check_exit_status or
+                         failed_checks: OA_CHECK only counts a failed
+                         check, so a main that returns 0 passes whatever
+                         the checks found; return
+                         oa::test::check_exit_status();
   path-narrow            a path written out through the system's code page,
                          outside tests: .string() or .generic_string() of a
                          std::filesystem::path, or a path that a call
@@ -158,17 +180,28 @@ ENGINE_DIR_VARIABLE_RE = re.compile(r"\bOA_ENGINE_DIR\b")
 # The rules, in the order the report lists them.
 RULES = (
     "qualified-fixed-width", "name-offset", "name-address", "name-placeholder", "name-unresolved", "name-unknown",
-    "flags-raw-mask", "member-initializer", "offset-comment", "doc-block", "tier-virtual", "tier-throw",
-    "tier-heap-container", "test-assert", "path-narrow",
+    "file-number", "flags-raw-mask", "member-initializer", "offset-comment", "doc-block", "tier-virtual", "tier-throw",
+    "tier-heap-container", "test-assert", "test-exit-status", "path-narrow",
 )
 # Where an offset comment describes a file's byte layout: the game data
-# decoders and the saved-game code.
-FORMAT_DIRECTORIES = ("src/formats/", "src/data/persist/")
-# The directories of the core, base and simulation tiers, where per-tick
-# state has no virtual dispatch, exceptions or heap-allocating containers:
-# the core records, base's arithmetic, geometry and timing, the simulation's
-# modules, and the campaign files the scenario reads.
-TIER_DIRECTORIES = ("src/core/", "src/base/", "src/sim/", "src/data/campaign/")
+# decoders and the saved-game code. A '*' matches one directory name, so a
+# game tree (src/kingdoms/formats/, src/totala/data/persist/) is covered too.
+FORMAT_PATTERNS = ("src/formats/", "src/*/formats/", "src/totala/data/persist/", "src/*/data/persist/")
+# The core, base and simulation tiers, where per-tick state has no virtual
+# dispatch, exceptions or heap-allocating containers: the core records,
+# base's arithmetic, geometry and timing, the simulation's modules, and the
+# campaign files the scenario reads. A '*' matches one directory name, so
+# src/*/sim/ covers src/kingdoms/sim/ the way src/sim/ is covered.
+TIER_PATTERNS = (
+    "src/totala/core/", "src/*/core/",
+    "src/base/", "src/*/base/",
+    "src/sim/", "src/*/sim/",
+    "src/totala/data/campaign/", "src/*/data/campaign/",
+)
+# The Kingdoms tree starts from an empty baseline. A finding there fails
+# from the file's first line, and --update cannot record an allowance for
+# it. A moved Total Annihilation file keeps the count the baseline records.
+FRESH_GAME_TREES = ("src/kingdoms/",)
 # A directory of tests, whose files the tier rules leave out.
 TEST_DIRECTORY = "tests"
 # What test-assert finds in a test's code: a call of assert() (not
@@ -176,6 +209,12 @@ TEST_DIRECTORY = "tests"
 # directive that undefines NDEBUG to keep it.
 TEST_ASSERT_RE = re.compile(r"(?<![\w.:>])assert\s*\(")
 UNDEF_NDEBUG_RE = re.compile(r"^\s*#\s*undef\s+NDEBUG\b")
+# What test-exit-status reads: the directive that includes the shared check
+# header, the definition of main, and the two names that carry the count of
+# failed checks to the exit status.
+CHECK_HEADER_RE = re.compile(r'^\s*#\s*include\s*"oa/test/check\.hpp"')
+MAIN_RE = re.compile(r"^int\s+main\s*\(")
+EXIT_STATUS_RE = re.compile(r"\b(?:check_exit_status|failed_checks)\b")
 # What path-narrow reads. A path type, as the tree spells it.
 PATH_TYPE = r"(?:std::)?(?:filesystem|fs)::path"
 # A variable, parameter or member declared as a path, which the group names:
@@ -226,10 +265,15 @@ NAME_RULES = (
     ("name-offset", re.compile(r"(^|_)(value|byte|word|dword|offset)_[0-9a-f]{2,}($|_)")),
     ("name-placeholder", re.compile(r"(^|_)(FUN|DAT|LAB|PTR)_[0-9a-fA-F]+")),
     ("name-address", re.compile(r"_(?=[0-9a-f]*[0-9])[0-9a-f]{6,8}$")),
+    ("name-address", re.compile(
+        r"_(?=[0-9]*[a-f])(?=[a-f]*[0-9])(?![a-f][0-9]{4}$|[a-f]{3}(?:16|32|64)$)[0-9a-f]{5}$")),
     ("name-unresolved", re.compile(r"(^|_)unk_?0x[0-9a-f]+", re.IGNORECASE)),
     ("name-unknown", re.compile(r"unknown_?(?:bit_?)?\d+", re.IGNORECASE)),
     ("name-unknown", re.compile(r"(^|_)unk_?\d+($|_)", re.IGNORECASE)),
 )
+# A stem that ends in an order number, and the platforms whose own names end so.
+FILE_NUMBER_RE = re.compile(r"[-_]\d+$")
+PLATFORM_NAMES = ("x86-64", "windows-95")
 FLAGS_NAME = r"(?:[A-Za-z_][A-Za-z0-9_]*?)?flags\d*"
 BIT_OPERATOR = r"(?:&(?!&)|\|(?!\|)|\^)"
 HEX_OPERAND = r"~?\s*\(?\s*(?:static_cast<[^<>]*>\s*\(\s*)?0x[0-9a-f]+"
@@ -288,8 +332,8 @@ TYPE_HEAD_RE = re.compile(
     r"(?P<name>[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)?\s*(?:<[^{]*>\s*)?(?:final\s*)?(?::(?!:)[^{]*)?$", re.DOTALL)
 NAMESPACE_HEAD_RE = re.compile(r"^(?:inline\s+)?namespace\b|^extern\s*\"\"$")
 TEMPLATE_PREFIX_RE = re.compile(r"^template\s*<")
-# The end of a defaulted or deleted function's declaration.
-DEFAULTED_RE = re.compile(r"=\s*(?:default|delete)\s*$")
+# The end of a defaulted or deleted function's declaration, or of an override's.
+BLOCKLESS_RE = re.compile(r"(?:=\s*(?:default|delete)|\boverride)\s*$")
 TRAILING_NAME_RE = re.compile(r"((?:~\s*)?[A-Za-z_]\w*)\s*$")
 ARRAY_SUFFIX_RE = re.compile(r"(?:\[[^\]]*\]\s*)+$")
 FUNCTION_POINTER_RE = re.compile(r"\(\s*\*\s*(?:const\s+)?([A-Za-z_]\w*)\s*\)\s*\(")
@@ -595,7 +639,7 @@ def scan_structure(lines, c_file, scalar_names):
     @param lines the file's lines as split_lines returns them
     @param c_file true when the file is C, whose structs take no member initializers
     @param scalar_names enumerations and aliases of scalar types declared in the tree
-    @return functions as (line, name, defaulted or deleted), members as (line, name), and records as (names, first line,
+    @return functions as (line, name, needs no block), members as (line, name), and records as (names, first line,
         last line), a record's names being its tag and the name a typedef gives it
     """
     text = "\n".join("" if line.directive else line.code for line in lines)
@@ -631,7 +675,7 @@ def scan_structure(lines, c_file, scalar_names):
             top.plain = False
         if VIRTUAL_RE.search(head):
             top.plain = False
-        functions.append((line_of(offset), name, bool(DEFAULTED_RE.search(head))))
+        functions.append((line_of(offset), name, bool(BLOCKLESS_RE.search(head))))
         return True
 
     def add_members(offset, statement_text):
@@ -817,6 +861,16 @@ def tracked(root):
     names = [name for name in listing.stdout.decode().split("\0") if name] \
         if listing is not None and listing.returncode == 0 else []
     if names:
+        # A Kingdoms file is checked from its first line, including one that
+        # is not committed yet. Other untracked files stay out of this list.
+        try:
+            extra = subprocess.run(
+                ["git", "-C", str(root), "ls-files", "-z", "-o", "--exclude-standard", "--",
+                 "src/kingdoms"], capture_output=True)
+        except OSError:
+            extra = None
+        if extra is not None and extra.returncode == 0:
+            names.extend(name for name in extra.stdout.decode().split("\0") if name)
         return names
     for directory, subdirectories, files in os.walk(root):
         top = directory == os.fspath(root)
@@ -902,9 +956,47 @@ def scalar_type_names(sources):
     return frozenset(names)
 
 
+def path_matches(name, patterns):
+    """Tests whether a path sits under a directory pattern.
+
+    A pattern is a directory prefix with '/' separators. '*' matches one
+    directory name and nothing else, so src/*/sim/ matches src/kingdoms/sim/
+    and not src/sim/ (that pattern is written on its own).
+
+    @param name path relative to the root, with '/' separators
+    @param patterns directory prefixes, each ending in '/'
+    @return true when name is a file or directory under one pattern
+    """
+    parts = name.split("/")
+    for pattern in patterns:
+        want = pattern.split("/")
+        if len(parts) < len(want):
+            continue
+        matched = True
+        for index, piece in enumerate(want):
+            if piece == "":
+                continue
+            if piece == "*":
+                if not parts[index]:
+                    matched = False
+                    break
+                continue
+            if parts[index] != piece:
+                matched = False
+                break
+        if matched:
+            return True
+    return False
+
+
+def fresh_game_tree(name):
+    """Tests whether a path belongs to the Kingdoms tree, which the baseline does not grandfather."""
+    return name.startswith(FRESH_GAME_TREES)
+
+
 def in_tier(name):
     """Tests whether a file lies in a tier directory, outside its tests."""
-    return name.startswith(TIER_DIRECTORIES) and TEST_DIRECTORY not in name.split("/")[:-1]
+    return path_matches(name, TIER_PATTERNS) and TEST_DIRECTORY not in name.split("/")[:-1]
 
 
 def is_test_file(name):
@@ -988,6 +1080,12 @@ def narrowed_paths(code, names):
     return found
 
 
+def has_file_number(name):
+    """Tells whether a source's name ends in an order number instead of saying what the file does."""
+    stem = re.sub(r"[-_](?:test|cases)$", "", Path(name).stem)
+    return bool(FILE_NUMBER_RE.search(stem)) and not stem.replace("_", "-").endswith(PLATFORM_NAMES)
+
+
 def source_findings(source, scalar_names, tree_names=PathNames()):
     """Returns the findings of one source.
 
@@ -999,8 +1097,10 @@ def source_findings(source, scalar_names, tree_names=PathNames()):
     name = source.name
     suffix = Path(name).suffix
     findings = []
+    if has_file_number(name):
+        findings.append(Finding(name, 1, "file-number", Path(name).name))
     structure = scan_structure(source.lines, suffix in C_SUFFIXES, scalar_names)
-    format_file = name.startswith(FORMAT_DIRECTORIES)
+    format_file = path_matches(name, FORMAT_PATTERNS)
     tier = in_tier(name)
     test_file = is_test_file(name)
     path_names = PathNames() if test_file else file_path_names(source, tree_names)
@@ -1032,11 +1132,18 @@ def source_findings(source, scalar_names, tree_names=PathNames()):
         elif suffix not in C_SUFFIXES:
             for text in narrowed_paths(code, path_names):
                 findings.append(Finding(name, number, "path-narrow", " ".join(text.split())))
+    if test_file and suffix not in HEADER_SUFFIXES:
+        includes_checks = any(CHECK_HEADER_RE.match(line.text) for line in source.lines)
+        reports = any(EXIT_STATUS_RE.search(line.code) for line in source.lines)
+        if includes_checks and not reports:
+            for number, line in enumerate(source.lines, start=1):
+                if MAIN_RE.match(line.code):
+                    findings.append(Finding(name, number, "test-exit-status", "main"))
     for number, member in structure.members:
         findings.append(Finding(name, number, "member-initializer", member))
     if suffix in HEADER_SUFFIXES:
-        for number, function, defaulted in structure.functions:
-            if defaulted or "::" in function:
+        for number, function, blockless in structure.functions:
+            if blockless or "::" in function:
                 continue
             if number < 2 or not source.lines[number - 2].doc:
                 findings.append(Finding(name, number, "doc-block", function))
@@ -1084,17 +1191,32 @@ def read_baseline(path):
     return counts
 
 
+def allowance(baseline, name, rule):
+    """Returns the count a baseline allows for one file and rule.
+
+    A Kingdoms file is allowed nothing, whatever the baseline file holds for
+    it. A Total Annihilation file is allowed the count the baseline records.
+    """
+    if fresh_game_tree(name):
+        return 0
+    return baseline.get(name, {}).get(rule, 0)
+
+
 def compare(counts, baseline):
     """Compares counts with a baseline.
 
     @return the (file, rule, count, allowed) entries over the baseline, and those under it (slack)
     """
-    over = [(name, rule, count, baseline.get(name, {}).get(rule, 0))
+    over = [(name, rule, count, allowance(baseline, name, rule))
             for name, rules in counts.items() for rule, count in rules.items()
-            if count > baseline.get(name, {}).get(rule, 0)]
+            if count > allowance(baseline, name, rule)]
     under = [(name, rule, counts.get(name, {}).get(rule, 0), allowed)
              for name, rules in sorted(baseline.items()) for rule, allowed in sorted(rules.items())
-             if counts.get(name, {}).get(rule, 0) < allowed]
+             if not fresh_game_tree(name) and counts.get(name, {}).get(rule, 0) < allowed]
+    # A row that would grandfather the Kingdoms tree is slack until it is removed.
+    under += [(name, rule, counts.get(name, {}).get(rule, 0), allowed)
+              for name, rules in sorted(baseline.items()) if fresh_game_tree(name)
+              for rule, allowed in sorted(rules.items())]
     return over, under
 
 
@@ -1133,11 +1255,18 @@ def update_baseline(path, counts, findings, old, accept_growth):
             print("check_style: --update does not raise counts; follow the rule for the new findings, or add "
                   "--accept-growth when files moved or were renamed")
             return 1
+    game_over = [entry for entry in compare(counts, old or {})[0] if fresh_game_tree(entry[0])]
+    if game_over:
+        print_entries(game_over, findings, True)
+        print("check_style: a Kingdoms tree starts from an empty baseline; "
+              "follow the rule for these findings. The baseline cannot grow to allow them")
+        return 1
+    recorded = {name: rules for name, rules in counts.items() if not fresh_game_tree(name)}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"version": BASELINE_VERSION, "counts": counts}, indent=1, sort_keys=True) + "\n",
+    path.write_text(json.dumps({"version": BASELINE_VERSION, "counts": recorded}, indent=1, sort_keys=True) + "\n",
                     encoding="utf-8")
-    total = sum(sum(rules.values()) for rules in counts.values())
-    print(f"check_style: wrote {path}: {total} finding(s) in {len(counts)} file(s)")
+    total = sum(sum(rules.values()) for rules in recorded.values())
+    print(f"check_style: wrote {path}: {total} finding(s) in {len(recorded)} file(s)")
     return 0
 
 

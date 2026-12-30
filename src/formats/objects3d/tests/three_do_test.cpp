@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/formats/objects3d.hpp"
+#include "oa/test/three_do_bytes.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -14,52 +15,7 @@
 namespace {
 using oa::base::bytes::DecodeCode;
 
-void put32(std::vector<std::byte>& data, std::size_t at, int32_t value) {
-    const auto v = static_cast<uint32_t>(value);
-    for (unsigned i = 0; i != 4; ++i)
-        data[at + i] = std::byte((v >> (i * 8U)) & 0xffU);
-}
-
-void put16(std::vector<std::byte>& data, std::size_t at, uint16_t value) {
-    data[at] = std::byte(value & 0xffU);
-    data[at + 1] = std::byte(value >> 8U);
-}
-
-void put_string(std::vector<std::byte>& data, std::size_t at, const std::string& value) {
-    for (std::size_t i = 0; i < value.size(); ++i)
-        data[at + i] = std::byte(value[i]);
-    data[at + value.size()] = std::byte{0};
-}
-
-void header(
-    std::vector<std::byte>& d,
-    std::size_t at,
-    int32_t vertices,
-    int32_t primitives,
-    int32_t selection,
-    int32_t x,
-    int32_t y,
-    int32_t z,
-    int32_t name,
-    int32_t vertex_array,
-    int32_t primitive_array,
-    int32_t sibling,
-    int32_t child
-) {
-    put32(d, at, 1);
-    put32(d, at + 4, vertices);
-    put32(d, at + 8, primitives);
-    put32(d, at + 12, selection);
-    put32(d, at + 16, x);
-    put32(d, at + 20, y);
-    put32(d, at + 24, z);
-    put32(d, at + 28, name);
-    put32(d, at + 32, 0);
-    put32(d, at + 36, vertex_array);
-    put32(d, at + 40, primitive_array);
-    put32(d, at + 44, sibling);
-    put32(d, at + 48, child);
-}
+using namespace oa::test::three_do;
 
 std::vector<std::byte> fixture() {
     std::vector<std::byte> d(300);
@@ -159,6 +115,42 @@ aliased_primitives(std::size_t primitives, std::size_t indices, std::size_t name
         put32(d, at + 4, static_cast<int32_t>(indices));
         put32(d, at + 12, static_cast<int32_t>(indices_at));
         put32(d, at + 16, name_bytes != 0 ? static_cast<int32_t>(name_at) : 0);
+    }
+    return d;
+}
+
+/// A one-object model whose primitives each write out a texture name of their own.
+///
+/// @param primitives primitive count
+/// @param name_bytes each name's length, before its terminator
+/// @return the file
+std::vector<std::byte> named_primitives(std::size_t primitives, std::size_t name_bytes) {
+    constexpr std::size_t record = 52;
+    constexpr std::size_t vertex_at = record;
+    constexpr std::size_t primitives_at = vertex_at + 12;
+    const std::size_t names_at = primitives_at + primitives * 32;
+    std::vector<std::byte> d(names_at + primitives * (name_bytes + 1));
+    header(
+        d,
+        0,
+        1,
+        static_cast<int32_t>(primitives),
+        -1,
+        0,
+        0,
+        0,
+        0,
+        static_cast<int32_t>(vertex_at),
+        static_cast<int32_t>(primitives_at),
+        0,
+        0
+    );
+    for (std::size_t i = 0; i < primitives; ++i) {
+        const auto name_at = names_at + i * (name_bytes + 1);
+        std::string name(name_bytes, 'a');
+        name.replace(0, std::to_string(i).size(), std::to_string(i));
+        put_string(d, name_at, name);
+        put32(d, primitives_at + i * 32 + 16, static_cast<int32_t>(name_at));
     }
     return d;
 }
@@ -344,6 +336,15 @@ int main() {
             DecodeCode::limit_exceeded,
             52 + 12,
             "primitives sharing one texture name past the model's budget accepted"
+        );
+        // A model that writes each name out may copy names up to twice its
+        // own size: 1,200 names of 1,000 bytes pass the 1 MiB floor.
+        const auto many_names = load(named_primitives(1200, 1000));
+        require(
+            many_names.objects[0].primitives.size() == 1200 &&
+                many_names.objects[0].primitives[1199].texture_name.size() == 1000 &&
+                many_names.objects[0].primitives[1199].texture_name.starts_with("1199a"),
+            "a model writing out more than 1 MiB of names was refused"
         );
         // Objects that share one vertex or primitive array each copy it, up
         // to 262,144 more than the file has room for: 264,286 vertices in

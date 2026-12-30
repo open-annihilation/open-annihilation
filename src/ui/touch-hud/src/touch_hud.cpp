@@ -29,6 +29,7 @@ constexpr std::array<std::string_view, order_count> order_names{
     "CAPTURE",
     "LOAD",
     "UNLOAD",
+    "HEAL",
 };
 
 /// The drawn labels, by Order.
@@ -44,10 +45,11 @@ constexpr std::array<std::string_view, order_count> order_labels{
     "CAPTURE",
     "LOAD",
     "UNLOAD",
+    "HEAL",
 };
 
-/// The number of radial items (blast and load share a slot).
-constexpr std::size_t radial_item_count = 13;
+/// The number of radial items: more than the ring's slots, since a ring holds only some.
+constexpr std::size_t radial_item_count = 16;
 
 /// The radial items' labels, by RadialItem.
 constexpr std::array<std::string_view, radial_item_count> radial_labels{
@@ -64,6 +66,9 @@ constexpr std::array<std::string_view, radial_item_count> radial_labels{
     "REPAIR",
     "UNLOAD",
     "GUARD",
+    "SPECIAL",
+    "HEAL",
+    "CLOAK",
 };
 
 /// The radial items' help lines, by RadialItem.
@@ -81,6 +86,9 @@ constexpr std::array<std::string_view, radial_item_count> radial_help{
     "REPAIR: the selection repairs or helps build the unit at the held point.",
     "UNLOAD: the transport unloads at the held point.",
     "GUARD: the selection guards the unit at the held point.",
+    "SPECIAL: the selection's special order at the held point.",
+    "HEAL: the selection heals the unit at the held point.",
+    "CLOAK: turns cloaking on or off.",
 };
 
 /// A word a 3.1c order panel gadget's name holds, and the help line its long press shows.
@@ -91,7 +99,7 @@ struct GadgetHelp {
 
 /// The order panel gadgets' help lines, tried in order: a word that holds another comes
 /// first (MOVEORD before MOVE, UNLOAD before LOAD).
-constexpr std::array<GadgetHelp, 19> gadget_helps{{
+constexpr std::array<GadgetHelp, 20> gadget_helps{{
     {"FIREORD", "Fire orders: tap to step through Hold fire, Return fire and Fire at will."},
     {"MOVEORD", "Move orders: tap to step through Hold position, Maneuver and Roam."},
     {"ONOFF", "On/Off: tap to switch the selected units on or off."},
@@ -111,6 +119,7 @@ constexpr std::array<GadgetHelp, 19> gadget_helps{{
     {"CAPTURE", "CAPTURE: tap to arm it, then tap the unit to capture."},
     {"UNLOAD", "UNLOAD: tap to arm it, then tap where the transport unloads."},
     {"LOAD", "LOAD: tap to arm it, then tap the unit to load."},
+    {"HEAL", "HEAL: tap to arm it, then tap the unit to heal."},
 }};
 
 /// Returns whether a name holds a word, ignoring the name's case.
@@ -154,7 +163,7 @@ constexpr std::array<std::string_view, select_item_count> select_labels{
 constexpr std::array<std::string_view, 2> speed_labels{"SLOWER", "FASTER"};
 
 /// The phone menu's labels, by PhoneMenuItem.
-constexpr std::array<std::string_view, 5> phone_menu_labels{
+constexpr std::array<std::string_view, phone_menu_item_count> phone_menu_labels{
     "GAME MENU",
     "SLOWER",
     "FASTER",
@@ -295,6 +304,10 @@ DeviceClass classify_device(int width_points, int height_points) noexcept {
                                                                            : DeviceClass::tablet;
 }
 
+bool layout_left_handed(bool touch, bool touch_left, bool pad_left) noexcept {
+    return touch ? touch_left : pad_left;
+}
+
 Latch latch_for(ActionClass action) noexcept {
     switch (action) {
     case ActionClass::selection:
@@ -305,6 +318,19 @@ Latch latch_for(ActionClass action) noexcept {
         return Latch::times_five;
     }
     return Latch::queue;
+}
+
+std::optional<Latch> control_latch(Control control) noexcept {
+    switch (control) {
+    case Control::queue:
+        return Latch::queue;
+    case Control::add:
+        return Latch::add;
+    case Control::times_five:
+        return Latch::times_five;
+    default:
+        return std::nullopt;
+    }
 }
 
 void Latches::press(Latch latch, uint64_t now_ms) noexcept {
@@ -426,6 +452,34 @@ std::optional<ControlRect> hit(const Frame& frame, Point point, int radius_px) n
     return std::nullopt;
 }
 
+void GroupTally::add(std::size_t group, bool chosen) noexcept {
+    if (chosen)
+        ++selection;
+    if (group == 0 || group >= counts.size())
+        return;
+    ++counts[group];
+    if (chosen)
+        ++selected[group];
+}
+
+void GroupTally::put(HudState& state) const noexcept {
+    state.has_selection = selection != 0;
+    state.group_counts = counts;
+    state.selected_group = 0;
+    for (std::size_t group = 1; group < counts.size(); ++group)
+        if (selection != 0 && counts[group] == selection && selected[group] == selection)
+            state.selected_group = static_cast<uint8_t>(group);
+}
+
+uint8_t group_to_store(const HudState& state) noexcept {
+    if (!state.has_selection)
+        return 0;
+    for (std::size_t group = 1; group < state.group_counts.size(); ++group)
+        if (state.group_counts[group] == 0)
+            return static_cast<uint8_t>(group);
+    return 0;
+}
+
 int nearest_rect(const Rect* rects_in, std::size_t count, Point point, int radius_px) noexcept {
     if (rects_in == nullptr || radius_px < 0)
         return -1;
@@ -463,7 +517,10 @@ bool covers(const Frame& frame, Point point) noexcept {
     return false;
 }
 
-std::string_view control_help(Control control, uint8_t index) noexcept {
+std::string_view control_help(Control control, uint8_t index, const HudProfile& profile) noexcept {
+    for (const LabelOverride& changed : profile.labels)
+        if (changed.control == control && !changed.help.empty())
+            return changed.help;
     switch (control) {
     case Control::none:
         return {};
@@ -559,6 +616,9 @@ std::string_view gadget_help(std::string_view name) noexcept {
 }
 
 std::string_view control_label(Control control, uint8_t index, const HudState& state) noexcept {
+    for (const LabelOverride& changed : state.profile->labels)
+        if (changed.control == control && !changed.label.empty())
+            return changed.label;
     switch (control) {
     case Control::none:
     case Control::sheet_outside:
@@ -611,6 +671,8 @@ std::string_view control_label(Control control, uint8_t index, const HudState& s
     case Control::zoom_in:
         return "+";
     case Control::order_slot:
+        if (index < state.profile->phone_orders.size())
+            return order_label(state.profile->phone_orders[index]);
         if (index >= state.rail.size())
             return {};
         if (state.rail[index].more)
@@ -893,9 +955,13 @@ control_badge(Control control, uint8_t index, const pad::MapContext& map) noexce
 }
 
 std::string control_help_with_pad(
-    Control control, uint8_t index, const pad::MapContext& map, pad::GlyphStyle glyphs
+    Control control,
+    uint8_t index,
+    const pad::MapContext& map,
+    pad::GlyphStyle glyphs,
+    const HudProfile& profile
 ) {
-    std::string help(control_help(control, index));
+    std::string help(control_help(control, index, profile));
     const auto chord = control_badge(control, index, map);
     if (!chord || help.empty())
         return help;

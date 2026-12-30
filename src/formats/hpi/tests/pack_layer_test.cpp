@@ -7,6 +7,7 @@
 
 #include "oa/base/threads.hpp"
 #include "oa/formats/hpi.hpp"
+#include "base_discovery_plan.hpp"
 #include "oa/formats/zip.hpp"
 
 #include <algorithm>
@@ -148,7 +149,7 @@ struct Layout {
 
     oa::AssetStore store() const {
         oa::AssetStore opened(std::vector<fs::path>{mod, game});
-        (void)opened.discover(oa::DiscoveryPlan{});
+        (void)opened.discover(oa::hpi_tests::base_discovery_plan());
         return opened;
     }
 };
@@ -808,7 +809,7 @@ void discover_keeps_layer() {
     std::string error;
     check(store.mount_pack_layer(layout.spec(), &error), error);
     write_file(layout.game / "anims" / "isles.gaf", text("loose isles"));
-    (void)store.discover(oa::DiscoveryPlan{});
+    (void)store.discover(oa::hpi_tests::base_discovery_plan());
     check(store.pack_layer_mounted(), "discover leaves the layer mounted");
     bool layer_isles = false;
     bool loose_isles = false;

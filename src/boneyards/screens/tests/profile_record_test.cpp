@@ -107,7 +107,7 @@ Bag member_bag() {
     return bag;
 }
 
-// profile_from_fields on a full reply: the login name is cut to 15 characters, the
+// profile_from_fields on a full reply: the login name is cut to 16 characters, the
 // side comes from the first letter in either case, a one-space text reads
 // and is written back empty, HAS_CC/HAS_BT compare case-sensitively with
 // "Yes", the preference codes become their radio texts and are written back
@@ -121,7 +121,7 @@ void test_member_record() {
     profile_from_fields(&r, &t, &f);
 
     CHECK(r.user_id == 77);
-    CHECK_STR(r.name, "SentinelOfTheYa");
+    CHECK_STR(r.name, "SentinelOfTheYar");
     CHECK(r.user_icon == 18);
     CHECK(r.allegiance == 'A');
     CHECK_STR(r.clan, "Iron Legion");
@@ -154,6 +154,27 @@ void test_member_record() {
     profile_record_release(&r);
     CHECK(r.clan == nullptr && r.general_html == nullptr && r.awards_html == nullptr);
     CHECK(r.allegiance == 'U' && r.status == static_cast<int32_t>(ProfileStatus::active));
+}
+
+// An award is text a server sends: its picture and its link are left out of
+// the page, and its bold letters stay.
+void test_award_markup() {
+    const ProfileTemplates t = page_templates();
+    Bag bag;
+    bag.values = {
+        {"AWARD_1", "<B>Iron</B> <IMG SRC=\"http://example.org/a.png\">Cross"},
+        {"AWARD_2", "<A HREF=\"http://example.org\">Yard</A> Dog"},
+    };
+    const ProfileFields f = fields_of(&bag);
+    ProfileRecord r{};
+    profile_record_init(&r);
+    profile_from_fields(&r, &t, &f);
+    CHECK_STR(
+        r.awards_html,
+        "<html><BODY><font size=+1><B>Iron</B> Cross</font><BR><P>"
+        "<font size=+1>Yard Dog</font><BR><P><P></BODY></html>"
+    );
+    profile_record_release(&r);
 }
 
 // An empty reply: the name is empty, icon and status 0, no side, the
@@ -301,6 +322,7 @@ void test_ladder_pages() {
 
 int main() {
     test_member_record();
+    test_award_markup();
     test_empty_reply();
     test_preference_codes();
     test_ladder_pages();

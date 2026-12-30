@@ -25,10 +25,23 @@ not there; an unknown attribute is ignored.
 | `BR` | | ends the line |
 | `P` | | ends the line and adds 2 pixels; it is not a container, and `</P>` does nothing. A blank line needs a line with something on it, such as `<BR>&nbsp;<BR>` |
 | `CENTER` | | centres its lines across the page |
-| `IMG` | `SRC`, `WIDTH`, `HEIGHT` | a PNG of the game's files, at most 256 pixels a side; `\` or `/` separate folders; an `http:` source shows nothing |
+| `IMG` | `SRC`, `WIDTH`, `HEIGHT` | with the default rules a PNG only, at most 256 pixels a side; with `pictures.by_extension` set, chooses by extension (PNG, PCX, JPEG, GIF through `env.gif`, or `env.missing` for a reader not yet bound) up to `pictures.max_side`; `WIDTH` and `HEIGHT` are cut to 256; `\` or `/` separate folders; an `http:` source shows nothing |
+| `GAME_RENDER` | `TYPE`, `PARAM`, `WIDTH`, `HEIGHT` | when `pictures.game_render` is set, a 16-bit game picture filled through `env.game_images`, drawn bottom-up into the 16-bit page surface or replaced by a 16-bit midpoint-displacement fill when absent; skipped under the default rules; `WIDTH` and `HEIGHT` are cut to 256 |
 | `TABLE` | `ROWSPACING`, `COLSPACING` (pixels, 1 by default) | `BORDER` is read and ignored; no borders are drawn |
 | `TR` | `HEIGHT` | a row; without `HEIGHT` it is as tall as its tallest cell plus 4 |
 | `TD` | `WIDTH`, `ALIGN` (`CENTER`, `RIGHT`), `BGCOLOR` | a cell; its text starts in the default font, so a `FONT` goes inside the cell |
+
+What a page asks for is bounded, far past any page the games come with: a
+margin, spacing, `TD WIDTH` or `TR HEIGHT` of 4,096 pixels, characters 256
+pixels tall, a page 65,536 rows tall, 16,777,216 pixels in all its pictures
+together, 1,048,576 cells in a table and 512 tags inside each other. A picture
+past its bound is left out or not decoded, by the size its file's heading
+gives, a tag past it is skipped, and what is left is drawn.
+
+A field put into a page can be another player's words. `field_markup` keeps its
+`B`, `I`, `U`, `FONT`, `BR`, `P`, `CENTER` and `H1` to `H3`, leaves out every
+other tag listed here and keeps the text inside it, and shows a `<` without a
+`>`. `expand_template_tags` puts every field through it, in both games.
 
 Tables:
 
@@ -64,12 +77,15 @@ or gap where the tag stood, so `one<LI>two` reads "onetwo".
 Faces: `Arial` (the default) and any face not listed below are set in
 Liberation Sans, `Times New Roman` and `Times` in Liberation Serif, and
 `Haettenschweiler` in Saira ExtraCondensed ExtraBold. Without the bundled
-faces the game's FNT fonts stand in.
+faces the game's FNT fonts stand in. An environment may name another
+default face in `env.default_face` (such as `Times New Roman`).
 
 ## State
 
 Reads the page source and the fonts in the game's fonts folder. Writes the
-8-bit picture of the page. The chain is opened once from that folder.
+8-bit picture of the page, or its 16-bit RGB555 picture when
+`pictures.game_render` is set: words, cell backgrounds and pictures all go to
+the one the game shows. The chain is opened once from that folder.
 
 ## Invariants
 

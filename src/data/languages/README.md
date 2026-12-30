@@ -1,9 +1,12 @@
 # data/languages
 
 The languages the game shows its text in, and the tables that hold its text
-in them for what players see. Nothing here reaches the simulation, a saved
-game or what a shared game sends. [docs/languages.md](../../../docs/languages.md)
-describes the whole for players and for adding a language.
+in them for what players see. Both games offer packs through
+`offer_language_packs`: the caller names the folders and the game and takes
+each pack it can use, and a pack it refuses is reported with one message.
+Nothing here reaches the simulation, a saved game or what a shared game
+sends. [docs/languages.md](../../../docs/languages.md) describes the whole
+for players and for adding a language.
 
 ## The registry
 
@@ -101,7 +104,8 @@ the interface.
 
 ## Texts for what players see
 
-- `oa/data/languages/unit_texts.hpp`: `UnitTexts`, units' names and
+- `oa/data/languages/unit_texts.hpp` (Total Annihilation's,
+  `src/totala/data/languages`): `UnitTexts`, units' names and
   descriptions in each language their files give, which the unit loaders
   fill through a `oa::data::defs::UnitTextSink`
   (`oa/data/defs/unit_texts.hpp`), and `data_words()`, the words a
@@ -142,15 +146,18 @@ the interface.
   for one language that adds to the game data's own translations entry by
   entry. `read_manifest()` reads `language.yaml` with the mod profiles'
   YAML reader, including optional `supportedGames` (every base game when
-  omitted, or `totala` when `requires.base` is `ta-3.1c`),
+  omitted, or the one game a known `requires.base` names: `ta-3.1c` is
+  `totala` and `tak-30bb` is `kingdoms`),
   `requiredExpansions`, `fonts` (files in `fonts/`, each
   `ideographs` or `letters`), `warmup` (a text file drawn ahead) and
   `packaging` (revision, date and packager) keys; `LanguagePack` holds
   `translate.tdf` (by 3.1c's English
   text), `units.tdf` (by UnitName, each text with the English it
   translates in a `-from` key, skipped when the game data's English
-  differs), `missions.tdf` (by mission file) and `pictures.tdf`
-  (`PictureCaptions`, captions drawn over the player's pictures); a pack's
+  differs), `missions.tdf` (by mission file), `pictures.tdf`
+  (`PictureCaptions`, captions drawn over the player's pictures),
+  `text.tdf` (a Kingdoms string id, which replaces the installation's
+  wording) and `speech.tdf` (the Speech row for that language); a pack's
   `interface.tdf` is read by the interface catalogue. A `PackLayer` lists,
   for one game-data word, the packs tried before the game data (a mod's)
   and after it (the player's, then the engine's): `layered_translation()`,

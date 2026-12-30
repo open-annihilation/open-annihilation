@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""QR Code encoder for the registration address: byte mode, level M, versions 1 to 10.
+"""QR Code encoder for the registration address: level M, versions 1 to 10, versions 1 to 9 in alphanumeric mode.
 
 qr_matrix(text) returns rows of booleans, True where a module is dark. Pass qr_version
 to force a version; the text is refused when it does not fit. --matrix prints one row
@@ -15,6 +15,8 @@ import sys
 ECC_PER_BLOCK_M = [None, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26]
 BLOCKS_M = [None, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5]
 FORMAT_BITS_M = 0  # level M's two format bits
+ALPHANUMERIC = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
+ALPHANUMERIC_COUNT_BITS = 9  # versions 1 to 9
 
 
 def raw_data_modules(ver):
@@ -81,27 +83,53 @@ def rs_remainder(data, divisor):
     return result
 
 
-def qr_matrix(text, qr_version=None):
+def byte_fields(text):
+    """Returns the (value, bit count) fields that hold `text` in byte mode."""
+    data = text.encode("utf-8")
+    return [(0b0100, 4), (len(data), 8)] + [(byte, 8) for byte in data]
+
+
+def alphanumeric_fields(text):
+    """Returns the (value, bit count) fields that hold `text` in alphanumeric mode.
+
+    Two characters share 11 bits and a last single one takes 6. A character
+    outside ALPHANUMERIC is refused; small letters are outside it.
+    """
+    if any(character not in ALPHANUMERIC for character in text):
+        raise ValueError("text has a character alphanumeric mode cannot hold")
+    values = [ALPHANUMERIC.index(character) for character in text]
+    fields = [(0b0010, 4), (len(values), ALPHANUMERIC_COUNT_BITS)]
+    for index in range(0, len(values) - 1, 2):
+        fields.append((values[index] * len(ALPHANUMERIC) + values[index + 1], 11))
+    if len(values) % 2 == 1:
+        fields.append((values[-1], 6))
+    return fields
+
+
+def qr_matrix(text, qr_version=None, alphanumeric=False):
     """Returns the dark-module matrix of `text` at level M.
 
     With qr_version omitted, the smallest version from 1 to 10 that holds the
     text is used. A given version is used as it is, and a text that does not
-    fit is refused.
+    fit is refused. With alphanumeric the text takes fewer modules, and it
+    may hold only the characters of ALPHANUMERIC.
     """
-    data = text.encode("utf-8")
+    fields = alphanumeric_fields(text) if alphanumeric else byte_fields(text)
+    needed = sum(count for _, count in fields)
+    last = 9 if alphanumeric else 10
     if qr_version is None:
-        for ver in range(1, 11):
+        for ver in range(1, last + 1):
             cap = data_codewords(ver)
-            if 4 + 8 + len(data) * 8 <= cap * 8:
+            if needed <= cap * 8:
                 break
         else:
-            raise ValueError("text too long for versions 1-10")
+            raise ValueError(f"text too long for versions 1-{last}")
     else:
         ver = qr_version
-        if not 1 <= ver <= 10:
-            raise ValueError("version must be from 1 to 10")
+        if not 1 <= ver <= last:
+            raise ValueError(f"version must be from 1 to {last}")
         cap = data_codewords(ver)
-        if 4 + 8 + len(data) * 8 > cap * 8:
+        if needed > cap * 8:
             raise ValueError("text too long for the requested version")
     # Data bits.
     bits = []
@@ -110,10 +138,8 @@ def qr_matrix(text, qr_version=None):
         for i in range(n - 1, -1, -1):
             bits.append((val >> i) & 1)
 
-    put(0b0100, 4)
-    put(len(data), 8)
-    for b in data:
-        put(b, 8)
+    for value, count in fields:
+        put(value, count)
     cap_bits = cap * 8
     put(0, min(4, cap_bits - len(bits)))
     put(0, (8 - len(bits) % 8) % 8)

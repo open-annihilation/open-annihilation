@@ -268,8 +268,10 @@ void test_windows_names() {
     WakeAllConditionVariable(&condition);
     INIT_ONCE once = INIT_ONCE_STATIC_INIT;
     int runs = 0;
-    CHECK(InitOnceExecuteOnce(&once, count_once, &runs, nullptr));
-    CHECK(InitOnceExecuteOnce(&once, count_once, &runs, nullptr));
+    PVOID context = &runs;
+    CHECK(InitOnceExecuteOnce(&once, count_once, &runs, &context));
+    CHECK(InitOnceExecuteOnce(&once, count_once, &runs, &context));
+    CHECK(context == nullptr);
     CHECK(runs == 1);
     const DWORD slot = FlsAlloc(nullptr);
     CHECK(slot != FLS_OUT_OF_INDEXES);

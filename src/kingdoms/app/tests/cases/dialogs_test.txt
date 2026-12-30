@@ -1,0 +1,110 @@
+open-annihilation reference cases, format 1
+checksum 208f190dccf03838
+What the game does in fixed cases, for dialogs_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+dialog_key cases 3
+name	box_ref	event_ref	box_close	box_callback	event_code	result	first_change	change_count	first_call	call_count
+n	0:0	1:0	0	11514640	110	11514625	0	0	0	9
+m	0:0	1:0	0	11514640	109	1	0	1	9	10
+y	0:0	1:0	0	11514640	121	1	1	1	19	10
+
+dialog_key changes 2
+buffer	offset	value
+0	23	0x01
+0	23	0x01
+
+dialog_key calls 29
+called	argument_count	result	arguments
+0	2	0	0:0	1:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	4:0	0:0	-3:0	-3:0
+1	3	5:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+0	2	0	0:0	1:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	4:0	0:0	-3:0	-3:0
+1	3	5:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	8
+0	2	0	0:0	1:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	4:0	0:0	-3:0	-3:0
+1	3	5:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	4
+
+ok_letter cases 2
+name	box_ref	event_ref	box_close	box_callback	event_code	result	first_change	change_count	first_call	call_count
+o	0:0	1:0	0	11514640	111	1	0	1	0	10
+c	0:0	1:0	0	11514640	99	1	1	1	10	10
+
+ok_letter changes 2
+buffer	offset	value
+0	23	0x01
+0	23	0x01
+
+ok_letter calls 20
+called	argument_count	result	arguments
+0	2	0	0:0	1:0
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	1
+0	2	0	0:0	1:0
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	2
+
+named_key cases 6
+name	dialog_ref	key_event	dialog_enter_characters	dialog_enter_length	dialog_escape_characters	dialog_escape_length	dialog_kept	event_code	window_methods	window_left	window_top	table_press	table_release	result	first_call	call_count
+ok	0:0	1:0	2:0	2	0	0	1	13	4:0	482	282	9131536	13993744	1	0	3
+ok	0:0	1:0	0	0	2:0	2	1	27	4:0	482	282	9131536	13993744	1	3	3
+okcancel	0:0	1:0	2:0	2	0	0	1	13	4:0	482	282	9131536	13993744	1	6	3
+okcancel	0:0	1:0	0	0	2:0	6	1	27	4:0	121	282	9131536	13993744	1	9	3
+yesno	0:0	1:0	2:0	3	0	0	1	13	4:0	482	282	9131536	13993744	1	12	3
+yesno	0:0	1:0	0	0	2:0	2	1	27	4:0	121	282	9131536	13993744	1	15	3
+
+named_key calls 18
+called	argument_count	result	arguments
+0	3	3:0	0:0	2:0	0
+1	2	0	3:0	-2:0
+2	2	0	3:0	-2:0
+0	3	3:0	0:0	2:0	0
+1	2	0	3:0	-2:0
+2	2	0	3:0	-2:0
+0	3	3:0	0:0	2:0	0
+1	2	0	3:0	-2:0
+2	2	0	3:0	-2:0
+0	3	3:0	0:0	2:0	0
+1	2	0	3:0	-2:0
+2	2	0	3:0	-2:0
+0	3	3:0	0:0	2:0	0
+1	2	0	3:0	-2:0
+2	2	0	3:0	-2:0
+0	3	3:0	0:0	2:0	0
+1	2	0	3:0	-2:0
+2	2	0	3:0	-2:0

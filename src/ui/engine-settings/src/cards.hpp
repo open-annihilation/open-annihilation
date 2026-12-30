@@ -118,14 +118,6 @@ struct Pad {
     int32_t height{};        ///< the pad's height
 };
 
-/// Returns how wide the practice pad stands beside Accessibility's rows: a
-/// column at the section's right at Regular and Large, 0 at Compact, where
-/// the pad follows the rows.
-///
-/// @param sized the dialog's sizes
-/// @return the column's width, in points; 0 when the pad follows the rows
-[[nodiscard]] int32_t pad_column(const geometry::Sizes& sized) noexcept;
-
 /// Places the practice pad.
 ///
 /// @param dialog the dialog, whose chosen helpers the pad shows

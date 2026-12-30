@@ -4,13 +4,33 @@
 #include "oa/boneyards/screens/login.hpp"
 
 #include "oa/boneyards/release.hpp"
+#include "oa/boneyards/screens/profile.hpp"
 #include "oa/boneyards/shown_text.hpp"
 #include "text.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <type_traits>
+#include <vector>
 
 namespace oa::boneyards::screens {
+
+int32_t dossier_beta_login_ux(const SessionRecord& record) {
+    const int32_t status =
+        record.matchmaking_enabled != 0 ? kAccountStatusAdmin : kAccountStatusActive;
+    return beta_login_ux_for_status(status);
+}
+
+bool remember_login(const SettingsStore& settings, const SessionRecord& record) {
+    bool name_saved = true;
+    if (settings.save_string != nullptr && record.user_name[0] != '\0')
+        name_saved = settings.save_string(settings.user, kUsernameKey, record.user_name);
+    bool flag_saved = true;
+    if (settings.save_number != nullptr)
+        flag_saved =
+            settings.save_number(settings.user, kBetaLoginUxKey, dossier_beta_login_ux(record));
+    return name_saved && flag_saved;
+}
 
 void login_init(
     LoginDialog* d,
@@ -27,6 +47,35 @@ void login_init(
     d->member_value = 1;
     d->guest_value = kGuestsOffered ? 2 : 0;
     d->password_field_value = 1;
+}
+
+void login_refresh_servers(LoginDialog* d) {
+    if (d->show_servers == nullptr)
+        return;
+    std::vector<std::string> locations;
+    const auto* service = d->service;
+    if (service == nullptr || service->list_servers == nullptr) {
+        d->show_servers(d->status_user, {}, -1);
+        return;
+    }
+    service->list_servers(
+        service->user,
+        [](void* context, const char* location) {
+            if (location != nullptr && location[0] != '\0')
+                static_cast<std::vector<std::string>*>(context)->emplace_back(location);
+        },
+        &locations
+    );
+    int32_t selected = locations.empty() ? -1 : 0;
+    if (!locations.empty() && service->current_server != nullptr) {
+        const char* current = service->current_server(service->user);
+        if (current != nullptr) {
+            const auto found = std::ranges::find(locations, current);
+            if (found != locations.end())
+                selected = static_cast<int32_t>(found - locations.begin());
+        }
+    }
+    d->show_servers(d->status_user, locations, selected);
 }
 
 void login_set_status(LoginDialog* d, const char* text) {
@@ -48,9 +97,7 @@ void login_on_control(LoginDialog* d, LoginControl control) {
         d->login_value = 0;
         copy_chars(d->session_name, sizeof d->session_name, d->name, kPlayerNameCharacters);
         const char* password = d->member_value == 1 ? d->password : "";
-        copy_chars(
-            d->session_password, sizeof d->session_password, password, kPlayerNameCharacters
-        );
+        copy_chars(d->session_password, sizeof d->session_password, password, kPasswordCharacters);
         d->state = LoginState::connecting;
         const LoginRequest request{d->session_name, d->session_password, false, d->server};
         const ServiceResult result = d->service->login(d->service->user, &request);
@@ -126,6 +173,7 @@ void login_on_result(LoginDialog* d, bool connected, bool cancelled) {
 void login_on_reset(LoginDialog* d) {
     d->state = LoginState::idle;
     d->login_value = 2;
+    login_refresh_servers(d);
 }
 
 } // namespace oa::boneyards::screens

@@ -8,6 +8,7 @@
 // (.backup) is passed over by every lookup.
 
 #include "oa/formats/hpi.hpp"
+#include "base_discovery_plan.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -209,7 +210,7 @@ Report report_of(oa::AssetStore& store, const oa::DiscoveryPlan& plan) {
 
 void layered_folders_match_copied_install() {
     Layout layout;
-    oa::DiscoveryPlan plan;
+    oa::DiscoveryPlan plan = oa::hpi_tests::base_discovery_plan();
     plan.folders_as_disc = true;
     oa::AssetStore layered(std::vector<fs::path>{layout.mod, layout.base});
     oa::AssetStore copied(layout.copied);
@@ -268,7 +269,7 @@ void plan_replaces_revision_archive_and_patterns() {
     write_file(root / "a.ufo", archive("a.ufo"));
     write_file(root / "b.swx", archive("b.swx"));
     write_file(root / "c.hpi", archive("c.hpi"));
-    oa::DiscoveryPlan plan;
+    oa::DiscoveryPlan plan = oa::hpi_tests::base_discovery_plan();
     plan.revision_archive = "modrev.gp3";
     plan.ufo_pattern = "*.SWX";
     oa::AssetStore store(root);
@@ -280,7 +281,7 @@ void plan_replaces_revision_archive_and_patterns() {
     check(mounted == expected, "the plan's revision archive and ufo pattern replace the base's");
 
     oa::AssetStore base(root);
-    (void)base.discover(oa::DiscoveryPlan{});
+    (void)base.discover(oa::hpi_tests::base_discovery_plan());
     mounted.clear();
     for (const auto& path : base.mount_paths())
         mounted.push_back(lower(path.filename().string()));
@@ -299,7 +300,7 @@ void empty_archive_hides_its_name() {
     oa::AssetStore store(std::vector<fs::path>{mod, base});
     bool hiding = false;
     bool broken = false;
-    for (const auto& outcome : store.discover(oa::DiscoveryPlan{})) {
+    for (const auto& outcome : store.discover(oa::hpi_tests::base_discovery_plan())) {
         const auto name = lower(outcome.path.filename().string());
         if (name == "afark.ufo")
             hiding = outcome.hiding && !outcome.mounted && outcome.error.empty() &&
@@ -330,7 +331,7 @@ void backup_folder_is_hidden() {
     write_file(mod / ".Backup" / "pack08.hpi", archive("kept pack08"));
     write_file(mod / "units" / "m.fbi", text("mod m"));
     oa::AssetStore store(std::vector<fs::path>{mod, base});
-    oa::DiscoveryPlan plan;
+    oa::DiscoveryPlan plan = oa::hpi_tests::base_discovery_plan();
     plan.folders_as_disc = true;
     for (const auto& found : store.discover(plan))
         check(

@@ -4,7 +4,7 @@
 // One move, one attack and one build from a seated brain, and one move from
 // a built-in seat, as the order log writes them. The made-up brain is order-log.
 
-#include "internal.hpp"
+#include "oa/sim/match_brains/detail/match_internal.hpp"
 #include "match_fixture.hpp"
 
 #include "oa/base/game_loop.hpp"

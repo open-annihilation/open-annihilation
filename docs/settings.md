@@ -33,6 +33,7 @@ Accessibility have a second picture of their end.
 - [Engine Limits](#engine-limits)
 - [Language & Text](#language)
 - [Graphics](#graphics)
+- [What the enhancements cost](#what-the-enhancements-cost)
 - [User Interface](#user-interface)
 - [Accessibility](#accessibility)
 - [Touch](#touch)
@@ -63,6 +64,9 @@ The dialog's header badge is those gears, on the main menu and in a
 match. Notices, prompts and the other OA headers keep the app icon, the
 plates alone.
 
+On a phone the settings fill the screen, and everything you touch is large
+enough for a finger.
+
 A game played alone stays paused while the settings are open. A
 multiplayer game keeps running, and the dialog's header says so in amber:
 "Shared game - still running".
@@ -72,14 +76,15 @@ between two, each section with a small picture beside its name:
 
 - what you play with: Controls and Accessibility, then Touch while the
   game has touch controls, and Controller once a gamepad has been used;
-- how the game looks: Graphics, User Interface, and Language & Text;
+- how the game looks: Graphics, User Interface, and Language & Text, with
+  Sound after Graphics in Kingdoms;
 - what the game holds and fetches: Game files in the main menu on an
   iPhone or an iPad, then Downloads, Updates, Game Content and Replays;
 - the computer and the engine: Engine Limits, System and Developer.
 
-At Regular and Large every section fits, except in a dialog that lists
-Touch, Controller and Game files all together, where the list scrolls a
-little. At Compact, the smallest layout ([Interface size](#user-interface)),
+At Regular and Large every section fits, except in the Classic look or
+where a dialog lists Touch, Controller and Game files all together, where
+the list scrolls a little. At Compact, the smallest layout ([Interface size](#user-interface)),
 the list scrolls, a thin bar at its right shows where it is, and the open
 section's entry stays in view; Developer, at the foot, shows as the list
 scrolls to it. Where a section's name in
@@ -105,6 +110,156 @@ A mod's own options are not here: where a mod's profile turns them on,
 Ctrl+F2 in a match opens them in a dialog of their own
 ([ui.options-dialog](mods/standard-hacks/ui.options-dialog.md)).
 
+To switch games, locate a full game or install a demo, open
+[Games in the Library](library.md#games) with the **OA button** on either
+game's main menu. The gears beside it open Settings. Each game remembers its own folder. Both read
+the same settings, the [unit limit](#engine-limits) among them. Each keeps
+its own mod, its own pathfinding and enhanced mode under Engine Limits, its own
+[Developer](#developer) settings, and its own sound levels. Kingdoms keeps its files in the **Kingdoms**
+subfolder of **Open Annihilation**, except key layouts: both games read the
+same **Keys** folder.
+
+### Settings in Kingdoms
+
+Choose the gold **gear** beside the books at the top right of the map.
+The Options wheel opens the game’s own Options panel. Escape returns to the menu.
+Tab or D-pad Right moves through the controls. The help line shows
+**Open Annihilation settings** when the gear has focus. Ctrl+comma or
+Command+comma opens the same dialog. In skirmish setup, choose **Options**
+to open these settings.
+During a battle, press **F1** and choose **Options** on the left.
+Solo play stays paused until you resume. Multiplayer keeps running while
+you change settings.
+
+The dialog is the one Total Annihilation shows, with the same sections
+below, and it is the same from the main menu and from a battle, but that
+the rows which lead to the Library show on the main menu alone. The
+**Library** button on Kingdoms' own **Games** page is the exception: it
+shows in a battle too. Two sections under **Kingdoms** end its list:
+
+- **Games** names each game, its version and its folder, with **Open
+  folder** beside it. It says whether the Iron Plague is installed, names
+  the language of the voices, and opens the **Atlas of Darien**
+  ([the Atlas](kingdoms/atlas.md)), your Recordings folder, the Library and, when it is installed,
+  Total Annihilation. **Change…** picks another folder, and **Locate…**
+  finds Total Annihilation if its folder is missing. Cancelling the picker
+  leaves both games as they were. Choosing a usable folder updates the
+  Library immediately. Changing the running Kingdoms installation restarts
+  its menu. A match or a game chosen with `--game` locks the folder and
+  switch actions, and the page says which. **Kingdoms key bindings**
+  opens the key editor at the commands of Kingdoms' own key table
+  ([Kingdoms' own keys](keys.md#kingdoms-own-keys)). Your saves,
+  screenshots and mods are under [System](#system), as in Total
+  Annihilation.
+- **Mods** chooses the rules Kingdoms plays by, says what the chosen mod
+  is, and opens its Mods folder.
+
+What plays today is [Kingdoms](kingdoms/README.md).
+
+**OK** keeps edits in your profile, where Total Annihilation finds them too.
+**Cancel**, Escape or B discards them. A change of
+[language](#language--text) shows at once in the menus and in the battle
+being played. The renderer applies from the next battle, and native pixel
+density when the next window opens. Until you choose a
+[screen size](#graphics), Kingdoms opens in a window of its menu's own size.
+
+Settings an earlier version kept for Kingdoms alone are moved the first time
+this one starts. A choice Total Annihilation already has is left as it is.
+
+Kingdoms has a **Sound** section, after Graphics: **Sound effects** and
+**Music volume**, each from 0 to 100%, **Play music** and **Unit speech**.
+You hear a volume as you move it; **Cancel** puts it back.
+
+Under **Controls**, **Left-click orders** says which button gives orders.
+Turn it off to give orders with the right mouse button. Left-click still
+selects a unit. **OK** applies the choice to the current battle and saves
+it for the next one. **Edit keys…** opens the [key editor](keys.md), whose
+layouts apply in both games.
+
+The descriptions below say what each setting does in Total Annihilation.
+Kingdoms leaves out the rows that do nothing in it: Unicode chat, and a few
+of the effects under Graphics. It offers HUD scaling, view past the map's
+edge, the window edge and its stickiness, what a lost focus does, show keys
+on buttons and double-click selects. Each of those starts as Kingdoms plays:
+HUD scaling off, the view stops at the map, the pointer can leave the window,
+a lost focus keeps playing, and the buttons do not show their keys.
+Double-click selects is On screen. A double-click on one of your units
+selects every unit of that type on the screen. A single click still selects
+that one unit. Interface size scales the menus and the settings. HUD scaling,
+when you turn it on, lays the battle's panels out for a smaller window, draws
+them larger in sharp pixels, and the battlefield ends where those panels
+begin. A click lands on the panel where it is drawn. It also offers group
+keys centre the view (Never; Total Annihilation's default is On a double
+press), keep replays (Forever;
+Total Annihilation's default is 30 days), haptics (On), touch latches
+(Stay on), control size (Standard) and open replay files, which includes
+`.tkd` beside `.oademo` and `.tad`. The Touch page appears once a finger
+touches the screen, or on a phone.
+Text size, the modern fonts, their outline, shadow and background apply in
+Kingdoms' menus and in a battle. Kingdoms keeps each of those for itself,
+as it keeps the water rows. A player who has not chosen starts with Use
+modern fonts Off, Text size 100, and outline, shadow and background Off,
+which is how a language pack that forces the modern letters is drawn.
+Turning the switch On draws the modern letters; Off draws the installed
+ones. A pack that needs the modern letters locks the row and says so.
+Cursor size is the same choice in both games. It starts at 100%, the size
+the menus were already drawn at.
+Under Graphics it offers **Graphics card**, which applies from the next
+start, as below. With one graphics card the row is locked and names that
+card. It offers **Smooth motion**, Off by default. On, a Full 3D picture
+between two ticks shows units, shots and the camera part of the way from
+the tick before to the latest tick. Units, shots and spinning parts move
+smoothly between the game's ticks. Debris and sparks do too. It takes
+effect at once and does not change the game. The choice is Kingdoms' own
+(`open-annihilation.kingdoms.smooth-motion`), so Total Annihilation's
+switch stays as it was. It offers **New unit shadows**, kept for Kingdoms
+alone and off until you turn it on: off, an aircraft's shadow is the
+silhouette the game draws; on, that shadow has a soft edge and lies on the
+water under the aircraft.
+It offers **Explosion flash**, kept for Kingdoms alone. Full, the default,
+is the white mix the game already draws over an explosion. Reduced mixes
+less white into the ground. Off draws no flash.
+It offers **Coloured weapon lighting**, kept for Kingdoms alone and at 0%
+until you raise it. The light takes the colour of the effect picture the
+game draws for that shot. 0%, the default, adds none.
+It offers **Fog of war**, kept for Kingdoms alone. Classic, the default,
+leaves the hard edge between sight cells. Smooth softens that edge across
+about a cell, in the usual view and when the view is turned.
+It offers **Heat distortion**, kept for Kingdoms alone and at 0% until you
+raise it. The shimmer sits on the effect picture the game draws for that
+shot and moves as the battle goes on. 0%, the default, adds none.
+Explosion flash, weapon lighting, heat distortion, Zoomed out units and
+Lighter far units need Full 3D in Kingdoms: Software and Hardware 2D show
+the game's own picture, and their rows are locked there. Choosing Full 3D
+does not raise weapon lighting or heat distortion, and leaving Full 3D
+does not lower a percent already chosen. They stay until you move them.
+It offers **Zoomed out units**, kept for Kingdoms alone. Rendered, the
+default, draws each unit as its model. Dots, once the view is farther out
+than After zoom, draws each unit as a small square of its owner's colour,
+framed while selected, with no health bars. A click on a unit's dot, or
+where it would be, picks the unit. Icons is shown and cannot be chosen.
+It offers **After zoom**, kept for Kingdoms alone. Unit size, the default,
+begins the dots at one sixth of normal size. The row stays locked while
+units are Rendered.
+It offers **Lighter far units**, kept for Kingdoms alone and off until you
+turn it on. On, a far unit is drawn with a simpler body.
+It offers the four water rows, as under [Water](#water): a player who has
+not chosen starts them at 0%, and each game keeps its own choice.
+It still leaves out wreck glow and nanolathe lighting, which has no Kingdoms
+weapon. The keyboard helpers under Accessibility do apply, in a battle and
+in the menus: sticky modifiers, hold to confirm, slow keys, bounce keys, the
+order wheel, pointer keys, the repeat delay and rate, double press, the drag
+threshold and the long press. A choice you made for a row Kingdoms leaves
+out stays as it was, also after **Restore defaults**.
+**Updates** is the same page in both games, and does the same in both
+([in Kingdoms](updates.md#in-kingdoms)).
+**Interface size** offers 150% in Kingdoms whatever you chose for the modern
+fonts. **Enable developer mode** is Kingdoms' own switch: while it is on, the
+Library reads [a registry you are building](downloads.md#a-registry-you-are-building).
+Kingdoms has no hacks, so it lists none. **Game Content** lists Kingdoms' own files, and
+**Look** set to Classic writes in Kingdoms' own fonts. Under **Replays**, **Record my games** also decides whether Kingdoms keeps
+[a recording](kingdoms/recordings.md) of your network games.
+
 ## OK, Cancel and Restore defaults
 
 Every change shows at once, so you can see what a setting does before you
@@ -119,7 +274,7 @@ keep it. A row's hint says when a setting takes effect later instead:
   alone the mod you play, which changes only in the Library, the changes
   Developer Mode keeps for the standard hacks, and
   any setting that is locked. It also has the graphics card tried afresh (see
-  [Renderer](#graphics-mode)), turns every install ID in Downloads
+  [Renderer](#renderer)), turns every install ID in Downloads
   back on and sets Check for content updates to Automatically; the
   registries stay as they are. Cancel still puts everything back.
 
@@ -166,7 +321,7 @@ A setting that cannot change now is faded, with a padlock and the reason:
 
 ## Controls
 
-![The top of the Controls section: the key layout card, its keyboard tile, Key layout, OA default, "Applies to every game. Ctrl+/ in a match shows the keys.", Change layout… and Edit keys…, then Show keys on buttons On and Mouse wheel zoom On.](images/settings/controls-1.png)
+![The top of the Controls section: the key layout card, its keyboard tile, Key layout, OA default, "Applies to every game. Ctrl+/ in a match shows the keys.", Change layout… and Edit keys…, then Show keys on buttons Off and Mouse wheel zoom On.](images/settings/controls-1.png)
 
 Each of these takes effect at once.
 
@@ -190,7 +345,8 @@ Each of these takes effect at once.
   Ridge, "Ridge keys · made for Ridge"). The choice is kept at once under
   that mod, and Cancel puts the previous choice back.
 - **Show keys on buttons**, Off by default. Order buttons and build cells
-  show their key in a corner.
+  show their key in a corner. Kingdoms does not offer this row: its order
+  and build buttons are the battle's own panels.
 - **Mouse wheel zoom**, On by default. The mouse wheel, or a trackpad's
   scroll, zooms the battlefield in and out smoothly about the pointer: the
   ground under the pointer stays under it on every frame of the zoom, as
@@ -201,7 +357,9 @@ Each of these takes effect at once.
   past the map's edges, by a scroll, the minimap and a zoom, as far as
   View past the map's edge lets
   it; the battlefield is black past the map, and your aircraft stay in
-  view where their flight takes them past its edges. Turned off, the view eases back to the game's own scale. Turn it off if the wheel zooms when
+  view where their flight takes them past its edges. In Kingdoms that
+  row is Off until you choose otherwise. Turned off, the view eases
+  back to the game's own scale. Turn it off if the wheel zooms when
   you do not mean it to, or to open a mod's megamap with the wheel, which
   it does only while this is off; Tab opens and closes the megamap either
   way ([ui.megamap](mods/standard-hacks/ui.megamap.md)). The wheel itself
@@ -210,7 +368,7 @@ Each of these takes effect at once.
   Automatic by default. How far out the wheel, a pinch, the touch zoom
   buttons and a controller zoom the battlefield. Automatic goes as far as
   the units are drawn whole, as the view always has: half the game's scale,
-  or a sixth while Legacy 3D or Full 3D draws the battlefield. Whole
+  or a sixth while Full 3D draws the battlefield. Whole
   map zooms out until the whole map fits the battlefield, filling it one
   way and fitting within it the other; each fraction zooms out to that
   share of the game's scale, or
@@ -348,11 +506,11 @@ Each of these takes effect at once.
   press, which is what 0.8.6 did. 3.1c leaves the view where it is on a
   first press and on a second. It applies at once.
 
-![The end of the Controls section: View past the map's edge at 50%, Middle-click pans On, Window edge at Capture, and Edge stickiness greyed at 1.0, Needs Sticky.](images/settings/controls-2.png)
+![The end of the Controls section: Edge stickiness greyed at 1.0, When the window loses focus at Pause single player, and Group keys centre the view at On a double press.](images/settings/controls-2.png)
 
 ## Engine Limits
 
-![The Engine Limits section: Unit limit at 250 per player, Pathfinding cycles at 1x, Skirmish players at 10, and the heading Set by the mod.](images/settings/engine-limits.png)
+![The Engine Limits section: Unit limit at 250 per player, Pathfinding cycles at 1x, Skirmish players at 10, and the top of Enhanced Mode.](images/settings/engine-limits.png)
 
 - **Unit limit**, 50 to 1500 units per player in steps of 50 (a mod may
   allow more). By default it is the unit limit your Total Annihilation
@@ -360,6 +518,10 @@ Each of these takes effect at once.
   of its own. It applies from the next game: a saved game keeps the limit
   it was saved with, and a multiplayer game plays the host's. Raise it for
   bigger battles; lower it if a slow computer struggles late in a game.
+  In Kingdoms it is the highest number the battle rooms' Units slider
+  offers, 1500 until you choose one. The slider goes down to 20. While a
+  player in a network room runs the original game, the host's slider ends
+  at that game's own 500.
 - **Pathfinding cycles**, 1x to 8x, 1x by default, the game's own amount.
   It multiplies how much route-finding work the game does each tick, shared
   by every player. More cycles find routes faster, so units of a large
@@ -383,27 +545,27 @@ Each of these takes effect at once.
   32,767 units and 32,767 shots. Graphics settings stay separate. Lighter
   far units, under Graphics, is off unless you turn it on. See
   [Enhanced Mode](enhanced-mode.md).
-- **Weapon types**, set by the mod. It counts how many weapon types the
+- **Weapon types at most**, set by the game or the mod. It counts how many weapon types the
   mod allows. The base game allows 256. In a match it shows how many of
   that limit the match loaded, as "312 of 4096". Every player in a game
   has the same count. The row never takes input.
-- **Sides**, set by the mod. It counts how many sides the mod allows. The
+- **Sides at most**, set by the game or the mod. It counts how many sides the mod allows. The
   base game has 5. In a match it shows how many of that limit the match
   loaded, as "7 of 10". Every player in a game has the same count. The
   row never takes input.
 
 The three sliders and Enhanced Mode are locked during a game. In a
-multiplayer game or a replay they show "Set by the host". Weapon types and Sides never take a
-focus, a key or a click. Resting on either says
-"Set by the mod. Every player in a game has the same."
+multiplayer game or a replay they show "Set by the host". Weapon types at most
+and Sides at most never take a focus, a key or a click. The heading over them
+says who sets them: "Set by the game", or "Set by the mod" while you play a mod.
 
-![The end of the Engine Limits section: the heading Set by the mod, Weapon types at 256, and Sides at 5.](images/settings/engine-limits-2.png)
+![The end of the Engine Limits section: Enhanced Mode Off, the heading Set by the game, Weapon types at most 256, and Sides at most 5.](images/settings/engine-limits-2.png)
 
 <a id="language"></a>
 
 ## Language & Text
 
-![The top of the Language & Text section: Language set to System default (English), More in the Library… under it, Use modern fonts for game text On, and the Text size row.](images/settings/language-1.png)
+![The top of the Language & Text section: Language set to System default (English), the row More languages under it, Use modern fonts for game text On, and the Text size row.](images/settings/language-1.png)
 
 The Language & Text section says which language the game's text is shown in and
 how that text is drawn. None of these changes the game itself, so no game
@@ -421,7 +583,7 @@ locks them, and players in different languages play together.
   decides it for the run.
   A registry's list can offer further languages. They are listed under
   AVAILABLE TO DOWNLOAD, after the installed ones, each with its size:
-  whole kB under 1,000,000 bytes, one decimal of MB under 100 MB, and whole
+  whole KB under 1,000,000 bytes, one decimal of MB under 100 MB, and whole
   MB from there on. A pack the OA team published shows that size and a
   download mark. A
   community pack shows "community", the share of the game it translates
@@ -439,24 +601,29 @@ locks them, and players in different languages play together.
   languages only.
   [Languages](languages.md) says what the game data and the language packs
   translate.
-- **More in the Library…**, under Language on the main menu, opens the
-  Library on its Languages tab, over the settings, for every language pack
-  the registries offer ([the Library](library.md)).
-- **Use modern fonts for game text**, On by default. The game's text is
+- **More languages**, under Language on the main menu: **Open the
+  Library…** opens the Library on its Languages tab, over the settings, for
+  every language pack the registries offer ([the Library](library.md)).
+- **Use modern fonts for game text**, On by default in Total Annihilation
+  and Off in Kingdoms until you choose it. The game's text is
   drawn in modern fonts, which hold the letters of many languages and stay
   sharp at any size, in place of the game's own 8-bit fonts. Turn it off
   for the game's original look. Simplified Chinese is drawn only in them
   once its pack is installed: choosing it turns the switch On, and it stays
   On, locked, "Set by the language", while Simplified Chinese is chosen.
 - **Text size**, 50% to 300% of the game fonts' sizes in steps of 10%, 80%
-  by default. It sizes the modern fonts, so it is locked while they are
+  by default in Total Annihilation and 100% in Kingdoms. It sizes the modern fonts, so it is locked while they are
   off: the game's own fonts have fixed sizes. Raise it on a large or dense
   screen, or whenever the text is hard to read.
-- **Font outline**, On by default: a dark edge round each letter of the
-  modern text.
-- **Font shadow**, On by default: a dark shadow under the modern text.
+- **Font outline**, On by default in Total Annihilation and Off in Kingdoms:
+  a dark edge round each letter of the modern text.
+- **Font shadow**, On by default in Total Annihilation and Off in Kingdoms:
+  a dark shadow under the modern text.
 - **Game text background**, Off by default: a shaded box behind each line
-  of game text.
+  of game text. Kingdoms keeps outline, shadow, background, text size and
+  the modern-font switch under its own keys
+  (`open-annihilation.kingdoms.modern-fonts`, `text-outline`, `text-shadow`,
+  `text-background` and `text-size`), so neither game changes the other's.
 - **Enable Unicode Multiplayer Chat**, Off by default. Chat lines in a
   shared game are written in UTF-8, so that players can chat in any
   language: the machines of players who have it on read them as written,
@@ -477,39 +644,57 @@ the game draws its text and how the modern fonts draw it.
 
 ## Graphics
 
-![The top of the Graphics section: the Graphics mode heading, Renderer at Full 3D with its status, Graphics card Automatic and Enhanced anti-aliasing Off.](images/settings/graphics-1.png)
+![The top of the Graphics section: Renderer at Full 3D with its status, Graphics card Automatic and the top of Enhanced anti-aliasing.](images/settings/graphics-1.png)
 
-The section is in six parts, each under its heading: Graphics mode, Display,
-Camera, Units, Effects and Water.
+The section starts with what draws the game. Five parts follow, each under
+its heading: Display, Camera, Units, Effects and Water. Another, Graphics
+packs, follows them while a graphics pack is installed for the game you are
+playing.
 
-### Graphics mode
+### Renderer
 
 What draws the game, on which graphics card, and how smooth unit edges are.
 
-- **Renderer**, Software, Hardware 2D, Legacy 3D or Full 3D, Full 3D by
+- **Renderer**, Software, Hardware 2D or Full 3D, Full 3D by
   default with your own preferences file and Software with
   `--preferences-file`. It says what draws the game:
   - **Software**: the processor draws and scales every frame, as the game
     always did.
   - **Hardware 2D**: the graphics card scales and composes the frames, so
     the picture fills the window evenly; the processor still draws them.
-  - **Legacy 3D**: the card also draws the battlefield, smoothed at every
+  - **Full 3D**: the card also draws the battlefield, smoothed at every
     zoom, and Maximum zoom out's Automatic reaches a sixth of the game's
     scale, three times as far as the processor's drawing allows. The turned
-    3D view is drawn as 0.9.3 drew it, the processor placing its pieces.
-  - **Full 3D**: as Legacy 3D, with the turned 3D view placed on the
-    graphics card, which keeps it fast with many units on screen.
+    3D view is placed on the graphics card, which keeps it fast with many
+    units on screen.
 
-  Neither 3D renderer yet draws the small lens that a shot of a weapon with
+  Full 3D does not yet draw the small lens that a shot of a weapon with
   render type 2 makes of the ground under it; Hardware 2D and Software do.
-  Rows a renderer cannot use stay in their place, locked with the renderers
-  that can ("Needs Legacy 3D or Full 3D").
+  Rows a renderer cannot use stay in their place, locked with the renderer
+  that can ("Needs Full 3D").
+
+  Earlier versions offered a fourth renderer, Legacy 3D, which drew what
+  Full 3D draws with the processor placing the turned view's models. Full
+  3D draws everything it drew. If you had chosen it, the game now starts
+  with Full 3D and the main menu says so once; `--renderer=legacy-3d` and
+  `--legacy-3d` still start the game, as Full 3D, with a line on the
+  terminal that says so, and a later release refuses them.
 
   The card is used only where it can do the work and the computer has at
   least 2 GB of memory. A renderer that cannot start, or that fails, hands
-  over to the next: Full 3D to Legacy 3D, Legacy 3D to Hardware 2D, and
-  Hardware 2D to Software. The row's two status lines say which is in use
-  and, if not the one chosen, why; the main menu says so once. At each
+  over to the next: Full 3D to Hardware 2D, and Hardware 2D to Software.
+  Full 3D stays in use when only its turned view is in trouble. Before the
+  first match's first frame it has the card place a few known models and
+  compares the result with the processor's; where they differ, the
+  processor places the models whenever the view is turned ("Full 3D in
+  use: the processor places models."), which is slower with many units on
+  screen and draws the same picture. Where the graphics card cannot be
+  used for a turned view at all, the view stays as the game always showed
+  it ("Full 3D in use: the view cannot turn here."), and a drag that would
+  turn it is answered with "Turning the view needs graphics support this
+  machine does not have." The default view is the same in all three cases.
+  The row's two status lines say which renderer is in use and, if not the
+  one chosen, why; the main menu says so once. At each
   start the game first has the card draw a few known patterns and reads
   them back, and it does not use a card that draws them wrongly. A graphics
   driver that stopped the game or failed twice in a row is passed over at
@@ -519,8 +704,7 @@ What draws the game, on which graphics card, and how smooth unit edges are.
   Each change takes effect at once, except during a multiplayer game or a
   replay: there Software applies at once, and the others from the next
   game. Leave it at Full 3D for the smoothest picture and zoom; choose
-  Legacy 3D if the turned view misdraws, and Hardware 2D or Software if the
-  graphics card or its driver misbehaves. A file from an earlier version
+  Hardware 2D or Software if the graphics card or its driver misbehaves. A file from an earlier version
   keeps what it had: Hardware acceleration Off is Software, Basic is
   Hardware 2D, and Full is Full 3D.
 - **Graphics card**, Automatic, Power saving or High performance,
@@ -545,7 +729,7 @@ What draws the game, on which graphics card, and how smooth unit edges are.
   smooths the jagged edges of units. While the processor draws the
   battlefield (Software or Hardware 2D), units are drawn at that
   many times the resolution and scaled down; 8x and 16x need a fast
-  processor. While the graphics card draws it (Legacy 3D or Full 3D), the card draws the
+  processor. While the graphics card draws it (Full 3D), the card draws the
   whole battlefield with that many samples across each pixel, as far as
   the window's size and the card's memory allow, and the hint says when it
   draws fewer. In the turned 3D view the card takes four samples of each
@@ -600,7 +784,8 @@ The window, its frames and how they reach the display.
   main display, at this Screen size. A window opens at the size and place
   it had, on that display when it is still connected and otherwise on the
   main one, kept wholly on the screen and made smaller when that display
-  is smaller. Alt+Enter, the window's own full-screen button, moving or
+  is smaller. Dragged small, the window stops at 480x324, the smallest that
+  shows these settings whole. Alt+Enter, the window's own full-screen button, moving or
   resizing the window, and Screen size are remembered as they happen, and
   again when the game closes. A start with `-d`, or with `--resolution`,
   uses that choice for the one run and does not change what is remembered.
@@ -609,13 +794,13 @@ The window, its frames and how they reach the display.
 
   A size the display no longer offers, as when another monitor is
   connected, starts at Desktop; the setting keeps it for when the display
-  offers it again. The options' Screen Size, under Visuals, lists the same
-  sizes in the same words, outside a match and in one: the in-match column
-  draws the control under the shadows. It shows Custom for a window sized
-  by hand, and applies the size chosen when the options close with OK.
+  offers it again. Under Options, Visuals lists the same sizes on the
+  main menu and in battle. In battle, Screen Size sits below shadows.
+  It shows Custom for a window sized by hand and applies the size chosen
+  when the options close with OK.
   Their Restore Default sets it back to its default. The battle room's RES
-  column shows the size you play at, as the other players see it; it only
-  shows it, and the size is changed here or in the options.
+  column shows the size you play at, as the other players see it. A press
+  on it only clicks: the size is changed here or in the options.
   Desktop is a stop on this setting only. Choose a size for the period
   look, for an old monitor, or so that a slow computer has fewer pixels to
   draw.
@@ -660,10 +845,10 @@ The window, its frames and how they reach the display.
 
 ### Camera
 
-The turned 3D view, which Legacy 3D and Full 3D draw.
+The turned 3D view, which Full 3D draws.
 
-- **3D camera**, On by default, locked ("Needs Legacy 3D or Full 3D") with
-  Software and Hardware 2D. With Legacy 3D or Full 3D,
+- **3D camera**, On by default, locked ("Needs Full 3D") with
+  Software and Hardware 2D. With Full 3D,
   Alt+drag on the battlefield (Option+drag on a Mac) turns the camera
   about the point under the pointer, and Alt+Shift+drag pans it; Alt or
   Option with the middle button turns it too. Alt+R (Option+R) puts the
@@ -676,7 +861,7 @@ The turned 3D view, which Legacy 3D and Full 3D draw.
   where the card's driver offers Vulkan, but not on Windows XP or 95 to
   Me. Where neither can be used, the first turn fails once and the view
   stays classic, and Alt keeps its other uses for the rest of the run.
-- **Unlocked Camera**, Off by default, locked ("Needs Legacy 3D or Full 3D")
+- **Unlocked Camera**, Off by default, locked ("Needs Full 3D")
   with Software and Hardware 2D, and ("Needs 3D camera") while 3D camera
   is Off. On lets the camera turn beyond the
   angles at which the game's flat art still looks right. Alt+U (Option+U)
@@ -703,11 +888,11 @@ How units, wrecks and their shadows are drawn.
   than this share of the game's scale, units are drawn as dots; closer in,
   as models. 1/6 is about where units stop being told apart. With Maximum
   zoom out at Automatic the view never goes farther out than 1/2, or 1/6
-  with Legacy 3D or Full 3D, so choose a farther Maximum zoom out to
+  with Full 3D, so choose a farther Maximum zoom out to
   see the dots.
 - **New unit shadows**, On by default. It says which shadows units, their
   wrecks and their shots cast where the graphics card draws the
-  battlefield (Legacy 3D or Full 3D). On, Open Annihilation's: every
+  battlefield (Full 3D). On, Open Annihilation's: every
   unit's shadow is laid on the ground, and over the metal patches and
   other flat features lying on it, under everything that stands on it,
   so shadows that overlap darken it once and a shadow never falls across a
@@ -719,6 +904,24 @@ How units, wrecks and their shadows are drawn.
   original game's shadows whatever it says. It changes only what your
   screen shows, never the game, and takes effect at once, in a multiplayer
   game or a replay too.
+- **Sun shadows**. Drawn for Full 3D, which keeps a depth
+  buffer, and not on a light computer. A stored 0 turns them off. A stored
+  1 draws them for that picture. A picture the processor draws
+  (Software or Hardware 2D) does not draw them, whatever the stored value.
+  The card draws the frame's units, buildings and scenery once from the
+  sun, into one picture 2048 by 2048. The ground and the scenery compare
+  that picture with a small bias. A painted picture casts with its
+  transparent parts left out, so the shadow has that picture's outline.
+  A whole unit takes one brightness, judged low on the unit, and does not
+  shadow itself. Edges are softened over three by three texels, and a
+  second shadow on the same place does not darken it again. A fully
+  shadowed surface keeps 128/255 of its brightness. While they are drawn,
+  a unit does not also draw its original shadow. With the setting off, or
+  no sun stored for the map, the picture is unchanged. The preferences key
+  is `open-annihilation.sun-shadows`, 1 or 0. The Graphics page does not
+  list it yet. The sun comes from a graphics pack, which may hold nothing
+  else. It changes only what your screen shows, never the game, and takes
+  effect at once.
 
 ### Effects
 
@@ -736,8 +939,7 @@ The light, glow and fog drawn over the battlefield.
   game, and takes effect at once, in a multiplayer game or a replay too.
   Choose Reduced or Off if flashing light is uncomfortable for you.
 - **Fog of War**, Classic or Smooth, Smooth by default. It says how the
-  graphics card draws the edges of the fog of war (Legacy 3D or
-  Full 3D): the black over ground never seen, and the greyed ground seen
+  graphics card draws the edges of the fog of war (Full 3D): the black over ground never seen, and the greyed ground seen
   before but out of sight now.
   - **Classic**: hard edges that step from sight cell to sight cell, drawn
     through the game's own fog tiles, as the original game drew them. The
@@ -761,12 +963,14 @@ The light, glow and fog drawn over the battlefield.
   is drawn as the even darkening it averages to.
 - **Coloured weapon lighting**, **Nanolathe glow**, **Wreck glow** and
   **Heat distortion**, each from 0% to 200% in steps of 10%. By default
-  with Legacy 3D or Full 3D, Coloured weapon lighting and Nanolathe
+  with Full 3D, Coloured weapon lighting and Nanolathe
   glow are 20%, Wreck glow 30% and Heat distortion 40%; below Full all four
   are 0%, so Off and Basic keep the game's own look. Setting Hardware
   acceleration from Full to Basic or Off turns all four to 0%, and back to
   Full turns each to its own default; below Full each can still be turned
-  on. Zero leaves the effect out
+  on. Kingdoms keeps coloured weapon lighting and heat distortion at the
+  percent it already stores, as its own page says, and does not move them
+  with the renderer. Zero leaves the effect out
   and 100% draws it at its standard strength. A weapon lights in the colour
   its shot is drawn in: a laser or a lightning bolt in its beam's colour,
   shells, plasma and missiles in a warm light. The lighting sliders change how bright a light is, never how
@@ -777,12 +981,12 @@ The light, glow and fog drawn over the battlefield.
 
 ### Water
 
-The sea's own effects, which Legacy 3D and Full 3D draw.
+The sea's own effects, which Full 3D draws.
 
 - **Water ripples**, **Coastal waves**, **Underwater shimmer** and
   **Naval reflections**, each from 0% to 200% in steps of 10%: by default
   Water ripples 60%, Coastal waves 30%, and Underwater shimmer and Naval
-  reflections 100%. They are locked ("Needs Legacy 3D or Full 3D") with
+  reflections 100%. They are locked ("Needs Full 3D") with
   Software and Hardware 2D. They apply in the classic and the
   rotated view, and zero leaves the effect out.
   - **Water ripples** move the map's own water art gently in one direction
@@ -826,6 +1030,19 @@ The sea's own effects, which Legacy 3D and Full 3D draw.
     ship shows as far below its waterline as it stands above it, fainter
     the higher it stands. They fade as the view turns flat.
 
+  Kingdoms offers the same four rows. A player who has not chosen starts
+  them at 0%, so the picture is the one Kingdoms draws with the rows left
+  alone, and the view from above stays that picture. With any of the four
+  above 0%, Kingdoms draws the view from above with the same Full 3D drawer
+  as the turned view, so the rows act there too. Total Annihilation starts
+  them at the defaults above. Each game
+  keeps its choice under its own key: Kingdoms uses
+  `open-annihilation.kingdoms.water-ripples.intensity` and the three keys
+  beside it for coastal waves, underwater shimmer and naval reflections.
+  Off Full 3D the rows are locked, "Needs Full 3D". A map with no sea shows
+  no change, and the rows stay choosable. A lava world, and a sea that
+  swallows shots, follow the same rules.
+
   They follow the map's sea. On a lava world (a map whose OTA sets
   `lavaworld=1`) the lava shows none of the four, as the game draws it:
   no ripples, waves, rings or splashes, no shimmer on what lies in it and
@@ -838,12 +1055,49 @@ The sea's own effects, which Legacy 3D and Full 3D draw.
   Fine detail fades as the view zooms out, and the reflections of distant
   fleets are kept few. These effects change only what your screen shows,
   never the water's depth, movement or what any player can see. With
-  shadows on, Legacy 3D or Full 3D and **New unit shadows** On, an
+  shadows on, Full 3D and **New unit shadows** On, an
   aircraft's shadow also has a soft edge, a little wider once it climbs to
   cruise height above the ground or water under it; it keeps the place and
   the darkness it has at every other renderer.
 
-![The end of the Graphics section: the Water part, its four sliders at their defaults, 60%, 30%, 100% and 100%.](images/settings/graphics-2.png)
+![The end of the Graphics section: the last sliders of the Water part at their defaults, Coastal waves at 30%, Underwater shimmer at 100% and Naval reflections at 100%, each with its hint.](images/settings/graphics-2.png)
+
+### Graphics packs
+
+One switch for each [graphics pack](graphics-packs/README.md) in your
+`Graphics` folder that is for the game you are playing. The row shows the
+pack's name, with its version under it.
+
+- A pack's whole-picture effects (`effects` in its manifest: vignette, warm,
+  cool, mono, sharpen) cover the battlefield in Full 3D, in the usual view
+  and when that view is turned or tilted. With none bound, the turned view
+  is not read back for them. Software and Hardware 2D do not draw them.
+- Each pack is **On** until you turn it off. **Off** leaves the pack out:
+  the game draws its own pictures and models again, or those of another
+  pack that replaces the same ones. The change shows in the next frame, in
+  a match too, with no restart: in Total Annihilation as soon as you move
+  the switch, in Kingdoms when you press OK. Turning the pack On brings its
+  pictures and models back.
+- The switches work with every renderer, and none is locked during a game.
+- With no pack installed for the game you are playing, the heading and the
+  rows are not shown. A pack for the other game has its row there.
+- A pack that a mod carries has no row: it comes and goes with the mod.
+- The section lists the first 16 packs. A pack after those has no row and
+  stays as it was last set, On if it never was.
+- Restore defaults turns the listed packs On.
+- Only your choice is stored, under
+  `open-annihilation.graphics-pack.<id>` with the pack's id, as `0` or `1`.
+  A pack you never switched has no key and is On. Uninstalling a pack may
+  leave its key, which a pack of the same id installed later reads.
+- All the packs together may use an eighth of the computer's memory, and
+  512 MiB at most. The game draws its own art for what does not fit, and its
+  log names each file left out
+  ([what the enhancements cost](#what-the-enhancements-cost)).
+
+A [shader package](mods/shader-packages.md) in your `Shaders` folder has no
+row. `open-annihilation.shader-packages` turns all of them on (1, the
+default) or off (0). The shaders inside a graphics pack go with the pack's
+switch.
 
 Some computers start with other defaults, which Restore defaults puts back
 and which a value you choose always replaces:
@@ -857,9 +1111,30 @@ and which a value you choose always replaces:
   LCD model and 90 on the OLED, with the touch controls' Control size at
   Larger ([Steam Deck](installation/steam-deck.md)).
 
+## What the enhancements cost
+
+Both games draw these enhancements with the same code, so each has one
+setting, one limit and one fallback. Except where the table names a game,
+it holds for Total Annihilation and Kingdoms alike.
+
+| Enhancement | Setting | Most it may use | Without it, or past the limit |
+|---|---|---|---|
+| Graphics packs | [A switch for each pack](#graphics-packs), `open-annihilation.graphics-pack.<id>`. On | An eighth of the computer's memory for all packs together, at most 512 MiB: 32 MiB of 256 MiB, 128 MiB of 1 GiB, 512 MiB from 4 GiB. A single picture or model is at most 256 MiB | The game's own picture or model. A pack that is off is not read. A file with no room left is not read either, and the log names it |
+| Shader packages | `open-annihilation.shader-packages`, 1 or 0. On | 256 KiB of source for each shader, and one more draw for each unit it takes. Full 3D only | The unit's usual look. A shader the card refuses does the same. Kingdoms runs them while the camera is turned or zoomed in, and draws the usual look from straight above |
+| Sun shadows | [Sun shadows](#units), `open-annihilation.sun-shadows`, 1 or 0. Full 3D only | The processor fits the sun's view. The card draws the casters once into a picture of 2048 by 2048 and reads three by three texels for each fragment of the ground and the scenery | The game's own shadows |
+| Enhanced anti-aliasing, Full 3D | [Enhanced anti-aliasing](#renderer), `open-annihilation.anti-aliasing`. Off | 4 bytes for each sample: 127 MiB of the card's memory for a 1920 by 1080 battlefield at 4x, and a quarter more zoomed out. The card's largest texture and the computer's free memory set the limit. The turned view takes at most 4,096 by 4,096 samples, with a depth of 4 bytes for each besides: 2x for that battlefield | The next level down that fits, to Off. The setting's hint says when fewer samples are drawn |
+| Unit supersampling, Software and Hardware 2D | The same setting. Off | 16,777,216 samples for one unit. The time grows with the samples: 4x draws 16 for each pixel | The highest level that fits the unit, to Off. Kingdoms draws its units without it in these renderers |
+| Terrain of larger maps | None. The limit follows the computer | Kingdoms' ground: a sixty-fourth of the computer's memory, at most 192 MiB, which is 4 MiB of 256 MiB. A graphics pack's picture of a whole map: 192 MiB, in either game | Kingdoms drops ground that is out of view and loads it again when it is seen. A pack's picture is kept at a lower scale, or the map keeps its own ground |
+
+With every setting in the table off, a battle takes the time and the memory
+it takes with nothing installed, whatever is in your `Graphics` and
+`Shaders` folders. The smallest computers, with 128 MB of memory for Total
+Annihilation and 256 MB for Kingdoms, draw with Software, where only
+graphics packs, unit supersampling and the ground of larger maps apply.
+
 ## User Interface
 
-![The top of the User Interface section: Menu scaling Sharp, Window frame Hidden in play, HUD scaling On and the Interface size row.](images/settings/user-interface.png)
+![The top of the User Interface section: Menu scaling Sharp, Window frame Hidden in play, and HUD scaling On.](images/settings/user-interface.png)
 
 The User Interface section says how Open Annihilation's own screens, the
 window and the side panel are drawn, where OA's windows stand, whether
@@ -894,7 +1169,8 @@ kept when you press OK.
   game's 640x480 size on every window, and the battlefield takes all the
   room they leave. Clicks and the minimap follow either way, and at
   640x480 the two look the same. The touch controls keep their own sizes.
-  It takes effect at once, in a game too.
+  It changes the battle's panels alone: a window of settings over the
+  battle keeps its size either way. It takes effect at once, in a game too.
 - **Interface size**, Auto, 100%, 150%, 200%, 300% or 400%, Auto by
   default: how large Open Annihilation's own screens are drawn. These are
   the settings, their notices and questions, the Library, the key editor,
@@ -918,7 +1194,8 @@ kept when you press OK.
     the window, so 400% on a 1920x1080 window draws at 3x, and it never
     steps down. 150% is offered only while Use modern fonts for game text
     is On, because the game's own fonts draw only at whole steps; turning
-    the modern fonts off while it is chosen sets 100%.
+    the modern fonts off while it is chosen sets 100%. Kingdoms always
+    offers it.
 
   At that size each screen takes the largest of three layouts whose
   settings dialog fits the window with 24 points round it: Compact, the
@@ -955,10 +1232,11 @@ kept when you press OK.
   in the middle, at once, and the hint then says "Every window is back in
   the middle." Cancel does not move them again. The places you gave the
   overlays are kept ([Arrange overlays](controls.md#arrange-overlays)).
-- **Escape opens the game menu**, On by default on macOS and Off
-  elsewhere. The first Escape cancels an order or clears the selection, as
-  in 3.1c; the next opens the in-game menu. Turn it on if F2 is awkward to
-  reach, as on many Mac keyboards.
+- **Escape opens the game menu**, On by default, in Total Annihilation and
+  in Kingdoms. The first Escape cancels an order, the next clears the
+  selection, as in 3.1c, and one with nothing left to take back opens the
+  in-game menu. On Kingdoms' main menu it opens the in-game menu's
+  preview. Off, Escape never opens it.
 - **Look**, Modern or Classic, Modern by default: the letters of Open
   Annihilation's own screens and overlays. These are Settings and its
   notices and prompts, the Library, the key editor, the brain and mutator
@@ -967,8 +1245,7 @@ kept when you press OK.
   chips and the notices). It applies as you choose it, the open dialog
   with the rest; Cancel puts back the look the dialog opened with, and
   Restore defaults puts Modern back.
-  - **Modern**, "Open Annihilation's own screens in Barlow, a clear modern
-    face.": labels, values and buttons in Barlow SemiBold, hints and small
+  - **Modern**, "OA's screens in a clear modern type.": labels, values and buttons in Barlow SemiBold, hints and small
     text in Barlow Regular, and the tracked capitals of window titles and
     section headings in Barlow Condensed. A line in Greek or Cyrillic,
     which Barlow lacks, is drawn whole in DejaVu Sans, so a word never
@@ -993,9 +1270,11 @@ kept when you press OK.
 - **Show Play Any Game**, On by default: "Single Player shows Play Any
   Game, to start any mission of a campaign. Off, typing DRDEATH there
   shows it." Play Any Game lists every campaign and its missions, and
-  starts the one you choose. 3.1c shows it only once **DRDEATH** has been
-  typed on the Single Player menu ([Other codes](cheats.md#other-codes));
-  with the setting Off, Open Annihilation does the same. Its button, the
+  starts the one you choose. New Campaign opens the same screen, as in
+  3.1c, whatever this setting says. 3.1c shows the button for Play Any Game
+  itself only once **DRDEATH** has been typed on the Single Player menu
+  ([Other codes](cheats.md#other-codes)); with the setting Off, Open
+  Annihilation does the same. Its button, the
   bone, keeps its place between Load Game and Previous Menu and is drawn
   without the square of the menu's background it was cut with, so no box
   shows round it, over a mod's own menu too; on a menu whose other buttons
@@ -1011,16 +1290,27 @@ kept when you press OK.
   resolution changes it by itself. In a game the cursor is that many
   times the size of its sprite, in your display's own pixels. On the menus
   it is drawn above the picture instead of in it, that many times the
-  size Menu scaling makes it. It takes effect as you choose it, and Cancel
+  size Menu scaling makes it. Kingdoms draws it into the menu and the
+  battle at that size, with its point on the pointer. It takes effect as you choose it, and Cancel
   puts back the size the dialog opened with. The setting is
   `open-annihilation.cursor-size`, `100`, `150`, `200`, `300` or `400`;
   any other text reads as `100`.
+- **Hardware cursor**, Off or On, Off by default: your system draws the
+  game's cursor as its own pointer, so it moves with the mouse even when
+  the game's frames come slowly. It is the cursor's original size whatever
+  Cursor size says. Off, the game draws the cursor into each frame, as
+  the original game does. With touch controls the game always draws it.
+  It takes effect as you switch it. The setting is
+  `open-annihilation.hardware-cursor`, `1` or `0`. In Kingdoms it takes
+  effect with OK, and it is the same choice as Hardware Cursor on the Visual
+  page of that game's own Options, kept as
+  `RendererOptions\UseHardwareCursor`; neither game changes the other's.
 
 ## Accessibility
 
-![The top of the Accessibility section: Colour vision Off, Shape cues Off, the colour preview, Screen reader Automatic and Speak chat All.](images/settings/accessibility-1.png)
+![The top of the Accessibility section: Colour vision Off, Shape cues Off and the colour preview.](images/settings/accessibility-1.png)
 
-![The end of the Accessibility section: Edge scrolling On, then the practice pad: Try it here, "Press a key, alone or with Shift, Ctrl or Alt.", its well, "Keys pressed here never reach the game." and Turn every helper off, greyed while every helper is off.](images/settings/accessibility-2.png)
+![The end of the Accessibility section: Overlay places greyed, Needs Move overlays, then the practice pad: Try it here, "Press a key, alone or with Shift, Ctrl or Alt.", its well, "Keys pressed here never reach the game." and Turn every helper off, greyed while every helper is off.](images/settings/accessibility-2.png)
 
 The Accessibility section gathers colour, speech, the focus ring and the
 input helpers in one place.
@@ -1058,9 +1348,13 @@ skipped by Tab. Its reason is only written beside it.
 - **Speak lobby changes**, Off or On, On by default. On speaks a player
   joining or leaving the battle room, a change of ready, side, colour,
   team, map or option, the countdown, and the host leaving. Your own
-  changes are not spoken. It covers the battle room only.
-- **Speak the ticker**, Off or On, Off by default. The ticker repeats, so
-  it stays quiet until this is on.
+  changes are not spoken. It covers the battle room only. In Kingdoms a
+  change of side, colour or team is spoken by the name the room shows.
+- **Speak the ticker**, Off or On, Off by default. On reads the news line
+  that runs across the screen aloud, which says the same things again and
+  again. Kingdoms leaves this row off its list: that news line is not one of
+  its screens. Colour vision, Shape cues, the colour preview, Speak chat and
+  Speak lobby changes are the same rows in both games.
 - **Always show focus**, Off or On, Off by default. On, the focus ring is
   drawn on the first item when a screen opens.
 
@@ -1080,8 +1374,9 @@ off.
 - **Hold keys that latch** shows how many latchable actions the layout in
   use has turned on, of how many the game offers, as "2 of 7", and
   **Choose…**. Choose… opens the key editor on Latchable, over the
-  settings. Key layout's Edit keys… still opens the editor on All. Queue
-  and the status strip latch: tap on, tap off. A chip shows each one on.
+  settings. Key layout's Edit keys… still opens the editor on All. A key
+  that latches works as a switch: press once for on, again for off. A label
+  in the battle shows which are on.
 - **Sticky modifiers**, Off or On, Off by default. A tapped Shift, Ctrl or
   Alt holds for the next key or click. Tap twice to lock it.
 - **Hold to confirm**, Off or On, Off by default. Self-destruct, surrender
@@ -1101,12 +1396,13 @@ off.
   default. System uses the system's double-click time. Two presses this
   close are a double press, and two clicks a double click.
 - **Key repeat delay**, System, then 150 to 1000 ms in steps of 50, System
-  by default, and **Key repeat rate**, System, then 2 to 30 a second,
-  System by default. System uses the system's repeat. Together they say
-  how soon a held camera, speed or page key repeats, and how fast. They
-  reach a held focus key (Next button, Previous button, the focus arrows
-  and the list keys) only on the multiplayer screens and in the lobby's
-  consoles.
+  by default: how long you hold a camera, speed or page key before it
+  repeats. **Key repeat rate**, System, then 2 to 30 a second, System by
+  default: how fast it then repeats.
+  These settings also apply to build spacing and rotation, and to focus,
+  list and page keys in menus, including Settings and the Library. With
+  both at System, the system controls repeat. Choosing only a delay gives
+  10 repeats a second. Choosing only a rate gives a 500 ms delay.
 - **Drag threshold**, 32 to 96 px in steps of 8, 32 px by default: how far
   a press may move and still be a click.
 - **Edge scrolling**, Off or On, On by default. Off stops the view
@@ -1116,17 +1412,20 @@ off.
   chat line over the battlefield and the latch chips stand where you put
   them; off, where the game puts them, and your places are kept.
 - **Overlay places**: whose places the overlays stand at, and
-  **Arrange…**, which can be pressed while Move overlays is on. It opens a
+  **Arrange…**, which can be pressed while Move overlays is on, and says
+  "Needs Move overlays" while it is off. It opens a
   picture of the match where you drag them on a grid; each window size
   keeps its own places ([Arrange overlays](controls.md#arrange-overlays)).
 
 ## Touch
 
-![The top of the Touch section: One-finger drag Automatic, Hold delay 350 ms, QUEUE and ADD Stay on and Haptics On.](images/settings/touch.png)
+![The top of the Touch section: One-finger drag Automatic, Hold delay 350 ms and QUEUE and ADD Stay on.](images/settings/touch.png)
 
 The Touch section shows while the game has touch controls: always on an
 iPhone and an iPad, on a touch screen once a finger touches it, and with
-`--touch-controls`. Each setting takes effect at once.
+`--touch-controls`. In Kingdoms the page appears once a finger touches the
+screen, or on a phone. Each setting takes effect at once. QUEUE and ADD,
+Haptics and Control size use the same defaults in both games.
 
 - **One-finger drag**, Automatic, Box or Scroll, Automatic by default:
   what a finger dragged across the battlefield does. Automatic draws a
@@ -1150,7 +1449,7 @@ gestures they change.
 
 ## Controller
 
-![The top of the Controller section: Scheme Trackpads, Right trackpad Relative, Pointer speed 100% and Pointer acceleration Low.](images/settings/controller.png)
+![The top of the Controller section: Scheme Trackpads, Right trackpad Relative and Pointer speed 100%.](images/settings/controller.png)
 
 The Controller section shows once a gamepad has been used in this run.
 Each setting takes effect at once.
@@ -1212,9 +1511,9 @@ them.
 
 ## Downloads
 
-![The top of the Downloads section: Check for content updates at Automatically, Install ID On with its hint, and under that hint the line "Made at your first download".](images/settings/downloads-1.png)
+![The top of the Downloads section: Check for content updates at Automatically, Install ID On with its hint, and under that hint the line "Made at your first download.".](images/settings/downloads-1.png)
 
-![The end of the Downloads section: Install ID On with "Made at your first download", Downloaded files reading "Nothing kept" with Empty greyed, and Registries in the Library… with the line "Registries are in the Library."](images/settings/downloads-2.png)
+![The end of the Downloads section: Install ID On with "Made at your first download.", Downloaded files reading "Nothing kept" with Empty greyed, and Registries with the button Open the Library….](images/settings/downloads-2.png)
 
 Downloads says when Open Annihilation looks for new content, holds the
 install ID a registry asks for, and keeps the files downloads leave behind.
@@ -1235,7 +1534,7 @@ download sends and records.
   automated downloads, made at your first download from its registry.
   Turned off, you can browse the Library, but downloads from that registry
   are off; installed content keeps working. Before an ID is made, the
-  line under the hint says "Made at your first download". Once one exists,
+  line under the hint says "Made at your first download.". Once one exists,
   a row labelled **Your install ID** shows it in part, as
   "7f3a90d2 · · · c91e", or "Off" while the switch is off, and **Reset**
   replaces it with a new random one at once. Each registry that asks for
@@ -1256,10 +1555,9 @@ download sends and records.
 - **Downloaded files**: how much the download folder keeps for resuming and
   repairs, or "Nothing kept". **Empty** removes those files at once; it is
   greyed while nothing is kept, or while a download is using them.
-- **Registries in the Library…**, on the main menu only: opens the Library
-  on its Registries tab, where every registry is listed, switched, removed
-  or added. The line under it says "Registries are in the Library." During
-  a game the row is not listed. [The Registries tab](library.md#the-registries-tab)
+- **Registries**, on the main menu only: **Open the Library…** opens the
+  Library on its Registries tab, where every registry is listed, switched,
+  removed or added. During a game the row is not listed. [The Registries tab](library.md#the-registries-tab)
   and [Registries](downloads.md#registries) explain adding one, mirrors and
   what "not reviewed" means.
 
@@ -1269,7 +1567,7 @@ change.
 
 ## Updates
 
-![The top of the Updates section on a desktop, over the main menu: the card reading Installed 0.8.7 and Up to date with Check now, then Download automatically Off and the start of Check for updates.](images/settings/updates-1.png)
+![The top of the Updates section on a desktop, over the main menu: the card reading Installed 0.8.7 and Up to date with Check now, then Check for updates at Automatically.](images/settings/updates-1.png)
 
 ![The same card while a release is offered: 0.8.8 is out, You have 0.8.7. The update is 24.5 MB., Download update and Skip this version, and the note that saved games, settings and mods stay as they are.](images/settings/updates-2.png)
 
@@ -1312,9 +1610,9 @@ is kept.
   release found during a match waits for the next main menu. Only when I
   ask waits for Check now. Never makes no request, and Check now is not
   offered. It takes effect when you press OK. Cancel puts back the choice
-  the dialog opened with. The hint says OA looks for a newer Open
-  Annihilation at every start and every hour while it runs, and never
-  installs one until you say so.
+  the dialog opened with. The hint says what the choice you have made
+  does. While it is Never, Download automatically and Install updates are
+  locked and say "Needs update checks": nothing finds a release for them.
 - **Install updates**, Ask each time or When I quit, Ask each time by
   default. Ask each time asks with the ready prompt when a download is
   ready. When I quit schedules a ready release for the next time you quit,
@@ -1378,14 +1676,20 @@ asked, and a needed install ID that stays off stops the download with
 ![The top of Game Content: the copy in Documents, then Total Annihilation, Core Contingency and Battle Tactics, each "All files match", and the top of Total Annihilation Music.](images/settings/game-content.png)
 
 Game Content lists each base game and expansion, its size, and what the
-last check said. A bundle that is not in the copy says "not added". A
-bundle whose files differ is marked.
+last check said. A bundle that is not in the copy says "Installed · not
+checked" when the game plays it from the folder it was installed in, and
+"Not added" when it is in neither. A bundle whose files differ is marked.
 
-OA plays from its own copy in Documents › Open Annihilation. The
-installation is not used or changed.
+**Game folder**, the first row, names the folder the game you are playing
+reads its files from. That is OA's own copy, in Documents › Open
+Annihilation, and then the installation is not used or changed; or the
+folder you chose, whose files OA plays where they are and does not change.
+The buttons under the list act on OA's own copy:
 
-- **Check again** reads the copy on its own and the row shows "Checking…
-  N%" until the result replaces it. The dialog stays open and keeps drawing.
+- **Check the files**: **Check again** reads the copy on its own and the row shows "Checking…
+  N%" until the result replaces it. The line under the button then says what
+  the check found. A game that plays from its own folder has no copy to
+  check, and the line says so. The dialog stays open and keeps drawing.
   The result is the one the presence record and the Boneyards entry read
   until the next start.
 - Each stray archive the check found, a `.hpi`, `.ufo`, `.ccx` or `.gp3`
@@ -1398,11 +1702,13 @@ installation is not used or changed.
   and checks the copy again. A phone or a tablet has no trash, so it asks
   "Delete rev31.gp3? This system has no trash." with **Delete**. A file
   that cannot be moved stays, and the page says why.
-- **Copy again from…** asks for a folder or an installer and copies from
+- **Copy the files**: **Copy again from…** asks for a folder or an installer and copies from
   it into the same folders. The bundle's row shows how far the copy has
   got, its bar, and Cancel. Cancel leaves the copy that was already there.
+  Kingdoms' new files, and on Windows any file the game has open, go in when
+  the game closes. The page then says "Restart the game to finish the repair."
   The dialog stays open and keeps drawing.
-- **Open folder** opens the Games folder in the system's file manager.
+- **Show the files**: **Open folder** opens the Games folder in the system's file manager.
 
 ## Replays
 
@@ -1426,18 +1732,22 @@ recording is and where it goes.
   It takes effect when you press OK, and Cancel puts back the choice the
   dialog opened with. The setting is `open-annihilation.replays.keep`,
   `30-days`, `90-days`, `1-year` or `forever`; any other text reads as 30
-  days.
+  days. Kingdoms defaults to Forever, under
+  `open-annihilation.kingdoms.replays.keep`, and deletes nothing while
+  Forever is chosen.
 - **Open replay files with Open Annihilation**, On by default, on Windows,
-  Linux and macOS. On, a `.oademo` or a `.tad` file opens in this copy.
-  On Windows and Linux the game registers both when you play, and again
-  when you press OK after turning the switch on: `.oademo` as this game's
-  own type, and `.tad` offered beside it, never as the default. Turning it
-  off withdraws that registration. On macOS the switch chooses whether this
-  copy is the default opener of `.oademo` only, and a start never replaces
-  a choice made in Finder. iOS and Android have no row. It takes effect
-  when you press OK, and Cancel puts back the choice the dialog opened
-  with. The setting is `open-annihilation.replays.open-files`, `on` or
-  `off`; only `off` turns it off.
+  Linux and macOS. On, a `.oademo` or a `.tad` file opens in this copy, and
+  `.tkd` is registered on the same type. Kingdoms names `.tkd` in the hint
+  as well, because keeping recordings forever is its default. On Windows
+  and Linux the game registers them when you play, and
+  again when you press OK after turning the switch on: `.oademo` and
+  `.tkd` as this game's own replay type, and `.tad` offered beside it,
+  never as the default. Turning it off withdraws that registration. On
+  macOS and iOS the same replay type names both `.oademo` and `.tkd`. iOS
+  and Android have no row. It takes effect when you press OK, and Cancel
+  puts back the choice the dialog opened with. The setting is
+  `open-annihilation.replays.open-files`, `on` or `off`; only `off` turns
+  it off.
 
 Settings reads the Replays settings from the preferences each time it opens,
 so a change made elsewhere in the game shows here, and pressing OK with a
@@ -1445,20 +1755,24 @@ choice you left alone writes nothing.
 
 **Restore defaults** turns Record my games On, sets Keep replays for to
 30 days and turns Open replay files On, and OK then removes those keys from
-the preferences file, so they follow their defaults.
+the preferences file, so they follow their defaults. In Kingdoms, Restore
+defaults sets group keys centre the view to Never and Keep replays for to
+Forever, and OK removes `open-annihilation.kingdoms.group-keys-centre` and
+`open-annihilation.kingdoms.replays.keep`, leaving the other game's shared
+keys as they are.
 
 ## System
 
-![The top of the System section: Your files with the folder path and SAVES, SCREENSHOTS and MODS, Welcome setup with Show again, File Type Registration, and the Mod packages and Map packs switches On.](images/settings/system-1.png)
+![The top of the System section: Your files with the folder path and Saves, Screenshots and Mods, Welcome setup with Show again, and File type registration.](images/settings/system-1.png)
 
 System is where the game sits on your computer: your own folder, and which
 of the game's file types this copy opens.
 
 - **Your files** is not a setting: it shows where your saved games,
   screenshots, films, recordings and mods go, the Open Annihilation folder
-  in your Documents folder unless you moved it. **SAVES**, **SCREENSHOTS**
-  and **MODS** open those folders in the system's file manager.
-  **SCREENSHOTS** opens the photos as well as the screenshots. Films and
+  in your Documents folder unless you moved it. **Saves**, **Screenshots**
+  and **Mods** open those folders in the system's file manager.
+  **Screenshots** opens the photos as well as the screenshots. Films and
   the recordings of network games are in its `Films` and `Recordings`
   folders, which have no button. `Saves`, `Screenshots`, `Films` and
   `Recordings` each hold a folder for each mod, named after its id, and
@@ -1472,8 +1786,10 @@ of the game's file types this copy opens.
   `open-annihilation.first-run`, and the welcome shows at the next main
   menu. **Cancel** leaves it as it was. During a game the row is locked
   and says "Choose from the main menu." The welcome itself is
-  [the first-run setup](first-run.md).
-- **File Type Registration**, on Windows, Linux and macOS. Eight switches,
+  [the first-run setup](first-run.md). In Kingdoms it is
+  [the welcome over its main menu](first-run.md#in-kingdoms), which has a mark
+  of its own.
+- **File type registration**, on Windows, Linux and macOS. Eight switches,
   all On at first:
   - **Mod packages (.oamod)**
   - **Map packs (.oamap)**
@@ -1486,7 +1802,7 @@ of the game's file types this copy opens.
     manager starts the game in its battle room
     ([Opening a launch file](command-line.md#opening-a-launch-file))
 
-  ![The end of the System section: File Type Registration with its line, then the Mod packages, Map packs, Language packs, Registry files, Mutator packages, Brain packages, Key layout packages and Launch files switches, each On.](images/settings/system-2.png)
+  ![The end of the System section: the Mutator packages, Brain packages, Key layout packages and Launch files switches, each On.](images/settings/system-2.png)
 
   The hint says "Open these files with the game from your file manager."
   **OK** applies a switch you moved, at once. **Cancel** leaves every
@@ -1520,7 +1836,7 @@ of the game's file types this copy opens.
   and its icon either way; only the program that opens it changes. If the
   system refuses, the log says so and the switch shows the choice the
   system kept. When macOS keeps Open Annihilation as the opener, the hint under
-  File Type Registration names each type that stayed, in one sentence:
+  File type registration names each type that stayed, in one sentence:
   "macOS kept Open Annihilation as the opener of .oamod. To choose another,
   select a .oamod file in Finder, then File › Get Info › Open with ›
   Change All." Several types are named together, and the sentence then
@@ -1534,11 +1850,11 @@ of the game's file types this copy opens.
 
 ## Developer
 
-![The Developer section: Enable Developer Mode Off, Show performance statistics Off and UI kit gallery with its SHOW button, then the first areas of the standard hacks closed (AI, Aircraft, Console, Economy), scrolling with the rows; the section list is scrolled to Developer, at its foot.](images/settings/developer.png)
+![The top of the Developer section: Enable developer mode Off, Show performance statistics Off, Performance graph at 2 s, UI kit gallery with its Show button, and the top of Update channel; the section list is scrolled to Developer, at its foot.](images/settings/developer.png)
 
 The Developer section sits at the foot of the column, under the divider.
 
-- **Enable Developer Mode**, Off by default. It lets you change the
+- **Enable developer mode**, Off by default. It lets you change the
   standard hacks of the mod being played, or of 3.1c without a mod, without
   editing the mod's `oamod.yaml`: turn a hack on or off and set its values,
   to try them before writing them into a profile. Off, the game plays the
@@ -1586,14 +1902,13 @@ The Developer section sits at the foot of the column, under the divider.
 Under them the section lists every standard hack, grouped by area, with a
 switch for each and a control for each of its values. A retired hack, one
 Open Annihilation no longer offers, is not listed, and a change to one kept
-from an earlier build is left out. **Show Active Only**
+from an earlier build is left out. **Show active only**
 shows only the hacks that are on, and **Restore profile values** clears
 every change. Developer Mode keeps its changes for each mod apart. Restore
-defaults turns it off but keeps the changes. At Regular and Large the list
-scrolls in a view of its own under the five rows. At Compact the whole
-section scrolls as one: the five rows, then the list, then Show Active
-Only and Restore profile values, and the arrow keys walk from the rows
-into the list and on to those two.
+defaults turns it off but keeps the changes. The whole section scrolls as
+one: the five rows, then the list, then Show active only and Restore
+profile values, and the arrow keys walk from the rows into the list and on
+to those two.
 
 The hacks themselves are described in [Mod support](mods/README.md):
 [Developer Mode](mods/README.md#developer-mode) in full,
@@ -1610,7 +1925,7 @@ mod." and turns Play now and Switch off off.
 | Option | Setting | For the run |
 |---|---|---|
 | `--max-fps N` | Maximum frame rate | N frames a second, 30 to 1000, or 0 for no limit |
-| `--renderer=software`, `=hardware-2d`, `=legacy-3d` or `=full-3d` | Renderer | that renderer |
+| `--renderer=software`, `=hardware-2d` or `=full-3d` | Renderer | that renderer; `=legacy-3d`, which earlier versions took, runs as Full 3D and says so |
 | `--hardware-acceleration=off`, `=basic` or `=full` | Renderer | Software, Hardware 2D or Full 3D, as the setting before the renderer named them; `--hardware-acceleration` alone is Full 3D |
 | `--no-hardware-acceleration` | Renderer | Software |
 | `--enhanced-mode[=on\|off]`, `--no-enhanced-mode` | Enhanced Mode | On or Off; no stored choice changes |
@@ -1640,14 +1955,15 @@ in `Registries.yaml` in your own Open Annihilation folder
 ([where it is all kept](downloads.md#where-it-is-all-kept)).
 To have the processor draw for good without starting the game, for a
 graphics driver that stops it, set `open-annihilation.renderer` to
-`software` in that file; `hardware-2d`, `legacy-3d` and `full-3d` name the
-other renderers. `open-annihilation.graphics-card` takes `automatic`,
+`software` in that file; `hardware-2d` and `full-3d` name the
+other renderers. A file that still holds `legacy-3d` reads as `full-3d`,
+and the game writes `full-3d` in its place the next time it saves the file. `open-annihilation.graphics-card` takes `automatic`,
 `power-saving` or `high-performance`.
 
 `--preferences-file FILE` reads and writes the settings in `FILE` instead.
 Its defaults are then the game's own behaviour on every computer, so that
-a check plays alike everywhere: Escape opens the game menu, the renderer
-starts at Software and Use modern fonts for game text Off, the
+a check plays alike everywhere: Escape opens the game menu and Use
+modern fonts for game text are Off, the renderer starts at Software, the
 language is English, the unit limit is 250 (or the mod's own default when
 a mod is played), and no computer has defaults of its own.
 [The settings' module](../src/ui/engine-settings/README.md) describes the

@@ -12,14 +12,14 @@
 // sizes are in points. A canvas has two forms.
 // The crisp form draws with the artless painter at a whole scale in the
 // game's own fonts. The smooth form draws with the painter of
-// oa/ui/paint/painter.hpp at any scale, a fractional one among them, in the
-// modern fonts: every edge of a rectangle falls on a whole pixel, each
+// oa/ui/paint/painter.hpp at any scale, a fractional one among them.
+// Every edge of a rectangle falls on a whole pixel, each
 // rounded on its own, and text is drawn at its own size in pixels. In the
 // modern look (Fonts::modern) both forms draw text in Barlow.
 #pragma once
 
 #include "oa/platform/text_font.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/theme.hpp"
@@ -34,7 +34,7 @@
 namespace oa::ui::kit {
 
 /// The smooth form of a canvas: the painter's canvas at a scale in percent,
-/// such as 150, its text in the bundled modern fonts. A point at (x, y) is
+/// such as 150. A point at (x, y) is
 /// the pixel edge lround((origin + x) * scale), and the same down.
 struct SmoothCanvas {
     /// Paints the canvas's pixels; null for a canvas of the crisp form.
@@ -56,13 +56,22 @@ struct SmoothCanvas {
 /// game's fonts' in the classic look, Barlow's in points in the modern look.
 struct Canvas {
     /// The crisp form's picture; null draws nothing there.
-    oa::ui::frontend_renderer::Surface* surface{};
-    oa::ui::frontend_renderer::Placement placement{}; ///< where points land, and its clip
-    const Fonts* fonts{};                             ///< the game's fonts; null draws no text
-    oa::ui::frontend_renderer::RgbaPicture
+    artless::Surface* surface{};
+    artless::Placement placement{}; ///< where points land, and its clip
+    const Fonts* fonts{};           ///< the game's fonts; null draws no text
+    artless::RgbaPicture
         icon{}; ///< the picture a header or an OA button draws; empty draws the OA mark
+    const Tones* tones{&grey_tones}; ///< the table named colours are read from
     SmoothCanvas
         smooth{}; ///< the smooth form; the crisp form's surface is not read while it paints
+
+    /// Returns a colour as this canvas draws it.
+    ///
+    /// @param colour the colour
+    /// @return red, green, blue and opacity
+    [[nodiscard]] paint::Rgba rgba(const Colour& colour) const noexcept {
+        return colour.in(*tones);
+    }
 };
 
 /// The size the smooth form draws a font's text at, in points: its game
@@ -181,6 +190,19 @@ void blend_corner_rect(
     const Canvas& canvas, const Rect& rect, int32_t radius, Colour ink, uint32_t opacity
 );
 
+/// Blends a colour over what blend_corner_rect leaves of a rectangle: the
+/// four corners outside the rounded shape. A rectangle too large to sample
+/// has no corners, and nothing is drawn.
+///
+/// @param canvas where it is drawn
+/// @param rect the rectangle, in points
+/// @param radius the corners' radius, in points; 0 draws nothing
+/// @param ink the colour
+/// @param opacity its share of each pixel outside the shape, in 256ths
+void blend_outside_corners(
+    const Canvas& canvas, const Rect& rect, int32_t radius, Colour ink, uint32_t opacity
+);
+
 /// Draws a one-point outline of that rectangle with rounded corners, as
 /// outline_round_rect draws a capsule's. The inside is left as it is.
 ///
@@ -229,7 +251,8 @@ void rule_rect(const Canvas& canvas, const Rect& rect, Colour ink);
 /// Draws a line of text in a box, its capitals centred on the box's height.
 /// Nothing is drawn without fonts.
 ///
-/// The smooth form draws it in the modern fonts, antialiased, at
+/// The smooth form draws the Classic look's glyphs point by point, each
+/// edge rounded to a pixel. Without game fonts it draws in the bundled fonts at
 /// lround(smooth_text_points * scale) pixels per em, bold as
 /// smooth_text_bold says, its tracking lround(tracking * scale) pixels.
 /// Text wider than the box at that size keeps its size and is recorded.
@@ -253,15 +276,47 @@ void box_text(
     int32_t tracking = 0
 );
 
+/// Draws a line of text in a box at a level of the type scale, its capitals
+/// centred on the box's height. In the modern look every level draws in the
+/// interface family at its class's size (modern_type); in the classic look
+/// each level draws in classic_font(level).
+///
+/// @param canvas where it is drawn
+/// @param level the level of the type scale
+/// @param text the text, in UTF-8, as it is shown
+/// @param box the box, in points
+/// @param align where the text sits along the box's width
+/// @param ink the text's colour
+/// @param tracking extra points after each character but the last
+void box_text(
+    const Canvas& canvas,
+    TextLevel level,
+    std::string_view text,
+    const Rect& box,
+    Align align,
+    Colour ink,
+    int32_t tracking = 0
+);
+
 /// Returns a line of text's width as the canvas draws it.
 ///
 /// @param canvas the canvas
 /// @param role which font
 /// @param text the text, in UTF-8
-/// @return the width, in points, on the smooth form its pixels at its
-///     size over the scale, rounded up, and in the modern look its measure
-///     in points (text_width); 0 without fonts
-[[nodiscard]] int32_t measure_text(const Canvas& canvas, FontRole role, std::string_view text);
+/// @param tracking extra points between characters
+/// @return width in points, including the scaled width of each bundled
+///     font run on a smooth Classic canvas, or zero without fonts
+[[nodiscard]] int32_t
+measure_text(const Canvas& canvas, FontRole role, std::string_view text, int32_t tracking = 0);
+
+/// Returns a line of text's width at a level of the type scale as the canvas
+/// draws it.
+///
+/// @param canvas the canvas
+/// @param level the level of the type scale
+/// @param text the text, in UTF-8
+/// @return the width, in points; 0 without fonts
+[[nodiscard]] int32_t measure_text(const Canvas& canvas, TextLevel level, std::string_view text);
 
 /// Draws a picture scaled to fill a rectangle, such as the Open Annihilation
 /// icon or a mod's badge. The smooth form draws it filtered
@@ -270,8 +325,26 @@ void box_text(
 /// @param canvas where it is drawn
 /// @param rect the rectangle, in points
 /// @param picture the picture; an empty one draws nothing
-void draw_picture(
-    const Canvas& canvas, const Rect& rect, const oa::ui::frontend_renderer::RgbaPicture& picture
+void draw_picture(const Canvas& canvas, const Rect& rect, const artless::RgbaPicture& picture);
+
+/// Draws a picture scaled proportionally to cover a rectangle, cropping the
+/// excess so there are no letterbox bars and no distortion. Horizontal crops
+/// are centred; vertical crops follow vertical_bias_percent (0 keeps the top,
+/// 50 centres, 100 keeps the bottom). When top_radius is positive, the top
+/// two corners are rounded to that radius in points using the canvas's own
+/// corner coverage.
+///
+/// @param canvas where it is drawn
+/// @param rect the rectangle, in points
+/// @param picture the picture; an empty one draws nothing
+/// @param top_radius top corners' radius, in points; 0 leaves corners square
+/// @param vertical_bias_percent where a vertical crop sits, 0 to 100
+void draw_picture_cover(
+    const Canvas& canvas,
+    const Rect& rect,
+    const artless::RgbaPicture& picture,
+    int32_t top_radius = 0,
+    int32_t vertical_bias_percent = 50
 );
 
 /// Draws a one-bit mark in one colour: only its set pixels, each a point, on
@@ -281,9 +354,7 @@ void draw_picture(
 /// @param bits the mark
 /// @param at the mark's top left, in points
 /// @param ink the colour
-void draw_mark(
-    const Canvas& canvas, const oa::ui::frontend_renderer::Mark& bits, Point at, Colour ink
-);
+void draw_mark(const Canvas& canvas, const artless::Mark& bits, Point at, Colour ink);
 
 /// Returns how many of a canvas's own pixels a rectangle covers across and
 /// down: on the crisp form its points times the whole scale, on the smooth
@@ -363,8 +434,10 @@ void release_offscreen() noexcept;
 /// One vertical edge keeps the rectangle's height and the other is shorter
 /// by the cosine of the angle, so the drawing looks turned about its
 /// vertical axis. On the crisp form each destination pixel copies the one
-/// nearest source pixel. On the smooth form each destination pixel blends
-/// the source pixels around its sample. The sample runs from the source's
+/// nearest source pixel, or in the modern look blends the ones around its
+/// sample, so that smooth letters keep their strokes; a flat copy of the
+/// same size is exact. On the smooth form each destination pixel blends
+/// the source pixels around its sample. That sample runs from the source's
 /// first pixel at the trapezoid's first pixel toward one past the last
 /// pixel at the far edge, so a sample between two pixels mixes them by the
 /// distance. The copy is clipped to the destination and blended by the
@@ -431,9 +504,7 @@ void perspective_blit(
 }
 
 /// Draws a laid-out rectangle into the reused offscreen buffer, then scaled
-/// into a rectangle. The crisp form copies the nearest source pixel. The
-/// smooth form blends the source pixels around the sample, as
-/// perspective_blit does.
+/// into a rectangle, sampled as perspective_blit samples it.
 ///
 /// The same buffer and the same rule against nesting as perspective_blit.
 ///

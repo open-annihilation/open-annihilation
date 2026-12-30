@@ -283,37 +283,6 @@ bool before_with_search(const Library& library, const Candidate& left, const Can
     return before_without_search(library, left, right);
 }
 
-/// Tells whether a tab holds entries of a kind.
-///
-/// @param tab the tab
-/// @param kind the kind
-/// @return true for its own kind on Mods, Maps, Mutators, Brains and
-///     Languages, every kind on Updates, and none on Active or Registries
-bool tab_holds(Tab tab, Kind kind) {
-    switch (tab) {
-    case Tab::active:
-    case Tab::replays:
-        return false;
-    case Tab::mods:
-        return kind == Kind::mod;
-    case Tab::maps:
-        return kind == Kind::map_pack;
-    case Tab::mutators:
-        return kind == Kind::mutator;
-    case Tab::brains:
-        return kind == Kind::brain;
-    case Tab::keys:
-        return kind == Kind::key_layout;
-    case Tab::languages:
-        return kind == Kind::language;
-    case Tab::updates:
-        return true;
-    case Tab::registries:
-        return false;
-    }
-    return false;
-}
-
 /// Tells whether a filter other than New keeps an entry of the tab's kind.
 ///
 /// @param filter the filter
@@ -455,9 +424,12 @@ std::optional<Rank> rank(const Entry& entry, std::string_view query, const TextH
 
 std::vector<bool> kept_by_filter(const Library& library, Filter filter) {
     std::vector<bool> kept(library.entries.size(), false);
+    const std::string_view playing = library_game_id(library);
     if (filter != Filter::newest) {
         for (std::size_t index = 0; index < library.entries.size(); ++index) {
             const Entry& entry = library.entries[index];
+            if (!entry_fits(entry, playing))
+                continue;
             if (is_base_game(entry.id))
                 kept[index] = shows_base_game(library, filter);
             else if (is_built_in_language(entry.id))
@@ -472,10 +444,12 @@ std::vector<bool> kept_by_filter(const Library& library, Filter filter) {
         return kept;
     }
     // New: the tab's listings with a published day, newest first, then cut.
-    // The base game entry is not among them.
+    // The base game entry is not among them. A package for another title is not either.
     std::vector<Candidate> dated;
     for (std::size_t index = 0; index < library.entries.size(); ++index) {
         const Entry& entry = library.entries[index];
+        if (!entry_fits(entry, playing))
+            continue;
         if (is_base_game(entry.id) || is_built_in_language(entry.id) ||
             is_built_in_brain(entry.id) || is_built_in_layout(entry.id))
             continue;
@@ -493,17 +467,7 @@ std::vector<bool> kept_by_filter(const Library& library, Filter filter) {
 bool has_shown_tag(const Library& library, const Entry& entry) {
     if (library.tag.empty())
         return true;
-    const std::vector<std::string>* tags = nullptr;
-    if (entry.id.kind == Kind::mutator)
-        tags = mutator_tag_list(entry);
-    else if (entry.id.kind == Kind::brain) {
-        if (const BrainFacts* facts = brain_facts(entry))
-            tags = &facts->tags;
-    } else if (entry.id.kind == Kind::key_layout) {
-        if (const KeyLayoutFacts* facts = key_facts(entry))
-            tags = &facts->tags;
-    } else if (entry.listing != nullptr)
-        tags = &entry.listing->tags;
+    const auto* tags = tags_of(entry);
     if (tags == nullptr)
         return false;
     return std::find(tags->begin(), tags->end(), library.tag) != tags->end();
@@ -607,17 +571,16 @@ std::size_t tab_count(const Library& library, Tab tab) {
     // The replays the section opens on: this month's.
     if (tab == Tab::replays)
         return replay_filter_count(library, ReplayFilter::this_month);
-    if (tab == Tab::active)
+    if (tab == Tab::games || tab == Tab::active)
         return 0;
     // Updates counts the updates that can be installed, as the OA button's
     // dot and UPDATE ALL do, not every package its filters can show.
     if (tab == Tab::updates)
         return update_count(library);
+    const std::string_view playing = library_game_id(library);
     std::size_t count = 0;
     for (const Entry& entry : library.entries)
-        if (tab_holds(tab, entry.id.kind) && !is_base_game(entry.id) &&
-            !is_built_in_language(entry.id) && !is_built_in_brain(entry.id) &&
-            !is_built_in_layout(entry.id))
+        if (tab_holds(tab, entry.id.kind) && entry_fits(entry, playing))
             ++count;
     return count;
 }
@@ -663,6 +626,7 @@ bool map_pack_already_installed(const Inputs& inputs, const InstalledMaps& pack)
 } // namespace
 
 std::size_t added_package_count(const Inputs& inputs) {
+    const std::string_view playing = library_game_id(inputs);
     std::size_t total = 0;
     for (const Installed& item : inputs.installed) {
         if (item.kind != Kind::mod && item.kind != Kind::map_pack && item.kind != Kind::language &&
@@ -670,16 +634,26 @@ std::size_t added_package_count(const Inputs& inputs) {
             continue;
         if (installed_base_game(item) || installed_built_in_language(item))
             continue;
+        if (!installed_fits(item, playing))
+            continue;
         ++total;
     }
     for (const InstalledMaps& pack : inputs.map_packs) {
+        if (!map_pack_fits(pack, playing))
+            continue;
         if (!map_pack_already_installed(inputs, pack))
             ++total;
     }
     for (const std::string& downloaded : inputs.content.downloaded) {
         const oa::data::content_bundles::Bundle* bundle =
             oa::data::content_bundles::find_bundle(downloaded);
-        if (bundle != nullptr && bundle->kind == oa::data::content_bundles::Kind::expansion)
+        if (bundle == nullptr || bundle->kind != oa::data::content_bundles::Kind::expansion)
+            continue;
+        std::vector<std::string> games;
+        games.reserve(bundle->extends.size());
+        for (const std::string_view id : bundle->extends)
+            games.emplace_back(id);
+        if (games_fit(games, playing, Kind::mod))
             ++total;
     }
     return total;

@@ -17,11 +17,11 @@
 // The synthetic font's glyph for byte b is 2 + b % 4 columns by 8 rows, as
 // the other kit tests draw.
 
+#include "ink.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/gallery.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -48,6 +48,7 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace renderer = oa::ui::frontend_renderer;
 
 /// Each role's name, in the order of the kit's list, for the messages.
@@ -880,7 +881,7 @@ gallery_picture(const kit::Frame& frame, const kit::GalleryLayout& laid, const k
     surface.width = static_cast<uint32_t>(frame.area.width * scale);
     surface.height = static_cast<uint32_t>(frame.area.height * scale);
     surface.rgb.assign(static_cast<std::size_t>(surface.width) * surface.height * 3U, 0);
-    const kit::Canvas canvas{&surface, {0, 0, scale, {}}, &drawn, {}};
+    const kit::Canvas canvas{&surface, {0, 0, scale, {}}, &drawn, {}, &kit::olive_tones};
     kit::draw_gallery(canvas, laid);
     return surface;
 }
@@ -946,7 +947,7 @@ void the_gallery_draws(const Case& shown, const kit::Frame& frame, const kit::Ga
     surface.width = static_cast<uint32_t>(frame.area.width * scale);
     surface.height = static_cast<uint32_t>(frame.area.height * scale);
     surface.rgb.assign(static_cast<std::size_t>(surface.width) * surface.height * 3U, 0);
-    const kit::Canvas canvas{&surface, {0, 0, scale, {}}, &fonts(), {}};
+    const kit::Canvas canvas{&surface, {0, 0, scale, {}}, &fonts(), {}, &kit::olive_tones};
     kit::draw_gallery(canvas, laid);
     // The face is the panel's colour where nothing else lies: its top-left
     // inner corner, under the header's band, is the band's.
@@ -954,8 +955,9 @@ void the_gallery_draws(const Case& shown, const kit::Frame& frame, const kit::Ga
                             static_cast<std::size_t>(2 * scale)) *
                            3U;
     expect(
-        surface.rgb[at] == kit::colour::band.r && surface.rgb[at + 1] == kit::colour::band.g &&
-            surface.rgb[at + 2] == kit::colour::band.b,
+        surface.rgb[at] == Ink{kit::colour::band}.r &&
+            surface.rgb[at + 1] == Ink{kit::colour::band}.g &&
+            surface.rgb[at + 2] == Ink{kit::colour::band}.b,
         shown,
         "the header's band is not drawn"
     );

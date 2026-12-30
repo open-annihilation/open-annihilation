@@ -26,20 +26,13 @@ the first run's, in which nothing is selected. Each run's last frame, and
 each box as it shows while the button is held, stay in the check's folder
 under --scratch-root.
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
 import shutil
-import subprocess
-import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+
 
 SEED = 4242
 # Ticks the first run plays while the gunships fly past the edge.
@@ -88,24 +81,10 @@ def fail(result, message):
 
 def run(arguments, workdir, name, lines, ticks, past_edge):
     """Plays the stage at a View past the map's edge, writing the run's units and frames."""
-    stage = workdir / f"{name}.stage"
-    stage.write_text("\n".join(lines) + "\n")
-    preferences = workdir / f"{name}.conf"
-    preferences.write_text("open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n"
-                           f'"open-annihilation.view-past-map-edge" "{past_edge}"\n')
-    command = [*RUNNER, str(arguments.native), "--game-dir", str(arguments.game_dir),
-               "--skip-intro", "--mute", "--headless-check", "--seed", str(SEED),
-               "--match-ticks", str(ticks), "--stage", str(stage),
-               "--preferences-file", str(preferences),
-               "--trace-digest", str(workdir / f"{name}.trace"),
-               "--trace-units", str(workdir / f"{name}.units"),
-               "--snapshot", str(workdir / f"{name}.ppm")]
-    result = subprocess.run(
-        command, cwd=workdir,
-        env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=900, check=False, capture_output=True, text=True, errors="replace")
-    if result.returncode != 0:
-        fail(result, f"the {name} run exited with {result.returncode}")
+    result, _ = play_stage(
+        arguments.native, arguments.game_dir, workdir, name, "\n".join(lines) + "\n", ticks,
+        "--seed", SEED, "--snapshot", workdir / f"{name}.ppm",
+        rows=[("open-annihilation.view-past-map-edge", past_edge)])
     return result
 
 
@@ -226,31 +205,17 @@ def check(arguments, workdir, placed, survey_ticks, tick):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    # The runs start in the scratch folder.
-    arguments.native = arguments.native.absolute()
-    arguments.game_dir = arguments.game_dir.absolute()
-    if arguments.scratch_root:
-        # Each run starts from an empty folder of its own, and leaves its
-        # frames there to look at.
-        workdir = arguments.scratch_root.absolute() / "off-map-selection"
-        shutil.rmtree(workdir, ignore_errors=True)
-        workdir.mkdir(parents=True)
-        placed, ticks, tick = survey(arguments, workdir)
-        outcomes = check(arguments, workdir, placed, ticks, tick)
-    else:
-        with tempfile.TemporaryDirectory() as scratch:
-            workdir = Path(scratch)
-            placed, ticks, tick = survey(arguments, workdir)
-            outcomes = check(arguments, workdir, placed, ticks, tick)
+    arguments = native_check.arguments(__doc__)
+    # The runs start from an empty folder, and leave their frames there to look at.
+    workdir = arguments.scratch_root / "off-map-selection"
+    shutil.rmtree(workdir, ignore_errors=True)
+    workdir.mkdir()
+    placed, ticks, tick = survey(arguments, workdir)
+    outcomes = check(arguments, workdir, placed, ticks, tick)
     print(f"off-map selection check: gunships past the map's edge on tick {tick}; selected at "
           f"View past the map's edge {'; '.join(outcomes)}; the simulation the same in every "
           "run")
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "off map selection")

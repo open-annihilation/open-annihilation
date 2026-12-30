@@ -578,9 +578,13 @@ void test_no_record() {
 /// The rules hash list_installed keeps, resolved the same way, for a profile.
 ///
 /// @param text the profile
+/// @param report true to print why it does not resolve
+/// @param game the game it is resolved for
 /// @return the hash; empty when it does not resolve
-std::optional<sha::Digest> rules_of(std::string_view text, bool report) {
-    const profile::ResolveOptions options{};
+std::optional<sha::Digest>
+rules_of(std::string_view text, bool report, std::string_view game = "ta-3.1c") {
+    profile::ResolveOptions options{};
+    options.game = game;
     const profile::ResolveResult resolved = profile::resolve_profile(
         {reinterpret_cast<const uint8_t*>(text.data()), text.size()}, "oamod.yaml", options
     );
@@ -658,6 +662,22 @@ void test_rules() {
     OA_CHECK(broken_update->rules == content::RulesChange::unknown && !broken_update->from_rules);
 }
 
+/// An installed Kingdoms mod has the rules hash Kingdoms resolves it to.
+void test_kingdoms_rules() {
+    Scratch scratch;
+    std::string text = profile_text("stone", "Stone", 1, true);
+    text.replace(text.find("ta-3.1c"), 7, "tak-30bb");
+    write_text(scratch.path() / "Mods" / "stone" / "oamod.yaml", text);
+    const std::optional<sha::Digest> rules = rules_of(text, true, "tak-30bb");
+    OA_CHECK(rules.has_value());
+
+    const std::vector<content::InstalledPackage> listed = content::list_installed(scratch.path());
+    const content::InstalledPackage* stone = find_key(listed, "stone");
+    OA_CHECK(stone != nullptr);
+    if (stone != nullptr)
+        OA_CHECK(stone->rules == rules);
+}
+
 // 8. Blocked: an engine requirement, another base, and a hack this build does not implement.
 void test_blocked() {
     Scratch scratch;
@@ -724,6 +744,14 @@ void test_blocked() {
     OA_CHECK(engine_update->blocked_detail == "9999.0.0 or later");
     OA_CHECK(base_update->blocked == content::Blocked::base);
     OA_CHECK(base_update->blocked_detail == "other");
+
+    // A game whose packages name that base takes the update.
+    content::UpdateRules rules = content::this_engine_rules();
+    rules.base_game = "other";
+    const std::vector<content::Update> elsewhere =
+        content::find_updates(listed, library.snapshot, rules);
+    const content::Update* own_base = find_update(elsewhere, "by-base");
+    OA_CHECK(own_base != nullptr && own_base->blocked == content::Blocked::none);
     OA_CHECK(hack_update->blocked == content::Blocked::hacks);
     OA_CHECK(hack_update->blocked_detail == "no-such-hack, also-missing, third-missing and 1 more");
 
@@ -848,6 +876,7 @@ int main() {
     test_unknown_sha();
     test_no_record();
     test_rules();
+    test_kingdoms_rules();
     test_blocked();
     test_roll_back();
     test_list_changes_nothing();

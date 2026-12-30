@@ -20,6 +20,8 @@
 // Cursor size: the same, with 100% as its default and its five words.
 
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/engine_settings/escape.hpp"
+#include "oa/ui/kit/layout.hpp"
 
 #include "oa/data/languages.hpp"
 
@@ -251,40 +253,39 @@ void the_renderer_reads_its_words_and_the_earlier_acceleration() {
     // The table: each renderer's word, caption, level and fallback.
     CHECK(settings::renderer_text(Renderer::software) == "software");
     CHECK(settings::renderer_text(Renderer::hardware_2d) == "hardware-2d");
-    CHECK(settings::renderer_text(Renderer::legacy_3d) == "legacy-3d");
     CHECK(settings::renderer_text(Renderer::full_3d) == "full-3d");
     CHECK(settings::renderer_info(Renderer::software).caption == "Software");
     CHECK(settings::renderer_info(Renderer::hardware_2d).caption == "Hardware 2D");
-    CHECK(settings::renderer_info(Renderer::legacy_3d).caption == "Legacy 3D");
     CHECK(settings::renderer_info(Renderer::full_3d).caption == "Full 3D");
     for (const Renderer renderer : settings::renderers) {
         CHECK(settings::renderer_info(renderer).renderer == renderer);
         CHECK(settings::renderer_from_text(settings::renderer_text(renderer)) == renderer);
     }
-    for (const char* text : {"", "Software", "FULL-3D", "full", "3d", " full-3d", "full_3d", "1"})
+    // Three renderers: Legacy 3D's word names none of them.
+    CHECK(settings::renderer_table.size() == 3);
+    CHECK(settings::renderers.size() == 3);
+    for (const char* text :
+         {"", "Software", "FULL-3D", "full", "3d", " full-3d", "full_3d", "1", "legacy-3d"})
         CHECK(!settings::renderer_from_text(text));
     CHECK(settings::renderer_info(Renderer::software).acceleration == HardwareAcceleration::off);
     CHECK(
         settings::renderer_info(Renderer::hardware_2d).acceleration == HardwareAcceleration::basic
     );
-    CHECK(settings::renderer_info(Renderer::legacy_3d).acceleration == HardwareAcceleration::full);
     CHECK(settings::renderer_info(Renderer::full_3d).acceleration == HardwareAcceleration::full);
-    CHECK(settings::renderer_info(Renderer::full_3d).fallback == Renderer::legacy_3d);
-    CHECK(settings::renderer_info(Renderer::legacy_3d).fallback == Renderer::hardware_2d);
+    CHECK(settings::renderer_info(Renderer::full_3d).fallback == Renderer::hardware_2d);
     CHECK(settings::renderer_info(Renderer::hardware_2d).fallback == Renderer::software);
     CHECK(!settings::renderer_info(Renderer::software).fallback);
-    // Only the two 3D renderers turn the view; only Full 3D places it on
-    // the graphics card; only Software leaves the card alone.
+    // Only Full 3D turns the view and places it on the graphics card; only
+    // Software leaves the card alone.
     const auto& software = settings::renderer_info(Renderer::software).can;
     const auto& two_d = settings::renderer_info(Renderer::hardware_2d).can;
-    const auto& legacy = settings::renderer_info(Renderer::legacy_3d).can;
     const auto& full = settings::renderer_info(Renderer::full_3d).can;
-    CHECK(!software.uses_card && two_d.uses_card && legacy.uses_card && full.uses_card);
+    CHECK(!software.uses_card && two_d.uses_card && full.uses_card);
     CHECK(!software.draws_on_card && !two_d.draws_on_card);
-    CHECK(legacy.draws_on_card && full.draws_on_card);
-    CHECK(!software.turned_view && !two_d.turned_view && legacy.turned_view && full.turned_view);
-    CHECK(!legacy.turned_on_card && full.turned_on_card);
-    CHECK(!software.effects && !two_d.effects && legacy.effects && full.effects);
+    CHECK(full.draws_on_card);
+    CHECK(!software.turned_view && !two_d.turned_view && full.turned_view);
+    CHECK(full.turned_on_card);
+    CHECK(!software.effects && !two_d.effects && full.effects);
     CHECK(settings::renderer_for(HardwareAcceleration::off) == Renderer::software);
     CHECK(settings::renderer_for(HardwareAcceleration::basic) == Renderer::hardware_2d);
     CHECK(settings::renderer_for(HardwareAcceleration::full) == Renderer::full_3d);
@@ -326,9 +327,15 @@ void the_renderer_reads_its_words_and_the_earlier_acceleration() {
         CHECK(earlier("0") == Renderer::software);
         CHECK(earlier("Full") == defaults.renderer);
         // The renderer's key decides over the earlier one.
-        Values both = one_key(settings::key::renderer, "legacy-3d");
+        Values both = one_key(settings::key::renderer, "full-3d");
         both[std::string{settings::key::hardware_acceleration}] = "off";
-        CHECK(read(both).renderer == Renderer::legacy_3d);
+        CHECK(read(both).renderer == Renderer::full_3d);
+        // Legacy 3D's word, from a file written before it stopped being a
+        // renderer, reads as Full 3D, over the earlier key too.
+        both[std::string{settings::key::renderer}] = "legacy-3d";
+        CHECK(read(both).renderer == Renderer::full_3d);
+        CHECK(read(both).hardware_acceleration == HardwareAcceleration::full);
+        CHECK(read(one_key(settings::key::renderer, "legacy-3d")).renderer == Renderer::full_3d);
         // A word the renderer's key does not know leaves the earlier key to
         // decide, and with neither the default holds.
         both[std::string{settings::key::renderer}] = "Legacy-3D";
@@ -337,16 +344,16 @@ void the_renderer_reads_its_words_and_the_earlier_acceleration() {
         CHECK(read({}).renderer == defaults.renderer);
     }
 
-    // Legacy 3D written over a file that holds the earlier key: the
+    // Hardware 2D written over a file that holds the earlier key: the
     // renderer's key is written and the earlier one erased, and it reads back.
     const auto own = settings::default_settings(players_own_on_linux);
-    auto legacy_chosen = own;
-    legacy_chosen.set_renderer(Renderer::legacy_3d);
+    auto two_d_chosen = own;
+    two_d_chosen.set_renderer(Renderer::hardware_2d);
     Values values = one_key(settings::key::hardware_acceleration, "full");
-    settings::write_settings(values, own, legacy_chosen, own, false);
-    CHECK(values.size() == 1);
-    CHECK(values.at(std::string{settings::key::renderer}) == "legacy-3d");
-    CHECK(settings::read_settings(values, players_own_on_linux, false) == legacy_chosen);
+    settings::write_settings(values, own, two_d_chosen, own, false);
+    CHECK(values.find(std::string{settings::key::hardware_acceleration}) == values.end());
+    CHECK(values.at(std::string{settings::key::renderer}) == "hardware-2d");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == two_d_chosen);
     // An unchanged renderer leaves the earlier key, which reads the same.
     values = one_key(settings::key::hardware_acceleration, "basic");
     auto from_basic = settings::read_settings(values, players_own_on_linux, false);
@@ -371,6 +378,79 @@ void the_renderer_reads_its_words_and_the_earlier_acceleration() {
     values.clear();
     settings::write_settings(values, named, full_chosen, named, false);
     CHECK(values.at(std::string{settings::key::renderer}) == "full-3d");
+}
+
+/// Legacy 3D is no longer a renderer. Its stored word reads as Full 3D, is
+/// written as Full 3D's the next time the file is saved, and leaves a note
+/// until the player has been told once.
+void legacy_3ds_stored_word_becomes_full_3ds() {
+    using settings::Renderer;
+    const auto* retired = settings::retired_renderer("legacy-3d");
+    CHECK(retired != nullptr);
+    CHECK(retired == &settings::legacy_3d_retired);
+    CHECK(retired->word == "legacy-3d");
+    CHECK(retired->now == Renderer::full_3d);
+    CHECK(
+        retired->notice ==
+        "Legacy 3D is now Full 3D, which draws everything Legacy 3D drew. You can choose "
+        "another renderer under Graphics in the OA settings."
+    );
+    for (const char* text : {"", "full-3d", "Legacy-3D", "legacy", "legacy-3d ", "software"})
+        CHECK(settings::retired_renderer(text) == nullptr);
+
+    // A file that holds the word: the key is rewritten and the note set.
+    const std::string renderer_key{settings::key::renderer};
+    const std::string note_key{settings::key::renderer_note};
+    CHECK(note_key == "open-annihilation.renderer-note");
+    Values values = one_key(settings::key::renderer, "legacy-3d");
+    values["open-annihilation.vertical-sync"] = "1";
+    CHECK(settings::noted_retired_renderer(values) == nullptr);
+    CHECK(settings::move_retired_renderer(values) == retired);
+    CHECK(values.at(renderer_key) == "full-3d");
+    CHECK(values.at(note_key) == "legacy-3d");
+    CHECK(values.at("open-annihilation.vertical-sync") == "1");
+    CHECK(values.size() == 3);
+    CHECK(settings::noted_retired_renderer(values) == retired);
+    const auto read = settings::read_settings(values, players_own_on_linux, false);
+    CHECK(read.renderer == Renderer::full_3d);
+    CHECK(read.hardware_acceleration == HardwareAcceleration::full);
+    // The move happens once: the file now holds a renderer's own word.
+    const Values moved = values;
+    CHECK(settings::move_retired_renderer(values) == nullptr);
+    CHECK(values == moved);
+    // A setting saved before the player is told keeps the note.
+    auto other = read;
+    other.vertical_sync = !other.vertical_sync;
+    settings::write_settings(values, read, other, read, false);
+    CHECK(values.at(renderer_key) == "full-3d");
+    CHECK(settings::noted_retired_renderer(values) == retired);
+    // Told, the note goes, once.
+    CHECK(settings::forget_renderer_note(values));
+    CHECK(!values.contains(note_key));
+    CHECK(settings::noted_retired_renderer(values) == nullptr);
+    CHECK(!settings::forget_renderer_note(values));
+    CHECK(values.at(renderer_key) == "full-3d");
+
+    // Files that hold no such word are left as they are.
+    for (const char* word : {"full-3d", "hardware-2d", "software", "turned", ""}) {
+        Values kept = one_key(settings::key::renderer, word);
+        const Values before = kept;
+        CHECK(settings::move_retired_renderer(kept) == nullptr);
+        CHECK(kept == before);
+    }
+    Values empty;
+    CHECK(settings::move_retired_renderer(empty) == nullptr && empty.empty());
+    // The earlier key beside the word is not the renderer's, and stays.
+    Values both = one_key(settings::key::renderer, "legacy-3d");
+    both[std::string{settings::key::hardware_acceleration}] = "off";
+    CHECK(settings::move_retired_renderer(both) == retired);
+    CHECK(both.at(renderer_key) == "full-3d");
+    CHECK(both.at(std::string{settings::key::hardware_acceleration}) == "off");
+    CHECK(settings::read_settings(both, players_own_on_linux, false).renderer == Renderer::full_3d);
+    // A note that names no retired renderer tells nothing, and is erased.
+    Values stray{{note_key, "turned"}};
+    CHECK(settings::noted_retired_renderer(stray) == nullptr);
+    CHECK(settings::forget_renderer_note(stray) && stray.empty());
 }
 
 void the_graphics_card_reads_and_writes_its_words() {
@@ -415,11 +495,28 @@ void the_graphics_card_reads_and_writes_its_words() {
     }
 }
 
-void escape_opens_the_menu_by_default_only_on_macos_with_the_players_own_file() {
+void escape_opens_the_menu_by_default_on_every_platform_with_the_players_own_file() {
     CHECK(settings::default_settings({true, true, {}}).escape_opens_menu);
+    CHECK(settings::default_settings({true, false, {}}).escape_opens_menu);
+    CHECK(settings::default_settings(players_own_on_linux).escape_opens_menu);
     CHECK(!settings::default_settings({false, true, {}}).escape_opens_menu);
-    CHECK(!settings::default_settings(players_own_on_linux).escape_opens_menu);
     CHECK(!settings::default_settings({}).escape_opens_menu);
+}
+
+void escape_takes_back_one_thing_at_a_time() {
+    using settings::escape_step;
+    using settings::EscapeState;
+    using settings::EscapeStep;
+    EscapeState state{.panel_open = true, .order_armed = true, .selected = true};
+    CHECK(escape_step(state, true) == EscapeStep::close_panel);
+    state.panel_open = false;
+    CHECK(escape_step(state, true) == EscapeStep::cancel_order);
+    state.order_armed = false;
+    CHECK(escape_step(state, true) == EscapeStep::clear_selection);
+    CHECK(escape_step({.order_armed = true}, true) == EscapeStep::cancel_order);
+    state.selected = false;
+    CHECK(escape_step(state, true) == EscapeStep::open_menu);
+    CHECK(escape_step(state, false) == EscapeStep::none);
 }
 
 void the_unit_limit_defaults_to_the_installations_with_the_players_own_file() {
@@ -485,10 +582,12 @@ void a_light_machine_starts_at_800x600_and_60_frames_without_anti_aliasing() {
     CHECK(defaults.anti_aliasing == settings::AntiAliasing::off);
     CHECK(defaults.screen_size == settings::light_machine_screen_size);
     CHECK((defaults.screen_size == settings::ScreenSize{800, 600}));
-    // Every other default is as on any other machine.
+    // Every other default is as on any other machine. Sun shadows are one
+    // of the machine's own defaults: off here, on for the player's picture.
     auto others = defaults;
     others.max_frame_rate = settings::highest_frame_rate;
     others.screen_size = settings::desktop_screen_size;
+    others.sun_shadows = true;
     CHECK(others == settings::default_settings(players_own_on_linux));
     // A desktop narrower or shorter than 800x600 starts at 640x480; an
     // unknown one at 800x600.
@@ -974,18 +1073,21 @@ void restore_defaults_erases_the_keys_of_settings_at_their_defaults() {
     CHECK(again.at(std::string{settings::key::anti_aliasing}) == "16");
     CHECK(settings::read_settings(again, {}, false) == chosen);
 
-    // A default that depends on the platform is erased, not written.
-    const auto mac_defaults = settings::default_settings({true, true, {}});
-    Values mac = one_key(settings::key::escape_opens_menu, "0");
-    auto mac_opened = mac_defaults;
-    mac_opened.escape_opens_menu = false;
-    settings::write_settings(mac, mac_opened, mac_defaults, mac_defaults, true);
-    CHECK(mac.empty());
+    // A default that depends on whose file it is is erased, not written.
+    const auto own_defaults = settings::default_settings(players_own_on_linux);
+    Values own = one_key(settings::key::escape_opens_menu, "0");
+    auto own_opened = own_defaults;
+    own_opened.escape_opens_menu = false;
+    settings::write_settings(own, own_opened, own_defaults, own_defaults, true);
+    CHECK(own.empty());
 }
 
 void the_round_trip_keeps_every_value() {
     for (const auto level : settings::anti_aliasing_levels) {
         auto chosen = changed_settings();
+        // The player's own file reads an absent key as on. The opened
+        // picture has it off, so this on is written and reads back.
+        chosen.sun_shadows = true;
         chosen.anti_aliasing = level;
         chosen.unit_limit = settings::lowest_unit_limit;
         chosen.max_frame_rate = settings::lowest_frame_rate;
@@ -1014,6 +1116,7 @@ void the_round_trip_keeps_every_value() {
     // seconds, and each is read back.
     for (const auto span : settings::frame_graph_spans) {
         auto chosen = changed_settings();
+        chosen.sun_shadows = true;
         chosen.frame_graph = span;
         Values values;
         settings::write_settings(values, {}, chosen, {}, false);
@@ -2868,6 +2971,124 @@ void the_replays_settings_follow_the_preferences_when_read_again() {
     CHECK(whole.replays_keep == shown.replays_keep);
 }
 
+/// A game that keeps its own keys centres on a group never, and keeps replays
+/// forever, under the prefixed keys. The shared keys stay the other game's.
+void a_games_own_keys_keep_its_centre_and_its_replays() {
+    settings::Inputs own{};
+    own.own_keys = "open-annihilation.kingdoms.";
+    const auto defaults = settings::default_settings(own);
+    CHECK(defaults.group_keys_centre == settings::GroupKeysCentre::never);
+    CHECK(defaults.replays_keep == settings::ReplayKeep::forever);
+    CHECK(defaults.view_past_map_edge == settings::ViewPastMapEdge::off);
+    CHECK(defaults.window_edge == settings::WindowEdge::free);
+    CHECK(defaults.focus_lost == settings::FocusLost::keep_playing);
+    CHECK(!defaults.hud_scaling);
+    CHECK(
+        settings::default_settings({}).group_keys_centre == settings::GroupKeysCentre::double_press
+    );
+    CHECK(settings::default_settings({}).replays_keep == settings::ReplayKeep::thirty_days);
+    CHECK(settings::default_settings({}).view_past_map_edge == settings::ViewPastMapEdge::one_half);
+    CHECK(settings::default_settings({}).window_edge == settings::WindowEdge::capture);
+    CHECK(settings::default_settings({}).focus_lost == settings::FocusLost::pause_single_player);
+    CHECK(settings::default_settings({}).hud_scaling);
+    CHECK(
+        settings::default_settings(players_own_on_linux).group_keys_centre ==
+        settings::GroupKeysCentre::double_press
+    );
+    CHECK(
+        settings::default_settings(players_own_on_linux).replays_keep ==
+        settings::ReplayKeep::thirty_days
+    );
+
+    const auto centre_key = settings::kept_key(settings::key::group_keys_centre, own.own_keys);
+    const auto keep_key = settings::kept_key(settings::key::replays_keep, own.own_keys);
+    const auto past_key = settings::kept_key(settings::key::view_past_map_edge, own.own_keys);
+    const auto edge_key = settings::kept_key(settings::key::window_edge, own.own_keys);
+    const auto focus_key = settings::kept_key(settings::key::focus_lost, own.own_keys);
+    const auto hud_key = settings::kept_key(settings::key::hud_scaling, own.own_keys);
+    CHECK(centre_key == "open-annihilation.kingdoms.group-keys-centre");
+    CHECK(keep_key == "open-annihilation.kingdoms.replays.keep");
+    CHECK(past_key == "open-annihilation.kingdoms.view-past-map-edge");
+    CHECK(edge_key == "open-annihilation.kingdoms.window-edge");
+    CHECK(focus_key == "open-annihilation.kingdoms.focus-lost");
+    CHECK(hud_key == "open-annihilation.kingdoms.hud-scaling");
+    CHECK(
+        settings::read_settings({}, own, false).group_keys_centre ==
+        settings::GroupKeysCentre::never
+    );
+    CHECK(settings::read_settings({}, own, false).replays_keep == settings::ReplayKeep::forever);
+
+    Values shared_only{
+        {std::string(settings::key::view_past_map_edge), "50"},
+        {std::string(settings::key::window_edge), "capture"},
+        {std::string(settings::key::focus_lost), "pause"},
+        {std::string(settings::key::hud_scaling), "1"},
+    };
+    const auto ignored = settings::read_settings(shared_only, own, false);
+    CHECK(ignored.view_past_map_edge == settings::ViewPastMapEdge::off);
+    CHECK(ignored.window_edge == settings::WindowEdge::free);
+    CHECK(ignored.focus_lost == settings::FocusLost::keep_playing);
+    CHECK(!ignored.hud_scaling);
+    Values values{
+        {std::string(settings::key::group_keys_centre), "every-press"},
+        {std::string(settings::key::replays_keep), "30-days"},
+        {centre_key, "every-press"},
+        {keep_key, "90-days"},
+        {std::string(settings::key::view_past_map_edge), "50"},
+        {std::string(settings::key::window_edge), "capture"},
+        {std::string(settings::key::focus_lost), "keep-playing"},
+        {std::string(settings::key::hud_scaling), "0"},
+        {past_key, "25"},
+        {edge_key, "sticky"},
+        {focus_key, "pause"},
+        {hud_key, "1"},
+    };
+    const auto read = settings::read_settings(values, own, false);
+    CHECK(read.group_keys_centre == settings::GroupKeysCentre::every_press);
+    CHECK(read.replays_keep == settings::ReplayKeep::ninety_days);
+    CHECK(read.view_past_map_edge == settings::ViewPastMapEdge::one_quarter);
+    CHECK(read.window_edge == settings::WindowEdge::sticky);
+    CHECK(read.focus_lost == settings::FocusLost::pause_single_player);
+    CHECK(read.hud_scaling);
+    // The shared keep word is what read_replays_settings reports. The own key wins after it.
+    auto followed = read;
+    settings::read_replays_settings(values, followed);
+    CHECK(followed.replays_keep == settings::ReplayKeep::thirty_days);
+    settings::restore_own_replay_keep(values, followed, own.own_keys);
+    CHECK(followed.replays_keep == settings::ReplayKeep::ninety_days);
+    settings::restore_own_replay_keep(values, followed, {});
+    CHECK(followed.replays_keep == settings::ReplayKeep::ninety_days);
+
+    Values stored;
+    auto chosen = defaults;
+    chosen.group_keys_centre = settings::GroupKeysCentre::every_press;
+    chosen.replays_keep = settings::ReplayKeep::thirty_days;
+    chosen.view_past_map_edge = settings::ViewPastMapEdge::one_half;
+    chosen.window_edge = settings::WindowEdge::capture;
+    chosen.focus_lost = settings::FocusLost::pause_single_player;
+    chosen.hud_scaling = true;
+    settings::write_settings(stored, defaults, chosen, defaults, false, {}, own.own_keys);
+    CHECK(stored.at(centre_key) == "every-press");
+    CHECK(stored.at(keep_key) == "30-days");
+    CHECK(stored.at(past_key) == "50");
+    CHECK(stored.at(edge_key) == "capture");
+    CHECK(stored.at(focus_key) == "pause");
+    CHECK(stored.at(hud_key) == "1");
+    CHECK(!stored.contains(std::string(settings::key::group_keys_centre)));
+    CHECK(!stored.contains(std::string(settings::key::replays_keep)));
+    CHECK(!stored.contains(std::string(settings::key::view_past_map_edge)));
+    CHECK(!stored.contains(std::string(settings::key::window_edge)));
+    CHECK(!stored.contains(std::string(settings::key::focus_lost)));
+    CHECK(!stored.contains(std::string(settings::key::hud_scaling)));
+    settings::write_settings(stored, chosen, defaults, defaults, true, {}, own.own_keys);
+    CHECK(!stored.contains(centre_key));
+    CHECK(!stored.contains(keep_key));
+    CHECK(!stored.contains(past_key));
+    CHECK(!stored.contains(edge_key));
+    CHECK(!stored.contains(focus_key));
+    CHECK(!stored.contains(hud_key));
+}
+
 /// Update channel: Stable everywhere by default, also for a file an earlier
 /// build wrote without the key; "stable" and "testing" read their channels;
 /// any other text reads Stable; writing Testing writes that key alone, Stable
@@ -3457,6 +3678,74 @@ void water_effects_round_trip() {
     }
 }
 
+/// Kingdoms keeps the four water rows for itself, and starts them at 0% so
+/// a player who never chose sees the game's own picture. Total Annihilation's
+/// stored percents are not Kingdoms', and Kingdoms' are not Total
+/// Annihilation's. Restore defaults erases Kingdoms' key and leaves the
+/// other game's.
+void kingdoms_water_starts_at_none_and_keeps_its_own_keys() {
+    constexpr std::string_view kingdoms_prefix = "open-annihilation.kingdoms.";
+    settings::Inputs kingdoms = players_own_on_linux;
+    kingdoms.own_keys = kingdoms_prefix;
+    const auto kingdoms_defaults = settings::default_settings(kingdoms);
+    const auto annihilation = settings::default_settings(players_own_on_linux);
+    CHECK(kingdoms_defaults.water_ripples == 0);
+    CHECK(kingdoms_defaults.coastal_waves == 0);
+    CHECK(kingdoms_defaults.underwater_shimmer == 0);
+    CHECK(kingdoms_defaults.naval_reflections == 0);
+    CHECK(annihilation.water_ripples == settings::default_water_ripples);
+    CHECK(annihilation.coastal_waves == settings::default_coastal_waves);
+    CHECK(annihilation.underwater_shimmer == settings::default_underwater_shimmer);
+    CHECK(annihilation.naval_reflections == settings::default_naval_reflections);
+    CHECK(!kingdoms_defaults.modern_fonts);
+    CHECK(kingdoms_defaults.text_size == 100);
+    CHECK(
+        !kingdoms_defaults.text_outline && !kingdoms_defaults.text_shadow &&
+        !kingdoms_defaults.text_background
+    );
+    CHECK(annihilation.modern_fonts && annihilation.text_outline && annihilation.text_shadow);
+    CHECK(!annihilation.text_background && annihilation.text_size == 80);
+    CHECK(settings::default_settings({}).water_ripples == settings::default_water_ripples);
+    CHECK(settings::default_settings({}).naval_reflections == settings::default_naval_reflections);
+
+    const std::array<std::pair<std::string_view, uint32_t settings::EngineSettings::*>, 4> rows{{
+        {settings::key::water_ripples_intensity, &settings::EngineSettings::water_ripples},
+        {settings::key::coastal_waves_intensity, &settings::EngineSettings::coastal_waves},
+        {settings::key::underwater_shimmer_intensity,
+         &settings::EngineSettings::underwater_shimmer},
+        {settings::key::naval_reflections_intensity, &settings::EngineSettings::naval_reflections},
+    }};
+    for (const auto& [shared, field] : rows) {
+        constexpr std::string_view stem = "open-annihilation.";
+        const std::string own =
+            std::string(kingdoms_prefix) + std::string(shared.substr(stem.size()));
+        Values annihilation_stored = one_key(shared, "60");
+        CHECK(settings::read_settings(annihilation_stored, kingdoms, false).*field == 0);
+        CHECK(
+            settings::read_settings(annihilation_stored, players_own_on_linux, false).*field == 60
+        );
+        Values kingdoms_stored = one_key(own, "80");
+        CHECK(settings::read_settings(kingdoms_stored, kingdoms, false).*field == 80);
+        CHECK(
+            settings::read_settings(kingdoms_stored, players_own_on_linux, false).*field ==
+            annihilation.*field
+        );
+        auto chosen = kingdoms_defaults;
+        chosen.*field = 80;
+        Values written = one_key(shared, "60");
+        settings::write_settings(
+            written, kingdoms_defaults, chosen, kingdoms_defaults, false, {}, kingdoms.own_keys
+        );
+        CHECK(written.at(own) == "80");
+        CHECK(written.at(std::string{shared}) == "60");
+        settings::write_settings(
+            written, chosen, kingdoms_defaults, kingdoms_defaults, true, {}, kingdoms.own_keys
+        );
+        CHECK(!written.contains(own));
+        CHECK(written.at(std::string{shared}) == "60");
+    }
+}
+
 /// Smooth motion: On everywhere by default, a light machine and a Steam
 /// Deck included; a file written before it reads On; a number above 0 reads
 /// On and any other number Off; Off written alone and read back, On chosen
@@ -3511,6 +3800,48 @@ void the_smooth_motion_default_read_and_round_trip() {
     CHECK(alone.empty());
 }
 
+/// Kingdoms keeps Smooth motion under its own key and starts Off. A stored
+/// Total Annihilation choice does not turn it on, and writing Kingdoms' choice
+/// leaves that key as it was.
+void kingdoms_keeps_smooth_motion_apart() {
+    constexpr std::string_view kingdoms_key = "open-annihilation.kingdoms.smooth-motion";
+    settings::Inputs kingdoms{};
+    kingdoms.own_keys = "open-annihilation.kingdoms.";
+    const auto defaults = settings::default_settings(kingdoms);
+    CHECK(!defaults.smooth_motion);
+
+    Values shared;
+    shared[std::string{settings::key::smooth_motion}] = "1";
+    CHECK(!settings::read_settings(shared, kingdoms, false).smooth_motion);
+    shared[std::string{kingdoms_key}] = "1";
+    CHECK(settings::read_settings(shared, kingdoms, false).smooth_motion);
+
+    Values values;
+    values[std::string{settings::key::smooth_motion}] = "1";
+    const auto opened = settings::read_settings(values, kingdoms, false);
+    auto chosen = opened;
+    chosen.smooth_motion = true;
+    settings::write_settings(values, opened, chosen, defaults, false, {}, kingdoms.own_keys);
+    CHECK(values.at(std::string{settings::key::smooth_motion}) == "1");
+    CHECK(values.at(std::string{kingdoms_key}) == "1");
+    CHECK(settings::read_settings(values, settings::Inputs{}, false).smooth_motion);
+    CHECK(settings::read_settings(values, kingdoms, false).smooth_motion);
+
+    Values only_kingdoms;
+    auto from_off = defaults;
+    auto turned_on = from_off;
+    turned_on.smooth_motion = true;
+    settings::write_settings(
+        only_kingdoms, from_off, turned_on, defaults, false, {}, kingdoms.own_keys
+    );
+    CHECK(only_kingdoms.size() == 1);
+    CHECK(only_kingdoms.at(std::string{kingdoms_key}) == "1");
+    CHECK(!only_kingdoms.contains(std::string{settings::key::smooth_motion}));
+    // The shared key is absent, so Total Annihilation stays at its own default.
+    CHECK(settings::read_settings(only_kingdoms, settings::Inputs{}, false).smooth_motion);
+    CHECK(settings::read_settings(only_kingdoms, kingdoms, false).smooth_motion);
+}
+
 /// Lighter far units: Off everywhere by default, so a file written before it
 /// reads Off. A number above 0 reads On, any other number Off, and a text
 /// that is no number keeps the default. On written alone as 1 and read back,
@@ -3561,6 +3892,31 @@ void the_lighter_far_units_default_read_and_round_trip() {
     CHECK(alone.at(std::string{settings::key::lighter_far_units}) == "1");
     CHECK(settings::read_settings(alone, players_own_on_linux, false) == on);
     settings::write_settings(alone, on, defaults, defaults, true);
+    CHECK(alone.empty());
+}
+
+/// Shader packages: on by default on every machine, off for a stored 0, and
+/// a text that is no number keeps the default. Off is written alone as 0 and
+/// read back, and Restore defaults then OK erases the key.
+void the_shader_packages_default_read_and_round_trip() {
+    CHECK(settings::key::shader_packages == "open-annihilation.shader-packages");
+    settings::Inputs light = players_own_on_linux;
+    light.light_machine = true;
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, light})
+        CHECK(settings::default_settings(inputs).shader_packages);
+    CHECK(!read_one(settings::key::shader_packages, "0").shader_packages);
+    CHECK(read_one(settings::key::shader_packages, "1").shader_packages);
+    CHECK(read_one(settings::key::shader_packages, "off").shader_packages);
+
+    const auto defaults = settings::default_settings(players_own_on_linux);
+    auto off = defaults;
+    off.shader_packages = false;
+    Values alone;
+    settings::write_settings(alone, defaults, off, defaults, false);
+    CHECK(alone.size() == 1);
+    CHECK(alone.at("open-annihilation.shader-packages") == "0");
+    CHECK(settings::read_settings(alone, players_own_on_linux, false) == off);
+    settings::write_settings(alone, off, defaults, defaults, true);
     CHECK(alone.empty());
 }
 
@@ -3678,6 +4034,19 @@ void the_interface_size_default_read_and_round_trip() {
     for (const InterfaceSize size : settings::interface_size_choices)
         if (size != InterfaceSize::size_150)
             CHECK(settings::interface_size_with_fonts(size, false) == size);
+
+    // The layer's percent: Auto offers 150% only in the modern fonts, and
+    // 150% without them is 100%.
+    constexpr std::array<int32_t, 6> plain_percents{0, 100, 100, 200, 300, 400};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        const InterfaceSize size = settings::interface_size_choices[index];
+        const bool automatic = size == InterfaceSize::automatic;
+        CHECK(settings::layer_interface_percent(size, false) == plain_percents[index]);
+        CHECK(
+            settings::layer_interface_percent(size, true) ==
+            (automatic ? oa::ui::kit::auto_with_fraction_percent : percents[index])
+        );
+    }
     CHECK(read_one(settings::key::interface_size, "150").interface_size == InterfaceSize::size_100);
     {
         Values off = one_key(settings::key::interface_size, "150");
@@ -4001,6 +4370,41 @@ void menu_scaling_and_native_density_default_read_and_round_trip() {
     CHECK(settings::settings_locks(state).native_density == Lock::always_on);
 }
 
+/// Hardware cursor: off everywhere by default, with the player's own file
+/// and with a named one; a number above zero reads on and anything else
+/// off; switched on it is written alone as 1 and reads back; and Restore
+/// defaults then OK erases its key. Cursor size's key is another.
+void the_hardware_cursor_default_read_and_round_trip() {
+    CHECK(settings::key::hardware_cursor == "open-annihilation.hardware-cursor");
+    settings::Inputs own_mac = players_own_on_linux;
+    own_mac.macos = true;
+    settings::Inputs deck = players_own_on_linux;
+    deck.steam_deck_panel_hz = 90;
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, own_mac, deck})
+        CHECK(!settings::default_settings(inputs).hardware_cursor);
+    CHECK(!settings::EngineSettings{}.hardware_cursor);
+    CHECK(read_one(settings::key::hardware_cursor, "1").hardware_cursor);
+    CHECK(read_one(settings::key::hardware_cursor, "2").hardware_cursor);
+    CHECK(!read_one(settings::key::hardware_cursor, "0").hardware_cursor);
+    CHECK(!read_one(settings::key::hardware_cursor, "on").hardware_cursor);
+    CHECK(!read_one(settings::key::cursor_size, "200").hardware_cursor);
+
+    const auto defaults = settings::default_settings(players_own_on_linux);
+    auto chosen = defaults;
+    chosen.hardware_cursor = true;
+    Values values;
+    settings::write_settings(values, defaults, chosen, defaults, false);
+    CHECK(values.size() == 1);
+    CHECK(values.at(std::string{settings::key::hardware_cursor}) == "1");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == chosen);
+    settings::write_settings(values, chosen, defaults, defaults, false);
+    CHECK(values.at(std::string{settings::key::hardware_cursor}) == "0");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == defaults);
+    settings::write_settings(values, defaults, chosen, defaults, false);
+    settings::write_settings(values, chosen, defaults, defaults, true);
+    CHECK(values.empty());
+}
+
 void the_access_rows_read_and_round_trip() {
     const auto defaults = settings::default_settings({});
     CHECK(defaults.colour_vision == settings::ColourVision::off);
@@ -4145,15 +4549,365 @@ void the_access_rows_read_and_round_trip() {
     CHECK(values.at("other") == "kept");
 }
 
+/// Sun shadows: off for a named file, which starts on Software, and off on
+/// a light machine even when that machine starts on Full 3D. On for the
+/// player's own file. A stored 0 wins on a capable machine, a text that is
+/// not a number keeps the default, and Restore defaults erases the key.
+void the_sun_shadows_default_follows_the_picture_and_the_machine() {
+    namespace picture = oa::present::renderer;
+    CHECK(settings::key::sun_shadows == "open-annihilation.sun-shadows");
+    const auto named = settings::default_settings({});
+    CHECK(named.renderer == settings::Renderer::software);
+    CHECK(!named.sun_shadows);
+    const auto own = settings::default_settings(players_own_on_linux);
+    CHECK(own.renderer == settings::Renderer::full_3d);
+    CHECK(own.sun_shadows);
+    settings::Inputs light = players_own_on_linux;
+    light.light_machine = true;
+    const auto light_defaults = settings::default_settings(light);
+    CHECK(light_defaults.renderer == settings::Renderer::full_3d);
+    CHECK(!light_defaults.sun_shadows);
+    CHECK(settings::read_settings({}, {}, false) == named);
+    CHECK(settings::read_settings({}, players_own_on_linux, false) == own);
+    CHECK(settings::read_settings({}, light, false) == light_defaults);
+    const auto software = settings::renderer_info(settings::Renderer::software).can;
+    const auto hardware = settings::renderer_info(settings::Renderer::hardware_2d).can;
+    const auto full = settings::renderer_info(settings::Renderer::full_3d).can;
+    CHECK(!picture::sun_shadows_default(false, software));
+    CHECK(!picture::sun_shadows_default(false, hardware));
+    CHECK(picture::sun_shadows_default(false, full));
+    CHECK(!picture::sun_shadows_default(true, full));
+    picture::Capabilities draws_only{};
+    draws_only.draws_on_card = true;
+    picture::Capabilities depth_only{};
+    depth_only.depth_buffers = true;
+    picture::Capabilities card_and_depth{};
+    card_and_depth.draws_on_card = true;
+    card_and_depth.depth_buffers = true;
+    CHECK(!picture::sun_shadows_default(false, draws_only));
+    CHECK(!picture::sun_shadows_default(false, depth_only));
+    CHECK(picture::sun_shadows_default(false, card_and_depth));
+    CHECK(!picture::sun_shadows_default(true, card_and_depth));
+    CHECK(!picture::sun_shadows_for_frame(false, false, card_and_depth));
+    CHECK(picture::sun_shadows_for_frame(true, false, card_and_depth));
+    CHECK(picture::sun_shadows_for_frame(true, false, full));
+    CHECK(!picture::sun_shadows_for_frame(true, false, software));
+    CHECK(!picture::sun_shadows_for_frame(true, false, hardware));
+    CHECK(!picture::sun_shadows_for_frame(true, true, full));
+    CHECK(!picture::sun_shadows_for_frame(true, true, card_and_depth));
+    CHECK(!picture::sun_shadows_for_frame(false, false, full));
+
+    CHECK(read_one(settings::key::sun_shadows, "1").sun_shadows);
+    CHECK(!read_one(settings::key::sun_shadows, "0").sun_shadows);
+    Values text;
+    text[std::string{settings::key::sun_shadows}] = "off";
+    CHECK(settings::read_settings(text, players_own_on_linux, false).sun_shadows);
+    Values off_key;
+    off_key[std::string{settings::key::sun_shadows}] = "0";
+    CHECK(!settings::read_settings(off_key, players_own_on_linux, false).sun_shadows);
+
+    Values alone;
+    auto chosen = own;
+    chosen.sun_shadows = false;
+    settings::write_settings(alone, own, chosen, own, false);
+    CHECK(alone.size() == 1);
+    CHECK(alone.at(std::string{settings::key::sun_shadows}) == "0");
+    CHECK(!settings::read_settings(alone, players_own_on_linux, false).sun_shadows);
+    settings::write_settings(alone, chosen, own, own, true);
+    CHECK(alone.empty());
+}
+
+/// A graphics pack is on until its key holds 0: the keys read in order as
+/// the ids that are off, a moved switch writes 0 or 1 under the pack's id,
+/// and Restore defaults erases the key of a pack that is on.
+void graphics_pack_switches_default_read_and_round_trip() {
+    using Values = oa::platform::preferences::Values;
+    const std::string prefix = "open-annihilation.graphics-pack.";
+    CHECK(settings::key::graphics_pack_prefix == prefix);
+    CHECK(settings::EngineSettings{}.graphics_packs_off.empty());
+    CHECK(settings::default_settings({}).graphics_packs_off.empty());
+    CHECK(settings::read_settings({}, {}, false).graphics_packs_off.empty());
+    CHECK(settings::graphics_pack_on(settings::EngineSettings{}, "units"));
+
+    // Only 0, or a number below it, turns a pack off; 1, any other text and
+    // a key with no id leave it on. The ids come in order.
+    const Values stored{
+        {prefix + "water", "0"},
+        {prefix + "units", "0"},
+        {prefix + "terrain", "1"},
+        {prefix + "sky", "off"},
+        {prefix + "old", "-1"},
+        {prefix, "0"},
+        {"open-annihilation.graphics-packs", "0"},
+    };
+    const settings::EngineSettings read = settings::read_settings(stored, {}, false);
+    CHECK(read.graphics_packs_off == (std::vector<std::string>{"old", "units", "water"}));
+    CHECK(!settings::graphics_pack_on(read, "units") && !settings::graphics_pack_on(read, "water"));
+    CHECK(settings::graphics_pack_on(read, "terrain") && settings::graphics_pack_on(read, "sky"));
+    CHECK(settings::graphics_pack_on(read, "unit") && settings::graphics_pack_on(read, ""));
+
+    // Turning packs off and on keeps the ids in order, each once.
+    settings::EngineSettings chosen = read;
+    settings::set_graphics_pack(chosen, "terrain", false);
+    settings::set_graphics_pack(chosen, "terrain", false);
+    settings::set_graphics_pack(chosen, "units", true);
+    settings::set_graphics_pack(chosen, "units", true);
+    settings::set_graphics_pack(chosen, "", false);
+    CHECK(chosen.graphics_packs_off == (std::vector<std::string>{"old", "terrain", "water"}));
+
+    // OK writes the two that moved and leaves every other key as it was.
+    const settings::EngineSettings defaults = settings::default_settings({});
+    Values values = stored;
+    settings::write_settings(values, read, chosen, defaults, false);
+    Values expected = stored;
+    expected[prefix + "terrain"] = "0";
+    expected[prefix + "units"] = "1";
+    CHECK(values == expected);
+    CHECK(
+        settings::read_settings(values, {}, false).graphics_packs_off == chosen.graphics_packs_off
+    );
+
+    // A pack never turned off has no key, and nothing is written for it.
+    Values none;
+    settings::write_settings(none, defaults, defaults, defaults, false);
+    CHECK(none.empty());
+    settings::EngineSettings one_off = defaults;
+    settings::set_graphics_pack(one_off, "units", false);
+    settings::write_settings(none, defaults, one_off, defaults, false);
+    CHECK(none == (Values{{prefix + "units", "0"}}));
+
+    // After Restore defaults, a pack that is on has its key erased, the 1 an
+    // earlier OK stored among them; one still off keeps its 0.
+    Values restored = values;
+    settings::EngineSettings back = chosen;
+    settings::set_graphics_pack(back, "terrain", true);
+    settings::set_graphics_pack(back, "old", true);
+    settings::write_settings(restored, chosen, back, defaults, true);
+    CHECK(!restored.contains(prefix + "terrain") && !restored.contains(prefix + "old"));
+    CHECK(restored.contains(prefix + "water") && restored[prefix + "water"] == "0");
+    CHECK(
+        settings::read_settings(restored, {}, false).graphics_packs_off ==
+        std::vector<std::string>{"water"}
+    );
+}
+
+/// Kingdoms keeps New unit shadows off until it chooses them, and a choice
+/// stored for Total Annihilation does not turn them on. Total Annihilation's
+/// own default stays on.
+void kingdoms_keeps_new_unit_shadows_off_until_it_chooses_them() {
+    using Values = oa::platform::preferences::Values;
+    settings::Inputs kingdoms{};
+    kingdoms.own_keys = "open-annihilation.kingdoms.";
+    const auto defaults = settings::default_settings(kingdoms);
+    CHECK(!defaults.new_unit_shadows);
+    Values totala;
+    totala[std::string{settings::key::new_unit_shadows}] = "1";
+    CHECK(!settings::read_settings(totala, kingdoms, false).new_unit_shadows);
+    Values own;
+    own["open-annihilation.kingdoms.new-unit-shadows"] = "1";
+    CHECK(settings::read_settings(own, kingdoms, false).new_unit_shadows);
+    Values written;
+    auto chosen = defaults;
+    chosen.new_unit_shadows = true;
+    settings::write_settings(written, defaults, chosen, defaults, false, {}, kingdoms.own_keys);
+    CHECK(written.size() == 1);
+    CHECK(written.at("open-annihilation.kingdoms.new-unit-shadows") == "1");
+    CHECK(!written.contains(std::string{settings::key::new_unit_shadows}));
+    CHECK(settings::default_settings({}).new_unit_shadows);
+}
+
+/// Kingdoms keeps Explosion flash at Full until it chooses another level, and
+/// a choice stored for Total Annihilation does not change it. Both games
+/// default to Full.
+void kingdoms_keeps_explosion_flash_full_until_it_chooses() {
+    using Values = oa::platform::preferences::Values;
+    settings::Inputs kingdoms{};
+    kingdoms.own_keys = "open-annihilation.kingdoms.";
+    const auto defaults = settings::default_settings(kingdoms);
+    CHECK(defaults.explosion_flash == settings::ExplosionFlash::full);
+    Values totala;
+    totala[std::string{settings::key::explosion_flash}] = "off";
+    CHECK(
+        settings::read_settings(totala, kingdoms, false).explosion_flash ==
+        settings::ExplosionFlash::full
+    );
+    Values own;
+    own["open-annihilation.kingdoms.explosion-flash"] = "reduced";
+    CHECK(
+        settings::read_settings(own, kingdoms, false).explosion_flash ==
+        settings::ExplosionFlash::reduced
+    );
+    Values written;
+    auto chosen = defaults;
+    chosen.explosion_flash = settings::ExplosionFlash::off;
+    settings::write_settings(written, defaults, chosen, defaults, false, {}, kingdoms.own_keys);
+    CHECK(written.size() == 1);
+    CHECK(written.at("open-annihilation.kingdoms.explosion-flash") == "off");
+    CHECK(!written.contains(std::string{settings::key::explosion_flash}));
+    CHECK(settings::default_settings({}).explosion_flash == settings::ExplosionFlash::full);
+}
+
+/// Kingdoms keeps Coloured weapon lighting at 0% until it chooses a percent,
+/// including where Full acceleration would light weapons, and a choice stored
+/// for Total Annihilation does not light them. Total Annihilation's own
+/// default with a player's file stays its Full percent.
+void kingdoms_keeps_weapon_lighting_off_until_it_chooses() {
+    using Values = oa::platform::preferences::Values;
+    settings::Inputs kingdoms{};
+    kingdoms.own_keys = "open-annihilation.kingdoms.";
+    kingdoms.players_own_profile = true;
+    const auto defaults = settings::default_settings(kingdoms);
+    CHECK(defaults.weapon_lighting == 0);
+    CHECK(
+        settings::default_settings(settings::Inputs{true}).weapon_lighting ==
+        settings::default_weapon_lighting
+    );
+    Values totala;
+    totala[std::string{settings::key::weapon_lighting_intensity}] = "100";
+    CHECK(settings::read_settings(totala, kingdoms, false).weapon_lighting == 0);
+    Values own;
+    own["open-annihilation.kingdoms.weapon-lighting.intensity"] = "100";
+    CHECK(settings::read_settings(own, kingdoms, false).weapon_lighting == 100);
+    Values written;
+    auto chosen = defaults;
+    chosen.weapon_lighting = 100;
+    settings::write_settings(written, defaults, chosen, defaults, false, {}, kingdoms.own_keys);
+    CHECK(written.size() == 1);
+    CHECK(written.at("open-annihilation.kingdoms.weapon-lighting.intensity") == "100");
+    CHECK(!written.contains(std::string{settings::key::weapon_lighting_intensity}));
+    CHECK(!written.contains(std::string{settings::key::weapon_lighting}));
+}
+
+/// Kingdoms keeps Fog of war at Classic until it chooses Smooth, and a choice
+/// stored for Total Annihilation does not change it. Total Annihilation's own
+/// default stays Smooth.
+void kingdoms_keeps_fog_of_war_classic_until_it_chooses() {
+    using Values = oa::platform::preferences::Values;
+    settings::Inputs kingdoms{};
+    kingdoms.own_keys = "open-annihilation.kingdoms.";
+    const auto defaults = settings::default_settings(kingdoms);
+    CHECK(defaults.fog_of_war == settings::FogOfWar::classic);
+    CHECK(settings::default_settings({}).fog_of_war == settings::FogOfWar::smooth);
+    Values totala;
+    totala[std::string{settings::key::fog_of_war}] = "smooth";
+    CHECK(
+        settings::read_settings(totala, kingdoms, false).fog_of_war == settings::FogOfWar::classic
+    );
+    Values own;
+    own["open-annihilation.kingdoms.fog-of-war"] = "smooth";
+    CHECK(settings::read_settings(own, kingdoms, false).fog_of_war == settings::FogOfWar::smooth);
+    Values written;
+    auto chosen = defaults;
+    chosen.fog_of_war = settings::FogOfWar::smooth;
+    settings::write_settings(written, defaults, chosen, defaults, false, {}, kingdoms.own_keys);
+    CHECK(written.size() == 1);
+    CHECK(written.at("open-annihilation.kingdoms.fog-of-war") == "smooth");
+    CHECK(!written.contains(std::string{settings::key::fog_of_war}));
+}
+
+/// Kingdoms keeps Heat distortion at 0% until it chooses a percent, including
+/// where Full acceleration would shimmer, and a choice stored for Total
+/// Annihilation does not shimmer Kingdoms. Total Annihilation's own default
+/// with a player's file stays its Full percent.
+void kingdoms_keeps_heat_distortion_off_until_it_chooses() {
+    using Values = oa::platform::preferences::Values;
+    settings::Inputs kingdoms{};
+    kingdoms.own_keys = "open-annihilation.kingdoms.";
+    kingdoms.players_own_profile = true;
+    const auto defaults = settings::default_settings(kingdoms);
+    CHECK(defaults.heat_distortion == 0);
+    CHECK(
+        settings::default_settings(settings::Inputs{true}).heat_distortion ==
+        settings::default_heat_distortion
+    );
+    Values totala;
+    totala[std::string{settings::key::heat_distortion_intensity}] = "100";
+    CHECK(settings::read_settings(totala, kingdoms, false).heat_distortion == 0);
+    Values own;
+    own["open-annihilation.kingdoms.heat-distortion.intensity"] = "100";
+    CHECK(settings::read_settings(own, kingdoms, false).heat_distortion == 100);
+    Values written;
+    auto chosen = defaults;
+    chosen.heat_distortion = 100;
+    settings::write_settings(written, defaults, chosen, defaults, false, {}, kingdoms.own_keys);
+    CHECK(written.size() == 1);
+    CHECK(written.at("open-annihilation.kingdoms.heat-distortion.intensity") == "100");
+    CHECK(!written.contains(std::string{settings::key::heat_distortion_intensity}));
+    CHECK(!written.contains(std::string{settings::key::heat_distortion}));
+}
+
+/// Kingdoms keeps Zoomed out units rendered, After zoom at unit size and
+/// Lighter far units off until it chooses otherwise. A choice stored for
+/// Total Annihilation does not change them. Total Annihilation stays on dots.
+void kingdoms_keeps_far_units_rendered_until_it_chooses() {
+    using Values = oa::platform::preferences::Values;
+    settings::Inputs kingdoms{};
+    kingdoms.own_keys = "open-annihilation.kingdoms.";
+    const auto defaults = settings::default_settings(kingdoms);
+    CHECK(defaults.zoomed_out_units == settings::ZoomedOutUnits::rendered);
+    CHECK(defaults.zoomed_out_after == settings::ZoomedOutAfter::unit_size);
+    CHECK(!defaults.lighter_far_units);
+    CHECK(settings::default_settings({}).zoomed_out_units == settings::ZoomedOutUnits::dots);
+    CHECK(
+        settings::default_settings(settings::Inputs{true}).zoomed_out_units ==
+        settings::ZoomedOutUnits::dots
+    );
+    Values totala;
+    totala[std::string{settings::key::zoomed_out_units}] = "dots";
+    totala[std::string{settings::key::zoomed_out_after}] = "1/16";
+    totala[std::string{settings::key::lighter_far_units}] = "1";
+    const auto from_totala = settings::read_settings(totala, kingdoms, false);
+    CHECK(from_totala.zoomed_out_units == settings::ZoomedOutUnits::rendered);
+    CHECK(from_totala.zoomed_out_after == settings::ZoomedOutAfter::unit_size);
+    CHECK(!from_totala.lighter_far_units);
+    Values own;
+    own["open-annihilation.kingdoms.zoomed-out-units"] = "dots";
+    own["open-annihilation.kingdoms.zoomed-out-after"] = "1/16";
+    own["open-annihilation.kingdoms.lighter-far-units"] = "1";
+    const auto chosen = settings::read_settings(own, kingdoms, false);
+    CHECK(chosen.zoomed_out_units == settings::ZoomedOutUnits::dots);
+    CHECK(chosen.zoomed_out_after == settings::ZoomedOutAfter::one_sixteenth);
+    CHECK(chosen.lighter_far_units);
+    Values written_units;
+    auto units = defaults;
+    units.zoomed_out_units = settings::ZoomedOutUnits::dots;
+    settings::write_settings(
+        written_units, defaults, units, defaults, false, {}, kingdoms.own_keys
+    );
+    CHECK(written_units.size() == 1);
+    CHECK(written_units.at("open-annihilation.kingdoms.zoomed-out-units") == "dots");
+    CHECK(!written_units.contains(std::string{settings::key::zoomed_out_units}));
+    Values written_after;
+    auto after = defaults;
+    after.zoomed_out_after = settings::ZoomedOutAfter::one_sixteenth;
+    settings::write_settings(
+        written_after, defaults, after, defaults, false, {}, kingdoms.own_keys
+    );
+    CHECK(written_after.size() == 1);
+    CHECK(written_after.at("open-annihilation.kingdoms.zoomed-out-after") == "1/16");
+    CHECK(!written_after.contains(std::string{settings::key::zoomed_out_after}));
+    Values written_light;
+    auto light = defaults;
+    light.lighter_far_units = true;
+    settings::write_settings(
+        written_light, defaults, light, defaults, false, {}, kingdoms.own_keys
+    );
+    CHECK(written_light.size() == 1);
+    CHECK(written_light.at("open-annihilation.kingdoms.lighter-far-units") == "1");
+    CHECK(!written_light.contains(std::string{settings::key::lighter_far_units}));
+}
+
 int main() {
     the_renderer_reads_its_words_and_the_earlier_acceleration();
+    legacy_3ds_stored_word_becomes_full_3ds();
     the_graphics_card_reads_and_writes_its_words();
     effects_follow_hardware_acceleration();
     effects_take_their_own_defaults();
     unset_effects_follow_a_runs_acceleration();
     defaults_play_as_without_the_settings();
     enhanced_mode_round_trips_without_changing_the_renderer();
-    escape_opens_the_menu_by_default_only_on_macos_with_the_players_own_file();
+    escape_opens_the_menu_by_default_on_every_platform_with_the_players_own_file();
+    escape_takes_back_one_thing_at_a_time();
     the_unit_limit_defaults_to_the_installations_with_the_players_own_file();
     a_raspberry_pi_starts_at_60_frames_without_anti_aliasing();
     a_light_machine_starts_at_800x600_and_60_frames_without_anti_aliasing();
@@ -4210,6 +4964,7 @@ int main() {
     the_focus_lost_default_read_and_round_trip();
     the_replays_settings_default_read_and_round_trip();
     the_replays_settings_follow_the_preferences_when_read_again();
+    a_games_own_keys_keep_its_centre_and_its_replays();
     the_update_channel_default_read_and_round_trip();
     the_camera_inversions_default_read_and_round_trip();
     the_edge_stickiness_default_read_and_round_trip();
@@ -4218,15 +4973,27 @@ int main() {
     the_look_default_read_and_round_trip();
     the_hud_scaling_default_read_and_round_trip();
     the_smooth_motion_default_read_and_round_trip();
+    kingdoms_keeps_smooth_motion_apart();
     the_lighter_far_units_default_read_and_round_trip();
+    the_shader_packages_default_read_and_round_trip();
     the_new_unit_shadows_default_read_and_round_trip();
+    kingdoms_keeps_new_unit_shadows_off_until_it_chooses_them();
+    kingdoms_keeps_explosion_flash_full_until_it_chooses();
+    kingdoms_keeps_weapon_lighting_off_until_it_chooses();
+    kingdoms_keeps_fog_of_war_classic_until_it_chooses();
+    kingdoms_keeps_heat_distortion_off_until_it_chooses();
+    kingdoms_keeps_far_units_rendered_until_it_chooses();
+    the_sun_shadows_default_follows_the_picture_and_the_machine();
     visual_effect_switches_round_trip();
     water_effects_round_trip();
+    kingdoms_water_starts_at_none_and_keeps_its_own_keys();
     the_interface_size_default_read_and_round_trip();
     the_cursor_size_default_read_and_round_trip();
+    the_hardware_cursor_default_read_and_round_trip();
     the_access_rows_read_and_round_trip();
     the_zoom_limits_default_read_and_round_trip();
     the_view_past_the_map_edge_defaults_reads_and_round_trips();
+    graphics_pack_switches_default_read_and_round_trip();
     if (failures != 0)
         return 1;
     std::cout << "engine settings: ok\n";

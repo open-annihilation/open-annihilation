@@ -467,6 +467,67 @@ void the_card_follows_the_feed() {
     OA_CHECK(!button_is(share_buttons, library::Action::open_shared_replay, "Open on Core Prime"));
 }
 
+/// A prompt that waits for the test to press a button.
+uint32_t hold_prompt(void* host, const oa::app::PromptRequest* request) {
+    auto* heard = static_cast<Heard*>(host);
+    ++heard->calls;
+    ++heard->prompts;
+    if (request == nullptr)
+        return 1;
+    if (request->paragraph_count > 0 && request->paragraphs != nullptr &&
+        request->paragraphs[0] != nullptr)
+        heard->body = request->paragraphs[0];
+    heard->buttons.clear();
+    if (request->buttons != nullptr) {
+        for (std::size_t index = 0; index < request->button_count; ++index) {
+            if (request->buttons[index] != nullptr)
+                heard->buttons.emplace_back(request->buttons[index]);
+        }
+    }
+    heard->answered = request->answered != nullptr ? 1 : 0;
+    if (request->answered != nullptr)
+        request->answered(request->user, 1, 1);
+    return 7;
+}
+
+void a_recorded_for_fun_war_room_asks_once() {
+    screens::forget_after_battle();
+    Heard heard;
+    oa::app::ScreenServices services{};
+    services.ask_prompt = hold_prompt;
+    const int shown = screens::after_battle_shown();
+    screens::offer_war_room_share(&services, &heard, 0, true, true);
+    OA_CHECK(screens::after_battle_shown() == shown + 1);
+    OA_CHECK(heard.prompts == 1);
+    OA_CHECK(heard.body == "Share this battle on Core Prime?");
+    OA_CHECK(heard.buttons.size() == 2);
+    OA_CHECK(heard.buttons[0] == "Share…");
+    OA_CHECK(heard.buttons[1] == "Not now");
+    OA_CHECK(!screens::take_after_battle_share());
+    screens::offer_war_room_share(&services, &heard, 0, false, true);
+    screens::offer_war_room_share(&services, &heard, 0, true, false);
+    screens::offer_war_room_share(&services, &heard, 1, true, true);
+    screens::offer_war_room_share(nullptr, &heard, 0, true, true);
+    OA_CHECK(screens::after_battle_shown() == shown + 1);
+    OA_CHECK(heard.prompts == 1);
+}
+
+void share_opens_and_not_now_does_not() {
+    screens::forget_after_battle();
+    Heard heard;
+    oa::app::ScreenServices services = services_for(&heard);
+    services.ask_prompt = [](void* host, const oa::app::PromptRequest* request) -> uint32_t {
+        auto* heard = static_cast<Heard*>(host);
+        if (request != nullptr && request->answered != nullptr)
+            request->answered(request->user, 1, 0);
+        ++heard->prompts;
+        return 3;
+    };
+    screens::offer_war_room_share(&services, &heard, 0, true, true);
+    OA_CHECK(screens::take_after_battle_share());
+    OA_CHECK(!screens::take_after_battle_share());
+}
+
 } // namespace
 
 int main() {
@@ -486,5 +547,7 @@ int main() {
     a_return_without_a_match_leaves_nothing_behind();
     a_ladder_after_a_for_fun_is_a_statement();
     the_card_follows_the_feed();
+    a_recorded_for_fun_war_room_asks_once();
+    share_opens_and_not_now_does_not();
     return oa::test::check_exit_status();
 }

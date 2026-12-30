@@ -5,7 +5,7 @@
 // has that expansion turned on and the copy names every one of its files.
 #include "expansion_folder.hpp"
 
-#include "oa/app/game_directory.hpp"
+#include "oa/app/game_files/game_directory.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/record.hpp"
 #include "oa/formats/hpi.hpp"

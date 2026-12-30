@@ -641,14 +641,23 @@ void SdlWavPlayer::collect_finished() noexcept {
 
 namespace oa::audio {
 
+void wait_for_menu_sound(const std::function<bool()>& playing) {
+    constexpr uint64_t longest_ms = 1000;
+    constexpr uint32_t look_again_ms = 10;
+    const uint64_t until = SDL_GetTicks() + longest_ms;
+    while (playing() && SDL_GetTicks() < until)
+        SDL_Delay(look_again_ms);
+}
+
 struct SdlVoice {
-    std::unique_ptr<OutputStream> stream;
     std::vector<uint8_t> pcm;
     PcmFormat format{};
     uint32_t read{};
     bool looping{};
     bool playing{};
     float gain{1.0F};
+    // Disconnect the feed before destroying its sample data.
+    std::unique_ptr<OutputStream> stream;
 };
 
 struct SdlAudioDevice {
@@ -814,6 +823,21 @@ AudioSink sdl_audio_sink(SdlAudioDevice* device) noexcept {
             voice.gain =
                 std::pow(10.0F, static_cast<float>(centibels) / game_audio::centibels_per_decade);
             return voice.stream->set_gain(voice.gain * master);
+        });
+    };
+    sink.set_levels = [](void* context, BufferHandle handle, int32_t volume, int32_t pan) {
+        constexpr int32_t full = 127;
+        constexpr int32_t centre = 64;
+        const float master = static_cast<SdlAudioDevice*>(context)->master_gain();
+        const auto balance = std::clamp(pan, 0, full);
+        const float left =
+            balance <= centre ? 1.0F : static_cast<float>(full - balance) / (full - centre);
+        const float right = balance >= centre ? 1.0F : static_cast<float>(balance) / centre;
+        const float gain = static_cast<float>(std::clamp(volume, 0, full)) / full;
+        return with_voice(context, handle, [&](SdlVoice& voice) {
+            voice.gain = gain;
+            static_cast<void>(voice.stream->set_side_gains(left, right));
+            return voice.stream->set_gain(gain * master);
         });
     };
     sink.set_spatial = [](void*, BufferHandle, const Spatial*) { return false; };

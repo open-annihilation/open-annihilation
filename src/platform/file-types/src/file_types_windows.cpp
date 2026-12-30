@@ -546,8 +546,8 @@ bool write_missing(Registration& done, const RegistryValue& value) {
     return true;
 }
 
-/// The replay registration itself. The eight types are not touched. .tad gains only an
-/// OpenWithProgids value.
+/// The replay registration itself. The eight types are not touched. .oademo and .tkd name the
+/// same program. .tad gains only an OpenWithProgids value.
 ///
 /// @param executable the program, absolute
 /// @param places where it writes
@@ -569,20 +569,28 @@ Registration register_replay_in(const fs::path& executable, const Places& places
     }
     const std::wstring classes = wide_of(places.classes_key);
     const std::wstring icon = wide_of(default_icon(executable));
-    const std::wstring extension = classes + L"\\." + wide_of(replay_extension);
     const std::wstring program_id = wide_of(replay_program_id);
     const std::wstring program_key = classes + L"\\" + program_id;
-    const RegistryValue owned[] = {
-        {extension, L"", program_id},
-        {extension, L"Content Type", wide_of(replay_mime_type)},
-        {extension + L"\\OpenWithProgids", program_id, L""},
+    const std::wstring mime = wide_of(replay_mime_type);
+    for (const std::string_view extension_text : {replay_extension, replay_extension_tkd}) {
+        const std::wstring extension = classes + L"\\." + wide_of(extension_text);
+        const RegistryValue owned[] = {
+            {extension, L"", program_id},
+            {extension, L"Content Type", mime},
+            {extension + L"\\OpenWithProgids", program_id, L""},
+        };
+        for (const RegistryValue& value : owned)
+            if (!write_missing(done, value))
+                return done;
+    }
+    const RegistryValue type_values[] = {
         {program_key, L"", wide_of(replay_type_name)},
         {program_key + L"\\DefaultIcon", L"", icon},
         {program_key + L"\\shell\\open\\command",
          L"",
          wide_of(open_command(executable, Opening::watch))},
     };
-    for (const RegistryValue& value : owned)
+    for (const RegistryValue& value : type_values)
         if (!write_missing(done, value))
             return done;
     // Offered, never the default: no (Default) and no Content Type under .tad.
@@ -595,7 +603,8 @@ Registration register_replay_in(const fs::path& executable, const Places& places
     return done;
 }
 
-/// The replay withdrawal itself. .tad loses only the OpenWithProgids value.
+/// The replay withdrawal itself. .tkd loses the same extension values as .oademo. .tad loses
+/// only the OpenWithProgids value.
 ///
 /// @param places where it writes
 /// @return what was done
@@ -604,6 +613,10 @@ Registration withdraw_replay_in(const Places& places) {
     done.supported = true;
     const std::wstring classes = wide_of(places.classes_key);
     if (!withdraw_type(done, classes, places, replay_file_type))
+        return done;
+    FileType recorded = replay_file_type;
+    recorded.extension = replay_extension_tkd;
+    if (!withdraw_type(done, classes, places, recorded))
         return done;
     if (!take_value(
             done,

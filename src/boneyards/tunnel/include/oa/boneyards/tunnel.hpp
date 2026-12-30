@@ -187,6 +187,17 @@ class Tunnel {
     /// @return text that stays valid for the life of the program
     [[nodiscard]] static const char* fault_text(Fault fault);
 
+    /// Sends what is still queued, waits for the relay to have it, then closes.
+    ///
+    /// Use this where the last bytes matter, as the notice that this player
+    /// has left does: close drops whatever no pump has written yet. Only an
+    /// open connection is waited on. The wait ends as soon as the relay has
+    /// acknowledged every record. Packets that arrived and were not taken
+    /// may be dropped.
+    ///
+    /// @param wait_ms the longest wait, in milliseconds
+    void finish(uint32_t wait_ms);
+
     /// Stops retrying and closes the socket.
     ///
     /// The tunnel protocol has no end or goodbye frame (its kinds are the

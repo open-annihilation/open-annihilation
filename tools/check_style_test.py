@@ -10,6 +10,8 @@ run time from pieces, so that this file itself holds none of them.
 import contextlib
 import io
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -98,6 +100,8 @@ def test_names(scratch):
     word = text("word_", "3a")
     placeholder = text("FU", "N_", "00a1b2")
     address = text("query_", "00a1", "b2c3")
+    short_address = text("draw_", "ab", "123")
+    mixed_address = text("draw_", "1b", "2c3")
     unresolved = text("unk_", "0x", "1c")
     unknown_field = text("unkn", "own_3")
     unknown_bit = text("OA_UNIT_FLAG_UNKN", "OWN_BIT5")
@@ -116,6 +120,8 @@ def test_names(scratch):
         f"#define {unknown_bit} 0x20u",
         f"int {unknown_camel}{{}};",
         f"int {unknown_short}{{}};",
+        f"void {short_address}(); void {mixed_address}();",
+        "void load_be32(); void atomic_add64(); void was_added(); int cells_d2005{}; int from_12345{};",
     ]) + "\n"
     expect_findings(scratch, "names", {"src/m/a.cpp": source}, {
         ("src/m/a.cpp", 1, "name-offset", field),
@@ -123,6 +129,8 @@ def test_names(scratch):
         ("src/m/a.cpp", 3, "name-offset", word),
         ("src/m/a.cpp", 4, "name-placeholder", placeholder),
         ("src/m/a.cpp", 5, "name-address", address),
+        ("src/m/a.cpp", 13, "name-address", short_address),
+        ("src/m/a.cpp", 13, "name-address", mixed_address),
         ("src/m/a.cpp", 6, "name-unresolved", unresolved),
         ("src/m/a.cpp", 7, "name-unresolved", unresolved),
         ("src/m/a.cpp", 9, "name-unknown", unknown_field),
@@ -130,6 +138,17 @@ def test_names(scratch):
         ("src/m/a.cpp", 11, "name-unknown", unknown_camel),
         ("src/m/a.cpp", 12, "name-unknown", unknown_short),
     }, {"name-offset", "name-placeholder", "name-address", "name-unresolved", "name-unknown"})
+
+
+def test_file_numbers(scratch):
+    """Finds sources named by an order number, and passes numbers that belong to a word or a platform."""
+    numbered = ["src/m/src/orders-22.cpp", "src/m/tests/orders-22_test.cpp", "src/m/tests/orders_03_cases.hpp",
+                "src/kingdoms/m/include/oa/kingdoms/m/draw_core_08.hpp", "src/m/list_1.mm"]
+    named = ["src/m/src/issue_orders.cpp", "src/m/src/sha256.cpp", "src/m/tests/rand15_test.cpp",
+             "src/m/src/save-2d.cpp", "src/m/src/x86_64.cpp", "src/m/src/windows_95.cpp", "src/m/utf8.hpp",
+             "src/m/src/windows_95_crt.cpp"]
+    expect_findings(scratch, "file-numbers", {name: "int count{};\n" for name in numbered + named},
+                    {(name, 1, "file-number", Path(name).name) for name in numbered}, {"file-number"})
 
 
 def test_flags_masks(scratch):
@@ -240,20 +259,21 @@ def test_offset_comments(scratch):
         "    int32_t a; /* +0x00 */",
         "} Loose;",
     ]) + "\n"
-    files = {"src/game/m/a.cpp": source, "src/formats/m/a.cpp": source, "src/data/persist/a.cpp": source,
-             "src/data/unit-definitions/a.cpp": source, "src/core/include/a.h": pinned}
+    files = {"src/game/m/a.cpp": source, "src/formats/m/a.cpp": source, "src/totala/data/persist/a.cpp": source,
+             "src/kingdoms/formats/m/a.cpp": source, "src/totala/data/persist/a.cpp": source,
+             "src/totala/data/unit-definitions/a.cpp": source, "src/totala/core/include/a.h": pinned}
     expect_findings(scratch, "offset-comments", files, {
         ("src/game/m/a.cpp", 1, "offset-comment", "+0x1c"),
         ("src/game/m/a.cpp", 2, "offset-comment", "+3a"),
         ("src/game/m/a.cpp", 3, "offset-comment", "offset 0x10"),
         ("src/game/m/a.cpp", 6, "offset-comment", "+0c"),
-        ("src/data/unit-definitions/a.cpp", 1, "offset-comment", "+0x1c"),
-        ("src/data/unit-definitions/a.cpp", 2, "offset-comment", "+3a"),
-        ("src/data/unit-definitions/a.cpp", 3, "offset-comment", "offset 0x10"),
-        ("src/data/unit-definitions/a.cpp", 6, "offset-comment", "+0c"),
-        ("src/core/include/a.h", 2, "offset-comment", "+0x00"),
-        ("src/core/include/a.h", 3, "offset-comment", "+0x04"),
-        ("src/core/include/a.h", 7, "offset-comment", "+0x00"),
+        ("src/totala/data/unit-definitions/a.cpp", 1, "offset-comment", "+0x1c"),
+        ("src/totala/data/unit-definitions/a.cpp", 2, "offset-comment", "+3a"),
+        ("src/totala/data/unit-definitions/a.cpp", 3, "offset-comment", "offset 0x10"),
+        ("src/totala/data/unit-definitions/a.cpp", 6, "offset-comment", "+0c"),
+        ("src/totala/core/include/a.h", 2, "offset-comment", "+0x00"),
+        ("src/totala/core/include/a.h", 3, "offset-comment", "+0x04"),
+        ("src/totala/core/include/a.h", 7, "offset-comment", "+0x00"),
     }, {"offset-comment"})
 
 
@@ -282,6 +302,9 @@ struct S {
     /// Doc.
     ~S();
     int g() const { return 1; }
+    int o() const override { return 1; }
+    int p(int override_value);
+    void q() override;
     bool operator==(const S&) const;
     int (*fp)(int){};
     int value{};
@@ -311,9 +334,10 @@ def test_doc_blocks(scratch):
         (name, 16, "doc-block", "f"),
         (name, 20, "doc-block", "S"),
         (name, 25, "doc-block", "g"),
-        (name, 26, "doc-block", "operator"),
-        (name, 33, "doc-block", "i"),
-        (name, 39, "doc-block", "j"),
+        (name, 27, "doc-block", "p"),
+        (name, 29, "doc-block", "operator"),
+        (name, 36, "doc-block", "i"),
+        (name, 42, "doc-block", "j"),
     }, {"doc-block"})
 
 
@@ -327,12 +351,94 @@ def test_tiers(scratch):
         "std::array<int, 3> fixed{};",
         "// virtual, throw and std::vector in a comment",
     ]) + "\n"
-    files = {"src/sim/m/src/a.cpp": source, "src/sim/m/tests/a_test.cpp": source, "src/present/a.cpp": source}
-    expect_findings(scratch, "tiers", files, {
-        ("src/sim/m/src/a.cpp", 1, "tier-virtual", "virtual"),
-        ("src/sim/m/src/a.cpp", 2, "tier-throw", "throw"),
-        ("src/sim/m/src/a.cpp", 3, "tier-heap-container", "std::vector"),
-    }, {"tier-virtual", "tier-throw", "tier-heap-container"})
+    files = {
+        "src/sim/m/src/a.cpp": source,
+        "src/sim/m/tests/a_test.cpp": source,
+        "src/present/a.cpp": source,
+        "src/kingdoms/sim/x/src/a.cpp": source,
+        "src/kingdoms/sim/x/tests/a.cpp": source,
+        "src/kingdoms/ui/a.cpp": source,
+        "src/totala/core/a.cpp": source,
+        "src/totala/base/a.cpp": source,
+        "src/totala/data/campaign/a.cpp": source,
+    }
+    tier_files = (
+        "src/sim/m/src/a.cpp",
+        "src/kingdoms/sim/x/src/a.cpp",
+        "src/totala/core/a.cpp",
+        "src/totala/base/a.cpp",
+        "src/totala/data/campaign/a.cpp",
+    )
+    expected = set()
+    for name in tier_files:
+        expected |= {
+            (name, 1, "tier-virtual", "virtual"),
+            (name, 2, "tier-throw", "throw"),
+            (name, 3, "tier-heap-container", "std::vector"),
+        }
+    expect_findings(scratch, "tiers", files, expected, {"tier-virtual", "tier-throw", "tier-heap-container"})
+
+
+def test_game_baseline(scratch):
+    """A Kingdoms file is checked against an empty baseline, including one not yet committed."""
+    root = scratch / "game-baseline"
+    violation = "std::vector<int> values;\n"
+    write_tree(root, {"src/kingdoms/sim/x/src/a.cpp": violation})
+    baseline = root / "baseline.json"
+    baseline.write_text(json.dumps({"version": 2, "counts": {
+        "src/kingdoms/sim/x/src/a.cpp": {"tier-heap-container": 1}}}))
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline)])
+    check(status == 1 and "src/kingdoms/sim/x/src/a.cpp: tier-heap-container: 1 finding(s) against a baseline of 0"
+          in output, f"game baseline: a grandfathered Kingdoms finding was allowed ({output})")
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline), "--update", "--accept-growth"])
+    kept = json.loads(baseline.read_text())["counts"].get("src/kingdoms/sim/x/src/a.cpp", {})
+    check(status == 1 and "empty baseline" in output and kept.get("tier-heap-container") == 1,
+          f"game baseline: --accept-growth recorded a Kingdoms allowance ({output})")
+    write_tree(root, {"src/kingdoms/sim/x/src/a.cpp": "int values;\n"})
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline)])
+    check(status == 1 and "lower it" in output, f"game baseline: a Kingdoms row was not slack ({output})")
+    # Windows builds can run from a source archive without a Git executable.
+    # Only the distinction between tracked and untracked files needs Git.
+    if shutil.which("git") is None:
+        print("check_style_test: skipping untracked files because Git is unavailable")
+        return
+    repo = scratch / "untracked"
+    write_tree(repo, {
+        "src/m/a.cpp": "int a;\n",
+        "src/kingdoms/sim/x/src/a.cpp": "std::int32_t value;\n",
+        "src/totala/sim/m/src/a.cpp": "std::int32_t value;\n",
+        "src/app/sneak.cpp": "std::int32_t value;\n",
+    })
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--", "src/m/a.cpp"], cwd=repo, check=True, capture_output=True)
+    found = {(finding.path, finding.rule) for finding in style.tree_findings(repo)[1]}
+    check(("src/kingdoms/sim/x/src/a.cpp", "qualified-fixed-width") in found,
+          f"game baseline: an untracked Kingdoms file was not checked ({found})")
+    check(("src/app/sneak.cpp", "qualified-fixed-width") not in found,
+          f"game baseline: an untracked file outside a game tree was checked ({found})")
+    check(("src/totala/sim/m/src/a.cpp", "qualified-fixed-width") not in found,
+          f"game baseline: an untracked Total Annihilation file was checked ({found})")
+
+
+def test_totala_baseline(scratch):
+    """A moved Total Annihilation file keeps the count its baseline row records."""
+    root = scratch / "totala-baseline"
+    one = "std::vector<int> values;\n"
+    write_tree(root, {"src/totala/sim/m/src/a.cpp": one})
+    baseline = root / "baseline.json"
+    baseline.write_text(json.dumps({"version": 2, "counts": {
+        "src/totala/sim/m/src/a.cpp": {"tier-heap-container": 1}}}))
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline)])
+    check(status == 0 and "clean" in output,
+          f"totala baseline: a file at its recorded count failed ({output})")
+    write_tree(root, {"src/totala/sim/m/src/a.cpp": one + "std::vector<int> more;\n"})
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline)])
+    check(status == 1 and "src/totala/sim/m/src/a.cpp: tier-heap-container: 2 finding(s) against a baseline of 1"
+          in output, f"totala baseline: a file over its count was allowed ({output})")
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline), "--update", "--accept-growth"])
+    recorded = json.loads(baseline.read_text())["counts"].get("src/totala/sim/m/src/a.cpp", {})
+    check(status == 0 and recorded.get("tier-heap-container") == 2,
+          f"totala baseline: --accept-growth did not record a moved file ({output})")
 
 
 def test_test_asserts(scratch):
@@ -364,6 +470,37 @@ def test_test_asserts(scratch):
             (name, 9, "test-assert", "assert("),
         }
     expect_findings(scratch, "test-asserts", files, expected, {"test-assert"})
+
+
+def test_test_exit_status(scratch):
+    """Finds a test whose main cannot report the checks OA_CHECK counted."""
+    silent = "\n".join([
+        '#include "oa/test/check.hpp"',
+        "void run() { OA_CHECK(1 + 1 == 2); }",
+        "// return oa::test::check_exit_status();",
+        "int main() {",
+        "    run();",
+        "    return 0;",
+        "}",
+    ]) + "\n"
+    reporting = silent.replace("    return 0;", "    return oa::test::check_exit_status();")
+    counting = silent.replace("    return 0;", "    return oa::test::failed_checks() == 0 ? 0 : 1;")
+    own_macro = silent.replace('#include "oa/test/check.hpp"', '#include "checks.hpp"')
+    no_main = silent.replace("int main() {", "int run_all() {")
+    files = {
+        "src/sim/m/tests/silent_test.cpp": silent,
+        "src/app/silent_test.cpp": silent,
+        "src/sim/m/tests/reporting_test.cpp": reporting,
+        "src/sim/m/tests/counting_test.cpp": counting,
+        "src/sim/m/tests/own_macro_test.cpp": own_macro,
+        "src/sim/m/tests/no_main_test.cpp": no_main,
+        "src/sim/m/src/tool.cpp": silent,
+    }
+    expected = {
+        ("src/sim/m/tests/silent_test.cpp", 4, "test-exit-status", "main"),
+        ("src/app/silent_test.cpp", 4, "test-exit-status", "main"),
+    }
+    expect_findings(scratch, "test-exit-status", files, expected, {"test-exit-status"})
 
 
 def test_path_narrow(scratch):
@@ -537,12 +674,16 @@ def main():
         scratch = Path(scratch)
         test_fixed_width(scratch)
         test_names(scratch)
+        test_file_numbers(scratch)
         test_flags_masks(scratch)
         test_members(scratch)
         test_offset_comments(scratch)
         test_doc_blocks(scratch)
         test_tiers(scratch)
+        test_game_baseline(scratch)
+        test_totala_baseline(scratch)
         test_test_asserts(scratch)
+        test_test_exit_status(scratch)
         test_path_narrow(scratch)
         test_lexer(scratch)
         test_nested_projects(scratch)

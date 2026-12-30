@@ -5,6 +5,37 @@
       "from": "oa-data-persist",
       "to": "oa-sim-world-environment",
       "reason": "the savegame writes the weather and sea records through the environment module"
+    },
+    {
+      "from": "oa-core-types",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-kingdoms-core-game",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-kingdoms-core-unit",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-kingdoms-core-combat",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-kingdoms-core-ui",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-ui-oa-layer",
+      "to": "oa-app-shell-game-surface",
+      "reason": "the OA layer reaches a game and the engine only through the shell's two records, and draws with the shell's textures and icons, which every game shares"
     }
-  ]
+  ],
+  "tier_exceptions": []
 }

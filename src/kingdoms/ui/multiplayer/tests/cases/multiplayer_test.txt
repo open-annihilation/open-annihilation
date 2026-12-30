@@ -1,0 +1,14 @@
+open-annihilation reference cases, format 1
+checksum 7011d61ffe66cfb8
+What the game does in fixed cases, for multiplayer_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+password_code cases 7
+name	input	result
+empty	0:0	0
+secret	0:0	360389691
+wrong	0:0	1864848574
+Cloud	0:0	1341355534
+single_a	0:0	1633767889
+fifteen_chars	0:0	1777816583
+punctuation	0:0	656355992

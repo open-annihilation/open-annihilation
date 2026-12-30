@@ -49,6 +49,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <list>
+#include <memory>
+#include <string>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -56,6 +58,9 @@
 namespace oa::platform::text_font {
 
 namespace {
+
+/// What is told each line drawn; null for nothing.
+LineObserver line_observer{};
 
 /// The design weight of Noto Emoji's weight axis for each Weight, in the
 /// order of its values: regular, bold, medium and semibold.
@@ -153,6 +158,17 @@ int32_t whole_pixels(FT_Pos length) noexcept {
     return static_cast<int32_t>((length + 32) >> 6);
 }
 
+/// How many bytes a code point takes in the UTF-8 decode_utf8 accepted.
+std::size_t utf8_bytes(char32_t character) noexcept {
+    if (character < 0x80)
+        return 1;
+    if (character < 0x800)
+        return 2;
+    if (character < 0x10000)
+        return 3;
+    return 4;
+}
+
 #if defined(OA_TEXT_SHAPING)
 /// Rounds a signed 26.6 length to whole pixels, half away from zero.
 ///
@@ -171,17 +187,6 @@ int32_t spaced_advance(int32_t x_advance, int32_t letter_spacing) noexcept {
     if (pixels > 0)
         return pixels + letter_spacing;
     return pixels;
-}
-
-/// How many bytes a code point takes in the UTF-8 decode_utf8 accepted.
-std::size_t utf8_bytes(char32_t character) noexcept {
-    if (character < 0x80)
-        return 1;
-    if (character < 0x800)
-        return 2;
-    if (character < 0x10000)
-        return 3;
-    return 4;
 }
 
 /// A joiner that stays inside a shaped run when it sits between that run's letters.
@@ -486,6 +491,40 @@ struct KeptGlyph {
     std::list<uint64_t>::iterator place{};
 };
 
+#if defined(OA_TEXT_SHAPING)
+/// Destroys a HarfBuzz font.
+struct ShapingFontDeleter {
+    void operator()(hb_font_t* font) const noexcept { hb_font_destroy(font); }
+};
+
+/// The most HarfBuzz fonts a stack keeps. Each holds a copy of its face's
+/// layout tables, about 100 KiB for Noto Sans Bengali.
+constexpr std::size_t kept_shaping_fonts = 8;
+
+/// A face at one size and rendering, open for shaping. HarfBuzz keeps with it
+/// the shaping plans made for the face and the glyph widths it has loaded.
+struct ShapingFont {
+    Face face{};
+    int32_t pixel_size{};
+    Rendering rendering{};
+    std::unique_ptr<hb_font_t, ShapingFontDeleter> font{};
+};
+
+/// A shaped run in the store, with its place in the order of use.
+struct KeptRun {
+    /// the glyphs in draw order, their clusters counted from the run's first byte
+    std::vector<ShapedGlyph> glyphs{};
+    /// what the run counts for in the store
+    std::size_t bytes{};
+    std::list<const std::string*>::iterator place{};
+};
+
+/// What a kept run takes beside its text and its glyphs: its entry, and the
+/// links of the map and of the order of use.
+constexpr std::size_t kept_run_overhead =
+    sizeof(std::pair<const std::string, KeptRun>) + 6 * sizeof(void*);
+#endif
+
 /// One character laid out: its glyph, font and pen.
 struct Laid {
     Placement placement{};
@@ -545,17 +584,44 @@ struct FontStack::Fonts {
     std::list<uint64_t> order{};
     /// glyphs drawn since the stack opened
     std::size_t drawn_count{};
+#if defined(OA_TEXT_SHAPING)
+    /// the fonts open for shaping, the one used last first
+    std::vector<ShapingFont> shaping_fonts{};
+    /// the shaped runs, by run_key
+    std::unordered_map<std::string, KeptRun> runs{};
+    /// the keys of the kept runs, the one used last first
+    std::list<const std::string*> run_order{};
+    /// what the kept runs count for together, at most kept_shaping_bytes
+    std::size_t run_bytes{};
+    /// the key of the run looked up last, kept for its memory
+    std::string run_key{};
+#endif
+    /// runs shaped since the stack opened
+    std::size_t shaped_count{};
 
     Fonts() = default;
     Fonts(const Fonts&) = delete;
     Fonts& operator=(const Fonts&) = delete;
 
     ~Fonts() {
+        // HarfBuzz's fonts read the faces, so they go first.
+        forget_shaping();
         for (FT_Face face : faces)
             if (face != nullptr)
                 FT_Done_Face(face);
         if (library != nullptr)
             FT_Done_Library(library);
+    }
+
+    /// Forgets every shaped run and closes the fonts open for shaping. Called
+    /// when the faces change, before a face is closed.
+    void forget_shaping() noexcept {
+#if defined(OA_TEXT_SHAPING)
+        run_order.clear();
+        runs.clear();
+        run_bytes = 0;
+        shaping_fonts.clear();
+#endif
     }
 
     /// Opens a file as a scalable face in a slot. The file is closed on failure.
@@ -761,16 +827,36 @@ struct FontStack::Fonts {
     }
 
 #if defined(OA_TEXT_SHAPING)
-    /// Shapes one run with HarfBuzz. Clusters are byte offsets in the whole
-    /// line: byte_base is the run's first byte. The face's transform and
-    /// remembered size are cleared afterwards, so a later unshaped draw sets
-    /// the size again.
-    std::optional<std::vector<ShapedGlyph>> shape_run(
+    /// Gives a face's font for shaping at the size the face is set to, opening
+    /// it the first time. Past kept_shaping_fonts the one used longest ago is
+    /// closed.
+    ///
+    /// @return the font, open until the next call or forget_shaping; null when
+    ///         it cannot be opened
+    hb_font_t* shaping_font(Face which, int32_t pixel_size, Rendering rendering);
+
+    /// Gives a run's shaped glyphs, shaping it the first time. A run is kept by
+    /// its text, face, size, rendering and script. Past kept_shaping_bytes the
+    /// runs used longest ago are forgotten.
+    ///
+    /// @param bytes the run's text
+    /// @param which the face it is shaped with
+    /// @param style the line's style
+    /// @param script the run's script
+    /// @return the glyphs, their clusters counted from the run's first byte,
+    ///         kept until the next call or forget_shaping; null when the run
+    ///         could not be shaped
+    const std::vector<ShapedGlyph>*
+    shape_run(std::string_view bytes, Face which, const Style& style, ShapingScript script);
+
+    /// Shapes one run with HarfBuzz. The face's transform and remembered size
+    /// are cleared afterwards, so a later unshaped draw sets the size again.
+    std::optional<std::vector<ShapedGlyph>> shape_new_run(
         std::string_view bytes,
         Face which,
-        const Style& style,
-        uint32_t byte_base,
-        hb_script_t script
+        int32_t pixel_size,
+        Rendering rendering,
+        ShapingScript script
     );
 
     /// Lays out a line that contains a shaping script.
@@ -785,21 +871,81 @@ struct FontStack::Fonts {
 };
 
 #if defined(OA_TEXT_SHAPING)
-std::optional<std::vector<ShapedGlyph>> FontStack::Fonts::shape_run(
-    std::string_view bytes, Face which, const Style& style, uint32_t byte_base, hb_script_t script
+hb_font_t* FontStack::Fonts::shaping_font(Face which, int32_t pixel_size, Rendering rendering) {
+    const auto found =
+        std::find_if(shaping_fonts.begin(), shaping_fonts.end(), [&](const ShapingFont& kept) {
+            return kept.face == which && kept.pixel_size == pixel_size &&
+                   kept.rendering == rendering;
+        });
+    if (found != shaping_fonts.end()) {
+        std::rotate(shaping_fonts.begin(), found, found + 1);
+        return shaping_fonts.front().font.get();
+    }
+    ShapingFont opened{which, pixel_size, rendering};
+    opened.font.reset(hb_ft_font_create(faces[static_cast<std::size_t>(which)], nullptr));
+    if (opened.font == nullptr)
+        return nullptr;
+    const FT_Int32 load =
+        FT_LOAD_NO_BITMAP |
+        (rendering == Rendering::mono ? FT_LOAD_TARGET_MONO : FT_LOAD_TARGET_NORMAL);
+    hb_ft_font_set_load_flags(opened.font.get(), static_cast<int>(load));
+    if (shaping_fonts.size() >= kept_shaping_fonts)
+        shaping_fonts.pop_back();
+    shaping_fonts.insert(shaping_fonts.begin(), std::move(opened));
+    return shaping_fonts.front().font.get();
+}
+
+const std::vector<ShapedGlyph>* FontStack::Fonts::shape_run(
+    std::string_view bytes, Face which, const Style& style, ShapingScript script
+) {
+    const int32_t pixel_size = face_pixel_size(which, style);
+    // The fields before the text have a fixed length, so no two runs share a key.
+    run_key.clear();
+    run_key.push_back(static_cast<char>(which));
+    run_key.push_back(static_cast<char>(style.rendering));
+    run_key.push_back(static_cast<char>(script));
+    run_key.push_back(static_cast<char>(pixel_size & 0xFF));
+    run_key.push_back(static_cast<char>((pixel_size >> 8) & 0xFF));
+    run_key.append(bytes);
+    if (const auto found = runs.find(run_key); found != runs.end()) {
+        run_order.splice(run_order.begin(), run_order, found->second.place);
+        return &found->second.glyphs;
+    }
+    auto shaped = shape_new_run(bytes, which, pixel_size, style.rendering, script);
+    if (!shaped)
+        return nullptr;
+    ++shaped_count;
+    const std::size_t added =
+        kept_run_overhead + run_key.size() + shaped->size() * sizeof(ShapedGlyph);
+    while (!run_order.empty() && run_bytes + added > kept_shaping_bytes) {
+        const auto oldest = runs.find(*run_order.back());
+        run_bytes -= oldest->second.bytes;
+        run_order.pop_back();
+        runs.erase(oldest);
+    }
+    const auto kept = runs.emplace(run_key, KeptRun{std::move(*shaped), added}).first;
+    run_order.push_front(&kept->first);
+    kept->second.place = run_order.begin();
+    run_bytes += added;
+    return &kept->second.glyphs;
+}
+
+std::optional<std::vector<ShapedGlyph>> FontStack::Fonts::shape_new_run(
+    std::string_view bytes,
+    Face which,
+    int32_t pixel_size,
+    Rendering rendering,
+    ShapingScript script
 ) {
     const auto slot = static_cast<std::size_t>(which);
     if (slot >= slot_count || faces[slot] == nullptr || bytes.size() > max_text_bytes)
         return std::nullopt;
-    if (!set_size(which, face_pixel_size(which, style)))
+    if (!set_size(which, pixel_size))
         return std::nullopt;
     FT_Face face = faces[slot];
-    const bool mono = style.rendering == Rendering::mono;
-    const FT_Int32 load = FT_LOAD_NO_BITMAP | (mono ? FT_LOAD_TARGET_MONO : FT_LOAD_TARGET_NORMAL);
-    hb_font_t* shaped_font = hb_ft_font_create(face, nullptr);
-    if (shaped_font == nullptr)
+    hb_font_t* font = shaping_font(which, pixel_size, rendering);
+    if (font == nullptr)
         return std::nullopt;
-    hb_ft_font_set_load_flags(shaped_font, static_cast<int>(load));
     hb_buffer_t* buffer = hb_buffer_create();
     std::optional<std::vector<ShapedGlyph>> shaped;
     if (buffer != nullptr) {
@@ -807,9 +953,9 @@ std::optional<std::vector<ShapedGlyph>> FontStack::Fonts::shape_run(
             buffer, bytes.data(), static_cast<int>(bytes.size()), 0, static_cast<int>(bytes.size())
         );
         hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
-        hb_buffer_set_script(buffer, script);
+        hb_buffer_set_script(buffer, harfbuzz_script(script));
         if (hb_buffer_allocation_successful(buffer)) {
-            hb_shape(shaped_font, buffer, nullptr, 0);
+            hb_shape(font, buffer, nullptr, 0);
             unsigned int glyph_count = 0;
             hb_glyph_info_t* infos = hb_buffer_get_glyph_infos(buffer, &glyph_count);
             hb_glyph_position_t* positions = hb_buffer_get_glyph_positions(buffer, &glyph_count);
@@ -819,7 +965,7 @@ std::optional<std::vector<ShapedGlyph>> FontStack::Fonts::shape_run(
                 for (unsigned int glyph_at = 0; glyph_at < glyph_count; ++glyph_at) {
                     ShapedGlyph one;
                     one.glyph = infos[glyph_at].codepoint;
-                    one.cluster = byte_base + static_cast<uint32_t>(infos[glyph_at].cluster);
+                    one.cluster = static_cast<uint32_t>(infos[glyph_at].cluster);
                     one.x_advance = positions[glyph_at].x_advance;
                     one.y_advance = positions[glyph_at].y_advance;
                     one.x_offset = positions[glyph_at].x_offset;
@@ -832,7 +978,6 @@ std::optional<std::vector<ShapedGlyph>> FontStack::Fonts::shape_run(
         }
         hb_buffer_destroy(buffer);
     }
-    hb_font_destroy(shaped_font);
     // HarfBuzz leaves a transform on the face. Clear it, and forget the size,
     // so the next unshaped draw sets the size and draws without that transform.
     FT_Set_Transform(face, nullptr, nullptr);
@@ -843,7 +988,7 @@ std::optional<std::vector<ShapedGlyph>> FontStack::Fonts::shape_run(
 std::optional<ShapedLayout> FontStack::Fonts::shape_line(
     std::string_view text, const std::vector<char32_t>& characters, const Style& style
 ) {
-    const std::vector<TextRun> runs = shaping_runs(characters);
+    const std::vector<TextRun> line_runs = shaping_runs(characters);
     const std::vector<std::size_t> starts = byte_starts(characters);
     const Family family = line_family(characters, style);
     // More glyphs than characters is rare; the store keeps this line's glyphs
@@ -851,7 +996,7 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
     make_room(characters.size() * 2);
     ShapedLayout laid;
     int32_t pen = 0;
-    for (const TextRun& run : runs) {
+    for (const TextRun& run : line_runs) {
         if (run.script == ShapingScript::none) {
             for (std::size_t at = run.begin; at < run.end; ++at) {
                 const char32_t character = characters[at];
@@ -863,7 +1008,9 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
                     return std::nullopt;
                 const int32_t advance =
                     drawn->advance + (drawn->advance > 0 ? style.letter_spacing : 0);
-                laid.placements.push_back(Placement{character, which, pen, advance});
+                laid.placements.push_back(
+                    Placement{character, which, pen, advance, static_cast<uint32_t>(starts[at])}
+                );
                 VisualGlyph visual;
                 visual.face = which;
                 visual.glyph = static_cast<uint32_t>(index);
@@ -884,10 +1031,8 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
         const Face which = lookup(base, style.weight, family).first;
         const std::size_t byte_begin = starts[run.begin];
         const std::string_view bytes = text.substr(byte_begin, starts[run.end] - byte_begin);
-        const auto shaped = shape_run(
-            bytes, which, style, static_cast<uint32_t>(byte_begin), harfbuzz_script(run.script)
-        );
-        if (!shaped)
+        const std::vector<ShapedGlyph>* shaped = shape_run(bytes, which, style, run.script);
+        if (shaped == nullptr)
             return std::nullopt;
 
         struct Cluster {
@@ -901,8 +1046,9 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
         int32_t draw_pen = run_pen;
         for (const ShapedGlyph& one : *shaped) {
             const int32_t advance = spaced_advance(one.x_advance, style.letter_spacing);
-            if (clusters.empty() || clusters.back().start != one.cluster)
-                clusters.push_back(Cluster{one.cluster, advance, false});
+            const uint32_t cluster = static_cast<uint32_t>(byte_begin) + one.cluster;
+            if (clusters.empty() || clusters.back().start != cluster)
+                clusters.push_back(Cluster{cluster, advance, false});
             else
                 clusters.back().width += advance;
             VisualGlyph visual;
@@ -922,6 +1068,7 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
         }
         int32_t place_pen = run_pen;
         std::size_t cluster_at = 0;
+        bool joined = false;
         for (std::size_t at = run.begin; at < run.end; ++at) {
             const char32_t character = characters[at];
             if (is_invisible(character))
@@ -935,7 +1082,10 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
                 advance = clusters[cluster_at].width;
                 clusters[cluster_at].assigned = true;
             }
-            laid.placements.push_back(Placement{character, which, place_pen, advance});
+            laid.placements.push_back(
+                Placement{character, which, place_pen, advance, byte, joined}
+            );
+            joined = true;
             place_pen += advance;
         }
         // A cluster of joiners alone still moves the pen. The width stays on
@@ -951,11 +1101,11 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
 std::optional<std::vector<ShapedGlyph>> FontStack::Fonts::shape_glyphs(
     std::string_view text, const std::vector<char32_t>& characters, const Style& style
 ) {
-    const std::vector<TextRun> runs = shaping_runs(characters);
+    const std::vector<TextRun> line_runs = shaping_runs(characters);
     const std::vector<std::size_t> starts = byte_starts(characters);
     const Family family = line_family(characters, style);
     std::vector<ShapedGlyph> line_glyphs;
-    for (const TextRun& run : runs) {
+    for (const TextRun& run : line_runs) {
         if (run.script == ShapingScript::none)
             continue;
         char32_t base = characters[run.begin];
@@ -967,16 +1117,15 @@ std::optional<std::vector<ShapedGlyph>> FontStack::Fonts::shape_glyphs(
         }
         const Face which = lookup(base, style.weight, family).first;
         const std::size_t byte_begin = starts[run.begin];
-        const auto shaped = shape_run(
-            text.substr(byte_begin, starts[run.end] - byte_begin),
-            which,
-            style,
-            static_cast<uint32_t>(byte_begin),
-            harfbuzz_script(run.script)
+        const std::vector<ShapedGlyph>* shaped = shape_run(
+            text.substr(byte_begin, starts[run.end] - byte_begin), which, style, run.script
         );
-        if (!shaped)
+        if (shaped == nullptr)
             return std::nullopt;
-        line_glyphs.insert(line_glyphs.end(), shaped->begin(), shaped->end());
+        for (ShapedGlyph one : *shaped) {
+            one.cluster += static_cast<uint32_t>(byte_begin);
+            line_glyphs.push_back(one);
+        }
     }
     return line_glyphs;
 }
@@ -1111,12 +1260,14 @@ bool FontStack::add_face(const std::filesystem::path& file, FaceRole role) {
     if (!fonts_->open_slot(index, opened))
         return false;
 #endif
+    fonts_->forget_shaping();
     fonts_->pack_roles[fonts_->pack_count] = role;
     ++fonts_->pack_count;
     return true;
 }
 
 void FontStack::remove_pack_faces() noexcept {
+    fonts_->forget_shaping();
     for (auto kept = fonts_->glyphs.begin(); kept != fonts_->glyphs.end();) {
         const uint64_t face_bits = (kept->first >> glyph_key_face_shift) & glyph_key_face_mask;
         if (face_bits >= face_count && face_bits < face_count + most_pack_faces) {
@@ -1297,7 +1448,10 @@ std::optional<std::vector<Placement>> FontStack::layout(std::string_view text, c
     const Family family = fonts_->line_family(*characters, style);
     std::vector<Placement> placements;
     int32_t pen = 0;
+    uint32_t next = 0;
     for (char32_t character : *characters) {
+        const uint32_t start = next;
+        next += static_cast<uint32_t>(utf8_bytes(character));
         if (is_invisible(character))
             continue;
         const auto [which, index] = fonts_->lookup(character, style.weight, family);
@@ -1307,7 +1461,7 @@ std::optional<std::vector<Placement>> FontStack::layout(std::string_view text, c
             return std::nullopt;
         // A mark that does not move the pen gets no spacing either.
         const int32_t advance = drawn->advance + (drawn->advance > 0 ? style.letter_spacing : 0);
-        placements.push_back({character, which, pen, advance});
+        placements.push_back({character, which, pen, advance, start});
         pen += advance;
     }
     return placements;
@@ -1329,7 +1483,13 @@ FontStack::shape(std::string_view text, const Style& style) {
 #endif
 }
 
+void observe_lines(LineObserver observer) noexcept {
+    line_observer = observer;
+}
+
 std::optional<Coverage> FontStack::draw(std::string_view text, const Style& style) {
+    if (line_observer != nullptr)
+        line_observer(text);
 #if defined(OA_TEXT_SHAPING)
     if (const auto characters = decode_utf8(text); characters && text_needs_shaping(*characters) &&
                                                    in_range(style) &&
@@ -1464,6 +1624,18 @@ std::size_t FontStack::cached_glyphs() const noexcept {
 
 std::size_t FontStack::drawn_glyphs() const noexcept {
     return fonts_->drawn_count;
+}
+
+std::size_t FontStack::shaped_runs() const noexcept {
+    return fonts_->shaped_count;
+}
+
+std::size_t FontStack::cached_shaping_bytes() const noexcept {
+#if defined(OA_TEXT_SHAPING)
+    return fonts_->run_bytes;
+#else
+    return 0;
+#endif
 }
 
 } // namespace oa::platform::text_font

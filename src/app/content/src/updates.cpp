@@ -8,11 +8,12 @@
 
 #include "oa/app/content/updates.hpp"
 
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/registry.hpp"
 #include "oa/data/registry/descriptor.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/formats/oamod.hpp"
 
 #include <algorithm>
@@ -145,7 +146,7 @@ bool read_manifest(const fs::path& file, std::vector<uint8_t>& bytes) {
 ///
 /// The map is function-local and guarded: a refresh resolves a mod again
 /// only after its manifest's size or modification time changes. The resolve
-/// uses a default-constructed options value, so player settings and
+/// sets only the game, the one the profile names, so player settings and
 /// Developer Mode overrides are not part of the hash.
 ///
 /// @param folder the mod folder
@@ -177,7 +178,8 @@ std::optional<base::sha256::Digest> cached_rules(const fs::path& folder) {
         return std::nullopt;
     std::optional<base::sha256::Digest> rules;
     if (!bytes.empty()) {
-        const profile::ResolveOptions options{};
+        profile::ResolveOptions options{};
+        options.game = profile::named_base_game(bytes);
         const profile::ResolveResult resolved =
             profile::resolve_profile(bytes, "oamod.yaml", options);
         if (resolved.resolution)
@@ -254,7 +256,7 @@ Block block_for(const catalogue::Package& package, const UpdateRules& rules) {
     if (range != nullptr && !formats::oamod::engine_range_met(*range, rules.engine)) {
         return {Blocked::engine, formats::oamod::describe_engine_range(*range)};
     }
-    if (!package.requires_base.empty() && package.requires_base != "ta-3.1c")
+    if (!package.requires_base.empty() && package.requires_base != rules.base_game)
         return {Blocked::base, package.requires_base};
 
     std::vector<std::string> missing;
@@ -317,7 +319,11 @@ UpdateRules this_engine_rules() {
     return rules;
 }
 
-std::vector<InstalledPackage> list_installed(const fs::path& user_folder) {
+std::string this_engine_text() {
+    return "v" + formats::oamod::engine_version_text(this_engine_rules().engine);
+}
+
+std::vector<InstalledPackage> list_installed(const fs::path& user_folder, std::string_view game) {
     std::vector<InstalledPackage> listed;
     for (const install::PackageKind& kind : install::package_kinds()) {
         if (kind.read_installed == nullptr || kind.root_folder.empty())
@@ -351,10 +357,14 @@ std::vector<InstalledPackage> list_installed(const fs::path& user_folder) {
             package.description = held.description;
             package.supported_games = held.supported_games;
             package.required_expansions = held.required_expansions;
+            package.bundled_packages = held.bundled_packages;
             package.origin = install::read_origin(entry->path());
-            if (kind.read_backup != nullptr) {
-                if (const std::optional<install::InstalledPackage> backup =
-                        kind.read_backup(entry->path())) {
+            // Only kinds with a Library action can offer the kept copy.
+            if (kind.name == "oamod" || kind.name == "oagfx") {
+                if (const auto backup = kind.read_backup(entry->path());
+                    backup && backup->kind == install::FolderKind::package &&
+                    formats::content_needs::package_game_refusal(backup->supported_games, game)
+                        .empty()) {
                     package.has_backup = true;
                     package.backup_version = backup->version;
                     package.backup_revision = backup->revision;

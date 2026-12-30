@@ -1,0 +1,11 @@
+open-annihilation reference cases, format 1
+checksum c28f635823ed81a4
+What the game does in fixed cases, for install_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+stages cases 4
+name	load_percent[9]	match	result
+terrain	0	0	0	100	100	100	0	0	0	939432496	41
+units	0	0	0	100	100	100	100	0	0	939432496	58
+features	0	0	0	100	100	100	100	100	0	939432496	66
+movement	0	0	0	100	100	100	100	100	100	939432496	75

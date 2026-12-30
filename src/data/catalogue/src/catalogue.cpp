@@ -8,9 +8,11 @@
 #include "oa/base/signing/ed25519.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
+#include "oa/data/content_bundles/content_needs.hpp"
 #include "oa/formats/json.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
 #include "oa/formats/url.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -133,6 +135,14 @@ bool parse_kind(std::string_view text, Kind& kind) noexcept {
         kind = Kind::oakeys;
         return true;
     }
+    if (text == "oagfx") {
+        kind = Kind::oagfx;
+        return true;
+    }
+    if (text == "installer") {
+        kind = Kind::installer;
+        return true;
+    }
     return false;
 }
 
@@ -163,6 +173,8 @@ bool file_named(std::string_view file, const sha::Digest& digest, Kind kind) {
     std::string expected(hex.data(), hex.size());
     expected += '.';
     expected += package_extension(kind);
+    if (kind == Kind::installer)
+        return file == "/v1/p/" + expected;
     return last_segment(file) == expected;
 }
 
@@ -1168,11 +1180,13 @@ bool extends_one(const bundles::Bundle& expansion, const std::vector<std::string
 
 /// Reads supportedGames and requiredExpansions when the entry names them.
 ///
-/// A missing key leaves the list empty. supportedGames must name at least
-/// one base game. requiredExpansions may be empty. Each id is a bundle of
-/// that kind, none repeated, at most 16. An expansion has to extend a game
-/// the entry names, or, when it omits supportedGames, the games that key
-/// means: both base games for a language pack, and totala otherwise.
+/// A language pack that omits supportedGames gets every base game, or the
+/// one a known requires.base names, as its manifest does. For every other
+/// kind a missing key leaves the list empty and means Total Annihilation:
+/// that record's id, not whichever game is being played. supportedGames
+/// must name at least one base game. requiredExpansions may be empty. Each
+/// id is a bundle of that kind, none repeated, at most 16. An expansion has
+/// to extend one of those games.
 ///
 /// @param object the package
 /// @param[in,out] package the package being read; its kind and requires_base are set
@@ -1227,16 +1241,18 @@ bool read_content_lists(const json::Json& object, Package& package, std::string&
             return false;
         }
     }
+    // Versions up to 0.9.13 read an entry without the key as Total
+    // Annihilation's, and drop one that names a game they do not know, so a
+    // language pack for both games leaves the key out.
+    if (!games_written && package.kind == Kind::oalang)
+        games = bundles::games_when_omitted(
+            bundles::GamesWhenOmitted::every_game, package.requires_base
+        );
     std::vector<std::string> extends_against = games;
-    if (!games_written) {
-        if (package.kind == Kind::oalang) {
-            extends_against.emplace_back(bundles::default_base_game_id);
-            extends_against.emplace_back("totala-demo");
-        } else {
-            // A mod or a map pack that omits the key runs with totala, which
-            // is also what requires.base ta-3.1c means.
-            extends_against.emplace_back(bundles::default_base_game_id);
-        }
+    if (extends_against.empty()) {
+        // The same id package_game_refusal uses, and what requires.base
+        // ta-3.1c means.
+        extends_against.emplace_back(::oa::platform::first_game().id);
     }
     for (const std::string& id : expansions) {
         const bundles::Bundle* bundle = bundles::find_bundle(id);
@@ -1245,12 +1261,27 @@ bool read_content_lists(const json::Json& object, Package& package, std::string&
             return false;
         }
         if (!extends_one(*bundle, extends_against)) {
-            reason = "requiredExpansions \"" + id + "\" extends none of the supported games";
+            reason = "requiredExpansions \"" + id + "\" (" + std::string{bundle->english_name} +
+                     ") extends none of the supported games";
+            std::string extended;
+            for (const std::string_view game : bundle->extends) {
+                if (!extended.empty())
+                    extended += ", ";
+                const bundles::Bundle* base = bundles::find_bundle(game);
+                extended += base != nullptr ? std::string{base->english_name} : std::string{game};
+            }
+            std::string supported;
+            for (const std::string& game : extends_against) {
+                if (!supported.empty())
+                    supported += ", ";
+                const bundles::Bundle* base = bundles::find_bundle(game);
+                supported += base != nullptr ? std::string{base->english_name} : game;
+            }
+            reason += "; it extends " + extended + ", and the supported games are " + supported;
             return false;
         }
     }
-    if (games_written)
-        package.supported_games = std::move(games);
+    package.supported_games = std::move(games);
     if (expansions_written)
         package.required_expansions = std::move(expansions);
     return true;
@@ -1624,13 +1655,15 @@ bool read_package(const json::Json& value, Package& package, std::string& reason
     }
     package.file = *file_text;
     if (kind == Kind::oamod || kind == Kind::expansion || kind == Kind::oamut ||
-        kind == Kind::oabrain || kind == Kind::oakeys) {
+        kind == Kind::oabrain || kind == Kind::oakeys || kind == Kind::oagfx ||
+        kind == Kind::installer) {
         if (!require_text(value, "version", 1, 32, package.version, reason))
             return false;
     } else if (!optional_text(value, "version", 1, 32, package.version, reason)) {
         return false;
     }
-    if ((kind == Kind::oamut || kind == Kind::oabrain || kind == Kind::oakeys) &&
+    if ((kind == Kind::oamut || kind == Kind::oabrain || kind == Kind::oakeys ||
+         kind == Kind::oagfx) &&
         !oamut::parse_version(package.version)) {
         reason = "version is not a mutator version";
         return false;
@@ -1681,6 +1714,22 @@ bool read_package(const json::Json& value, Package& package, std::string& reason
         return false;
     if (!read_content_lists(value, package, reason))
         return false;
+    if (kind == Kind::installer) {
+        const auto* game = ::oa::platform::find_game(package.id);
+        if (!game || game->demo_bundle_id != package.id) {
+            reason = "installer id is not a demo";
+            return false;
+        }
+        if (package.supported_games.size() != 1 || package.supported_games.front() != package.id) {
+            reason = "supportedGames must name only the demo being installed";
+            return false;
+        }
+    }
+    if (kind == Kind::oagfx &&
+        (value.find("sim_hash") != nullptr || value.find("hacks") != nullptr)) {
+        reason = "a graphics pack is not part of what network play compares";
+        return false;
+    }
     if (const json::Json* sim_hash = value.find("sim_hash")) {
         const std::string* text = sim_hash->string();
         const auto digest = text ? sha::parse_hex(*text) : std::nullopt;

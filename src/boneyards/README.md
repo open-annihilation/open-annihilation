@@ -2,9 +2,10 @@
 
 The lobby built into the game: the main-menu overlay, its consoles and
 screens, the client that speaks to the lobby, the match report and the
-launch check. One option, `OA_BONEYARDS`, builds it. On Windows 95 it is
-off. The extension is registered last, so it is asked first for `-c` and
-`-y`. It takes `-y`. It takes `-c` only when that names the online module
+launch check. One option, `OA_BONEYARDS`, builds it. On Windows 95, iOS
+and Android it is off. The control bodies its windows share with the Kingdoms
+interface are in [ui/toolkit](../ui/toolkit/README.md). The extension is
+registered last, so it is asked first for `-c` and `-y`. It takes `-y`. It takes `-c` only when that names the online module
 (`conline.cfg`, and a name of that shape); a launch file's `-c` — a path,
 with or without spaces, an `.oalaunch` file, a `.ini` settings file, or a
 launch read from standard input — is left for network play.

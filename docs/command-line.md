@@ -165,7 +165,8 @@ recording whose packets hold route batch records is refused with
 
 | Option | What it does |
 |---|---|
-| `--game-dir PATH` | Plays the Total Annihilation folder at `PATH` for this run, as it stands, without remembering it. It cannot be given with `--choose-game-dir`. |
+| `--game-dir PATH` | Plays the Total Annihilation folder at `PATH` for this run, as it stands, without remembering it. It cannot be given with `--choose-game-dir`. With `--game kingdoms`, `PATH` is the Kingdoms folder instead. |
+| `--game totala` or `--game kingdoms` | Plays Total Annihilation or Kingdoms for this run. An explicit choice locks switching and leaves the last game unchanged. Ordinary starts use the [game chooser](library.md#games) or the remembered game. Unattended starts without a choice or profile default to Total Annihilation. Kingdoms reads `OA_KINGDOMS_GAME_DIR` when `--game-dir` is not given. A full game start plays the logo unless you use `--skip-intro`. Press a character key to skip playback. The [main menu](../src/kingdoms/ui/screens/mainmenu/README.md) opens the selected panel or plays Credits. Escape returns from a panel. Exit ends the game. Play the Machine opens the skirmish setup. Choose a side for each seat and select a map before Play. Escape returns to setup. Kingdoms takes [some of the options on this page](#options-kingdoms-takes). |
 | `--choose-game-dir` | Asks for the Total Annihilation folder even when one is remembered, and remembers the answer. A run nobody watches cannot ask, and refuses it. |
 | `--content GAME[:EXPANSION,...]` | The base game and expansions this run plays, by their ids, such as `totala:core-contingency,battle-tactics`, in place of the Library's choice, for this run only ([game content](game-content.md)). |
 | `--archive PATH` | Reads this archive in place of the archives the game folder holds; give it once for each archive. A relative path is read from the game folder. |
@@ -182,6 +183,40 @@ The installation guides say where the usual folders are
 ([macOS](installation/macos.md#where-it-keeps-its-files),
 [Windows](installation/windows.md#where-it-keeps-its-files),
 [Linux](installation/linux.md#where-it-keeps-its-files)).
+
+#### Options Kingdoms takes
+
+With `--game kingdoms` these are the options of this page that work:
+
+<!-- names: src/kingdoms/app/src/runtime_startup.cpp kingdoms-options without
+--check-map-side --check-first-run --update-feed --update-key --update-install-folder
+--update-and-quit --updated-from --rolled-back-from --roll-back-reason -->
+
+| For | Options |
+|---|---|
+| The game, folders and files | `--game`, `--game-dir`, `--user-folder`, `--preferences-file`, `--data-dir`, `--open`, `--install-mod` |
+| Mods, mutators and keys | `--mod`, `--mod-dir`, `--base-game`, `--mutator`, `--no-mutators`, `--keys`, `--keys-reset` |
+| Display, sound and language | `--skip-intro`, `--mute`, `--first-run`, `--resolution`, `--language` |
+| Network play | `--host`, `--join`, `--player-name`, `--game-name`, `--game-password` |
+| Recordings and video | `--play-demo`, `--net-record`, `--capture-video`, `--replay-index`, `--output`, `--content`, `--replay-map-pack`, `--replay-seek` |
+| Updates and automation | `--update-channel`, `--fark`, `--fark-address`, `--fark-file` |
+| Runs without a player | `--headless-check`, `--frames`, `--snapshot`, `--input-events`, `--terrain`, `--match-ticks`, `--seed`, `--trace-digest`, `--give-orders` |
+| Brains | `--brain-match`, `--brain-levels`, `--brain-sides`, `--brain-map`, `--brain-shadow`, `--brain-shadow-sections`, `--brain-shadow-log` |
+
+A run that draws a battle or a terrain picture also takes `--renderer=`,
+`--hardware-acceleration` and `--no-hardware-acceleration`. The switches of the
+engine's own checks and updates are under [Checks](#checks).
+
+Any other option ends the program with a message naming it and exit status 2.
+So does `--frames 0`, and `--snapshot` with a window but without `--frames`.
+
+`--resolution` sizes the window and OA dialogs over the fixed menu. With
+`--headless-check`, the game opens no window and draws one frame, or the frames
+`--frames` asks for; `--frames` ends a run with a window after that many
+frames; `--snapshot` writes the picture the run ends on: the window as its
+renderer drew it on the last of those frames (a run that ends sooner says so
+and writes none), or, with `--headless-check`, the frame in the window's
+colours.
 
 ### Mods
 
@@ -225,7 +260,7 @@ id is refused the same way when no player folder can be worked out.
 
 | Option | What it does |
 |---|---|
-| `--keys ID\|PATH` | Plays this run with one key layout. `ID` is a layout installed in the Keys folder, or `oa-default` for the game's own layout. `PATH` is a folder holding `oakeys.yaml`, that file itself, or a `.oakeys` file. A `.oakeys` file is read in memory. The player's own changes are not laid on top. Nothing is saved: not the layout preference, not an own layout, and not which mods have had their stored keys carried over. |
+| `--keys ID\|PATH` | Plays this run with one key layout. `ID` is a layout installed in the Keys folder, or `oa-default` for the game's own layout. `PATH` is a folder holding `oakeys.yaml`, that file itself, or a `.oakeys` file. A `.oakeys` file is read in memory. The player's own changes are not laid on top. Nothing is saved: not the layout preference, not an own layout, and not which mods have had their stored keys carried over. In Kingdoms the layout lies over the game's own key table, as an installed one does. |
 | `--keys-reset` | Plays this run with `oa-default` and no own changes. Nothing is saved. |
 
 What a layout is, where it is kept, and the chords `oa-default` ships
@@ -235,12 +270,13 @@ with, is [Keys](keys.md). `--keys` and `--keys-reset` together are refused with 
 
 | Option | What it does |
 |---|---|
-| `--skip-intro` | Skips the logo and the intro movie. |
+| `--skip-intro` | Skips the opening films. In Kingdoms this skips the logo. The first Adventure still plays its story intro. |
 | `--mute` | Plays no sound. |
-| `--first-run` | Shows the welcome at the first main menu again, even when it is done ([first run](first-run.md)). |
+| `--first-run` | Shows the welcome at the first main menu again, even when it is done ([first run](first-run.md)). In Kingdoms this is the [welcome over its menu](first-run.md#in-kingdoms). |
 | `--resolution WxH` | Opens the window at that size, for this run only, such as `--resolution 1280x720`. |
 | `--max-fps N` | The most frames a second, from 30 through 1000, or 0 for no limit, for this run. |
-| `--renderer=software\|hardware-2d\|legacy-3d\|full-3d` | Sets the renderer for this run. |
+| `--renderer=software\|hardware-2d\|full-3d` | Sets the renderer for this run. |
+| `--renderer=legacy-3d`, `--legacy-3d` | Earlier versions' Legacy 3D renderer, which the game no longer has. For this release both start the game as Full 3D (`--renderer=full-3d`) with a warning on the terminal; `--legacy-3d` beside another renderer flag leaves that flag's renderer. A later release refuses both. |
 | `--hardware-acceleration[=off\|basic\|full]` | Sets the renderer for this run as the setting before it named it: `off` is Software, `basic` Hardware 2D, `full` Full 3D; alone it is Full 3D. |
 | `--no-hardware-acceleration` | Sets the Software renderer for this run. |
 | `--experimental-3d` | Accepted for older launch scripts; camera access is now controlled by Graphics → Allow Full 3D Mode, On by default. |
@@ -314,13 +350,13 @@ measured match.
 | `--demo-unit-table strict\|ignore` | `ignore` plays a recording back even when its units differ from the game's, for diagnosis only; `strict`, the default, refuses it. |
 | `--replay-keyframe-check TICK` | With `--play-demo`, a headless check of keyframes: it takes a keyframe at the start and another at `TICK`, plays 3,000 ticks and notes the digest, restores the second keyframe and plays the same 3,000 ticks again, and prints `keyframe check at TICK: digest A, restored B, same` (or `differs`) with what the keyframe took; the replay then goes on to `--match-ticks`. [Keyframes](replays.md#keyframes-of-a-playback-session). |
 | `--replay-speed SPEED` | With `--play-demo`, watches at `SPEED` times the pace the recording sets. `SPEED` is `1/2` (also `0.5` or `.5`), `1`, `2`, `4`, `8` or `16`. **+** and **-** step the same speeds. It does not by itself run headless. In a `--headless-check` run it does not change how the ticks are run: that loop still steps one tick at a time. [Playback](replays.md#playback). |
-| `--replay-seek FROM:TO` | With `--play-demo`, when playback reaches or passes tick `FROM` it jumps to tick `TO` and prints `demo seek FROM -> TO: digest HEX in N ms`. Repeat it for another jump. Only one jump is armed at a time, in the order given; a `FROM` already passed when that jump is armed fires at once. A jump back restores the nearest keyframe and plays the rest as fast as the machine can; a jump past what has been watched catches up the same way. It does not by itself run headless. [Playback](replays.md#playback). |
+| `--replay-seek FROM:TO` | With `--play-demo`, when playback reaches or passes tick `FROM` it jumps to tick `TO` and prints `demo seek FROM -> TO: digest HEX in N ms`. Repeat it for another jump. Only one jump is armed at a time, in the order given; a `FROM` already passed when that jump is armed fires at once. A jump back restores the nearest keyframe and plays the rest as fast as the machine can; a jump past what has been watched catches up the same way. It does not by itself run headless. [Playback](replays.md#playback). With `--game kingdoms`, `--headless-check` and `--match-ticks`, a `.tkd` jump prints `Recording keyframe restored at tick N; jump to T simulated S ticks in M ms.` |
 | `--replay-brain BRAIN` | With `--play-demo`, seats a replay seat beside recorded players: a read-only copy of BRAIN that reads each player's view of the game and changes nothing. BRAIN is a brain folder, a `.oabrain` file or an installed brain's id. It makes the run a headless check, and cannot be used with `--replay-keyframe-check`, `--replay-seek` or `--check-recording-hook`. [Below](#--replay-brain). |
 | `--replay-brain-seats all\|LIST` | The recorded players the replay seats watch, by slot number from 1, separated by commas: `1,2`. `all`, the default, is every recorded player that did not watch the game. A slot that is not a recorded player stops the run. It needs `--replay-brain`. |
 | `--replay-brain-level ID` | The replay seats' level, an id from the brain's manifest; its first level when left out. It needs `--replay-brain`. |
 | `--replay-brain-option KEY=VALUE` | One of the replay seats' options, as a brain seat takes it. Repeat it for another. It needs `--replay-brain`. |
 | `--replay-brain-millis MS` | Real time one replay seat's turn may run, in milliseconds, from 1 through 10000. Left out, the turn keeps the 250 milliseconds a match seat uses. It needs `--replay-brain`. It does not change a match seat. [Below](#--replay-brain). |
-| `--net-record FILE` | Records the next game to `FILE`, a network game, a skirmish or a campaign mission, replacing it, in the recorder hack's layout (a `.tad`), whatever the mod's profile says. |
+| `--net-record FILE` | Records the next game to `FILE`, a network game, a skirmish or a campaign mission, replacing it, in the recorder hack's layout (a `.tad`), whatever the mod's profile says. In Kingdoms it records the next network game as a `.tkd` ([Kingdoms recordings](kingdoms/recordings.md)). |
 | `--record-game FILE` | Records the next game to `FILE`, a network game, a skirmish or a campaign mission, replacing it, whatever `open-annihilation.replays.record` says, in a headless run or a check as well: a `.oademo`, or the recorder hack's layout when the name ends in `.tad`. A headless run or a check records a game only when this option or `--net-record` names a file. [Replays](replays.md#recording-a-game) says what is written. |
 | `--replay-viewer` | With `--join`, watches a recording another player's replayer is playing to the session: the game presents itself as a viewer of that replay ([recordings](../README.md#demo-recorder)). When the host ends the replay, the host leaves, or the match ends, and a record of the replay was applied, it prints the same `demo summary` line as `--play-demo` ([replays](replays.md#playing-one)). A host that sends no packet for 60 seconds ends the watch with no summary. `--headless-check` with `--join` and `--replay-viewer` plays to that end without a window, sets READY itself once it is seated in the battle room and has reported its own unit types, and sets it again if the room clears the bit (`replay viewer: READY after the unit sync`, printed once), and exits 0. A failed join, or a session that drops before the end, exits non-zero and prints one line: `multiplayer: could not join ADDRESS: NOTICE` when the join fails; `replay viewer: no session within 3 minutes`; `replay viewer: the replay did not start within 5 minutes of the battle room`; `replay viewer: the session was lost before the replay arrived`; `replay viewer: the session was lost`; `replay viewer: the host refused this player before the replay arrived`; `replay viewer: the match ended before the replay arrived`; `replay viewer: no packet from the host for 60 s; the session dropped`; `replay viewer: the session dropped before the replay arrived`; `replay viewer: the run was asked to quit`. |
 
@@ -384,7 +420,7 @@ together.
 | `--status-stdout` | Writes what the game is doing, and how it ended, as one line of JSON for each event on standard output. |
 | `--status-file PATH` | Writes the same lines to a file. |
 | `--quit-after-game[=after-score]` | Leaves once the game has ended, or, with `=after-score`, once the player has left the score screen. |
-| `--fark` | Serves the automation endpoint, through which a program on this machine drives the game ([automation](automation.md)). |
+| `--fark` | Serves the automation endpoint, through which a program on this machine drives the game ([automation](automation.md)), either game. Kingdoms refuses it with `--headless-check`. |
 | `--fark-address 127.0.0.1:PORT\|[::1]:PORT` | The loopback address and port the endpoint listens at. It needs `--fark`. |
 | `--fark-file PATH` | Where the endpoint writes its address and token. It needs `--fark`. |
 | `--mcp` | Speaks the Model Context Protocol on standard input and standard output, so a program that starts the game can drive it. |
@@ -433,7 +469,7 @@ input, or `--list-content`.
 
 | Option | What it does |
 |---|---|
-| `--capture-video PATH.mp4` | Records what the window shows to an MP4 video; it needs the `ffmpeg` program ([capturing video](capture.md)). |
+| `--capture-video PATH.mp4` | Records what the window shows, with its sound, to an MP4 video, in Total Annihilation and in Kingdoms; a switch to the other game ends the video. It needs the `ffmpeg` program ([capturing video](capture.md)). |
 | `--showcase arm-first-mission\|skirmish-battle\|base-construction` | Plays a scripted run for a showcase video, in place of a player ([capturing video](capture.md)). |
 | `--showcase-seconds SECONDS` | Sets an explicitly staged skirmish battle's duration from 1 through 600 wall-clock seconds; the default is 60. Requires `--showcase skirmish-battle --stage FILE` in the normal game window ([camera tours](capture.md#camera-tours)). |
 | `--showcase-tour FILE` | Samples a camera tour on elapsed presentation time during an explicitly staged skirmish battle, without advancing the simulation. Requires `--showcase skirmish-battle --stage FILE` in the normal game window ([camera tours](capture.md#camera-tours)). |
@@ -464,11 +500,15 @@ Network play's own checks, the last rows, are in every build.
 |---|---|
 | `--headless-check` | Runs without a window or sound: reads the game data and checks the main menu, or plays the run the other options set up. |
 | `--frames N` | Ends the run after N frames of the main menu's loop. |
+| `--language WORD` | Names the interface language for this run by its word, such as `french` or the word a language pack gives. Kingdoms reads the word after its packs are offered, so a pack can add a language the installation did not ship. A shared language choice that names a language the run can show still wins. |
 | `--snapshot PATH.ppm` | Writes a picture of what a headless run ends on, such as the main menu, to `PATH`; a check writes its own pictures beside it. |
+| `--terrain NAME` | With `--game kingdoms --headless-check --snapshot PATH.ppm`, draws the ground textures around the first start position on a built-in map, in the 256 colours of the map's kingdom. Give the map name without a folder or extension, as in `--terrain "Alkhest Quadrille"`. The picture covers up to 1280 by 960 pixels at the map's own scale. Select a ground renderer with `--renderer` or `--hardware-acceleration`. Software is the default. This run draws one frame, accepts no `--input-events` and starts no match. It omits features, units, fog and water effects. |
+| `--input-events PATH.json` | Plays device events from a file at the frames it names, for Kingdoms: a JSON object whose `steps` list holds objects with `frame`, counted from 1 and rising, and `events`, the events the automation endpoint's `input` request takes ([automation.md](automation.md#input)), given just before that frame is drawn. With a window they reach the game as the window's own events; a run with `--headless-check` takes points in the game's space and keys with their `keycode`. An optional `choose` array supplies input events to the first-start picker before the steps. An optional `setup` object presses the setup's window on the first start and after Library › Games › Install ([first-run.md](first-run.md#for-a-run-that-is-driven)). Total Annihilation uses the automation endpoint for its own menu. |
 | `--display-modes MODES` | A made-up monitor for a check on SDL's dummy video driver: `WIDTHxHEIGHT[@RATE][/DENSITY]` modes, separated by commas, or `none`. |
-| `--force-capable` | Counts the renderer as one the graphics card can scale frames on, for `--check-render-tiers`, `--check-build-preview`, `--check-dialog-backdrop`, `--check-engine-settings` and `--check-kill-board` only. |
+| `--force-capable` | Counts the renderer as one the graphics card can scale frames on, for `--bench`, `--check-render-tiers`, `--check-build-preview`, `--check-dialog-backdrop`, `--check-render-corpus`, `--check-engine-settings`, `--check-kill-board`, `--check-photo`, `--check-underwater-features` and `--check-largest-map`, and for a Kingdoms run with `--input-events`, only. |
 | `--check-navigation [GROUP]` | Walks the menus and a skirmish through their keys and buttons: every group, or one of `screens`, `orders`, `outcomes`, `zoom`, `zoom-1366x768`, `zoom-1920x1080`, `zoom-2560x1440` and `campaign`. |
 | `--check-match-dialogs` | Opens the help dialog over a live match, then the briefing and the in-game dialogs, in the language the preferences file names, such as an installed pack's. |
+| `--check-match-menu-presses` | Plays the in-game menus of a skirmish with Tab, the arrows, their letters, both mouse buttons and the wheel, and the lists of saved games with a press and an arrow, a right press, a double press and Space, and lists every press that differs from 3.1c. |
 | `--check-match-layers` | Checks the presented match frame against the processor's composition. |
 | `--check-render-tiers` | Checks the accelerated drawing of the main menu and a skirmish against the processor's. |
 | `--check-match-orders` | Clicks the order page's buttons and checks what the units do, and that Shift draws a queued building's box as bands of the width the zoom asks for. |
@@ -493,16 +533,18 @@ Network play's own checks, the last rows, are in every build.
 | `--check-match-bars` | Checks the top and bottom bars reach the window's edge at several shapes. |
 | `--check-unit-pages whole\|scaled:TYPE,...` | Checks the named unit types' pages at several window sizes. |
 | `--check-kill-board` | Checks the kills board F4 shows. |
-| `--check-paused-save` | Saves a paused skirmish, loads it and checks it runs. |
+| `--check-paused-save` | Checks that a paused skirmish loads running both with `--load` and from the dialog, and that Restart starts it running too. Checks the first turn of a sonar station in a skirmish saved running and the first frames of moving trees on Aqua Verdigris. |
 | `--check-saved-brains` | Saves a skirmish a brain plays, loads it with that brain's state, and asks to load with the built-in player when the brain is missing. |
 | `--check-simulation-hash` | Checks the simulation hash with no mod, with a mod and after a Developer Mode override. |
+| `--check-game-restart` | Starts a headless skirmish, shuts it down and starts it again, and compares the two match digests. Desktop builds also compare against a fresh process. |
+| `--check-game-switch` | Plays a skirmish, switches to Kingdoms and back in the same process, and compares the two match digests. Desktop builds also compare against a fresh process. |
 | `--check-enhanced-mode` | Checks Revision 1 and named feature sets, independent graphics choices, fixed match rules and save/replay restoration. Requires an isolated `--preferences-file`. |
 | `--check-zoom-memory` | Zooms a large battlefield out and back with a small model budget. |
 | `--check-unit-language TAG` | Checks units' names and descriptions show in the language `TAG` names. |
 | `--check-language-switch` | Changes the language over the main menu and over a skirmish, from Simplified Chinese, or the installed pack's language `--check-language TAG` names, to English and German and back. |
 | `--check-language-registry` | Lists every language the game knows. |
 | `--check-language-notice` | Shows the notice for a language that is only available to download. |
-| `--check-first-run` | Walks the welcome at the first main menu. |
+| `--check-first-run` | Walks the welcome at the first main menu. Kingdoms walks nothing by itself: with `--first-run`, its welcome also lists the language packs of the check's own registry. |
 | `--check-setup-window` | Walks the window before the game: the language, the game and the copy. |
 | `--check-window-place` | Checks the next start opens the window at the same size and place. |
 | `--check-progress` | Shows the progress dialog for a slow piece of work. |
@@ -530,15 +572,19 @@ Network play's own checks, the last rows, are in every build.
 | `--check-map-feature-sight` | Checks a map's dragon's teeth out of sight are drawn with `ui.map-features-ignore-los` on and hidden with it off, in a running skirmish. Needs a profile with the hack on. |
 | `--check-underwater-features` | Draws metal patches under the water, in open water, at a shore and at the edge of a unit's sight, in every tier, and checks each against the processor's picture. |
 | `--check-click-snap` | Checks the cursor RECLAIM shows beside a wreck, and where a RECLAIM click there and a metal extractor's build click beside a deposit land, with `ui.click-snap` on or off. |
+| `--check-player-mute` | Checks that `.mute` and `.unmute`, typed in the chat line and in the silent player's window, are not sent, and that a muted player's chat is hidden, with `ui.player-mute` on. |
 | `--check-build-past-edge` | Checks the build cursor refuses a geothermal plant over a vent past the map's bottom edge, which the simulation lets through, and places sites within the map, in a skirmish on a map with such vents (Kill the Middle). |
 | `--check-build-preview` | Checks the building drawn under the build cursor. |
 | `--check-dialog-backdrop` | Checks that the briefing, the save dialog and the help dialog over a paused match leave the battlefield as the match showed it, in every tier. |
+| `--check-render-corpus FILE` | Draws eight scenes of Total Annihilation's default view at `640x480` and `1280x1024`, zoom 1, in Software and in Full 3D (Full tier), and checks them against the digests and the counts of differing pixels pinned in `FILE`, and against the limits on how far Full 3D may differ from Software ([testing.md](development/testing.md)). |
 | `--check-share-dialog-size` | Checks the share dialog in a 1024x768 window, with `--mod-dir`: the game's own at the interface's scale, and one laid out for 1024x768 at its own size where the game places it, a press on its OK landing on OK. |
 | `--check-megamap-clicks` | Checks clicks on the megamap. |
 | `--check-single-player-offers` | Opens Single Player and checks New Campaign and Any Mission when a side has a campaign, and when neither side has one, and that Any Mission's bone meets no other button and draws without its backdrop. |
-| `--check-radar-orders` | Checks presses on the radar for every order. |
+| `--check-radar-orders` | Checks presses on the radar for every order, and the view it outlines when turned and tilted. |
 | `--check-pointer-interfaces` | Drives the pointer's buttons in both interface types. |
+| `--check-hardware-cursor` | Checks the Hardware cursor setting in a window: the system's pointer shows the game's cursor on the main menu and in a skirmish, and the game draws it when the setting is off. |
 | `--check-key-latches` | Checks a latched Shift and Space, then sticky Ctrl and Alt, on a skirmish, and that a click on a latch's chip gives no order and selects nothing. |
+| `--check-typed-lines` | Edits the chat line, a whiteboard marker's text and a save's name in a skirmish with the editing keys, types and pastes into each, and checks that the view stays. Needs a mod with `ui.whiteboard` on. |
 | `--check-hold-confirm` | Checks Hold to confirm: self-destruct, the order button and the surrender question, on a skirmish. |
 | `--check-away-pause` | Checks When the window loses focus: Pause single player pauses while the window is away and goes on a moment after it is back, the player's own pause stays, Keep playing plays on, and a multiplayer game never pauses. With `--campaign` and `--mission` it starts that mission; otherwise it starts a skirmish. |
 | `--check-order-wheel` | Checks the order wheel on a skirmish: a held right or middle button opens it, a short click and a drag do not, the cursor follows the mouse while it is open, letting go or clicking on a wedge gives that order, and one click elsewhere closes it; a hold over the keys overlay, over Settings or under a modal screen opens none; in full screen too, and in the turned view when the graphics card's Full tier draws it. |
@@ -570,7 +616,9 @@ Network play's own checks, the last rows, are in every build.
 | `--check-map-packs` | Checks which maps of two map packs the skirmish list shows. |
 | `--check-map-pack-lists` | Installs a map pack while both map lists exist. |
 | `--check-mod-map-settings` | Checks a mod's settings for a map pack's map, with `--mod-dir`. |
-| `--check-map-browser` | Checks the map browser at four window sizes, and MORE MAPS… on the skirmish map picker and, in a battle room it hosts alone, the room's map dialog: the lime button under the list at its old size, clear of every other control and of the title, in the Classic and the Modern look. |
+| `--check-map-side` | With `--mod-dir`, writes a map of 1,282 attribute cells and checks `select_map`. With no profile it returns 0 and the refusal is "This map is larger than this game plays." With `--mod` whose `limits.map-side` is 2,040, `select_map` keeps the map. |
+| `--check-largest-map` | With `--mod-dir` and `--resolution 640x480`, writes one map, starts a match on it and steps the view to Whole map. With `--mod` whose `limits.map-side` is 2,040 the map is 2,040 attribute cells; with no profile it is the original 1,280. A second tile fills the far corner of the map the player sees. The run prints the renderer, the zoom, the peak resident memory, the bytes of the grids that grow with the side, and the digests of the minimap and of that far view, and compares the digests with the ones stored beside the check. The three renderers write the same pictures. It stops when the peak passes that renderer's ceiling for the side: the highest peak measured (30 runs at 2,040 cells, 10 at 1,280) plus 4 MiB. At 2,040 cells software and hardware-2d must also stay under the 256 MiB floor, which is printed beside the peak. The match reads the prepared map's height ranges, metal and feature words into its canonical plots and releases each grid once read, and another player's coverage is made only when a stamp first counts for that player, so the grid account checks that none of those copies is held. A build with the address sanitizer prints the peak and asserts no ceiling. `--renderer=hardware-2d` and `--renderer=full-3d` need `--force-capable`. |
+| `--check-map-browser` | Checks the map browser at four window sizes, and More maps… on the skirmish map picker and, in a battle room it hosts alone, the room's map dialog: a button in the dialog's own art, as large as Cancel and on its row, its right edge the list's, clear of every other control and of the frames painted round them. |
 | `--check-key-editor` | Checks the key editor at 640x480, 1280x720 and 1920x1080, on the menus and in a paused skirmish. |
 | `--check-replay-viewer` | Records a short skirmish of two players and one of three, and checks each replay opens over the host's commander; then watches the three-player one and presses the playback bar. The players' stats stand at the battlefield's top right at each size and on a phone, list every recorded player and no watcher in the View control's colours, and F4 hides them. The top bar shows only with one player's view. The skirmish's in-game menu offers Save Game, and the replay's shows it greyed, out of reach of a click, its key and the focus. Choosing a player none of whose units is in the picture moves the camera onto their commander; choosing one with a unit in it, or every player, leaves the camera. With `--snapshot`, writes `replay-viewer-<w>x<h>.ppm` at 640x480, 1280x720 and 1920x1080, `replay-viewer-852x393-phone.ppm`, `replay-viewer-1280x720-player.ppm` with one player's view, and `replay-viewer-game-menu.ppm` with the replay's in-game menu. The run's digest matches a straight playback. |
 | `--check-key-capture` | Captures a chord and settles a clash in the key editor, over a paused skirmish: the clash question's outcome written only by its confirm button, the question opening and following the pointer in under 100 ms each, Escape held for a second, Find by key, and a draft clash settled from Settle…. |
@@ -578,11 +626,11 @@ Network play's own checks, the last rows, are in every build.
 | `--check-key-share` | Checks sharing, pasting and importing a key layout at 640x480, 1280x720 and 1920x1080, then a dropped layout that is refused and one that is installed. With `--snapshot`, writes key-share, key-paste and key-import pictures. |
 | `--check-keys-overlay` | Checks the keys overlay in a skirmish, with `--mod-dir` and `--user-folder`: Primary+/ and Escape, Edit keys…, the order and build cell badges, the help lines, the rotate hint and a latched QUEUE in the overlay. Then the overlays' places: Settings › Accessibility's Move overlays, off by default, turned on; Arrange… opening a picture of the match on the main menu and in a match, its handles dragged on the 8-point grid, Cancel and Reset; the keys overlay, a latched QUEUE's chip and the chat line at their places in a second skirmish, and back where they lay themselves out with Move overlays off; the in-game menu's OA Settings button as wide as Resume. Run again on the same preferences, it finds the keys overlay and the chat line where they were left. With `--snapshot`, writes the overlay and the badges at 640x480, 1280x720 and 1920x1080, Arrange Overlays in both looks at 640x480, 800x600 and 1280x720, and the placed overlays, the in-game menu and the rounded Settings at 640x480 and 1280x720. |
 | `--check-selection-keys` | Presses each of 3.1c's Ctrl+letter keys in a skirmish as the system sends them, with the pointer moving between the key's events, and checks the selection each makes from the units' Category words (Ctrl+R the radar, sonar and jammer units, with their rings on the minimap; Ctrl+P the combat aircraft), Ctrl+Shift+R and Ctrl+Shift+P adding, Ctrl+1 and its group key, Group keys centre the view each way (one press leaves the view, two quick presses centre it, two slow presses do not, Never leaves it, and On every press centres a later press past the double-press time), and Primary+/ opening and closing the keys overlay. Runs under a mod with `--mod-dir`. |
-| `--check-mutator-button` | Checks Mutators on the skirmish setup and the campaign launch at 640x480 and 1280x720: the room's own on and off button, as large as Previous Menu with the same edges (on the skirmish setup centred between Difficulty and Previous Menu; on NEWGAME and Any Mission at the head of Difficulty's column), reading "Mutators", automation "Mutators · off" and "Mutators · N on", the card the pointer shows on it, Tab, Down, a finger's reach, Y, the remembered set and the set a start hands on. |
-| `--check-mutator-room` | Hosts a battle room alone and checks Mutators above Select Map, the room's own on and off button as large as Select Map with the same edges and no widening, at 640x480 and 1280x720, reading "Mutators", automation "Mutators · off" and "Mutators · N on" with its lamp, the remembered multiplayer set, the chat lines, the button while the room's options are locked, and, with the room's controls moved where Total Mayhem's GUI puts them, the button meeting no control and returning over Select Map once they return. |
-| `--check-brain-room` | Hosts a battle room alone and checks each computer row at 640x480 and 1280x720: its Resolution cell naming the brain and its Mem cell the level over the room's greyed difficulty, the notch on its name opening the brain menu, the built-in player and its level, the Mem cell stepping the built-in player's difficulty, Use for every computer seat, the hover card, and the cell meeting no control of the room but its row's empty screen-size column. |
+| `--check-mutator-button` | Checks Mutators on the skirmish setup and the campaign launch at 640x480 and 1280x720: the room's own on and off button, as large as Previous Menu, right of the title and clear of every frame the setup's picture paints (on the skirmish setup left of Enhanced Mode; on NEWGAME and Any Mission at the top of Difficulty's column), reading "Mutators", automation "Mutators · off" and "Mutators · N on", the card the pointer shows on it and which goes when the picker opens, Tab, a finger's reach, Y, the remembered set and the set a start hands on. |
+| `--check-mutator-room` | Hosts a battle room alone and checks Mutators left of the Enhanced Mode switch, the room's own on and off button as large as Select Map, with room between it, the title, the switch and the columns' titles, at 640x480 and 1280x720, reading "Mutators", automation "Mutators · off" and "Mutators · N on" with its lamp, the remembered multiplayer set, the chat lines, the button while the room's options are locked, and, with the room's controls moved where Total Mayhem's GUI puts them, the button meeting no control and returning beside the switch once they return. |
+| `--check-brain-room` | Hosts a battle room alone and checks each computer row at 640x480 and 1280x720: its Resolution cell naming the brain and its Mem cell the level over the room's greyed difficulty, the notch on its name opening the brain menu, the built-in player and its level, a press on the Mem cell stepping the built-in player's difficulty, with and without a brain installed, and a brain's level, Use for every computer seat, the hover card, and the cell meeting no control of the room but its row's empty screen-size column. |
 | `--check-enhanced-room` | Hosts a battle room alone and checks its Enhanced Mode switch at 640x480 and 1280x720: the label "Enhanced Mode" over the switch right of BATTLE ROOM, its right edge the player list's, meeting no control of the room nor Mutators; in rooms laid out afresh, the room's own controls moved into that strip where Total Mayhem's and TA Zero's GUIs put them, the switch at a free place, still meeting no control, and back in the strip once they return; its text for automation, "Enhanced Mode · Revision 1" or "Enhanced Mode · off", and its lamp; the switch starting from Settings, a press and Return turning it, Tab reaching it after the host's own row; a seated 3.1c Visitor and an Open Annihilation Visitor without a revision each turning the room Off with its line, and their leaving bringing Revision 1 back with one line; the line beside START while a record is on its way; a launch that locks the room's options and a Boneyards room; and the lines in each language 3.1c ships with. It writes `enhanced-room-<state>-<w>x<h>.png` in the working folder. |
-| `--check-guest-mutators` | Joins a battle room another game hosts (with `--join`) and checks the guest's Mutators button at 640x480 and 1280x720: over Select Map with its edges in the 3.1c room, and, with the room's own controls moved where Total Mayhem's and TA Zero's GUIs put them, meeting no control of the room nor the Enhanced Mode switch, inside the room, and back over Select Map once the controls return. It writes `guest-mutators-<state>-<w>x<h>.png` in the working folder. |
+| `--check-guest-mutators` | Joins a battle room another game hosts (with `--join`) and checks the guest's Mutators button at 640x480 and 1280x720: left of the Enhanced Mode switch in the 3.1c room, both grayed with their lamps out, and, with the room's own controls moved where Total Mayhem's and TA Zero's GUIs put them, meeting no control of the room nor the Enhanced Mode switch, inside the room, and back beside the switch once the controls return, and that Yes and Information on new keys open the host's mutators and the button's card. It writes `guest-mutators-<state>-<w>x<h>.png` in the working folder. |
 | `--check-enhanced-skirmish` | Opens the skirmish setup and checks its Enhanced Mode switch at 640x480, 1280x720 and 2560x1440: the label "Enhanced Mode" over the switch right of SKIRMISH SETUP, at the head of the rules column with Commander's edges, meeting no gadget and no other part of the layer; its text for automation, "Enhanced Mode · Revision 1" or "Enhanced Mode · off", its lamp and its card; a press, Return, Space, the pad's A and a finger turning Settings' Enhanced Mode and saving it, Tab reaching it after Previous Menu and Up from Commander; Settings showing its choice, and Settings' choice showing on it; and a skirmish started On recording Revision 1 and one started Off recording 3.1c's rules. With `--enhanced-mode` or `--no-enhanced-mode` it checks instead that the switch shows the run's choice grayed, with Settings' lock words, and saves nothing. It writes `enhanced-skirmish-<state>-<w>x<h>.png` in the working folder. |
 | `--presence-without-enhanced-mode` | Sends no Enhanced Mode revision in the battle room's presence record, as Open Annihilation 0.9.2 and older do, so a room this machine sits in plays Off. For the battle room's checks. |
 | `--check-mutator-picker` | Checks the mutator picker at four window sizes, including a cancelled download, a check after an install, USE THESE fetching one, a download already under way, and the runtime's own feed. |
@@ -593,6 +641,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-mod-warning` | Checks the warning for a mod whose files are missing. |
 | `--check-mod-install` | Installs, rolls back and replaces made-up mod packages. |
 | `--check-language-install` | Installs a language pack from a dropped file. |
+| `--check-shader-install` | Opens both example shader packages and answers the main menu’s install questions. |
 | `--check-challenge` | Shows a made-up check that you are a person. |
 | `--check-registries` | Adds, switches and removes a registry in Settings › Downloads. |
 | `--check-library` | Opens the Library over made-up packages and carries out its actions. |
@@ -600,14 +649,14 @@ Network play's own checks, the last rows, are in every build.
 | `--check-library-map-previews` | Checks the Library's map pictures. |
 | `--check-library-content` | Turns Core Contingency off in the Library, and chooses the demo when its installer is there. |
 | `--check-library-update-question` | At 640x480, confirms a rules-changing update fifty times and requires the Library to stay open with its tabs. |
-| `--check-library-replays` | Writes made-up replays, from the recorded game `library-replays-source.oademo` in the working folder, into the player's folder and walks the Library's Replays section: second in the section list with no replay and with some, Watch and the way back to the same row, Keep read back from `kept.json`, the filters, the kind menu, the search and the sort, Turn on recording, and Export of one replay as a `.oademo` and of three as `.tad` files into `Exported replays`. Then the old-replays question, Keep them all, a second consideration that asks nothing, and Let them go, which moves the replays that are due and leaves a kept replay, one whose bytes changed after Keep, an imported one, a downloaded one, one marked exported and both copies of one kept recording. Exporting a replay older than the span marks it, and the next consideration leaves that replay while one of the same age goes. A cut `exported.json` is set aside, and while that file is there an export writes nothing and old replays stay. Deleting a replay while `exported.json` is damaged writes no new file, and the next start leaves the exported replays. Delete, confirmed beside the button, moves marked replays to the trash; deleting one copy leaves the other kept; a delete the trash refuses leaves the file and says so; a damaged `kept.json` is set aside and its whole marks are kept, a kept file whose bytes changed still reads Kept, and pressing Keep on another replay and considering again leaves the earlier kept replays. With `--snapshot`, the section and the Export dialog at 640x480, 960x540, 1280x720 and 1920x1080. Removes what it wrote as it ends. |
+| `--check-library-replays` | Writes made-up replays, from the recorded game `library-replays-source.oademo` in the working folder, into the player's folder and walks the Library's Replays section: third in the section list with no replay and with some, Watch and the way back to the same row, Keep read back from `kept.json`, the filters, the kind menu, the search and the sort, Turn on recording, and Export of one replay as a `.oademo` and of three as `.tad` files into `Exported replays`. Then the old-replays question, Keep them all, a second consideration that asks nothing, and Let them go, which moves the replays that are due and leaves a kept replay, one whose bytes changed after Keep, an imported one, a downloaded one, one marked exported and both copies of one kept recording. Exporting a replay older than the span marks it, and the next consideration leaves that replay while one of the same age goes. A cut `exported.json` is set aside, and while that file is there an export writes nothing and old replays stay. Deleting a replay while `exported.json` is damaged writes no new file, and the next start leaves the exported replays. Delete, confirmed beside the button, moves marked replays to the trash; deleting one copy leaves the other kept; a delete the trash refuses leaves the file and says so; a damaged `kept.json` is set aside and its whole marks are kept, a kept file whose bytes changed still reads Kept, and pressing Keep on another replay and considering again leaves the earlier kept replays. With `--snapshot`, the section and the Export dialog at 640x480, 960x540, 1280x720 and 1920x1080. Removes what it wrote as it ends. |
 | `--check-library-replay PATH` | Walks one replay already in the player's `Recordings` folder (`PATH` below it, `/` between folders) through the Library, whatever its length: listed with what its file says, given its timeline by the Library's own background read, watched to the middle and left, watched from there by the replay's own jump to its end with no error, and exported into `Exported replays` as a `.oademo` holding the same recording and as a `.tad`, each the size the Export dialog measured. Prints `library replay:` lines and its own peak memory after the replay has played. A replay the background read cannot read is pressed Watch on all the same: the walk prints what its card says, then fails. Removes `Exported replays` as it ends. `tools/check_native_library_replays.py` places the replay and runs it. |
 | `--check-replay-import` | Copies a made-up `.oademo` and a made-up `.tad` into `Recordings/Imported`, selects each in the Library, copies nothing when either is opened again, leaves sector 6 out of the `.tad`, and refuses a damaged file and a version this game does not play, each with its sentence. Clears `Recordings` as it starts and again as it ends. |
 | `--check-replays-content` | Reads `replays-content.facts` in the working folder. `prepare` writes the packages. `play` adds the loopback registry the facts name, shows a replay that needs that registry's older map pack and its mutator, fetches both with one press and plays, and shows a release the catalogue does not list. `offline` reads the same replay with the registry stopped. `beside` starts with Ridge 2.9 installed, fetches 2.8 into `Replay releases` beside it, plays, and puts 2.9 back, including after a stop. With the registry then stopped, Watch plays the kept 2.8 and puts 2.9 back again. That copy is then moved to `Mods/ridge-2.8`, as Install alongside leaves it, and Watch plays that folder. `update` starts with Ridge 2.8 in `Mods/ridge` and No Mod chosen, updates it to 2.9 with **Update all**, and in the same run the replay offers **Get Ridge 2.8 and watch**. `packs` plays a replay of a hand-copied map pack with no fetch, then fetches an older release of that pack into `Replay releases`, plays it, and leaves the pack in `Maps`. With `--snapshot`, the card at 1280x720. |
 | `--check-replays-core-prime` | Reads `core-prime.facts` in the working folder. `play` lists the loopback feed `--core-prime-api` names, asks for the next page, filters by planet, downloads a replay, reads a release that changed, refuses a file whose digest differs, and watches the replay it saved. `offline` reads the list with that server stopped. With `--snapshot`, the section at 1280x720. |
 | `--check-renderer-proof` | Draws a fixed terrain scene offscreen from the installed game and compares its classic projection with the experimental renderer. `--snapshot` names the output location. |
-| `--check-live-renderer` | Starts a Skirmish headlessly and checks the experimental live renderer with an offscreen GPU; opens no window. |
-| `--check-renderer-ladder` | Forces each renderer failure the game handles and checks it goes on. |
+| `--check-live-renderer` | Checks the live renderer headlessly in a TA skirmish. In Kingdoms it turns the view of a `--terrain` snapshot. The processor draws that view, or a graphics card where the environment's `SDL_VIDEO_DRIVER` names a display that reaches one; the report's `Renderer:` line says which. |
+| `--check-renderer-ladder` | Forces each renderer failure in TA and checks that play continues. For a Kingdoms terrain, skirmish or campaign snapshot, compares the named renderer to Software: Hardware 2D pixel for pixel, Full 3D by the [blend rule](kingdoms/rendering.md#the-blend-rule). Omit `--renderer` to check every renderer and save Software. |
 | `--render-fault POINT[@FRAME]` | Forces only that failure, for `--check-renderer-ladder`. |
 | `--check-briefing-narration` | Checks a briefing's narration plays and stops when it should. |
 | `--check-director-view` | Checks the director's view of a headless skirmish. |
@@ -646,7 +695,7 @@ one, for the engine's developers.
 | `--benchmark-shots DIR` | Leaves in `DIR` the frame each drawn run of `--benchmark-suite` presented once its span ended, `+stats` panel and all, as `SCENE-RUN.png`. |
 | `--benchmark-resolution WxH` | Plays `--benchmark-suite`'s drawn scenes in a window of this size, 640x480 to 7680x4320, in place of 1920x1080: one that every machine of a comparison holds, such as 1280x720 for a laptop's screen. |
 | `--benchmark-check` | Plays `--benchmark-suite`'s scenes as the engine's checks do: a tenth of their units, 30 ticks of warm-up and a short span, with no rests and no wait for a quiet machine. Its numbers measure nothing. |
-| `--match-ticks N` | With `--headless-check`, plays a skirmish, a campaign mission or a recording for `N` ticks. |
+| `--match-ticks N` | With `--headless-check`, plays a skirmish, a campaign mission or a recording for `N` ticks. For Kingdoms, use `--terrain NAME` with one frame for a skirmish or `--input-events FILE` to enter and play a two-player LAN game through the battle room. Zero requests the start alone. The snapshot is optional. A blocked start reports pending work, exits with status 2 and writes no tick trace. |
 | `--campaign NAME` | The campaign of the mission a headless run plays. It needs `--mission`. |
 | `--mission N` | The mission of `--campaign` a headless run plays. |
 | `--past-outcome` | Plays the mission on past its victory or defeat. |
@@ -665,8 +714,8 @@ one, for the engine's developers.
 | `--save-after TICK` | Saves the headless run once it reaches that tick. |
 | `--save-file PATH.sav` | Where `--save-after` saves. |
 | `--load PATH.sav` | Starts the headless run from a saved game. |
-| `--give-orders` | Gives the units orders in a headless run. With `--mcp` it also gives those orders when a skirmish starts. |
-| `--seed N` | Starts the random numbers from `N`, so two runs play alike. |
+| `--give-orders` | Gives the units orders in a headless run. With `--mcp` it also gives those orders when a skirmish starts. In a Kingdoms network match, each machine's monarch also attacks the monarch of the next player in the room at tick 60. |
+| `--seed N` | Starts the random numbers from `N`, so two runs play alike. Kingdoms requires `--match-ticks` and takes the seed for both match generators. |
 | `--brain-match A,B` | Plays a two-seat headless skirmish. Each seat is an installed brain id, a brain folder, or `builtin`. It needs `--headless-check`, `--match-ticks` and `--brain-map`. [Below](#--brain-match). |
 | `--brain-levels L1,L2` | The level of each `--brain-match` seat. A built-in level is `easy`, `medium` or `hard`, the difficulties 0, 1 and 2 whatever names the mod gives them, and `hard` when the word is left out. A brain's level is a level id from its manifest, and its first level when the word is left out. It plays the difficulty its manifest names, read by the mod's names: under a mod whose menus call difficulty 0 Hard, a level that declares `hard` plays difficulty 0 and earns its income ([3.2 Levels](brains/oabrain-standard.md#32-levels)). |
 | `--brain-sides S1,S2` | The side each `--brain-match` seat plays, as the side's number in the game's side list: 0 for its first side (Arm), 1 for its second (Core), and so on through a mod's sides. Left out, seat 1 plays side 0 and seat 2 side 1. Both seats may name one side. A side the game does not have is refused. It needs `--brain-match`. [Below](#--brain-match). |
@@ -677,7 +726,7 @@ one, for the engine's developers.
 | `--world-shot-scale 1\|2\|4\|8` | The map pixels one pixel of a `--world-shots` picture covers on each side; 2, the map at half size, when left out. A map too large for the scale is pictured at the next that fits. It needs `--world-shots`. |
 | `--brain-lab SETUP` | Starts the Brain Lab match the setup file names: 2 to 10 computer seats, watched. In a window it starts once the main menu shows. With `--headless-check` it plays `--match-ticks` ticks and prints a report. [Below](#--brain-lab). |
 | `--brain-shadow BRAIN` | Runs BRAIN beside the built-in player on every computer seat of a skirmish, a campaign mission or a loaded game on this machine. BRAIN is an installed brain's id, or a brain folder. The built-in player still plays the seat. [Below](#--brain-shadow). |
-| `--brain-shadow-sections LIST` | Sections to compare, separated by commas: `start`, `schedule`, `sort`, `task1` to `task9`. Left out, every section is compared. It needs `--brain-shadow`. |
+| `--brain-shadow-sections LIST` | Sections to compare, separated by commas: `start`, `schedule`, `sort`, `task1` to `task9`; [Kingdoms has others](#--brain-shadow). Left out, every section is compared. It needs `--brain-shadow`. |
 | `--brain-shadow-log DIR` | Writes the shadow's call logs into DIR. It needs `--brain-shadow`. |
 | `--brain-trace FILE` | Writes a brain log of every computer seat's calls, orders and draws. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
 | `--brain-record FILE` | Writes the features and decisions a brain records, and after a brain match or a Brain Lab match each seat's result. It needs `--headless-check` and `--match-ticks`; a recording played back with `--play-demo` stops at 600 ticks, or `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
@@ -688,7 +737,7 @@ one, for the engine's developers.
 | `--minimap-movie-speed TIMES` | How many times real time the movie plays at, from 0.1 through 1000, with up to two decimals; 5 when left out. It needs `--minimap-movie` or `--minimap-track`. |
 | `--minimap-movie-fps N` | Frames in one second of the movie, 1 through 60; 10 when left out. It needs `--minimap-movie` or `--minimap-track`. |
 | `--minimap-movie-scale N` | Movie pixels across one pixel of the map's minimap picture, 1 through 8; 2 when left out. It needs `--minimap-movie` or `--minimap-track`. |
-| `--trace-digest FILE` | Writes a digest of the match at each tick. |
+| `--trace-digest FILE` | Writes a digest of the match at each tick. Kingdoms requires `--match-ticks`. Until the simulation advances, it cannot write a trace. |
 | `--trace-units FILE` | Adds a line for each unit to it. It needs `--trace-digest`. |
 | `--trace-lookups FILE` | Writes every game file and listing the run looks up, and, for a path a mutator serves or hides, which mutator. |
 | `--trace-input` | Prints each press of the pointer's buttons, and where it lands, each move of the pointer over a match, the game's window, its display and the pointer as a match begins and at each change of the window or a display, and each action event, on standard error. [Below](#--trace-input). |
@@ -696,6 +745,11 @@ one, for the engine's developers.
 | `--draw-threads N` | The threads that draw, from 1 through 32. |
 
 #### `--bench`
+
+For Kingdoms, [run the three battle views](../tools/bench/README.md#kingdoms)
+with one command. This uses a headless Full 3D skirmish with a fixed number
+of frames, including the turned picture's readback. The windowed run below
+is for Total Annihilation.
 
 ```sh
 open-annihilation --skip-intro --mute --hardware-acceleration=full --resolution 1512x917 --bench tools/bench/turning.bench
@@ -710,7 +764,7 @@ frames paced and presented as a player's are, in place of a player: the main
 menu, SINGLE, SKIRMISH and START, so the skirmish is the one the
 preferences set up (its map, sides and rules), with the view file's
 players. The file's stage is played into the match as `--stage` plays one
-([the stage's lines](../src/app/README.md)), the +stats overlay is shown,
+([the stage's lines](../src/totala/app/README.md)), the +stats overlay is shown,
 the view is held at the file's zoom and centre and turned to its yaw and
 pitch, and the pointer rests over the battlefield's middle. The bench
 takes no input from the keyboard, the pointer, a finger, a pad or a pen,
@@ -1019,7 +1073,8 @@ installed id `classic`, when its files are not this build's Classic, plays
 the `classic.oabrain` shipped with the game. A seat chosen in a setup uses
 the same rule. The game says so on standard error when it plays its own
 Classic in place of the installed copy. A folder is played as its own
-files.
+files. In Kingdoms the same holds for `classic-kingdoms`, which plays from
+the package beside the game when no copy is installed.
 `--brain-levels` is two levels in the same order, or left out. A brain
 match needs `--headless-check`, `--match-ticks` and `--brain-map`.
 `--brain-levels`, `--brain-sides`, `--brain-map`, `--brain-match-millis` and
@@ -1110,6 +1165,29 @@ seat on a side the game does not have prints `brain match: seat N: side S
 is not one of this game's C sides` and exits with status 1. An
 option the command refuses also exits with status 1. Status 0 means the
 match played to the end above, whoever won.
+
+Kingdoms takes `--brain-match`, `--brain-levels`, `--brain-sides` and
+`--brain-map`, and prints the same lines. `--brain-match` is two library
+specs, separated by a comma. Each spec is an installed brain id, a brain
+folder, or `builtin`. `builtin` is the original computer player, and it
+plays on either seat.
+`--brain-levels` is one level for each of those seats, in the same order, or
+left out. A brain's level is a level id from its manifest. Left out, it uses
+the first level. A level the manifest does not name unseats that brain. A
+built-in level is `easy`, `medium` or `hard`, and `hard` when the word is
+left out. The original Kingdoms computer player has one profile and no
+difficulty pass, so the named level is stored and printed and the computer
+plays that one profile. `--brain-sides` numbers the sides as Kingdoms' side
+list does: 0 Aramon, 1 Veruna, 2 Taros, 3 Zhon, and 4 Creon where the game
+data has it. Left out, seat 1 plays Aramon and seat 2 Veruna. A side the
+list does not have, or one with no monarch, prints `brain match: seat N:
+side S is not one of this game's C sides` and ends the run with status 1
+before the map is read. `--brain-map` is the map, and `--terrain` wins when
+both name one. A monarch's death is that seat's loss: the units rule is fed
+one when the monarch is alive and zero when the monarch is dead. The metal
+columns carry mana. Energy, energy produced, built, lost and kills stay 0.
+Kingdoms does not take `--world-shots`: the option ends the run with a
+message naming it and status 2.
 
 #### `--world-shots`
 
@@ -1293,7 +1371,8 @@ seat a brain already plays keeps that brain. A network game seats no
 shadow. The built-in player plays each seat as before. The brain's orders
 are recorded and not applied. An installed id `classic` whose files are
 not this build's Classic is the `classic.oabrain` shipped with the game,
-the same rule as a seat, and the game says so on standard error.
+the same rule as a seat, and the game says so on standard error. In
+Kingdoms the id is `classic-kingdoms`, and needs no installed copy.
 
 At the end of the run, one line is printed for each shadowed seat:
 
@@ -1314,6 +1393,16 @@ engine's player index. A stopped brain prints only the stopped line.
 `start`, `schedule`, `sort` or `task1` to `task9` is ignored. Left out,
 every section is compared. `--brain-shadow-sections` and
 `--brain-shadow-log` need `--brain-shadow`.
+
+In Kingdoms the sections are `start`, `schedule`, `muster`, `builder`,
+`strike`, `rally`, `air-patrol`, `rest`, `retarget` and `picture`. The brain
+plays its turn on the match, and the match is put back before the built-in
+player plays the same turn. A second line gives what the turns cost:
+
+```text
+brain shadow: seat 0: start same, 6001 ticks, no difference
+brain shadow: seat 0: most instructions 32049 at tick 5656, lowest bank 59967951 of 60000000, longest turn 2 ms
+```
 
 `--brain-shadow-log DIR` writes `seat-<p>-start-builtin.log`,
 `seat-<p>-start-brain.log`, and, for the first differing tick and the two
@@ -2098,7 +2187,7 @@ file's `lockOptions`) arranged its players, so its room keeps 3.1c's rule:
 START waits for a remote player.
 
 <!-- netgame-launch-help checks that this table is the table of launch
-settings in src/app/netgame/launch_file.cpp, word for word. -->
+settings in src/totala/app/netgame/launch_file.cpp, word for word. -->
 
 | Field | Option | What it sets |
 |---|---|---|
@@ -2413,7 +2502,7 @@ The launch stays active for the whole run, and every battle room applies the
 file's options as it opens.
 
 <!-- netgame-launch-help checks that this table is the table of the keys of
-the -c file in src/app/netgame/launch_file.cpp, word for word. -->
+the -c file in src/totala/app/netgame/launch_file.cpp, word for word. -->
 
 | Key | Field | What the game does with it |
 |---|---|---|
@@ -2660,7 +2749,7 @@ The player's setup choices are restored when the run ends.
 and a stage file set up, with computer players. It starts the skirmish the
 preferences choose (its map, players, sides, computer players and unit
 limit), as a headless `--stage` run does, plays the stage file's lines
-([the stage's lines](../src/app/README.md)) and then measures every tick as
+([the stage's lines](../src/totala/app/README.md)) and then measures every tick as
 the other scenarios do. `--benchmark-units` and `--benchmark-map` are
 refused: the stage places the armies and the preferences choose the map.
 The report's `map` is the map played and `requested_units_per_side` is 0.

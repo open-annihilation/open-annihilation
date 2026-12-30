@@ -20,20 +20,15 @@ the ticks just after the lab started it, before the kbot can reach it: the
 kbot's own work rate is four fifths of the lab's. As the run ends the kbot
 must be guarding the lab again.
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
 import struct
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+from native_check import fail
+
 
 SEED = 4242
 TICKS = 3000
@@ -54,26 +49,7 @@ TRACE = re.compile(r"^tick=(\d+) slot=(\d+) .*? build=0x([0-9a-f]+) .*? parent=(
 
 
 def run(arguments, workdir, stage):
-    (workdir / "assist.stage").write_text(stage)
-    preferences = workdir / "assist.conf"
-    preferences.write_text(native_offline.preferences_text())
-    command = [*RUNNER, str(arguments.native), "--game-dir", str(arguments.game_dir),
-               "--skip-intro", "--mute", "--headless-check", "--seed", str(SEED),
-               "--match-ticks", str(TICKS), "--stage", str(workdir / "assist.stage"),
-               "--preferences-file", str(preferences), "--trace-digest",
-               str(workdir / "assist.trace"), "--trace-units", str(workdir / "assist.units")]
-    result = subprocess.run(
-        command, cwd=workdir,
-        env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=900, check=False, capture_output=True, text=True, errors="replace")
-    if result.returncode != 0:
-        fail(result, f"the run exited with {result.returncode}")
-    return result, workdir / "assist.units"
-
-
-def fail(result, message):
-    print(result.stdout + result.stderr, end="")
-    raise SystemExit(message)
+    return play_stage(arguments.native, arguments.game_dir, workdir, "assist", stage, TICKS, "--seed", SEED)
 
 
 def remaining(bits):
@@ -105,16 +81,7 @@ def rate(left, ticks):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    # The run starts in the scratch folder.
-    arguments.native = arguments.native.absolute()
-    arguments.game_dir = arguments.game_dir.absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__)
     stage = [
         "# An advanced kbot lab building Mortys, guarded by an advanced construction kbot.",
         "group lab", "unit 0 CORALAB 250 0", f"queue CORMORT {MORTYS}",
@@ -151,4 +118,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "guard assist")

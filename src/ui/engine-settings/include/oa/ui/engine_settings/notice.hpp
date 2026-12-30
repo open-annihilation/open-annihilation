@@ -123,25 +123,8 @@ notice_finger_down(Notice& notice, int32_t x, int32_t y, int32_t height, int32_t
 /// font, the failure in amber, and the open button and OK as Cancel and OK
 /// look, the marked one ringed in green.
 ///
-/// @param[in,out] target the surface
-/// @param placement where the notice's top left corner lands, and its scale
-/// @param notice the notice
-/// @param fonts its fonts
-/// @param icon the Open Annihilation icon; an empty picture draws the OA mark
-void draw_notice(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
-    const Notice& notice,
-    const DialogFonts& fonts,
-    const oa::ui::frontend_renderer::RgbaPicture& icon
-);
-
-/// Draws the notice as draw_notice does on a canvas of either form, its
-/// texts looked up in the language shown and laid out in the canvas's game
-/// fonts.
-///
-/// @param canvas where the notice's top left corner lands, its fonts and
-///     its icon; without game fonts nothing is drawn
+/// @param canvas where the notice's top left corner lands, its game fonts,
+///     its icon and its colours; without game fonts nothing is drawn
 /// @param notice the notice
 void draw_notice(const oa::ui::kit::Canvas& canvas, const Notice& notice);
 

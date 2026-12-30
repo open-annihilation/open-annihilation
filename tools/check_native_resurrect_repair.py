@@ -17,23 +17,18 @@ reach. Every raised unit must come back to full health, and every kbot must
 end its repair.
 
 --mod-dir plays a mod's folder; the stage names only Total Annihilation's
-own types and wrecks. Game data without the Necro, a unit Cavedog gave out
+own types and wrecks. Game data without the Necro, a unit the developer offered
 for download, skips the check.
 """
-import argparse
 import math
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+from native_check import fail
+
 
 SEED = 4242
 # A pad takes some 1,320 ticks to raise and 680 more to repair.
@@ -64,31 +59,14 @@ TRACE = re.compile(r"^tick=(\d+) slot=(\d+) type=\d+ owner=(\d+) .*? health=(-?\
 
 
 def run(arguments, workdir, name, stage, ticks, missing_kbot_skips=False):
-    (workdir / f"{name}.stage").write_text(stage)
-    preferences = workdir / f"{name}.conf"
-    preferences.write_text(native_offline.preferences_text())
-    command = [*RUNNER, str(arguments.native), "--game-dir", str(arguments.game_dir),
-               "--skip-intro", "--mute", "--headless-check", "--seed", str(SEED),
-               "--match-ticks", str(ticks), "--stage", str(workdir / f"{name}.stage"),
-               "--preferences-file", str(preferences), "--trace-digest",
-               str(workdir / f"{name}.trace"), "--trace-units", str(workdir / f"{name}.units")]
-    if arguments.mod_dir:
-        command[3:3] = ["--mod-dir", str(arguments.mod_dir)]
-    result = subprocess.run(
-        command, cwd=workdir,
-        env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=900, check=False, capture_output=True, text=True, errors="replace")
+    result, units = play_stage(arguments.native, arguments.game_dir, workdir, name, stage, ticks,
+                               "--seed", SEED, mod_dir=arguments.mod_dir, status=None)
     if result.returncode != 0:
         if missing_kbot_skips and f"the game has no type {KBOT}" in result.stderr:
             print(f"skipped: the game data has no {KBOT}")
             raise SystemExit(77)
         fail(result, f"the {name} run exited with {result.returncode}")
-    return result, workdir / f"{name}.units"
-
-
-def fail(result, message):
-    print(result.stdout + result.stderr, end="")
-    raise SystemExit(message)
+    return result, units
 
 
 def origin(arguments, workdir):
@@ -138,16 +116,8 @@ def history(units_file):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--mod-dir", type=Path)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="resurrect-repair-",
-                                     dir=arguments.scratch_root) as scratch:
+    arguments = native_check.arguments(__doc__, mod_dir={"type": Path})
+    with tempfile.TemporaryDirectory(prefix="resurrect-repair-", dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch).resolve()
         x, z = origin(arguments, workdir)
         stage, middles = stage_for(x, z)
@@ -193,4 +163,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "resurrect repair")

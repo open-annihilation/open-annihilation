@@ -46,7 +46,7 @@ using Stepper = kit::Stepper<SettingsModel>;
 using Hint = std::array<std::string_view, 2>;
 
 /// The number of settings: Setting's enumerators.
-constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::cursor_size) + 1;
+constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::graphics_pack_16) + 1;
 
 // ---------------------------------------------------------------------------
 // The sections' rows.
@@ -77,25 +77,32 @@ constexpr std::array<Setting, 15> kControlsRows{
     Setting::focus_lost,
     Setting::group_keys_centre,
 };
-/// Controls while a mod is played: Key layout with that mod under Key layout.
-constexpr std::array<Setting, 16> kControlsModRows{
-    Setting::key_layout,
-    Setting::key_layout_for_mod,
-    Setting::show_keys_on_buttons,
-    Setting::wheel_zoom,
-    Setting::max_zoom_out,
-    Setting::max_zoom_in,
-    Setting::view_past_map_edge,
-    Setting::middle_click_pan,
-    Setting::invert_3d_camera_pan,
-    Setting::invert_3d_camera_rotation,
-    Setting::invert_mouse_zoom,
-    Setting::double_click_selects,
-    Setting::window_edge,
-    Setting::window_edge_stickiness,
-    Setting::focus_lost,
-    Setting::group_keys_centre,
+/// Controls in a game whose mouse can give orders with either button
+/// (Dialog::game_controls): that switch after the two key rows, over the
+/// camera's.
+constexpr auto kControlsWithGameOptions = [] {
+    std::array<Setting, kControlsRows.size() + 1> rows{};
+    auto at = std::copy_n(kControlsRows.begin(), 2, rows.begin());
+    *at++ = Setting::left_click_orders;
+    std::copy(kControlsRows.begin() + 2, kControlsRows.end(), at);
+    return rows;
+}();
+/// Sound's rows: how loud the effects and the music are, then what plays.
+constexpr std::array<Setting, 4> kSoundRows{
+    Setting::effects_volume, Setting::music_volume, Setting::music_enabled, Setting::unit_speech
 };
+
+/// Controls while a mod is played: Key layout with that mod under Key layout.
+constexpr auto with_mod_layout = []<std::size_t N>(const std::array<Setting, N>& controls) {
+    std::array<Setting, N + 1> rows{};
+    rows[0] = controls[0];
+    rows[1] = Setting::key_layout_for_mod;
+    std::copy(controls.begin() + 1, controls.end(), rows.begin() + 2);
+    return rows;
+};
+constexpr auto kControlsModRows = with_mod_layout(kControlsRows);
+constexpr auto kControlsModWithGameOptions = with_mod_layout(kControlsWithGameOptions);
+
 /// Engine Limits' rows: the unit limit, pathfinding, then how many player
 /// rows the skirmish setup shows, Enhanced Mode, then the heading and the
 /// two rows for the limits the mod fixes.
@@ -108,29 +115,58 @@ constexpr std::array<Setting, 7> kEngineLimitsRows{
     Setting::weapon_types,
     Setting::sides,
 };
-/// Graphics' rows, in six sections under their headings: the renderer
-/// and what it draws with, the window and its frames, the turned view,
+/// Graphics' rows, in six groups: the renderer and what it draws
+/// with under the section's own heading, then under a heading each the window and its frames, the turned view,
 /// how units are drawn, the light and fog effects, and the water's.
-constexpr std::array<Setting, 30> kGraphicsRows{
-    Setting::graphics_mode_heading, Setting::renderer,           Setting::graphics_card,
-    Setting::anti_aliasing,         Setting::display_heading,    Setting::screen_size,
-    Setting::native_density,        Setting::max_frame_rate,     Setting::vertical_sync,
-    Setting::smooth_motion,         Setting::camera_heading,     Setting::allow_full_3d,
-    Setting::unlocked_camera,       Setting::units_heading,      Setting::zoomed_out_units,
-    Setting::zoomed_out_after,      Setting::lighter_far_units,  Setting::new_unit_shadows,
-    Setting::effects_heading,       Setting::explosion_flash,    Setting::fog_of_war,
-    Setting::weapon_lighting,       Setting::nanolathe_lighting, Setting::wreck_glow,
-    Setting::heat_distortion,       Setting::water_heading,      Setting::water_ripples,
-    Setting::coastal_waves,         Setting::underwater_shimmer, Setting::naval_reflections,
+constexpr std::array<Setting, 29> kGraphicsRows{
+    Setting::renderer,           Setting::graphics_card,     Setting::anti_aliasing,
+    Setting::display_heading,    Setting::screen_size,       Setting::native_density,
+    Setting::max_frame_rate,     Setting::vertical_sync,     Setting::smooth_motion,
+    Setting::camera_heading,     Setting::allow_full_3d,     Setting::unlocked_camera,
+    Setting::units_heading,      Setting::zoomed_out_units,  Setting::zoomed_out_after,
+    Setting::lighter_far_units,  Setting::new_unit_shadows,  Setting::effects_heading,
+    Setting::explosion_flash,    Setting::fog_of_war,        Setting::weapon_lighting,
+    Setting::nanolathe_lighting, Setting::wreck_glow,        Setting::heat_distortion,
+    Setting::water_heading,      Setting::water_ripples,     Setting::coastal_waves,
+    Setting::underwater_shimmer, Setting::naval_reflections,
 };
+/// Graphics while packs are installed for the game in play: its rows, then
+/// GRAPHICS PACKS and a switch for each pack. section_settings cuts it to
+/// the packs the dialog lists.
+constexpr auto kGraphicsWithPacks = [] {
+    constexpr std::array<Setting, most_graphics_pack_rows> packs{
+        Setting::graphics_pack_1,
+        Setting::graphics_pack_2,
+        Setting::graphics_pack_3,
+        Setting::graphics_pack_4,
+        Setting::graphics_pack_5,
+        Setting::graphics_pack_6,
+        Setting::graphics_pack_7,
+        Setting::graphics_pack_8,
+        Setting::graphics_pack_9,
+        Setting::graphics_pack_10,
+        Setting::graphics_pack_11,
+        Setting::graphics_pack_12,
+        Setting::graphics_pack_13,
+        Setting::graphics_pack_14,
+        Setting::graphics_pack_15,
+        Setting::graphics_pack_16,
+    };
+    std::array<Setting, kGraphicsRows.size() + 1 + packs.size()> rows{};
+    auto at = std::copy(kGraphicsRows.begin(), kGraphicsRows.end(), rows.begin());
+    *at++ = Setting::graphics_packs_heading;
+    std::copy(packs.begin(), packs.end(), at);
+    return rows;
+}();
 /// User Interface's rows: how the menus scale, the window's frame, the
 /// HUD's scaling, the size Open Annihilation's own screens are drawn at and
 /// the size class their windows take, putting moved windows back, whether
 /// Escape opens the game menu, the letters those screens are drawn in, then
 /// whether Single Player shows Play Any Game, then how large the cursor is
-/// drawn. Look, Show Play Any Game and Cursor size come last, so every row
-/// before them keeps its place and its control's number.
-constexpr std::array<Setting, 10> kUserInterfaceRows{
+/// drawn and whether the system draws it. Look, Show Play Any Game, Cursor
+/// size and Hardware cursor come last, so every row before them keeps its
+/// place and its control's number.
+constexpr std::array<Setting, 11> kUserInterfaceRows{
     Setting::menu_scaling,
     Setting::window_frame,
     Setting::hud_scaling,
@@ -141,6 +177,7 @@ constexpr std::array<Setting, 10> kUserInterfaceRows{
     Setting::look,
     Setting::play_any_game,
     Setting::cursor_size,
+    Setting::hardware_cursor,
 };
 /// Accessibility's rows: colour, speech and the focus ring, then the helpers.
 constexpr std::array<Setting, 23> kAccessibilityRows{
@@ -165,7 +202,7 @@ constexpr std::array<Setting, 7> kLanguageRows{
     Setting::unicode_chat,
 };
 /// Language's rows on the main menu's dialog, where the Library opens over
-/// it (Dialog::library_link): MORE IN THE LIBRARY… right under the
+/// it (Dialog::library_link): More languages right under the
 /// language's row and the packs its list offers to download.
 constexpr std::array<Setting, 8> kLanguageLibraryRows{
     Setting::language,
@@ -313,37 +350,57 @@ constexpr std::span<const Setting> kSystemRows = file_types_switchable
 
 /// What each section shows, in Page's order.
 constexpr std::array<std::span<const Setting>, page_count> kPageRows{
-    kControlsRows,   kEngineLimitsRows,  kLanguageRows,
-    kGraphicsRows,   kUserInterfaceRows, kTouchRows,
-    kControllerRows, kDeveloperRows,     kGameFilesRows,
-    kDownloadsRows,  kSystemRows,        {},
-    kUpdatesRows,    kAccessibilityRows, kReplaysRows,
-    kModKeysRows,    kModPatrolRows,     kModGuardRows,
-    kModToolsRows,   kModChatRows,       {},
+    kControlsRows,      kEngineLimitsRows,
+    kLanguageRows,      kGraphicsRows,
+    kUserInterfaceRows, kTouchRows,
+    kControllerRows,    kDeveloperRows,
+    kGameFilesRows,     kDownloadsRows,
+    kSystemRows,        {},
+    kUpdatesRows,       kAccessibilityRows,
+    kReplaysRows,       kSoundRows,
+    kModKeysRows,       kModPatrolRows,
+    kModGuardRows,      kModToolsRows,
+    kModChatRows,       {},
 };
 /// Each section's name, as its list entry shows it, in Page's order.
 constexpr std::array<std::string_view, page_count> kPageNames{
-    "Controls", "Engine Limits", "Language & Text", "Graphics",      "User Interface",
-    "Touch",    "Controller",    "Developer",       "Game files",    "Downloads",
-    "System",   "Game Content",  "Updates",         "Accessibility", "Replays",
-    "Keys",     "Patrolling",    "Guarding",        "Build tools",   "Snap & chat",
-    "",
+    "Controls",   "Engine Limits", "Language & Text", "Graphics",  "User Interface", "Touch",
+    "Controller", "Developer",     "Game files",      "Downloads", "System",         "Game Content",
+    "Updates",    "Accessibility", "Replays",         "Sound",     "Keys",           "Patrolling",
+    "Guarding",   "Build tools",   "Snap & chat",     "",
 };
 /// Each section's heading, in capitals, in Page's order.
 constexpr std::array<std::string_view, page_count> kPageHeadings{
-    "CONTROLS", "ENGINE LIMITS",       "LANGUAGE & TEXT",   "GRAPHICS",      "USER INTERFACE",
-    "TOUCH",    "CONTROLLER",          "DEVELOPER",         "GAME FILES",    "DOWNLOADS",
-    "SYSTEM",   "GAME CONTENT",        "UPDATES",           "ACCESSIBILITY", "REPLAYS",
-    "MOD KEYS", "PATROLLING BUILDERS", "GUARDING BUILDERS", "BUILD TOOLS",   "SNAP & CHAT",
+    "CONTROLS",
+    "ENGINE LIMITS",
+    "LANGUAGE & TEXT",
+    "GRAPHICS",
+    "USER INTERFACE",
+    "TOUCH",
+    "CONTROLLER",
+    "DEVELOPER",
+    "GAME FILES",
+    "DOWNLOADS",
+    "SYSTEM",
+    "GAME CONTENT",
+    "UPDATES",
+    "ACCESSIBILITY",
+    "REPLAYS",
+    "SOUND",
+    "MOD KEYS",
+    "PATROLLING BUILDERS",
+    "GUARDING BUILDERS",
+    "BUILD TOOLS",
+    "SNAP & CHAT",
     "",
 };
 /// Each section's automation word, in kebab case, in Page's order.
 /// Engine Limits' word is engine-limits; its enumerator stays common_tweaks.
 constexpr std::array<std::string_view, page_count> kPageWords{
-    "controls",   "engine-limits", "language",   "graphics",  "user-interface", "touch",
-    "controller", "developer",     "game-files", "downloads", "system",         "game-content",
-    "updates",    "accessibility", "replays",    "mod-keys",  "mod-patrol",     "mod-guard",
-    "mod-tools",  "mod-chat",      "registered",
+    "controls",   "engine-limits", "language",   "graphics",   "user-interface", "touch",
+    "controller", "developer",     "game-files", "downloads",  "system",         "game-content",
+    "updates",    "accessibility", "replays",    "sound",      "mod-keys",       "mod-patrol",
+    "mod-guard",  "mod-tools",     "mod-chat",   "registered",
 };
 static_assert(
     static_cast<std::size_t>(Page::registered) + 1 == page_count,
@@ -1093,26 +1150,29 @@ std::string sides_text(const SettingsModel& model) {
     return plain_or_of(limits.sides, limits.mod, limits.loaded_sides);
 }
 
-/// The hint under Weapon types and under Sides.
-constexpr std::string_view kModLimitsHint = "Set by the mod. Every player in a game has the same.";
+/// Returns the heading over the limits no player changes: who set them.
+std::string mod_limits_heading_text(const SettingsModel& model) {
+    return limits_shown(model).mod ? "SET BY THE MOD" : "SET BY THE GAME";
+}
 
 /// The heading over the limits the mod fixes. It keeps no setting.
 constexpr Spec mod_limits_heading_row() noexcept {
-    return kit::text<SettingsModel>("set-by-the-mod", "Set by the mod", nullptr);
+    Spec spec = kit::heading<SettingsModel>("set-by-the-mod", "SET BY THE MOD");
+    spec.label_text = &mod_limits_heading_text;
+    return spec;
 }
 
 /// Weapon types, read from the dialog's mod limits. It keeps no setting.
 constexpr Spec weapon_types_row() noexcept {
-    Spec spec = kit::text<SettingsModel>("weapon-types", "Weapon types", &weapon_types_text);
-    spec.hint = {kModLimitsHint, {}};
+    Spec spec =
+        kit::text<SettingsModel>("weapon-types", "Weapon types at most", &weapon_types_text);
+    spec.hint = {"Every player in a game has the same.", {}};
     return spec;
 }
 
 /// Sides, read from the dialog's mod limits. It keeps no setting.
 constexpr Spec sides_row() noexcept {
-    Spec spec = kit::text<SettingsModel>("sides", "Sides", &sides_text);
-    spec.hint = {kModLimitsHint, {}};
-    return spec;
+    return kit::text<SettingsModel>("sides", "Sides at most", &sides_text);
 }
 
 // Maximum frame rate, Text size, Hold delay, Pointer speed and Gyro speed.
@@ -1377,10 +1437,17 @@ bool shows_modern_fonts(const SettingsModel& model) {
 ///
 /// @param[in,out] model the model
 /// @param on the switch's new state
+/// 150% stays in the list when the game draws it without the modern fonts.
+bool offers_half_step(const SettingsModel& model) {
+    return shows_modern_fonts(model) ||
+           (model.dialog != nullptr && model.dialog->interface_at_one_and_a_half);
+}
+
 void set_modern_fonts(SettingsModel& model, bool on) {
     EngineSettings& settings = *model.settings;
     settings.modern_fonts = on;
-    settings.interface_size = interface_size_with_fonts(settings.interface_size, on);
+    if (!offers_half_step(model) || on)
+        settings.interface_size = interface_size_with_fonts(settings.interface_size, on);
 }
 
 /// Returns the Interface sizes the dialog offers now.
@@ -1390,7 +1457,7 @@ void set_modern_fonts(SettingsModel& model, bool on) {
 ///     but 150% while it shows them Off
 int32_t interface_size_count(const SettingsModel& model) {
     const auto every = static_cast<int32_t>(interface_size_choices.size());
-    return shows_modern_fonts(model) ? every : every - 1;
+    return offers_half_step(model) ? every : every - 1;
 }
 
 /// Returns the place among interface_size_choices of an item the dialog
@@ -1404,7 +1471,7 @@ std::size_t interface_size_place(const SettingsModel& model, int32_t item) {
     const auto fractional =
         static_cast<std::size_t>(choice_place(interface_size_choices, InterfaceSize::size_150));
     // Without the modern fonts the items from 150% on are one place on.
-    return shows_modern_fonts(model) || offered < fractional ? offered : offered + 1;
+    return offers_half_step(model) || offered < fractional ? offered : offered + 1;
 }
 
 /// Returns the item the dialog shows chosen: the size as the modern fonts
@@ -1413,7 +1480,7 @@ std::size_t interface_size_place(const SettingsModel& model, int32_t item) {
 /// @param model the model
 /// @return the item, from 0
 int32_t interface_size_item(const SettingsModel& model) {
-    const bool modern = shows_modern_fonts(model);
+    const bool modern = offers_half_step(model);
     const InterfaceSize shown = interface_size_with_fonts(model.settings->interface_size, modern);
     const int32_t place = choice_place(interface_size_choices, shown);
     const int32_t fractional = choice_place(interface_size_choices, InterfaceSize::size_150);
@@ -1488,8 +1555,6 @@ constexpr std::string_view kNeedsMemory = "Not in use: it needs at least 2 GB of
 
 /// The first line of Full 3D in use.
 constexpr std::string_view kFullInUse = "Full 3D in use: the card draws the view.";
-/// The first line of Legacy 3D in use.
-constexpr std::string_view kLegacyInUse = "Legacy 3D in use: the card draws the view.";
 /// The first line of a state that waits for a shared game to end, with
 /// Software for it; kStatusTexts holds it.
 constexpr std::string_view kSoftwareForSharedGame = "Software for this shared game.";
@@ -1502,12 +1567,12 @@ constexpr std::string_view kTwoDForSharedGame = "Hardware 2D for this shared gam
 constexpr std::string_view kTwoDForReplay = "Hardware 2D for this replay.";
 
 /// Every state's status, in AccelerationState's order.
-constexpr std::array<StatusText, 26> kStatusTexts{{
+constexpr std::array<StatusText, 27> kStatusTexts{{
     {AccelerationState::off_driver_skipped, kOff, kDriverSkipped},
     {AccelerationState::needs_memory_driver_skipped, kNeedsMemory, kDriverSkipped},
     {AccelerationState::needs_memory, kNeedsMemory, kProcessorDraws},
-    {AccelerationState::off_by_setting, kOff, "Hardware 2D lets the card scale it evenly."},
-    {AccelerationState::off_by_command_line, kOff, "For this run only. The setting is kept."},
+    {AccelerationState::off_by_setting, kOff, "Hardware 2D looks more even in a large window."},
+    {AccelerationState::off_by_command_line, kOff, "This lasts until you close the game."},
     {AccelerationState::environment_driver,
      "Not in use: the environment names a driver.",
      kProcessorDraws},
@@ -1544,11 +1609,14 @@ constexpr std::array<StatusText, 26> kStatusTexts{{
     {AccelerationState::full_waiting_for_game_end,
      kTwoDForSharedGame,
      "Full 3D takes effect from the next game."},
-    {AccelerationState::full_3d_fell_back,
-     "Legacy 3D in use: Full 3D could not start here.",
+    {AccelerationState::full_3d_processor_places,
+     "Full 3D in use: the processor places models.",
      kRetry},
+    {AccelerationState::full_3d_no_turning, "Full 3D in use: the view cannot turn here.", kRetry},
     {AccelerationState::in_use_on_another_driver, "Hardware 2D on another driver: one failed.", {}},
-    {AccelerationState::in_use_no_smoothing, "Hardware 2D; no smoothing when zoomed out here.", {}},
+    {AccelerationState::in_use_no_smoothing,
+     "Hardware 2D in use. Zoomed out, it looks rougher.",
+     {}},
     {AccelerationState::full_in_use, kFullInUse, {}},
     {AccelerationState::in_use, "Hardware 2D in use.", {}},
 }};
@@ -1568,7 +1636,6 @@ static_assert(status_texts_in_order(), "every state of the renderer has its stat
 /// The second line of the states that wait for a match to end: the
 /// renderer that takes effect after it.
 constexpr std::string_view kTwoDNextGame = "Hardware 2D takes effect from the next game.";
-constexpr std::string_view kLegacyNextGame = "Legacy 3D takes effect from the next game.";
 constexpr std::string_view kFullNextGame = "Full 3D takes effect from the next game.";
 /// The second line of Full in use, by its anti-aliasing: none, and 2, 4, 8
 /// and 16 samples across.
@@ -1616,8 +1683,6 @@ std::string_view next_game_line(const AccelerationStatus& acceleration) noexcept
     case Renderer::software:
     case Renderer::hardware_2d:
         return kTwoDNextGame;
-    case Renderer::legacy_3d:
-        return kLegacyNextGame;
     case Renderer::full_3d:
         return kFullNextGame;
     }
@@ -1657,15 +1722,15 @@ std::string_view full_line(uint8_t supersample) noexcept {
 std::string_view reach_line(AccelerationReach reach) noexcept {
     switch (reach) {
     case AccelerationReach::menus:
-        return "It scales the menus and the interface evenly.";
+        return "Menus and panels look even at any window size.";
     case AccelerationReach::zoomed_in:
-        return "It scales the interface and zoomed-in view evenly.";
+        return "Panels and a zoomed-in view look even.";
     case AccelerationReach::zoomed_out:
-        return "It scales evenly and smooths the zoomed-out view.";
+        return "The picture looks even, and smooth zoomed out.";
     case AccelerationReach::nearest_zoomed_out:
-        return "It smooths the zoomed-out view.";
+        return "A zoomed-out view looks smooth.";
     case AccelerationReach::nearest_none:
-        return "Here the view is drawn as with Software.";
+        return "On this computer it looks the same as Software.";
     }
     return {};
 }
@@ -1700,8 +1765,7 @@ std::string max_zoom_out_hint(const SettingsModel& model, std::size_t line) {
     switch (model.settings->max_zoom_out) {
     case ZoomOutLimit::automatic:
         return line_of(
-            {"As far as the view always went: 1/6 of normal size with a 3D renderer, else 1/2."},
-            line
+            {"Zooms out to 1/6 of normal size with a 3D renderer, or to 1/2 without one."}, line
         );
     case ZoomOutLimit::whole_map:
         return line_of(
@@ -1849,6 +1913,8 @@ std::string anti_aliasing_hint(const SettingsModel& model, std::size_t line) {
         return "In 3D the graphics card draws the view 1:1; a level draws it finer for smoother "
                "edges.";
     }
+    if (model.dialog != nullptr && model.dialog->smoothed_on_card_only)
+        return "Works in 3D: the graphics card draws the view finer for smoother edges.";
     if (settings.anti_aliasing == AntiAliasing::x16)
         return "Units drawn at 16x and scaled down. Needs a fast CPU.";
     if (static_cast<uint8_t>(settings.anti_aliasing) >= static_cast<uint8_t>(kDemandingLevel))
@@ -1856,10 +1922,38 @@ std::string anti_aliasing_hint(const SettingsModel& model, std::size_t line) {
     return "Units drawn at higher resolution and scaled down for smoother edges.";
 }
 
-/// Returns a line of Renderer's status.
+/// Returns what a renderer does, for a choice that is not in use yet.
+///
+/// @param renderer the renderer chosen
+/// @return the line, in English
+std::string_view chosen_renderer_line(Renderer renderer) noexcept {
+    switch (renderer) {
+    case Renderer::software:
+        return kOff;
+    case Renderer::hardware_2d:
+        return "Hardware 2D: the graphics card scales the picture.";
+    case Renderer::full_3d:
+        return "Full 3D: the graphics card draws the battlefield.";
+    }
+    return {};
+}
+
+/// Returns a line of Renderer's status: the host's while it speaks of the
+/// renderer the row shows, else what the renderer chosen does.
 std::string renderer_hint(const SettingsModel& model, std::size_t line) {
-    // Its hint is its status, which the host keeps up to date.
-    return std::string(status_line(acceleration_of(model), line));
+    const AccelerationStatus status = acceleration_of(model);
+    if (model.dialog != nullptr && model.dialog->locks.renderer == Lock::none) {
+        const Dialog& dialog = *model.dialog;
+        const Renderer chosen = shown_renderer(model.settings->renderer, dialog.offered_renderers);
+        const bool changed =
+            chosen != shown_renderer(dialog.opened.renderer, dialog.offered_renderers);
+        if (changed && chosen != asked_renderer(status))
+            return std::string(
+                line == 0 ? chosen_renderer_line(chosen)
+                          : std::string_view{line == 1 ? "Takes effect when you press OK." : ""}
+            );
+    }
+    return std::string(status_line(status, line));
 }
 
 /// Returns a line of Menu scaling's hint, by the way chosen.
@@ -1915,11 +2009,15 @@ std::string fog_of_war_hint(const SettingsModel& model, std::size_t line) {
 std::string lighter_far_units_hint(const SettingsModel& model, std::size_t line) {
     if (model.settings->lighter_far_units)
         return line_of(
-            {"In Enhanced Mode games, draws far units with simpler animated bodies on the "
-             "graphics card. Changes how they look."},
+            {"Units far away are drawn simpler, so large Enhanced Mode battles run faster. They "
+             "look a little different."},
             line
         );
-    return line_of({"Far units keep the full picture."}, line);
+    return line_of(
+        {"Units far away are drawn in full. On draws them simpler, so large Enhanced Mode battles "
+         "run faster."},
+        line
+    );
 }
 
 /// Returns a line of New unit shadows' hint, by the switch.
@@ -1927,12 +2025,18 @@ std::string new_unit_shadows_hint(const SettingsModel& model, std::size_t line) 
     // Which shadows units cast where the graphics card draws the
     // battlefield; the processor always casts the game's own.
     if (model.settings->new_unit_shadows)
-        return line_of({"Softer aircraft shadows, laid under every unit and tree (3D)."}, line);
+        return line_of(
+            {"Aircraft cast softer shadows, which never cover a unit or a tree. Needs Full 3D."},
+            line
+        );
     return line_of({"Units cast the original game's shadows, as trees and rocks do."}, line);
 }
 
 /// Returns a line of Zoomed out units' hint, by the way chosen.
 std::string zoomed_out_units_hint(const SettingsModel& model, std::size_t line) {
+    // The last line says why Icons is grey.
+    if (line == 1)
+        return "Icons cannot be chosen yet.";
     // What the way chosen draws past After zoom, and what it costs.
     switch (model.settings->zoomed_out_units) {
     case ZoomedOutUnits::rendered:
@@ -1942,10 +2046,7 @@ std::string zoomed_out_units_hint(const SettingsModel& model, std::size_t line) 
             line
         );
     case ZoomedOutUnits::dots:
-        return line_of(
-            {"Past After zoom, each unit is a dot of its owner's colour, framed while selected."},
-            line
-        );
+        return line_of({"Beyond After zoom, units show as dots in their player's colour."}, line);
     }
     return {};
 }
@@ -2048,9 +2149,22 @@ std::string window_frame_hint(const SettingsModel& model, std::size_t line) {
 std::string look_hint(const SettingsModel& model, std::size_t line) {
     switch (model.settings->look) {
     case Look::modern:
-        return line_of({"OA's screens in Barlow, a clear modern face."}, line);
-    case Look::classic:
+        return line_of({"OA's screens in a clear modern type."}, line);
+    case Look::classic: {
+        namespace languages = oa::data::languages;
+        const languages::Language& system =
+            model.dialog != nullptr && model.dialog->system_language != nullptr
+                ? *model.dialog->system_language
+                : languages::english();
+        if (languages::chosen_language(model.settings->language, system).needs !=
+            languages::TextNeeds::game_fonts)
+            return line_of(
+                {"OA's screens in the game's own bitmap fonts. They lack this language's letters, "
+                 "which stay in the modern fonts."},
+                line
+            );
         return line_of({"OA's screens in the game's own bitmap fonts."}, line);
+    }
     }
     return {};
 }
@@ -2332,6 +2446,15 @@ constexpr Spec linear(std::string_view id, std::string_view label, Hint hint) no
     );
 }
 
+/// Returns a volume as a percentage of the loudest its game plays.
+///
+/// @param model the model
+/// @return "0%" to "100%"
+template <uint32_t EngineSettings::* Field, uint32_t Loudest>
+std::string sound_level(const SettingsModel& model) {
+    return std::to_string((model.settings->*Field * 100 + Loudest / 2) / Loudest) + "%";
+}
+
 /// Returns an effect intensity as a percentage, including its Off endpoint.
 template <uint32_t EngineSettings::* Field>
 std::string intensity_text(const SettingsModel& model) {
@@ -2340,8 +2463,8 @@ std::string intensity_text(const SettingsModel& model) {
 
 /// Creates an effect slider with ten-percent steps and an Off endpoint.
 template <uint32_t EngineSettings::* Field>
-constexpr Spec effect_slider(std::string_view id, std::string_view label) noexcept {
-    return linear<Linear<uint32_t, Field, 0, 200, 10>, &intensity_text<Field>>(id, label, {});
+constexpr Spec effect_slider(std::string_view id, std::string_view label, Hint hint) noexcept {
+    return linear<Linear<uint32_t, Field, 0, 200, 10>, &intensity_text<Field>>(id, label, hint);
 }
 
 /// The Game files summary row: what is installed, and MANAGE….
@@ -2353,18 +2476,28 @@ constexpr Spec game_files_summary_row() noexcept {
     return changing(spec, &game_files_summary_hint, &lines<2>);
 }
 
-/// Returns UI kit gallery's hint as shown, broken into lines between words
-/// as wide as the dialog's class lets a line be.
+/// Returns a hint as shown. The classic look's is broken into lines between
+/// words as wide as the dialog's class lets a line be. The modern look's row
+/// wraps the whole sentence to its own width, so it stays one line here.
 ///
 /// @param model the model
+/// @param hint the hint, in English
+/// @param most the most lines it takes in the classic look
 /// @return the lines; at least one
-std::vector<std::string> kit_gallery_hint_lines(const SettingsModel& model) {
-    std::vector<std::string> broken = break_lines(
-        shown_text(kit_gallery_hint_text), line_characters(model), kit_gallery_hint_most_lines
-    );
+std::vector<std::string>
+hint_as_lines(const SettingsModel& model, std::string_view hint, std::size_t most) {
+    const std::string shown{shown_text(hint)};
+    if (model.dialog != nullptr && tall_controls(*model.dialog))
+        return {shown};
+    std::vector<std::string> broken = break_lines(shown, line_characters(model), most);
     if (broken.empty())
         broken.emplace_back();
     return broken;
+}
+
+/// Returns UI kit gallery's hint's lines.
+std::vector<std::string> kit_gallery_hint_lines(const SettingsModel& model) {
+    return hint_as_lines(model, kit_gallery_hint_text, kit_gallery_hint_most_lines);
 }
 
 /// Returns a line of UI kit gallery's hint.
@@ -2385,15 +2518,9 @@ constexpr std::string_view welcome_setup_hint_text =
 /// The most lines Welcome setup's hint takes.
 constexpr std::size_t welcome_setup_hint_most_lines = 2;
 
-/// Returns Welcome setup's hint as shown, broken into lines between words
-/// as wide as the dialog's class lets a line be.
+/// Returns Welcome setup's hint's lines.
 std::vector<std::string> welcome_setup_hint_lines(const SettingsModel& model) {
-    std::vector<std::string> broken = break_lines(
-        shown_text(welcome_setup_hint_text), line_characters(model), welcome_setup_hint_most_lines
-    );
-    if (broken.empty())
-        broken.emplace_back();
-    return broken;
+    return hint_as_lines(model, welcome_setup_hint_text, welcome_setup_hint_most_lines);
 }
 
 /// Returns a line of Welcome setup's hint.
@@ -2470,7 +2597,7 @@ std::size_t file_type_heading_hint_count(const SettingsModel& model) {
 /// The File Type Registration heading. It keeps no setting.
 constexpr Spec file_type_heading_row() noexcept {
     const Spec spec =
-        kit::text<SettingsModel>("file-type-registration", "File Type Registration", nullptr);
+        kit::text<SettingsModel>("file-type-registration", "File type registration", nullptr);
     return changing(spec, &file_type_heading_hint, &file_type_heading_hint_count);
 }
 
@@ -2536,36 +2663,55 @@ constexpr Spec game_files_location_row() noexcept {
     );
 }
 
-/// Renderer's levels: the renderers, in the table's order, each captioned
-/// and named from the table.
+/// Returns the renderers the strip offers.
+///
+/// @param model the model
+/// @return the dialog's offered renderers, or every one without a dialog
+std::span<const Renderer> offered_renderers(const SettingsModel& model) {
+    if (model.dialog == nullptr)
+        return renderers;
+    return model.dialog->offered_renderers;
+}
+
+/// Renderer's levels: the renderers the dialog offers, in the table's order,
+/// each captioned and named from the table.
 struct RendererStrip {
     /// Returns its levels.
-    static int32_t count(const SettingsModel&) { return static_cast<int32_t>(renderers.size()); }
+    static int32_t count(const SettingsModel& model) {
+        return static_cast<int32_t>(offered_renderers(model).size());
+    }
 
-    /// Returns the level it shows.
+    /// Returns the level it shows (shown_renderer).
     static int32_t get(const SettingsModel& model) {
-        return choice_place(renderers, model.settings->renderer);
+        const auto offered = offered_renderers(model);
+        const auto shown =
+            std::ranges::find(offered, shown_renderer(model.settings->renderer, offered));
+        return shown == offered.end() ? 0 : static_cast<int32_t>(shown - offered.begin());
     }
 
     /// Chooses a renderer, and the level of acceleration it presents with.
+    /// The level already shown keeps the renderer stored.
     static void set(SettingsModel& model, int32_t level) {
-        if (level < 0 || static_cast<std::size_t>(level) >= renderers.size())
+        const auto offered = offered_renderers(model);
+        if (level < 0 || static_cast<std::size_t>(level) >= offered.size() || level == get(model))
             return;
-        model.settings->set_renderer(renderers[static_cast<std::size_t>(level)]);
+        model.settings->set_renderer(offered[static_cast<std::size_t>(level)]);
     }
 
     /// Returns a level's caption, in English.
-    static std::string caption(const SettingsModel&, int32_t level) {
-        if (level < 0 || static_cast<std::size_t>(level) >= renderers.size())
+    static std::string caption(const SettingsModel& model, int32_t level) {
+        const auto offered = offered_renderers(model);
+        if (level < 0 || static_cast<std::size_t>(level) >= offered.size())
             return {};
-        return std::string(renderer_info(renderers[static_cast<std::size_t>(level)]).caption);
+        return std::string(renderer_info(offered[static_cast<std::size_t>(level)]).caption);
     }
 
     /// Returns a level's id: its renderer's stored word.
-    static std::string id(const SettingsModel&, int32_t level) {
-        if (level < 0 || static_cast<std::size_t>(level) >= renderers.size())
+    static std::string id(const SettingsModel& model, int32_t level) {
+        const auto offered = offered_renderers(model);
+        if (level < 0 || static_cast<std::size_t>(level) >= offered.size())
             return {};
-        return std::string(renderer_text(renderers[static_cast<std::size_t>(level)]));
+        return std::string(renderer_text(offered[static_cast<std::size_t>(level)]));
     }
 
     /// Returns its stepper.
@@ -2574,7 +2720,7 @@ struct RendererStrip {
     }
 };
 
-/// Renderer: a strip of four, on the line under its label, whose two hint
+/// Renderer: a strip of the renderers offered, on the line under its label, whose two hint
 /// lines are its status.
 constexpr Spec renderer_row() noexcept {
     Spec spec = kit::levels("renderer", "Renderer", RendererStrip::stepper(), renderer_level_width);
@@ -2703,6 +2849,8 @@ std::string key_layout_value(const SettingsModel& model) {
 }
 
 /// Returns Key layout's hint, with Cmd or Ctrl in place of {primary}.
+/// The dialog shows this row as its card, whose own words say where the
+/// layout applies, so no game needs a different hint here.
 std::string key_layout_hint(const SettingsModel& model, std::size_t line) {
     if (line != 0)
         return {};
@@ -2854,7 +3002,7 @@ constexpr Spec key_layout_for_mod_row() noexcept {
         },
         {}
     );
-    spec.control_width = choice_width;
+    spec.control_width = wide_choice_width;
     spec.label_text = &key_layout_for_mod_label;
     spec.hint_text = &key_layout_for_mod_hint;
     spec.hint_lines = &lines<1>;
@@ -2925,7 +3073,9 @@ constexpr Spec latching_row() noexcept {
         "Choose…",
         "choose",
         choose_latch_action,
-        {"Queue and the status strip latch: tap on, tap off. A chip shows each one on.", {}}
+        {"A key that latches works as a switch: press once for on, again for off. A label in the "
+         "battle shows which are on.",
+         {}}
     );
     spec.hint_lines = &lines<1>;
     return spec;
@@ -2936,11 +3086,6 @@ std::string overlay_places_value(const SettingsModel& model) {
     return std::string(
         shown_text(model.settings->move_overlays ? "Your places" : "The game's places")
     );
-}
-
-/// Overlay places' ARRANGE… can be pressed while Move overlays is on.
-bool overlays_move(const SettingsModel& model) {
-    return model.settings->move_overlays;
 }
 
 /// Overlay places: whose places the overlays show at, and ARRANGE…, which
@@ -2955,7 +3100,6 @@ constexpr Spec arrange_overlays_row() noexcept {
         arrange_overlays_action,
         {"Drag them on a picture of the match. Each window size keeps its own places.", {}}
     );
-    spec.enabled = &overlays_move;
     spec.hint_lines = &lines<1>;
     return spec;
 }
@@ -2989,16 +3133,109 @@ using S = Setting;
 using E = EngineSettings;
 using O = ModOptions;
 
-/// Enhanced Mode's hint. {revision} is the revision new games play.
+/// Enhanced Mode's hint: what it gives, and in which games.
 constexpr std::string_view enhanced_mode_hint_text =
-    "Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you "
-    "host. Applies from the next game.";
+    "Up to 10,000 units a player and larger battles than the original allows, in games you start "
+    "or host. Applies from the next game.";
 
-/// Returns Enhanced Mode's hint, naming Revision 1.
-std::string enhanced_mode_hint(const SettingsModel&, std::size_t line) {
-    if (line != 0)
+// Graphics packs: one switch for each pack the dialog lists.
+
+/// Each pack row's id, in the rows' order.
+constexpr std::array<std::string_view, most_graphics_pack_rows> kGraphicsPackIds{
+    "graphics-pack-1",
+    "graphics-pack-2",
+    "graphics-pack-3",
+    "graphics-pack-4",
+    "graphics-pack-5",
+    "graphics-pack-6",
+    "graphics-pack-7",
+    "graphics-pack-8",
+    "graphics-pack-9",
+    "graphics-pack-10",
+    "graphics-pack-11",
+    "graphics-pack-12",
+    "graphics-pack-13",
+    "graphics-pack-14",
+    "graphics-pack-15",
+    "graphics-pack-16",
+};
+
+/// A pack row's hint: the pack's version in place of {version}.
+constexpr std::string_view graphics_pack_version_text = "Version {version}";
+
+/// Returns the pack a row stands for: the dialog's, in its order.
+///
+/// @param model the model
+/// @param row the row among the pack rows, from 0
+/// @return the pack; null for a row past the dialog's packs, and with no dialog
+const GraphicsPackRow* graphics_pack_at(const SettingsModel& model, std::size_t row) {
+    if (model.dialog == nullptr || row >= model.dialog->graphics_packs.size())
+        return nullptr;
+    return &model.dialog->graphics_packs[row];
+}
+
+/// Tells whether a row's pack is on. A row with no pack reads On, the default.
+template <std::size_t Row>
+bool graphics_pack_row_on(const SettingsModel& model) {
+    const GraphicsPackRow* pack = graphics_pack_at(model, Row);
+    return pack == nullptr || graphics_pack_on(*model.settings, pack->id);
+}
+
+/// Turns a row's pack on or off. A row with no pack changes nothing.
+template <std::size_t Row>
+void set_graphics_pack_row(SettingsModel& model, bool on) {
+    if (const GraphicsPackRow* pack = graphics_pack_at(model, Row))
+        set_graphics_pack(*model.settings, pack->id, on);
+}
+
+/// Returns a row's label: the pack's name as its author wrote it, or its id
+/// where it has none.
+template <std::size_t Row>
+std::string graphics_pack_label(const SettingsModel& model) {
+    const GraphicsPackRow* pack = graphics_pack_at(model, Row);
+    if (pack == nullptr)
         return {};
-    return filled(enhanced_mode_hint_text, {{"revision", "1"}});
+    return pack->name.empty() ? pack->id : pack->name;
+}
+
+/// Returns a row's hint: the pack's version.
+template <std::size_t Row>
+std::string graphics_pack_hint(const SettingsModel& model, std::size_t line) {
+    const GraphicsPackRow* pack = graphics_pack_at(model, Row);
+    if (line != 0 || pack == nullptr)
+        return {};
+    return filled(graphics_pack_version_text, {{"version", pack->version}});
+}
+
+/// Returns how many hint lines a row has: one where the pack gives a version.
+template <std::size_t Row>
+std::size_t graphics_pack_hint_lines(const SettingsModel& model) {
+    const GraphicsPackRow* pack = graphics_pack_at(model, Row);
+    return pack != nullptr && !pack->version.empty() ? 1 : 0;
+}
+
+/// One pack's switch, read from and set in the settings' list of packs
+/// that are off.
+template <std::size_t Row>
+constexpr Spec graphics_pack_row() noexcept {
+    Spec spec = kit::toggle<SettingsModel>(
+        kGraphicsPackIds[Row], {}, &graphics_pack_row_on<Row>, &set_graphics_pack_row<Row>
+    );
+    spec.label_text = &graphics_pack_label<Row>;
+    return changing(spec, &graphics_pack_hint<Row>, &graphics_pack_hint_lines<Row>);
+}
+
+/// Open replay files' hint. A game whose own default is to keep every recording also names the
+/// second replay extension. Every other game keeps the sentence it has always shown, so its
+/// Replays page is unchanged.
+std::string open_replay_files_hint(const SettingsModel& model, std::size_t line) {
+    const bool keeps_all =
+        model.dialog != nullptr && model.dialog->defaults.replays_keep == ReplayKeep::forever;
+    return line_of(
+        {keeps_all ? "A .oademo, a .tkd or a .tad file opens in this copy."
+                   : "A .oademo or a .tad file opens in this copy."},
+        line
+    );
 }
 
 // clang-format off
@@ -3017,12 +3254,12 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
     {.setting = S::max_zoom_out,
      .spec = changing(wide(kit::choice("max-zoom-out", "Maximum zoom out",
                                        DropDown<ZoomOutLimit, 7, zoom_out_limits, &E::max_zoom_out, kZoomOutCaptions, &table_word<zoom_out_words, ZoomOutLimit>>::stepper()),
-                           choice_width),
+                           wide_choice_width),
                       &max_zoom_out_hint, &lines<1>)},
     {.setting = S::max_zoom_in,
      .spec = changing(wide(kit::choice("max-zoom-in", "Maximum zoom in",
                                        DropDown<ZoomInLimit, 4, zoom_in_limits, &E::max_zoom_in, kZoomInCaptions, &table_word<zoom_in_words, ZoomInLimit>>::stepper()),
-                           choice_width),
+                           wide_choice_width),
                       &max_zoom_in_hint, &lines<1>)},
     {.setting = S::view_past_map_edge,
      .spec = changing(kit::levels("view-past-map-edge", "View past the map's edge",
@@ -3072,8 +3309,8 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                     {"Full screen at this size, or a window of it. Applies when you press OK."}),
      .copy = &copy_field<&E::screen_size>},
     {.setting = S::developer_mode,
-     .spec = engine_switch<&E::developer_mode>("developer-mode", "Enable Developer Mode",
-                                               {"Your changes to the profile's hacks apply while on.", {}})},
+     .spec = engine_switch<&E::developer_mode>("developer-mode", "Enable developer mode",
+                                               {"Your own changes to the mod apply while this is on.", {}})},
     {.setting = S::frame_stats,
      .spec = engine_switch<&E::frame_stats>("frame-stats", "Show performance statistics",
                                             {"Frame and tick times over the battlefield.", {}})},
@@ -3090,7 +3327,7 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .copy = &copy_field<&E::language>},
     {.setting = S::modern_fonts,
      .spec = kit::toggle("modern-fonts", "Use modern fonts for game text", &engine_flag<&E::modern_fonts>, &set_modern_fonts,
-                         {"Modern fonts for in-game text, including internationalization."}),
+                         {"Clearer letters for the game's text. They can show every language."}),
      .lock = &Locks::modern_fonts},
     {.setting = S::text_outline,
      .spec = engine_switch<&E::text_outline>("text-outline", "Font outline",
@@ -3102,7 +3339,7 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = engine_switch<&E::text_background>("text-background", "Game text background",
                                                 {"A shaded box behind each line of game text.", {}})},
     {.setting = S::unicode_chat,
-     .spec = engine_switch<&E::unicode_chat>("unicode-chat", "Enable Unicode Multiplayer Chat",
+     .spec = engine_switch<&E::unicode_chat>("unicode-chat", "Enable Unicode multiplayer chat",
                                              {"Chat in any language with players who have it; others see ? for letters they lack."}),
      .lock = &Locks::unicode_chat},
     {.setting = S::text_size,
@@ -3265,12 +3502,14 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = changing(kit::levels("explosion-flash", "Explosion flash",
                                   LevelStrip<ExplosionFlash, 3, explosion_flash_choices, &E::explosion_flash, kExplosionFlashCaptions, &table_word<explosion_flash_words, ExplosionFlash>>::stepper(),
                                   explosion_flash_level_width),
-                      &explosion_flash_hint, &lines<1>)},
+                      &explosion_flash_hint, &lines<1>),
+     .lock = &Locks::card_effects},
     {.setting = S::zoomed_out_units,
      .spec = changing(kit::levels("zoomed-out-units", "Zoomed out units",
                                   LevelStrip<ZoomedOutUnits, 3, zoomed_out_units_choices, &E::zoomed_out_units, kZoomedOutUnitsCaptions, &zoomed_out_units_word, offered_zoomed_out_units>::stepper(),
                                   zoomed_out_units_level_width),
-                      &zoomed_out_units_hint, &lines<1>),
+                      &zoomed_out_units_hint, &lines<2>),
+     .lock = &Locks::card_effects,
      .copy = &copy_field<&E::zoomed_out_units>},
     {.setting = S::zoomed_out_after,
      .spec = changing(wide(kit::choice("zoomed-out-after", "After zoom",
@@ -3326,43 +3565,65 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = changing(engine_switch<&E::smooth_motion>("smooth-motion", "Smooth motion", {}),
                       &smooth_motion_hint, &lines<1>)},
     {.setting = S::weapon_lighting,
-     .spec = effect_slider<&E::weapon_lighting>("weapon-lighting", "Coloured weapon lighting")},
+     .spec = effect_slider<&E::weapon_lighting>(
+         "weapon-lighting", "Coloured weapon lighting",
+         {"How strongly shots light the ground in their own colour. 100% is normal, 200% the "
+         "most.", {}}),
+     .lock = &Locks::card_effects},
     {.setting = S::nanolathe_lighting,
-     .spec = effect_slider<&E::nanolathe_lighting>("nanolathe-lighting", "Nanolathe glow")},
+     .spec = effect_slider<&E::nanolathe_lighting>(
+         "nanolathe-lighting", "Nanolathe glow",
+         {"How brightly the nanolathe's spray glows while it builds. 100% is normal, 200% the "
+         "most.", {}})},
     {.setting = S::wreck_glow,
-     .spec = effect_slider<&E::wreck_glow>("wreck-glow", "Wreck glow")},
+     .spec = effect_slider<&E::wreck_glow>(
+         "wreck-glow", "Wreck glow",
+         {"How brightly fresh wrecks glow. 100% is normal, 200% the most.", {}})},
     {.setting = S::heat_distortion,
-     .spec = effect_slider<&E::heat_distortion>("heat-distortion", "Heat distortion")},
+     .spec = effect_slider<&E::heat_distortion>(
+         "heat-distortion", "Heat distortion",
+         {"How far hot air makes the picture shimmer. 100% is normal, 200% the most.", {}}),
+     .lock = &Locks::card_effects},
     {.setting = S::water_ripples,
-     .spec = effect_slider<&E::water_ripples>("water-ripples", "Water ripples"),
+     .spec = effect_slider<&E::water_ripples>(
+         "water-ripples", "Water ripples",
+         {"How strongly swells and ripples move the water. 100% is normal, 200% the most.", {}}),
      .lock = &Locks::water_effects},
     {.setting = S::coastal_waves,
-     .spec = effect_slider<&E::coastal_waves>("coastal-waves", "Coastal waves"),
+     .spec = effect_slider<&E::coastal_waves>(
+         "coastal-waves", "Coastal waves",
+         {"How strong the foam that runs to the shore is. 100% is normal, 200% the most.", {}}),
      .lock = &Locks::water_effects},
     {.setting = S::underwater_shimmer,
-     .spec = effect_slider<&E::underwater_shimmer>("underwater-shimmer", "Underwater shimmer"),
+     .spec = effect_slider<&E::underwater_shimmer>(
+         "underwater-shimmer", "Underwater shimmer",
+         {"How strongly the water tints and lights what is under it. 100% is normal, 200% the "
+         "most.", {}}),
      .lock = &Locks::water_effects},
     {.setting = S::naval_reflections,
-     .spec = effect_slider<&E::naval_reflections>("naval-reflections", "Naval reflections"),
+     .spec = effect_slider<&E::naval_reflections>(
+         "naval-reflections", "Naval reflections",
+         {"How clearly ships are mirrored in the water. 100% is normal, 200% the most.", {}}),
      .lock = &Locks::water_effects},
     {.setting = S::allow_full_3d,
      .spec = engine_switch<&E::allow_full_3d>("allow-full-3d", "3D camera", {"Alt and a drag turn and tilt the view."}),
      .lock = &Locks::camera_3d},
     {.setting = S::unlocked_camera,
-     .spec = engine_switch<&E::unlocked_camera>("unlocked-camera", "Unlocked camera", {"Allow angles outside the ideal range for TA art."}),
+     .spec = engine_switch<&E::unlocked_camera>("unlocked-camera", "Unlocked camera", {"Turn and tilt the view past the angles the game's pictures were drawn for."}),
      .lock = &Locks::unlocked_camera},
     {.setting = S::welcome_setup,
      .spec = welcome_setup_row(),
      .lock = &Locks::welcome_setup},
     {.setting = S::fog_of_war,
-     .spec = changing(kit::levels("fog-of-war", "Fog of War",
+     .spec = changing(kit::levels("fog-of-war", "Fog of war",
                                   LevelStrip<FogOfWar, 2, fog_of_war_choices, &E::fog_of_war, kFogOfWarCaptions, &table_word<fog_of_war_words, FogOfWar>>::stepper(),
                                   fog_of_war_level_width),
                       &fog_of_war_hint, &lines<1>),
      .copy = &copy_field<&E::fog_of_war>},
     {.setting = S::lighter_far_units,
      .spec = changing(engine_switch<&E::lighter_far_units>("lighter-far-units", "Lighter far units", {}),
-                      &lighter_far_units_hint, &lines<1>)},
+                      &lighter_far_units_hint, &lines<1>),
+     .lock = &Locks::card_effects},
     {.setting = S::new_unit_shadows,
      .spec = changing(engine_switch<&E::new_unit_shadows>("new-unit-shadows", "New unit shadows", {}),
                       &new_unit_shadows_hint, &lines<1>)},
@@ -3432,13 +3693,13 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = linear<RepeatDelay, &system_or_ms<&E::repeat_delay_ms>>(
          "repeat-delay",
          "Key repeat delay",
-         {"How soon a held camera, speed or page key repeats, and how fast.", {}}),
+         {"How long you hold a camera, speed or page key before it repeats.", {}}),
      .copy = &copy_field<&E::repeat_delay_ms>},
     {.setting = S::repeat_rate,
      .spec = linear<RepeatRate, &repeat_rate_text>(
          "repeat-rate",
          "Key repeat rate",
-         {"How soon a held camera, speed or page key repeats, and how fast.", {}}),
+         {"How fast a held camera, speed or page key repeats.", {}}),
      .copy = &copy_field<&E::repeat_rate>},
     {.setting = S::drag_threshold,
      .spec = linear<DragThreshold, &drag_threshold_text>(
@@ -3456,11 +3717,12 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = engine_switch<&E::move_overlays>(
          "move-overlays",
          "Move overlays",
-         {"The keys overlay, the chat line and the latch chips show where you put them.",
+         {"The key list, the chat line and latched keys' labels show where you put them.",
           "Off, they show where the game puts them."}),
      .copy = &copy_field<&E::move_overlays>},
     {.setting = S::arrange_overlays,
-     .spec = arrange_overlays_row()},
+     .spec = arrange_overlays_row(),
+     .lock = &Locks::arrange_overlays},
     {.setting = S::window_size,
      .spec = wide(kit::choice("window-size", "Window size",
                               DropDown<WindowSize, 4, window_size_choices, &E::window_size, kWindowSizeCaptions, &table_word<window_size_words, WindowSize>>::stepper(),
@@ -3518,10 +3780,15 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                               {"Replays you keep in the Library stay until you delete them."}),
                   choice_width)},
     {.setting = S::open_replay_files,
-     .spec = engine_switch<&E::replays_open_files>(
-         "open-replay-files",
-         "Open replay files with Open Annihilation",
-         {"A .oademo or a .tad file opens in this copy.", {}})},
+     .spec = changing(
+         engine_switch<&E::replays_open_files>(
+             "open-replay-files",
+             "Open replay files with Open Annihilation",
+             {"A .oademo or a .tad file opens in this copy.", {}}
+         ),
+         &open_replay_files_hint,
+         &lines<1>
+     )},
     {.setting = S::colour_vision,
      .spec = wide(kit::choice(
                       "colour-vision",
@@ -3552,7 +3819,9 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = engine_switch<&E::speak_ticker>(
          "speak-ticker",
          "Speak the ticker",
-         {"The ticker repeats, so it stays quiet until this is on.", {}})},
+         {"Reads the news line that runs across the screen aloud. It says the same things again and "
+          "again.",
+          {}})},
     {.setting = S::always_show_focus,
      .spec = engine_switch<&E::always_show_focus>(
          "always-show-focus",
@@ -3564,18 +3833,15 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                          frame_graph_level_width,
                          {"How many seconds of frames the graph shows.", {}})},
     {.setting = S::enhanced_mode,
-     .spec = changing(kit::toggle(
+     .spec = kit::toggle(
          "enhanced-mode", "Enhanced Mode",
          &enhanced_mode_on, &set_enhanced_mode,
-         {}),
-         &enhanced_mode_hint, &lines<1>),
+         {enhanced_mode_hint_text, {}}),
      .lock = &Locks::enhanced_mode,
      .copy = &copy_field<&E::enhanced_mode>},
     {.setting = S::graphics_card,
      .spec = graphics_card_row(),
      .lock = &Locks::graphics_card},
-    {.setting = S::graphics_mode_heading,
-     .spec = kit::heading<SettingsModel>("graphics-mode", "GRAPHICS MODE")},
     {.setting = S::display_heading,
      .spec = kit::heading<SettingsModel>("display", "DISPLAY")},
     {.setting = S::camera_heading,
@@ -3598,6 +3864,44 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                               DropDown<CursorSize, 5, cursor_size_choices, &E::cursor_size, kCursorSizeCaptions, &text_word<&cursor_size_text, CursorSize>>::stepper(),
                               {"How large the mouse cursor is drawn. 100% is the original game's size."}),
                   choice_width)},
+    {.setting = S::hardware_cursor,
+     .spec = engine_switch<&E::hardware_cursor>(
+         "hardware-cursor",
+         "Hardware cursor",
+         {"The system draws the game's cursor as its own pointer, at its original size. Off, "
+          "the game draws it.",
+          {}})},
+    {.setting = S::effects_volume,
+     .spec = linear<Linear<uint32_t, &E::effects_volume, 0, 64, 1>, &sound_level<&E::effects_volume, 64>>(
+         "effects-volume", "Sound effects", {})},
+    {.setting = S::music_volume,
+     .spec = linear<Linear<uint32_t, &E::music_volume, 0, 127, 1>, &sound_level<&E::music_volume, 127>>(
+         "music-volume", "Music volume", {})},
+    {.setting = S::music_enabled,
+     .spec = engine_switch<&E::music_enabled>("music-enabled", "Play music", {})},
+    {.setting = S::unit_speech,
+     .spec = engine_switch<&E::unit_speech>("unit-speech", "Unit speech", {})},
+    {.setting = S::left_click_orders,
+     .spec = engine_switch<&E::left_click_orders>(
+         "left-click-orders", "Left-click orders", {"Turn off to give orders with a right-click.", {}})},
+    {.setting = S::graphics_packs_heading,
+     .spec = kit::heading<SettingsModel>("graphics-packs", "GRAPHICS PACKS")},
+    {.setting = S::graphics_pack_1, .spec = graphics_pack_row<0>()},
+    {.setting = S::graphics_pack_2, .spec = graphics_pack_row<1>()},
+    {.setting = S::graphics_pack_3, .spec = graphics_pack_row<2>()},
+    {.setting = S::graphics_pack_4, .spec = graphics_pack_row<3>()},
+    {.setting = S::graphics_pack_5, .spec = graphics_pack_row<4>()},
+    {.setting = S::graphics_pack_6, .spec = graphics_pack_row<5>()},
+    {.setting = S::graphics_pack_7, .spec = graphics_pack_row<6>()},
+    {.setting = S::graphics_pack_8, .spec = graphics_pack_row<7>()},
+    {.setting = S::graphics_pack_9, .spec = graphics_pack_row<8>()},
+    {.setting = S::graphics_pack_10, .spec = graphics_pack_row<9>()},
+    {.setting = S::graphics_pack_11, .spec = graphics_pack_row<10>()},
+    {.setting = S::graphics_pack_12, .spec = graphics_pack_row<11>()},
+    {.setting = S::graphics_pack_13, .spec = graphics_pack_row<12>()},
+    {.setting = S::graphics_pack_14, .spec = graphics_pack_row<13>()},
+    {.setting = S::graphics_pack_15, .spec = graphics_pack_row<14>()},
+    {.setting = S::graphics_pack_16, .spec = graphics_pack_row<15>()},
 }};
 // clang-format on
 
@@ -3748,7 +4052,6 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "frame-graph",
     "enhanced-mode",
     "graphics-card",
-    "graphics-mode",
     "display",
     "camera",
     "units",
@@ -3756,6 +4059,29 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "water",
     "play-any-game",
     "cursor-size",
+    "hardware-cursor",
+    "effects-volume",
+    "music-volume",
+    "music-enabled",
+    "unit-speech",
+    "left-click-orders",
+    "graphics-packs",
+    "graphics-pack-1",
+    "graphics-pack-2",
+    "graphics-pack-3",
+    "graphics-pack-4",
+    "graphics-pack-5",
+    "graphics-pack-6",
+    "graphics-pack-7",
+    "graphics-pack-8",
+    "graphics-pack-9",
+    "graphics-pack-10",
+    "graphics-pack-11",
+    "graphics-pack-12",
+    "graphics-pack-13",
+    "graphics-pack-14",
+    "graphics-pack-15",
+    "graphics-pack-16",
 };
 
 /// Tells whether every row stands at its setting's place and is named by
@@ -3832,6 +4158,7 @@ Dialog offering(
     dialog.steam_input = context.steam_input;
     dialog.steam_deck_panel_hz = context.steam_deck_panel_hz;
     dialog.file_type_switches = context.file_type_switches;
+    dialog.graphics_packs.resize(std::min(context.graphics_packs, most_graphics_pack_rows));
     return dialog;
 }
 
@@ -4006,8 +4333,6 @@ std::string_view status_line(const AccelerationStatus& acceleration, std::size_t
     if (line == 0) {
         if (waiting)
             return waiting_line(acceleration);
-        if (full_in_use(acceleration.state) && asked_renderer(acceleration) == Renderer::legacy_3d)
-            return kLegacyInUse;
         return text.first;
     }
     if (line == 1) {
@@ -4028,8 +4353,16 @@ std::string_view page_heading(Page page) noexcept {
     return kPageHeadings[std::min(static_cast<std::size_t>(page), kPageHeadings.size() - 1)];
 }
 
+namespace {
+
+/// Returns every row a section can show, the rows left out among them.
+///
+/// @param page the section
+/// @param section a check's own section; null for the dialog's
+/// @param context what the dialog shows beyond each setting's rows
+/// @return its settings, top to bottom
 std::span<const Setting>
-section_settings(Page page, const SectionHooks* section, const RowContext& context) {
+every_section_setting(Page page, const SectionHooks* section, const RowContext& context) {
     if (section == nullptr || section->settings == nullptr) {
         if (page == Page::system)
             return context.file_type_switches ? std::span<const Setting>(kSystemRuntimeRows)
@@ -4038,11 +4371,43 @@ section_settings(Page page, const SectionHooks* section, const RowContext& conte
             return std::span<const Setting>(kSteamInputControllerRows);
         if (page == Page::language && context.library_link)
             return std::span<const Setting>(kLanguageLibraryRows);
+        if (page == Page::controls && context.game_controls)
+            return context.played_mod ? std::span<const Setting>(kControlsModWithGameOptions)
+                                      : std::span<const Setting>(kControlsWithGameOptions);
         if (page == Page::controls && context.played_mod)
             return std::span<const Setting>(kControlsModRows);
+        if (page == Page::graphics && context.graphics_packs > 0)
+            return std::span<const Setting>(kGraphicsWithPacks)
+                .first(
+                    kGraphicsRows.size() + 1 +
+                    std::min(context.graphics_packs, most_graphics_pack_rows)
+                );
         return page_settings(page);
     }
     return section->settings(section->context, page);
+}
+
+} // namespace
+
+std::vector<Setting>
+section_settings(Page page, const SectionHooks* section, const RowContext& context) {
+    const auto every = every_section_setting(page, section, context);
+    std::vector<Setting> listed;
+    listed.reserve(every.size());
+    // A heading waits for a row under it.
+    std::optional<Setting> waiting;
+    for (const Setting setting : every) {
+        if (std::ranges::find(context.left_out, setting) != context.left_out.end())
+            continue;
+        if (row_spec(setting).kind == kit::RowKind::heading) {
+            waiting = setting;
+            continue;
+        }
+        if (waiting)
+            listed.push_back(*std::exchange(waiting, std::nullopt));
+        listed.push_back(setting);
+    }
+    return listed;
 }
 
 std::span<const oa::data::languages::Language* const> offered_languages() {

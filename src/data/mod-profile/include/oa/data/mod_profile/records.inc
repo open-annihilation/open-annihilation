@@ -419,6 +419,24 @@ struct UiUnitCounters {
     bool operator==(const UiUnitCounters&) const = default;
 };
 
+/// ui.self-destruct-countdown: A unit with a self-destruct order shows the count it has left as a
+/// number above its health bar (3.1c: no number; its owner hears the count). Kingdoms has this hack
+/// too.
+struct UiSelfDestructCountdown {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiSelfDestructCountdown&) const = default;
+};
+
+/// ui.select-commander-at-start: A new battle opens with the player's commander selected (3.1c:
+/// nothing selected). In Kingdoms, which has this hack too, it is the monarch. A loaded game keeps
+/// the selection it was saved with.
+struct UiSelectCommanderAtStart {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiSelectCommanderAtStart&) const = default;
+};
+
 /// ui.aircraft-repair-spray: An aircraft repairing a unit sprays nanolathe only while the repair
 /// goes on (3.1c: also while its player cannot pay for it).
 struct UiAircraftRepairSpray {
@@ -681,6 +699,8 @@ struct UiRules {
     UiVeterancyLabel veterancy_label{};
     UiHealthBarColours health_bar_colours{};
     UiUnitCounters unit_counters{};
+    UiSelfDestructCountdown self_destruct_countdown{};
+    UiSelectCommanderAtStart select_commander_at_start{};
     UiAircraftRepairSpray aircraft_repair_spray{};
     UiChatLayout chat_layout{};
     UiShadingFloor shading_floor{};
@@ -713,10 +733,12 @@ struct Identity {
     std::array<int32_t, 2> replay_network_version{3, 1};
     /// identity.display-version: Main-menu version text. 3.1c: v3.1.
     std::string display_version{"v3.1"};
-    /// identity.side-names: Names of the side slots that the game itself uses for AI player names,
-    /// elimination messages and side-button gadget names (SIDEDATA keeps its own copies for
-    /// everything else): one a side, two or more, and no more than the profile's limits.sides;
-    /// every side past the last name takes the last. 3.1c: [Arm, Core].
+    /// identity.side-names: Names the game uses for computer players, elimination messages and the
+    /// side-button gadgets: one a side, in the game's side-data order, and no more than the
+    /// profile's limits.sides; a side past the last name takes the last. The campaign list's side
+    /// key, and the campaign it opens on, stay the names in the game's side data. When no side
+    /// count has been loaded from that data, the lobby's side count is the number of these names.
+    /// 3.1c: [Arm, Core].
     std::vector<std::string> side_names{"Arm", "Core"};
     /// identity.watcher-side-frame: Frame of the battle room's SIDEx art that a watching player's
     /// side button shows, 0 to 63. 3.1c draws frame 2, the art after Arm and Core; a mod whose

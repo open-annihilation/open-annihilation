@@ -9,7 +9,7 @@
 #include "oa/netgame/http_fixture/server.hpp"
 
 #include "oa/base/threads.hpp"
-#include "oa/netgame/stream_socket.hpp"
+#include "oa/netgame/socket/stream_socket.hpp"
 
 #include <zlib.h>
 

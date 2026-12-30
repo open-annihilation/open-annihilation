@@ -31,6 +31,7 @@
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/screen_registry.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::app {
 oa::boneyards::console::StatusWidget* boneyards_console_status_widget();

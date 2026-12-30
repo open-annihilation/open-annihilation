@@ -8,7 +8,8 @@
       # The systems this builds on. macOS is to come: the engine expects its
       # files inside an application bundle there, which the install below does
       # not make, and nix refuses a package whose platforms do not name the
-      # system it is asked for.
+      # system it is asked for. These attributes are developer builds. The
+      # suite makes the release packages.
       systems = [ "x86_64-linux" "aarch64-linux" ];
 
       # The toolchain overlay goes on the Windows 95 set alone. It changes
@@ -161,7 +162,21 @@
           i686Flags = [ "-march=i686" "-mno-sse2" "-fno-ipa-icf" ];
         in
         {
+          # Developer builds of the Linux game. On the matching host the
+          # attribute is the native build. linux-armhf is always a cross
+          # build. Each store path carries the source revision. The
+          # executable starts either game with --game totala or --game
+          # kingdoms. These are not the suite's release packages.
+          linux-x86_64 =
+            if system == "x86_64-linux" then (linux pkgs).game
+            else (linux pkgs.pkgsCross.gnu64).game;
+          linux-arm64 =
+            if system == "aarch64-linux" then (linux pkgs).game
+            else (linux pkgs.pkgsCross.aarch64-multiplatform).game;
+          linux-armhf = (linux pkgs.pkgsCross.armv7l-hf-multiplatform).game;
+
           # `nix build` with no attribute builds the game for this system.
+          # On x86_64-linux this is the same derivation as linux-x86_64.
           default = (linux pkgs).game;
           inherit (linux pkgs) textFonts pageFonts;
 

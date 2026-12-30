@@ -1078,8 +1078,10 @@ OA_XP_DEFINE_SYSTEM(get_long_path_name, GetLongPathNameW, 12);
 
 /// Takes the handle of the module a name or an address names.
 ///
-/// Windows 95 has no reference counting to keep or to leave unchanged, so only
-/// the address and the name are used.
+/// The caller owns a reference to the module, as on later systems, unless the
+/// flags leave the count unchanged. The C++ runtime takes one for each object
+/// of a thread that needs destruction and frees it afterwards. Without the
+/// reference, those frees would unload the program while it ends.
 ///
 /// @param flags GET_MODULE_HANDLE_EX_FLAG_ ones
 /// @param name the module's name, or an address in it
@@ -1109,6 +1111,21 @@ BOOL WINAPI get_module_handle_ex(DWORD flags, LPCWSTR name, HMODULE* module) {
     }
     if (found == nullptr)
         return FALSE;
+    if ((flags & GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT) == 0) {
+        // Loading a module that is there already only counts one more reference.
+        char path[MAX_PATH + 1] = {};
+        const DWORD length = GetModuleFileNameA(found, path, sizeof(path));
+        if (length == 0 || length >= sizeof(path))
+            return FALSE;
+        const HMODULE counted = LoadLibraryA(path);
+        if (counted == nullptr)
+            return FALSE;
+        if (counted != found) {
+            FreeLibrary(counted);
+            SetLastError(ERROR_MOD_NOT_FOUND);
+            return FALSE;
+        }
+    }
     *module = found;
     return TRUE;
 }
@@ -1677,15 +1694,61 @@ OA_XP_DEFINE_SYSTEM(create_file_w, CreateFileW, 28);
 //
 // MOVEFILE_REPLACE_EXISTING is the flag that matters and the one that must not
 // be faked. MoveFile will not write over a file that is there — measured,
-// ERROR_ALREADY_EXISTS, 183 — so the file that is there is removed first, and
-// when that cannot be done the failure is reported rather than the move being
-// allowed to appear to have worked and lose what was there.
+// ERROR_ALREADY_EXISTS, 183 — so the file that is there first moves to a name
+// of its own in the same folder. It is removed once the new one is in its
+// place, and moves back when the move fails, so that a failure loses neither.
+// A program that ends between the two moves leaves it under that name, and so
+// does a move back that fails each time it is tried.
 //
 // MOVEFILE_WRITE_THROUGH is not honoured: the old file is gone and the new one
 // is in its place before this returns, but nothing here can promise more than
 // the write that has already been done to the file. MOVEFILE_DELAY_UNTIL_REBOOT
 // is refused outright, because the entry it needs cannot be written from here
 // and doing the move now would be a different thing from what was asked for.
+
+/// Moves the file a move is to replace to a name of its own in its folder.
+///
+/// A folder and a read-only file are refused, as MoveFileEx refuses them.
+///
+/// @param path the file
+/// @param[out] aside the name it has now, MAX_PATH + 1 characters; empty when there is no file
+/// @return false when the file cannot be moved, which GetLastError tells of
+bool move_aside(const char* path, char* aside) noexcept {
+    const DWORD attributes = GetFileAttributesA(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+        return true;
+    if ((attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY)) != 0) {
+        SetLastError(ERROR_ACCESS_DENIED);
+        return false;
+    }
+    char folder[MAX_PATH + 1] = {};
+    char* name = nullptr;
+    const DWORD length = GetFullPathNameA(path, sizeof(folder), folder, &name);
+    if (length == 0 || length >= sizeof(folder) || name == nullptr)
+        return false;
+    *name = '\0';
+    // The name is made by making an empty file, which the move cannot write over.
+    if (GetTempFileNameA(folder, "oa", 0, aside) == 0 || !DeleteFileA(aside) ||
+        !MoveFileA(path, aside)) {
+        aside[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+/// Moves the file that move_aside moved back to its own name.
+///
+/// Another program, such as a virus scanner, may have it open for a moment,
+/// so the move is tried a few times.
+///
+/// @param aside the name it has now
+/// @param path its own name
+void move_back(const char* aside, const char* path) noexcept {
+    constexpr int most_tries = 20;
+    constexpr DWORD wait_ms = 50;
+    for (int tries = 1; !MoveFileA(aside, path) && tries < most_tries; ++tries)
+        Sleep(wait_ms);
+}
 
 extern "C" BOOL WINAPI
 move_file_ex_w(LPCWSTR from, LPCWSTR to, DWORD flags) __asm__(OA_XP_SYSTEM_SYMBOL(MoveFileExW, 12));
@@ -1703,26 +1766,31 @@ BOOL WINAPI move_file_ex_w(LPCWSTR from, LPCWSTR to, DWORD flags) {
         return FALSE;
     }
     const bool replace = (flags & MOVEFILE_REPLACE_EXISTING) != 0;
-    if (replace) {
-        SetLastError(ERROR_SUCCESS);
-        if (!DeleteFileA(destination)) {
-            // A destination that is not there is what a save normally has.
-            const DWORD error = GetLastError();
-            if (error != ERROR_SUCCESS && error != ERROR_FILE_NOT_FOUND &&
-                error != ERROR_PATH_NOT_FOUND)
-                return FALSE;
-        }
-    }
-    if (MoveFileA(source, destination))
+    // Empty when nothing is there to replace.
+    char aside[MAX_PATH + 1] = {};
+    if (replace && !move_aside(destination, aside))
+        return FALSE;
+    if (MoveFileA(source, destination)) {
+        if (aside[0] != '\0')
+            DeleteFileA(aside);
         return TRUE;
+    }
     const DWORD moved_error = GetLastError();
     // A move between two volumes is what COPY_ALLOWED is for, and a copy with
     // the original removed leaves the same thing behind.
     if ((flags & MOVEFILE_COPY_ALLOWED) != 0) {
         SetLastError(ERROR_SUCCESS);
-        if (CopyFileA(source, destination, replace ? FALSE : TRUE) && DeleteFileA(source))
+        if (CopyFileA(source, destination, replace ? FALSE : TRUE) && DeleteFileA(source)) {
+            if (aside[0] != '\0')
+                DeleteFileA(aside);
             return TRUE;
+        }
+        // What the copy left would be in the way of the old file.
+        if (aside[0] != '\0')
+            DeleteFileA(destination);
     }
+    if (aside[0] != '\0')
+        move_back(aside, destination);
     SetLastError(moved_error);
     return FALSE;
 }

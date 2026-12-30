@@ -1,0 +1,25 @@
+open-annihilation reference cases, format 1
+checksum 0b0ee8830b3b577e
+What the game does in fixed cases, for message_ring_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+ring_reset cases 6
+game_write	game_read	world	first_change	change_count
+0	0	0:0	0	0
+0	29	0:0	0	1
+29	0	0:0	1	1
+8	18	0:0	2	2
+21	21	0:0	4	2
+65535	256	0:0	6	3
+
+ring_reset changes 9
+buffer	offset	value
+0	12396	0x00
+0	12394	0x00
+0	12394	0x00
+0	12396	0x00
+0	12394	0x00
+0	12396	0x00
+0	12394	0x00
+0	12395	0x00
+0	12397	0x00

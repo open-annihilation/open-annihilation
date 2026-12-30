@@ -5,21 +5,26 @@
 // today's placement, the triangles, colours, textures, normals and piece
 // hierarchy of synthetic models rasterised from their meshes against today's
 // model images at rest and turned, malformed models refused, the memory a
-// mesh holds, and with --data every unit model of the installed game
-// rasterised from its mesh against today's images, at rest and turned.
+// mesh holds, the faces of a graphics pack's model as triangles with their
+// own coordinates and pictures, and with --data every unit model of the
+// installed game rasterised from its mesh against today's images, at rest
+// and turned.
 #include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/present/display.hpp"
 #include "oa/present/model/model_draw.hpp"
 #include "oa/present/palette_tables.hpp"
+#include "oa/present/scene/model_values.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cmath>
 #include <cstdio>
@@ -36,11 +41,13 @@ namespace {
 
 using namespace oa::present::gpu_world;
 namespace draw = oa::present::model;
+namespace scene = oa::present::scene;
 using oa::Sprite;
 using oa::formats::objects3d::FixedVector3;
 using oa::formats::objects3d::Model;
 using oa::formats::objects3d::Object;
 using oa::formats::objects3d::Primitive;
+using oa::present::scene::MeshModel;
 using oa::sim::model_runtime::Instance;
 using oa::sim::model_runtime::PieceFlag;
 using oa::sim::model_runtime::PieceState;
@@ -86,26 +93,15 @@ constexpr std::size_t least_installed_models = 100;
 constexpr std::size_t tolerated_total_bytes = 16U << 20U;
 constexpr std::size_t tolerated_model_bytes = 512U << 10U;
 
-int32_t wrap_add(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b));
-}
-
-int32_t wrap_sub(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
-}
-
-int32_t wrap_mul(int32_t a, int32_t b) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(a) * static_cast<uint32_t>(b));
-}
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
+using oa::base::game_math::wrap_mul;
 
 int32_t to_fixed(int32_t value) noexcept {
     return wrap_mul(value, fixed_one);
 }
 
-/// Today's whole part of a 16.16 value, as the image builders take it.
-int32_t hi(int32_t value) noexcept {
-    return static_cast<int16_t>(static_cast<uint32_t>(value) >> 16);
-}
+using oa::base::game_math::signed_high_word;
 
 float world(int32_t value) noexcept {
     return static_cast<float>(value) / fixed_units_per_world_unit;
@@ -171,7 +167,7 @@ struct RasterMode {
     const uint8_t* shade_table{};
     const float* light{};
     float light_scale{};
-    int32_t depth_base{draw::model_depth_base};
+    int32_t depth_base{oa::present::scene::model_depth_base};
     uint8_t team{};
 };
 
@@ -226,18 +222,23 @@ void scan_edge(
 }
 
 /// Fetches a texel as today's unmasked loop does: 0 outside the sampler window.
-uint8_t texel(const Sprite& texture, int32_t u, int32_t v) noexcept {
+uint8_t texel(const scene::FacePicture& texture, int32_t u, int32_t v) noexcept {
     const int32_t offset = wrap_add(u >> 16, wrap_mul(v >> 16, texture.width));
     if (offset < 0 || static_cast<uint32_t>(offset) >= sampler_window)
         return 0;
-    return static_cast<const uint8_t*>(texture.data)[offset];
+    return texture.indices[offset];
 }
 
 /// Samples one span as today's span samplers do: linear steps of the
 /// interpolants, the depth test when there is a plane, the shade remap of a
 /// colour always and of a texel only with a depth plane.
 void sample_span(
-    Image& image, int32_t y, Row row, const RasterMode& mode, const Sprite* texture, uint8_t color
+    Image& image,
+    int32_t y,
+    Row row,
+    const RasterMode& mode,
+    const scene::FacePicture* texture,
+    uint8_t color
 ) {
     const int32_t span = wrap_sub(row.right, row.left);
     const int32_t du = wrap_sub(row.u_right, row.u_left) / span;
@@ -294,7 +295,7 @@ void raster_polygon(
     Image& image,
     std::span<const Corner> corners,
     const RasterMode& mode,
-    const Sprite* texture,
+    const scene::FacePicture* texture,
     uint8_t color
 ) {
     const auto count = static_cast<int32_t>(corners.size());
@@ -346,17 +347,15 @@ void raster_polygon(
     }
 }
 
-/// The frame a texture shows for a mesh primitive, from the sequence the
+/// The frame a texture shows for a mesh primitive, from the frames the
 /// mesh names: the first frame, or the team's; null for a frame today's
 /// samplers cannot read.
-const Sprite* frame_of(const MeshTexture& texture, uint8_t team) {
-    if (texture.sequence == nullptr)
-        return nullptr;
+const scene::FacePicture* frame_of(const MeshTexture& texture, uint8_t team) {
     const std::size_t index = texture.kind == TextureKind::team ? team : 0;
-    if (index >= texture.sequence->frames.size())
+    if (index >= texture.frames.size())
         return nullptr;
-    const Sprite& frame = texture.sequence->frames[index];
-    return frame.data != nullptr ? &frame : nullptr;
+    const scene::FacePicture& frame = texture.frames[index];
+    return frame.indices != nullptr ? &frame : nullptr;
 }
 
 /// Places one corner of a mesh for the walk from the transformed vertex it
@@ -367,7 +366,7 @@ Corner place_corner(
     const VertexNormal& normal,
     const Image& image,
     const RasterMode& mode,
-    const Sprite* texture,
+    const scene::FacePicture* texture,
     bool lit
 ) {
     const PixelPoint pixel = pixel_of_model_point(point, mode.depth_base);
@@ -379,9 +378,19 @@ Corner place_corner(
         corner.u = static_cast<int32_t>(vertex.u * static_cast<float>(texture->width - 1));
         corner.v = static_cast<int32_t>(vertex.v * static_cast<float>(texture->height - 1));
     }
-    corner.shade = draw::unlit_shade;
+    corner.shade = oa::present::scene::unlit_shade;
     if (lit)
-        corner.shade = shade_row(normal.x, normal.y, normal.z, mode.light, mode.light_scale);
+        corner.shade = shade_row(
+            normal.x,
+            normal.y,
+            normal.z,
+            oa::present::ModelPolicy{
+                {mode.light[0], mode.light[1], mode.light[2]},
+                mode.light_scale,
+                oa::present::ModelShading::corner_wrapped,
+                0
+            }
+        );
     return corner;
 }
 
@@ -408,11 +417,11 @@ void raster_mesh(
         if (lit && !mode.normals_from_mesh)
             vertex_normals(
                 instance.model().objects[state.object_index],
-                prepared.objects[state.object_index],
+                prepared.mesh.objects[state.object_index],
                 state.transformed_vertices,
                 normals
             );
-        const auto corner_of = [&](uint32_t v, const Sprite* texture) {
+        const auto corner_of = [&](uint32_t v, const scene::FacePicture* texture) {
             const MeshVertex& vertex = mesh.vertices[v];
             const uint16_t source = mesh.source_vertex[v];
             // An unlit corner's normal goes unread.
@@ -427,7 +436,7 @@ void raster_mesh(
         for (uint32_t p = piece.first_primitive; p < piece.first_primitive + piece.primitive_count;
              ++p) {
             const MeshPrimitive& run = mesh.primitives[p];
-            const Sprite* texture = nullptr;
+            const scene::FacePicture* texture = nullptr;
             if ((run.flags & primitive_flag_textured) != 0) {
                 texture = frame_of(mesh.textures[run.texture], mode.team);
                 if (texture == nullptr)
@@ -782,7 +791,7 @@ struct Scene {
     Scene& operator=(const Scene&) = delete;
 
     MeshBuildError build(ModelMesh& mesh, float gamma = 1.0F) const {
-        return build_model_mesh(*model, *prepared, library.textures, palette, gamma, mesh);
+        return build_model_mesh(*model, prepared->mesh, palette, gamma, mesh);
     }
 
     /// Rasterises the mesh in the frame of today's image in one mode and
@@ -855,7 +864,7 @@ struct Scene {
 // Cases.
 
 // The matrix projects (x, y, z) to (x, -z - y/2, y); pixel_of_model_point
-// places a point as today's hi() arithmetic does, from a float and from the
+// places a point as today's signed_high_word() arithmetic does, from a float and from the
 // 16.16 value, 16.16 values of every sign and half included.
 void test_projection() {
     const ProjectedPoint p = project_model_point(3.0F, 4.0F, 5.0F);
@@ -876,13 +885,15 @@ void test_projection() {
     for (const int32_t x : samples) {
         for (const int32_t y : samples) {
             for (const int32_t z : samples) {
-                const PixelPoint pixel =
-                    pixel_of_model_point(world(x), world(y), world(z), draw::model_depth_base);
-                OA_CHECK(pixel.x == hi(x));
-                OA_CHECK(pixel.y == hi(wrap_sub(0, z)) - (hi(y) >> 1));
-                OA_CHECK(pixel.depth == draw::model_depth_base + hi(y));
-                const PixelPoint fixed =
-                    pixel_of_model_point(FixedVector3{x, y, z}, draw::model_depth_base);
+                const PixelPoint pixel = pixel_of_model_point(
+                    world(x), world(y), world(z), oa::present::scene::model_depth_base
+                );
+                OA_CHECK(pixel.x == signed_high_word(x));
+                OA_CHECK(pixel.y == signed_high_word(wrap_sub(0, z)) - (signed_high_word(y) >> 1));
+                OA_CHECK(pixel.depth == oa::present::scene::model_depth_base + signed_high_word(y));
+                const PixelPoint fixed = pixel_of_model_point(
+                    FixedVector3{x, y, z}, oa::present::scene::model_depth_base
+                );
                 OA_CHECK(fixed.x == pixel.x && fixed.y == pixel.y && fixed.depth == pixel.depth);
             }
         }
@@ -891,7 +902,7 @@ void test_projection() {
     // arithmetic does.
     const int32_t huge = 300 * unit + 1;
     const PixelPoint far = pixel_of_model_point(FixedVector3{huge, -huge, huge}, 0);
-    OA_CHECK(far.x == 300 && far.y == -301 - (-301 >> 1) && far.depth == hi(-huge));
+    OA_CHECK(far.x == 300 && far.y == -301 - (-301 >> 1) && far.depth == signed_high_word(-huge));
     // Flooring the matrix's screen y whole moves a corner up one row exactly
     // where the fraction of -z is below the fraction of y / 2.
     const PixelPoint apart = pixel_of_model_point(0.0F, 1.0F, -0.25F, 0);
@@ -938,7 +949,7 @@ void test_square_mesh() {
     std::vector<VertexNormal> normals;
     vertex_normals(
         scene.model->objects[0],
-        scene.prepared->objects[0],
+        scene.prepared->mesh.objects[0],
         scene.instance.pieces()[0].transformed_vertices,
         normals
     );
@@ -947,12 +958,43 @@ void test_square_mesh() {
         OA_CHECK(normal.x == 0.0F && normal.y == -1.0F && normal.z == 0.0F);
     // The downward normal under the default light gives the wrapped row 27.
     const float light[3] = {draw::default_light_x, draw::default_light_y, draw::default_light_z};
-    OA_CHECK(shade_row(0.0F, -1.0F, 0.0F, light, draw::default_light_scale) == 27);
-    OA_CHECK(shade_row(0.0F, 1.0F, 0.0F, light, draw::default_light_scale) == 5);
+    OA_CHECK(
+        shade_row(
+            0.0F,
+            -1.0F,
+            0.0F,
+            oa::present::ModelPolicy{
+                {light[0], light[1], light[2]},
+                draw::default_light_scale,
+                oa::present::ModelShading::corner_wrapped,
+                0
+            }
+        ) == 27
+    );
+    OA_CHECK(
+        shade_row(
+            0.0F,
+            1.0F,
+            0.0F,
+            oa::present::ModelPolicy{
+                {light[0], light[1], light[2]},
+                draw::default_light_scale,
+                oa::present::ModelShading::corner_wrapped,
+                0
+            }
+        ) == 5
+    );
     // ui.shading-floor stands in for level 0 alone.
-    OA_CHECK(shade_row(0.0F, 0.0F, 0.0F, light, draw::default_light_scale) == 0);
-    OA_CHECK(shade_row(0.0F, 0.0F, 0.0F, light, draw::default_light_scale, 9) == 9);
-    OA_CHECK(shade_row(0.0F, 1.0F, 0.0F, light, draw::default_light_scale, 9) == 5);
+    oa::present::ModelPolicy floored{
+        {light[0], light[1], light[2]},
+        draw::default_light_scale,
+        oa::present::ModelShading::corner_wrapped,
+        0
+    };
+    OA_CHECK(shade_row(0.0F, 0.0F, 0.0F, floored) == 0);
+    floored.zero_row = 9;
+    OA_CHECK(shade_row(0.0F, 0.0F, 0.0F, floored) == 9);
+    OA_CHECK(shade_row(0.0F, 1.0F, 0.0F, floored) == 5);
     scene.check_exact(mesh, 0);
     // A gamma of 2 doubles the channels, clamped at 255.
     ModelMesh bright;
@@ -997,12 +1039,14 @@ void test_textured_mesh() {
     OA_CHECK(plain->width == 16 && plain->height == 16 && plain->readable);
     OA_CHECK(blink->kind == TextureKind::animated && blink->frame_count == 3);
     OA_CHECK(logo->kind == TextureKind::team && logo->frame_count == 10 && logo->width == 4);
-    // Each names the library's own entry, whose GAF sequence names the texture.
-    OA_CHECK(plain->sequence == &scene.library.textures.sequences.at("plain"));
-    OA_CHECK(blink->sequence == &scene.library.textures.sequences.at("blink"));
-    OA_CHECK(logo->sequence == &scene.library.textures.sequences.at("logo"));
-    OA_CHECK(logo->sequence != nullptr && logo->sequence->sequence->name == "logo");
-    OA_CHECK(logo->sequence != nullptr && logo->sequence->sequence->frames.size() == 10);
+    // Each names the library's own frames, of the entry whose GAF sequence
+    // names the texture.
+    const auto& sequences = scene.library.textures.sequences;
+    OA_CHECK(plain->frames.data() == sequences.at("plain").pictures.data());
+    OA_CHECK(blink->frames.data() == sequences.at("blink").pictures.data());
+    OA_CHECK(logo->frames.data() == sequences.at("logo").pictures.data());
+    OA_CHECK(sequences.at("logo").sequence->name == "logo");
+    OA_CHECK(sequences.at("logo").sequence->frames.size() == 10 && logo->frames.size() == 10);
     // The primitives keep the prepared order: the three quads, then the
     // missing texture as a colour, each naming its 3DO and prepared primitive.
     OA_CHECK(mesh.primitives[0].texture == static_cast<uint32_t>(plain - mesh.textures.data()));
@@ -1033,6 +1077,117 @@ void test_textured_mesh() {
     OA_CHECK(corners[0].flags == primitive_flag_textured);
     scene.check_exact(mesh, team_color);
     scene.check_exact(mesh, 0);
+}
+
+// A graphics pack's model as a game readies it: every face a triangle with
+// coordinates of its own. One face copies a coloured face of the game's own
+// piece and shows the pack's picture in colours; one copies a textured face,
+// four corners naming a texture with the last repeated, and shows ten
+// pictures a team; a third shares the first's picture and a fourth has a
+// picture of its own. A coloured face of the game's own stays as it is.
+void test_pack_faces() {
+    auto model = std::make_shared<Model>();
+    Object object;
+    const int32_t h = 8 * unit;
+    object.vertices = {{-h, 0, -h}, {h, 0, -h}, {h, 0, h}, {-h, 0, h}};
+    object.primitives = {
+        primitive({0, 3, 2}, {}, ink, true),
+        primitive({0, 2, 1, 1}, "logo"),
+        primitive({0, 3, 2}, {}, ink, true),
+        primitive({0, 3, 2}, {}, ink, true),
+        primitive({0, 3, 2, 1}, {}, barrel_ink, true),
+    };
+    model->objects.push_back(object);
+
+    const std::vector<uint8_t> body_texels(4 * 2 * 4, 200);
+    const std::vector<uint8_t> flag_texels(8 * 8 * 4, 100);
+    const scene::ColourPicture body{"thing/body", body_texels.data(), 4, 2, false};
+    const scene::ColourPicture flag{"thing/flag", flag_texels.data(), 8, 8, true};
+    const std::vector<uint8_t> team_texels(16 * 4, 3);
+    std::array<scene::FacePicture, 10> team{};
+    for (scene::FacePicture& picture : team)
+        picture = {team_texels.data(), 16, 4};
+    // (0, 0), (1, 0) and (0.25, 0.5) of the picture, and three places past
+    // its edges, which the mesh keeps as they are.
+    const std::array<scene::PicturePoint, 3> inside{{{0, 0}, {65536, 0}, {16384, 32768}}};
+    const std::array<scene::PicturePoint, 3> outside{{{-32768, 0}, {131072, 65536}, {0, 98304}}};
+
+    std::vector<scene::MeshFace> faces(5);
+    for (uint32_t i = 0; i < faces.size(); ++i)
+        faces[i].primitive = i;
+    faces[0].corners = inside;
+    faces[0].colours = &body;
+    faces[1].corners = outside;
+    faces[1].sequence = team;
+    faces[1].flags = scene::face_animated | scene::face_team;
+    faces[2].corners = inside;
+    faces[2].colours = &body;
+    faces[3].corners = inside;
+    faces[3].colours = &flag;
+    faces[4].flags = scene::face_colored;
+    faces[4].color = barrel_ink;
+    const std::vector<scene::MeshObject> objects{{faces, false}};
+    MeshModel prepared;
+    prepared.model = model.get();
+    prepared.owner = model;
+    prepared.objects = objects;
+
+    ModelMesh mesh;
+    // The game's own rule draws no textured triangle; a pack's face is one.
+    const MeshBuildError error = build_model_mesh(*model, prepared, gray_palette(), 1.0F, mesh);
+    OA_CHECK(error.message == nullptr);
+    OA_CHECK(mesh.dropped_textured_primitives == 0);
+    OA_CHECK(mesh.dropped_invisible_primitives == 0);
+    OA_CHECK(mesh.primitives.size() == 5);
+    OA_CHECK(mesh.textures.size() == 3);
+    if (mesh.primitives.size() != 5 || mesh.textures.size() != 3)
+        return;
+    // Each picture has one texture, named by no sequence's name.
+    OA_CHECK(mesh.primitives[0].texture == mesh.primitives[2].texture);
+    OA_CHECK(mesh.primitives[0].texture != mesh.primitives[1].texture);
+    OA_CHECK(mesh.primitives[0].texture != mesh.primitives[3].texture);
+    OA_CHECK(mesh.primitives[1].texture != mesh.primitives[3].texture);
+    for (const MeshTexture& texture : mesh.textures)
+        OA_CHECK(!texture.name.empty() && texture.name.front() == pack_texture_mark);
+    for (const uint32_t at : {0U, 1U, 2U, 3U})
+        OA_CHECK(mesh.primitives[at].texture < mesh.textures.size());
+    const MeshTexture& body_texture = mesh.textures[mesh.primitives[0].texture];
+    OA_CHECK(body_texture.colours == &body && body_texture.frames.empty());
+    OA_CHECK(body_texture.width == 4 && body_texture.height == 2 && body_texture.readable);
+    const MeshTexture& flag_texture = mesh.textures[mesh.primitives[3].texture];
+    OA_CHECK(flag_texture.colours == &flag && flag_texture.width == 8);
+    const MeshTexture& team_texture = mesh.textures[mesh.primitives[1].texture];
+    OA_CHECK(team_texture.colours == nullptr && team_texture.kind == TextureKind::team);
+    OA_CHECK(team_texture.frames.data() == team.data() && team_texture.frames.size() == 10);
+    OA_CHECK(team_texture.width == 16 && team_texture.height == 4);
+
+    // Every pack face is its three corners, one triangle.
+    for (const uint32_t at : {0U, 1U, 2U, 3U}) {
+        const MeshPrimitive& run = mesh.primitives[at];
+        OA_CHECK(run.corner_count == 3 && run.index_count == 3);
+        OA_CHECK(run.source_index == at && run.prepared_index == at);
+        OA_CHECK((run.flags & primitive_flag_textured) != 0);
+        OA_CHECK((run.flags & primitive_flag_own_corners) != 0);
+    }
+    OA_CHECK((mesh.primitives[0].flags & (primitive_flag_team | primitive_flag_animated)) == 0);
+    OA_CHECK((mesh.primitives[1].flags & primitive_flag_team) != 0);
+    // The corners hold the face's own coordinates, 1 the picture's far edge.
+    const MeshVertex* first = mesh.vertices.data() + mesh.primitives[0].first_vertex;
+    OA_CHECK(first[0].u == 0.0F && first[0].v == 0.0F);
+    OA_CHECK(first[1].u == 1.0F && first[1].v == 0.0F);
+    OA_CHECK(first[2].u == 0.25F && first[2].v == 0.5F);
+    const MeshVertex* second = mesh.vertices.data() + mesh.primitives[1].first_vertex;
+    OA_CHECK(second[0].u == -0.5F && second[0].v == 0.0F);
+    OA_CHECK(second[1].u == 2.0F && second[1].v == 1.0F);
+    OA_CHECK(second[2].u == 0.0F && second[2].v == 1.5F);
+    // The corners are the primitive's first three, in its order.
+    const uint16_t* sources = mesh.source_vertex.data() + mesh.primitives[1].first_vertex;
+    OA_CHECK(sources[0] == 0 && sources[1] == 2 && sources[2] == 1);
+    // The game's own coloured face is a colour primitive as before.
+    const MeshPrimitive& plain = mesh.primitives[4];
+    OA_CHECK(plain.corner_count == 4 && plain.texture == no_texture && plain.flags == 0);
+    OA_CHECK(plain.palette_index == barrel_ink);
+    OA_CHECK(mesh.vertices.size() == 4 * 3 + 4);
 }
 
 // The turret: the barrel's piece hangs from the base with its offset; the
@@ -1071,7 +1226,10 @@ void test_hierarchy_and_poses() {
     scene.instance.rebuild_transforms(banked_and_pitched);
     std::vector<VertexNormal> tilted;
     vertex_normals(
-        scene.model->objects[1], scene.prepared->objects[1], pieces[1].transformed_vertices, tilted
+        scene.model->objects[1],
+        scene.prepared->mesh.objects[1],
+        pieces[1].transformed_vertices,
+        tilted
     );
     OA_CHECK(tilted.size() == 4);
     OA_CHECK(tilted[0].y != mesh.vertices[4].normal_y || tilted[0].z != mesh.vertices[4].normal_z);
@@ -1158,9 +1316,8 @@ void test_refuses_malformed() {
     ModelMesh mesh;
     {
         const auto empty = std::make_shared<const Model>();
-        draw::PreparedModel prepared;
-        const MeshBuildError error =
-            build_model_mesh(*empty, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel prepared;
+        const MeshBuildError error = build_model_mesh(*empty, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "no objects") != nullptr);
     }
     {
@@ -1168,9 +1325,8 @@ void test_refuses_malformed() {
         auto model = square_model();
         model->objects[0].primitives.push_back(primitive({0, 1, 9}, {}, ink, true));
         const std::shared_ptr<const Model> handle = model;
-        const draw::PreparedModel& prepared = draw::prepare_model(library, handle);
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel& prepared = draw::prepare_model(library, handle).mesh;
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "vertex") != nullptr);
         OA_CHECK(error.object == 0 && error.primitive == 1);
         OA_CHECK(mesh.vertices.empty() && mesh.pieces.empty());
@@ -1180,17 +1336,15 @@ void test_refuses_malformed() {
         auto model = turret_model();
         model->objects[1].parent = 1;
         const std::shared_ptr<const Model> handle = model;
-        const draw::PreparedModel& prepared = draw::prepare_model(library, handle);
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel& prepared = draw::prepare_model(library, handle).mesh;
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "hierarchy") != nullptr);
     }
     {
         // A prepared model of another shape.
         const std::shared_ptr<const Model> handle = square_model();
-        draw::PreparedModel prepared;
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel prepared;
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "prepared") != nullptr);
     }
     {
@@ -1200,11 +1354,10 @@ void test_refuses_malformed() {
         const draw::PreparedModel& prepared_first = draw::prepare_model(library, first);
         const draw::PreparedModel& prepared_second = draw::prepare_model(library, second);
         OA_CHECK(
-            build_model_mesh(*first, prepared_first, library.textures, palette, 1.0F, mesh)
-                .message == nullptr
+            build_model_mesh(*first, prepared_first.mesh, palette, 1.0F, mesh).message == nullptr
         );
         const MeshBuildError error =
-            build_model_mesh(*first, prepared_second, library.textures, palette, 1.0F, mesh);
+            build_model_mesh(*first, prepared_second.mesh, palette, 1.0F, mesh);
         OA_CHECK(
             error.message != nullptr && std::strstr(error.message, "another model") != nullptr
         );
@@ -1213,12 +1366,10 @@ void test_refuses_malformed() {
     {
         // A prepared model whose model has been freed: nothing owns it.
         const std::shared_ptr<const Model> handle = square_model();
-        draw::PreparedModel prepared;
-        prepared.model = handle.get();
-        prepared.objects.resize(1);
-        prepared.objects[0].primitives.resize(1);
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const scene::MeshFace face;
+        const scene::MeshObject object{std::span(&face, 1), false};
+        const MeshModel prepared{handle.get(), {}, std::span(&object, 1)};
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "freed") != nullptr);
     }
     {
@@ -1228,9 +1379,8 @@ void test_refuses_malformed() {
             primitive(std::vector<uint16_t>(max_primitive_corners + 1, 0), {}, ink, true)
         );
         const std::shared_ptr<const Model> handle = model;
-        const draw::PreparedModel& prepared = draw::prepare_model(library, handle);
-        const MeshBuildError error =
-            build_model_mesh(*handle, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshModel& prepared = draw::prepare_model(library, handle).mesh;
+        const MeshBuildError error = build_model_mesh(*handle, prepared, palette, 1.0F, mesh);
         OA_CHECK(error.message != nullptr && std::strstr(error.message, "corners") != nullptr);
     }
 }
@@ -1620,8 +1770,7 @@ void test_installed_unit_models(oa::AssetStore& assets) {
         instance.rebuild_transforms();
         const draw::PreparedModel& prepared = draw::prepare_model(library, model);
         ModelMesh mesh;
-        const MeshBuildError error =
-            build_model_mesh(*model, prepared, library.textures, palette, 1.0F, mesh);
+        const MeshBuildError error = build_model_mesh(*model, prepared.mesh, palette, 1.0F, mesh);
         if (error.message != nullptr) {
             ++refused_meshes;
             std::fprintf(stderr, "%s: refused: %s\n", name.c_str(), error.message);
@@ -1642,7 +1791,9 @@ void test_installed_unit_models(oa::AssetStore& assets) {
         dropped_invisible += mesh.dropped_invisible_primitives;
         dropped_short += mesh.dropped_short_primitives;
         for (const MeshTexture& texture : mesh.textures) {
-            OA_CHECK(texture.sequence == &library.textures.sequences.at(texture.name));
+            OA_CHECK(
+                texture.frames.data() == library.textures.sequences.at(texture.name).pictures.data()
+            );
             if (!texture.readable)
                 ++unreadable_textures;
             if (texture.frame_sizes_vary)
@@ -1740,6 +1891,7 @@ int main(int argc, char** argv) {
         test_projection();
         test_square_mesh();
         test_textured_mesh();
+        test_pack_faces();
         test_hierarchy_and_poses();
         test_quad_diagonal();
         test_refuses_malformed();

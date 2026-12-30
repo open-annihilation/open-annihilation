@@ -1,0 +1,900 @@
+open-annihilation reference cases, format 1
+checksum bf5ca3300fbab143
+What the game does in fixed cases, for window_record_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+sum_flagged_links cases 14
+name	unit_ref	id	unit_plain	unit_flagged	a_parameter	a_amount	a_marks	a_next	b_parameter	b_amount	b_marks	b_next	c_parameter	c_amount	c_marks	c_next	result
+both empty	0:0	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+plain match	0:0	7	1:0	0	7	3	256	0	0	0	0	0	0	0	0	0	3
+flag clear	0:0	7	1:0	0	7	3	0	0	0	0	0	0	0	0	0	0	0
+other bit	0:0	7	1:0	0	7	3	128	0	0	0	0	0	0	0	0	0	0
+extra bit	0:0	7	1:0	0	7	3	257	0	0	0	0	0	0	0	0	0	3
+other id	0:0	8	1:0	0	7	3	256	0	0	0	0	0	0	0	0	0	0
+flagged list	0:0	4	0	2:0	0	0	0	0	4	9	256	0	0	0	0	0	9
+both lists	0:0	4	1:0	2:0	4	5	256	0	4	9	256	0	0	0	0	0	14
+skip then match	0:0	4	1:0	0	1	100	256	2:0	4	6	256	3:0	4	1	0	0	6
+negative	0:0	1	1:0	0	1	-5	256	0	0	0	0	0	0	0	0	0	-5
+wrap	0:0	1	1:0	0	1	2147483647	256	2:0	1	2	256	0	0	0	0	0	-2147483647
+zero amount	0:0	1	1:0	0	1	0	256	0	0	0	0	0	0	0	0	0	0
+low bit alone	0:0	7	1:0	0	7	99	1	0	0	0	0	0	0	0	0	0	0
+all other bits	0:0	7	1:0	0	7	7	4294967039	0	0	0	0	0	0	0	0	0	0
+
+clear_brush cases 4
+name	window_ref	window_brush	first_change	change_count	first_call	call_count
+live	0:0	5	0	4	0	1
+none	0:0	-1	4	0	1	0
+zero	0:0	0	4	4	1	1
+other negative	0:0	-2	8	1	2	0
+
+clear_brush changes 9
+buffer	offset	value
+0	24	0xff
+0	25	0xff
+0	26	0xff
+0	27	0xff
+0	24	0xff
+0	25	0xff
+0	26	0xff
+0	27	0xff
+0	24	0xff
+
+clear_brush calls 2
+called	argument_count	result	arguments
+0	1	0	5
+0	1	0	0
+
+set_widget_cursor cases 6
+name	window_ref	first_ref	second_ref	window_cursor	first_chars[8]	second_chars[8]	first_change	change_count	first_call	call_count
+null first	0:0	0	2:0	3	0	0	0	0	0	0	0	0	97	0	0	0	0	0	0	0	0	4	0	0
+empty first	0:0	1:0	2:0	0	0	0	0	0	0	0	0	0	97	0	0	0	0	0	0	0	4	4	0	0
+second null	0:0	1:0	0	0	97	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8	1	0	1
+second empty	0:0	1:0	2:0	0	97	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	1	1	1
+both names	0:0	1:0	2:0	0	97	0	0	0	0	0	0	0	98	0	0	0	0	0	0	0	10	1	2	1
+file and sequence	0:0	1:0	2:0	0	65	114	114	111	119	0	0	0	72	97	110	100	0	0	0	0	11	1	3	1
+
+set_widget_cursor changes 12
+buffer	offset	value
+0	28	0xff
+0	29	0xff
+0	30	0xff
+0	31	0xff
+0	28	0xff
+0	29	0xff
+0	30	0xff
+0	31	0xff
+0	28	0x07
+0	28	0x07
+0	28	0x2a
+0	28	0x2a
+
+set_widget_cursor calls 4
+called	argument_count	result	arguments
+1	1	7	1:0
+1	1	7	1:0
+0	2	42	1:0	2:0
+0	2	42	1:0	2:0
+
+set_widget_font cases 4
+name	window_ref	first_ref	second_ref	window_font	first_change	change_count	first_call	call_count
+none yet	0:0	11	22	-1	0	4	0	1
+replace	0:0	11	22	4	4	1	1	2
+zero handle	0:0	11	22	0	5	1	3	2
+other negative	0:0	33	44	-2	6	4	5	1
+
+set_widget_font changes 10
+buffer	offset	value
+0	32	0x09
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	32	0x09
+0	32	0x09
+0	32	0x09
+0	33	0x00
+0	34	0x00
+0	35	0x00
+
+set_widget_font calls 6
+called	argument_count	result	arguments
+1	2	9	11	22
+0	1	0	4
+1	2	9	11	22
+0	1	0	0
+1	2	9	11	22
+1	2	9	33	44
+
+set_widget_text cases 7
+name	window_ref	text_ref	window_help	text_chars[8]	first_change	change_count	first_call	call_count
+new text	0:0	1:0	-1	104	105	0	0	0	0	0	0	0	4	0	1
+null text	0:0	0	-1	0	0	0	0	0	0	0	0	4	0	1	0
+empty text	0:0	1:0	-1	0	0	0	0	0	0	0	0	4	0	1	0
+replace	0:0	1:0	5	104	105	0	0	0	0	0	0	4	1	1	2
+other negative	0:0	0	-2	0	0	0	0	0	0	0	0	5	1	3	1
+zero handle	0:0	1:0	0	97	0	0	0	0	0	0	0	6	1	4	2
+longer caption	0:0	1:0	-1	67	97	112	116	105	111	110	0	7	4	6	1
+
+set_widget_text changes 11
+buffer	offset	value
+0	116	0x0f
+0	117	0x00
+0	118	0x00
+0	119	0x00
+0	116	0x0f
+0	116	0xff
+0	116	0x0f
+0	116	0x0f
+0	117	0x00
+0	118	0x00
+0	119	0x00
+
+set_widget_text calls 7
+called	argument_count	result	arguments
+1	2	15	1:0	0
+0	1	0	5
+1	2	15	1:0	0
+0	1	0	4294967294
+0	1	0	0
+1	2	15	1:0	0
+1	2	15	1:0	0
+
+load_from_stream cases 5
+name	window_ref	stream_ref	window_left	window_top	window_width	window_height	window_enabled	window_hittable	window_active	window_close	window_brush	window_cursor	window_font	window_name	window_parent	window_state_index	window_state_count	window_frame_begin	window_frame_end	window_frame_cap	window_text_begin	window_text_end	window_text_cap	window_sound_begin	window_sound_end	window_sound_cap	window_help	window_kids	window_kids_end	window_kids_cap	stream_numbers[12]	stream_flags[4]	stream_letters[2]	result	first_change	change_count	first_call	call_count
+empty	0:0	1:0	0	0	0	0	0	0	0	3	0	0	0	0	6:0	0	5	0	0	0	0	0	0	0	0	0	0	7:0	7:0	7:8	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	65	66	0:0	0	11	0	20
+filled	0:0	1:0	0	0	0	0	0	0	0	3	0	0	0	0	6:0	0	5	0	0	0	0	0	0	0	0	0	0	7:0	7:0	7:8	2	2	2	2	2	2	2	2	2	2	2	2	1	1	1	1	65	66	0:0	11	75	20	34
+layout 1 inactive	0:0	1:0	0	0	0	0	0	0	0	3	0	0	0	0	6:0	0	5	0	0	0	0	0	0	0	0	0	0	7:0	7:0	7:8	1	1	1	1	1	1	1	1	1	1	1	1	0	0	0	0	65	66	0:0	86	61	54	28
+layout 2 inactive	0:0	1:0	0	0	0	0	0	0	0	3	0	0	0	0	6:0	0	5	0	0	0	0	0	0	0	0	0	0	7:0	7:0	7:8	2	2	2	2	2	2	2	2	2	2	2	2	0	0	0	0	65	66	0:0	147	72	82	33
+unequal counts	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	17	31	68	45	0	0	0	1	2	3	0	1	0	0	1	0	0	0:0	219	69	115	32
+
+load_from_stream changes 288
+buffer	offset	value
+0	23	0x00
+0	24	0x65
+0	28	0x66
+0	32	0x67
+0	41	0x00
+0	43	0x00
+0	64	0x00
+0	116	0xff
+0	117	0xff
+0	118	0xff
+0	119	0xff
+0	4	0x02
+0	8	0x02
+0	12	0x02
+0	16	0x02
+0	20	0x01
+0	21	0x01
+0	22	0x01
+0	23	0x00
+0	24	0x65
+0	28	0x66
+0	32	0x67
+0	37	0x15
+0	39	0x38
+0	41	0x00
+0	43	0x00
+0	52	0x04
+0	60	0x02
+0	64	0x02
+0	73	0x12
+0	75	0x38
+0	76	0x08
+0	77	0x12
+0	79	0x38
+0	80	0x08
+0	81	0x12
+0	83	0x38
+0	89	0x13
+0	91	0x38
+0	92	0x08
+0	93	0x13
+0	95	0x38
+0	96	0x08
+0	97	0x13
+0	99	0x38
+0	105	0x14
+0	107	0x38
+0	108	0x08
+0	109	0x14
+0	111	0x38
+0	112	0x08
+0	113	0x14
+0	115	0x38
+0	116	0x2f
+0	117	0x01
+2	0	0xc9
+2	1	0x00
+2	2	0x00
+2	3	0x00
+2	4	0xca
+2	5	0x00
+2	6	0x00
+2	7	0x00
+3	0	0x2d
+3	1	0x01
+3	2	0x00
+3	3	0x00
+3	4	0x2e
+3	5	0x01
+3	6	0x00
+3	7	0x00
+4	0	0x91
+4	1	0x01
+4	2	0x00
+4	3	0x00
+4	4	0x92
+4	5	0x01
+4	6	0x00
+4	7	0x00
+5	0	0x41
+5	1	0x42
+5	2	0x00
+6	41	0x10
+6	43	0x38
+7	1	0x16
+7	3	0x38
+0	4	0x01
+0	8	0x01
+0	12	0x01
+0	16	0x01
+0	23	0x00
+0	24	0x65
+0	28	0x66
+0	32	0x67
+0	37	0x15
+0	39	0x38
+0	41	0x00
+0	43	0x00
+0	52	0x04
+0	60	0x01
+0	64	0x01
+0	73	0x12
+0	75	0x38
+0	76	0x04
+0	77	0x12
+0	79	0x38
+0	80	0x04
+0	81	0x12
+0	83	0x38
+0	89	0x13
+0	91	0x38
+0	92	0x04
+0	93	0x13
+0	95	0x38
+0	96	0x04
+0	97	0x13
+0	99	0x38
+0	105	0x14
+0	107	0x38
+0	108	0x04
+0	109	0x14
+0	111	0x38
+0	112	0x04
+0	113	0x14
+0	115	0x38
+0	116	0xff
+0	117	0xff
+0	118	0xff
+0	119	0xff
+2	0	0xc9
+2	1	0x00
+2	2	0x00
+2	3	0x00
+3	0	0x2d
+3	1	0x01
+3	2	0x00
+3	3	0x00
+4	0	0x91
+4	1	0x01
+4	2	0x00
+4	3	0x00
+5	0	0x41
+5	1	0x00
+6	41	0x10
+6	43	0x38
+7	1	0x16
+7	3	0x38
+0	4	0x02
+0	8	0x02
+0	12	0x02
+0	16	0x02
+0	23	0x00
+0	24	0x65
+0	28	0x66
+0	32	0x67
+0	37	0x15
+0	39	0x38
+0	41	0x00
+0	43	0x00
+0	52	0x04
+0	60	0x02
+0	64	0x02
+0	73	0x12
+0	75	0x38
+0	76	0x08
+0	77	0x12
+0	79	0x38
+0	80	0x08
+0	81	0x12
+0	83	0x38
+0	89	0x13
+0	91	0x38
+0	92	0x08
+0	93	0x13
+0	95	0x38
+0	96	0x08
+0	97	0x13
+0	99	0x38
+0	105	0x14
+0	107	0x38
+0	108	0x08
+0	109	0x14
+0	111	0x38
+0	112	0x08
+0	113	0x14
+0	115	0x38
+0	116	0x2f
+0	117	0x01
+2	0	0xc9
+2	1	0x00
+2	2	0x00
+2	3	0x00
+2	4	0xca
+2	5	0x00
+2	6	0x00
+2	7	0x00
+3	0	0x2d
+3	1	0x01
+3	2	0x00
+3	3	0x00
+3	4	0x2e
+3	5	0x01
+3	6	0x00
+3	7	0x00
+4	0	0x91
+4	1	0x01
+4	2	0x00
+4	3	0x00
+4	4	0x92
+4	5	0x01
+4	6	0x00
+4	7	0x00
+5	0	0x41
+5	1	0x42
+5	2	0x00
+6	41	0x10
+6	43	0x38
+7	1	0x16
+7	3	0x38
+0	4	0x11
+0	8	0x1f
+0	12	0x44
+0	16	0x2d
+0	20	0x01
+0	24	0xff
+0	25	0xff
+0	26	0xff
+0	27	0xff
+0	28	0xff
+0	29	0xff
+0	30	0xff
+0	31	0xff
+0	32	0xff
+0	33	0xff
+0	34	0xff
+0	35	0xff
+0	73	0x12
+0	75	0x38
+0	76	0x04
+0	77	0x12
+0	79	0x38
+0	80	0x04
+0	81	0x12
+0	83	0x38
+0	89	0x13
+0	91	0x38
+0	92	0x08
+0	93	0x13
+0	95	0x38
+0	96	0x08
+0	97	0x13
+0	99	0x38
+0	105	0x14
+0	107	0x38
+0	108	0x0c
+0	109	0x14
+0	111	0x38
+0	112	0x0c
+0	113	0x14
+0	115	0x38
+0	116	0xff
+0	117	0xff
+0	118	0xff
+0	119	0xff
+2	0	0xff
+2	1	0xff
+2	2	0xff
+2	3	0xff
+3	0	0xff
+3	1	0xff
+3	2	0xff
+3	3	0xff
+3	4	0xff
+3	5	0xff
+3	6	0xff
+3	7	0xff
+4	0	0xff
+4	1	0xff
+4	2	0xff
+4	3	0xff
+4	4	0xff
+4	5	0xff
+4	6	0xff
+4	7	0xff
+4	8	0xff
+4	9	0xff
+4	10	0xff
+4	11	0xff
+
+load_from_stream calls 147
+called	argument_count	result	arguments
+0	2	0	1:0	-2:0
+0	2	0	1:0	0:4
+0	2	0	1:0	0:8
+0	2	0	1:0	0:12
+0	2	0	1:0	0:16
+1	2	0	1:0	0:20
+1	2	0	1:0	0:21
+1	2	0	1:0	0:22
+1	2	0	1:0	0:23
+2	1	101	1:0
+3	1	102	1:0
+4	1	103	1:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	0:60
+0	2	0	1:0	-2:0
+8	2	0	0:0	0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	0:4
+0	2	0	1:0	0:8
+0	2	0	1:0	0:12
+0	2	0	1:0	0:16
+1	2	0	1:0	0:20
+1	2	0	1:0	0:21
+1	2	0	1:0	0:22
+1	2	0	1:0	0:23
+2	1	101	1:0
+3	1	102	1:0
+4	1	103	1:0
+0	2	0	1:0	-2:0
+5	1	5:0	3
+6	3	0	1:0	2147483647	32
+7	3	0	1:0	5:0	2
+0	2	0	1:0	0:60
+0	2	0	1:0	-2:0
+8	2	0	0:0	2
+0	2	0	1:0	-2:0
+9	1	201	1:0
+9	1	202	1:0
+0	2	0	1:0	-2:0
+10	1	301	1:0
+10	1	302	1:0
+0	2	0	1:0	-2:0
+11	1	401	1:0
+11	1	402	1:0
+10	1	303	1:0
+0	2	0	1:0	-2:0
+12	2	0	1:0	-2:0
+14	1	0	6:0
+12	2	0	1:0	-2:0
+13	1	0	0:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	0:4
+0	2	0	1:0	0:8
+0	2	0	1:0	0:12
+0	2	0	1:0	0:16
+1	2	0	1:0	0:20
+1	2	0	1:0	0:21
+1	2	0	1:0	0:22
+1	2	0	1:0	0:23
+2	1	101	1:0
+3	1	102	1:0
+4	1	103	1:0
+0	2	0	1:0	-2:0
+5	1	5:0	2
+6	3	0	1:0	2147483647	32
+7	3	0	1:0	5:0	1
+0	2	0	1:0	0:60
+0	2	0	1:0	-2:0
+8	2	0	0:0	1
+0	2	0	1:0	-2:0
+9	1	201	1:0
+0	2	0	1:0	-2:0
+10	1	301	1:0
+0	2	0	1:0	-2:0
+11	1	401	1:0
+0	2	0	1:0	-2:0
+12	2	0	1:0	-2:0
+14	1	0	6:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	0:4
+0	2	0	1:0	0:8
+0	2	0	1:0	0:12
+0	2	0	1:0	0:16
+1	2	0	1:0	0:20
+1	2	0	1:0	0:21
+1	2	0	1:0	0:22
+1	2	0	1:0	0:23
+2	1	101	1:0
+3	1	102	1:0
+4	1	103	1:0
+0	2	0	1:0	-2:0
+5	1	5:0	3
+6	3	0	1:0	2147483647	32
+7	3	0	1:0	5:0	2
+0	2	0	1:0	0:60
+0	2	0	1:0	-2:0
+8	2	0	0:0	2
+0	2	0	1:0	-2:0
+9	1	201	1:0
+9	1	202	1:0
+0	2	0	1:0	-2:0
+10	1	301	1:0
+10	1	302	1:0
+0	2	0	1:0	-2:0
+11	1	401	1:0
+11	1	402	1:0
+10	1	303	1:0
+0	2	0	1:0	-2:0
+12	2	0	1:0	-2:0
+14	1	0	6:0
+12	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	0:4
+0	2	0	1:0	0:8
+0	2	0	1:0	0:12
+0	2	0	1:0	0:16
+1	2	0	1:0	0:20
+1	2	0	1:0	0:21
+1	2	0	1:0	0:22
+1	2	0	1:0	0:23
+2	1	4294967295	1:0
+3	1	4294967295	1:0
+4	1	4294967295	1:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	0:60
+0	2	0	1:0	-2:0
+8	2	0	0:0	0
+0	2	0	1:0	-2:0
+15	1	2:0	4
+16	1	0	0
+9	1	4294967295	1:0
+0	2	0	1:0	-2:0
+15	1	3:0	8
+16	1	0	0
+10	1	4294967295	1:0
+10	1	4294967295	1:0
+0	2	0	1:0	-2:0
+15	1	4:0	12
+16	1	0	0
+11	1	4294967295	1:0
+11	1	4294967295	1:0
+11	1	4294967295	1:0
+0	2	0	1:0	-2:0
+
+focus_target cases 6
+name	window_ref	from_ref	backwards	window_calls	window_hittable	window_parent	parent_calls	hooks_focus	result	first_call	call_count
+shown and hittable	0:0	2:0	1	0	1	0	0	0	0:0	0	1
+shown not hittable	0:0	2:0	1	0	0	1:0	3:0	10476816	4:0	1	2
+hidden no parent	0:0	2:0	1	0	1	0	0	0	0	3	1
+hidden parent is from	0:0	1:0	7	0	1	1:0	3:0	10476816	0	4	1
+hidden asks parent	0:0	2:0	7	0	1	1:0	3:0	10476816	4:0	5	2
+shown low byte only	0:0	2:0	0	0	1	0	0	0	0	7	1
+
+focus_target calls 8
+called	argument_count	result	arguments
+0	1	1	0:0
+0	1	1	0:0
+1	3	4:0	1:0	0:0	0
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+1	3	4:0	1:0	0:0	0
+0	1	256	0:0
+
+key_down cases 11
+name	window_ref	message_ref	window_calls	window_parent	parent_calls	self_vt_focus	parent_vt_focus	parent_vt_key	message_code	result	first_call	call_count
+null message	0:0	0	2:0	0	0	14687760	0	0	0	0	0	0
+other key no parent	0:0	4:0	2:0	0	0	14687760	0	0	8	939529216	0	0
+tab no parent misses	0:0	4:0	2:0	0	0	14687760	0	0	9	1	0	2
+tab no parent hits	0:0	4:0	2:0	0	0	14687760	0	0	9	287453953	2	3
+tab control high byte	0:0	4:0	2:0	0	0	14687760	0	0	9	1	5	2
+other key to parent	0:0	4:0	2:0	1:0	3:0	14687760	10476816	14673936	10	16909060	7	1
+tab to parent	0:0	4:0	2:0	1:0	3:0	14687760	10476816	14673936	9	287453953	8	3
+near tab	0:0	4:0	2:0	0	0	14687760	0	0	8	939529216	11	0
+down goes to parent	0:0	4:0	2:0	1:0	3:0	14687760	10476816	14673936	406	256	11	1
+key before shift goes to parent	0:0	4:0	2:0	1:0	3:0	14687760	10476816	14673936	407	1	12	1
+tab low byte only goes to parent	0:0	4:0	2:0	1:0	3:0	14687760	10476816	14673936	265	256	13	1
+
+key_down calls 14
+called	argument_count	result	arguments
+0	1	0	408
+2	3	0	0:0	0:0	4:0
+0	1	1	408
+2	3	5:0	0:0	0:0	4:1
+1	1	287454020	5:0
+0	1	256	408
+2	3	0	0:0	0:0	4:0
+4	2	16909060	1:0	4:0
+0	1	1	408
+3	3	5:0	1:0	0:0	4:1
+1	1	287454020	5:0
+4	2	256	1:0	4:0
+4	2	1	1:0	4:0
+4	2	256	1:0	4:0
+
+last_child_hit cases 8
+name	root	x	y	windows_begin	windows_end	windows_branch	windows_branch_end	windows_calls0	windows_calls1	windows_calls2	windows_calls3	windows_parent1	windows_parent2	windows_parent3	windows_enabled0	windows_enabled1	windows_enabled2	windows_enabled3	slots_children[4]	result	first_call	call_count
+hidden root	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	0	1	1	1	0:121	0	0:242	0:363	0	0	0
+outside root	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0	0	1
+no children	0:0	126	57	1:0	1:0	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:0	1	1
+last direct child	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:242	2	4
+earlier descendant	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:363	6	4
+hidden branch	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	0	1	1	0:121	0	0:242	0:363	0:242	10	2
+root alone	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:0	12	3
+negative point	0:0	-27	-128	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:242	15	4
+
+last_child_hit calls 19
+called	argument_count	result	arguments
+0	3	0	0:0	126	57
+0	3	1	0:0	126	57
+0	3	1	0:0	126	57
+0	3	1	0:121	126	57
+0	3	1	0:363	126	57
+0	3	1	0:242	126	57
+0	3	1	0:0	126	57
+0	3	1	0:121	126	57
+0	3	1	0:363	126	57
+0	3	0	0:242	126	57
+0	3	1	0:0	126	57
+0	3	1	0:242	126	57
+0	3	1	0:0	126	57
+0	3	0	0:121	126	57
+0	3	0	0:242	126	57
+0	3	1	0:0	4294967269	4294967168
+0	3	1	0:121	4294967269	4294967168
+0	3	1	0:363	4294967269	4294967168
+0	3	1	0:242	4294967269	4294967168
+
+child_at_point cases 7
+name	root	x	y	windows_begin	windows_end	windows_branch	windows_branch_end	windows_calls0	windows_calls1	windows_calls2	windows_calls3	windows_parent1	windows_parent2	windows_parent3	windows_enabled0	windows_enabled1	windows_enabled2	windows_enabled3	slots_children[4]	result	first_call	call_count
+hidden root	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	0	1	1	1	0:121	0	0:242	0:363	0	0	1
+outside root	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0	1	1
+no children	0:0	126	57	1:0	1:0	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:0	2	1
+last child	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:242	3	3
+keep earlier match	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:363	6	3
+root alone	0:0	126	57	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:0	9	3
+negative point	0:0	-27	-128	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0:0	0:0	0:121	1	1	1	1	0:121	0	0:242	0:363	0:242	12	3
+
+child_at_point calls 15
+called	argument_count	result	arguments
+0	3	1	0:0	126	57
+0	3	0	0:0	126	57
+0	3	1	0:0	126	57
+0	3	1	0:0	126	57
+1	3	0:363	0:121	126	57
+1	3	0:242	0:242	126	57
+0	3	1	0:0	126	57
+1	3	0:363	0:121	126	57
+1	3	0	0:242	126	57
+0	3	1	0:0	126	57
+1	3	0	0:121	126	57
+1	3	0	0:242	126	57
+0	3	1	0:0	4294967269	4294967168
+1	3	0:363	0:121	4294967269	4294967168
+1	3	0:242	0:242	4294967269	4294967168
+
+find_child_by_name cases 8
+name	root	query	kind	windows_begin	windows_end	windows_branch	windows_branch_end	windows_calls0	windows_calls1	windows_calls2	windows_calls3	windows_first	windows_last	windows_inner	slots_children[4]	names_text[12]	result	first_call	call_count
+null query	0:0	0	0	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	3:4	3:0	3:0	0:121	0	0:242	0:363	66	111	120	0	98	111	120	0	84	111	112	0	0	0	0
+empty list	0:0	3:0	0	1:0	1:0	1:12	1:16	2:0	2:0	2:0	2:0	3:4	3:0	3:0	0:121	0	0:242	0:363	66	111	120	0	98	111	120	0	84	111	112	0	0	0	0
+case and depth	0:0	3:0	0	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	3:4	3:0	3:0	0:121	0	0:242	0:363	66	111	120	0	98	111	120	0	84	111	112	0	0:363	0	0
+check class then descend	0:0	3:0	3:8	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	3:0	3:0	3:0	0:121	0	0:242	0:363	66	111	120	0	98	111	120	0	84	111	112	0	0:363	0	2
+reject all classes	0:0	3:0	3:8	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	3:0	3:0	3:0	0:121	0	0:242	0:363	66	111	120	0	98	111	120	0	84	111	112	0	0	2	3
+unnamed first	0:0	3:0	3:8	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	0	3:0	3:4	0:121	0	0:242	0:363	66	111	120	0	98	111	120	0	84	111	112	0	0:242	5	1
+first match	0:0	3:0	0	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	3:0	3:0	3:0	0:121	0	0:242	0:363	66	111	120	0	98	111	120	0	84	111	112	0	0:121	6	0
+no match	0:0	3:8	0	1:0	1:12	1:12	1:16	2:0	2:0	2:0	2:0	3:4	3:0	3:0	0:121	0	0:242	0:363	66	111	120	0	98	111	120	0	84	111	112	0	0	6	0
+
+find_child_by_name calls 6
+called	argument_count	result	arguments
+0	2	0	0:121	3:8
+0	2	1	0:363	3:8
+0	2	0	0:121	3:8
+0	2	0	0:363	3:8
+0	2	0	0:242	3:8
+0	2	1	0:242	3:8
+
+clamp_widget cases 6
+name	root	x	y	windows_begin	windows_end	windows_parent	windows_child_parent	windows_box[4]	windows_child[4]	windows_bounds[4]	slots_children[4]	desk_width	desk_height	desktop	first_change	change_count
+desktop low	0:0	-200	-100	1:0	1:8	0	0:0	52	61	40	27	58	65	4	7	20	30	120	250	0:121	0	0:242	0:363	640	480	2:0	0	16
+desktop high	0:0	700	650	1:0	1:0	0	0:0	52	61	40	27	58	65	4	7	20	30	120	250	0:121	0	0:242	0:363	640	480	2:0	16	4
+inside	0:0	91	113	1:0	1:8	0	0:0	52	61	40	27	58	65	4	7	20	30	120	250	0:121	0	0:242	0:363	640	480	2:0	20	4
+parent low and high	0:0	10	290	1:0	1:8	0:242	0:0	52	61	40	27	58	65	4	7	20	30	120	250	0:121	0	0:242	0:363	640	480	2:0	24	5
+parent high and low	0:0	109	2	1:0	1:0	0:242	0:0	52	61	40	27	58	65	4	7	20	30	120	250	0:121	0	0:242	0:363	640	480	2:0	29	2
+same position	0:0	52	61	1:0	1:8	0:242	0:0	52	61	40	27	58	65	4	7	20	30	120	250	0:121	0	0:242	0:363	640	480	2:0	31	0
+
+clamp_widget changes 31
+buffer	offset	value
+0	4	0xdd
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0xea
+0	9	0xff
+0	10	0xff
+0	11	0xff
+0	125	0xe3
+0	126	0xff
+0	127	0xff
+0	128	0xff
+0	129	0xee
+0	130	0xff
+0	131	0xff
+0	132	0xff
+0	4	0x7b
+0	5	0x02
+0	8	0xdb
+0	9	0x01
+0	4	0x5b
+0	8	0x71
+0	125	0x61
+0	129	0x75
+0	4	0x14
+0	8	0xfd
+0	125	0x1a
+0	129	0x01
+0	130	0x01
+0	4	0x64
+0	8	0x1e
+
+window_reparent cases 9
+name	self	parent	window_font	window_parent	old_font	old_begin	old_end	old_cap	next_font	next_begin	next_end	next_cap	before_kids[3]	after_kids[3]	first_change	change_count	first_call	call_count
+adopt	0:0	2:0	-1	0	11	3:0	3:8	3:12	39	4:0	4:4	4:12	0	5:0	0	6:0	0	0	0	9	0	2
+same desktop	0:0	0	5	0	11	3:0	3:8	3:12	3	4:0	4:4	4:12	0	5:0	0	6:0	0	0	9	0	2	2
+move	0:0	2:0	8	1:0	11	3:0	3:8	3:12	9	4:0	4:4	4:12	0:0	5:0	0	6:0	0	0	9	6	4	0
+detach	0:0	0	-1	1:0	11	3:0	3:8	3:12	4	4:0	4:4	4:12	0:0	5:0	0	6:0	0	0	15	4	4	1
+zero font	0:0	2:0	-1	1:0	11	3:0	3:8	3:12	0	4:0	4:4	4:12	0:0	5:0	0	6:0	0	0	19	10	5	1
+missing font	0:0	2:0	-1	1:0	11	3:0	3:8	3:12	-2	4:0	4:4	4:12	0:0	5:0	0	6:0	0	0	29	6	6	0
+own negative font	0:0	2:0	-2	1:0	11	3:0	3:8	3:12	9	4:0	4:4	4:12	0:0	5:0	0	6:0	0	0	35	6	6	0
+child already present	0:0	2:0	8	1:0	11	3:0	3:8	3:12	9	4:0	4:4	4:12	0:0	5:0	0	0:0	0	0	41	3	6	0
+same parent	0:0	1:0	8	1:0	11	3:0	3:8	3:12	9	4:0	4:4	4:12	0:0	5:0	0	6:0	0	0	44	2	6	0
+
+window_reparent changes 46
+buffer	offset	value
+0	32	0x27
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	41	0x12
+0	43	0x38
+2	52	0x08
+4	5	0x10
+4	7	0x38
+0	41	0x12
+1	52	0x04
+2	52	0x08
+3	1	0x15
+4	5	0x10
+4	7	0x38
+0	41	0x00
+0	43	0x00
+1	52	0x04
+3	1	0x15
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	41	0x12
+1	52	0x04
+2	52	0x08
+3	1	0x15
+4	5	0x10
+4	7	0x38
+0	41	0x12
+1	52	0x04
+2	52	0x08
+3	1	0x15
+4	5	0x10
+4	7	0x38
+0	41	0x12
+1	52	0x04
+2	52	0x08
+3	1	0x15
+4	5	0x10
+4	7	0x38
+0	41	0x12
+1	52	0x04
+3	1	0x15
+3	1	0x15
+3	5	0x10
+
+window_reparent calls 6
+called	argument_count	result	arguments
+0	1	0	0:0
+2	1	0	39
+0	1	0	0:0
+1	1	0	0:0
+1	1	0	0:0
+2	1	0	0
+
+window_colour cases 4
+name	self	red	green	blue	alpha	window_brush	first_change	change_count	first_call	call_count
+replace	0:0	16	108	238	129	15	0	2	0	2
+no brush	0:0	255	0	33	91	-1	2	4	2	1
+release zero	0:0	14	2	169	0	0	6	2	3	2
+negative	0:0	0	1	8	255	-2	8	4	5	1
+
+window_colour changes 12
+buffer	offset	value
+0	24	0x31
+0	25	0x05
+0	24	0x31
+0	25	0x05
+0	26	0x00
+0	27	0x00
+0	24	0x31
+0	25	0x05
+0	24	0x31
+0	25	0x05
+0	26	0x00
+0	27	0x00
+
+window_colour calls 6
+called	argument_count	result	arguments
+0	1	0	15
+1	4	1329	16	108	238	129
+1	4	1329	255	0	33	91
+0	1	0	0
+1	4	1329	14	2	169	0
+1	4	1329	0	1	8	255
+
+window_caption cases 7
+name	self	state	text	style	window_count	window_begin	slots_texts[4]	caption_chars[6]	first_change	change_count	first_call	call_count
+below	0:0	-1	2:0	5	2	1:4	71	4	2	19	107	101	101	112	0	0	0	0	0	0
+at count	0:0	2	2:0	8	2	1:4	71	4	2	19	107	101	101	112	0	0	0	0	0	0
+replace	0:0	0	2:0	3	2	1:4	71	4	2	19	112	108	97	121	0	0	0	2	0	2
+clear	0:0	0	2:0	7	2	1:4	71	0	2	19	0	0	0	0	0	0	2	4	2	1
+null	0:0	1	0	8	2	1:4	71	4	2	19	0	0	0	0	0	0	6	4	3	1
+last	0:0	1	2:0	-7	2	1:4	71	4	-1	19	101	110	100	0	0	0	10	4	4	1
+negative	0:0	1	2:0	5	2	1:4	71	4	-2	19	0	0	0	0	0	0	14	1	5	0
+
+window_caption changes 15
+buffer	offset	value
+1	4	0xdb
+1	5	0x02
+1	4	0xff
+1	5	0xff
+1	6	0xff
+1	7	0xff
+1	8	0xff
+1	9	0xff
+1	10	0xff
+1	11	0xff
+1	8	0xdb
+1	9	0x02
+1	10	0x00
+1	11	0x00
+1	8	0xff
+
+window_caption calls 5
+called	argument_count	result	arguments
+0	1	0	4
+1	2	731	2:0	3
+0	1	0	0
+0	1	0	2
+1	2	731	2:0	4294967289

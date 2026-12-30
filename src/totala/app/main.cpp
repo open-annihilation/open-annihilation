@@ -1,0 +1,2573 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// oa-game entry point: display setup, the Game files screen where the game
+// folder is missing and the platform brings game files in, intro playback
+// and runtime launch.
+#include "oa/app/runtime.hpp"
+#include "oa/app/game_switch.hpp"
+#include "ta_shell.hpp"
+#include "oa/app/update/shell_updates.hpp"
+#include "oa/app/startup/folder_chooser_screen.hpp"
+#include "oa/app/startup/game_directory_dialog.hpp"
+#include "oa/app/startup/game_content_rows.hpp"
+#include "oa/app/startup/game_files_check.hpp"
+#include "oa/app/startup/game_files_paint.hpp"
+#include "oa/app/startup/game_files_screen.hpp"
+#include "oa/app/startup/game_locate.hpp"
+#include "oa/app/shell/game_picker.hpp"
+#include "oa/app/startup/game_library.hpp"
+#include "map_packs.hpp"
+#include "oa/app/startup/host_display.hpp"
+#include "oa/app/startup/opened_files.hpp"
+#include "oa/app/startup/player_folder.hpp"
+#include "oa/app/startup/run_games.hpp"
+#include "status.hpp"
+#include "oa/app/startup/mod_install_watch.hpp"
+#include "oa/app/shell/render_host.hpp"
+#include "oa/app/startup/window_pixels.hpp"
+#if OA_SELF_CHECKS
+#include "renderer_proof.hpp"
+#endif
+#include "oa/app/startup/start_settings.hpp"
+#include "live_battle.hpp"
+#include "bench.hpp"
+#include "sun_shadow_check.hpp"
+#include "oa/app/shell/battle_renderer.hpp"
+#include "oa/formats/graphics_pack/names.hpp"
+#include "oa/app/extension_list.hpp"
+#include "oa/app/shell/full_screen.hpp"
+#include "oa/app/shell/kept_window.hpp"
+#include "oa/app/game_files/game_directory.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/app/shell/game_starts.hpp"
+#include "oa/app/game_files/content_copy.hpp"
+#include "oa/app/startup/long_work.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/app/startup/setup_before_game.hpp"
+#include "oa/app/update/start_count.hpp"
+#include "oa/app/game_files/game_files_import.hpp"
+#include "oa/app/benchmark_suite.hpp"
+#include "oa/app/package_install.hpp"
+#include "oa/app/mod_profile.hpp"
+#include "oa/app/profile_data_layout.hpp"
+#include "oa/app/game_files/mod_summary.hpp"
+#include "oa/app/netgame/launch_file.hpp"
+#include "net_options.hpp"
+#include "oa/audio/sound_output.hpp"
+#include "oa/base/text.hpp"
+#include "oa/data/campaign/campaign_assets.hpp"
+#include "oa/data/campaign/map_catalog.hpp"
+#include "oa/data/content_bundles.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/data/brain_library/library.hpp"
+#include "oa/data/mutator_library/library.hpp"
+#include "oa/data/mutators/choice.hpp"
+#include "oa/formats/json.hpp"
+#include "oa/formats/ota.hpp"
+#include "oa/app/shell/user_folder.hpp"
+#include "oa/app/shell/video_capture.hpp"
+#include "oa/base/float_precision.hpp"
+#include "oa/base/threads.hpp"
+#include "oa/data/defs/layout.hpp"
+#include "oa/platform/allocator.hpp"
+#include "oa/platform/dataless.hpp"
+#include "oa/platform/machine.hpp"
+#include "oa/platform/memory_status.hpp"
+#include "oa/platform/log_files.hpp"
+#include "oa/platform/game_installs.hpp"
+#include "oa/platform/preferences.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/platform/job_pool.hpp"
+#include "oa/platform/system.hpp"
+#include "oa/ui/engine_settings.hpp"
+#include <SDL3/SDL.h>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cinttypes>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <cstring>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <new>
+#include <optional>
+#include <stdexcept>
+#include <thread>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <tuple>
+#include <utility>
+#include <vector>
+#include <SDL3/SDL_main.h>
+
+#include "oa_engine_build.hpp"
+#include "oa/app/shell/version_line.hpp"
+
+#ifndef OA_ENGINE_VERSION
+#error                                                                                             \
+    "OA_ENGINE_VERSION names the engine's version, which the native-density record is written under"
+#endif
+#ifndef OA_NATIVE_DENSITY_WINDOWS
+#error "OA_NATIVE_DENSITY_WINDOWS (0 or 1) says whether the window opens at native density"
+#endif
+#ifndef OA_TOUCH_FIRST
+#error "OA_TOUCH_FIRST (0 or 1) says whether the touch controls are on from the start"
+#endif
+
+// MCP on standard input and output (mcp/stdio.hpp).
+namespace oa::app::mcp {
+bool stdio_wanted() noexcept;
+void capture_stdio();
+} // namespace oa::app::mcp
+
+namespace oa::app {
+namespace {
+
+// The platform the game is built for opens its windows at the display's own
+// pixel density, where it would otherwise scale a lower-density window
+// softly (the OA_NATIVE_DENSITY_WINDOWS build option; off on the desktop).
+constexpr bool kNativeDensityWindows = OA_NATIVE_DENSITY_WINDOWS != 0;
+// The touch controls are on from the start (the OA_TOUCH_FIRST build option;
+// off on the desktop, where the first finger or --touch-controls switches
+// them on and the runtime sets their input hints then).
+constexpr bool kTouchFirst = OA_TOUCH_FIRST != 0;
+
+// Process exit status after an out-of-memory report.
+constexpr int kOutOfMemoryExitStatus = 3;
+// Process exit status of a launch the game cannot use.
+constexpr int kLaunchRefusedStatus = 2;
+
+// The folder ErrorLog.txt goes in, found once at start-up so that the
+// out-of-memory report does not have to look for it.
+std::string error_log_folder;
+
+/// Reports running out of memory and ends the process.
+///
+/// Appends 3.1c's out-of-memory line to ErrorLog.txt (error_log_folder),
+/// then tells the player what happened: the heap's state, where the log is,
+/// and that closing other programs may help. The handler cannot know the
+/// size that was asked for. The box is built on the stack. The process then
+/// exits at once with status 3 (kOutOfMemoryExitStatus). A second entry,
+/// from the report itself running out of memory, exits without reporting again.
+[[noreturn]] void handle_out_of_memory() {
+    static std::atomic_flag entered;
+    if (entered.test_and_set(std::memory_order_relaxed))
+        std::_Exit(kOutOfMemoryExitStatus);
+    // The process ends whatever happens: a log that cannot be written still
+    // leaves the box, and a box that cannot be shown the log.
+    std::ignore = oa::platform::append_error_log(
+        error_log_folder.c_str(), oa::platform::out_of_memory_message
+    );
+    const oa::platform::HeapStats heap = oa::platform::heap_stats();
+    char box[768];
+    const bool known_folder = !error_log_folder.empty();
+    std::snprintf(
+        box,
+        sizeof box,
+        "Open Annihilation ran out of memory while allocating memory for the game.\n"
+        "The heap holds %" PRIu64 " live blocks, %" PRIu64 " live bytes, and peaked at %" PRIu64
+        " bytes.\n"
+        "ErrorLog.txt is %s%s.\n"
+        "Closing other programs may help.\n",
+        heap.live_blocks,
+        heap.live_bytes,
+        heap.peak_bytes,
+        known_folder ? "in " : "",
+        known_folder ? error_log_folder.c_str() : "beside the program"
+    );
+    std::ignore = oa::platform::append_error_log(error_log_folder.c_str(), box);
+    // The box needs the pointer, which full screen keeps on the window.
+    release_pointer(SDL_GetGrabbedWindow());
+    std::ignore = SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Open Annihilation", box, nullptr);
+    std::_Exit(kOutOfMemoryExitStatus);
+}
+
+/// Logs that the floating-point settings had changed and have been put back.
+///
+/// The settings decide how the simulation's arithmetic rounds, so the game
+/// puts back any that changed while it ran (a graphics driver may change
+/// them); this reports the first such change of the run.
+///
+/// @param found the settings found
+/// @param saved the settings the game started with, now set again
+void report_float_control_change(
+    void*,
+    const oa::base::float_precision::FloatControl& found,
+    const oa::base::float_precision::FloatControl& saved
+) {
+    std::fprintf(
+        stderr,
+        "open-annihilation: the floating-point settings had changed and have been put back "
+        "(found %" PRIx32 " %" PRIx32 " %" PRIx64 ", started with %" PRIx32 " %" PRIx32 " %" PRIx64
+        ")\n",
+        found.older_unit,
+        found.vector_unit,
+        found.arm_unit,
+        saved.older_unit,
+        saved.vector_unit,
+        saved.arm_unit
+    );
+}
+
+/// Fills what the shell asks of the renderer of a game with a battle of its
+/// own, and takes the command line's words for it out of those the game
+/// checks. A run that draws no battle keeps the words, for the game to refuse.
+///
+/// @param parsed the whole command line
+/// @param[in,out] options the start's options
+/// @param[out] choice the renderer asked for and the checks of it
+/// @return true when the run draws with `choice`
+bool battle_renderer_choice(
+    const Options& parsed, StartOptions& options, BattleRendererChoice& choice
+) {
+    // The game reads the map's sun as the match starts, so the check's pack
+    // is there first.
+    std::string checked_map;
+    if (sun_shadow_check_on() && options.user_folder &&
+        oa::formats::graphics_pack::canonical_archive_name(options.terrain_map, checked_map))
+        sun_shadow_write_pack(sun_shadow_pack_folder(*options.user_folder), checked_map);
+    if (!parsed.bench_file.empty()) {
+        bench::View view;
+        std::string error;
+        if (!bench::read_view(parsed.bench_file, view, error))
+            throw std::runtime_error(error);
+        constexpr uint32_t max_frames = 10000;
+        constexpr uint32_t max_ticks = 100000;
+        if (!view.measure_frames || view.measure_frames > max_frames ||
+            view.warmup_frames > max_frames || view.warmup_ticks > max_ticks ||
+            !view.stage.empty() || !view.tour.empty() || !view.stage_timers ||
+            view.require_paused || view.require_gameplay)
+            throw std::runtime_error("The battle needs a timed, fixed-frame bench view.");
+        choice.bench = BattleBench{
+            view.label,
+            view.warmup_ticks,
+            view.warmup_frames,
+            view.measure_frames,
+            view.yaw,
+            view.pitch,
+            view.zoom,
+            view.turn_rate,
+            bench_timers::reset,
+            [](uint32_t frames, uint64_t walk, uint64_t live) {
+                using bench_timers::Stage;
+                using bench_timers::add_nanoseconds;
+                add_nanoseconds(Stage::frame, walk + live);
+                add_nanoseconds(Stage::match_plan, walk);
+                add_nanoseconds(Stage::match_live, live);
+                add_nanoseconds(Stage::live_total, live);
+                return bench::stage_lines(frames);
+            }
+        };
+        constexpr uint32_t ticks_per_picture = 2;
+        options.match_ticks =
+            view.warmup_ticks + ticks_per_picture * (view.warmup_frames + view.measure_frames);
+        std::erase(options.command_words, "--bench");
+    }
+    const bool chapter = options.match_ticks && !options.input_events.empty();
+    const bool playing =
+        !options.match_ticks && !parsed.check_live_renderer && !parsed.check_renderer_ladder;
+    if ((!chapter && !playing && options.terrain_map.empty()) ||
+        (options.match_ticks && options.snapshot.empty()))
+        return false;
+    const auto names_renderer = [](std::string_view word) {
+        return word.starts_with("--renderer=") || word.starts_with("--hardware-acceleration=") ||
+               word == "--hardware-acceleration" || word == "--no-hardware-acceleration";
+    };
+    choice.renderer = options.renderer;
+    choice.named = std::ranges::any_of(options.command_words, names_renderer);
+    choice.check_ladder = parsed.check_renderer_ladder;
+    choice.fail_card = parsed.fail_full_3d_check;
+    choice.force_capable = options.force_capable;
+    choice.check_turned = parsed.check_live_renderer;
+    std::erase_if(options.command_words, [&](std::string_view word) {
+        return names_renderer(word) || word == "--check-renderer-ladder" ||
+               word == "--fail-full-3d-check" || word == "--force-capable" ||
+               word == "--check-live-renderer";
+    });
+    return true;
+}
+
+/// Plays the movies the game starts with, the logo then the intro, unless a
+/// switch skips them.
+///
+/// @param options the parsed command line, with the mod profile played
+/// @param host the window the movies show in; null for a headless run
+void play_intro(const Options& options, HostDisplay* host) {
+    const uint32_t intro_began = oa::platform::tick_ms();
+    if (host == nullptr) {
+        play_intro_movies(options, nullptr, nullptr, nullptr, nullptr);
+        oa::platform::log_files::note_timing_span("intro", intro_began);
+        return;
+    }
+    // Alt+Enter switches full screen during the movies as it does in the game.
+    play_intro_movies(
+        options,
+        host->window,
+        host->renderer_host.renderer(),
+        &host->renderer_host,
+        &host->full_screen
+    );
+    oa::platform::log_files::note_timing_span("intro", intro_began);
+}
+
+/// Writes each game file and listing a run looks up to a file, one a line,
+/// and, for a path a mutator serves or hides, which mutator, from whichever
+/// thread looks it up (--trace-lookups).
+class LookupLog {
+  public:
+
+    /// Opens the log.
+    ///
+    /// @param file the log file, replaced
+    explicit LookupLog(const fs::path& file) : out_(file, std::ios::binary | std::ios::trunc) {
+        if (!out_)
+            throw std::runtime_error("cannot write the lookup log " + path_to_utf8(file));
+    }
+
+    /// The observer that writes to this log.
+    ///
+    /// @return the observer
+    oa::LookupObserver observer() {
+        oa::LookupObserver watch{this, nullptr, nullptr};
+        watch.looked_up = [](void* context, std::string_view name) {
+            auto& self = *static_cast<LookupLog*>(context);
+            const oa::base::threads::LockGuard guard(self.lock_);
+            self.out_ << name << '\n';
+        };
+        watch.mutator_layer_used =
+            [](void* context, std::string_view path, std::string_view owner, bool hidden) {
+                auto& self = *static_cast<LookupLog*>(context);
+                const oa::base::threads::LockGuard guard(self.lock_);
+                self.out_ << path << '\t';
+                if (hidden)
+                    self.out_ << "hidden by mutator ";
+                else
+                    self.out_ << "mutator ";
+                self.out_ << owner << '\n';
+            };
+        return watch;
+    }
+
+  private:
+
+    oa::base::threads::Mutex lock_;
+    std::ofstream out_;
+};
+
+/// What the start needs where the platform brings game files in: the
+/// import's folders, the backups setting, what the start's recovery found
+/// and whether the Game files screen may open.
+struct GameFilesStart {
+    /// The platform's hooks are installed, and the game folder and the data
+    /// folder are known: what an import left is taken up at the start and
+    /// the backups setting is applied after resolution.
+    bool installed{};
+    /// The screen may be offered as well: the player did not ask for the
+    /// notice instead (--no-game-files-screen).
+    bool offered{};
+    game_files::ImportPaths paths{};            ///< the game folder, staging and state
+    oa::platform::preferences::Values values{}; ///< the preferences, for the backups and the mod
+    bool backed_up{};                           ///< the game files are kept in device backups
+    game_files::RecoveryResult recovery{};      ///< what the start's recovery found
+};
+
+/// Prepares the start where the platform brings game files in: the
+/// import's folders, the backups setting from the preferences, and the
+/// recovery of an import a stop or a change for this start left (renames
+/// only), with or without the screen (--no-game-files-screen). Without the
+/// hooks nothing is done.
+///
+/// @param options the parsed command line
+/// @return what the start needs; nothing installed without the hooks
+GameFilesStart start_game_files(const Options& options) {
+    GameFilesStart start;
+    const GameFilesHooks& hooks = game_files_hooks();
+    if (!game_files_import_offered(hooks))
+        return start;
+    std::string game_folder;
+    if (!hooks.game_folder(hooks.context, &game_folder) || game_folder.empty())
+        return start;
+    fs::path data_folder;
+    if (options.data_dir) {
+        data_folder = *options.data_dir;
+    } else {
+        try {
+            data_folder = oa::platform::preferences::data_directory();
+        } catch (const std::exception& error) {
+            std::cerr << "open-annihilation: the game files cannot be brought in: " << error.what()
+                      << '\n';
+            return start;
+        }
+    }
+    start.installed = true;
+    start.offered = !options.no_game_files_screen;
+    start.paths = game_files::import_paths(path_from_utf8(game_folder), data_folder);
+    // An unattended run reads only a preferences file it was given.
+    if (!options.unattended || options.preferences_file)
+        start.values = oa::platform::preferences::load(preference_file(options.preferences_file));
+    start.backed_up =
+        oa::ui::engine_settings::read_settings(start.values, {}, false).game_files_backed_up;
+    start.recovery = game_files::recover_import(hooks, start.paths, start.backed_up);
+    return start;
+}
+
+/// The game's display and command line, as the folder chooser's hooks reach them.
+struct ChooserDisplay {
+    HostDisplay* display{};   ///< the game's display, opened on first use
+    const Options* options{}; ///< the parsed command line the display opens with
+};
+
+/// Returns the folder chooser's hooks over the game's display: the window opens on first use
+/// (HostDisplay::initialize), and one that cannot open is reported and gives no window.
+///
+/// @param chooser the display and command line; outlives the hooks
+/// @return the hooks
+FolderChooserDisplayHooks display_hooks(ChooserDisplay& chooser) {
+    FolderChooserDisplayHooks hooks;
+    hooks.context = &chooser;
+    hooks.window = [](void* context) -> SDL_Window* {
+        auto& place = *static_cast<ChooserDisplay*>(context);
+        if (!place.display->initialized) {
+            try {
+                place.display->initialize(*place.options);
+            } catch (const std::exception& error) {
+                std::cerr << "open-annihilation: the window cannot open: " << error.what() << '\n';
+                return nullptr;
+            }
+        }
+        return place.display->window;
+    };
+    hooks.renderer = [](void* context) -> SDL_Renderer* {
+        return static_cast<ChooserDisplay*>(context)->display->renderer_host.renderer();
+    };
+    hooks.host = [](void* context) -> RendererHost* {
+        return &static_cast<ChooserDisplay*>(context)->display->renderer_host;
+    };
+    return hooks;
+}
+
+[[nodiscard]] std::optional<GameDirectory> compose_from_options(const Options& options);
+
+/// Frames drawn while the iCloud check holds an archive read.
+std::atomic<int>& icloud_wait_draws() {
+    static std::atomic<int> draws{0};
+    return draws;
+}
+
+/// Marks the check's archive as not on this computer. Every other file is
+/// asked of the system.
+bool icloud_wait_residence(const fs::path& path, oa::platform::FileResidence& residence, void*) {
+    std::error_code error;
+    if (!fs::is_regular_file(path, error) || error)
+        return false;
+    residence.dataless = path_to_utf8(path.filename()) == oa::platform::game_in_play().marker_file;
+    return true;
+}
+
+/// Holds the archive read until the window has drawn twice more, and fails
+/// when those frames never come. A read on the drawing thread cannot draw.
+void hold_icloud_archive_read(const fs::path&, void*) {
+    const int began = icloud_wait_draws().load(std::memory_order_acquire);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (icloud_wait_draws().load(std::memory_order_acquire) < began + 2) {
+        if (std::chrono::steady_clock::now() > deadline)
+            throw std::runtime_error("icloud wait: the window froze while an archive was read");
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+}
+
+/// Asks macOS to fetch the player's folders, including Games and Expansions,
+/// without waiting. The music folder is asked for when music starts.
+void start_player_evicted_fetch(const Options& options) {
+    const fs::path user = player_folder(options).value_or(fs::path{});
+    if (user.empty())
+        return;
+    std::vector<fs::path> roots;
+    for (const std::string_view name :
+         {std::string_view{"Mods"},
+          std::string_view{"Maps"},
+          std::string_view{"Languages"},
+          std::string_view{"Mutators"},
+          oa::app::managed_games_folder,
+          std::string_view{"Expansions"}})
+        roots.push_back(user / std::string(name));
+    oa::platform::start_startup_evicted_fetch(std::move(roots));
+}
+
+/// Plants one evicted archive and holds its read for the iCloud check.
+void arm_icloud_wait(const Options& options) {
+    plant_icloud_wait_copy(player_folder(options).value_or(fs::path{}));
+    icloud_wait_draws().store(0, std::memory_order_release);
+    set_archive_residence_probe(icloud_wait_residence, nullptr);
+    set_evicted_archive_hold(hold_icloud_archive_read, nullptr);
+}
+
+/// Runs the Game files screen until the game folder resolves: the window
+/// opens first, once, and stays for the game. Each PLAY resolves the folder
+/// again; a refused folder opens the screen again with the reason.
+///
+/// @param options the parsed command line
+/// @param display the game's display, initialised here when it is not yet
+/// @param start the import's folders, the preferences and the recovery
+/// @param[in,out] needed why there is no folder; resolution fills it again
+/// @param[out] game_directory the folder, once it resolves
+/// @return true to go on with the start; false when the screen was closed
+bool run_game_files_until_resolved(
+    const Options& options,
+    HostDisplay& display,
+    GameFilesStart& start,
+    GameFilesNeeded& needed,
+    std::optional<GameDirectory>& game_directory
+) {
+    while (!game_directory && needed.needed && !needed.chooser) {
+        if (!display.initialized)
+            display.initialize(options);
+        GameFilesScreenRequest request;
+        request.window = display.window;
+        request.renderer = display.renderer_host.renderer();
+        request.host = &display.renderer_host;
+        request.entry = GameFilesEntry::first_run;
+        request.paths = start.paths;
+        request.recovery = start.recovery;
+        request.needed = needed;
+        request.mod.folder = chosen_mod_directory(options.mod_dir, options.base_game, start.values);
+        request.mod.profile_file = options.mod_file;
+        request.mod.accept_unimplemented_hacks = options.accept_unimplemented_hacks;
+        request.mod.preferences = &start.values;
+        request.version = std::string("v") + OA_ENGINE_VERSION;
+        request.preferences_file = options.preferences_file;
+        request.user_folder = options.user_folder;
+        request.players_own_profile = !options.preferences_file.has_value();
+        if constexpr (self_checks_built)
+            if (options.check_game_files)
+                request.check = game_files_check_hooks(options);
+        if (run_game_files_screen(request) == GameFilesEnd::quit)
+            return false;
+        // The continue banner shows once.
+        start.recovery = {};
+        // An import that finished wrote the managed folders and removed the
+        // staged game, so the start plays that copy. The check keeps the
+        // staged folder and resolves it as before.
+        if (!options.check_game_files) {
+            const fs::path user = player_folder(options).value_or(fs::path{});
+            if (!user.empty() && managed_base_present(user, oa::data::content_bundles::bundles())) {
+                if (std::optional<GameDirectory> managed = compose_from_options(options)) {
+                    game_directory = std::move(*managed);
+                    needed = {};
+                }
+            }
+        }
+        if (!game_directory)
+            game_directory = find_game_directory(options, &needed);
+        if (!game_directory && !options.check_game_files) {
+            const fs::path user = player_folder(options).value_or(fs::path{});
+            if (!user.empty() && managed_base_present(user, oa::data::content_bundles::bundles())) {
+                needed.needed = false;
+                std::cerr << "open-annihilation: the managed copy could not be mounted\n";
+            }
+        }
+    }
+    return true;
+}
+
+/// The status run_once returns when SWITCH on the settings' Switch Mod
+/// question ended the run: main() starts the game afresh for the mod stored.
+constexpr int kSoftRestartStatus = -1;
+
+/// What a run a switch of the mod in the Library ended leaves for the next.
+struct RestartCarry {
+    /// The Library it showed, to open again; null for none.
+    std::shared_ptr<const Runtime::LibraryReturn> library{};
+    /// What the progress dialog says while the switch applies; empty for none.
+    std::string line{};
+};
+
+/// The switches --check-mod-switch makes: four rounds of the mods it takes
+/// turns with.
+constexpr uint32_t kModSwitches = 13;
+
+/// The mods --check-mod-switch takes turns with: No Mod and two test profiles.
+constexpr std::size_t kModSwitchTurns = 3;
+
+/// The growth of the host heap's bytes in use --check-mod-switch allows
+/// between two runs that play the same mod, in bytes. Runs that play the
+/// same mod hold the same blocks, to within the length of a few strings
+/// and what the allocator's own bookkeeping varies by from one machine to
+/// the next (up to 100 KiB on the regression Mac), so a leak of 22 KiB or
+/// more a switch exceeds it over at least six switches between the runs
+/// compared.
+constexpr uint64_t kModSwitchHeapNoise = uint64_t{128} * 1024;
+
+/// Allow small changes in the number of live strings and allocator bookkeeping.
+/// A run keeping 22 small blocks per switch exceeds this even over six switches.
+constexpr uint64_t kModSwitchBlockNoise = 128;
+
+/// What the host heap holds as each run of --check-mod-switch starts on the
+/// main menu, and the verdict on them.
+class ModSwitchMemory {
+  public:
+
+    /// Paints the progress dialog off the screen before the first run is
+    /// sampled. Its canvas and font stack are released when this returns;
+    /// its decoded app icon stays in memory. Painting ahead keeps that first
+    /// decode out of later rounds if a slow start first shows the dialog
+    /// then. The change in the heap's use is logged.
+    ///
+    /// @param window the game's window
+    /// @param renderer its renderer
+    void warm_progress_dialog(SDL_Window* window, SDL_Renderer* renderer) {
+        oa::platform::HostHeapUse before{};
+        const bool known = oa::platform::sample_host_heap_use(&before);
+        if (!oa::app::warm_progress_dialog(window, renderer)) {
+            std::cout << "mod switch check: the progress dialog could not be painted ahead\n";
+            return;
+        }
+        oa::platform::HostHeapUse after{};
+        if (known && oa::platform::sample_host_heap_use(&after) && after.bytes >= before.bytes)
+            std::cout << "mod switch check: the progress dialog, painted before the first run, "
+                         "keeps "
+                      << (after.bytes - before.bytes) / 1024 << " KiB\n";
+        else
+            std::cout << "mod switch check: the progress dialog was painted before the first run\n";
+    }
+
+    /// Notes the host heap's use after the runtime has built its main menu,
+    /// before its event loop and mod-switch check, with the working set beside it.
+    ///
+    /// @param run the soft restarts before it
+    void sample(uint32_t run) {
+        oa::platform::HostHeapUse heap{};
+        if (!oa::platform::sample_host_heap_use(&heap))
+            heap_known_ = false;
+        oa::platform::MemorySample sample{};
+        if (!oa::platform::sample_process_memory(nullptr, &sample))
+            sample.working_set = 0;
+        if (samples_.size() <= run)
+            samples_.resize(std::size_t{run} + 1);
+        samples_[run] = heap;
+        std::cout << "mod switch check: run " << run << ", heap in use " << heap.bytes / 1024
+                  << " KiB in " << heap.blocks << " blocks, working set "
+                  << sample.working_set / 1024 << " KiB\n";
+    }
+
+    /// Compares each run of the last round of switches with the run of the
+    /// second round that played the same mod, six or nine switches earlier.
+    /// Compare the bytes and, where available, the number of live blocks.
+    /// The first start is
+    /// left out: it holds blocks of its own, which the first switch frees.
+    /// So is the first round after it: on some machines the allocator is
+    /// still warming up there, and a run of that round holds up to 100 KiB
+    /// less than every later run of the same mod. The working set is not
+    /// compared, since it counts the free memory the allocator keeps, which
+    /// grows over the switches by an amount that changes from one start of
+    /// the check to the next.
+    ///
+    /// @return 0 when the heap's use stayed level, or the system does not
+    ///     report it; 1 when it grew, or not every switch was made
+    [[nodiscard]] int verdict() const {
+        if (samples_.size() != std::size_t{kModSwitches} + 1) {
+            std::cout << "mod switch check: FAILED, " << samples_.size() << " runs instead of "
+                      << kModSwitches + 1 << '\n';
+            return 1;
+        }
+        if (!heap_known_) {
+            std::cout << "mod switch check: the system reports no heap in use\n";
+            return 0;
+        }
+        uint64_t worst = 0, blocks = 0;
+        for (std::size_t run = samples_.size() - kModSwitchTurns; run < samples_.size(); ++run) {
+            const auto& settled = samples_[1 + kModSwitchTurns + (run - 1) % kModSwitchTurns];
+            const auto& last = samples_[run];
+            if (last.bytes > settled.bytes)
+                worst = std::max(worst, last.bytes - settled.bytes);
+            if (last.blocks > settled.blocks)
+                blocks = std::max(blocks, last.blocks - settled.blocks);
+        }
+        std::cout << "mod switch check: " << kModSwitches
+                  << " switches; the last round holds at most " << worst / 1024 << " KiB and "
+                  << blocks << " blocks more than the second round after the first start\n";
+        if (worst > kModSwitchHeapNoise || blocks > kModSwitchBlockNoise) {
+            std::cout << "mod switch check: FAILED, the heap's use grows with the switches\n";
+            return 1;
+        }
+        std::cout << "mod switch check: passed\n";
+        return 0;
+    }
+
+  private:
+
+    std::vector<oa::platform::HostHeapUse> samples_; ///< one sample for each run
+    bool heap_known_{true};                          ///< every run's sample reported the heap's use
+};
+
+void publish_managed_copy(
+    const Options& options, const fs::path& installation, bool game_dir_named
+);
+
+/// Reports whether this start mounts the player's copy.
+///
+/// `--game-dir` and `--archive` keep today's folder. A scripted run that
+/// names neither `--user-folder` nor `--preferences-file` does too, so it
+/// never plays the copy in the player's own folder. Every other start does.
+///
+/// @param options the parsed command line
+/// @return true when the copy is mounted
+[[nodiscard]] bool mount_managed_copy(const Options& options) {
+    if (!options.game_dir.empty() || !options.archives.empty())
+        return false;
+    if (options.user_folder || options.preferences_file)
+        return true;
+    const bool scripted = options.unattended || options.headless_check || unattended_display();
+    return !scripted;
+}
+
+/// Mounts the player's copy of the chosen base game and expansions.
+///
+/// The preferences are read again on every call, so the soft restart a mod
+/// switch uses picks up a choice saved since the previous start. A problem
+/// finding the player's folder leaves the start to the game folder, unless
+/// `--content` named the bundles.
+///
+/// @param options the parsed command line
+/// @return the composed folders, or nullopt when no copy is recorded
+[[nodiscard]] std::optional<GameDirectory> compose_from_options(const Options& options) {
+    oa::platform::preferences::Values values;
+    fs::path user;
+    try {
+        const fs::path preferences = preference_file(options.preferences_file);
+        std::error_code failure;
+        if (fs::exists(preferences, failure) && !failure)
+            values = oa::platform::preferences::load(preferences);
+        std::string note;
+        user = own_user_folder(
+            options.user_folder, options.preferences_file, preferences, values, note
+        );
+    } catch (const std::exception&) {
+        if (!options.content.empty())
+            throw;
+        return std::nullopt;
+    }
+    ManagedMount request{};
+    request.user_folder = std::move(user);
+    request.content = options.content;
+    request.mod_dir = options.mod_dir;
+    request.base_game = options.base_game;
+    request.mod_file = options.mod_file;
+    request.accept_unimplemented_hacks = options.accept_unimplemented_hacks;
+    return compose_managed_content(request, values);
+}
+
+/// Stops a start that has no game to play once the setup is done, and says why.
+///
+/// Such a start plays the player's copy, so the message says what is wrong
+/// with it (managed_copy_problem), or that the player's folder could not be
+/// found. main() writes it to the log and shows it. --check-game-files ends
+/// with its own verdict instead.
+///
+/// @param options the parsed command line
+/// @return the status --check-game-files ends with
+/// @throws std::runtime_error with the message, for every other start
+int stop_without_copy(const Options& options) {
+    if constexpr (self_checks_built)
+        if (options.check_game_files)
+            return finish_game_files_check(options, 1);
+    oa::platform::preferences::Values values;
+    fs::path user;
+    try {
+        const fs::path preferences = preference_file(options.preferences_file);
+        std::error_code failure;
+        if (fs::exists(preferences, failure) && !failure)
+            values = oa::platform::preferences::load(preferences);
+        std::string note;
+        user = own_user_folder(
+            options.user_folder, options.preferences_file, preferences, values, note
+        );
+    } catch (const std::exception& failure) {
+        throw std::runtime_error(
+            std::string(
+                "Open Annihilation could not find its own folder, where it keeps its "
+                "copy of the game: "
+            ) +
+            failure.what()
+        );
+    }
+    ManagedMount request{};
+    request.user_folder = std::move(user);
+    request.content = options.content;
+    throw std::runtime_error(managed_copy_problem(request, values));
+}
+
+/// Compares two names without regard to ASCII case.
+///
+/// @param left one name
+/// @param right the other
+/// @return true when every letter matches
+bool same_ascii(std::string_view left, std::string_view right) noexcept {
+    if (left.size() != right.size())
+        return false;
+    for (std::size_t at = 0; at < left.size(); ++at) {
+        const auto fold = [](unsigned char character) noexcept {
+            return character >= 'A' && character <= 'Z'
+                       ? static_cast<unsigned char>(character - 'A' + 'a')
+                       : character;
+        };
+        if (fold(static_cast<unsigned char>(left[at])) !=
+            fold(static_cast<unsigned char>(right[at])))
+            return false;
+    }
+    return true;
+}
+
+/// Returns the largest whole number written in a player-count list.
+///
+/// @param text the OTA numplayers text, such as "2, 4"
+/// @return the largest number, or 0 when there is none
+int32_t largest_count(std::string_view text) noexcept {
+    int32_t best = 0;
+    int32_t current = 0;
+    bool digits = false;
+    for (const char character : text) {
+        if (character >= '0' && character <= '9') {
+            digits = true;
+            const int32_t digit = character - '0';
+            if (current > (std::numeric_limits<int32_t>::max() - digit) / 10)
+                current = std::numeric_limits<int32_t>::max();
+            else
+                current = current * 10 + digit;
+        } else if (digits) {
+            if (current > best)
+                best = current;
+            current = 0;
+            digits = false;
+        }
+    }
+    if (digits && current > best)
+        best = current;
+    return best;
+}
+
+/// Returns how many players a parsed map is for.
+///
+/// The permitted counts win. Without them, the largest Network schema's
+/// start positions do.
+///
+/// @param metadata the map's OTA
+/// @return the count, or 0 when the file names none
+int32_t map_players(const oa::formats::ota::MapMetadata& metadata) noexcept {
+    const int32_t listed = largest_count(metadata.permitted_player_counts);
+    if (listed > 0)
+        return listed;
+    int32_t best = 0;
+    for (const oa::formats::ota::Schema& schema : metadata.schemas) {
+        bool network = false;
+        for (const std::string_view type : oa::formats::ota::multiplayer_schema_types)
+            if (same_ascii(schema.type, type))
+                network = true;
+        if (!network)
+            continue;
+        const auto count = static_cast<int32_t>(schema.start_positions.size());
+        if (count > best)
+            best = count;
+    }
+    return best;
+}
+
+/// One map a launch or the content list can name.
+struct CatalogueMap {
+    std::string key{};
+    std::string shown{};
+    std::string stem{};
+    int32_t players = 0;
+    std::string size{};
+};
+
+/// One mod or expansion the content list names.
+struct CatalogueNamed {
+    std::string id{};
+    std::string name{};
+    /// A mod's folder, absolute, in UTF-8; empty for an expansion.
+    std::string folder{};
+};
+
+/// Returns a folder as the content list names it: absolute, in UTF-8.
+///
+/// @param folder the folder
+/// @return its path; as given when it cannot be made absolute
+std::string listed_folder(const fs::path& folder) {
+    std::error_code error;
+    const fs::path absolute = fs::absolute(folder, error);
+    return path_to_utf8((error ? folder : absolute).lexically_normal());
+}
+
+/// Turns "has not copied <id>" into a launch refusal that names the field.
+///
+/// @param message the message the managed copy reported
+/// @return the refusal line
+std::string missing_copy_line(std::string_view message) {
+    const auto& net = netgame_context().options;
+    constexpr std::string_view marker = "Open Annihilation has not copied ";
+    const auto at = message.find(marker);
+    std::string id;
+    if (at != std::string_view::npos) {
+        auto rest = message.substr(at + marker.size());
+        if (!rest.empty() && rest.back() == '.')
+            rest.remove_suffix(1);
+        id = std::string(rest);
+    }
+    const std::string prefix = net.launch_source + ": ";
+    if (!id.empty() && id == net.launch_content.base_game)
+        return prefix + "content.base-game: \"" + id + "\" is not an installed base game";
+    if (!id.empty())
+        return prefix + "content.expansions: \"" + id + "\" is not an installed expansion";
+    return prefix + "content.base-game: " + std::string(message);
+}
+
+/// Mounts the managed copy, and names a missing bundle as a launch refusal.
+///
+/// @param options the run
+/// @return the composed folders, or nullopt when no copy is recorded
+std::optional<GameDirectory> compose_for_run(const Options& options) {
+    try {
+        return compose_from_options(options);
+    } catch (const netgame::LaunchRefusal&) {
+        throw;
+    } catch (const std::runtime_error& error) {
+        if (netgame_context().options.launch_content_applied)
+            throw netgame::LaunchRefusal(missing_copy_line(error.what()));
+        throw;
+    }
+}
+
+/// Resolves content.mod to a folder or a profile file before the game mounts.
+///
+/// A path that is already there is used as it is. An id is matched to a mod
+/// in the player's Mods folder, and, when --game-dir was named, to one in
+/// that game folder. A missing mod is refused before a window opens.
+///
+/// @param[in,out] options the run; mod_file or mod_dir is set when one matches
+void resolve_launch_mod(Options& options) {
+    auto& net = netgame_context().options;
+    if (!net.launch_mod_pending)
+        return;
+    const std::string named = net.launch_content.mod;
+    const fs::path as_path = path_from_utf8(named);
+    std::error_code failure;
+    if (fs::exists(as_path, failure) && !failure) {
+        if (fs::is_regular_file(as_path, failure) && !failure)
+            options.mod_file = as_path;
+        else if (fs::is_directory(as_path, failure) && !failure)
+            options.mod_dir = as_path;
+        else
+            throw netgame::LaunchRefusal(
+                net.launch_source + ": content.mod: \"" + named + "\" is not an installed mod"
+            );
+        net.launch_mod_pending = false;
+        return;
+    }
+    std::vector<fs::path> folders;
+    if (const std::optional<fs::path> user = player_folder(options)) {
+        try {
+            const std::vector<fs::path> mods =
+                list_mods_in(*user / std::string(user_mods_folder_name));
+            folders.insert(folders.end(), mods.begin(), mods.end());
+        } catch (const std::exception&) {
+        }
+    }
+    if (options.game_dir_named) {
+        try {
+            const std::vector<fs::path> mods = list_mod_folders(options.game_dir);
+            folders.insert(folders.end(), mods.begin(), mods.end());
+        } catch (const std::exception&) {
+        }
+    }
+    std::optional<fs::path> by_id;
+    std::optional<fs::path> by_filename;
+    for (const fs::path& folder : folders) {
+        const ModSummary summary = read_mod_summary(folder);
+        const std::string filename = path_to_utf8(folder.filename());
+        if (!summary.id.empty() && summary.id == named && !by_id)
+            by_id = folder;
+        if (filename == named && !by_filename)
+            by_filename = folder;
+    }
+    const std::optional<fs::path> found = by_id ? by_id : by_filename;
+    if (!found)
+        throw netgame::LaunchRefusal(
+            net.launch_source + ": content.mod: \"" + named + "\" is not an installed mod"
+        );
+    options.mod_dir = *found;
+    net.launch_mod_pending = false;
+}
+
+/// Refuses a --game-dir launch whose named bundles are not in that folder.
+///
+/// A start without --game-dir is checked when the managed copy is mounted.
+///
+/// @param options the run, with game_dir filled
+void require_installed_copies(const Options& options) {
+    const auto& net = netgame_context().options;
+    if (!net.launch_content_applied || !options.game_dir_named)
+        return;
+    const std::vector<std::string> copied = copied_content_bundles(options.game_dir);
+    const auto missing = [&copied](const std::string& id) {
+        return std::find(copied.begin(), copied.end(), id) == copied.end();
+    };
+    const std::string prefix = net.launch_source + ": ";
+    if (!net.launch_content.base_game.empty() && missing(net.launch_content.base_game))
+        throw netgame::LaunchRefusal(
+            prefix + "content.base-game: \"" + net.launch_content.base_game +
+            "\" is not an installed base game"
+        );
+    for (const std::string& id : net.launch_content.expansions)
+        if (missing(id))
+            throw netgame::LaunchRefusal(
+                prefix + "content.expansions: \"" + id + "\" is not an installed expansion"
+            );
+}
+
+/// Reads the installed maps, mods and expansions.
+///
+/// @param options the run
+/// @param directory the game folder
+/// @param[out] maps the maps, sorted by key
+/// @param[out] mods the mods, sorted by id
+/// @param[out] expansions the installed expansions, sorted by id
+void read_installed_content(
+    const Options& options,
+    const GameDirectory& directory,
+    std::vector<CatalogueMap>& maps,
+    std::vector<CatalogueNamed>& mods,
+    std::vector<CatalogueNamed>& expansions
+) {
+    std::vector<fs::path> archives = options.archives;
+    if (archives.empty())
+        archives = directory.archives;
+    if (!archives.empty()) {
+        oa::AssetStore assets(options.game_folders);
+        for (const fs::path& candidate : archives) {
+            const fs::path archive =
+                candidate.is_absolute() ? candidate : options.game_dir / candidate;
+            assets.mount(archive);
+        }
+
+        struct ListedNames {
+            oa::data::campaign::MapList list{};
+            char* names = nullptr;
+
+            ~ListedNames() {
+                std::free(names);
+                oa::data::campaign::map_clear_list_cache(list, nullptr);
+            }
+        } listed;
+
+        auto files = oa::data::campaign::campaign_asset_files(assets);
+        files.translate = nullptr;
+        const int32_t count = oa::data::campaign::map_build_multiplayer_list(
+            listed.list, files, {}, &listed.names, false, false
+        );
+        const char* name = listed.names;
+        for (int32_t index = 0; name != nullptr && index < count;
+             ++index, name += std::strlen(name) + 1) {
+            CatalogueMap row;
+            row.key = name;
+            row.stem = name;
+            row.shown = name;
+            try {
+                const auto bytes = assets.read(std::string("maps/") + row.key + ".ota").bytes;
+                const auto parsed = oa::formats::ota::parse(
+                    std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())
+                );
+                if (parsed.ok() && parsed.metadata) {
+                    if (!parsed.metadata->mission_name.empty())
+                        row.shown = parsed.metadata->mission_name;
+                    row.size = parsed.metadata->map_size;
+                    row.players = map_players(*parsed.metadata);
+                }
+            } catch (const std::exception&) {
+            }
+            maps.push_back(std::move(row));
+        }
+    }
+    if (const std::optional<fs::path> user = player_folder(options)) {
+        try {
+            MapPacks packs(*user / "Maps");
+            for (const PackMap& map : packs.maps()) {
+                CatalogueMap row;
+                row.key = map.name;
+                row.stem = map.stem;
+                row.shown = map.title.empty() ? map.name : map.title;
+                row.players = map.players;
+                row.size = map.size;
+                maps.push_back(std::move(row));
+            }
+        } catch (const std::exception&) {
+        }
+        try {
+            const std::vector<fs::path> folders =
+                list_mods_in(*user / std::string(user_mods_folder_name));
+            for (const fs::path& folder : folders) {
+                const ModSummary summary = read_mod_summary(folder);
+                CatalogueNamed row;
+                row.id = summary.id.empty() ? path_to_utf8(folder.filename()) : summary.id;
+                row.name = summary.title.empty() ? row.id : summary.title;
+                row.folder = listed_folder(folder);
+                mods.push_back(std::move(row));
+            }
+        } catch (const std::exception&) {
+        }
+    }
+    try {
+        const std::vector<fs::path> folders = list_mod_folders(options.game_dir);
+        for (const fs::path& folder : folders) {
+            const ModSummary summary = read_mod_summary(folder);
+            CatalogueNamed row;
+            row.id = summary.id.empty() ? path_to_utf8(folder.filename()) : summary.id;
+            row.name = summary.title.empty() ? row.id : summary.title;
+            row.folder = listed_folder(folder);
+            const bool seen =
+                std::any_of(mods.begin(), mods.end(), [&row](const CatalogueNamed& have) {
+                    return have.id == row.id;
+                });
+            if (!seen)
+                mods.push_back(std::move(row));
+        }
+    } catch (const std::exception&) {
+    }
+    if (!options.game_dir.empty()) {
+        for (const std::string& id : copied_content_bundles(options.game_dir)) {
+            const oa::data::content_bundles::Bundle* bundle =
+                oa::data::content_bundles::find_bundle(id);
+            if (bundle == nullptr || bundle->kind != oa::data::content_bundles::Kind::expansion ||
+                !oa::data::content_bundles::bundle_of_game(
+                    *bundle, oa::platform::total_annihilation().id, false
+                ))
+                continue;
+            CatalogueNamed row;
+            row.id = id;
+            row.name = bundle->english_name.empty() ? id : std::string(bundle->english_name);
+            expansions.push_back(std::move(row));
+        }
+    }
+    std::sort(maps.begin(), maps.end(), [](const CatalogueMap& left, const CatalogueMap& right) {
+        return left.key < right.key;
+    });
+    std::sort(
+        mods.begin(), mods.end(), [](const CatalogueNamed& left, const CatalogueNamed& right) {
+            return left.id < right.id;
+        }
+    );
+    std::sort(
+        expansions.begin(),
+        expansions.end(),
+        [](const CatalogueNamed& left, const CatalogueNamed& right) { return left.id < right.id; }
+    );
+}
+
+/// Finds the one map a launch names, by key and then by the name players see.
+///
+/// @param asked the file's map
+/// @param maps the installed maps
+/// @param[out] why why none was chosen, when the return is null
+/// @return the map, or null
+const CatalogueMap* resolve_catalogue_map(
+    std::string_view asked, const std::vector<CatalogueMap>& maps, std::string& why
+) {
+    std::vector<const CatalogueMap*> exact;
+    for (const CatalogueMap& map : maps)
+        if (map.key == asked)
+            exact.push_back(&map);
+    if (exact.size() == 1)
+        return exact[0];
+    if (exact.size() > 1) {
+        why = "matches more than one map";
+        return nullptr;
+    }
+    const bool keyed = asked.find('@') != std::string_view::npos;
+    std::vector<const CatalogueMap*> keys;
+    for (const CatalogueMap& map : maps)
+        if (same_ascii(map.key, asked))
+            keys.push_back(&map);
+    if (keys.size() == 1)
+        return keys[0];
+    if (keys.size() > 1 || keyed) {
+        why = keys.empty() ? "is not an installed map" : "matches more than one map";
+        return nullptr;
+    }
+    std::vector<const CatalogueMap*> shown;
+    for (const CatalogueMap& map : maps)
+        if (same_ascii(map.shown, asked) || same_ascii(map.stem, asked))
+            shown.push_back(&map);
+    if (shown.size() == 1)
+        return shown[0];
+    why = shown.empty() ? "is not an installed map" : "matches more than one map";
+    return nullptr;
+}
+
+/// Prints the installed content, or checks a host's launch map, before a window.
+///
+/// @param options the run
+/// @param directory the game folder
+/// @return 0 when the content list was printed; nullopt to keep starting
+std::optional<int>
+publish_launch_catalogue(const Options& options, const GameDirectory& directory) {
+    auto& net = netgame_context().options;
+    auto& block = netgame_context().launch.block;
+    const bool named_map = net.launch_planned && block.hosting != 0 && block.mission[0] != '\0';
+    if (!net.list_content && !named_map)
+        return std::nullopt;
+    if (!net.list_content)
+        require_installed_copies(options);
+    std::vector<CatalogueMap> maps;
+    std::vector<CatalogueNamed> mods;
+    std::vector<CatalogueNamed> expansions;
+    read_installed_content(options, directory, maps, mods, expansions);
+    if (net.list_content) {
+        oa::formats::json::JsonWriter writer;
+        writer.begin_object();
+        writer.key("maps");
+        writer.begin_array();
+        for (const CatalogueMap& map : maps) {
+            writer.begin_object();
+            writer.key("shown-name");
+            writer.string(map.shown);
+            writer.key("key");
+            writer.string(map.key);
+            writer.key("players");
+            writer.integer(map.players);
+            writer.key("size");
+            writer.string(map.size);
+            writer.end_object();
+        }
+        writer.end_array();
+        writer.key("mods");
+        writer.begin_array();
+        for (const CatalogueNamed& mod : mods) {
+            writer.begin_object();
+            writer.key("id");
+            writer.string(mod.id);
+            writer.key("name");
+            writer.string(mod.name);
+            writer.key("folder");
+            writer.string(mod.folder);
+            writer.end_object();
+        }
+        writer.end_array();
+        writer.key("expansions");
+        writer.begin_array();
+        for (const CatalogueNamed& expansion : expansions) {
+            writer.begin_object();
+            writer.key("id");
+            writer.string(expansion.id);
+            writer.key("name");
+            writer.string(expansion.name);
+            writer.end_object();
+        }
+        writer.end_array();
+        // The player's own folder, as this game found it, so that a
+        // launcher reads its Mods where they are rather than where a
+        // Documents folder usually is: Windows and OneDrive may move that
+        // folder, and the player may have moved this one.
+        writer.key("user-folder");
+        if (const std::optional<fs::path> user = player_folder(options))
+            writer.string(listed_folder(*user));
+        else
+            writer.null();
+        writer.end_object();
+        // The standard output the process was started with, even where the
+        // log took the streams.
+        automation::write_started_output(writer.text());
+        return 0;
+    }
+    std::string asked;
+    for (const char character : block.mission) {
+        if (character == '\0')
+            break;
+        asked.push_back(character);
+    }
+    std::string why;
+    const CatalogueMap* chosen = resolve_catalogue_map(asked, maps, why);
+    if (chosen == nullptr)
+        throw netgame::LaunchRefusal(launch_place("map") + ": \"" + asked + "\" " + why);
+    if (chosen->key.size() >= sizeof block.mission)
+        throw netgame::LaunchRefusal(launch_place("map") + ": is longer than 63 characters");
+    oa::base::text::copy_terminated(block.mission, chosen->key);
+    return std::nullopt;
+}
+
+/// Makes a launch file the system opened the game with this start's launch, as -c FILE does.
+///
+/// macOS hands the game the file it was started for once SDL's video has
+/// started, as a drop of the file, which the watch on SDL's events reads into
+/// network play's waiting launches (mod_install_watch.cpp); the events the
+/// system holds are pumped first, so that it arrives now. The launch's
+/// content then chooses the game's folders, the map check runs before the
+/// runtime starts, and the intro is skipped. A start that names a launch of
+/// its own leaves the file waiting, and the running game refuses it. A file
+/// that arrives later is the running game's (follow_opened_launches).
+/// --check-opened-launch start opens its file in the game here, as the
+/// system opens one.
+///
+/// Throws netgame::LaunchRefusal, naming the file and the field, when the
+/// launch cannot be used.
+///
+/// @param[in,out] options the run, its content and intro among them
+void take_launch_opened_at_start(Options& options) {
+    const auto& net = netgame_context().options;
+    if (net.opened_launch_check == OpenedLaunchCheck::start) {
+        // SDL keeps the pointer: the text lives as long as the process.
+        static std::string dropped;
+        dropped = net.opened_launch_check_file;
+        SDL_Event drop{};
+        drop.type = SDL_EVENT_DROP_FILE;
+        drop.drop.data = dropped.c_str();
+        if (!SDL_PushEvent(&drop))
+            std::cerr << "open-annihilation: opened-launch check: the file could not be opened: "
+                      << SDL_GetError() << '\n';
+    }
+    SDL_PumpEvents();
+    if (net.launch_planned || !netgame::opened_launch_waiting())
+        return;
+    const std::optional<netgame::OpenedLaunch> opened = netgame::take_opened_launch();
+    if (!opened)
+        return;
+    std::cerr << "open-annihilation: a launch file opened with the game is this start's launch: "
+              << opened->source << '\n';
+    put_launch_in_place(netgame_context(), netgame::read_opened_launch_plan(*opened));
+    adopt_launch_run(options);
+    resolve_launch_mod(options);
+    options.skip_intro = true;
+}
+
+/// Tells whether the window waits for the launch's checks.
+///
+/// --list-content opens no window at all. A launch, named on the command
+/// line, piped in or opened with the game, opens it once the launch's
+/// content and map are found installed (publish_launch_catalogue), so that a
+/// launch the game cannot use is refused before any window opens.
+///
+/// @return true for a listing or a launch
+[[nodiscard]] bool window_waits_for_launch() {
+    const auto& net = netgame_context().options;
+    return net.list_content || net.launch_planned;
+}
+
+/// Refuses a --mutator value the game cannot apply, before a window opens.
+///
+/// A malformed value was already refused while the command line was read.
+/// An id that is not installed, an option the manifest does not have, a
+/// value outside its choices, and a list the manifests refuse (one id
+/// twice, a prerequisite that is not above it, or two that conflict) end
+/// the run with status 2. With no player folder, an id is refused the
+/// same way and is not looked up. `--no-mutators` returns without reading
+/// any mutator, so a list that is not installed does not stop the run.
+///
+/// @param options the parsed command line
+void refuse_unusable_mutators(const Options& options) {
+    if (options.mutators.empty() || options.no_mutators)
+        return;
+    const std::optional<fs::path> player = player_folder(options);
+    oa::data::mutator_library::Listing listing;
+    if (player) {
+        listing = oa::data::mutator_library::list_installed(
+            *player / std::string(oa::data::mutator_library::mutators_folder_name)
+        );
+    }
+    const std::string launch_source = netgame_context().options.launch_source;
+    const auto run =
+        oa::data::mutators::resolve_run_list(options.mutators, options.mutator_versions, listing);
+    if (!run.error.empty()) {
+        const std::size_t index = run.chosen.size();
+        const bool from_file =
+            index < options.mutator_fields.size() && !options.mutator_fields[index].empty();
+        const std::string prefix = from_file
+                                       ? launch_source + ": " + options.mutator_fields[index] + ": "
+                                       : std::string("--mutator: ");
+        const auto choice = oa::data::mutators::parse_choice(options.mutators[index]);
+        if (!choice && !from_file)
+            throw std::runtime_error(prefix + run.error);
+        if (choice && !choice->by_path && !player) {
+            throw netgame::LaunchRefusal(
+                prefix + "no player folder can be worked out for \"" + choice->target + "\""
+            );
+        }
+        throw netgame::LaunchRefusal(prefix + run.error);
+    }
+    const std::string refusal = run.refusal();
+    if (!refusal.empty()) {
+        const bool from_file =
+            !options.mutator_fields.empty() && !options.mutator_fields.front().empty();
+        throw netgame::LaunchRefusal(
+            (from_file ? launch_source + ": content.mutators: " : std::string("--mutator: ")) +
+            refusal
+        );
+    }
+}
+
+/// Refuses a launch brain the game cannot seat, before a window opens.
+///
+/// An id that is not kebab-case was already refused while the launch was
+/// read. One that is not installed, or whose manifest does not read, ends
+/// the run with status 2 and names the id. An empty id is the built-in
+/// player and is not looked up. With no player folder, a named id is
+/// refused the same way.
+///
+/// @param options the parsed command line
+void refuse_unusable_brains(const Options& options) {
+    namespace launch = oa::ui::frontend_multiplayer::launch;
+    const auto& net = netgame_context().options;
+    if (!net.launch_planned)
+        return;
+    const launch::LaunchBlock& block = netgame_context().launch.block;
+    const int32_t count = std::min(block.computer_count, launch::kLaunchComputerLimit);
+    bool named = false;
+    for (int32_t index = 0; index < count; ++index) {
+        if (block.computers[index].brain[0] != '\0')
+            named = true;
+    }
+    if (!named)
+        return;
+    bool from_option = false;
+    for (const auto& replaced : net.launch_replaced) {
+        if (replaced.first == "computer-players" && replaced.second.starts_with("--"))
+            from_option = true;
+    }
+    oa::data::brain_library::Listing listing;
+    if (const std::optional<fs::path> player = player_folder(options)) {
+        listing = oa::data::brain_library::list_installed(
+            *player / std::string(oa::data::brain_library::brains_folder_name)
+        );
+    }
+    for (int32_t index = 0; index < count; ++index) {
+        const char* id = block.computers[index].brain;
+        if (id[0] == '\0')
+            continue;
+        if (oa::data::brain_library::find(listing, id) != nullptr)
+            continue;
+        const std::string field = "computer-players[" + std::to_string(index + 1) + "].brain";
+        const std::string place =
+            from_option ? std::string("--computer-player brain") : launch_place(field);
+        throw netgame::LaunchRefusal(place + ": " + id + " is not installed");
+    }
+}
+
+/// What --check-mod-switch samples once the runtime has taken its pieces.
+struct ModSwitchSample {
+    ModSwitchMemory* memory{}; ///< the check's samples
+    SDL_Window* window{};      ///< the window the progress dialog borrows
+    SDL_Renderer* renderer{};  ///< the renderer of `window`
+    uint32_t restarts = 0;     ///< how many soft restarts this process has done
+    bool sample = false;       ///< the check is running
+};
+
+/// Warms and samples --check-mod-switch after the runtime has taken what a
+/// player's start takes, so the sample sees the same set.
+///
+/// @param context a ModSwitchSample
+void sample_mod_switch(void* context) {
+    auto* sample = static_cast<ModSwitchSample*>(context);
+    if (sample == nullptr || !sample->sample)
+        return;
+    if (sample->restarts == 0)
+        sample->memory->warm_progress_dialog(sample->window, sample->renderer);
+    sample->memory->sample(sample->restarts);
+}
+
+namespace library = oa::ui::library;
+
+/// Runs the game once: finds the game folders and their profile, with the
+/// Game files screen where the platform brings game files in and none is
+/// usable, opens the window the first time, plays the intro movies the
+/// first time, mounts the archives and runs a runtime on them until it ends.
+///
+/// Throws std::runtime_error when the game folder cannot be played.
+///
+/// @param games the editions shown by the Library
+/// @param options the parsed command line, with restarts set
+/// @param extension the extensions' combined Total Annihilation hooks
+/// @param display the window and its renderer, opened once
+/// @param game_files the import's folders, the preferences and the recovery,
+///     where the platform brings game files in
+/// @param lookup_log --trace-lookups' log; null without it
+/// @param switch_memory --check-mod-switch's heap samples
+/// @param[in,out] carried what the run before left for this run: the Library
+///     to open again; what this run leaves for the next
+/// @param shell the shell hooks, which outlive this run
+/// @param extensions the list the combined hooks come from; a switch deactivates
+///     Total Annihilation while Kingdoms runs and activates it again after
+/// @return the run's exit status, or kSoftRestartStatus when SWITCH ended it
+int run_once(
+    GameLibrary& games,
+    Options options,
+    const Extension& extension,
+    HostDisplay& display,
+    GameFilesStart& game_files,
+    LookupLog* lookup_log,
+    ModSwitchMemory& switch_memory,
+    RestartCarry& carried,
+    const ShellExtension& shell,
+    ExtensionList<Extension>& extensions
+) {
+    options.game_dir_named = !options.game_dir.empty();
+    start_player_evicted_fetch(options);
+    resolve_launch_mod(options);
+    refuse_unusable_mutators(options);
+    refuse_unusable_brains(options);
+    // Captured before game_dir is filled with the folder this start plays:
+    // the second compose, after a copy made on this start, still runs.
+    const bool mount_copy = mount_managed_copy(options);
+    // A player's folder the system will not show is not a first start: the
+    // setup would ask for the game again and copy it beside the one that is
+    // there. The start says so and stops instead.
+    if (mount_copy) {
+        const fs::path user = player_folder(options).value_or(fs::path{});
+        if (!user.empty() && user_folder_access(user) == UserFolderAccess::refused)
+            throw std::runtime_error(refused_user_folder_message(user));
+    }
+    // A soft restart reads the settings the switch saved: the mod the Game
+    // files screen would play and the backups setting.
+    if (options.restarts > 0 && game_files.installed &&
+        (!options.unattended || options.preferences_file)) {
+        game_files.values =
+            oa::platform::preferences::load(preference_file(options.preferences_file));
+        game_files.backed_up = oa::ui::engine_settings::read_settings(game_files.values, {}, false)
+                                   .game_files_backed_up;
+    }
+    // The game folder's profile, --mod's or the mod folder's or its own,
+    // is resolved while the folder is inspected, before any archive is
+    // mounted, so that one the engine cannot use stops the run with its
+    // errors.
+    if (options.check_folder_chooser) {
+        ChooserDisplay chooser{&display, &options};
+        const bool passed = run_folder_chooser_key_check(
+            options,
+            display_hooks(chooser),
+            options.snapshot,
+            copy_place_ask(GameId::totala, options.user_folder.value_or(fs::path{}))
+        );
+        return passed ? 0 : 1;
+    }
+    // A start that does not name --game-dir mounts the player's copy. The
+    // choice is read from the preferences on every start, including the soft
+    // restart a mod switch uses, so a change of choice is what the next start
+    // mounts. --game-dir keeps the scan of the named folder.
+    // A listing starts no video. Any other start brings SDL's video up
+    // first, which hands over a launch file the system opened the game with:
+    // that file's launch is this start's, taken before the folder is
+    // resolved, which the launch's content chooses.
+    const bool listing = netgame_context().options.list_content;
+    if (!options.headless_check && !listing)
+        display.start_video(options);
+    if (options.restarts == 0 && display.video_started)
+        take_launch_opened_at_start(options);
+    // The window is up before the folder is resolved, so a slow look at the
+    // copy does not leave the screen blank. A run nobody watches can ask no
+    // dialog, so that look leaves this thread and the window keeps drawing.
+    // A listing, and a launch until its content and map are checked, keep
+    // the window closed.
+    if (!options.headless_check && !display.initialized && !window_waits_for_launch())
+        display.initialize(options);
+    if (options.check_window_place) {
+        if (!display.initialized)
+            display.initialize(options);
+        const bool command_line = options.window_mode_named || options.window_resolution;
+        return check_saved_window_place(
+            display.window, preference_file(options.preferences_file), command_line
+        );
+    }
+    std::optional<GameDirectory> game_directory;
+    // Language, the game and the copy are the first thing a new player sees.
+    // While they will, the system's folder dialog, the in-engine locator and
+    // the Game files screen stay closed: those were what showed before the
+    // language step. The look itself still runs on the side thread when a
+    // run nobody watches has the window up. A listing shows none of them,
+    // and no setup either: it asks nothing.
+    const bool setup_now = !listing && setup_before_game_due(options, mount_copy);
+    const bool dialogs_closed = setup_now || listing;
+    GameFilesNeeded needed;
+    const uint32_t folder_began = oa::platform::tick_ms();
+    const auto resolve_folder = [&] {
+        if (mount_copy)
+            game_directory = compose_for_run(options);
+        if (!game_directory)
+            game_directory = find_game_directory(
+                options,
+                dialogs_closed
+                    ? nullptr
+                    : ((game_files.offered || folder_chooser_offered(options)) ? &needed : nullptr),
+                dialogs_closed
+            );
+    };
+    const bool folder_aside = display.initialized && (options.unattended || options.headless_check);
+    // An interactive start composes the managed copy aside. That compose
+    // reads the archives, which is what iCloud holds. A folder dialog stays
+    // on this thread, inside find_game_directory.
+    const bool compose_aside = display.initialized && !folder_aside && mount_copy;
+    if (options.check_icloud_wait && !compose_aside)
+        throw std::runtime_error("--check-icloud-wait draws in a window");
+    if (compose_aside)
+        apply_stored_interface_language(options);
+    if (options.check_icloud_wait)
+        arm_icloud_wait(options);
+    if (compose_aside) {
+        bool saw_icloud = false;
+        std::string published_line;
+        // A close while iCloud holds a read ends the game: the read cannot be
+        // stopped, and waiting for it is what made players force quit.
+        const LongWorkResult waited = run_long_work(
+            display.window,
+            display.renderer_host.renderer(),
+            &display.renderer_host,
+            "Open Annihilation",
+            "Loading the game's archives",
+            [&](oa::ui::paint::Canvas& canvas) {
+                if (options.check_icloud_wait) {
+                    icloud_wait_draws().fetch_add(1, std::memory_order_release);
+                    if (archive_wait_line() == icloud_download_line)
+                        saw_icloud = true;
+                }
+                fill_progress_behind(canvas, nullptr, oa::ui::kit::olive_tones);
+            },
+            oa::ui::kit::olive_tones,
+            [&](LongWork& work) {
+                const ArchiveWait progress{
+                    [](void* context, std::string_view key) {
+                        static_cast<LongWork*>(context)->use_line(key);
+                    },
+                    [](void* context, int32_t done, int32_t whole) {
+                        auto& job = *static_cast<LongWork*>(context);
+                        job.whole.store(whole, std::memory_order_release);
+                        job.done.store(done, std::memory_order_release);
+                    },
+                    [](void* context) {
+                        return static_cast<LongWork*>(context)->stop.load(
+                            std::memory_order_acquire
+                        );
+                    },
+                    &work,
+                };
+                set_archive_wait(&progress);
+                struct Clear {
+                    ~Clear() { set_archive_wait(nullptr); }
+                } clear;
+                game_directory = compose_for_run(options);
+                published_line = work.line_key({});
+            },
+            long_work_show_after_ms,
+            LongWorkClose::ends_game
+        );
+        if (options.check_icloud_wait)
+            require_icloud_download_lines();
+        // Only macOS keeps a file's bytes in iCloud. Elsewhere the archive
+        // the check marks is read at once, and the line never names iCloud.
+        if (options.check_icloud_wait && !oa::platform::host_reports_dataless_files()) {
+            if (!published_line.empty())
+                throw std::runtime_error(
+                    "icloud wait: the line changed to \"" + published_line +
+                    "\" on a system that keeps no file in iCloud"
+                );
+            std::cout << "icloud wait: this system keeps no file in iCloud; the line stays\n";
+        } else if (options.check_icloud_wait) {
+            const int draws = icloud_wait_draws().load(std::memory_order_acquire);
+            if (!waited.shown || !waited.bar || draws < 2 || !saw_icloud)
+                throw std::runtime_error(
+                    "icloud wait: the window did not keep drawing the iCloud line (" +
+                    std::to_string(draws) + " frames)"
+                );
+            const std::string shown(oa::data::languages::interface_text(icloud_download_line));
+            std::cout << "icloud wait: " << shown << '\n';
+            if (shown == icloud_download_line &&
+                oa::data::languages::interface_language().tag != "en" &&
+                oa::data::languages::interface_language().tag != "system")
+                throw std::runtime_error("icloud wait: the line was not in the player's language");
+        }
+    }
+    if (folder_aside) {
+        // A folder dialog stays on this thread. A run nobody watches can look
+        // aside, and the progress dialog covers a look that lasts.
+        const std::string_view folder_line =
+            options.restarts == 0          ? std::string_view("Loading the game's archives")
+            : options.restart_line.empty() ? std::string_view("Applying your changes")
+                                           : std::string_view(options.restart_line);
+        std::ignore = run_long_work(
+            display.window,
+            display.renderer_host.renderer(),
+            &display.renderer_host,
+            "Open Annihilation",
+            folder_line,
+            [](oa::ui::paint::Canvas& canvas) {
+                fill_progress_behind(canvas, nullptr, oa::ui::kit::olive_tones);
+            },
+            oa::ui::kit::olive_tones,
+            [&](LongWork&) { resolve_folder(); }
+        );
+    } else if (!compose_aside) {
+        resolve_folder();
+    } else if (!game_directory) {
+        // The copy did not mount. A folder dialog, when one is due, stays
+        // on this thread.
+        resolve_folder();
+    }
+    oa::platform::log_files::note_timing_span("game folder", folder_began);
+    if (options.check_icloud_wait) {
+        if (!game_directory || game_directory->archives.empty())
+            throw std::runtime_error("icloud wait: the folder step did not continue");
+        std::cout << "icloud wait: continued\n";
+        return 0;
+    }
+    if (listing && !game_directory)
+        throw std::runtime_error(
+            "--list-content: no Total Annihilation folder is known; name it with --game-dir PATH"
+        );
+    if (!setup_now) {
+        // Without a usable folder where the in-engine chooser is asked for, it picks one.
+        if (!game_directory && needed.needed && needed.chooser) {
+            ChooserDisplay chooser{&display, &options};
+            const FolderChooserDisplayHooks hooks = display_hooks(chooser);
+            if (!run_folder_chooser_until_resolved(options, hooks, needed, game_directory))
+                return 0;
+        }
+        // Without a usable folder, the Game files screen brings one in.
+        if (!run_game_files_until_resolved(options, display, game_files, needed, game_directory))
+            return game_files_status(options, 0);
+        if (!game_directory)
+            return game_files_status(options, 1);
+    }
+    // The game files are kept out of device backups unless the player put
+    // them back in, with or without the screen.
+    if (game_files.installed)
+        game_files::apply_backup_setting(
+            game_files_hooks(), game_files.paths, game_files.backed_up
+        );
+    // A folder that held the demo's installer is played from the folder
+    // its archive was unpacked to, and remembered as chosen. A folder found
+    // on this machine is remembered too, and the main menu says where it was
+    // found.
+    const auto adopt_folder = [&] {
+        options.game_dir = game_directory->installation;
+        if (game_directory->source == GameDirectorySource::chosen ||
+            game_directory->source == GameDirectorySource::found)
+            options.remember_game_dir = game_directory->path;
+        if (game_directory->source == GameDirectorySource::found && game_directory->found_from) {
+            namespace installs = oa::platform::game_installs;
+            const FoundInstall& from = *game_directory->found_from;
+            options.found_install_notice = installs::found_install_notice(
+                oa::platform::total_annihilation(),
+                installs::source_words(from.source, from.removable),
+                from.folder
+            );
+        }
+        if (!fs::is_directory(options.game_dir))
+            throw std::runtime_error(
+                "game directory does not exist: " + path_to_utf8(options.game_dir) +
+                " (name it with --game-dir PATH)"
+            );
+    };
+    if (game_directory)
+        adopt_folder();
+#if OA_SELF_CHECKS
+    if (options.check_renderer_proof)
+        return renderer_proof::run(options.game_dir, options.snapshot);
+#endif
+    // Quit leaves before the silent copy. Skip with no folder leaves too,
+    // without opening a dialog. A copy that finished here is the one the
+    // start plays, so the silent copy does not run again.
+    bool copied_on_setup = false;
+    if (setup_now) {
+        if (!display.initialized)
+            display.initialize(options);
+        fs::path found_install;
+        if (game_directory && game_directory->source != GameDirectorySource::managed)
+            found_install = game_directory->installation;
+        SetupDisplay shown{
+            display.window, display.renderer_host.renderer(), &display.renderer_host
+        };
+        shown.demos = &games.download;
+        const SetupBefore setup = run_setup_before_game(options, shown, mount_copy, found_install);
+        if (setup == SetupBefore::quit)
+            return game_files_status(options, 0);
+        copied_on_setup = setup == SetupBefore::copied;
+        if (setup == SetupBefore::located) {
+            // The folder the player located is the one this start plays.
+            options.game_dir.clear();
+            game_directory = find_game_directory(options, nullptr, true);
+            if (game_directory)
+                adopt_folder();
+        }
+        if (setup == SetupBefore::skipped && !game_directory)
+            return game_files_status(options, 0);
+    }
+    // The setup shows while the copy is missing or not finished. A start
+    // here with no folder has a copy it cannot mount, or no player's folder,
+    // and says why rather than ending without a word.
+    if (!game_directory && !copied_on_setup)
+        return stop_without_copy(options);
+    if (!copied_on_setup)
+        publish_managed_copy(options, options.game_dir, options.game_dir_named);
+    // A copy made on this start is what the start plays. --game-dir is left
+    // on the folder it named.
+    if (mount_copy) {
+        if (std::optional<GameDirectory> copied = compose_for_run(options))
+            game_directory = std::move(copied);
+        if (!game_directory)
+            return stop_without_copy(options);
+        options.game_dir = game_directory->installation;
+    }
+    if (!game_directory)
+        return game_files_status(options, 1);
+    games.mounted(*game_directory);
+    options.managed_content = game_directory->source == GameDirectorySource::managed;
+    options.game_folders = game_directory->folders;
+    if (options.game_folders.empty())
+        options.game_folders = {options.game_dir};
+    options.layered_mod_folder.clear();
+    if (!game_directory->mod_folder.empty()) {
+        std::error_code absolute_error;
+        const fs::path absolute = fs::absolute(game_directory->mod_folder, absolute_error);
+        options.layered_mod_folder =
+            (absolute_error ? game_directory->mod_folder : absolute).lexically_normal();
+    }
+    options.mod_profile = game_directory->profile;
+    // --archive names the archives and skips the inspection; a --mod
+    // profile still sets the layout the data is read by.
+    if (!options.archives.empty() && !options.mod_file.empty()) {
+        auto resolved = resolve_folder_profile(
+            options.game_folders,
+            {{}, options.mod_file, options.accept_unimplemented_hacks, nullptr}
+        );
+        if (!resolved.errors.empty()) {
+            std::string message = "the mod profile cannot be used:";
+            for (const auto& error : resolved.errors)
+                message += "\n  " + error;
+            throw std::runtime_error(message);
+        }
+        options.mod_profile = std::move(resolved.profile);
+        game_directory->profile_warnings = std::move(resolved.warnings);
+    }
+    if (options.mod_profile) {
+        // Its limits size the game's tables from the start, and its
+        // rules reach every match.
+        report_mod_profile(*options.mod_profile, game_directory->profile_warnings, std::cout);
+    } else if (!options.layered_mod_folder.empty()) {
+        // Expansion bundles add folders and are not a mod. Only the mod
+        // folder is reported when it has no profile.
+        std::cout << "open-annihilation: the mod folder "
+                  << path_to_utf8(options.layered_mod_folder)
+                  << " holds no oamod.yaml; its files are layered over the game folder, "
+                     "which plays by 3.1c's own rules\n";
+    }
+    // Every later read of game data uses the profile's layout.
+    oa::data::defs::use_data_layout(data_layout_of(options.mod_profile.get()));
+    if (const std::optional<int> listed = publish_launch_catalogue(options, *game_directory))
+        return *listed;
+    if (!options.headless_check && !display.initialized)
+        display.initialize(options);
+    // The Game files check's management route runs its pass over the
+    // installed folder before the game starts.
+    if constexpr (self_checks_built)
+        if (options.check_game_files && options.game_files_route == GameFilesRoute::manage &&
+            !run_game_files_manage_check(options, display.window, display.renderer_host.renderer()))
+            return finish_game_files_check(options, 1);
+    // While the setup will still show, the movies wait until its last step,
+    // and the main menu's hum waits for them (Runtime::play_menu_voice). A
+    // start that does not show it plays them here, before the archives are
+    // mounted and the runtime opens the main menu, which starts the hum.
+    if (options.restarts == 0 && setup_shows_over_menu(options))
+        options.intro_after_setup = true;
+    else if (options.restarts == 0)
+        play_intro(options, options.headless_check ? nullptr : &display);
+    oa::base::float_precision::restore_program_float_control();
+    oa::AssetStore assets(options.game_folders);
+    if (lookup_log != nullptr)
+        assets.observe_lookups(lookup_log->observer());
+    auto archives = options.archives;
+    if (archives.empty())
+        archives = std::move(game_directory->archives);
+    if (archives.empty())
+        throw std::runtime_error("no game archives were selected");
+    const uint32_t mount_began = oa::platform::tick_ms();
+    const bool mount_shown = display.window != nullptr && !options.headless_check;
+    const std::string_view mount_line =
+        options.restarts == 0          ? std::string_view("Loading the game's archives")
+        : options.restart_line.empty() ? std::string_view("Applying your changes")
+                                       : std::string_view(options.restart_line);
+    std::ignore = run_long_work(
+        mount_shown ? display.window : nullptr,
+        mount_shown ? display.renderer_host.renderer() : nullptr,
+        mount_shown ? &display.renderer_host : nullptr,
+        "Open Annihilation",
+        mount_line,
+        [](oa::ui::paint::Canvas& canvas) {
+            fill_progress_behind(canvas, nullptr, oa::ui::kit::olive_tones);
+        },
+        oa::ui::kit::olive_tones,
+        [&](LongWork& work) {
+            const std::size_t count = archives.size();
+            const int32_t whole =
+                count > static_cast<std::size_t>(std::numeric_limits<int32_t>::max())
+                    ? std::numeric_limits<int32_t>::max()
+                    : static_cast<int32_t>(count);
+            work.whole.store(whole > 0 ? whole : 1, std::memory_order_release);
+            work.done.store(0, std::memory_order_release);
+            int32_t mounted = 0;
+            for (const auto& candidate : archives) {
+                work.done.store(mounted, std::memory_order_release);
+                const auto archive =
+                    candidate.is_absolute() ? candidate : options.game_dir / candidate;
+                assets.mount(archive);
+                if (mounted < whole)
+                    ++mounted;
+            }
+            work.done.store(whole > 0 ? whole : 1, std::memory_order_release);
+        }
+    );
+    oa::platform::log_files::note_timing_span("mounting", mount_began);
+    if (game_directory->demo.outcome == DemoOutcome::ready)
+        std::cout << "open-annihilation: " << describe_ready(game_directory->demo) << '\n';
+    // A capture starts before the runtime, which starts the menu's
+    // sound, so that its own sound device opens first and sets the mix.
+    std::unique_ptr<VideoCapture> capture;
+    if (!options.capture_video.empty() && options.restarts == 0) {
+        int width = 0;
+        int height = 0;
+        if (!SDL_GetWindowSizeInPixels(display.window, &width, &height))
+            throw std::runtime_error(std::string("SDL window size: ") + SDL_GetError());
+        capture = std::make_unique<VideoCapture>(options.capture_video, width, height);
+    }
+    // The Game files check reads its options again for its verdict, and
+    // --check-mod-switch its own, once the runtime, which takes them, has run.
+    std::optional<Options> checked_options;
+    if (options.check_game_files)
+        checked_options = options;
+    const bool check_mod_switch = options.check_mod_switch;
+    const uint32_t restarts = options.restarts;
+    const bool window_shown = display.window != nullptr && !options.headless_check;
+    if (options.check_game_restart || options.check_game_switch) {
+        return run_game_restart_check(
+            options,
+            assets,
+            extension,
+            games,
+            display.borrowed(),
+            display.full_screen,
+            !kTouchFirst,
+            shell,
+            extensions
+        );
+    }
+    // The runtime holds hundreds of kilobytes of game state, so it lives
+    // on the heap: the main thread's stack is 1 MiB on Windows.
+    ModSwitchSample switch_sample{
+        &switch_memory, display.window, display.renderer_host.renderer(), restarts, check_mod_switch
+    };
+    const auto finish = [&](Runtime& runtime, int status) {
+        if (!runtime.soft_restart_requested()) {
+            if (status == 0 && runtime.hand_off_requested())
+                runtime.hand_off_update();
+            else if (status == 0 && runtime.roll_back_requested())
+                runtime.hand_off_roll_back();
+            const int reported =
+                runtime.report_update_handoff() && runtime.report_roll_back_handoff() ? status : 1;
+            if (checked_options)
+                return game_files_status(*checked_options, reported);
+            return check_mod_switch && reported == 0 ? switch_memory.verdict() : reported;
+        }
+        // The next runtime takes over the window as Alt+Enter left it, and the
+        // renderer without this runtime's textures; this runtime and its
+        // archives go before the next are made.
+        display.full_screen = runtime.full_screen_switch();
+        carried.library = runtime.library_return();
+        carried.line = runtime.restart_line();
+        // The switch's dialog shows at once, and stays while the game reloads.
+        if (!carried.line.empty() && window_shown)
+            show_work_frame(
+                display.window,
+                display.renderer_host.renderer(),
+                &display.renderer_host,
+                oa::data::languages::interface_text("Open Annihilation"),
+                carried.line,
+                oa::ui::kit::olive_tones
+            );
+        return kSoftRestartStatus;
+    };
+    return play_runtime(
+        std::move(options),
+        assets,
+        extension,
+        games,
+        display.borrowed(),
+        std::move(capture),
+        display.full_screen,
+        std::move(carried.library),
+        !kTouchFirst,
+        sample_mod_switch,
+        &switch_sample,
+        shell,
+        finish
+    );
+}
+
+// Sends the game's standard output and standard error to a log in `folder`.
+// When the log cannot be opened they stay where they were, and standard error
+// says why.
+void start_log_in(const fs::path& folder) {
+    if (!oa::platform::log_files::begin(folder) && !oa::platform::log_files::lines_held_for_log())
+        std::cerr << "open-annihilation: cannot open a log in " << path_to_utf8(folder)
+                  << "; the output stays here\n";
+}
+
+// Sends the game's standard output and standard error to the logs folder in
+// the per-user folder. Without a per-user folder they stay where they were.
+void start_log() {
+    try {
+        start_log_in(oa::platform::preferences::data_directory() / "logs");
+    } catch (const std::exception& error) {
+        if (!oa::platform::log_files::lines_held_for_log())
+            std::cerr << "open-annihilation: no log: " << error.what() << '\n';
+    }
+}
+
+/// Tells whether this start keeps its log in the logs folder when no
+/// --log-dir names one (log_files::log_in_folder): a start someone plays
+/// does, from a launcher's pipe too, which the launcher may never read.
+///
+/// @param options the parsed command line
+/// @return true when the log goes to the logs folder
+bool keeps_log_in_folder(const Options& options) {
+    namespace log_files = oa::platform::log_files;
+    log_files::Start start;
+    start.scripted = options.headless_check || options.unattended;
+    start.own_preferences = options.preferences_file.has_value();
+    start.listing = netgame_context().options.list_content;
+    const auto driver = oa::platform::environment_value("SDL_VIDEO_DRIVER");
+    start.stand_in_video = driver && (*driver == "dummy" || *driver == "offscreen");
+    return log_files::log_in_folder(start, log_files::standard_output());
+}
+
+// A fatal error goes to the log, and to the terminal the game was started
+// from; a game started from the desktop has no terminal, so it shows in an
+// error box instead.
+void report_fatal(const std::string& message) {
+    const auto line = "open-annihilation: " + message + "\n";
+    if (!oa::platform::log_files::current_file().empty())
+        std::fputs(line.c_str(), stderr);
+    // Status lines own standard output. With no log yet, the message would
+    // land on that stream, so it is kept off it.
+    if (oa::platform::log_files::lines_held_for_log() &&
+        oa::platform::log_files::current_file().empty())
+        return;
+    // With neither a terminal nor a box, the log holds the message.
+    if (!oa::platform::log_files::write_to_terminal(line))
+        std::ignore = SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_ERROR, "Open Annihilation", message.c_str(), nullptr
+        );
+}
+
+/// Copies known game files into the player's folder when this start should.
+///
+/// --check-game-files drives the screen's own copy and is left to it. A
+/// named --game-dir is used as it is. A run nobody is watching uses a copy
+/// already there, or stops with a message. The installation is only read.
+///
+/// @param options the parsed command line
+/// @param installation the folder the game will play from
+/// @param game_dir_named true when the command line named --game-dir
+void publish_managed_copy(
+    const Options& options, const fs::path& installation, bool game_dir_named
+) {
+    if (options.check_game_files)
+        return;
+    ManagedCopyRequest request;
+    request.installation = installation;
+    request.game_dir_named = game_dir_named;
+    request.unattended = options.unattended || options.headless_check;
+    request.news = &std::cerr;
+    const std::optional<fs::path> player = player_folder(options);
+    request.user_folder_known = player.has_value();
+    request.user_folder = player.value_or(fs::path{});
+    ensure_managed_copy(request);
+}
+
+/// Leaves the folder to the start, which mounts the managed copy with the
+/// expansions the player has on, as a start from the desktop does. A folder or
+/// a `--content` named here would play the base game without them.
+///
+/// The player asked for the full game, so a stored choice of its demo gives
+/// way to it. The full game's own expansions stay as they were stored.
+///
+/// @param[in,out] options the start's options
+/// @param use_profile the start reads and writes the player's preferences
+void play_managed_totala(StartOptions& options, bool use_profile) {
+    namespace bundles = oa::data::content_bundles;
+    const std::string_view full = game_row(GameId::totala).token();
+    options.game_dir.clear();
+    options.choose_game_dir = false;
+    if (!options.content.empty() &&
+        bundles::parse_content_argument(options.content).base_game != full)
+        options.content.clear();
+    if (!use_profile || !options.content.empty())
+        return;
+    const fs::path file = preference_file(options.preferences_file);
+    auto values = oa::platform::preferences::load(file);
+    if (keep_stored_base_game(values, full))
+        oa::platform::preferences::save(file, values);
+}
+
+/// Total Annihilation plays the folder the command line or the picker gave,
+/// asks for one a switch finds missing, and plays its managed copy with the
+/// player's own choice of expansions.
+void place_totala(GameTurn& turn) {
+    const RunLoop& loop = turn.loop;
+    const GameLibrary& games = loop.games;
+    const GameRow& row = game_row(GameId::totala);
+    StartOptions& options = turn.options;
+    if (turn.switched && options.game_dir.empty())
+        options.choose_game_dir = true;
+    if (use_playing_folder(false, turn.switched, loop.ask, loop.demo, options.game_dir.empty()))
+        options.game_dir = games.installed(games.playing);
+    if (games.playing == row.full() && games.folders.found(row.game).managed &&
+        (turn.switched || loop.ask))
+        play_managed_totala(options, loop.profile);
+    if (games.playing == row.demo()) {
+        options.mod_dir.clear();
+        options.base_game = true;
+    }
+}
+
+/// SDL's video for a headless check of the turned view (--check-live-renderer),
+/// which opens no window: only through a display SDL_VIDEO_DRIVER names can it
+/// reach a graphics card. Without a name the processor draws the view.
+class CheckedVideo {
+  public:
+
+    explicit CheckedVideo(const Options& options)
+        : started_(
+              options.headless_check && options.check_live_renderer &&
+              oa::platform::environment_value("SDL_VIDEO_DRIVER") &&
+              SDL_InitSubSystem(SDL_INIT_VIDEO)
+          ) {}
+
+    ~CheckedVideo() {
+        if (started_)
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+
+    CheckedVideo(const CheckedVideo&) = delete;
+    CheckedVideo& operator=(const CheckedVideo&) = delete;
+
+  private:
+
+    bool started_{};
+};
+
+/// Returns what the machine and the command line ask of the turned view.
+///
+/// @param parsed the whole command line
+/// @param options the start's options
+/// @return the facts its pictures are made with
+LiveMachine live_machine(const Options& parsed, const StartOptions& options) {
+    LiveMachine machine;
+    machine.fail_check = parsed.fail_full_3d_check;
+    machine.light = start_inputs(options, {}).light_machine;
+    machine.draw_threads = parsed.draw_threads.value_or(
+        oa::platform::job_pool::default_threads(oa::platform::processor_count())
+    );
+    return machine;
+}
+
+/// The renderer a start draws its battle with, and what draws the turned
+/// view: the same for every game started through the start table.
+class StartedBattle final : public StartBattle {
+  public:
+
+    /// Reads the renderer, taking the command line's words for it out of
+    /// those the game checks.
+    ///
+    /// @param parsed the whole command line
+    /// @param[in,out] options the start's options
+    StartedBattle(const Options& parsed, StartOptions& options)
+        : own_(battle_renderer_choice(parsed, options, choice_)), video_(parsed),
+          live_(live_machine(parsed, options)) {
+        choice_.live = live_.hooks();
+    }
+
+    [[nodiscard]] BattleRendererChoice* renderer() noexcept override {
+        return own_ ? &choice_ : nullptr;
+    }
+
+  private:
+
+    BattleRendererChoice choice_{};
+    bool own_{};         ///< the run draws with `choice_`
+    CheckedVideo video_; ///< closes after `live_` has let go of its device
+    LiveBattle live_;
+};
+
+/// What Total Annihilation's turns keep for the whole process, and what the
+/// run of the games asks of this program.
+struct TotalaProgram {
+    /// The whole command line; a turn's own options are laid over it.
+    const Options& parsed;
+    ExtensionList<Extension>& extensions;
+    GameFilesOverlay overlay{}; ///< the Game files query the launch began with
+    uint32_t process_started_ms{};
+    /// The first turn has counted the start, begun the log and taken up what
+    /// an import left.
+    bool begun{};
+    GameFilesStart game_files{};
+};
+
+/// Makes the renderer a start draws its battle with (RunRequest::battle).
+std::unique_ptr<StartBattle> open_battle(void* program, StartOptions& options) {
+    return std::make_unique<StartedBattle>(static_cast<TotalaProgram*>(program)->parsed, options);
+}
+
+/// Puts away Total Annihilation's extensions and its Game files query while
+/// another game plays (RunRequest::set_usual_aside).
+void set_totala_aside(void* program) {
+    static_cast<TotalaProgram*>(program)->extensions.deactivate();
+    set_game_files_overlay(nullptr);
+}
+
+/// Returns what network play's options say of a start.
+///
+/// @return the recording, the record file and the direct game's words
+[[nodiscard]] game_files::NamedStartRoom named_start_room() {
+    const NetOptions& net = net_options();
+    return {
+        .play_demo = net.play_demo,
+        .net_record = net.net_record,
+        .player_name = net.direct_game.player_name,
+        .game_name = net.direct_game.game_name,
+        .game_password = net.direct_game.password,
+    };
+}
+
+/// Runs the TA frontend, including any mod restarts, until the player quits or switches.
+///
+/// @param turn the turn it plays in
+/// @param program what its turns keep
+/// @param parsed the command line, as this turn plays it
+/// @return the exit status
+int run_totala(const GameTurn& turn, TotalaProgram& program, Options parsed) {
+    GameLibrary& games = turn.loop.games;
+    ExtensionList<Extension>& extensions = program.extensions;
+    const Extension& extension = extensions.table();
+    const ShellExtension& shell = shell_extensions();
+    // The restart after an update may name the player's own preferences
+    // file; that start is the player's own, from the guard below on.
+    forget_own_preferences_file(parsed);
+    if (!program.begun) {
+        // macOS and Windows count an unconfirmed start before a mod, the
+        // game's files or SDL's video are touched. A helper that was started
+        // puts the kept version back, and this process leaves.
+        if (guard_unconfirmed_start(turn.loop.request.argc, turn.loop.request.argv, parsed) == 0)
+            return 0;
+        // The Game files screen's check installs its scripted platform
+        // before anything reads the hooks.
+        if constexpr (self_checks_built)
+            if (parsed.check_game_files)
+                install_game_files_check(parsed);
+        // --print-profile prints the resolved mod profile and stops.
+        if (parsed.print_profile) {
+            const int status = print_mod_profile(
+                parsed.mod_file,
+                parsed.mod_dir.empty() ? parsed.game_dir : parsed.mod_dir,
+                parsed.accept_unimplemented_hacks,
+                std::cout,
+                std::cerr
+            );
+            // The version follows the profile, so a reader of the profile's
+            // JSON still finds it at the start of the output.
+            std::cout << running_engine_version_line() << '\n';
+            return status;
+        }
+        // --benchmark-suite plays each run in a child process of this
+        // program, with its own preferences, data and log folders; this
+        // process opens no window and touches no game files of its own.
+        if (!parsed.benchmark_suite.empty()) {
+            namespace suite = oa::app::benchmark_suite;
+            suite::Request request;
+            std::string refusal;
+            if (!suite::choose_scenes(
+                    parsed.benchmark_suite, parsed.benchmark_runs, request.choice, refusal
+                ))
+                throw std::runtime_error(refusal);
+            if (!parsed.benchmark_resolution.empty())
+                request.choice.resolution = parsed.benchmark_resolution;
+            request.choice.shots = parsed.benchmark_shots;
+            request.out = parsed.benchmark_out;
+            request.check = parsed.benchmark_check;
+            request.program = oa::platform::program_executable();
+            request.game_dir = parsed.game_dir;
+            request.mod_dir = parsed.mod_dir;
+#ifdef OA_ENGINE_VERSION
+            request.engine_version = OA_ENGINE_VERSION;
+#endif
+            request.engine_build = OA_ENGINE_BUILD;
+            request.version_line = running_engine_version_line();
+            return suite::run(request, std::cout);
+        }
+        if (!parsed.check_content_copy.empty())
+            return run_content_copy_check(parsed.check_content_copy);
+        if (!parsed.check_installer.empty())
+            return run_installer_check(parsed.check_installer);
+        // --status-stdout keeps the standard output the process was started
+        // with, then the log takes both streams, so the status lines are the
+        // only text on that output. --mcp keeps both standard streams the
+        // same way, so the protocol is the only text on that output and the
+        // game's log does not take the pipe a client is reading. --log-dir
+        // names the folder for any run. A game started for play logs to the
+        // logs folder: from a terminal or the desktop, and from a launcher
+        // that hands it pipes it may never read (keeps_log_in_folder).
+        // Checks, benchmarks and other scripted runs keep their output where
+        // it goes, and so does a run whose output goes to a file or to a
+        // test's pipe. --list-content keeps that standard output too, for
+        // its listing, whatever takes the log.
+        const bool mcp_stdio = oa::app::mcp::stdio_wanted();
+        if (automation::status_stdout_wanted() || mcp_stdio) {
+            if (automation::status_stdout_wanted())
+                automation::capture_status_stdout();
+            if (mcp_stdio)
+                oa::app::mcp::capture_stdio();
+            oa::platform::log_files::hold_lines_for_log();
+        } else if (netgame_context().options.list_content) {
+            automation::capture_status_stdout();
+        }
+        if (parsed.log_dir)
+            start_log_in(*parsed.log_dir);
+        else if (automation::status_stdout_wanted() || mcp_stdio || keeps_log_in_folder(parsed))
+            start_log();
+        oa::platform::log_files::note_timing_at("process start", program.process_started_ms);
+        if (automation::status_following())
+            automation::begin_status_lines(running_engine_version_line());
+        if (turn.loop.opened.take(parsed)) {
+            const int code = automation::status_exit_code(0);
+            automation::finish_status_lines(code);
+            return code;
+        }
+        // Where the platform brings game files in, what a stopped import or
+        // a change waiting for this start left is taken up before the
+        // folder is looked for.
+        program.game_files = start_game_files(parsed);
+        program.begun = true;
+    } else if (program.game_files.installed) {
+        program.game_files.recovery = {};
+        if (!parsed.unattended || parsed.preferences_file) {
+            program.game_files.values =
+                oa::platform::preferences::load(preference_file(parsed.preferences_file));
+            program.game_files.backed_up =
+                oa::ui::engine_settings::read_settings(program.game_files.values, {}, false)
+                    .game_files_backed_up;
+        }
+    }
+    GameFilesStart& game_files = program.game_files;
+    // The content check plays the player's copy, so Core Contingency's
+    // maps can leave the skirmish list. --game-dir is only the source of
+    // that copy: an unattended start would refuse to make it.
+    if (parsed.check_library_content && !parsed.game_dir.empty()) {
+        Options seeding = parsed;
+        seeding.unattended = false;
+        seeding.headless_check = false;
+        publish_managed_copy(seeding, parsed.game_dir, false);
+        parsed.game_dir.clear();
+    }
+    // The window, its renderer and the lookup log last the whole
+    // process: the window opens where the game opens it, or early for
+    // the Game files screen, and only once, and a switch of the mod from
+    // the settings finds the game folders, mounts the archives and
+    // builds the runtime afresh on them (a soft restart).
+    HostDisplay display(totala_frame_policy);
+    std::unique_ptr<LookupLog> lookup_log;
+    if (!parsed.trace_lookups.empty())
+        lookup_log = std::make_unique<LookupLog>(parsed.trace_lookups);
+    ModSwitchMemory switch_memory;
+    // What a switch of the mod in the Library left, for the next run.
+    RestartCarry carried;
+    for (uint32_t restarts = 0;; ++restarts) {
+        // What a stop, or the change between runs, left in the player's
+        // Mods folder is settled before the mod folder is looked for.
+        recover_package_installs(parsed);
+        games.place_waiting_files();
+        auto options = parsed;
+        options.restarts = restarts;
+        options.restart_line = std::exchange(carried.line, {});
+        options.native_density_windows = kNativeDensityWindows;
+        // A soft restart returns to the main menu without the movies.
+        if (restarts > 0)
+            options.skip_intro = true;
+        // run_once destroys the runtime before it returns, so
+        // release_runtime runs while the extensions are still active.
+        // The guard then frees a Total Annihilation extension's state
+        // and stops calling it, including when run_once throws.
+        int status = 0;
+        {
+            struct StopTotala {
+                ExtensionList<Extension>& list;
+
+                ~StopTotala() { list.deactivate(); }
+            } stop_totala{extensions};
+
+            status = run_once(
+                games,
+                std::move(options),
+                extension,
+                display,
+                game_files,
+                lookup_log.get(),
+                switch_memory,
+                carried,
+                shell,
+                extensions
+            );
+        }
+        // A change to the mod played is made now, with the runtime and
+        // its archives gone: before the next run reads the folder, or,
+        // when the player quits, before the game ends, so that an update
+        // held until they left the mod is not lost.
+        if (status != kSoftRestartStatus) {
+            finish_package_changes();
+            games.place_waiting_files();
+            const int code = automation::status_exit_code(status);
+            if (!games.requested)
+                automation::finish_status_lines(code);
+            return code;
+        }
+        finish_package_changes();
+        // The next run of Total Annihilation sees its extensions again.
+        // One whose release function ran is filled anew; the others keep
+        // the table they filled the first time.
+        extensions.activate();
+    }
+}
+
+/// Runs Total Annihilation's own shell, with its extensions and its Game
+/// files query back in place after another game.
+TurnEnd start_totala(GameTurn& turn) {
+    const RunLoop& loop = turn.loop;
+    const StartOptions& start = turn.options;
+    if (!start.terrain_map.empty()) {
+        std::cerr << "--terrain requires --game kingdoms.\n";
+        return {.kind = TurnEnd::Kind::left, .status = 2};
+    }
+    if (!start.input_events.empty() && !loop.scripted_choice && !start.remote_controlled)
+        throw std::runtime_error("--input-events is taken only by a game that reads it");
+    auto& program = *static_cast<TotalaProgram*>(loop.request.program);
+    if (turn.switched || turn.taken_over) {
+        program.extensions.activate();
+        set_game_files_overlay(program.overlay);
+    }
+    Options options = program.parsed;
+    static_cast<StartOptions&>(options) = start;
+    options.input_events.clear();
+    return {.status = run_totala(turn, program, std::move(options))};
+}
+
+} // namespace
+
+} // namespace oa::app
+
+using namespace oa::app;
+
+int main(int argc, char** argv) {
+    const uint32_t process_started_ms = oa::platform::tick_ms();
+    // --version prints one line and leaves before the log folder, the
+    // preferences, the game data or a window are touched. Other options on
+    // the same line are not read.
+    if (version_argument_present(argc, argv))
+        write_startup_line(running_engine_version_line());
+#if defined(SDL_PLATFORM_MACOS) && SDL_VERSION_ATLEAST(3, 4, 0)
+    // A held key repeats while text is typed, as on the other systems,
+    // rather than opening macOS's accents menu. SDL reads the hint once, as
+    // its video first starts, for the folder dialog or the window; an
+    // environment variable of the hint's name decides instead.
+    std::ignore = SDL_SetHint(SDL_HINT_MAC_PRESS_AND_HOLD, "0");
+#endif
+    // The folder the program keeps its log beside, asked of the system rather
+    // than of SDL: SDL_GetBasePath() answers with nothing where its own path
+    // discovery cannot run, and this wants a folder here regardless.
+    error_log_folder = oa::platform::error_log_directory(oa::platform::program_directory().c_str());
+    std::set_new_handler(handle_out_of_memory);
+    oa::base::float_precision::program_float_control().hooks.changed = report_float_control_change;
+    namespace automation = oa::app::automation;
+    try {
+        // A window kept for a part that never came closes with the program.
+        struct DropKeptWindow {
+            ~DropKeptWindow() { drop_parked_window(); }
+        } drop_kept_window;
+
+        // The shell's extensions, and Total Annihilation's, fill their tables
+        // before the command line is parsed. The runtime gets the tables that
+        // combine them. The reference stays valid when the list activates
+        // that game again: the combined table is updated in place.
+        const ShellExtension& shell = start_shell_extensions(registered_shell_extensions());
+        ExtensionList<Extension> extensions(registered_extensions(), true);
+        // A launch file opened in the game starts Total Annihilation.
+        set_launch_taker(netgame::keep_opened_launch);
+        // A launch piped in on standard input is read when no launch file is
+        // named (cat host.oalaunch | open-annihilation).
+        allow_piped_launch();
+        Options parsed = parse_options(argc, argv, shell);
+        parsed.engine_build = OA_ENGINE_BUILD;
+        if (const auto warning = retired_renderer_warning(parsed); !warning.empty())
+            std::cerr << warning << '\n';
+        // An invitation, a direct battle room and a recording already name
+        // their game. Do not redirect one to the last game or wait for a
+        // menu choice before the other players can connect.
+        const auto& net = netgame_context().options;
+        if (parsed.game.empty() &&
+            (window_waits_for_launch() || netgame::opened_launch_waiting() ||
+             net.direct_game.kind != oa::ui::frontend_multiplayer::DirectGame::Kind::none ||
+             !net.opened_launch_check_file.empty() || !net.play_demo.empty() ||
+             parsed.print_profile || parsed.choose_game_dir))
+            parsed.game = "totala";
+        TotalaProgram program{
+            .parsed = parsed,
+            .extensions = extensions,
+            .overlay = game_files_overlay_query(),
+            .process_started_ms = process_started_ms,
+        };
+        return run_games({
+            .parsed = parsed,
+            .starts = registered_game_starts(),
+            .frames = totala_frame_policy,
+            .argc = argc,
+            .argv = argv,
+            .lists_content = net.list_content,
+            .usual = {.place = place_totala, .start = start_totala},
+            .program = &program,
+            .set_usual_aside = set_totala_aside,
+            .battle = open_battle,
+            .room = named_start_room,
+        });
+    } catch (const netgame::LaunchRefusal& error) {
+        // A launch refused once the status lines began ends them with an
+        // exit line, before the refusal is reported.
+        automation::finish_refused_status_lines(kLaunchRefusedStatus);
+        report_fatal(error.what());
+        return kLaunchRefusedStatus;
+    } catch (const fs::filesystem_error& error) {
+        // A path longer than the system opens is reported with its length,
+        // the limit and what to do.
+        const auto reason = error.code() == std::errc::filename_too_long
+                                ? path_length_problem(error.path1())
+                                : std::string();
+        automation::finish_status_lines(1);
+        report_fatal(
+            reason.empty() ? std::string(error.what()) : path_to_utf8(error.path1()) + ": " + reason
+        );
+        return 1;
+    } catch (const std::exception& error) {
+        automation::finish_status_lines(1);
+        report_fatal(error.what());
+        return 1;
+    }
+}

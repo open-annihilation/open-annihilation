@@ -15,7 +15,7 @@ does. It reads no file, clock or network and looks no word up. The screen
 the UI kit's components ([src/ui/kit](../kit/README.md)), draws it through
 the kit, and takes the pointer, a finger, the keys, typed text and the
 wheel. Nothing here hosts the screen, fetches, installs or decodes a
-picture: the app (`src/app/runtime_map_browser.cpp`) fills the cards from
+picture: the app (`src/totala/app/runtime_map_browser.cpp`) fills the cards from
 the runtime's data, hosts the screen on the OA layer, asks its preview cache
 ([src/ui/map-previews](../map-previews/README.md)) for the pictures the
 layout names, and acts on what the screen returns.
@@ -29,6 +29,9 @@ layout names, and acts on what the screen returns.
   pack already provides shows once, as installed (the Library offers its
   updates and other registries' copies), and two registries' copies of an
   online map show once, the first's. No map is dropped for any other reason.
+  A Kingdoms pack's card is the same card. Its preview key is the picture
+  the host already stored; this model does not fetch it. The lists grey the
+  card when the game being played is not one the pack supports.
 - `base_map_players(numplayers, start_positions)`: the counts a base map
   keeps. Each whole number from 2 to 10 in its numplayers list, sorted and
   without repeats, and the most of them; when that list names none, the
@@ -42,8 +45,9 @@ layout names, and acts on what the screen returns.
   map's), the one size choice (Any, or S a longer side of at most 10, M 11
   to 20, L above) and the search (the title, the name, the pack's name or
   the source's name holds it, ignoring ASCII case). Choosing the segment
-  already chosen leaves it chosen; Any clears it. Every match is ordered
-  by title, ignoring ASCII case, then by name, wherever the map comes from.
+  already chosen leaves it chosen; Any clears it. The game's own maps come
+  first, then the mod's, the installed packs' and those to download, each
+  ordered by title, ignoring ASCII case, then by name.
   A selection that no longer shows is cleared. `source_counts` counts each
   pill without the source filter, so the pills read "All (324)".
 - `overlay_name(card, downloading)`: "Downloaded" when an installed pack is
@@ -72,7 +76,9 @@ layout names, and acts on what the screen returns.
   SIZE): the source pills are Kit 2's filter chips, PLAYERS and SIZE
   Settings' segmented strips at the control height, each segment a
   button's room round its widest word (a chip's where the line is short),
-  and the search, at most 240 points wide, sits at the right. Then a scrolled grid of
+  and the search, at most 240 points wide, sits at the right. Where the
+  pills would leave the search narrower than its hint, they show their
+  words without the counts. Then a scrolled grid of
   cards in 3, 4 or 6 columns (`kit::card_cells`, each card with
   `kit::add_card`: its picture or "Loading preview", a chip naming where
   the map comes from, its title cut to one line and the most players it is

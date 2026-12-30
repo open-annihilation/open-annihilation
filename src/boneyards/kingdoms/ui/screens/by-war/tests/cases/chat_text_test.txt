@@ -1,0 +1,31 @@
+open-annihilation reference cases, format 1
+checksum a45bc0a60b008f95
+What the game does in fixed cases, for chat_text_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+first_gathering cases 24
+name	self	list_first	list_end	rows_row0	rows_row1	rows_row2	rows_row3	items_people0	items_people1	items_people2	items_people3	result
+none	0:0	1:0	1:0	0	0	0	0	0	0	0	0	0
+empty room	0:0	1:0	1:4	2:0	0	0	0	0	0	0	0	2:0
+nineteen	0:0	1:0	1:4	2:0	0	0	0	19	0	0	0	2:0
+twenty alone	0:0	1:0	1:4	2:0	0	0	0	20	0	0	0	2:0
+first under twenty	0:0	1:0	1:12	2:0	2:688	2:1376	0	20	19	3	0	2:688
+first of two under twenty	0:0	1:0	1:8	2:0	2:688	0	0	19	0	0	0	2:0
+emptiest of the full	0:0	1:0	1:12	2:0	2:688	2:1376	0	31	24	27	0	2:688
+first of equals	0:0	1:0	1:16	2:0	2:688	2:1376	2:2064	25	22	22	40	2:688
+last	0:0	1:0	1:16	2:0	2:688	2:1376	2:2064	90	80	70	60	2:2064
+under twenty after an emptier full one	0:0	1:0	1:16	2:0	2:688	2:1376	2:2064	21	20	50	19	2:2064
+mixed 0	0:0	1:0	1:16	2:0	2:688	2:1376	2:2064	35	18	23	19	2:688
+mixed 1	0:0	1:0	1:12	2:0	2:688	2:1376	0	22	20	22	0	2:688
+mixed 2	0:0	1:0	1:16	2:0	2:688	2:1376	2:2064	21	23	19	21	2:1376
+mixed 3	0:0	1:0	1:8	2:0	2:688	0	0	18	21	0	0	2:0
+mixed 4	0:0	1:0	1:16	2:0	2:688	2:1376	2:2064	22	19	21	23	2:688
+mixed 5	0:0	1:0	1:8	2:0	2:688	0	0	23	18	0	0	2:688
+mixed 6	0:0	1:0	1:12	2:0	2:688	2:1376	0	19	35	21	0	2:0
+mixed 7	0:0	1:0	1:8	2:0	2:688	0	0	23	22	0	0	2:688
+mixed 8	0:0	1:0	1:16	2:0	2:688	2:1376	2:2064	19	19	20	19	2:0
+mixed 9	0:0	1:0	1:12	2:0	2:688	2:1376	0	22	181	35	0	2:0
+mixed 10	0:0	1:0	1:8	2:0	2:688	0	0	35	20	0	0	2:688
+mixed 11	0:0	1:0	1:8	2:0	2:688	0	0	19	23	0	0	2:0
+mixed 12	0:0	1:0	1:12	2:0	2:688	2:1376	0	22	23	35	0	2:0
+mixed 13	0:0	1:0	1:12	2:0	2:688	2:1376	0	35	175	23	0	2:1376

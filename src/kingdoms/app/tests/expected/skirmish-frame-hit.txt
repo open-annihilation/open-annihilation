@@ -1,0 +1,62 @@
+@circle-setup@
+Setup SHA-256: 3067d01560e7d15115045ac3041dbbc45187b1e64cc7953e8a7ea20f8c44e3eb
+@circle-ground@
+Play area: 512x432 pixels.
+@circle-loading@
+LIVE slot 54 ARAKING #14 XYZ 29360128,4128768,171966464 facing 32768 health 16000
+LIVE slot 277 TARNECRO #59 XYZ 166723584,4128768,36700160 facing 32768 health 16000
+Requested match seed: 7
+Order after tick 1: MOVE slot 54 Move_Ground target XYZ 161480704,4194304,171966464
+Tick 100: state 1c45dca0, units 2, players 2, projectiles 0
+Tick 200: state d32978c0, units 2, players 2, projectiles 0
+Tick 300: state 9744a2e2, units 2, players 2, projectiles 0
+Tick 400: state 37cd561a, units 3, players 2, projectiles 0
+Tick 500: state b3672055, units 3, players 2, projectiles 0
+Tick 600: state a85908a6, units 3, players 2, projectiles 0
+Tick 700: state 2ca22779, units 3, players 2, projectiles 0
+Tick 800: state 99a4317a, units 3, players 2, projectiles 0
+Tick 900: state b66d51bb, units 4, players 2, projectiles 0
+Tick 1000: state 9552dc4c, units 4, players 2, projectiles 0
+Tick 1100: state db6bc4ae, units 4, players 2, projectiles 0
+Tick 1200: state f2d73b0d, units 4, players 2, projectiles 0
+Order after tick 1280: MOVE slot 54 Move_Ground target XYZ 161480704,4128768,141557760
+Tick 1300: state c0a471a8, units 4, players 2, projectiles 0
+Tick 1400: state ffd10b39, units 4, players 2, projectiles 0
+Tick 1500: state fb66d967, units 4, players 2, projectiles 0
+Tick 1600: state 0251634f, units 4, players 2, projectiles 0
+Order after tick 1610: MOVE slot 54 Move_Ground target XYZ 169869312,4128768,137363456
+Tick 1700: state 3e50bc00, units 4, players 2, projectiles 0
+Order after tick 1770: MOVE slot 54 Move_Ground target XYZ 169869312,4128768,37748736
+Tick 1800: state 80c446d8, units 4, players 2, projectiles 0
+Tick 1900: state 2604c350, units 4, players 2, projectiles 0
+Tick 2000: state a34a3ec2, units 4, players 2, projectiles 0
+Tick 2100: state 38aaef3f, units 4, players 2, projectiles 0
+Tick 2200: state 2970946f, units 4, players 2, projectiles 0
+Tick 2300: state 84a42ba2, units 4, players 2, projectiles 0
+Tick 2400: state 4d6a60e4, units 4, players 2, projectiles 0
+Tick 2500: state 6b58dffa, units 4, players 2, projectiles 0
+Tick 2600: state 9794798c, units 4, players 2, projectiles 0
+Tick 2700: state d42fd110, units 4, players 2, projectiles 0
+Tick 2800: state 81f220d2, units 4, players 2, projectiles 0
+Order after tick 2810: MOVE slot 54 Move_Ground target XYZ 139460608,4128768,37748736
+Tick 2900: state cd2fc613, units 4, players 2, projectiles 0
+Tick 3000: state 9466380f, units 4, players 2, projectiles 0
+Order after tick 3050: MOVE slot 54 Move_Ground target XYZ 167772160,4128768,40894464
+Tick 3100: state aa133dfa, units 4, players 2, projectiles 0
+Viewing seat 0, slot 54, build remaining 0.
+Model slot 277 at 399,186 layers 350,149..436,213 empty shadow projected
+Model slot 54 at 256,217 layers 235,172..294,237 empty shadow projected
+Model slot 276 at 440,287 layers 362,207..527,445 empty shadow projected
+FINAL slot 54 ARAKING #14 XYZ 157868634,4128768,39453322 facing 48589 health 12671
+FINAL slot 264 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 5680
+FINAL slot 276 TARDUNG #44 XYZ 169869312,4063232,44040192 facing 34434 health 1929
+FINAL slot 277 TARNECRO #59 XYZ 167227393,4128768,37431050 facing 19040 health 16000
+MOVE slot 54 final XYZ 157868634,4128768,39453322 has not reached the goal
+SEARCH worked 31 seeds 19 expansions 805
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 2152,354 pixels, visible units: 3.
+Blood drawn: 5 drops, 9 ground spots.
+Mixed shroud cells: 67.
+@renderer-ladder@
+Ticks run: 3141 of 3141.

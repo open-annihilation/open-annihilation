@@ -44,6 +44,24 @@ native Linux program, not one for Proton.
   `steam-deck/artwork/portrait.png`. The guide says where the banner, the
   logo and the icon go.
 
+## Starting either game
+
+The program beside this folder is the Linux x86_64 game. The Steam Deck
+starts only as that package does. It starts Total Annihilation or Total
+Annihilation: Kingdoms, and this folder adds no second program:
+
+```sh
+./open-annihilation --game totala --game-dir <Total Annihilation folder> --skip-intro --mute
+./open-annihilation --game kingdoms --game-dir <Kingdoms folder> --skip-intro --mute
+```
+
+The suite case `linux-amd64-headless-start` starts Total Annihilation only.
+It is not this start.
+
+In a Kingdoms battle the same grips are QUEUE (F13, R4), FORCE (F14, R5),
+ADD (F15, L4) and the group sheet (F16, L5). A gamepad shows the pad HUD
+until a finger lands, which adds the touch controls and keeps the pad badges.
+
 ## For developers
 
 `cmake --build <build folder> --target oa-steam-deck-files` makes the

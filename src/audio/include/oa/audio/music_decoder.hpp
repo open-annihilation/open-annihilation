@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -25,11 +26,32 @@ inline constexpr uint32_t music_block_frames = 4096;
 /// The encodings a music file may hold.
 enum class MusicCodec {
     none,   ///< no file is open
-    wave,   ///< RIFF WAVE: 8-, 16-, 24- or 32-bit integer or 32-bit float PCM
+    wave,   ///< RIFF WAVE: PCM, float PCM, or IMA ADPCM (format tag 0x0011)
     vorbis, ///< Ogg Vorbis
     mp3,    ///< MPEG audio layer III (and layers I and II)
     flac,   ///< FLAC, native or in Ogg
 };
+
+/// WAVE format tag of IMA ADPCM.
+inline constexpr uint16_t wave_format_ima_adpcm = 0x0011;
+
+/// Decodes one IMA ADPCM block to interleaved 16-bit samples.
+///
+/// Each channel begins with four bytes: the first sample, the step index
+/// and a reserved byte. The following nibbles, low nibble first, are taken
+/// in groups of four bytes per channel. A step index above 88 is read as 88.
+///
+/// @param block one block, headers included
+/// @param channels channel count, from 1 to 8
+/// @param samples_per_block samples each channel should yield, including the header sample
+/// @param[out] interleaved room for samples_per_block frames
+/// @return frames written, 0 when the block has no channel header
+[[nodiscard]] uint32_t decode_ima_adpcm_block(
+    std::span<const uint8_t> block,
+    uint32_t channels,
+    uint32_t samples_per_block,
+    std::span<int16_t> interleaved
+);
 
 /// Decodes one music file to interleaved stereo float samples at music_output_rate.
 ///

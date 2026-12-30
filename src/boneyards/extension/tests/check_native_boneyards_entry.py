@@ -27,7 +27,10 @@
 # install ID, the package is fetched once and the Boneyards open. With both
 # checks never, that ID off and a fresh data folder, the player is asked
 # the checks question and then the install-ID question, turns both on, and
-# the Boneyards open the same way. The answered halves speak MCP on
+# the Boneyards open the same way. The question is written as large as the
+# Library's. From the last Turn on to the open Boneyards the feed and the
+# catalogue answer late, and each reading of the screen, across the restart,
+# finds a line or a question of the entry. The answered halves speak MCP on
 # 127.0.0.1. Nothing is fetched from anywhere else.
 #
 # files: a player enters over a game folder that is not Open Annihilation's
@@ -57,6 +60,7 @@ _OA_TOOLS = Path(__file__).resolve().parents[4] / "tools"
 if str(_OA_TOOLS) not in sys.path:
     sys.path.insert(0, str(_OA_TOOLS))
 import native_offline  # noqa: E402
+import native_registry  # noqa: E402
 
 PASSPHRASE = "e06-local-pass"
 REGISTRY_ID = "e06-local"
@@ -91,6 +95,8 @@ UPDATE_NOTE = (
     "version."
 )
 OPENED = "entry flow: boneyards open"
+ENTRY_CONTROLS = "oa.expansion-"
+QUESTION_BODY = "oa.expansion-services.body"
 REPAIR = "oa.expansion-files.repair"
 REFUSED_FILES = "entry flow: refused for the game files, offering Repair"
 COPY_AGAIN = "oa.settings.content-copy.copy-again"
@@ -100,6 +106,8 @@ READ_FROM = "are read from the installed expansion"
 UPDATE_KEY = "open-annihilation.update-check"
 CATALOGUE_KEY = "open-annihilation.content-updates"
 WAR_MAP = b"a war map the game wrote"
+# How long the feed and the catalogue wait before they answer, in seconds.
+HELD_ANSWER = 0.7
 PLATFORMS = (
     "linux-arm64",
     "linux-armhf",
@@ -114,55 +122,26 @@ PLATFORMS = (
 
 
 class CountingHandler(SimpleHTTPRequestHandler):
-    """Serves one folder, writes nothing, and counts each package fetched."""
+    """Serves one folder, writes nothing, and counts each package fetched.
+
+    `held` is how long every answer but a package's waits, in seconds, so that
+    what the game shows meanwhile can be read.
+    """
 
     fetched = []
     lock = threading.Lock()
+    held = 0.0
 
     def do_GET(self):
         if self.path.endswith(".oaexp"):
             with CountingHandler.lock:
                 CountingHandler.fetched.append(self.path)
+        elif CountingHandler.held > 0:
+            time.sleep(CountingHandler.held)
         return super().do_GET()
 
     def log_message(self, format, *args):
         return
-
-
-class TokensHandler(CountingHandler):
-    """The direct handler, plus the download API a tokens registry requires.
-
-    POST /v1/downloads answers 201 with one key. POST of its result answers
-    204. The package file is still the GET the direct handler counts.
-    """
-
-    package_url = ""
-
-    def do_POST(self):
-        length = int(self.headers.get("Content-Length", "0") or "0")
-        if length > 0:
-            self.rfile.read(length)
-        path = self.path.split("?", 1)[0]
-        if path.endswith("/result"):
-            self.send_response(204)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
-        if path.endswith("/downloads"):
-            body = json.dumps(
-                {
-                    "download": "d-e01-local",
-                    "expires": "2027-11-06T00:00:00Z",
-                    "url": TokensHandler.package_url,
-                }
-            ).encode("utf-8")
-            self.send_response(201)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
-        self.send_error(404)
 
 
 def fetched_count():
@@ -249,21 +228,32 @@ def game_index(root):
     return index
 
 
+def marker_archive(_repo):
+    """The marker archive the checks' game tree must hold."""
+    return "totala1.hpi"
+
+
 def stray_archives(repo, game_dir):
     """The archives at an install's top that no bundle lists, lower case.
 
     The Boneyards refuses an entry over a game folder that holds one, as a
     GOG install does with its extra maps, so the checks' game tree leaves
-    them out.
+    them out. A bundle row whose name is the game record's marker counts as
+    that archive.
     """
     text = (repo / "src/data/content-bundles/src/bundle_table.inc").read_text(encoding="utf-8")
     listed = set()
+    marker = None
     for line in text.splitlines():
         mark = 'ContentFile{"'
         at = line.find(mark)
         if at >= 0:
             rest = line[at + len(mark) :]
             listed.add(rest[: rest.index('"')].lower())
+        if "ContentFile{" in line and ".marker_file" in line:
+            if marker is None:
+                marker = marker_archive(repo).lower()
+            listed.add(marker)
     strays = set()
     for entry in Path(game_dir).iterdir():
         name = entry.name.lower()
@@ -291,9 +281,9 @@ def bundle_names(repo):
     return names
 
 
-def stage_expansion(game_dir, folder, names, revision):
+def stage_expansion(game_dir, folder, names, revision, game="totala", key="boneyards", version="1"):
     """Copies the expansion's files from the installed game and writes its manifest."""
-    index = game_index(game_dir)
+    index = game_index(game_dir) if names else {}
     for name in names:
         exact = game_dir / name
         found = exact if exact.is_file() else index.get(name.lower())
@@ -304,11 +294,11 @@ def stage_expansion(game_dir, folder, names, revision):
         shutil.copy2(found, destination, follow_symlinks=True)
     manifest = (
         "oaexp: 1\n"
-        "id: boneyards\n"
+        f"id: {key}\n"
         "name: The Boneyards\n"
-        'version: "1"\n'
+        f'version: "{version}"\n'
         "extends:\n"
-        "  - totala\n"
+        f"  - {game}\n"
         "needs: []\n"
         "author:\n"
         "  name: Ridge\n"
@@ -380,7 +370,8 @@ def registries_text(base, public, registry_id=REGISTRY_ID, name="E06 Local", dow
     )
 
 
-def publish_catalogue(tool, serve_dir, key, passphrase, package, release):
+def publish_catalogue(tool, serve_dir, key, passphrase, package, release,
+                      *, game="totala", package_id="boneyards", version="1"):
     """Lists the packed expansion in the catalogue, signed again, and returns its SHA-256."""
     digest = hashlib.sha256(package.read_bytes()).hexdigest()
     catalogue_path = serve_dir / "v1" / "catalogue.json"
@@ -391,14 +382,15 @@ def publish_catalogue(tool, serve_dir, key, passphrase, package, release):
     catalogue["packages"] = [
         {
             "kind": "expansion",
-            "id": "boneyards",
+            "id": package_id,
             "name": "The Boneyards",
-            "version": "1",
+            "version": version,
             "release": release,
             "size": package.stat().st_size,
             "sha256": digest,
             "file": "/v1/p/" + digest + ".oaexp",
-            "extends": ["totala"],
+            "extends": [game],
+            **({"supportedGames": [game]} if game != "totala" else {}),
         }
     ]
     catalogue_path.write_text(json.dumps(catalogue) + "\n", encoding="utf-8")
@@ -562,7 +554,7 @@ def duplicate_folders(folder):
 class Fixture:
     """The registry, its key and the game tree the runs share."""
 
-    def __init__(self, arguments, work, tokens=False):
+    def __init__(self, arguments, work, tokens=False, *, game="totala", handler=CountingHandler):
         self.arguments = arguments
         self.work = work
         self.tokens = tokens
@@ -570,12 +562,11 @@ class Fixture:
         self.registry_name = ID_NAME if tokens else "E06 Local"
         self.serve_dir = work / "serve"
         self.serve_dir.mkdir(parents=True)
-        self.server = serve(self.serve_dir, TokensHandler if tokens else CountingHandler)
+        self.server = serve(self.serve_dir, handler)
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
         self.passphrase = work / "passphrase"
         self.passphrase.write_text((ID_PASS if tokens else PASSPHRASE) + "\n", encoding="utf-8")
         self.repo = Path(__file__).resolve().parents[4]
-        self.names = bundle_names(self.repo)
         self.key = work / "registry.key"
         made = require(
             run(
@@ -615,10 +606,15 @@ class Fixture:
             "registry init",
         )
         if tokens:
+            # Use the Library's key service, with the counted files on the catalogue server.
+            self.registry = native_registry.RegistryState()
+            self.api = native_registry.serve(self.serve_dir, self.registry)
+            address = self.registry.base
+            self.registry.base = self.base
             downloads = (
                 "    downloads:\n"
                 '      mode: "tokens"\n'
-                f'      api: "{self.base}/v1"\n'
+                f'      api: "{address}/api/v1"\n'
                 '      install-id: "required"\n'
             )
         else:
@@ -632,6 +628,10 @@ class Fixture:
             ),
             encoding="utf-8",
         )
+        if game == "kingdoms":
+            self.folder = user / "Expansions" / game / "kingdoms-boneyards"
+            return
+        self.names = bundle_names(self.repo)
         self.folder = user / "Expansions" / "totala" / "boneyards"
         self.game_tree = work / "game"
         link_tree(
@@ -649,10 +649,13 @@ class Fixture:
             self.arguments.tool, self.serve_dir, self.key, self.passphrase, package, release
         )
         if self.tokens:
-            TokensHandler.package_url = self.base + "/v1/p/" + digest + ".oaexp"
+            self.registry.files[digest] = "oaexp"
         return digest
 
     def close(self):
+        if self.tokens:
+            self.api.shutdown()
+            self.api.server_close()
         self.server.shutdown()
         self.server.server_close()
 
@@ -908,8 +911,11 @@ def post_mcp(host, port, token, body, session_id, timeout):
     return status, session, message_of(content_type, payload)
 
 
-def wait_endpoint(path, timeout):
-    """Returns mcp.json once it names an address, a token and a process."""
+def wait_endpoint(path, process, timeout):
+    """Returns mcp.json once it names an address, a token and a process.
+
+    A game that has ended writes none, so its exit ends the wait.
+    """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if path.is_file():
@@ -920,6 +926,8 @@ def wait_endpoint(path, timeout):
                 continue
             if isinstance(data, dict) and {"address", "token", "pid"} <= data.keys():
                 return data
+        if process.poll() is not None:
+            raise RuntimeError(f"the game exited {process.returncode} before mcp.json appeared")
         time.sleep(0.05)
     raise RuntimeError("mcp.json did not appear")
 
@@ -927,8 +935,8 @@ def wait_endpoint(path, timeout):
 class Player:
     """One MCP session on the game's loopback endpoint."""
 
-    def __init__(self, work):
-        endpoint = wait_endpoint(work / "mcp.json", 120)
+    def __init__(self, work, process):
+        endpoint = wait_endpoint(work / "mcp.json", process, 120)
         parsed = urlparse(endpoint["address"])
         if parsed.hostname not in ("127.0.0.1", "::1") or parsed.path != "/mcp":
             raise RuntimeError("the MCP endpoint is not loopback /mcp")
@@ -1022,6 +1030,82 @@ def wait_log(path, process, marker, timeout):
     return read_log(path)
 
 
+def shown_controls(tree):
+    """The names of the controls a ui.tree answer lists, in its order."""
+    return re.findall(r"oa\.[a-z0-9.-]+", tree)
+
+
+def window_height(tree, name):
+    """The height of one named control in the window's pixels, from a ui.tree answer."""
+    waiting = [json.loads(tree)]
+    while waiting:
+        part = waiting.pop()
+        if isinstance(part, dict):
+            if part.get("name") == name and "window_rect" in part:
+                return part["window_rect"][3]
+            waiting.extend(part.values())
+        elif isinstance(part, list):
+            waiting.extend(part)
+    raise RuntimeError("the screen has no " + name)
+
+
+def require_question_size(player):
+    """Checks that the question's sentence is as large as the Library's questions write theirs.
+
+    The box is as high as its header and its sentence, here one row. In the
+    small font of a notice's further paragraphs it is 1.55 buttons high, and
+    in the regular one 1.66.
+    """
+    tree = player.call("ui.tree", {}, 30)["content"][0]["text"]
+    body = window_height(tree, QUESTION_BODY)
+    button = window_height(tree, TURN_ON)
+    if body < 1.6 * button:
+        raise RuntimeError(f"the question is written small: {body} high, its button {button}")
+
+
+def watch_entry(player, process, log_path, timeout, registry=None):
+    """Reads the screen again and again from Turn on until the Boneyards open.
+
+    Returns the log. Raises RuntimeError for the first reading that shows
+    neither a line about the entry nor a question of it.
+    """
+    deadline = time.monotonic() + timeout
+    readings = []
+    ahead = False
+    while time.monotonic() < deadline and process.poll() is None:
+        tree = player.call("ui.tree", {}, 60)["content"][0]["text"]
+        log = read_log(log_path)
+        if OPENED in log:
+            print("boneyards entry check: shown while entering: " + ", ".join(readings))
+            return log
+        if registry and "entry: stopped:" in log:
+            raise RuntimeError("the entry stopped while waiting for the registry check")
+        if registry and "oa.challenge.code" in tree:
+            if registry.code_state == "solved":
+                time.sleep(0.02)
+                continue
+            if registry.code not in tree or fetched_count():
+                raise RuntimeError("the download needs its own code before fetching")
+            registry.answer_check()
+            readings.append("oa.challenge.code")
+            continue
+        shown = [name for name in shown_controls(tree) if name.startswith(ENTRY_CONTROLS)]
+        if not shown and not ahead:
+            # The game answers before the frame's own work, so the first
+            # reading after the restart can come before the menu is drawn.
+            ahead = True
+            continue
+        if not shown:
+            raise RuntimeError(
+                "nothing on the screen said what the entry does, after " + ", ".join(readings)
+                + ": " + " ".join(tree.split())[:400]
+            )
+        if not readings or readings[-1] != shown[0]:
+            readings.append(shown[0])
+        time.sleep(0.02)
+    return read_log(log_path)
+
+
 def stop_player(process, work, log_path, player=None):
     """Asks the game to quit through the session this run holds, then ends it.
 
@@ -1037,7 +1121,7 @@ def stop_player(process, work, log_path, player=None):
             sent = False
     if not sent:
         try:
-            Player(work).call("game.quit", {}, 30)
+            Player(work, process).call("game.quit", {}, 30)
         except (RuntimeError, OSError, http.client.HTTPException, json.JSONDecodeError):
             pass
     try:
@@ -1087,7 +1171,7 @@ def run_quiet(arguments, game_tree, run_dir, user, data, tmp, prefs, extra):
     return completed.stdout
 
 
-def run_facing(arguments, game_tree, run_dir, user, data, tmp, prefs, extra, answer):
+def run_facing(arguments, game_tree, run_dir, user, data, tmp, prefs, extra, answer, registry=None):
     """One entry a player answers over MCP. No frame limit and no check flag."""
     command = [
         arguments.game,
@@ -1117,7 +1201,7 @@ def run_facing(arguments, game_tree, run_dir, user, data, tmp, prefs, extra, ans
     output = ""
     player = None
     try:
-        player = Player(run_dir)
+        player = Player(run_dir, process)
         player.call("ui.wait", {"screen": "main_menu", "timeout_ms": 120000}, 150)
         player.call("ui.key", {"chord": "B", "phase": "tap"}, 30)
         try:
@@ -1125,13 +1209,12 @@ def run_facing(arguments, game_tree, run_dir, user, data, tmp, prefs, extra, ans
         except RuntimeError:
             player.call("ui.key", {"chord": "B", "phase": "tap"}, 30)
             player.call("ui.wait", {"control": TURN_ON, "timeout_ms": 30000}, 60)
+        require_question_size(player)
         button = TURN_ON if answer == "turn-on" else CANCEL
-        # Turn on fetches and installs the package in the frame that takes the
-        # click, and the click is answered after that frame, so on a busy
-        # machine it may take as long as the entry the click starts.
-        player.call("ui.click", {"name": button}, 240 if answer == "turn-on" else 30)
+        CountingHandler.held = HELD_ANSWER if answer == "turn-on" else 0.0
+        player.call("ui.click", {"name": button}, 30)
         if answer == "turn-on":
-            output = wait_log(log_path, process, OPENED, 240)
+            output = watch_entry(player, process, log_path, 240, registry)
         else:
             output = wait_log(log_path, process, STAYED, 30)
         output = stop_player(process, run_dir, log_path, player)
@@ -1148,6 +1231,7 @@ def run_facing(arguments, game_tree, run_dir, user, data, tmp, prefs, extra, ans
         print(f"boneyards entry check: {error}", file=sys.stderr)
         return None
     finally:
+        CountingHandler.held = 0.0
         log_handle.close()
         if process.poll() is None:
             process.kill()
@@ -1190,7 +1274,7 @@ def run_files(arguments, game_tree, run_dir, user, data, tmp, prefs, extra):
     output = ""
     player = None
     try:
-        player = Player(run_dir)
+        player = Player(run_dir, process)
         player.call("ui.wait", {"screen": "main_menu", "timeout_ms": 120000}, 150)
         player.call("ui.key", {"chord": "B", "phase": "tap"}, 30)
         try:
@@ -1322,7 +1406,7 @@ def run_checks_then_id(arguments, game_tree, run_dir, user, data, tmp, prefs, ex
     output = ""
     player = None
     try:
-        player = Player(run_dir)
+        player = Player(run_dir, process)
         player.call("ui.wait", {"screen": "main_menu", "timeout_ms": 120000}, 150)
         player.call("ui.key", {"chord": "B", "phase": "tap"}, 30)
         try:
@@ -1334,8 +1418,9 @@ def run_checks_then_id(arguments, game_tree, run_dir, user, data, tmp, prefs, ex
             raise RuntimeError("the install-ID question came before the checks question")
         player.call("ui.click", {"name": TURN_ON}, 30)
         wait_sentence(player, process, log_path, INSTALL_ID_SENTENCE, 180)
+        CountingHandler.held = HELD_ANSWER
         player.call("ui.click", {"name": TURN_ON}, 30)
-        output = wait_log(log_path, process, OPENED, 240)
+        output = watch_entry(player, process, log_path, 240)
         output = stop_player(process, run_dir, log_path, player)
     except (
         RuntimeError,
@@ -1350,6 +1435,7 @@ def run_checks_then_id(arguments, game_tree, run_dir, user, data, tmp, prefs, ex
         print(f"boneyards entry check: {error}", file=sys.stderr)
         return None
     finally:
+        CountingHandler.held = 0.0
         log_handle.close()
         if process.poll() is None:
             process.kill()
@@ -1373,7 +1459,7 @@ def question_names_install_id(output):
 def check_install_id(fixture):
     """The install ID off: a quiet stop, Cancel, Turn on, and both questions."""
     fixture.publish(1, 1)
-    if not TokensHandler.package_url:
+    if not fixture.registry.files:
         return fail("the download key has no package address")
 
     reset_fetched()
@@ -1429,6 +1515,7 @@ def check_install_id(fixture):
     reset_fetched()
     user, data, tmp, prefs, install = prepare_run(fixture, "turn-on")
     extra = feed_arguments(fixture, install)
+    fixture.registry.ask_for_check("HXQ7-4KP2")
     output = run_facing(
         fixture.arguments,
         fixture.game_tree,
@@ -1439,9 +1526,12 @@ def check_install_id(fixture):
         prefs,
         extra,
         "turn-on",
+        fixture.registry,
     )
     if output is None:
         return fail("turn on: the game did not finish")
+    if fixture.registry.code_state != "solved":
+        return fail("turn on: the registry check did not appear")
     if ASKING not in output or not question_names_install_id(output):
         return fail("turn on: Turn on was not asked")
     if WOULD_ASK in output:

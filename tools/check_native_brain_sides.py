@@ -20,12 +20,12 @@ report and the export's header naming that side, and side 7 must be
 refused by the count of the mod's sides.
 """
 
-import argparse
 import json
 from pathlib import Path
 import tempfile
 
 import check_native_brain_match as brain_match
+import native_check
 
 TICKS = 900
 SEATS = "builtin,builtin"
@@ -76,17 +76,10 @@ def first_units(records, slot):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--sides-fixture", type=Path)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    native = arguments.native.resolve()
-    game_dir = arguments.game_dir.resolve()
+    arguments = native_check.arguments(__doc__, sides_fixture={"type": Path})
+    native = arguments.native
+    game_dir = arguments.game_dir
     require = brain_match.require
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="brain-sides-", dir=arguments.scratch_root) as scratch:
         work = Path(scratch)
         user = work / "user"
@@ -186,9 +179,9 @@ def main():
         )
 
         if arguments.sides_fixture:
-            fixture = arguments.sides_fixture.resolve()
+            fixture = arguments.sides_fixture
             if not fixture.is_dir():
-                raise brain_match.ScriptFailure(f"{fixture} is not a mod's folder")
+                raise native_check.Failure(f"{fixture} is not a mod's folder")
             mod = ["--mod-dir", str(fixture)]
             third = str(FIXTURE_THIRD_SIDE)
             _, third_records, third_out = played(
@@ -214,4 +207,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "brain sides")

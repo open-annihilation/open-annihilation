@@ -15,7 +15,7 @@ conversion.
 - `tick` performs one tick, changes frame when the timer is below two, wraps
   repeating sequences, and clears the sequence pointer on non-repeating
   completion.
-- `advance_elapsed_unbounded` subtracts a signed 16-bit elapsed delta with
+- `advance_elapsed_bounded` subtracts a signed 16-bit elapsed delta with
   16-bit wrapping and advances while the timer interpreted as signed 16-bit is
   below one. It does nothing for sequences with at most one frame.
 - `frame_duration` returns `0xffff` for no sequence and otherwise reads the
@@ -25,11 +25,10 @@ conversion.
   and is not compared with the frame count; an index outside the decoded
   frames gives null.
 
-`advance_elapsed_unbounded` has no step limit: for a malformed repeating
-sequence whose durations never make the signed timer positive it does not
-return. `advance_elapsed_bounded` exposes the same
-arithmetic with a caller-selected frame-advance limit and reports
-`ElapsedStatus::advance_limit`; use it when animation data is untrusted.
+A malformed repeating sequence can have durations that never make the signed
+timer positive. `advance_elapsed_bounded` therefore takes the largest number
+of frame changes from its caller and reports `ElapsedStatus::advance_limit`
+when it stops there.
 
 ```sh
 cmake -S src/sim/sprite-animation -B local/build-sprite-animation

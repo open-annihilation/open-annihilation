@@ -13,7 +13,7 @@
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/theme.hpp"
 
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -26,7 +26,7 @@
 
 namespace oa::ui::kit {
 
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = artless;
 namespace text_font = oa::platform::text_font;
 
 namespace {
@@ -214,6 +214,11 @@ struct CardMeasures {
     int32_t line_gap{};      ///< points between the own name and the small lines
 };
 
+/// The least points between a card's edge and its English name. The name is
+/// centred, so only one wider than the padded card, as "Chinese (Traditional)"
+/// on the narrowest, comes closer to the edge than the other lines.
+constexpr int32_t kEnglishNameEdge = 6;
+
 /// Returns a card's measures scaled from the design card.
 ///
 /// @param rect the card
@@ -241,6 +246,27 @@ CardMeasures card_measures(const Rect& rect) noexcept {
     if (measures.badge < 0)
         measures.badge = 0;
     return measures;
+}
+
+/// Returns the ink that stands out more on a ground: the text's or the
+/// accent's. A table's dark text cannot be read on its dark control edge.
+///
+/// @param canvas the canvas
+/// @param behind the colour under the letters
+/// @return the ink
+Colour ink_on(const Canvas& canvas, Colour behind) {
+    // Red, green and blue weigh in thousandths as the eye sees them.
+    const paint::Rgba ground = canvas.rgba(behind);
+    const auto distance = [&](Colour named) {
+        const paint::Rgba ink = canvas.rgba(named);
+        return std::abs(
+            299 * (int32_t{ink.r} - ground.r) + 587 * (int32_t{ink.g} - ground.g) +
+            114 * (int32_t{ink.b} - ground.b)
+        );
+    };
+    const Colour text = colour::text;
+    const Colour on_accent = colour::on_accent;
+    return distance(on_accent) > distance(text) ? on_accent : text;
 }
 
 /// A line drawn in the modern fonts at one pixel size, the endonym face
@@ -314,8 +340,33 @@ oa::ui::paint::Box smooth_pixels(const Canvas& canvas, const Rect& box) noexcept
     return {drawn.x, drawn.y, drawn.width, drawn.height};
 }
 
+/// Draws a line its large size is too wide for: at the regular font's own
+/// size, wrapped, and centred in the box.
+///
+/// @param canvas where it is drawn
+/// @param text the text
+/// @param box the box, in points
+/// @param ink the colour
+void draw_wrapped_line(const Canvas& canvas, std::string_view text, const Rect& box, Colour ink) {
+    const Measure measure = [&](std::string_view words) {
+        const int32_t measured = measure_text(canvas, FontRole::regular, words);
+        return measured > 0 ? measured : estimated_width(words);
+    };
+    std::vector<std::string> lines = wrap(text, std::max(box.width, int32_t{1}), measure);
+    if (lines.empty())
+        lines.emplace_back(text);
+    const int32_t step = compact_metrics.regular_line;
+    const int32_t block = step * static_cast<int32_t>(lines.size());
+    int32_t y = box.y + std::max((box.height - block) / 2, int32_t{0});
+    for (const std::string& line : lines) {
+        const Rect row{box.x, y, box.width, step};
+        box_text(canvas, FontRole::regular, line, row, Align::centre, ink, 0);
+        y += step;
+    }
+}
+
 /// Draws a centred line in the modern fonts at the size asked for. A line
-/// wider than the box is recorded and still drawn at that size.
+/// wider than the box wraps at the regular font's own size.
 ///
 /// @param canvas the canvas, smooth, with fonts
 /// @param text the text
@@ -358,28 +409,7 @@ void draw_modern_line(
     // A line the large size cannot fit wraps at the font's own size. The
     // point box is the one the caller laid out.
     if (line.coverage.advance > pixels.width) {
-        const Measure measure = [&](std::string_view words) {
-            const int32_t measured = measure_text(canvas, FontRole::regular, words);
-            return measured > 0 ? measured : estimated_width(words);
-        };
-        std::vector<std::string> lines = wrap(text, std::max(box.width, int32_t{1}), measure);
-        if (lines.empty())
-            lines.emplace_back(text);
-        const int32_t step = compact_metrics.regular_line;
-        const int32_t block = step * static_cast<int32_t>(lines.size());
-        int32_t y = box.y + std::max((box.height - block) / 2, int32_t{0});
-        for (const std::string& wrapped : lines) {
-            box_text(
-                canvas,
-                FontRole::regular,
-                wrapped,
-                {box.x, y, box.width, step},
-                Align::centre,
-                ink,
-                0
-            );
-            y += step;
-        }
+        draw_wrapped_line(canvas, text, box, ink);
         return;
     }
     note_text_fit(
@@ -389,22 +419,53 @@ void draw_modern_line(
     oa::ui::paint::TextLine painted;
     painted.coverage = std::move(line.coverage);
     painted.drawn = true;
-    oa::ui::paint::paint_line(
-        *painter, painted, pen, baseline, oa::ui::paint::Rgba{ink.r, ink.g, ink.b, ink.a}
-    );
+    oa::ui::paint::paint_line(*painter, painted, pen, baseline, canvas.rgba(ink));
 }
 
-/// Draws a centred line in a game font, grown to the box's height. A line
-/// wider than the box is recorded and still drawn at that height.
+/// Draws a centred line of the modern look at the size asked for, its letters
+/// drawn at that size and never enlarged. A line wider than the box wraps at
+/// the regular font's own size.
 ///
-/// @param canvas the canvas, crisp
-/// @param role which font
+/// @param canvas the canvas, crisp, in the modern look
 /// @param text the text
 /// @param box the box, in points
 /// @param ink the colour
-void draw_bitmap_line(
-    const Canvas& canvas, FontRole role, std::string_view text, const Rect& box, Colour ink
+/// @param points the size, in points
+void draw_crisp_line(
+    const Canvas& canvas, std::string_view text, const Rect& box, Colour ink, int32_t points
 ) {
+    if (canvas.surface == nullptr || text.empty() || box.width <= 0 || box.height <= 0)
+        return;
+    const ModernType type{
+        std::max(points, int32_t{1}), text_font::Weight::bold, text_font::Family::interface
+    };
+    if (modern_width(*canvas.fonts->modern, text, type, 0) > box.width) {
+        draw_wrapped_line(canvas, text, box, ink);
+        return;
+    }
+    draw_boxed_text(
+        *canvas.surface,
+        canvas.placement,
+        *canvas.fonts,
+        type,
+        text,
+        box,
+        Align::centre,
+        rgb(canvas.rgba(ink))
+    );
+}
+
+/// Draws a centred line in the game's regular font, grown to the box's
+/// height with room for the letters' tails. The capitals are centred on the
+/// box's height, as in the modern look, and the tails hang under them. A line
+/// wider than the box wraps at the font's own size.
+///
+/// @param canvas the canvas, crisp
+/// @param text the text
+/// @param box the box, in points
+/// @param ink the colour
+void draw_bitmap_line(const Canvas& canvas, std::string_view text, const Rect& box, Colour ink) {
+    constexpr FontRole role = FontRole::regular;
     if (canvas.surface == nullptr || canvas.fonts == nullptr || text.empty() || box.width <= 0 ||
         box.height <= 0)
         return;
@@ -417,7 +478,9 @@ void draw_bitmap_line(
     int32_t src_w = full;
     if (src_w > kMostSource)
         return;
-    const int32_t src_h = rows + 2;
+    // A row over the capitals, and a third of their height for the tails.
+    const int32_t tail_rows = rows / 3;
+    const int32_t src_h = 1 + rows + tail_rows + 1;
     renderer::Surface source;
     source.width = static_cast<uint32_t>(src_w);
     source.height = static_cast<uint32_t>(src_h);
@@ -426,13 +489,11 @@ void draw_bitmap_line(
     );
     renderer::Placement place;
     place.scale = 1;
-    const int32_t pen_row = (src_h - rows) / 2 - 1;
-    draw_text(source, place, *canvas.fonts, role, shown, 0, pen_row, rgb(ink));
+    constexpr int32_t pen_row = 0;
+    draw_text(source, place, *canvas.fonts, role, shown, 0, pen_row, rgb(canvas.rgba(ink)));
 
     int32_t left = src_w;
-    int32_t top = src_h;
     int32_t right = 0;
-    int32_t bottom = 0;
     for (int32_t y = 0; y < src_h; ++y) {
         for (int32_t x = 0; x < src_w; ++x) {
             const std::size_t at = (static_cast<std::size_t>(y) * static_cast<std::size_t>(src_w) +
@@ -442,25 +503,22 @@ void draw_bitmap_line(
                 continue;
             if (x < left)
                 left = x;
-            if (y < top)
-                top = y;
             if (x + 1 > right)
                 right = x + 1;
-            if (y + 1 > bottom)
-                bottom = y + 1;
         }
     }
-    if (right <= left || bottom <= top)
+    if (right <= left)
         return;
     const int32_t crop_w = right - left;
-    const int32_t crop_h = bottom - top;
+    // Every line keeps the same rows, so words with and without tails grow alike.
+    const int32_t crop_h = src_h;
     std::vector<uint8_t> pixels(
         static_cast<std::size_t>(crop_w) * static_cast<std::size_t>(crop_h) * 4, uint8_t{0}
     );
     for (int32_t y = 0; y < crop_h; ++y) {
         for (int32_t x = 0; x < crop_w; ++x) {
             const std::size_t from =
-                (static_cast<std::size_t>(top + y) * static_cast<std::size_t>(src_w) +
+                (static_cast<std::size_t>(y) * static_cast<std::size_t>(src_w) +
                  static_cast<std::size_t>(left + x)) *
                 3;
             if ((source.rgb[from] | source.rgb[from + 1] | source.rgb[from + 2]) == 0)
@@ -480,20 +538,7 @@ void draw_bitmap_line(
     int32_t dest_h = std::max(box.height, int32_t{1});
     int32_t dest_w = std::max(crop_w * dest_h / std::max(crop_h, int32_t{1}), int32_t{1});
     if (dest_w > box.width) {
-        const Measure measure = [&](std::string_view words) {
-            return text_width(*canvas.fonts, role, words);
-        };
-        std::vector<std::string> lines = wrap(shown, std::max(box.width, int32_t{1}), measure);
-        if (lines.empty())
-            lines.emplace_back(shown);
-        const int32_t step =
-            role == FontRole::regular ? compact_metrics.regular_line : compact_metrics.small_line;
-        const int32_t block = step * static_cast<int32_t>(lines.size());
-        int32_t y = box.y + std::max((box.height - block) / 2, int32_t{0});
-        for (const std::string& line : lines) {
-            box_text(canvas, role, line, {box.x, y, box.width, step}, Align::centre, ink, 0);
-            y += step;
-        }
+        draw_wrapped_line(canvas, text, box, ink);
         return;
     }
     const int32_t scale = std::max(canvas.placement.scale, int32_t{1});
@@ -535,7 +580,8 @@ void draw_bitmap_line(
         );
     const Rect dest{
         box.x + (box.width - dest_w) / 2,
-        box.y + (box.height - dest_h) / 2,
+        // Half the tails' height lower, which puts the capitals in the middle.
+        box.y + (box.height - dest_h) / 2 + dest_h * tail_rows / (2 * src_h),
         dest_w,
         dest_h,
     };
@@ -546,27 +592,25 @@ void draw_bitmap_line(
 }
 
 /// Draws a centred line: large in the modern fonts when they are open, and
-/// in a game font otherwise. A line wider than the box keeps its size.
+/// in the game's regular font otherwise. A line wider than the box wraps.
 ///
 /// @param canvas where it is drawn
-/// @param role the game font, when the modern fonts are not open
 /// @param text the text
 /// @param box the box
 /// @param ink the colour
-/// @param modern_points the modern size to start from, in points
+/// @param modern_points the modern size, in points
 void draw_fitted(
-    const Canvas& canvas,
-    FontRole role,
-    std::string_view text,
-    const Rect& box,
-    Colour ink,
-    int32_t modern_points
+    const Canvas& canvas, std::string_view text, const Rect& box, Colour ink, int32_t modern_points
 ) {
     if (canvas.smooth.painter != nullptr && canvas.smooth.fonts != nullptr) {
         draw_modern_line(canvas, text, box, ink, modern_points);
         return;
     }
-    draw_bitmap_line(canvas, role, text, box, ink);
+    if (canvas.fonts != nullptr && modern_look(*canvas.fonts)) {
+        draw_crisp_line(canvas, text, box, ink, modern_points);
+        return;
+    }
+    draw_bitmap_line(canvas, text, box, ink);
 }
 
 /// Writes one place of a step line, or leaves a place this line does not use.
@@ -621,6 +665,21 @@ int32_t setup_button_width(const Fonts* fonts, std::string_view caption) {
     else
         text = estimated_width(caption);
     return std::max(compact_metrics.button_width, text + 2 * compact_metrics.choice_text_inset);
+}
+
+/// The corners of a choice card's square box, in points.
+constexpr int32_t kBoxRadius = 2;
+
+/// Draws the tick in a choice card's square box: a short stroke down to the
+/// right, then a long one up.
+///
+/// @param canvas where it is drawn
+/// @param box the box, ten points on a side
+/// @param ink the colour
+void draw_tick(const Canvas& canvas, const Rect& box, Colour ink) {
+    constexpr int32_t kStrokes[][2] = {{2, 4}, {3, 5}, {4, 6}, {5, 5}, {6, 4}, {7, 3}};
+    for (const auto& [x, y] : kStrokes)
+        fill_rect(canvas, {box.x + x, box.y + y, 1, 2}, ink);
 }
 
 /// Holds a rectangle inside a room, shrinking it when it is larger.
@@ -694,14 +753,14 @@ void draw_connector(const Canvas& canvas, const Rect& card, const Rect& target) 
         const int32_t from = dx >= 0 ? card.x + card.width : target.x + target.width;
         const int32_t to = dx >= 0 ? target.x : card.x;
         if (to > from)
-            rule_rect(canvas, {from, y, to - from, 1}, colour::accent);
+            rule_rect(canvas, {from, y, to - from, 1}, colour::spot_ring);
         return;
     }
     const int32_t x = std::clamp(target_x, card.x, std::max(card.x + card.width - 1, card.x));
     const int32_t from = dy >= 0 ? card.y + card.height : target.y + target.height;
     const int32_t to = dy >= 0 ? target.y : card.y;
     if (to > from)
-        rule_rect(canvas, {x, from, 1, to - from}, colour::accent);
+        rule_rect(canvas, {x, from, 1, to - from}, colour::spot_ring);
 }
 
 /// A smooth line's width, in points, with the same tracking the header draws.
@@ -1055,7 +1114,7 @@ LanguageCardLayout language_card_layout(Point at, const Metrics& metrics, bool p
 }
 
 void draw_prominent_line(const Canvas& canvas, std::string_view text, const Rect& box, Colour ink) {
-    draw_fitted(canvas, FontRole::regular, text, box, ink, 32);
+    draw_fitted(canvas, text, box, ink, 32);
 }
 
 void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCardLook& look) {
@@ -1098,9 +1157,9 @@ void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCa
         if (renderer::picture_drawable(look.badge)) {
             draw_picture(local, badge_rect, look.badge);
         } else {
-            fill_rect(
-                local, badge_rect, active && !look.disabled ? colour::accent : colour::control_hover
-            );
+            const bool lit = active && !look.disabled;
+            const Colour behind = lit ? colour::accent : colour::control_hover;
+            fill_rect(local, badge_rect, behind);
             const int32_t letter_h =
                 std::min(std::max(measures.letter_points, int32_t{1}), badge_rect.height);
             const Rect letter_box{
@@ -1111,10 +1170,9 @@ void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCa
             };
             draw_fitted(
                 local,
-                FontRole::regular,
                 look.letters,
                 letter_box,
-                active && !look.disabled ? colour::on_accent : colour::text,
+                lit ? colour::on_accent : ink_on(local, behind),
                 measures.letter_points
             );
         }
@@ -1129,7 +1187,6 @@ void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCa
     if (text_y + name_h <= pill_top && content_w > 0) {
         draw_fitted(
             local,
-            FontRole::regular,
             look.own_name,
             {measures.pad_side, text_y, content_w, name_h},
             ink,
@@ -1142,7 +1199,7 @@ void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCa
             local,
             FontRole::small,
             look.english_name,
-            {measures.pad_side, text_y, content_w, small},
+            {kEnglishNameEdge, text_y, rect.width - 2 * kEnglishNameEdge, small},
             hint,
             Align::centre
         );
@@ -1237,10 +1294,16 @@ void draw_carousel(const Canvas& canvas, const Rect& rect, const CarouselLook& l
         card.own_name = source.own_name;
         card.english_name = source.english_name;
         card.facts = source.facts;
-        // Two steps out the pill is copied through the turn and cannot be
-        // read. The centre and the cards one step out keep theirs.
-        if (slot.distance_milli < carousel_visible_side * 1000)
+        // Two steps out the turn leaves the pill's words small, so a carousel
+        // shows it there only when it asks to. The centre and the cards one
+        // step out keep theirs.
+        if (look.far_pills || slot.distance_milli < carousel_visible_side * 1000)
             card.pill = source.pill;
+        if (look.side_names_only && !slot.centre) {
+            card.english_name.clear();
+            card.facts.clear();
+            card.pill.clear();
+        }
         card.availability = source.availability;
         card.hovered = source.hovered;
         card.held = source.held;
@@ -1279,9 +1342,7 @@ void draw_carousel(const Canvas& canvas, const Rect& rect, const CarouselLook& l
             break;
         const int32_t bar_w = std::min(kBar, rect.x + rect.width - x);
         fill_rect(
-            canvas,
-            {x, y, bar_w, kBarHeight},
-            index == lit ? colour::accent : colour::control_border
+            canvas, {x, y, bar_w, kBarHeight}, index == lit ? colour::accent : colour::step_coming
         );
         x += kBar + kGap;
     }
@@ -1344,7 +1405,7 @@ void draw_step_indicator(const Canvas& canvas, const Rect& rect, const StepLook&
         fill_rect(
             canvas,
             {x, y, width, kHeight},
-            index < look.index ? colour::accent : colour::control_border
+            index < look.index ? colour::accent : colour::step_coming
         );
         x += kSegment + kGap;
     }
@@ -1365,9 +1426,12 @@ SetupButtons setup_buttons(const Fonts* fonts, const SetupChromeLook& look) {
     const int32_t y =
         rule_row + 1 + (compact_metrics.footer_height - compact_metrics.button_height) / 2;
     const int32_t height = compact_metrics.button_height;
-    const int32_t skip_w = setup_button_width(fonts, look.skip);
-    const int32_t back_w = setup_button_width(fonts, look.back);
-    const int32_t next_w = setup_button_width(fonts, look.next);
+    const auto width_of = [fonts](std::string_view caption) {
+        return caption.empty() ? 0 : setup_button_width(fonts, caption);
+    };
+    const int32_t skip_w = width_of(look.skip);
+    const int32_t back_w = width_of(look.back);
+    const int32_t next_w = width_of(look.next);
     const int32_t left = compact_metrics.edge + compact_metrics.padding;
     const int32_t right = look.width - compact_metrics.edge - compact_metrics.padding;
     buttons.skip = {left, y, skip_w, height};
@@ -1392,15 +1456,18 @@ void draw_setup_chrome(const Canvas& canvas, const SetupChromeLook& look) {
     const int32_t segments =
         step.count <= 0 ? 0 : step.count * 14 + (std::max(step.count, int32_t{0}) - 1) * 3;
     int32_t step_w = 0;
-    if (!modern_only && canvas.fonts != nullptr)
-        step_w = step_indicator_width(*canvas.fonts, step);
-    else if (smooth)
+    if (step.count <= 0)
+        step_w = 0;
+    else if (modern_only && smooth)
         step_w = std::max(
             smooth_tracked(
                 canvas, FontRole::small, step_line(step), compact_metrics.heading_tracking
             ),
             segments
         );
+    else if (canvas.fonts != nullptr)
+        // Without a game font the modern look measures the line, as it draws it.
+        step_w = step_indicator_width(*canvas.fonts, step);
     HeaderLook header;
     header.width = look.width;
     header.mark = look.brand;
@@ -1527,13 +1594,14 @@ int32_t choice_step(int32_t index, int32_t count, Key pressed) noexcept {
 void draw_choice_card(const Canvas& canvas, const Rect& rect, const ChoiceCardLook& look) {
     if (!can_draw(canvas) || rect.width <= 0 || rect.height <= 0)
         return;
-    Colour ground = colour::panel;
+    const bool chosen = look.chosen && !look.disabled;
+    Colour ground = chosen ? colour::chosen_card : colour::panel;
     Colour border = colour::control_border;
     if (!look.disabled && look.held)
         ground = colour::list;
     else if (!look.disabled && look.hovered)
-        ground = colour::hover;
-    if (!look.disabled && look.chosen)
+        ground = chosen ? colour::chosen_card_hover : colour::hover;
+    if (chosen)
         border = colour::accent;
     else if (!look.disabled && look.hovered)
         border = colour::control_hover;
@@ -1544,11 +1612,21 @@ void draw_choice_card(const Canvas& canvas, const Rect& rect, const ChoiceCardLo
     const int32_t disc_x = rect.x + 8;
     const int32_t disc_y = rect.y + std::max(rect.height - kDisc, int32_t{0}) / 2;
     const Rect disc{disc_x, disc_y, kDisc, kDisc};
-    const Colour radio = look.disabled ? colour::switch_idle : colour::accent;
-    if (look.chosen && !look.disabled)
-        fill_round_rect(canvas, disc, kDisc / 2, radio);
-    else
-        outline_round_rect(canvas, disc, kDisc / 2, look.disabled ? colour::switch_idle : border);
+    const Colour mark = look.disabled ? colour::switch_idle : colour::accent;
+    const Colour edge = look.disabled ? colour::switch_idle : border;
+    const bool filled = look.chosen && !look.disabled;
+    if (look.box) {
+        if (filled)
+            fill_corner_rect(canvas, disc, kBoxRadius, mark);
+        else
+            outline_corner_rect(canvas, disc, kBoxRadius, edge);
+        if (look.chosen)
+            draw_tick(canvas, disc, filled ? colour::on_accent : mark);
+    } else if (filled) {
+        fill_round_rect(canvas, disc, kDisc / 2, mark);
+    } else {
+        outline_round_rect(canvas, disc, kDisc / 2, edge);
+    }
 
     const Colour title = look.disabled ? colour::switch_idle : colour::text;
     const Colour hint = look.disabled ? colour::switch_idle : colour::hint;

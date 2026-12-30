@@ -7,6 +7,7 @@
 // one is read. A lock sets the value and marks the field so a later mutator
 // leaves it alone.
 #include "oa/data/mutation_rules/apply.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/formats/tdf/edit.hpp"
 #include "oa/formats/tdf/number.hpp"
@@ -23,6 +24,9 @@
 #include <vector>
 
 namespace oa::data::mutation_rules {
+
+using base::text::iequals;
+
 namespace tdf = oa::formats::tdf;
 namespace sm = oa::formats::soft_mutator;
 namespace defs = oa::data::defs;
@@ -72,21 +76,6 @@ char fold_ascii(char byte) {
     if (byte >= 'A' && byte <= 'Z')
         return static_cast<char>(byte - 'A' + 'a');
     return byte;
-}
-
-/// Reports whether two texts are the same without regard to ASCII case.
-///
-/// @param left a text
-/// @param right another text
-/// @return true when they fold to the same bytes
-bool same_text(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (size_t offset = 0; offset < left.size(); ++offset) {
-        if (fold_ascii(left[offset]) != fold_ascii(right[offset]))
-            return false;
-    }
-    return true;
 }
 
 /// Copies a text folded to lower case.
@@ -236,15 +225,15 @@ TargetKind kind_of(
     const size_t units = static_cast<size_t>(defs::DataDirectory::units);
     const size_t weapons = static_cast<size_t>(defs::DataDirectory::weapons);
     const size_t gamedata = static_cast<size_t>(defs::DataDirectory::gamedata);
-    if (same_text(resolved_folder, layout.directories[units]) &&
-        same_text(resolved_extension, layout.unit_extension))
+    if (iequals(resolved_folder, layout.directories[units]) &&
+        iequals(resolved_extension, layout.unit_extension))
         return TargetKind::units;
-    if (same_text(resolved_folder, layout.directories[weapons]))
+    if (iequals(resolved_folder, layout.directories[weapons]))
         return TargetKind::weapons;
     if (rule_folder == "features" || rule_folder.starts_with("features/"))
         return TargetKind::features;
-    if (same_text(resolved_folder, layout.directories[gamedata]) &&
-        same_text(resolved_extension, "sidedata.tdf"))
+    if (iequals(resolved_folder, layout.directories[gamedata]) &&
+        iequals(resolved_extension, "sidedata.tdf"))
         return TargetKind::sidedata;
     return TargetKind::other;
 }
@@ -298,7 +287,7 @@ std::vector<RecordHit> records_of(const LoadedDocument& loaded, TargetKind kind)
             const tdf::Block* section = tdf::child_at(root, section_index);
             if (section == nullptr || section->name == nullptr)
                 continue;
-            if (!same_text(section->name, "UNITINFO"))
+            if (!iequals(section->name, "UNITINFO"))
                 continue;
             RecordHit hit;
             hit.section_index = section_index;
@@ -341,7 +330,7 @@ bool selected(
     if (rule.selector == sm::Selector::all)
         return true;
     if (rule.selector == sm::Selector::name)
-        return same_text(hit.record, rule.name);
+        return iequals(hit.record, rule.name);
     const tdf::Block* section = section_at(documents, doc_index, hit.section_index);
     for (const sm::Need& need : rule.needs) {
         if (!need_met(section, kind, documents.at(doc_index).path, layout, need))
@@ -361,7 +350,7 @@ const char* property_spelling(const tdf::Block* target, std::string_view key_tex
     const uint32_t keys = tdf::property_count(target);
     for (uint32_t key_index = 0; key_index < keys; ++key_index) {
         const char* got = tdf::property_key_at(target, static_cast<int32_t>(key_index));
-        if (got != nullptr && same_text(got, key_text))
+        if (got != nullptr && iequals(got, key_text))
             return got;
     }
     return nullptr;
@@ -945,7 +934,7 @@ void apply_depth(
                 continue;
             bool repeated = false;
             for (const std::string& earlier : taken_keys) {
-                if (same_text(earlier, key_text)) {
+                if (iequals(earlier, key_text)) {
                     repeated = true;
                     break;
                 }

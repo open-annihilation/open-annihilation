@@ -45,8 +45,8 @@ command line". Tab reaches it after **Previous Menu**, before
 ## Mutators
 
 **Mutators** is one of the setup's own on and off buttons, as large as
-**Previous Menu**, in its column, centred between **Difficulty** and
-**Previous Menu**, with the OA stamp at its left. The button reads
+**Previous Menu**, at the top, left of **Enhanced Mode**, with the OA
+stamp at its left. The button reads
 **Mutators**. As on the setup's own on and off buttons, its red lamp is
 lit while this skirmish will play none, and its green lamp while some are
 on. Resting the pointer on it, or the

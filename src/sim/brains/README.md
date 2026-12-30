@@ -5,6 +5,13 @@ and hands its bytes here. The seat copies them, checks every network, and
 calls `fits` and `start` before the match's first tick. A seat with no
 brain plays as the built-in computer player.
 
+The shared host opens the sandbox and implements the Lua interface. A game
+publishes its answers in `SeatHooks`. [Match brains](../../totala/sim/match-brains/README.md)
+supplies the match entry points below. Kingdoms fills its table in
+`brain_play.cpp` and supplies views of its published types and menus. Those
+views live as long as the seat. A count reads slots without building unit
+reports, and no seat reserves a roster of unit records.
+
 ## Entry points
 
 - `seat_brain` loads one brain for one computer seat. On success the seat's
@@ -47,14 +54,27 @@ brain plays as the built-in computer player.
   `brain.order_counts`,
   `brain.site` and `brain.place` follow. It has to work when the seat has no
   match: `game.in_match` is false, `game.map` is nil when the host has no
-  world, `me` still carries the
+  world and names no map size, `me` still carries the
   player, level, difficulty and options copied from the spec, `units`,
-  `weapons` and `features` exist and are empty, `brain.say` answers that
+  `weapons` and `features` exist, `weapons` and `features` are empty, and
+  `units` is empty unless the seat was given plain definitions, `brain.say` answers that
   chat is not connected, `brain.place` returns nil, `brain.site` returns nil
   unless the seat has full awareness and the host provides that check, and
-  `brain.order_counts` is all zeros. With no match, `me.seen` and `me.radar`
-  are empty, `me:sees` and `me:sees_unit` are false, and `me.sight` and
-  `me.explored` are nil. Networks, grids and `brain.unit_set` are installed
+  `brain.order_counts` is all zeros. With no match, `me.radar` is empty.
+  The game fills `SeatHooks` for each seat. Unit handles, player rows,
+  stores, squads and sight read through it. Orders pass through
+  `play_order` after the seat checks the actor, limit, target and build
+  list. A game that resolves type names checks its own build list.
+  `me.seen` lists the slots
+  `sightings` returns, and `me:sees_unit` asks which units the game
+  accepts. `me.sight` and `me.explored` are nil. When the host sets
+  `map_cells_x` or `map_world_x`, `game.map.width`, `game.map:height()`,
+  `game.map.world_width` and `game.map.world_height` report that size. A
+  world extent of 0 is the cell count shifted left by 4. `game.build_menu`
+  walks the menu runs supplied by the game when the seat has no match. A plain definition's `metalmake` is that type's resource income.
+  Its `maxvelocity` is that type's top speed, and its `range` is its longest
+  weapon range in world units. A type with no weapon leaves `range` unset.
+  Networks, grids and `brain.unit_set` are installed
   after the orders, then `brain.record`, then `me:unit_count_of` and
   `game.unit_limit`. `brain.network` and `brain.tensor` still work when the
   seat has no match. `brain.grid` and `brain.unit_set` return nil then,
@@ -199,7 +219,7 @@ is not checked.
 
 ## Terrain and sight
 
-`src/lua_terrain.cpp` adds the terrain calls to `game.map`:
+[`lua_terrain.cpp`](../../totala/sim/match-brains/src/lua_terrain.cpp) adds the terrain calls to `game.map`:
 `sight_rule`, `sight_heights`, `sight`, `sees`, `reaches` and `reach`.
 The standard states each one ([7.2.1 Terrain, sight and
 reach](../../../docs/brains/oabrain-standard.md#721-terrain-sight-and-reach)).
@@ -379,6 +399,13 @@ read-only`. The seat then reads its name, side, team and color, its resources
 as `f32`, and its surpluses as Lua numbers. `energy_spent` and `metal_spent`
 are what the match's last settlement for the seat paid out
 (`Match::settled_spending`), as `f32`; they are nil for a seat with no match.
+`brain.interface` selects that shape. It starts at 1, the metal and energy
+fields. `brain.interface(2)` makes `me.resources` the list, metal then
+energy, and those fields read nil. A script that never calls it stays on
+version 1. Each read builds the list again. An entry has `name`, `stored`,
+`storage`, `produced`, `requested`, `spent` and `surplus`. A null resource
+call fills that metal and energy list; a call the seat was given fills the
+game's own names, and `me.resources` reads it only on version 2.
 `tick` is the match tick.
 `handed_over` is recorded when the seat is made: false before the built-in
 player's set-up has run, true when a seat is made after that. `me.knowledge`
@@ -620,6 +647,12 @@ DIR` writes
 `seat-<p>-tick-<t>-builtin.log` and `seat-<p>-tick-<t>-brain.log` for those
 ticks. `<p>` is the engine player index.
 
+The comparison and its report (`shadow.hpp`) serve both games: each hands
+over the names of its sections. The turn is run by the game. Kingdoms'
+shadow (`src/kingdoms/app/src/brain_shadow.cpp`) plays it on the match, logs
+what the brain did, and puts the match back, so it has no resync and its
+draws are the match's own.
+
 Both logs use the same lines, one entry a line, numbers in decimal,
 coordinates as signed 16.16 integers:
 
@@ -755,6 +788,18 @@ result line a seat: whether it won, the tick, and how many units it still
 has. Record seats are numbered from 1, so record seat 1 is log seat 0.
 The file stops at 1 GiB with a last line `{"kind":"full"}`.
 
+## A game's own calls
+
+`GameLibrary` (`oa/sim/brains/game_library.hpp`) gives a game's brains a
+global table of calls that only that game has. The game hands it over in
+`SeatHooks::library`: a name, a list of `GameCall` and a context. Each call
+reads its arguments and gives its results through a `GameCallFrame`, which
+never shows it the script's state. A refusal becomes an error that names the
+call and the argument. Entries of a list are charged as elements. Total
+Annihilation has no library, and its seats see no new name. Kingdoms' is
+`src/kingdoms/app/src/brain_library.cpp`, and its calls are
+[8.5 The kingdoms library](../../../docs/brains/oabrain-standard.md#85-the-kingdoms-library).
+
 ## Classic
 
 A seat is Classic only when its files are the files of this build's
@@ -774,6 +819,11 @@ fingerprint, is seated from the `classic.oabrain` that travels with the game
 when that package matches, in a setup and in a brain match. A folder named
 on the command line is seated as its own files. The id still does not grant
 the calls.
+
+A game with a library of its own names its Classic there:
+`GameLibrary::classic_fingerprint` replaces the built-in fingerprint for that
+game's seats. Kingdoms names `brains/classic-kingdoms/`, and every seat of
+Kingdoms is tested against that folder alone.
 
 `seat_is_classic` is the one test for every Classic privilege. The
 privileges are the shared stream (`brain.shared_random`, and later a draw

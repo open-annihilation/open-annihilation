@@ -1,0 +1,491 @@
+open-annihilation reference cases, format 1
+checksum baa9ff1def2560c9
+What the game does in fixed cases, for unit_host_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+host_angle cases 9
+self	piece	axis	value	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	first_change	change_count
+0:0	1	0	32	21	17	8	45055	0	32	-88	255	0	0
+0:0	1	1	4294967208	21	17	8	45055	1	32	-88	255	0	0
+0:0	1	2	255	21	17	8	45055	2	32	-88	255	0	0
+0:0	1	0	0	21	17	8	45055	3	32	-88	255	0	5
+0:0	1	1	2	21	17	8	45055	65535	32	-88	255	5	6
+0:0	1	2	3	21	17	8	45055	65534	32	-88	255	11	5
+0:0	1	0	4294967295	21	17	8	45055	43981	32	-88	255	16	5
+0:0	1	1	2	21	17	8	45055	770	32	-88	255	21	6
+0:0	1	2	305419896	21	17	8	45055	32768	32	-88	255	27	5
+
+host_angle changes 32
+buffer	offset	value
+1	4	0x00
+1	8	0x01
+1	532	0x00
+1	556	0x00
+1	557	0x00
+1	4	0x00
+1	8	0x01
+1	534	0x02
+1	535	0x00
+1	556	0x00
+1	557	0x00
+1	4	0x00
+1	8	0x01
+1	536	0x03
+1	556	0x00
+1	557	0x00
+1	8	0x01
+1	532	0xff
+1	533	0xff
+1	556	0x00
+1	557	0x00
+1	4	0x00
+1	8	0x01
+1	534	0x02
+1	535	0x00
+1	556	0x00
+1	557	0x00
+1	8	0x01
+1	536	0x78
+1	537	0x56
+1	556	0x00
+1	557	0x00
+
+host_visible cases 9
+self	piece	value	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	first_change	change_count
+0:0	1	0	21	17	8	45055	0	32	-88	255	0	0
+0:0	1	1	21	17	8	45055	1	32	-88	255	0	0
+0:0	1	1	21	17	8	45055	2	32	-88	255	0	4
+0:0	1	0	21	17	8	45055	3	32	-88	255	4	4
+0:0	1	2	21	17	8	45055	65535	32	-88	255	8	4
+0:0	1	3	21	17	8	45055	65534	32	-88	255	12	4
+0:0	1	4294967295	21	17	8	45055	43981	32	-88	255	16	2
+0:0	1	2	21	17	8	45055	770	32	-88	255	18	3
+0:0	1	305419896	21	17	8	45055	32768	32	-88	255	21	2
+
+host_visible changes 23
+buffer	offset	value
+1	4	0x00
+1	556	0x00
+1	557	0x00
+1	558	0x03
+1	4	0x00
+1	556	0x00
+1	557	0x00
+1	558	0x02
+1	4	0x00
+1	556	0x00
+1	557	0x00
+1	558	0xfe
+1	4	0x00
+1	556	0x00
+1	557	0x00
+1	558	0xff
+1	556	0x00
+1	557	0x00
+1	4	0x00
+1	556	0x00
+1	557	0x00
+1	556	0x00
+1	557	0x00
+
+host_cached cases 9
+self	piece	value	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	first_change	change_count
+0:0	1	0	21	17	8	45055	0	32	-88	255	0	2
+0:0	1	1	21	17	8	45055	1	32	-88	255	2	3
+0:0	1	1	21	17	8	45055	2	32	-88	255	5	2
+0:0	1	0	21	17	8	45055	3	32	-88	255	7	3
+0:0	1	2	21	17	8	45055	65535	32	-88	255	10	3
+0:0	1	3	21	17	8	45055	65534	32	-88	255	13	2
+0:0	1	4294967295	21	17	8	45055	43981	32	-88	255	15	3
+0:0	1	2	21	17	8	45055	770	32	-88	255	18	3
+0:0	1	305419896	21	17	8	45055	32768	32	-88	255	21	2
+
+host_cached changes 23
+buffer	offset	value
+1	4	0x00
+1	21	0x01
+1	4	0x00
+1	21	0x01
+1	558	0x03
+1	4	0x00
+1	21	0x01
+1	4	0x00
+1	21	0x01
+1	558	0x01
+1	4	0x00
+1	21	0x01
+1	558	0xfd
+1	4	0x00
+1	21	0x01
+1	4	0x00
+1	21	0x01
+1	558	0xcf
+1	4	0x00
+1	21	0x01
+1	558	0x00
+1	4	0x00
+1	21	0x01
+
+host_shaded cases 9
+self	piece	value	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	first_change	change_count
+0:0	1	0	21	17	8	45055	0	32	-88	255	0	1
+0:0	1	1	21	17	8	45055	1	32	-88	255	1	2
+0:0	1	1	21	17	8	45055	2	32	-88	255	3	2
+0:0	1	0	21	17	8	45055	3	32	-88	255	5	1
+0:0	1	2	21	17	8	45055	65535	32	-88	255	6	2
+0:0	1	3	21	17	8	45055	65534	32	-88	255	8	1
+0:0	1	4294967295	21	17	8	45055	43981	32	-88	255	9	1
+0:0	1	2	21	17	8	45055	770	32	-88	255	10	1
+0:0	1	305419896	21	17	8	45055	32768	32	-88	255	11	1
+
+host_shaded changes 12
+buffer	offset	value
+1	4	0x00
+1	4	0x00
+1	558	0x05
+1	4	0x00
+1	558	0x06
+1	4	0x00
+1	4	0x00
+1	558	0xfb
+1	4	0x00
+1	4	0x00
+1	4	0x00
+1	4	0x00
+
+host_shadow cases 9
+self	piece	value	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	first_change	change_count
+0:0	1	0	21	17	8	45055	0	32	-88	255	0	1
+0:0	1	1	21	17	8	45055	1	32	-88	255	1	2
+0:0	1	1	21	17	8	45055	2	32	-88	255	3	2
+0:0	1	0	21	17	8	45055	3	32	-88	255	5	1
+0:0	1	2	21	17	8	45055	65535	32	-88	255	6	2
+0:0	1	3	21	17	8	45055	65534	32	-88	255	8	1
+0:0	1	4294967295	21	17	8	45055	43981	32	-88	255	9	1
+0:0	1	2	21	17	8	45055	770	32	-88	255	10	1
+0:0	1	305419896	21	17	8	45055	32768	32	-88	255	11	1
+
+host_shadow changes 12
+buffer	offset	value
+1	4	0x00
+1	4	0x00
+1	558	0x09
+1	4	0x00
+1	558	0x0a
+1	4	0x00
+1	4	0x00
+1	558	0xf7
+1	4	0x00
+1	4	0x00
+1	4	0x00
+1	4	0x00
+
+host_shown cases 9
+self	piece	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	result
+0:0	1	21	17	8	45055	0	32	-88	255	0
+0:0	1	21	17	8	45055	1	32	-88	255	1
+0:0	1	21	17	8	45055	2	32	-88	255	0
+0:0	1	21	17	8	45055	3	32	-88	255	1
+0:0	1	21	17	8	45055	65535	32	-88	255	1
+0:0	1	21	17	8	45055	65534	32	-88	255	0
+0:0	1	21	17	8	45055	43981	32	-88	255	1
+0:0	1	21	17	8	45055	770	32	-88	255	0
+0:0	1	21	17	8	45055	32768	32	-88	255	0
+
+host_cache cases 9
+self	piece	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	result
+0:0	1	21	17	8	45055	0	32	-88	255	0
+0:0	1	21	17	8	45055	1	32	-88	255	0
+0:0	1	21	17	8	45055	2	32	-88	255	1
+0:0	1	21	17	8	45055	3	32	-88	255	1
+0:0	1	21	17	8	45055	65535	32	-88	255	1
+0:0	1	21	17	8	45055	65534	32	-88	255	1
+0:0	1	21	17	8	45055	43981	32	-88	255	0
+0:0	1	21	17	8	45055	770	32	-88	255	1
+0:0	1	21	17	8	45055	32768	32	-88	255	0
+
+host_shade cases 9
+self	piece	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	result
+0:0	1	21	17	8	45055	0	32	-88	255	0
+0:0	1	21	17	8	45055	1	32	-88	255	0
+0:0	1	21	17	8	45055	2	32	-88	255	0
+0:0	1	21	17	8	45055	3	32	-88	255	0
+0:0	1	21	17	8	45055	65535	32	-88	255	1
+0:0	1	21	17	8	45055	65534	32	-88	255	1
+0:0	1	21	17	8	45055	43981	32	-88	255	1
+0:0	1	21	17	8	45055	770	32	-88	255	0
+0:0	1	21	17	8	45055	32768	32	-88	255	0
+
+host_start cases 6
+self	index	callback	immediate	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	result	first_change	change_count
+0:0	0	0	1	21	17	8	45055	0	32	-88	255	1	0	22
+0:0	0	0	1	21	17	8	45055	65535	32	-88	255	1	22	21
+0:0	0	0	0	21	17	8	45055	7	32	-88	255	1	43	7
+0:0	0	0	4294967295	21	17	8	45055	8	32	-88	255	1	50	22
+0:0	-1	0	1	21	17	8	45055	65535	32	-88	255	0	72	0
+0:0	2	0	1	21	17	8	45055	0	32	-88	255	0	72	0
+
+host_start changes 72
+buffer	offset	value
+0	34	0x40
+0	35	0x02
+0	36	0x0e
+0	40	0xff
+0	41	0xff
+0	42	0xff
+0	43	0xff
+0	44	0x1e
+0	60	0x01
+0	68	0xe8
+0	69	0x03
+0	2656	0x01
+1	4	0x00
+1	8	0x01
+1	21	0x01
+1	528	0xff
+1	529	0xff
+1	530	0xfc
+1	531	0xff
+1	556	0x00
+1	557	0x00
+1	558	0x0b
+0	34	0x40
+0	35	0x02
+0	36	0x0e
+0	40	0xff
+0	41	0xff
+0	42	0xff
+0	43	0xff
+0	44	0x1e
+0	60	0x01
+0	68	0xe8
+0	69	0x03
+0	2656	0x01
+1	4	0x00
+1	8	0x01
+1	21	0x01
+1	528	0xff
+1	529	0xff
+1	530	0xfc
+1	531	0xff
+1	556	0x00
+1	557	0x00
+0	35	0x01
+0	40	0xff
+0	41	0xff
+0	42	0xff
+0	43	0xff
+0	60	0x01
+0	2656	0x01
+0	34	0x40
+0	35	0x02
+0	36	0x0e
+0	40	0xff
+0	41	0xff
+0	42	0xff
+0	43	0xff
+0	44	0x1e
+0	60	0x01
+0	68	0xe8
+0	69	0x03
+0	2656	0x01
+1	4	0x00
+1	8	0x01
+1	21	0x01
+1	528	0xff
+1	529	0xff
+1	530	0xfc
+1	531	0xff
+1	556	0x00
+1	557	0x00
+1	558	0x0b
+
+host_invoke cases 6
+self	query	callback	immediate	count	time	second	third	fourth	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	result	first_change	change_count
+0:0	6:8	0	1	1	500	0	0	0	21	17	8	45055	0	32	-88	255	1	0	17
+0:0	6:8	0	1	1	-1	0	0	0	21	17	8	45055	65535	32	-88	255	1	17	18
+0:0	6:8	0	0	1	65536	0	0	0	21	17	8	45055	7	32	-88	255	1	35	5
+0:0	6:8	0	4294967295	1	32768	0	0	0	21	17	8	45055	8	32	-88	255	1	40	16
+0:0	6:25	0	1	1	1	0	0	0	21	17	8	45055	65535	32	-88	255	0	56	0
+0:0	6:42	0	1	1	11	0	0	0	21	17	8	45055	0	32	-88	255	0	56	0
+
+host_invoke changes 56
+buffer	offset	value
+0	198	0x40
+0	199	0x02
+0	200	0x1b
+0	208	0x3c
+0	224	0x01
+0	232	0xf4
+0	233	0x01
+0	236	0xd0
+0	237	0x07
+0	2656	0x02
+1	4	0x00
+1	8	0x01
+1	534	0xf4
+1	535	0x01
+1	556	0x00
+1	557	0x00
+1	558	0x04
+0	198	0x40
+0	199	0x02
+0	200	0x1b
+0	208	0x3c
+0	224	0x01
+0	232	0xff
+0	233	0xff
+0	234	0xff
+0	235	0xff
+0	236	0xd0
+0	237	0x07
+0	2656	0x02
+1	4	0x00
+1	8	0x01
+1	534	0xff
+1	556	0x00
+1	557	0x00
+1	558	0xf7
+0	199	0x01
+0	200	0x0f
+0	224	0x01
+0	234	0x01
+0	2656	0x02
+0	198	0x40
+0	199	0x02
+0	200	0x1b
+0	208	0x3c
+0	224	0x01
+0	233	0x80
+0	236	0xd0
+0	237	0x07
+0	2656	0x02
+1	4	0x00
+1	8	0x01
+1	534	0x00
+1	535	0x80
+1	556	0x00
+1	557	0x00
+1	558	0x04
+
+host_controls cases 6
+self	index	callback	immediate	model_draw	model_dirty	model_refresh	model_stamp	model_flags	model_angles[3]	unit_slot	unit_carrier	unit_child	unit_changed	rider_slot	child_slot	seed	result	seed_written	seed_after	first_change	change_count
+0:0	0	0	1	21	17	8	45055	0	32	-88	255	1	10:0	0	1	51	91	1	1	1	16807	0	18
+0:0	0	0	1	21	17	8	45055	0	32	-88	255	1	0	11:0	20	0	91	2	1	1	33614	18	17
+0:0	0	0	1	21	17	8	45055	0	32	-88	255	1	10:0	11:0	1	111	91	7	1	1	117649	35	19
+0:0	0	0	1	21	17	8	45055	0	32	-88	255	1	0	0	20	65535	417	14	1	1	235298	54	16
+0:0	0	0	1	21	17	8	45055	0	32	-88	255	1	10:0	11:0	1	7	417	1001	1	1	16823807	70	18
+0:0	0	0	1	21	17	8	45055	0	32	-88	255	1	0	11:0	20	8	417	1164412773	1	1	267000700	88	16
+
+host_controls changes 104
+buffer	offset	value
+0	34	0x40
+0	35	0x02
+0	36	0x17
+0	40	0x04
+0	44	0x1e
+0	60	0x01
+0	68	0x33
+0	84	0xa7
+0	85	0x41
+0	88	0xe8
+0	89	0x03
+0	2656	0x01
+1	17	0x01
+1	18	0x01
+1	19	0x01
+1	26	0x80
+1	27	0x3f
+9	208	0x05
+0	34	0x40
+0	35	0x02
+0	36	0x17
+0	40	0x04
+0	44	0x1e
+0	60	0x01
+0	72	0x01
+0	84	0x4e
+0	85	0x03
+0	88	0xe8
+0	89	0x03
+0	2656	0x01
+1	17	0x01
+1	18	0x01
+1	19	0x01
+1	26	0x80
+1	27	0x3f
+0	34	0x40
+0	35	0x02
+0	36	0x17
+0	40	0x04
+0	44	0x1e
+0	60	0x01
+0	68	0x6f
+0	72	0x01
+0	84	0x91
+0	85	0x4b
+0	88	0xe8
+0	89	0x03
+0	2656	0x01
+1	17	0x01
+1	18	0x01
+1	19	0x01
+1	26	0x80
+1	27	0x3f
+9	208	0x05
+0	34	0x40
+0	35	0x02
+0	36	0x17
+0	40	0x04
+0	44	0x1e
+0	60	0x01
+0	84	0x22
+0	85	0x17
+0	88	0xe8
+0	89	0x03
+0	2656	0x01
+1	17	0x01
+1	18	0x01
+1	19	0x01
+1	26	0x80
+1	27	0x3f
+0	34	0x40
+0	35	0x02
+0	36	0x17
+0	40	0x04
+0	44	0x1e
+0	60	0x01
+0	68	0x07
+0	84	0xff
+0	85	0x35
+0	88	0xe8
+0	89	0x03
+0	2656	0x01
+1	17	0x01
+1	18	0x01
+1	19	0x01
+1	26	0x80
+1	27	0x3f
+9	208	0x05
+0	34	0x40
+0	35	0x02
+0	36	0x17
+0	40	0x04
+0	44	0x1e
+0	60	0x01
+0	84	0x7c
+0	85	0x1b
+0	88	0xe8
+0	89	0x03
+0	2656	0x01
+1	17	0x01
+1	18	0x01
+1	19	0x01
+1	26	0x80
+1	27	0x3f
+
+cob_chain_has_id cases 3
+name	machine	query	vm_object	table_unit	units_carrier	units_head	units_first	units_next	units_last	units_other	result
+first	0:0	2	1:0	2:312	1	2:624	2	2:936	3	4	1
+last	0:0	3	1:0	2:312	1	2:624	2	2:936	3	4	1
+other	0:0	4	1:0	2:312	1	2:624	2	2:936	3	4	0

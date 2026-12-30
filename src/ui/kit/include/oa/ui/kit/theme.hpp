@@ -7,8 +7,11 @@
 // metrics of its three size classes, Compact, Regular and Large: each
 // class's steps on those scales, and the sizes the screens are laid out
 // with until they move to Kit 2's. One point is one pixel of the 640 by 480
-// picture.
+// picture. Each colour token names a colour of a table (Tones), and the
+// canvas a screen is drawn on carries the table it is read from.
 #pragma once
+
+#include "oa/ui/paint/painter.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,38 +19,200 @@
 
 namespace oa::ui::kit {
 
-/// A colour: red, green, blue and opacity, each 0 to 255.
-struct Colour {
-    uint8_t r{};    ///< red
-    uint8_t g{};    ///< green
-    uint8_t b{};    ///< blue
-    uint8_t a{255}; ///< opacity; 255 is opaque
-    friend constexpr bool operator==(Colour, Colour) = default;
+/// The colours of one look by name. A game's record names the table its
+/// screens are drawn in. The tokens under `colour`, `screen_colour` and
+/// `hud_colour` say what each colour is for.
+struct Tones {
+    // Bars, surfaces, edges and text.
+    paint::Rgba band{};
+    paint::Rgba list{};
+    paint::Rgba panel{};
+    paint::Rgba hover{};
+    paint::Rgba list_selected{};
+    paint::Rgba rule{};
+    paint::Rgba strong_edge{};
+    paint::Rgba edge_dark{};
+    paint::Rgba text{};
+    paint::Rgba text_secondary{};
+    paint::Rgba text_tertiary{};
+    // The accent and filled buttons.
+    paint::Rgba accent{};
+    paint::Rgba accent_light{};
+    paint::Rgba accent_held{};
+    paint::Rgba on_accent{};
+    paint::Rgba filled{};
+    paint::Rgba filled_light{};
+    paint::Rgba filled_held{};
+    // Controls and chips.
+    paint::Rgba control_border{};
+    paint::Rgba control_hover{};
+    paint::Rgba switch_idle{};
+    paint::Rgba raised{};
+    paint::Rgba raised_hover{};
+    paint::Rgba raised_border_hover{};
+    paint::Rgba chip_face{};
+    // Meanings, cards and marks.
+    paint::Rgba lock{};
+    paint::Rgba backdrop{};
+    paint::Rgba chosen_card{};
+    paint::Rgba chosen_card_hover{};
+    paint::Rgba step_coming{};
+    paint::Rgba spot_ring{};
+    paint::Rgba danger{};
+    paint::Rgba information{};
+    // The brand's gold.
+    paint::Rgba brand_light{};
+    paint::Rgba brand{};
+    paint::Rgba brand_shade{};
+    // A key's categories.
+    paint::Rgba category_selection{};
+    paint::Rgba category_groups{};
+    paint::Rgba category_camera{};
+    paint::Rgba category_game{};
+    paint::Rgba category_chat{};
+    paint::Rgba category_hacks{};
+    paint::Rgba category_mod{};
+    paint::Rgba category_developer{};
+    // The same in every table.
+    paint::Rgba oa_plate{};
+    paint::Rgba bone_outline{};
+    paint::Rgba bone_fill{};
+    paint::Rgba black{};
+    paint::Rgba white{};
+    // The touch controls.
+    paint::Rgba hud_panel{};
+    paint::Rgba hud_sheet{};
+    paint::Rgba hud_cell{};
+    paint::Rgba hud_pressed{};
+    paint::Rgba hud_edge{};
+    paint::Rgba hud_lit{};
+    paint::Rgba hud_lit_pressed{};
+    paint::Rgba hud_ink{};
+    paint::Rgba hud_label{};
+    paint::Rgba hud_quiet{};
+    paint::Rgba hud_danger{};
+    paint::Rgba hud_danger_panel{};
+    paint::Rgba hud_danger_label{};
+    paint::Rgba hud_wedge_gap{};
+    // Fills of single screens.
+    paint::Rgba overlay_panel{};
+    paint::Rgba changed_title{};
+    paint::Rgba files_header{};
+    paint::Rgba files_banner{};
+    paint::Rgba files_banner_edge{};
+    paint::Rgba files_track{};
 };
+
+/// Olive panels, light text and a green accent.
+extern const Tones olive_tones;
+/// Light parchment, dark letters and a bronze accent.
+extern const Tones parchment_tones;
+/// Greys: what a canvas draws in until it is handed a game's table.
+extern const Tones grey_tones;
 
 /// Returns a colour as the artless painter takes one, its opacity dropped.
 ///
 /// @param colour the colour
 /// @return red, green and blue
-[[nodiscard]] constexpr std::array<uint8_t, 3> rgb(Colour colour) noexcept {
+[[nodiscard]] constexpr std::array<uint8_t, 3> rgb(paint::Rgba colour) noexcept {
     return {colour.r, colour.g, colour.b};
 }
 
-/// Returns one opaque colour laid over another at a share, each channel
-/// rounded to the nearest whole value: the tinted fills of badges and
-/// chips, worked out once.
+/// A colour a screen names: a tone, which each table gives its own value, or
+/// a colour of its own. Either may be laid over a second one (mixed). A
+/// canvas turns it into red, green, blue and opacity (Canvas::rgba).
+class Colour {
+  public:
+
+    /// Opaque black.
+    constexpr Colour() noexcept = default;
+
+    /// A colour of its own.
+    ///
+    /// @param red red, 0 to 255
+    /// @param green green, 0 to 255
+    /// @param blue blue, 0 to 255
+    /// @param opacity 0 clear to 255 opaque
+    constexpr Colour(uint8_t red, uint8_t green, uint8_t blue, uint8_t opacity = 255) noexcept
+        : value_{red, green, blue, opacity} {}
+
+    /// A colour of its own.
+    ///
+    /// @param value red, green, blue and opacity
+    constexpr Colour(paint::Rgba value) noexcept : value_{value} {}
+
+    /// A tone.
+    ///
+    /// @param tone its name in a table
+    constexpr Colour(paint::Rgba Tones::* tone) noexcept : tone_{tone} {}
+
+    /// Returns what the colour is in a table.
+    ///
+    /// @param tones the table
+    /// @return red, green, blue and opacity
+    [[nodiscard]] constexpr paint::Rgba in(const Tones& tones) const noexcept {
+        const paint::Rgba over = read(tones, tone_, value_);
+        if (share_ == whole)
+            return over;
+        const paint::Rgba under = read(tones, ground_tone_, ground_value_);
+        const auto channel = [this](uint8_t top, uint8_t bottom) {
+            return static_cast<uint8_t>((top * share_ + bottom * (whole - share_) + 128U) / whole);
+        };
+        return {channel(over.r, under.r), channel(over.g, under.g), channel(over.b, under.b), 255};
+    }
+
+    /// Two colours match when they name the same tones, not when a table
+    /// happens to give two names one value.
+    friend constexpr bool operator==(const Colour&, const Colour&) = default;
+
+    /// Returns one opaque colour laid over another at a share, each channel
+    /// rounded to the nearest whole value: the tinted fills of badges and
+    /// chips. Neither colour is a mixed one.
+    ///
+    /// @param ink the colour laid over
+    /// @param ground the colour under it
+    /// @param share the ink's share, in 256ths
+    /// @return the mixed colour, opaque
+    [[nodiscard]] friend constexpr Colour
+    mixed(const Colour& ink, const Colour& ground, uint32_t share) noexcept {
+        Colour both = ink;
+        both.ground_tone_ = ground.tone_;
+        both.ground_value_ = ground.value_;
+        both.share_ = share;
+        return both;
+    }
+
+  private:
+
+    /// All 256ths.
+    static constexpr uint32_t whole = 256;
+
+    /// Reads a tone, or a value where no tone is named.
+    ///
+    /// @param tones the table
+    /// @param tone the tone, or null
+    /// @param value the value
+    /// @return red, green, blue and opacity
+    [[nodiscard]] static constexpr paint::Rgba
+    read(const Tones& tones, paint::Rgba Tones::* tone, paint::Rgba value) noexcept {
+        return tone != nullptr ? tones.*tone : value;
+    }
+
+    paint::Rgba value_{0, 0, 0, 255};
+    paint::Rgba ground_value_{};
+    paint::Rgba Tones::* tone_{};
+    paint::Rgba Tones::* ground_tone_{};
+    uint32_t share_{whole}; ///< how much covers the ground, in 256ths
+};
+
+/// Lays one colour over another (Colour's friend, for a caller that names the
+/// namespace).
 ///
 /// @param ink the colour laid over
 /// @param ground the colour under it
 /// @param share the ink's share, in 256ths
 /// @return the mixed colour, opaque
-[[nodiscard]] constexpr Colour mixed(Colour ink, Colour ground, uint32_t share) noexcept {
-    const uint32_t kept = 256U - share;
-    const auto channel = [share, kept](uint8_t over, uint8_t under) {
-        return static_cast<uint8_t>((over * share + under * kept + 128U) / 256U);
-    };
-    return {channel(ink.r, ground.r), channel(ink.g, ground.g), channel(ink.b, ground.b)};
-}
+constexpr Colour mixed(const Colour& ink, const Colour& ground, uint32_t share) noexcept;
 
 /// How far a badge's or a chip's colour tints its fill, in 256ths: 16 percent.
 inline constexpr uint32_t badge_tint = 41;
@@ -56,101 +221,111 @@ inline constexpr uint32_t field_ring_tint = 64;
 
 /// The colours of OA's own screens: the settings dialog, its notices and
 /// prompts, the Library, the key editor, the pickers, first run and the OA
-/// button. The surfaces are one ramp from the bars (s0) to the selected
-/// entry (s4).
+/// button. The surfaces are one ramp from the bars (s0) to the selected entry
+/// (s4). An alias names another token's tone, so the two cannot drift apart.
+/// A tint is that colour laid over the raised surface.
 namespace colour {
 
 /// The bars and wells (s0): the header's and the footer's face.
-inline constexpr Colour band{0x12, 0x14, 0x10};
+inline constexpr Colour band{&Tones::band};
 /// Panels and lists (s1): the section list's face.
-inline constexpr Colour list{0x17, 0x1a, 0x15};
+inline constexpr Colour list{&Tones::list};
 /// Raised surfaces (s2): the dialog's face, cards and raised buttons.
-inline constexpr Colour panel{0x1d, 0x21, 0x19};
+inline constexpr Colour panel{&Tones::panel};
 /// Hover (s3): an entry, a row or a button under the pointer.
-inline constexpr Colour hover{0x25, 0x2a, 0x21};
+inline constexpr Colour hover{&Tones::hover};
 /// Selected (s4): the selected section's entry, a chosen chip.
-inline constexpr Colour list_selected{0x2c, 0x32, 0x27};
+inline constexpr Colour list_selected{&Tones::list_selected};
 /// The hairline rules between parts.
-inline constexpr Colour rule{0x2b, 0x30, 0x27};
+inline constexpr Colour rule{&Tones::rule};
 /// The strong edge: a raised button's border and the window's outline.
-inline constexpr Colour strong_edge{0x4f, 0x57, 0x47};
+inline constexpr Colour strong_edge{&Tones::strong_edge};
 /// The raised edges' light side, top and left.
-inline constexpr Colour edge_light = strong_edge;
+inline constexpr Colour edge_light{&Tones::strong_edge};
 /// The raised edges' dark side, bottom and right.
-inline constexpr Colour edge_dark{0x08, 0x09, 0x07};
+inline constexpr Colour edge_dark{&Tones::edge_dark};
 /// Primary text: labels, values and the title.
-inline constexpr Colour text{0xe7, 0xe8, 0xdf};
+inline constexpr Colour text{&Tones::text};
 /// Secondary text: captions of raised buttons and entries not selected.
-inline constexpr Colour text_secondary{0xb9, 0xbf, 0xae};
+inline constexpr Colour text_secondary{&Tones::text_secondary};
 /// Tertiary text: hints and quiet words.
-inline constexpr Colour text_tertiary{0x95, 0x9c, 0x8b};
+inline constexpr Colour text_tertiary{&Tones::text_tertiary};
 /// Hints and the title's last word.
-inline constexpr Colour hint = text_tertiary;
+inline constexpr Colour hint{&Tones::text_tertiary};
 /// The section heading, the version and a hack's id under its title.
-inline constexpr Colour quiet = text_tertiary;
+inline constexpr Colour quiet{&Tones::text_tertiary};
 /// The list's entries that are not selected.
-inline constexpr Colour list_text = text_secondary;
+inline constexpr Colour list_text{&Tones::text_secondary};
 /// The accent: what is selected, On, the slider's filled track and OK.
-inline constexpr Colour accent{0x9c, 0xcc, 0x3c};
+inline constexpr Colour accent{&Tones::accent};
 /// The accent's lighter edge, the accent under the pointer, and the focus ring.
-inline constexpr Colour accent_light{0xb6, 0xe0, 0x5a};
+inline constexpr Colour accent_light{&Tones::accent_light};
 /// The accent while it is held.
-inline constexpr Colour accent_held{0x8a, 0xb8, 0x30};
+inline constexpr Colour accent_held{&Tones::accent_held};
 /// Text on the accent.
-inline constexpr Colour on_accent{0x10, 0x12, 0x0d};
+inline constexpr Colour on_accent{&Tones::on_accent};
 /// The keyboard focus ring.
-inline constexpr Colour focus = accent_light;
+inline constexpr Colour focus{&Tones::accent_light};
 /// A filled button's face: the accent, deep enough to carry the white text.
-inline constexpr Colour filled{0x3e, 0x52, 0x18};
+inline constexpr Colour filled{&Tones::filled};
 /// A filled button's face under the pointer.
-inline constexpr Colour filled_light{0x49, 0x60, 0x1c};
+inline constexpr Colour filled_light{&Tones::filled_light};
 /// A filled button's face while it is held.
-inline constexpr Colour filled_held{0x35, 0x45, 0x14};
+inline constexpr Colour filled_held{&Tones::filled_held};
 /// The well of a level strip, a slider's track, a drop-down and a text field.
-inline constexpr Colour well = band;
+inline constexpr Colour well{&Tones::band};
 /// The border of a switch, a level strip, a slider's track and a field.
-inline constexpr Colour control_border{0x3a, 0x40, 0x34};
+inline constexpr Colour control_border{&Tones::control_border};
 /// That border under the pointer.
-inline constexpr Colour control_hover{0x5b, 0x63, 0x52};
+inline constexpr Colour control_hover{&Tones::control_hover};
 /// An Off switch's track.
-inline constexpr Colour off_selected = list_selected;
+inline constexpr Colour off_selected{&Tones::list_selected};
 /// A disabled control's caption, and an Off switch's knob.
-inline constexpr Colour switch_idle{0x7d, 0x84, 0x74};
+inline constexpr Colour switch_idle{&Tones::switch_idle};
 /// A raised button's and a level's caption.
-inline constexpr Colour button_text = text_secondary;
+inline constexpr Colour button_text{&Tones::text_secondary};
 /// A secondary button's raised face: a step lighter than the selected
 /// surface, so it reads as a button on a band, a list or the panel alike.
-inline constexpr Colour raised{0x33, 0x39, 0x2d};
+inline constexpr Colour raised{&Tones::raised};
 /// A secondary button's face under the pointer.
-inline constexpr Colour raised_hover{0x3c, 0x43, 0x35};
+inline constexpr Colour raised_hover{&Tones::raised_hover};
 /// A secondary button's face while it is held: pressed in, the hover surface.
-inline constexpr Colour raised_held = hover;
+inline constexpr Colour raised_held{&Tones::hover};
 /// A secondary button's border, clear against its face and every surface.
-inline constexpr Colour raised_border = control_hover;
+inline constexpr Colour raised_border{&Tones::control_hover};
 /// A secondary button's border under the pointer.
-inline constexpr Colour raised_border_hover{0x6f, 0x78, 0x64};
+inline constexpr Colour raised_border_hover{&Tones::raised_border_hover};
 /// A label chip's flat tint: a tag or a fact on a row, never a control.
 /// Flatter and darker than a secondary button's face.
-inline constexpr Colour chip_face{0x2a, 0x2f, 0x25};
+inline constexpr Colour chip_face{&Tones::chip_face};
 /// A label chip's border, as clear as a secondary button's.
-inline constexpr Colour chip_border = control_hover;
+inline constexpr Colour chip_border{&Tones::control_hover};
 /// Caution and locks: the padlock, the lock's text and the shared game's note.
-inline constexpr Colour lock{0xe0, 0xb0, 0x4f};
+inline constexpr Colour lock{&Tones::lock};
 /// The colour the screen under the dialog is darkened with.
-inline constexpr Colour backdrop{5, 6, 4};
+inline constexpr Colour backdrop{&Tones::backdrop};
+/// The face of a choice card that is the chosen one. On parchment the accent
+/// is as dark as every border, so the card's face tells it from the others.
+inline constexpr Colour chosen_card{&Tones::chosen_card};
+/// That face under the pointer.
+inline constexpr Colour chosen_card_hover{&Tones::chosen_card_hover};
+/// The mark of a step that is still to come, beside the accent of those done.
+inline constexpr Colour step_coming{&Tones::step_coming};
+/// The ring round a button lit on a darkened screen, and the line that leads to it.
+inline constexpr Colour spot_ring{&Tones::spot_ring};
 /// Danger: a problem, a removal, a button that cannot be undone.
-inline constexpr Colour danger{0xe8, 0x80, 0x6f};
+inline constexpr Colour danger{&Tones::danger};
 /// Information: a release offered, a note.
-inline constexpr Colour information{0x7d, 0xb3, 0xde};
+inline constexpr Colour information{&Tones::information};
 /// Online: a chip that says a thing is on the network.
-inline constexpr Colour online = information;
+inline constexpr Colour online{&Tones::information};
 /// The brand gold's light, its top: only the OA mark, the window's brand
 /// word and Core Prime badges wear the gold, never an action or a warning.
-inline constexpr Colour brand_light{0xf3, 0xcf, 0x76};
+inline constexpr Colour brand_light{&Tones::brand_light};
 /// The brand gold.
-inline constexpr Colour brand{0xd6, 0xa7, 0x47};
+inline constexpr Colour brand{&Tones::brand};
 /// The brand gold's shade, its foot.
-inline constexpr Colour brand_shade{0x9c, 0x6f, 0x22};
+inline constexpr Colour brand_shade{&Tones::brand_shade};
 /// A badge's or a chip's fill that says all is well.
 inline constexpr Colour ok_tint = mixed(accent, panel, badge_tint);
 /// A badge's or a chip's fill that asks for care.
@@ -164,91 +339,117 @@ inline constexpr Colour brand_tint = mixed(brand, panel, badge_tint);
 /// The soft ring round a focused text field.
 inline constexpr Colour field_ring = mixed(accent, panel, field_ring_tint);
 /// A key's orders tint: the accent.
-inline constexpr Colour category_orders = accent;
+inline constexpr Colour category_orders{&Tones::accent};
 /// A key's selection tint.
-inline constexpr Colour category_selection{0x6e, 0xa8, 0xd6};
+inline constexpr Colour category_selection{&Tones::category_selection};
 /// A key's pointer tint: the selection tint.
-inline constexpr Colour category_pointer = category_selection;
+inline constexpr Colour category_pointer{&Tones::category_selection};
 /// A key's groups tint.
-inline constexpr Colour category_groups{0xc4, 0x9b, 0xe0};
+inline constexpr Colour category_groups{&Tones::category_groups};
 /// A key's camera tint.
-inline constexpr Colour category_camera{0x5f, 0xc0, 0xa8};
+inline constexpr Colour category_camera{&Tones::category_camera};
 /// A key's building tint: the lock colour.
-inline constexpr Colour category_building = lock;
+inline constexpr Colour category_building{&Tones::lock};
 /// A key's game tint.
-inline constexpr Colour category_game{0xb9, 0xbf, 0xae};
+inline constexpr Colour category_game{&Tones::category_game};
 /// A key's chat tint.
-inline constexpr Colour category_chat{0xe5, 0x8f, 0xb0};
+inline constexpr Colour category_chat{&Tones::category_chat};
 /// A key's window tint: the game tint.
-inline constexpr Colour category_window = category_game;
+inline constexpr Colour category_window{&Tones::category_game};
 /// A key's hacks tint.
-inline constexpr Colour category_hacks{0xe0, 0x8a, 0x4f};
+inline constexpr Colour category_hacks{&Tones::category_hacks};
 /// A key's mod tint.
-inline constexpr Colour category_mod{0x8f, 0xd0, 0xe8};
+inline constexpr Colour category_mod{&Tones::category_mod};
 /// A key's developer tint.
-inline constexpr Colour category_developer{0x8a, 0x91, 0x80};
+inline constexpr Colour category_developer{&Tones::category_developer};
+/// The OA badge's plate. The same colour in every table.
+inline constexpr Colour oa_plate{&Tones::oa_plate};
+/// The bone's outline. The same colour in every table.
+inline constexpr Colour bone_outline{&Tones::bone_outline};
+/// The bone's fill. The same colour in every table.
+inline constexpr Colour bone_fill{&Tones::bone_fill};
+/// Absolute black. The same in every table: a glyph's ink on a light
+/// face, and the matte behind a card's picture.
+inline constexpr Colour black{&Tones::black};
+/// Absolute white. The same in every table: a glyph's ink on a dark face.
+inline constexpr Colour white{&Tones::white};
+/// The panel of the keys overlay over a battle, which shows through it. Its
+/// words are the dialogs', so a table with dark letters has a light panel here.
+inline constexpr Colour overlay_panel{&Tones::overlay_panel};
+/// The heading of a mouse button whose binding the player changed.
+inline constexpr Colour changed_title{&Tones::changed_title};
 
 } // namespace colour
 
-/// The Game files screen and the folder chooser: the dialog's tokens, each a
-/// value of its own.
+/// The Game files screen and the folder chooser. Most names are one of the
+/// dialog's tokens; the bars' fills are this screen's own.
 namespace screen_colour {
 
 /// The screen behind everything.
-inline constexpr Colour background = colour::panel;
+inline constexpr Colour background{&Tones::panel};
 /// Cards, rows and sheets: the hover surface, a step above the screen.
-inline constexpr Colour panel = colour::hover;
+inline constexpr Colour panel{&Tones::hover};
 /// Outlines and dividers: the dialog's control border.
-inline constexpr Colour line = colour::control_border;
+inline constexpr Colour line{&Tones::control_border};
 /// Text: the dialog's text.
-inline constexpr Colour text = colour::text;
+inline constexpr Colour text{&Tones::text};
 /// Quieter text: the dialog's tertiary text.
-inline constexpr Colour dim = colour::text_tertiary;
+inline constexpr Colour dim{&Tones::text_tertiary};
 /// The main button, found and done.
-inline constexpr Colour green = colour::accent;
+inline constexpr Colour green{&Tones::accent};
 /// Warnings: the dialog's lock.
-inline constexpr Colour amber = colour::lock;
+inline constexpr Colour amber{&Tones::lock};
 /// Problems and removals: the dialog's danger.
-inline constexpr Colour red = colour::danger;
+inline constexpr Colour red{&Tones::danger};
 /// The main button's text, dark ink on the green fill.
-inline constexpr Colour ink = colour::on_accent;
+inline constexpr Colour ink{&Tones::on_accent};
 /// A plain button's text.
-inline constexpr Colour button_text = colour::button_text;
+inline constexpr Colour button_text{&Tones::text_secondary};
+/// The header bar, a little darker than the screen behind it.
+inline constexpr Colour header{&Tones::files_header};
+/// A banner: the panel warmed towards amber.
+inline constexpr Colour banner{&Tones::files_banner};
+/// A banner's outline.
+inline constexpr Colour banner_edge{&Tones::files_banner_edge};
+/// A progress bar's track, darker than the background.
+inline constexpr Colour track{&Tones::files_track};
 
 } // namespace screen_colour
 
-/// The touch controls.
+/// The touch controls. Each token is a tone of its own, also where a table
+/// gives it a screen token's value. Greyed items keep one opacity in every
+/// table.
 namespace hud_colour {
 
-/// Panels and buttons: gunmetal at 85% opacity.
-inline constexpr Colour panel{0x1b, 0x1e, 0x19, 217};
+/// Panels and buttons, at 85 percent opacity.
+inline constexpr Colour panel{&Tones::hud_panel};
 /// Sheets and the radial's ring: darker and nearly opaque.
-inline constexpr Colour sheet{0x14, 0x16, 0x12, 248};
+inline constexpr Colour sheet{&Tones::hud_sheet};
 /// An empty cell of the drawer or the MORE sheet.
-inline constexpr Colour cell{0x24, 0x28, 0x20, 230};
-/// A control a finger rests on: a lighter gunmetal.
-inline constexpr Colour pressed{0x3b, 0x42, 0x35, 240};
+inline constexpr Colour cell{&Tones::hud_cell};
+/// A control a finger rests on.
+inline constexpr Colour pressed{&Tones::hud_pressed};
 /// The hairline round panels and buttons.
-inline constexpr Colour edge{0xff, 0xff, 0xff, 34};
+inline constexpr Colour edge{&Tones::hud_edge};
 /// Lit, latched and armed controls.
-inline constexpr Colour lit{0x9c, 0xcc, 0x3c};
+inline constexpr Colour lit{&Tones::hud_lit};
 /// A lit control a finger rests on.
-inline constexpr Colour lit_pressed{0xb8, 0xde, 0x66};
+inline constexpr Colour lit_pressed{&Tones::hud_lit_pressed};
 /// Labels and icons on a lit control.
-inline constexpr Colour ink{0x1b, 0x1e, 0x19};
+inline constexpr Colour ink{&Tones::hud_ink};
 /// Labels and icons.
-inline constexpr Colour label{0xf2, 0xf4, 0xee};
+inline constexpr Colour label{&Tones::hud_label};
 /// The quieter text of the drawer's caption and page dots.
-inline constexpr Colour quiet{0xb4, 0xb9, 0xae};
+inline constexpr Colour quiet{&Tones::hud_quiet};
 /// SELF-DESTRUCT · HOLD's red: its edge, and its fill as the hold fills it.
-inline constexpr Colour danger{0xc0, 0x39, 0x2b};
+inline constexpr Colour danger{&Tones::hud_danger};
 /// SELF-DESTRUCT · HOLD's panel before its hold fills it.
-inline constexpr Colour danger_panel{0x2a, 0x15, 0x12, 235};
+inline constexpr Colour danger_panel{&Tones::hud_danger_panel};
 /// SELF-DESTRUCT · HOLD's label before its hold fills it.
-inline constexpr Colour danger_label{0xf0, 0x8c, 0x80};
+inline constexpr Colour danger_label{&Tones::hud_danger_label};
 /// The lines between the radial's wedges.
-inline constexpr Colour wedge_gap{0x08, 0x09, 0x07};
-/// Greyed items show at this opacity.
+inline constexpr Colour wedge_gap{&Tones::hud_wedge_gap};
+/// Greyed items show at this opacity, in every table.
 inline constexpr float greyed_opacity = 0.4F;
 
 } // namespace hud_colour
@@ -708,7 +909,7 @@ inline constexpr Metrics compact_metrics = scaled(
         .tab_count_gap = 4,
         .field_height = 16,
         .field_inset = 4,
-        .magnifier_side = 7,
+        .magnifier_side = 12,
         .caret_width = 1,
         .card_least_width = 120,
         .card_gap = 6,
@@ -822,6 +1023,28 @@ enum class SizeClass : uint8_t {
     }
     return compact_metrics;
 }
+
+/// The least height, in points, of what a finger touches on a phone.
+inline constexpr int32_t touch_target = 44;
+
+/// Metrics on a phone: Compact's text and spacing with its controls, rows,
+/// fields and tabs touch_target points high, for a window that takes the
+/// phone's whole room.
+inline constexpr Metrics phone_metrics = [] {
+    Metrics sized = compact_metrics;
+    sized.control_height = touch_target;
+    sized.button_height = touch_target;
+    sized.row_height = touch_target;
+    sized.text_field_height = touch_target;
+    sized.tab_strip_height = touch_target;
+    sized.filter_chip_height = touch_target;
+    sized.short_list_row_height = touch_target;
+    sized.choice_item_height = touch_target;
+    sized.header_height = touch_target;
+    sized.window_header_height = touch_target;
+    sized.window_footer_height = touch_target + 2 * compact_metrics.space;
+    return sized;
+}();
 
 /// Returns the radius of a control's corners from its height: the radius
 /// of the class whose controls are that tall, and for a control shorter

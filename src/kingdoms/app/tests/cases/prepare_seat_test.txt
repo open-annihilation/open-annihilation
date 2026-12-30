@@ -1,0 +1,76 @@
+open-annihilation reference cases, format 1
+checksum 493efd26a2ec4bf5
+What the game does in fixed cases, for prepare_seat_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+prepare_seat cases 1
+name	player	info_colour	info_version	info_flags_hi	string_copy	result	first_change	change_count	first_call	call_count
+occupied seat and used player info	0:0	7	65535	255	196864	0:0	0	40	0	2
+
+prepare_seat changes 40
+buffer	offset	value
+0	0	0x00
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	80	0x00
+0	81	0x12
+0	82	0x00
+0	83	0x38
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	136	0x00
+0	137	0x00
+0	138	0x00
+0	139	0x00
+0	140	0x00
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	234	0x00
+0	235	0x0a
+1	134	0x00
+1	140	0x11
+1	141	0x00
+1	142	0x15
+1	143	0x34
+1	144	0x2e
+1	145	0x30
+1	146	0x42
+1	147	0x42
+1	155	0x00
+
+prepare_seat calls 2
+called	argument_count	result	arguments
+0	1	1:0	156
+1	3	1:143	1:143	-3:0	6
+
+seat_status cases 6
+name	player	controller	seat_info	seat_status	info_role	first_change	change_count
+vacant	0:0	0	1:0	1	7	0	2
+local	0:0	1	1:0	1	7	2	1
+computer	0:0	2	1:0	1	7	3	2
+remote	0:0	3	1:0	1	7	5	1
+saved controller with low byte three	0:0	259	1:0	1	7	6	2
+unchanged	0:0	2	1:0	2	2	8	0
+
+seat_status changes 8
+buffer	offset	value
+0	234	0x00
+1	132	0x00
+1	132	0x01
+0	234	0x02
+1	132	0x02
+0	234	0x03
+0	234	0x03
+1	132	0x03

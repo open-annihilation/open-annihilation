@@ -17,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::formats::oademo {
@@ -98,6 +99,7 @@ inline constexpr std::string_view kind_campaign = "campaign";
 enum class FileKind : uint8_t {
     oademo, ///< a `.oademo` replay
     tad,    ///< a TA Demo recording
+    reader, ///< a file the running game reads itself (ReplayReader)
 };
 
 /// The most packages one replay's needs list keeps.
@@ -207,6 +209,17 @@ struct Replay {
     /// writes it. The Library trims trailing spaces when it shows the title.
     /// The map's file name stays in `map`, so a search can still name the file.
     std::string mission_name{};
+    /// What the Library shows for the replay in place of its map, when a
+    /// ReplayReader gives one. Empty for every other file.
+    std::string title{};
+    /// Why the game that reads this file will not play it, when its
+    /// ReplayReader says so. The file itself read, so it is not damaged.
+    std::string refusal{};
+    /// How large the file is when `refusal` is that it is too large, in bytes. 0 when
+    /// it is only known to be more than `refused_limit`.
+    uint64_t refused_size{};
+    /// The most that is taken then, in bytes. 0 when the size is not why.
+    uint64_t refused_limit{};
     /// The timeline the index pass wrote, as `timeline.json` text. Nothing
     /// means the file has not been read yet. An empty string means a pass
     /// finished and left nothing the Library can show. A file that has not
@@ -291,6 +304,33 @@ void apply_manifest(
 ///         never an exception
 [[nodiscard]] Replay read_replay(std::span<const uint8_t> bytes, FileKind kind);
 
+/// How a game whose recordings are neither `.oademo` nor `.tad` has its own
+/// listed and read. A folder read with one lists that game's files alone.
+struct ReplayReader {
+    /// Passed back to `fill`.
+    void* context{};
+    /// The endings of the game's files, lower case with their dot.
+    std::vector<std::string> endings{};
+    /// A file with the first ending is not listed while a file of the same
+    /// folder and name with the second is. Two empty endings hide nothing.
+    std::pair<std::string, std::string> hidden_when_listed{};
+    /// Fills a replay from a file. `path`, `size`, `modified` and `file` are
+    /// set before it, and `recorded` is the file's modification time. It sets
+    /// `needs_read` once the replay's needs are complete. It runs on the thread
+    /// that scans, so it reads the file alone. False is a file that cannot be
+    /// read, which is listed damaged with file_unreadable.
+    bool (*fill)(void* context, const std::filesystem::path& file, Replay& replay){};
+};
+
+/// Tells which reader reads a file of a folder, by its name's ending.
+///
+/// @param name a file name or a path, '/' between folders
+/// @param reader the running game's reader; null is none
+/// @return `reader` for one of the reader's endings; without a reader, what
+///         file_kind_of says; nothing for any other name
+[[nodiscard]] std::optional<FileKind>
+listed_kind_of(std::string_view name, const ReplayReader* reader) noexcept;
+
 /// Opens one file below Recordings and reads it.
 ///
 /// Fills `path`, `size` and `modified` from the file, then reads it as
@@ -305,8 +345,14 @@ void apply_manifest(
 ///
 /// @param recordings the Recordings folder
 /// @param path the file, relative to Recordings, '/' between folders, UTF-8
+/// @param reader the running game's reader, for a file with one of its
+///        endings; null reads `.oademo` and `.tad` alone
 /// @return the replay; `kept` is false
-[[nodiscard]] Replay read_file(const std::filesystem::path& recordings, std::string_view path);
+[[nodiscard]] Replay read_file(
+    const std::filesystem::path& recordings,
+    std::string_view path,
+    const ReplayReader* reader = nullptr
+);
 
 /// One replay file a listing found.
 struct Listed {
@@ -331,8 +377,11 @@ struct Listed {
 /// neither throws.
 ///
 /// @param recordings the Recordings folder
+/// @param reader the running game's reader, whose endings are then listed in
+///        place of `.oademo` and `.tad`; null lists those two
 /// @return the files, sorted by path in byte order
-[[nodiscard]] std::vector<Listed> list_folder(const std::filesystem::path& recordings);
+[[nodiscard]] std::vector<Listed>
+list_folder(const std::filesystem::path& recordings, const ReplayReader* reader = nullptr);
 
 /// The replays of a Recordings folder, as read or as the index keeps them.
 struct Index {
@@ -434,14 +483,20 @@ struct ScanHooks {
 /// entry of `previous` takes that entry as it is, without being opened. Any
 /// other file is read (read_file). A damaged file is in the result, damaged;
 /// nothing throws for one. A scan that stops returns the files done. `kept`
-/// is left false: apply_kept sets it.
+/// is left false: apply_kept sets it. An entry with a `refusal` is read
+/// again: a later build may play what this one refuses.
 ///
 /// @param recordings the Recordings folder
 /// @param previous the index the folder was last scanned into, or an empty one
 /// @param hooks what to tell as the scan goes, and when to stop
+/// @param reader the running game's reader, as list_folder and read_file take it
 /// @return only the files listed, sorted by path
-[[nodiscard]] Index
-scan(const std::filesystem::path& recordings, const Index& previous, const ScanHooks& hooks = {});
+[[nodiscard]] Index scan(
+    const std::filesystem::path& recordings,
+    const Index& previous,
+    const ScanHooks& hooks = {},
+    const ReplayReader* reader = nullptr
+);
 
 /// One replay the player keeps.
 struct KeptMark {

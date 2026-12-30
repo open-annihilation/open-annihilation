@@ -222,6 +222,16 @@ std::string size_text(uint64_t bytes, const TextHooks& text) {
     return filled(text, parts.pattern, {{"size", parts.number}});
 }
 
+std::string
+refusal_text(std::string_view sentence, uint64_t size, uint64_t limit, const TextHooks& text) {
+    std::string told(shown(text, sentence));
+    if (limit == 0)
+        return told;
+    const std::string most = size_text(limit, text);
+    const std::string held = size == 0 ? most : size_text(size, text);
+    return told + " (" + (held == most ? "> " : held + " / ") + most + ")";
+}
+
 std::string progress_text(uint64_t done, uint64_t total, const TextHooks& text) {
     const SizeScale scale = scale_of(total);
     const SizeParts done_parts = size_parts(done, scale, false, text);
@@ -341,6 +351,8 @@ std::string engine_short_text(const formats::oamod::EngineRange& range, const Te
 
 std::string_view tab_text(Tab tab, bool compact, const TextHooks& text) {
     switch (tab) {
+    case Tab::games:
+        return shown(text, words::fact_games);
     case Tab::active:
         return shown(text, words::tab_active);
     case Tab::replays:
@@ -357,6 +369,8 @@ std::string_view tab_text(Tab tab, bool compact, const TextHooks& text) {
         return shown(text, words::tab_keys);
     case Tab::languages:
         return shown(text, compact ? words::tab_languages_short : words::tab_languages);
+    case Tab::graphics:
+        return shown(text, words::tab_graphics);
     case Tab::updates:
         return shown(text, compact ? words::tab_updates_short : words::tab_updates);
     case Tab::registries:

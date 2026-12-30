@@ -15,25 +15,20 @@ second run of this script finds nothing the first one left.
 Update checks stay off, so the game does not contact a catalogue.
 """
 
-import argparse
-import json
-import os
 from pathlib import Path
-import queue
-import shlex
-import socket
 import subprocess
 import sys
-import tempfile
-import threading
 import time
-import native_offline
 
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/totala/app/mcp/tests"))
+import native_offline  # noqa: E402
+import mcp_client  # noqa: E402
+from mcp_client import (  # noqa: E402,F401
+    Failure, body_of, leaves, press, require, sample_names, screen_name, tree_of)
+from native_check import free_port  # noqa: E402
+
 ADDRESS = "127.0.0.1"
-START_TIMEOUT = 180
 STEP_TIMEOUT = 45
-END_TIMEOUT = 60
 ROOM_WAIT_MS = 150000
 START_WAIT = 150
 # The held-key launch: the player's own repeat, 300 ms before the first
@@ -43,181 +38,9 @@ REPEAT_RATE = 10
 HOLD = 1.0
 
 
-class Failure(Exception):
-    """The native check failed."""
-
-
-def read_pipe(pipe, into):
-    """Reads lines from a pipe into a queue until the pipe closes."""
-    for line in pipe:
-        into.put(line)
-    into.put(None)
-
-
-def next_message(lines, timeout, stderr_lines):
-    """Returns the next JSON object, skipping blank lines."""
-    deadline = time.monotonic() + timeout
-    while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            err = "".join(stderr_lines)[-2000:]
-            raise Failure(f"no MCP message arrived\n{err}")
-        try:
-            line = lines.get(timeout=remaining)
-        except queue.Empty:
-            err = "".join(stderr_lines)[-2000:]
-            raise Failure(f"no MCP message arrived\n{err}") from None
-        if line is None:
-            err = "".join(stderr_lines)[-2000:]
-            raise Failure(f"standard output closed before a message\n{err}")
-        text = line.strip()
-        if not text:
-            continue
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError as error:
-            raise Failure(f"standard output was not JSON: {text!r}") from error
-
-
-def send(process, message):
-    """Writes one JSON-RPC message and a newline."""
-    process.stdin.write(json.dumps(message) + "\n")
-    process.stdin.flush()
-
-
-def require(condition, message):
-    """Raises Failure when a condition does not hold."""
-    if not condition:
-        raise Failure(message)
-
-
-class _Stderr:
-    """A queue-like sink that keeps stderr lines on a list."""
-
-    def __init__(self, lines):
-        self._lines = lines
-
-    def put(self, line):
-        """Keeps one line. None is the end of the pipe."""
-        if line is not None:
-            self._lines.append(line)
-
-
-class Client:
-    """One request, then its answer. A notice in between is skipped."""
-
-    def __init__(self, process, lines, stderr_lines):
-        self.process = process
-        self.lines = lines
-        self.stderr_lines = stderr_lines
-        self.next_id = 0
-
-    def request(self, method, params=None, timeout=STEP_TIMEOUT):
-        """Sends one request and returns the result, skipping notices."""
-        self.next_id += 1
-        ident = self.next_id
-        message = {"jsonrpc": "2.0", "id": ident, "method": method}
-        if params is not None:
-            message["params"] = params
-        send(self.process, message)
-        while True:
-            answer = next_message(self.lines, timeout, self.stderr_lines)
-            if answer.get("method"):
-                continue
-            require(answer.get("id") == ident, f"{method} answered {answer}")
-            if "error" in answer:
-                err = "".join(self.stderr_lines)[-2000:]
-                raise Failure(f"{method} failed: {answer['error']}\n{err}")
-            return answer.get("result") or {}
-
-    def call(self, name, arguments=None, timeout=STEP_TIMEOUT):
-        """Calls one tool and returns its result. A tool error fails the check."""
-        params = {"name": name}
-        if arguments is not None:
-            params["arguments"] = arguments
-        result = self.request("tools/call", params, timeout)
-        if result.get("isError"):
-            err = "".join(self.stderr_lines)[-2000:]
-            raise Failure(f"{name} failed: {text_of(result)}\n{err}")
-        return result
-
-
-def text_of(result):
-    """Returns the text of a tool result's first content block."""
-    content = result.get("content") or [{}]
-    return content[0].get("text") or ""
-
-
-def body_of(result):
-    """Parses a tool result's text as JSON."""
-    raw = text_of(result)
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as error:
-        raise Failure(f"a tool result was not JSON: {raw!r}") from error
-
-
-def leaves(tree):
-    """The controls of a tree, groups left out, in the order the tree lists them."""
-    found = []
-
-    def walk(node):
-        if node.get("group"):
-            for child in node.get("children") or []:
-                walk(child)
-        else:
-            found.append(node)
-
-    for root in tree.get("roots") or []:
-        walk(root)
-    return found
-
-
-def screen_name(body):
-    """The screen a ui.screen, ui.tree or ui.wait answer names."""
-    if isinstance(body, dict) and isinstance(body.get("screen"), dict):
-        return body["screen"].get("screen")
-    if isinstance(body, dict):
-        return body.get("screen")
-    return None
-
-
-def quoted(text):
-    """One preferences value, with quotes and backslashes escaped."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def write_preferences(path, address="192.0.2.7", extra=()):
-    """Writes a fresh preferences file. Always show focus stays off."""
-    rows = [
-        ("multiplayer|tcpaddr", address),
-        ("open-annihilation.update-check", "never"),
-        ("open-annihilation.content-updates", "never"),
-        ("open-annihilation.access.always-show-focus", "0"),
-        *extra,
-    ]
-    lines = ["open-annihilation-preferences 1"]
-    lines.extend(quoted(key) + " " + quoted(value) for key, value in rows)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def free_port():
-    """Returns a UDP port of 127.0.0.1 that nothing holds now."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind((ADDRESS, 0))
-        return probe.getsockname()[1]
-
-
-def tree_of(client):
-    """The control tree."""
-    tree = body_of(client.call("ui.tree"))
-    require(isinstance(tree, dict), f"the tree is {type(tree).__name__}")
-    return tree
-
-
 def focused_name(client):
     """The control ui.screen names as focused."""
-    body = body_of(client.call("ui.screen"))
+    body = client.tool("ui.screen")
     return body.get("focused")
 
 
@@ -229,23 +52,12 @@ def leaf_named(tree, name):
     return None
 
 
-def sample_names(tree):
-    """A short list of control names, for a failure."""
-    names = [str(leaf.get("name")) for leaf in leaves(tree) if leaf.get("name")]
-    return ", ".join(names[:24])
-
-
 def shown_value(leaf):
     """The value a control shows, or its text when it has no value phrase."""
     text = leaf.get("value_text")
     if isinstance(text, str) and text:
         return text
     return str(leaf.get("text") or "")
-
-
-def press(client, chord):
-    """Taps one chord."""
-    client.call("ui.key", {"chord": chord, "phase": "tap"})
 
 
 def wait_value(client, name, before, timeout):
@@ -289,17 +101,9 @@ def tab_to(client, wanted):
     raise Failure(f"Tab never reached {wanted}; focus is {focused_name(client)!r}")
 
 
-def wait_screen(client, name, timeout_ms=ROOM_WAIT_MS):
-    """Waits until that screen is shown."""
-    body = body_of(
-        client.call(
-            "ui.wait",
-            {"screen": name, "timeout_ms": timeout_ms},
-            timeout=timeout_ms / 1000 + 30,
-        )
-    )
-    require(body.get("ok") is True, f"waiting for {name} answered {body}")
-    require(screen_name(body) == name, f"the screen is {screen_name(body)}, not {name}")
+def wait_screen(client, name):
+    """Waits until that screen is shown, as long as a room may take."""
+    mcp_client.wait_screen(client, name, wait_ms=ROOM_WAIT_MS)
 
 
 def wait_enabled(client, name, timeout):
@@ -353,113 +157,46 @@ def wait_own_ready(client, timeout):
 
 
 def launch(native, game_dir, workdir, label, arguments, address="192.0.2.7", extra=()):
-    """Starts one game from a fresh preferences file and returns its client.
+    """Starts one game from a fresh preferences file and returns its process and its client.
 
     `extra` holds more preference rows, as (key, value) pairs.
     """
-    work = Path(workdir).resolve()
-    preferences = (work / f"{label}.PREFERENCES").resolve()
-    log_dir = (work / f"{label}-logs").resolve()
-    user_folder = (work / f"{label}-user").resolve()
-    write_preferences(preferences, address, extra)
-    log_dir.mkdir()
-    user_folder.mkdir()
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-    process = subprocess.Popen(
-        [
-            *RUNNER,
-            str(native),
-            "--game-dir",
-            str(Path(game_dir).resolve()),
-            "--skip-intro",
-            "--mute",
-            "--mcp",
-            "--resolution",
-            "640x480",
-            "--preferences-file",
-            str(preferences),
-            "--log-dir",
-            str(log_dir),
-            "--user-folder",
-            str(user_folder),
-            *arguments,
-        ],
-        cwd=work,
-        env=environment,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        errors="replace",
-    )
-    stdout_lines = queue.Queue()
-    stderr_lines = []
-    threading.Thread(target=read_pipe, args=(process.stdout, stdout_lines), daemon=True).start()
-    threading.Thread(
-        target=read_pipe, args=(process.stderr, _Stderr(stderr_lines)), daemon=True
-    ).start()
-    client = Client(process, stdout_lines, stderr_lines)
-    try:
-        client.request(
-            "initialize",
-            {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "native-room-keys", "version": "0"},
-            },
-            START_TIMEOUT,
-        )
-        send(process, {"jsonrpc": "2.0", "method": "notifications/initialized"})
-    except Exception:
-        if process.poll() is None:
-            process.kill()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                pass
-        if process.stdin is not None:
-            process.stdin.close()
-        raise
-    return process, client
+    stored = native_offline.preferences_text(
+        ("multiplayer|tcpaddr", address),
+        ("open-annihilation.access.always-show-focus", "0"), *extra)
+    client = mcp_client.start(native, game_dir, workdir, "native-room-keys", "--resolution", "640x480", *arguments,
+                              preferences=stored, label=f"{label}-", timeout=180, step_timeout=STEP_TIMEOUT)
+    return client.process, client
 
 
 def stop(process):
     """Ends a game that is still running."""
-    if process.poll() is not None:
-        return
-    process.kill()
-    try:
-        process.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        pass
-    if process.stdin is not None:
-        process.stdin.close()
+    if process.poll() is None:
+        process.kill()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
 
 
-def quit_game(process, client):
-    """Asks the game to leave, then ends it if it does not."""
+def host_room(native, game_dir, workdir, label, *arguments, port=None, extra=()):
+    """Starts a game that hosts a room, waits until the room is shown and returns the game's client."""
+    _process, client = launch(
+        native, game_dir, workdir, label,
+        ["--dplay-port", str(port or free_port()), "--host", "--player-name", "Hoster", "--game-name", "Open Room",
+         *arguments], extra=extra)
     try:
-        client.call("game.quit", timeout=END_TIMEOUT)
-    except (Failure, OSError):
-        stop(process)
-        return
-    try:
-        code = process.wait(timeout=END_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        stop(process)
-        raise Failure("the game did not leave") from None
-    require(code == 0, f"the game exited {code}")
+        wait_screen(client, "mp_battleroom")
+    except BaseException:
+        client.stop()
+        raise
+    return client
 
 
 # Next button moves to F7. Tab is left unbound to that command.
 NEXT_ON_F7 = """oakeys: 1
-id: a19-next-f7
-name: "A19 next on F7"
+id: next-f7
+name: "Next on F7"
 version: "1.0"
 author: {name: The Open Annihilation Authors}
 description: "Next button on F7."
@@ -533,41 +270,17 @@ def expect_f7_reaches_mutators(client):
 
 def rebound(native, game_dir, workdir):
     """With Next button on F7, F7 walks the battle room, Mutators included, and the game list."""
-    keys = Path(workdir) / "keys"
+    keys = workdir / "keys"
     keys.mkdir()
     (keys / "oakeys.yaml").write_text(NEXT_ON_F7, encoding="utf-8")
-    host_args = [
-        "--dplay-port",
-        str(free_port()),
-        "--host",
-        "--player-name",
-        "Hoster",
-        "--game-name",
-        "Open Room",
-        "--keys",
-        str(keys),
-    ]
-    host_process, host = launch(native, game_dir, workdir, "rebound-host", host_args)
-    try:
-        wait_screen(host, "mp_battleroom")
+    with host_room(native, game_dir, workdir, "rebound-host", "--keys", str(keys)) as host:
         expect_f7_walks(host, "the battle room", "MESSAGE")
         expect_f7_reaches_mutators(host)
-        quit_game(host_process, host)
-        host_process = None
-    finally:
-        if host_process is not None:
-            stop(host_process)
+        host.leave()
 
-    browse_args = [
-        "--dplay-port",
-        str(free_port()),
-        "--keys",
-        str(keys),
-    ]
-    browse_process, browse = launch(
-        native, game_dir, workdir, "rebound-list", browse_args, address="127.0.0.1"
-    )
-    try:
+    _process, browse = launch(native, game_dir, workdir, "rebound-list",
+                              ["--dplay-port", str(free_port()), "--keys", str(keys)], address=ADDRESS)
+    with browse:
         wait_screen(browse, "main_menu")
         click_named(browse, "MULTI")
         wait_screen(browse, "mp_providers")
@@ -575,12 +288,12 @@ def rebound(native, game_dir, workdir):
         wait_screen(browse, "mp_tcp")
         click_named(browse, "OK")
         wait_screen(browse, "mp_game_list")
+        # The list has the focus once the search under "Updating..." is over.
+        deadline = time.monotonic() + ROOM_WAIT_MS / 1000
+        while focused_name(browse) != "GAMENAME" and time.monotonic() < deadline:
+            time.sleep(0.05)
         expect_f7_walks(browse, "the game list", "GAMENAME")
-        quit_game(browse_process, browse)
-        browse_process = None
-    finally:
-        if browse_process is not None:
-            stop(browse_process)
+        browse.leave()
 
 
 def steps_between(least_ms, most_ms):
@@ -610,22 +323,11 @@ def metal_value(client):
 
 def held(native, game_dir, workdir):
     """With the player's own repeat, a held Right steps Metal at that rate."""
-    host_args = [
-        "--dplay-port",
-        str(free_port()),
-        "--host",
-        "--player-name",
-        "Hoster",
-        "--game-name",
-        "Open Room",
-    ]
     repeat = (
         ("open-annihilation.access.repeat-delay-ms", str(REPEAT_DELAY_MS)),
         ("open-annihilation.access.repeat-rate", str(REPEAT_RATE)),
     )
-    host_process, host = launch(native, game_dir, workdir, "held-host", host_args, extra=repeat)
-    try:
-        wait_screen(host, "mp_battleroom")
+    with host_room(native, game_dir, workdir, "held-host", extra=repeat) as host:
         tab_to(host, "METAL")
         press(host, "Home")
         deadline = time.monotonic() + STEP_TIMEOUT
@@ -647,106 +349,54 @@ def held(native, game_dir, workdir):
             f"{stepped} times, not {least} to {most}, at a {REPEAT_DELAY_MS} ms delay and "
             f"{REPEAT_RATE} a second",
         )
-        quit_game(host_process, host)
-        host_process = None
-    finally:
-        if host_process is not None:
-            stop(host_process)
+        host.leave()
+
+
+def make_ready(client):
+    """Tabs to the player's own Ready and presses it."""
+    name = str(wait_own_ready(client, 60).get("name"))
+    tab_to(client, name)
+    press(client, "Return")
+    wait_checked(client, name, 15)
 
 
 def play(native, game_dir, workdir):
     """Hosts a room, joins it, and plays the keys that ready the room and start it."""
     port = free_port()
-    host_args = [
-        "--dplay-port",
-        str(port),
-        "--host",
-        "--player-name",
-        "Hoster",
-        "--game-name",
-        "Open Room",
-    ]
-    join_args = [
-        "--dplay-port",
-        str(port),
-        "--join",
-        ADDRESS,
-        "--player-name",
-        "Visitor",
-    ]
-    host_process, host = launch(native, game_dir, workdir, "host", host_args)
-    joiner_process = None
-    joiner = None
-    try:
-        wait_screen(host, "mp_battleroom")
-        joiner_process, joiner = launch(native, game_dir, workdir, "joiner", join_args)
-        wait_screen(joiner, "mp_battleroom")
-        ready = wait_own_ready(joiner, 60)
-        slot = str(ready.get("name"))[-1]
-        side_name = "SIDE" + slot
-        logo_name = "LOGO" + slot
-        side = wait_enabled(joiner, side_name, 60)
-        side_before = shown_value(side)
-        tab_to(joiner, side_name)
-        press(joiner, "Return")
-        wait_value(joiner, side_name, side_before, 15)
-        logo = wait_enabled(joiner, logo_name, 60)
-        logo_before = shown_value(logo)
-        tab_to(joiner, logo_name)
-        press(joiner, "Right")
-        wait_value(joiner, logo_name, logo_before, 15)
-        ready_name = str(ready.get("name"))
-        tab_to(joiner, ready_name)
-        press(joiner, "Return")
-        wait_checked(joiner, ready_name, 15)
-
-        host_ready = wait_own_ready(host, 60)
-        host_ready_name = str(host_ready.get("name"))
-        tab_to(host, host_ready_name)
-        press(host, "Return")
-        wait_checked(host, host_ready_name, 15)
-        wait_enabled(host, "START", START_WAIT)
-        tab_to(host, "START")
-        press(host, "Return")
-        deadline = time.monotonic() + START_WAIT
-        screen = None
-        while time.monotonic() < deadline:
-            screen = screen_name(body_of(host.call("ui.screen")))
-            if screen in ("loading", "match"):
-                break
-            time.sleep(0.05)
-        require(screen in ("loading", "match"), f"the host's screen is {screen}")
-        quit_game(joiner_process, joiner)
-        joiner_process = None
-        quit_game(host_process, host)
-        host_process = None
-    finally:
-        if joiner_process is not None:
-            stop(joiner_process)
-        if host_process is not None:
-            stop(host_process)
+    with host_room(native, game_dir, workdir, "host", port=port) as host:
+        _process, joiner = launch(native, game_dir, workdir, "joiner",
+                                  ["--dplay-port", str(port), "--join", ADDRESS, "--player-name", "Visitor"])
+        with joiner:
+            wait_screen(joiner, "mp_battleroom")
+            slot = str(wait_own_ready(joiner, 60).get("name"))[-1]
+            for name, chord in (("SIDE" + slot, "Return"), ("LOGO" + slot, "Right")):
+                before = shown_value(wait_enabled(joiner, name, 60))
+                tab_to(joiner, name)
+                press(joiner, chord)
+                wait_value(joiner, name, before, 15)
+            make_ready(joiner)
+            make_ready(host)
+            wait_enabled(host, "START", START_WAIT)
+            tab_to(host, "START")
+            press(host, "Return")
+            deadline = time.monotonic() + START_WAIT
+            screen = None
+            while time.monotonic() < deadline:
+                screen = screen_name(host.tool("ui.screen"))
+                if screen in ("loading", "match"):
+                    break
+                time.sleep(0.05)
+            require(screen in ("loading", "match"), f"the host's screen is {screen}")
+            joiner.leave()
+        host.leave()
 
 
-def main():
-    """Runs the one room. A second ctest run starts from its own folder."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--native", required=True)
-    parser.add_argument("--game-dir", required=True)
-    parser.add_argument("--scratch-root", required=True)
-    args = parser.parse_args()
-    root = Path(args.scratch_root)
-    root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="A19-room-keys-", dir=root) as work:
-        play(Path(args.native), Path(args.game_dir), Path(work))
-        rebound(Path(args.native), Path(args.game_dir), Path(work))
-        held(Path(args.native), Path(args.game_dir), Path(work))
-    print("native-room-keys: ok")
-    return 0
+def check(native, game_dir, folder):
+    """Runs the rooms one after another."""
+    play(native, game_dir, folder)
+    rebound(native, game_dir, folder)
+    held(native, game_dir, folder)
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (Failure, subprocess.TimeoutExpired, OSError) as error:
-        print(f"native-room-keys: {error}", file=sys.stderr)
-        sys.exit(1)
+    sys.exit(mcp_client.run("native-room-keys", check))

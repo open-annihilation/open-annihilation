@@ -53,8 +53,8 @@ asks first ([which downloads ask first](library.md#which-downloads-ask-first)).
 
 The Library's **Registries** tab lists them
 ([the Registries tab](library.md#the-registries-tab)). Settings ›
-Downloads, on the main menu, has **Registries in the Library…**, which
-opens the Library on that tab ([picture](settings.md#downloads)).
+Downloads, on the main menu, has **Registries**, whose
+**Open the Library…** opens the Library on that tab ([picture](settings.md#downloads)).
 
 ### Core Prime's registry
 
@@ -199,7 +199,8 @@ Developer) and only when its catalogue, its mirrors and its download
 address are all on `127.0.0.1`, your own machine; otherwise the window says
 "Unsigned registries can be added only in Developer mode, from 127.0.0.1.".
 The window then shows "Unsigned · accepted in Developer mode only" in place
-of the keys. [Running a registry](registries/running.md) says how to make
+of the keys. Each game has its own Developer Mode; Kingdoms reads such a registry
+once it is on in Kingdoms' Settings. [Running a registry](registries/running.md) says how to make
 and serve one, and how to sign its catalogue.
 
 ## The Downloads settings
@@ -207,7 +208,7 @@ and serve one, and how to sign its catalogue.
 Settings › Downloads ([pictures](settings.md#downloads)) holds when OA
 checks for content, the install ID and the files downloads keep. The
 registries are on the Library's Registries tab. On the main menu,
-**Registries in the Library…** opens it there.
+**Open the Library…** beside **Registries** opens it there.
 
 ### When OA checks for content
 
@@ -243,7 +244,7 @@ install ID" never receives one.
   player.
 - **Made at your first download** from that registry, not when the game
   starts. Until then Settings › Downloads says "Made at your first
-  download" under the Install ID hint. Afterwards a row labelled "Your
+  download." under the Install ID hint. Afterwards a row labelled "Your
   install ID" shows the ID in part, as "7f3a90d2 · · · c91e".
 - **Sent when asking that registry for a download**
   ([what a download sends](#what-a-download-sends)), and with the report of
@@ -275,7 +276,7 @@ waiting, running or paused, and during a game.
 The package's line in the Library says why, naming the reason once, and
 **Retry** tries again ([the download queue](library.md#the-download-queue)). A
 package the installer refuses says the installer's own reason, such as "The
-folder cavedog-evad-river-delta does not hold this map pack. It is left as
+folder ridge-evad-river-delta does not hold this map pack. It is left as
 it is."
 
 A replay that needs a mod, a map pack, a mutator or an expansion fetches

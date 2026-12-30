@@ -1,0 +1,5 @@
+Loading: Player / AI Matt, acknowledgements 1,1, gate 1
+Terrain loaded: 208 sections, 64512 plots, 16128 sight words.
+Terrain file: maps/Abnar's Terrace.tnt, 16128 graphic cells, veruna palette, 256 grey entries.
+Mission load: 100%, 87 texture archives, 412 feature files, 300 smoke slots, 2048 splash slots, damage flames 1/1/1, 31 explosion classes, gate 11.
+Match phase: 3

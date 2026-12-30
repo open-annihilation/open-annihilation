@@ -37,7 +37,7 @@ Prompt prompt_of(const std::vector<std::string>& captions) {
     prompt.title = "UPDATE MOD";
     prompt.paragraphs.push_back({"Example Mod 1.0, revision 1, is installed.", false});
     prompt.paragraphs.push_back(
-        {"/Users/someone/Documents/Open Annihilation/Mods/example-mod", true}
+        {std::string("/Users/someone/Documents/Open Annihilation/Mods/example-mod"), true}
     );
     for (const auto& caption : captions)
         prompt.buttons.push_back({caption, false});
@@ -254,7 +254,9 @@ void test_size_classes() {
              "lost when the game is moved or put back.",
              false}
         );
-        notice.paragraphs.push_back({"/Users/someone/Documents/Open Annihilation", true});
+        notice.paragraphs.push_back(
+            {std::string("/Users/someone/Documents/Open Annihilation"), true}
+        );
         notice.open_caption = "OPEN FOLDER";
         notice.size_class = size_class;
         const int32_t notice_height = settings::notice_height(notice);

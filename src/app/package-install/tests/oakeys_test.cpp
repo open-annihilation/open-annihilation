@@ -10,7 +10,9 @@
 // sentence and nothing written. An own folder is left as it was.
 
 #include "oa/app/package_install.hpp"
+#include "oa/app/package_install/named_layout.hpp"
 #include "oa/app/package_install/oakeys.hpp"
+#include "oa/app/package_install/prompts.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/formats/oakeys/manifest.hpp"
@@ -42,6 +44,13 @@ namespace library = oa::data::key_library;
 namespace png = oa::formats::png;
 namespace zip = oa::formats::zip;
 using install::Change;
+
+/// Returns the kind the tests install, whose words the prompts show.
+///
+/// @return the key layout kind
+const install::PackageKind& tested_kind() {
+    return *install::find_kind("oakeys");
+}
 
 /// The layout the tests install.
 constexpr std::string_view kId = "grid-test";
@@ -286,7 +295,7 @@ void expect_refused(
     const auto opened = install::open_package(file);
     OA_CHECK(!opened.package);
     OA_CHECK(opened.problem.refusal == refusal);
-    const std::string sentence = layouts::refusal_text(opened.problem);
+    const std::string sentence = install::refusal_text(tested_kind(), opened.problem);
     OA_CHECK(sentence.find(phrase) != std::string::npos);
     if (sentence.find(phrase) == std::string::npos)
         std::fprintf(stderr, "refusal: %s\n", sentence.c_str());
@@ -362,8 +371,9 @@ void test_installs(const Scratch& scratch) {
 
     const Installed again = open_and_plan(first_file, keys, file_origin(), nullptr);
     OA_CHECK(again.plan.kind == install::PlanKind::ask_reinstall);
-    const install::PackagePrompt reinstall =
-        layouts::question_prompt(again.plan, again.incoming, "grid-test-1.0.oakeys", keys, true);
+    const install::PackagePrompt reinstall = install::question_prompt(
+        tested_kind(), again.plan, again.incoming, "grid-test-1.0.oakeys", keys, true
+    );
     OA_CHECK(reinstall.prompt.title == "REINSTALL KEY LAYOUT");
     OA_CHECK(!offers_play(reinstall));
 
@@ -430,8 +440,9 @@ void test_catalogue(const Scratch& scratch) {
     const Installed other =
         open_and_plan(third_file, keys, catalogue_origin("harbour", 1, third_file), nullptr);
     OA_CHECK(other.plan.kind == install::PlanKind::ask_version);
-    const install::PackagePrompt prompt =
-        layouts::question_prompt(other.plan, other.incoming, "grid-test-2.oakeys", keys, false);
+    const install::PackagePrompt prompt = install::question_prompt(
+        tested_kind(), other.plan, other.incoming, "grid-test-2.oakeys", keys, false
+    );
     OA_CHECK(prompt.prompt.title == "REPLACE KEY LAYOUT");
     OA_CHECK(lists(prompt, "from ridge") && lists(prompt, "from harbour"));
     OA_CHECK(layouts::read_installed(folder).version == "1.1");
@@ -465,8 +476,9 @@ void test_unknown(const Scratch& scratch) {
     write_zip(file, pieces_of(manifest, png_image(16, 16, png::ColorType::grey)));
     const Installed asked = open_and_plan(file, keys, file_origin(), nullptr);
     OA_CHECK(asked.plan.kind == install::PlanKind::ask_install);
-    const install::PackagePrompt question =
-        layouts::question_prompt(asked.plan, asked.incoming, "grid-test.oakeys", keys, true);
+    const install::PackagePrompt question = install::question_prompt(
+        tested_kind(), asked.plan, asked.incoming, "grid-test.oakeys", keys, true
+    );
     OA_CHECK(question.prompt.title == "INSTALL KEY LAYOUT");
     OA_CHECK(lists(question, "This version cannot use:"));
     OA_CHECK(lists(question, "order.not-yet: Not in this version of Open Annihilation"));
@@ -475,7 +487,7 @@ void test_unknown(const Scratch& scratch) {
     OA_CHECK(done.result.changed);
     OA_CHECK(fs::exists(keys / std::string(kId) / "oakeys.yaml"));
     const install::PackagePrompt installed =
-        layouts::installed_prompt(done.incoming, keys / std::string(kId), true);
+        install::installed_prompt(tested_kind(), done.incoming, keys / std::string(kId), true);
     OA_CHECK(installed.prompt.title == "KEY LAYOUT INSTALLED");
     OA_CHECK(lists(installed, "Choose Use in the Library's Keys tab"));
     OA_CHECK(!offers_play(installed));
@@ -510,7 +522,7 @@ void test_own_folder(const Scratch& scratch) {
     problem.refusal = plan.refusal;
     problem.subject = incoming.id;
     OA_CHECK(
-        layouts::refusal_text(problem) ==
+        install::refusal_text(tested_kind(), problem) ==
         "The folder own-oa-default does not hold this key layout. It is left as it is."
     );
     std::ifstream after_in(folder / "oakeys.yaml", std::ios::binary);
@@ -558,8 +570,8 @@ void test_refusals(const Scratch& scratch) {
             OA_CHECK(!opened.package);
             OA_CHECK(opened.problem.refusal == install::Refusal::manifest_errors);
             OA_CHECK(
-                layouts::refusal_text(opened.problem).find("Its oakeys.yaml has errors:") !=
-                std::string::npos
+                install::refusal_text(tested_kind(), opened.problem)
+                    .find("Its oakeys.yaml has errors:") != std::string::npos
             );
             bool found = false;
             for (const std::string& line : opened.problem.lines) {
@@ -632,6 +644,38 @@ void test_refusals(const Scratch& scratch) {
     );
 }
 
+/// What `--keys` names: a folder, its oakeys.yaml and a package are read
+/// where they are; an id is left to the Keys folder; what cannot be read is
+/// refused with its problems.
+void test_named_layout(const Scratch& scratch) {
+    const fs::path folder = scratch.path() / "named" / "ridge";
+    const auto text = [](const fs::path& path) { return path.generic_string(); };
+    fs::create_directories(folder);
+    const fs::path file = folder / "oakeys.yaml";
+    const auto manifest = manifest_of(0);
+    std::ofstream(file, std::ios::binary) << files::write_manifest(manifest);
+    const fs::path package = scratch.path() / "named" / "Ridge.OAKEYS";
+    write_zip(package, pieces_of(manifest, png_image(16, 16, png::ColorType::grey)));
+
+    for (const std::string& named : {text(folder), text(file), text(package)}) {
+        const layouts::NamedLayout read = layouts::open_named_layout(named);
+        OA_CHECK(read.refusal.empty() && read.lines.empty());
+        OA_CHECK(read.manifest && read.manifest->id == manifest.id);
+    }
+    for (const char* id : {"", "ridge-keys", "oa-default"}) {
+        const layouts::NamedLayout read = layouts::open_named_layout(id);
+        OA_CHECK(!read.manifest && read.refusal.empty() && read.lines.empty());
+    }
+
+    std::ofstream(file, std::ios::binary) << "oakeys: 1\n";
+    layouts::NamedLayout read = layouts::open_named_layout(text(folder));
+    OA_CHECK(!read.manifest && !read.lines.empty());
+    OA_CHECK(read.refusal == "--keys: " + text(folder) + ": the layout cannot be read");
+    // A package that is not there is a path, not an id.
+    read = layouts::open_named_layout("not-here.oakeys");
+    OA_CHECK(!read.manifest && read.refusal.starts_with("--keys: not-here.oakeys: "));
+}
+
 } // namespace
 
 int main() {
@@ -642,5 +686,6 @@ int main() {
     test_unknown(scratch);
     test_own_folder(scratch);
     test_refusals(scratch);
+    test_named_layout(scratch);
     return oa::test::check_exit_status();
 }

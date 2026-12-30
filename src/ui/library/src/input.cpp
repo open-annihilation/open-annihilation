@@ -13,6 +13,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/looks.hpp"
+#include "oa/ui/kit/question_input.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/use_question.hpp"
@@ -113,6 +114,7 @@ struct PaneScroll {
     int32_t offset{}; ///< how far it is scrolled, in points
     int32_t limit{};  ///< the greatest offset, in points
     int32_t step{};   ///< how far a notch of the wheel scrolls it, in points
+    int32_t row{};    ///< a row's height in the list of entries, less than its step; 0 elsewhere
 };
 
 /// Returns a result that only redraws.
@@ -228,7 +230,9 @@ list_scroll_of(const Library& library, const ScreenState& state, const kit::Disp
     PaneScroll scroll;
     scroll.view = pane->rect;
     scroll.step = controls::list_row_step(*height);
-    const auto content = static_cast<int32_t>(library.visible.size()) * scroll.step;
+    scroll.row = *height;
+    const int32_t content =
+        controls::list_content_height(static_cast<int32_t>(library.visible.size()), *height);
     scroll.limit = kit::ScrollArea::limit_for(content, scroll.view.height);
     scroll.offset = std::clamp(state.list_scroll, int32_t{0}, scroll.limit);
     return scroll;
@@ -301,16 +305,15 @@ std::optional<PaneScroll> maps_scroll_of(const kit::DisplayList& list) {
     return scroll;
 }
 
-/// Returns Large's filter pane's scroll as the display list shows it: its
-/// view clips every entry and heading, and they run from the view's top less
-/// the offset.
+/// Returns the section list's scroll as the display list shows it: its view
+/// clips every entry, and they run from the view's top less the offset.
 ///
 /// @param list the display list
-/// @return the scroll; none while the pane does not show
-std::optional<PaneScroll> filters_scroll_of(const kit::DisplayList& list) {
+/// @return the scroll; none while the window holds every tab
+std::optional<PaneScroll> sections_scroll_of(const kit::DisplayList& list) {
     const kit::Control* inside = nullptr;
     for (const kit::Control& control : list.controls)
-        if (control.group == controls::filters_group && control.clip.width > 0 &&
+        if (control.group == controls::sections_group && control.clip.width > 0 &&
             control.clip.height > 0) {
             inside = &control;
             break;
@@ -381,7 +384,7 @@ void show_selection(const Library& library, ScreenState& state, const kit::Displ
     state.list_scroll = offset_showing(
         scroll->offset,
         static_cast<int32_t>(*place) * scroll->step,
-        scroll->step,
+        scroll->row,
         scroll->view.height,
         scroll->limit
     );
@@ -405,72 +408,22 @@ void show_in_details(ScreenState& state, const kit::DisplayList& list, kit::Cont
     );
 }
 
-/// Scrolls Large's filter pane so an entry in it shows whole.
+/// Scrolls the section list so an entry in it shows whole.
 ///
-/// @param[in,out] state the screen's state; its filter pane's scroll changes
+/// @param[in,out] state the screen's state; that list's scroll changes
 /// @param list the display list
 /// @param id the entry
-void show_in_filters(ScreenState& state, const kit::DisplayList& list, kit::ControlId id) {
+void show_in_sections(ScreenState& state, const kit::DisplayList& list, kit::ControlId id) {
     const kit::Control* control = kit::control_of(list, id);
-    if (control == nullptr || control->group != controls::filters_group)
+    if (control == nullptr || control->group != controls::sections_group)
         return;
-    const std::optional<PaneScroll> scroll = filters_scroll_of(list);
+    const std::optional<PaneScroll> scroll = sections_scroll_of(list);
     if (!scroll)
         return;
     const int32_t top = control->rect.y + scroll->offset - scroll->view.y;
-    state.filters_scroll = offset_showing(
+    state.sections_scroll = offset_showing(
         scroll->offset, top, control->rect.height, scroll->view.height, scroll->limit
     );
-}
-
-/// Pages among the filters, or among the tags, while one of that group has
-/// the focus, including an entry out of view, and scrolls the pane to show
-/// the one it reaches. Up, Down, Home and End stay with the kit, which moves
-/// inside the group. Page Up and Page Down do not leave the group.
-///
-/// @param[in,out] state the screen's state
-/// @param list the display list
-/// @param pressed the key
-/// @return what the host is to do; none when the key goes on to the screen
-std::optional<ScreenResult>
-filter_pane_key(ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
-    if (pressed != kit::Key::page_up && pressed != kit::Key::page_down)
-        return std::nullopt;
-    if (!state.interaction.focus_shown)
-        return std::nullopt;
-    const kit::ControlId focused_id = state.interaction.focused;
-    const kit::Composite* group = nullptr;
-    for (const kit::Composite& composite : list.composites) {
-        if (composite.id != controls::filters && composite.id != controls::tags_stop)
-            continue;
-        if (std::find(composite.parts.begin(), composite.parts.end(), focused_id) ==
-            composite.parts.end())
-            continue;
-        group = &composite;
-        break;
-    }
-    if (group == nullptr)
-        return std::nullopt;
-    std::vector<kit::ControlId> entries;
-    for (const kit::ControlId id : group->parts) {
-        const kit::Control* control = kit::control_of(list, id);
-        if (control != nullptr && control->enabled)
-            entries.push_back(id);
-    }
-    const auto at = std::find(entries.begin(), entries.end(), focused_id);
-    if (at == entries.end())
-        return std::nullopt;
-    const auto place = static_cast<int32_t>(at - entries.begin());
-    const auto last = static_cast<int32_t>(entries.size()) - 1;
-    const std::optional<PaneScroll> scroll = filters_scroll_of(list);
-    const int32_t page = scroll && scroll->step > 0
-                             ? std::max(scroll->view.height / scroll->step - 1, int32_t{1})
-                             : 1;
-    const int32_t next = pressed == kit::Key::page_up ? std::max(place - page, int32_t{0})
-                                                      : std::min(place + page, last);
-    state.interaction.focused = entries[static_cast<std::size_t>(next)];
-    show_in_filters(state, list, state.interaction.focused);
-    return redrawn();
 }
 
 /// Scrolls the Active tab's maps so a control in them shows whole.
@@ -553,8 +506,6 @@ bool body_scrolls(const kit::DisplayList& list) {
 /// @return its control
 kit::ControlId field_of(MenuKind menu) {
     switch (menu) {
-    case MenuKind::filter:
-        return controls::filter_menu;
     case MenuKind::tags:
         return controls::tags_menu;
     case MenuKind::more:
@@ -579,16 +530,16 @@ bool menu_item_control(kit::ControlId id) {
     return id >= controls::first_menu_item && id < controls::first_active_map;
 }
 
-/// Returns the open drop-down's items.
+/// Returns how many items an open drop-down shows at once.
 ///
-/// @param library the model
-/// @param state the screen's state
-/// @param list the display list, which says which tags have their own chip
-/// @return the items
-std::vector<controls::MenuItem>
-open_items(const Library& library, const ScreenState& state, const kit::DisplayList& list) {
-    const std::size_t tags = tags_in_tab(library).size();
-    return controls::menu_items(library, state.menu, controls::tags_shown(list, tags));
+/// @param state the screen's state, which knows how many the window holds
+/// @param count the items it offers
+/// @return the items shown
+int32_t shown_items(const ScreenState& state, int32_t count) {
+    return kit::shown_choices(
+        static_cast<std::size_t>(std::max(count, int32_t{0})),
+        {kit::compact_metrics.choice_item_height, state.menu_most}
+    );
 }
 
 /// Moves the drop-down's mark, keeping it among the items shown. A heading
@@ -602,7 +553,7 @@ void mark_item(ScreenState& state, const std::vector<controls::MenuItem>& items,
     const auto count = static_cast<int32_t>(items.size());
     if (count <= 0)
         return;
-    const int32_t shown_count = kit::shown_choices(static_cast<std::size_t>(count));
+    const int32_t shown_count = shown_items(state, count);
     const int32_t way = marked < state.menu_marked ? -1 : 1;
     marked = std::clamp(marked, int32_t{0}, count - 1);
     const auto heading = [&items](int32_t place) {
@@ -671,6 +622,17 @@ void focus_maps_search(ScreenState& state) {
     state.interaction.focused = controls::active_search;
     state.interaction.focus_shown = true;
     state.interaction.pointer_hid_ring = false;
+}
+
+/// Tells whether the open tab has neither a search nor another control to
+/// open on, including a catalogue with nothing to search.
+///
+/// @param library the model
+/// @return true for those tabs
+bool without_search(const Library& library) {
+    if (library.tab == Tab::active)
+        return active_setup(library).maps.empty();
+    return library.tab != Tab::games && !controls::has_search(library);
 }
 
 /// Returns the first map link the pane shows, top to bottom and left to right.
@@ -828,10 +790,12 @@ int rows_shown(const Library& library, const ScreenState& state, const kit::Disp
     const std::optional<PaneScroll> scroll = list_scroll_of(library, state, list);
     if (!scroll || scroll->step <= 0)
         return 1;
-    return std::max(scroll->view.height / scroll->step, int32_t{1});
+    // The last row that shows has no gap under it.
+    const int32_t gap = scroll->row > 0 ? scroll->step - scroll->row : 0;
+    return std::max((scroll->view.height + gap) / scroll->step, int32_t{1});
 }
 
-/// Does what choosing a drop-down's item asks: shows a filter or a tag, or
+/// Does what choosing a drop-down's item asks: shows a tag or every tag, or
 /// asks for the selected entry's action.
 ///
 /// @param[in,out] library the model
@@ -841,7 +805,7 @@ int rows_shown(const Library& library, const ScreenState& state, const kit::Disp
 /// @return what the host is to do
 ScreenResult
 choose_item(Library& library, ScreenState& state, const kit::DisplayList& list, int32_t place) {
-    const std::vector<controls::MenuItem> items = open_items(library, state, list);
+    const std::vector<controls::MenuItem> items = controls::menu_items(library, state.menu);
     // A heading chooses nothing; the drop-down stays open.
     if (place >= 0 && static_cast<std::size_t>(place) < items.size() &&
         items[static_cast<std::size_t>(place)].heading)
@@ -867,9 +831,8 @@ choose_item(Library& library, ScreenState& state, const kit::DisplayList& list, 
             result.entry = *library.selected;
         return result;
     }
-    if (item.filter) {
+    if (item.every_tag) {
         set_tag(library, {});
-        set_filter(library, *item.filter);
     } else if (item.tag) {
         const std::vector<std::pair<std::string, std::size_t>> tags = tags_in_tab(library);
         if (*item.tag < tags.size())
@@ -883,19 +846,16 @@ choose_item(Library& library, ScreenState& state, const kit::DisplayList& list, 
 ///
 /// @param library the model
 /// @param[in,out] state the screen's state
-/// @param list the display list
 /// @param menu the drop-down
 /// @return what the host is to do
-ScreenResult toggle_menu(
-    const Library& library, ScreenState& state, const kit::DisplayList& list, MenuKind menu
-) {
+ScreenResult toggle_menu(const Library& library, ScreenState& state, MenuKind menu) {
     if (state.menu == menu) {
         state.menu = MenuKind::none;
         return redrawn();
     }
     state.menu = menu;
     state.menu_first = 0;
-    const std::vector<controls::MenuItem> items = open_items(library, state, list);
+    const std::vector<controls::MenuItem> items = controls::menu_items(library, state.menu);
     const int32_t chosen = controls::chosen_item(library, menu, items);
     state.menu_marked = 0;
     mark_item(state, items, std::max(chosen, int32_t{0}));
@@ -909,13 +869,10 @@ ScreenResult toggle_menu(
 /// @param[in,out] state the screen's state
 /// @param list the display list
 /// @param tab the tab
-/// @param by_key a key opened it, rather than the pointer, a finger or a command
+/// @param by_key a key or controller command opened it
 /// @return what the host is to do
 ScreenResult
 show_tab(Library& library, ScreenState& state, const kit::DisplayList& list, Tab tab, bool by_key) {
-    const bool tab_focused = by_key && state.interaction.focus_shown &&
-                             state.interaction.focused >= controls::first_tab &&
-                             state.interaction.focused < controls::first_tab + tab_controls;
     if (state.details_page) {
         close_details(library);
         state.details_page = false;
@@ -923,15 +880,15 @@ show_tab(Library& library, ScreenState& state, const kit::DisplayList& list, Tab
     state.replay_page = false;
     set_tab(library, tab);
     after_browsing(library, state, list);
-    // The keys walking the tab strip stay on it. Otherwise the text focus
-    // goes to the tab's search, so the player can type at once; on the
-    // Registries tab, which has none, no focus shows until a key asks.
-    if (tab_focused)
+    // Section shortcuts and the shoulders stay on the selected tab.
+    // A click can go straight to a search, ready to type.
+    if (by_key || without_search(library)) {
         state.interaction.focused = controls::tab_control(tab);
-    else if (tab == Tab::registries)
-        state.interaction.focus_shown = false;
-    else
+        state.interaction.focus_shown = by_key;
+        state.interaction.pointer_hid_ring = false;
+    } else {
         focus_tab_search(library, state);
+    }
     return redrawn();
 }
 
@@ -950,6 +907,22 @@ show_tab(Library& library, ScreenState& state, const kit::DisplayList& list, Tab
 /// @return what the host is to do; none when the control is not one of these
 std::optional<ScreenResult>
 registry_press(const Library& library, kit::ControlId id, std::optional<kit::Key> key) {
+    if (id >= controls::first_mirror_remove && id < controls::mirror_remove_end) {
+        auto place = static_cast<std::size_t>(id - controls::first_mirror_remove);
+        for (const Registry& registry : library.inputs.registries) {
+            if (registry.built_in)
+                continue;
+            if (place < registry.mirror_addresses.size()) {
+                ScreenResult result = redrawn();
+                result.action = Action::remove_registry;
+                result.registry = registry.id;
+                result.mirror = registry.mirror_addresses[place];
+                return result;
+            }
+            place -= registry.mirror_addresses.size();
+        }
+        return ScreenResult{};
+    }
     const bool on_switch = controls::registry_switch_control(id);
     const bool on_remove = controls::registry_remove_control(id);
     const bool on_mirror = controls::registry_mirror_control(id);
@@ -1011,15 +984,17 @@ registry_press(const Library& library, kit::ControlId id, std::optional<kit::Key
     return result;
 }
 
-/// Opens the Keys tab on one layout, with that row in view. The list is
+/// Opens a catalogue with the chosen row in view. The list is
 /// laid out on the next frame, so the scroll is left for reveal_row.
 ///
 /// @param[in,out] library the model
 /// @param[in,out] state the screen's state
-/// @param id the layout
+/// @param tab the destination
+/// @param id the package, or none for the one in use
 /// @return a redraw, and nothing for the host to do
-ScreenResult open_keys_on(Library& library, ScreenState& state, const EntryId& id) {
-    set_tab(library, Tab::keys);
+ScreenResult
+open_catalogue_on(Library& library, ScreenState& state, Tab tab, std::optional<EntryId> id = {}) {
+    set_tab(library, tab);
     set_filter(library, Filter::all);
     set_query(library, {});
     set_tag(library, {});
@@ -1030,7 +1005,18 @@ ScreenResult open_keys_on(Library& library, ScreenState& state, const EntryId& i
     state.menu = MenuKind::none;
     state.details_scroll = 0;
     state.list_scroll = 0;
-    select(library, id);
+    if (!id) {
+        for (const std::size_t index : library.visible) {
+            const Entry& entry = library.entries[index];
+            if (entry.state == State::playing ||
+                (entry.installed != nullptr && entry.installed->in_use)) {
+                id = entry.id;
+                break;
+            }
+        }
+    }
+    if (id)
+        select(library, *id);
     state.reveal_row = -1;
     if (library.selected) {
         for (std::size_t place = 0; place < library.visible.size(); ++place) {
@@ -1059,10 +1045,10 @@ ScreenResult open_key_fact(Library& library, ScreenState& state, kit::ControlId 
     const std::vector<Fact> shown = facts(library, *entry);
     if (index >= shown.size() || !shown[index].opens)
         return {};
-    return open_keys_on(library, state, *shown[index].opens);
+    return open_catalogue_on(library, state, Tab::keys, *shown[index].opens);
 }
 
-/// Opens USE's question for a layout and puts the focus on USE.
+/// Opens USE's question for a layout and marks Cancel.
 ///
 /// @param[in,out] library the model
 /// @param[in,out] state the screen's state
@@ -1071,7 +1057,7 @@ ScreenResult open_key_fact(Library& library, ScreenState& state, kit::ControlId 
 ScreenResult begin_key_use(Library& library, ScreenState& state, const Entry& entry) {
     open_key_use(library, entry);
     state.menu = MenuKind::none;
-    state.interaction.focused = controls::use_confirm;
+    state.interaction.focused = controls::use_cancel;
     state.interaction.focus_shown = true;
     state.interaction.pointer_hid_ring = false;
     return redrawn();
@@ -1080,7 +1066,7 @@ ScreenResult begin_key_use(Library& library, ScreenState& state, const Entry& en
 /// Answers a press while USE's question is open. Other controls are covered.
 ///
 /// USE returns Action::use_layout and leaves the question open, so the host
-/// can read key_use_result. CANCEL and Escape close it and write nothing. A
+/// can read key_use_result. CANCEL closes it and writes nothing. A
 /// helper's switch turns off with Left and on with Right, and a press
 /// anywhere on it, Space or Enter flips it.
 ///
@@ -1152,35 +1138,11 @@ ScreenResult open_map_pack(Library& library, ScreenState& state, kit::ControlId 
     const ActiveSetup setup = active_setup(library);
     if (index >= setup.maps.size())
         return {};
-    const EntryId pack = setup.maps[index].pack_id;
-    // The filter written is the tab that is open, so Maps is open first.
-    set_tab(library, Tab::maps);
-    set_filter(library, Filter::all);
-    set_query(library, {});
-    set_tag(library, {});
-    state.search.text.clear();
-    state.search.caret = 0;
-    close_details(library);
-    state.details_page = false;
-    state.menu = MenuKind::none;
-    state.details_scroll = 0;
-    state.list_scroll = 0;
-    select(library, pack);
-    state.reveal_row = -1;
-    if (library.selected) {
-        for (std::size_t place = 0; place < library.visible.size(); ++place) {
-            if (library.entries[library.visible[place]].id == *library.selected) {
-                state.reveal_row = static_cast<int32_t>(place);
-                break;
-            }
-        }
-    }
-    // Enter hides the ring before the link is followed. The press still lands
-    // on the pack's list. A pointer press that never showed the ring, and was
-    // not already on this link, leaves the focus where it is.
-    if (state.interaction.focus_shown || state.interaction.focused == id)
+    // Enter hides the ring before following the link. Move focus from
+    // that link even when the ring is hidden.
+    if (state.interaction.focused == id)
         state.interaction.focused = controls::list;
-    return redrawn();
+    return open_catalogue_on(library, state, Tab::maps, setup.maps[index].pack_id);
 }
 
 /// Does what one of Export's controls does. The choices, the sectors box and
@@ -1348,7 +1310,7 @@ ScreenResult share_press(Library& library, kit::ControlId id) {
 /// @param id the control
 /// @param key the key, when one was pressed on the control; none for a press
 /// @return what the host is to do
-ScreenResult activate(
+ScreenResult work_control(
     Library& library,
     ScreenState& state,
     const kit::DisplayList& list,
@@ -1420,7 +1382,17 @@ ScreenResult activate(
             return open_page(library, state);
         return redrawn();
     }
-    if (id >= controls::first_action && id < controls::first_tag) {
+    for (const auto first : {controls::first_game_action, controls::first_game_cancel}) {
+        const auto index = static_cast<std::size_t>(id - first);
+        if (index >= library.inputs.games.rows.size())
+            continue;
+        if (library.inputs.games.rows[index].installing != (first == controls::first_game_cancel))
+            return {};
+        ScreenResult result = redrawn();
+        result.game = static_cast<GameSlot>(index);
+        return result;
+    }
+    if (id >= controls::first_action && id < controls::end_of_actions) {
         const Action action = static_cast<Action>(id - controls::first_action);
         if (action == Action::use_layout) {
             const Entry* entry = selected_entry(library);
@@ -1486,24 +1458,16 @@ ScreenResult activate(
             result.entry = *library.selected;
         return result;
     }
-    if (id >= controls::first_tag && id < controls::first_menu_item) {
-        const std::vector<std::pair<std::string, std::size_t>> tags = tags_in_tab(library);
-        const auto index = static_cast<std::size_t>(id - controls::first_tag);
-        if (index < tags.size())
-            set_tag(library, library.tag == tags[index].first ? std::string() : tags[index].first);
-        after_browsing(library, state, list);
-        return redrawn();
-    }
     if (controls::detail_tag_control(id)) {
         const Entry* entry = selected_entry(library);
-        if (entry == nullptr || entry->listing == nullptr)
-            return {};
+        const auto* tags = entry != nullptr ? tags_of(*entry) : nullptr;
         const auto index = static_cast<std::size_t>(id - controls::first_detail_tag);
-        const std::vector<std::string>& package_tags = entry->listing->tags;
-        if (index < package_tags.size())
-            set_tag(
-                library, library.tag == package_tags[index] ? std::string() : package_tags[index]
-            );
+        if (tags == nullptr || index >= tags->size())
+            return {};
+        const std::string& tag = (*tags)[index];
+        set_tag(library, library.tag == tag ? std::string{} : tag);
+        if (state.details_page)
+            close_page(library, state);
         after_browsing(library, state, list);
         return redrawn();
     }
@@ -1537,8 +1501,12 @@ ScreenResult activate(
     }
     if (controls::active_from_control(id))
         return open_map_pack(library, state, id);
+    if (id == controls::active_language_change || id == controls::active_mod_change)
+        return open_catalogue_on(
+            library, state, id == controls::active_language_change ? Tab::languages : Tab::mods
+        );
     if (id == controls::active_keys_change)
-        return open_keys_on(library, state, active_setup(library).keys_id);
+        return open_catalogue_on(library, state, Tab::keys, active_setup(library).keys_id);
     if (controls::fact_link_control(id))
         return open_key_fact(library, state, id);
     if (controls::expansion_control(id)) {
@@ -1562,18 +1530,16 @@ ScreenResult activate(
     case controls::active_search:
         focus_maps_search(state);
         return result;
-    case controls::filter_menu:
-        return toggle_menu(library, state, list, MenuKind::filter);
     case controls::tags_menu:
-        return toggle_menu(library, state, list, MenuKind::tags);
+        return toggle_menu(library, state, MenuKind::tags);
     case controls::more_menu:
-        return toggle_menu(library, state, list, MenuKind::more);
+        return toggle_menu(library, state, MenuKind::more);
     case controls::replay_kind_menu:
-        return toggle_menu(library, state, list, MenuKind::replay_kind);
+        return toggle_menu(library, state, MenuKind::replay_kind);
     case controls::replay_sort_menu:
-        return toggle_menu(library, state, list, MenuKind::replay_sort);
+        return toggle_menu(library, state, MenuKind::replay_sort);
     case controls::replay_planet_menu:
-        return toggle_menu(library, state, list, MenuKind::replay_planet);
+        return toggle_menu(library, state, MenuKind::replay_planet);
     case controls::update_all:
         result.action = Action::update_all;
         return result;
@@ -1582,6 +1548,7 @@ ScreenResult activate(
     case controls::back:
         return close_page(library, state);
     case controls::refresh:
+    case controls::try_again:
         if (!can_check_now(library))
             return {};
         result.action = Action::check_now;
@@ -1596,14 +1563,27 @@ ScreenResult activate(
     case controls::active_change:
         if (!active_content(library).change_enabled)
             return {};
+        if (library.inputs.content.fixed) {
+            const BaseOpen opened = open_base_chooser(library);
+            state.interaction.focused = opened.focus;
+            state.interaction.focus_shown = opened.opened;
+            return redrawn();
+        }
         result.action = Action::change_base_game;
         return result;
     case controls::base_cancel:
         close_base_chooser(library);
+        state.interaction.focused = controls::active_change;
         return result;
     case controls::base_use: {
         const BaseUse used = use_marked_base_game(library);
-        if (used.kind == BaseUseKind::needs_source) {
+        if (!library.chooser.open)
+            state.interaction.focused = controls::active_change;
+        if (used.game) {
+            result.game = used.game;
+            if (!library.inputs.games.rows[static_cast<std::size_t>(*used.game)].installed)
+                set_tab(library, Tab::games);
+        } else if (used.kind == BaseUseKind::needs_source) {
             result.action = Action::copy_base_game;
             result.base_game = used.id;
         }
@@ -1638,6 +1618,32 @@ ScreenResult activate(
     return {};
 }
 
+/// Works a control as work_control does, and says whether the press clicks:
+/// a control that clicks (kit::clicks) or a drop-down's item, which did
+/// something.
+///
+/// @param[in,out] library the model
+/// @param[in,out] state the screen's state
+/// @param list the display list
+/// @param id the control
+/// @param key the key, when one was pressed on the control; none for a press
+/// @return what the host is to do
+ScreenResult activate(
+    Library& library,
+    ScreenState& state,
+    const kit::DisplayList& list,
+    kit::ControlId id,
+    std::optional<kit::Key> key
+) {
+    const kit::Control* control = kit::control_of(list, id);
+    // The key icon only shows its card, which the pointer over it does too.
+    const bool clicks = control != nullptr && !controls::registry_key_control(id) &&
+                        (kit::clicks(*control) || menu_item_control(id));
+    ScreenResult result = work_control(library, state, list, id, key);
+    result.clicked = clicks && (result.redraw || result.action || result.game);
+    return result;
+}
+
 /// Takes a key while a drop-down is open: Up, Down, Page Up, Page Down,
 /// Home and End move its mark, Enter and Space choose the marked item and
 /// Escape closes it. Tab and Shift+Tab close it and move on.
@@ -1649,9 +1655,9 @@ ScreenResult activate(
 /// @return what the host is to do; none when the key goes on to the screen
 std::optional<ScreenResult>
 menu_key(Library& library, ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
-    const std::vector<controls::MenuItem> items = open_items(library, state, list);
+    const std::vector<controls::MenuItem> items = controls::menu_items(library, state.menu);
     const auto count = static_cast<int32_t>(items.size());
-    const int32_t page = kit::shown_choices(static_cast<std::size_t>(std::max(count, int32_t{0})));
+    const int32_t page = shown_items(state, count);
     switch (pressed) {
     case kit::Key::escape:
         state.menu = MenuKind::none;
@@ -1677,8 +1683,11 @@ menu_key(Library& library, ScreenState& state, const kit::DisplayList& list, kit
         mark_item(state, items, count - 1);
         return redrawn();
     case kit::Key::enter:
-    case kit::Key::space:
-        return choose_item(library, state, list, state.menu_marked);
+    case kit::Key::space: {
+        ScreenResult result = choose_item(library, state, list, state.menu_marked);
+        result.clicked = result.redraw;
+        return result;
+    }
     case kit::Key::tab:
     case kit::Key::back_tab:
         state.menu = MenuKind::none;
@@ -1717,9 +1726,9 @@ Pane pane_at(
     if (const std::optional<PaneScroll> scroll = list_scroll_of(library, state, list);
         scroll && kit::contains(scroll->view, at))
         return Pane::list;
-    if (const std::optional<PaneScroll> scroll = filters_scroll_of(list);
+    if (const std::optional<PaneScroll> scroll = sections_scroll_of(list);
         scroll && kit::contains(scroll->view, at))
-        return Pane::filters;
+        return Pane::sections;
     if (active_shows(list)) {
         if (const std::optional<PaneScroll> scroll = maps_scroll_of(list);
             scroll && kit::contains(scroll->view, at))
@@ -1751,8 +1760,8 @@ std::optional<PaneScroll> scroll_of(
         return details_scroll_of(list);
     if (pane == Pane::maps)
         return maps_scroll_of(list);
-    if (pane == Pane::filters)
-        return filters_scroll_of(list);
+    if (pane == Pane::sections)
+        return sections_scroll_of(list);
     return std::nullopt;
 }
 
@@ -1818,8 +1827,8 @@ void scroll_to(ScreenState& state, Pane pane, int32_t offset) {
         state.details_scroll = offset;
     else if (pane == Pane::maps)
         state.maps_scroll = offset;
-    else if (pane == Pane::filters)
-        state.filters_scroll = offset;
+    else if (pane == Pane::sections)
+        state.sections_scroll = offset;
 }
 
 /// Turns a pane by the wheel's notches.
@@ -1840,10 +1849,10 @@ ScreenResult turn_pane(
     const std::optional<PaneScroll> scroll = scroll_of(library, state, list, pane);
     if (!scroll)
         return {};
-    kit::WheelCarry& carry = pane == Pane::list      ? state.list_wheel
-                             : pane == Pane::maps    ? state.maps_wheel
-                             : pane == Pane::filters ? state.filters_wheel
-                                                     : state.details_wheel;
+    kit::WheelCarry& carry = pane == Pane::list       ? state.list_wheel
+                             : pane == Pane::maps     ? state.maps_wheel
+                             : pane == Pane::sections ? state.sections_wheel
+                                                      : state.details_wheel;
     const int32_t next =
         kit::wheel_offset(carry, notches, scroll->step, scroll->offset, scroll->limit);
     if (next == scroll->offset)
@@ -1866,12 +1875,30 @@ Pane focused_pane(const ScreenState& state, const kit::DisplayList& list) {
             return Pane::details;
         if (control->group == controls::maps_group)
             return Pane::maps;
-        if (control->group == controls::filters_group)
-            return Pane::filters;
+        if (control->group == controls::sections_group)
+            return Pane::sections;
     }
     if (active_shows(list))
         return Pane::maps;
     return body_scrolls(list) ? Pane::details : Pane::list;
+}
+
+/// Walks the controls of a Library question or presses the marked control.
+///
+/// @param[in,out] library the model
+/// @param[in,out] state the screen's state
+/// @param list the display list of the open question
+/// @param pressed the key
+/// @return the effect of the key
+ScreenResult press_question_control(
+    Library& library, ScreenState& state, const kit::DisplayList& list, kit::Key pressed
+) {
+    const auto outcome = kit::question_control_key(
+        state.interaction, list, pressed, controls::use_helper_control(state.interaction.focused)
+    );
+    if (outcome.result == kit::KeyResult::to_control)
+        return activate(library, state, list, outcome.control, pressed);
+    return outcome.result == kit::KeyResult::redraw ? redrawn() : ScreenResult{};
 }
 
 /// Keys for the sign-in question or the share question. Share is taken first.
@@ -1881,45 +1908,11 @@ ScreenResult account_question_key(
     kit::Interaction& interaction = state.interaction;
     const bool share = library.share_question.open;
     const bool busy = share ? library.share_question.busy : library.sign_in.busy;
-    if (pressed == kit::Key::escape) {
-        if (busy) {
-            ScreenResult result = redrawn();
-            result.action = share ? Action::cancel_share : Action::cancel_sign_in;
-            return result;
-        }
-        if (share)
-            close_share_question(library);
-        else
-            close_sign_in(library);
-        return redrawn();
+    const auto* current = kit::control_of(list, interaction.focused);
+    if (!current || !current->focusable) {
+        interaction.focused = share ? controls::share_cancel : controls::sign_in_cancel;
+        interaction.focus_shown = true;
     }
-    if (pressed == kit::Key::enter) {
-        const kit::ControlId focus =
-            interaction.focus_shown ? interaction.focused : kit::no_control;
-        if (busy) {
-            if ((share && focus == controls::share_cancel) ||
-                (!share && focus == controls::sign_in_cancel))
-                return activate(library, state, list, focus, pressed);
-            return {};
-        }
-        if (share) {
-            if (focus == controls::share_public || focus == controls::share_unlisted ||
-                focus == controls::share_cancel)
-                return activate(library, state, list, focus, pressed);
-            if (share_can_submit(library.share_question))
-                return activate(library, state, list, controls::share_submit, pressed);
-            return {};
-        }
-        if (focus == controls::sign_in_cancel)
-            return activate(library, state, list, focus, pressed);
-        if (sign_in_can_submit(library.sign_in))
-            return activate(library, state, list, controls::sign_in_submit, pressed);
-        return {};
-    }
-    const bool in_question = share ? controls::share_control(interaction.focused)
-                                   : controls::sign_in_control(interaction.focused);
-    if (!in_question && !list.tab_order.empty())
-        interaction.focused = list.tab_order.front();
     if (!busy && editing_key(pressed)) {
         const kit::ControlId focus = interaction.focused;
         bool changed = false;
@@ -1950,20 +1943,7 @@ ScreenResult account_question_key(
             focus == controls::sign_in_password)
             return {};
     }
-    const kit::KeyOutcome outcome = kit::key(interaction, list, pressed);
-    switch (outcome.result) {
-    case kit::KeyResult::none:
-        return {};
-    case kit::KeyResult::redraw:
-        return redrawn();
-    case kit::KeyResult::to_control:
-        return activate(library, state, list, outcome.control, pressed);
-    case kit::KeyResult::accept:
-    case kit::KeyResult::scroll:
-    case kit::KeyResult::cancel:
-        return {};
-    }
-    return {};
+    return press_question_control(library, state, list, pressed);
 }
 
 /// Typed text for the focused sign-in or share field.
@@ -1996,12 +1976,110 @@ account_question_text(Library& library, const ScreenState& state, std::string_vi
     return changed ? redrawn() : ScreenResult{};
 }
 
+/// Tells whether a control is a game's button on the Games tab: Play, Locate,
+/// Install or Cancel.
+///
+/// @param library the model
+/// @param id the control
+/// @return true for a game's button
+bool game_button(const Library& library, kit::ControlId id) noexcept {
+    const auto rows = static_cast<kit::ControlId>(library.inputs.games.rows.size());
+    return (id >= controls::first_game_action && id < controls::first_game_action + rows) ||
+           (id >= controls::first_game_cancel && id < controls::first_game_cancel + rows);
+}
+
+/// Returns the row for the layout to reveal, or -1 for no selection.
+int32_t selection_row(const Library& model) {
+    const auto place = selected_place(model);
+    return place ? static_cast<int32_t>(*place) : -1;
+}
+
+/// Selects the installed copy by key until the catalogue names its registry.
+void select_kept(Library& model, ScreenState& state) {
+    if (!state.kept_selection)
+        return;
+    const auto before = model.selected;
+    const auto& wanted = *state.kept_selection;
+    const EntryId* match = nullptr;
+    for (const auto index : model.visible) {
+        const auto& id = model.entries[index].id;
+        if (id == wanted) {
+            match = &id;
+            break;
+        }
+        if (!match && id.kind == wanted.kind && id.key == wanted.key)
+            match = &id;
+    }
+    if (match)
+        select(model, *match);
+    if (model.selected == wanted) {
+        state.kept_selection.reset();
+        state.kept_selection_shown.reset();
+    } else {
+        state.kept_selection_shown = model.selected;
+    }
+    if (model.selected != before)
+        state.reveal_row = selection_row(model);
+}
+
 } // namespace
 
-void focus_tab_search(const Library& library, ScreenState& state) noexcept {
-    if (library.tab == Tab::registries)
+void refresh_screen(Library& model, ScreenState& state, Inputs inputs) {
+    if (state.kept_selection && model.selected != state.kept_selection_shown) {
+        state.kept_selection.reset();
+        state.kept_selection_shown.reset();
+    }
+    refresh(model, std::move(inputs));
+    select_kept(model, state);
+}
+
+void LibraryPlace::keep(const Library& model, const ScreenState& state) {
+    tab = model.tab;
+    filters = model.filters;
+    tag = model.tag;
+    query = model.query;
+    selected = model.selected;
+    selected_row = selection_row(model);
+    list_scroll = state.list_scroll;
+    details_open = model.details_open;
+    details_page = state.details_page;
+    replay_filter = model.replays.filter;
+    replay_kind = model.replays.kind;
+    replay_sort = model.replays.sort;
+}
+
+void LibraryPlace::restore(Library& model, ScreenState& state) const {
+    for (std::size_t index = 0; index < tab_total; ++index) {
+        set_tab(model, static_cast<Tab>(index));
+        set_filter(model, filters[index]);
+    }
+    set_tab(model, tab);
+    set_tag(model, tag);
+    set_query(model, query);
+    state.search = {model.query, model.query.size()};
+    state.kept_selection = selected;
+    select_kept(model, state);
+    state.list_scroll = list_scroll;
+    const int32_t row = selection_row(model);
+    state.reveal_row = model.selected == selected && row == selected_row ? -1 : row;
+    if (details_open && model.selected == selected) {
+        open_details(model);
+        state.details_page = details_page;
+    }
+    set_replay_filter(model, replay_filter);
+    set_replay_kind(model, replay_kind);
+    set_replay_sort(model, replay_sort);
+}
+
+void focus_tab_search(const Library& library, ScreenState& state) {
+    if (without_search(library))
         return;
-    if (library.tab == Tab::active)
+    if (library.tab == Tab::games) {
+        state.menu = MenuKind::none;
+        state.interaction.focused = controls::tab_control(Tab::games);
+        state.interaction.focus_shown = true;
+        state.interaction.pointer_hid_ring = false;
+    } else if (library.tab == Tab::active)
         focus_maps_search(state);
     else
         focus_search(state);
@@ -2031,7 +2109,8 @@ ScreenResult library_pointer(
     PointerKind kind,
     uint8_t button,
     kit::Point at,
-    int32_t finger_reach
+    int32_t finger_reach,
+    uint8_t clicks
 ) {
     kit::Interaction& interaction = state.interaction;
     // The chooser, USE's question, Export, sign-in and share cover the Library.
@@ -2146,16 +2225,20 @@ ScreenResult library_pointer(
         state.drag = {};
         state.tab_drag = {};
         state.bar_held = Pane::none;
+        const kit::ControlId under =
+            finger_reach > 0 ? kit::reach(list, at, finger_reach).control : kit::hit(list, at);
         if (state.menu != MenuKind::none) {
-            const kit::ControlId under =
-                finger_reach > 0 ? kit::reach(list, at, finger_reach).control : kit::hit(list, at);
             if (!menu_item_control(under) && under != field_of(state.menu)) {
                 // A press outside an open drop-down only closes it.
                 state.menu = MenuKind::none;
                 return redrawn();
             }
         }
-        for (const Pane pane : {Pane::maps, Pane::details, Pane::list, Pane::filters}) {
+        // A double click on Install is one press: its second must not cancel
+        // the download the first began.
+        if (clicks >= 2 && game_button(library, under))
+            return {};
+        for (const Pane pane : {Pane::maps, Pane::details, Pane::list, Pane::sections}) {
             const std::optional<kit::ScrollArea> area = bar_area(library, state, list, pane);
             if (!area || !kit::contains(area->well, at))
                 continue;
@@ -2232,6 +2315,8 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
     kit::Interaction& interaction = state.interaction;
     if (library.share_question.open || library.sign_in.open)
         return account_question_key(library, state, list, pressed);
+    if (library.key_use.open)
+        return press_question_control(library, state, list, pressed);
     if (library.export_dialog.open) {
         if (pressed == kit::Key::escape) {
             if (library.export_dialog.browsing)
@@ -2269,35 +2354,9 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
         }
         return {};
     }
-    if (library.key_use.open) {
-        if (pressed == kit::Key::escape) {
-            close_key_use(library);
-            return redrawn();
-        }
-        // Enter answers USE wherever the focus sits. The other keys stay
-        // with the question's own controls.
-        if (pressed == kit::Key::enter)
-            return activate(library, state, list, controls::use_confirm, pressed);
-        const kit::KeyOutcome outcome = kit::key(interaction, list, pressed);
-        switch (outcome.result) {
-        case kit::KeyResult::none:
-            return {};
-        case kit::KeyResult::redraw:
-            return redrawn();
-        case kit::KeyResult::to_control:
-            return activate(library, state, list, outcome.control, pressed);
-        case kit::KeyResult::accept:
-        case kit::KeyResult::scroll:
-        case kit::KeyResult::cancel:
-            return {};
-        }
-        return {};
-    }
     if (library.chooser.open) {
-        if (pressed == kit::Key::escape) {
-            close_base_chooser(library);
-            return redrawn();
-        }
+        if (pressed == kit::Key::escape)
+            return work_control(library, state, list, controls::base_cancel, std::nullopt);
         const kit::KeyOutcome outcome = kit::key(interaction, list, pressed);
         switch (outcome.result) {
         case kit::KeyResult::none:
@@ -2342,8 +2401,8 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
     const bool on_search = focus == controls::search;
     const bool on_maps_search = focus == controls::active_search;
     const bool on_list = focus == controls::list;
-    const bool on_drop_down = focus == controls::filter_menu || focus == controls::tags_menu ||
-                              focus == controls::more_menu || focus == controls::replay_kind_menu ||
+    const bool on_drop_down = focus == controls::tags_menu || focus == controls::more_menu ||
+                              focus == controls::replay_kind_menu ||
                               focus == controls::replay_sort_menu ||
                               focus == controls::replay_planet_menu;
     // On the details page the page keys scroll its body, never the list it
@@ -2351,8 +2410,6 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
     // page keys scroll its maps, or the whole page when that page scrolls.
     const bool in_details = body_scrolls(list) || (focus != kit::no_control && !on_list &&
                                                    focused_pane(state, list) == Pane::details);
-    if (const std::optional<ScreenResult> moved = filter_pane_key(state, list, pressed))
-        return *moved;
 
     switch (pressed) {
     case kit::Key::escape:
@@ -2415,6 +2472,13 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
         break;
     case kit::Key::left:
     case kit::Key::right:
+        // Right from Games follows Tab to the first game action. A long
+        // Refresh caption can put the title bar closer than the Play button.
+        if (pressed == kit::Key::right && library.tab == Tab::games &&
+            focus == controls::tab_control(Tab::games)) {
+            pressed = kit::Key::tab;
+            break;
+        }
         if (on_search || on_maps_search) {
             kit::TextField& field = on_search ? state.search : state.maps_search;
             if (kit::edit_text(field, pressed))
@@ -2533,6 +2597,31 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
         return {};
     case kit::Key::tab:
     case kit::Key::back_tab:
+        // Rows outside the map pane have no hit target yet. Step through
+        // the measured matches, then let the kit handle either end.
+        if (active_shows(list) && !state.map_stops.empty()) {
+            const bool forward = pressed == kit::Key::tab;
+            const auto& stops = state.map_stops;
+            auto target = stops.end();
+            if (forward && on_maps_search)
+                target = stops.begin();
+            else if (!forward && focus == controls::close)
+                target = stops.end() - 1;
+            else if (controls::active_from_control(focus)) {
+                const auto here = std::find_if(stops.begin(), stops.end(), [&](const auto& stop) {
+                    return stop.link == focus;
+                });
+                if (here != stops.end() && (forward || here != stops.begin()))
+                    target = forward ? here + 1 : here - 1;
+            }
+            if (target != stops.end()) {
+                interaction.focused = target->link;
+                interaction.focus_shown = true;
+                interaction.pointer_hid_ring = false;
+                state.maps_scroll = target->offset;
+                return redrawn();
+            }
+        }
         break;
     }
 
@@ -2545,7 +2634,7 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
     case kit::KeyResult::redraw:
         show_in_details(state, list, interaction.focused);
         show_in_maps(state, list, interaction.focused);
-        show_in_filters(state, list, interaction.focused);
+        show_in_sections(state, list, interaction.focused);
         return redrawn();
     case kit::KeyResult::to_control:
         return activate(library, state, list, outcome.control, pressed);
@@ -2603,9 +2692,9 @@ ScreenResult library_wheel(
                 continue;
             if (!std::isfinite(notches))
                 return {};
-            const auto count = static_cast<int32_t>(open_items(library, state, list).size());
-            const int32_t shown_count =
-                kit::shown_choices(static_cast<std::size_t>(std::max(count, int32_t{0})));
+            const auto count =
+                static_cast<int32_t>(controls::menu_items(library, state.menu).size());
+            const int32_t shown_count = shown_items(state, count);
             const int32_t first = std::clamp(
                 state.menu_first - static_cast<int32_t>(std::lround(notches)),
                 int32_t{0},
@@ -2673,30 +2762,36 @@ ScreenResult library_command(
         return {};
     }
     if (library.chooser.open) {
-        if (command == ScreenCommand::back) {
-            close_base_chooser(library);
-            return redrawn();
-        }
+        if (command == ScreenCommand::back)
+            return work_control(library, state, list, controls::base_cancel, std::nullopt);
         return {};
     }
     switch (command) {
     case ScreenCommand::find:
+        if (library.tab == Tab::games || without_search(library))
+            return {};
         if (page_shows(list)) {
             close_details(library);
             state.details_page = false;
             state.replay_page = false;
         }
-        if (active_shows(list))
-            focus_maps_search(state);
-        else
+        if (!active_shows(list))
             focus_search(state);
+        else if (kit::control_of(list, controls::active_search) != nullptr) {
+            focus_maps_search(state);
+            show_in_maps(state, list, controls::active_search);
+        }
         return redrawn();
     case ScreenCommand::next_tab:
     case ScreenCommand::previous_tab: {
+        if (library.inputs.games.only_section)
+            return {};
         const int32_t step = command == ScreenCommand::next_tab ? 1 : tab_controls - 1;
         const auto tab =
             static_cast<Tab>((static_cast<int32_t>(library.tab) + step) % tab_controls);
-        return show_tab(library, state, list, tab, false);
+        ScreenResult result = show_tab(library, state, list, tab, true);
+        result.clicked = true;
+        return result;
     }
     case ScreenCommand::back:
         if (state.menu != MenuKind::none) {
@@ -2727,7 +2822,7 @@ ScreenResult library_command(
         return result;
     }
     case ScreenCommand::refresh:
-        if (!can_check_now(library))
+        if (library.inputs.games.only_section || !can_check_now(library))
             return {};
         {
             ScreenResult asked;

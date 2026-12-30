@@ -198,8 +198,9 @@ bool sample_system_memory(SystemMemorySample* out) noexcept {
         out->available_known = true;
     }
     // Private bytes: the memory the process has committed for itself.
+    // Zero is not a report of that charge.
     MemorySample process{};
-    if (sample_process_memory(nullptr, &process)) {
+    if (sample_process_memory(nullptr, &process) && process.mapped != 0) {
         out->committed = process.mapped;
         out->committed_known = true;
     }

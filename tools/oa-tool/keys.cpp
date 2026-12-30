@@ -493,6 +493,7 @@ int run_keys_picture(std::span<const std::string> arguments, Output& output) {
     canvas.smooth.painter = &painter;
     canvas.smooth.fonts = fonts.get();
     canvas.smooth.scale_percent = 100;
+    canvas.tones = &kit::olive_tones;
 
     kit::KeyboardLook look;
     look.shape = shape_of(loaded.manifest.keyboard);

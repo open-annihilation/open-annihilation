@@ -334,6 +334,9 @@ void apply_filters(Browser& browser) {
         browser.shown.begin(), browser.shown.end(), [&](std::size_t left, std::size_t right) {
             const MapCard& one = browser.cards[left];
             const MapCard& other = browser.cards[right];
+            // Origin's own order: what the player has comes before a download.
+            if (one.origin != other.origin)
+                return one.origin < other.origin;
             if (before(one.title, other.title))
                 return true;
             if (before(other.title, one.title))

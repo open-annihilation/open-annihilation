@@ -25,33 +25,24 @@ oa. prefix the endpoint adds; the comparison ignores that one prefix.
 Return on PREFS, in the in-game menu, walks the sound page. The O key
 walks the Options hub.
 """
-import argparse
-import json
-import os
 from pathlib import Path
-import queue
-import shlex
-import socket
-import subprocess
 import sys
-import tempfile
-import threading
 import time
-import native_offline
 
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
-START_TIMEOUT = 120
-STEP_TIMEOUT = 45
-END_TIMEOUT = 60
-WAIT_MS = 20000
-ADDRESS = "127.0.0.1"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/totala/app/mcp/tests"))
+import native_offline  # noqa: E402
+import mcp_client  # noqa: E402
+from mcp_client import (  # noqa: E402
+    Failure, leaves, press, require, sample_names, tree_of, wait_for, wait_screen)
+from native_check import free_port  # noqa: E402
+
 WALK_LIMIT = 80
 
 # Any Mission shows only once every mission is unlocked, which a new
 # preferences file never says, so it is not a stop here.
 SINGLE = ["NewCamp", "Skirmish", "Options", "LoadGame", "PrevMenu"]
-CAMPAIGN = ["Arm", "Core", "Campaign", "Difficulty", "mutators", "Start", "PrevMenu"]
-LOAD = ["GAMES", "GAMENAME", "LOAD", "DELETE", "CANCEL"]
+CAMPAIGN = ["Arm", "Core", "Campaign", "Missions", "Difficulty", "mutators", "Start", "PrevMenu"]
+LOAD = ["GAMES", "LOAD", "CANCEL"]
 MAP_SELECT = ["MAPNAMES", "more-maps", "LOAD", "PREVMENU"]
 HUB = ["SOUND", "MUSIC", "SPEEDS", "VISUALS", "PREV", "CANCEL", "RESTORE", "UNDO"]
 SECTIONS = ["SOUND", "MUSIC", "SPEEDS", "VISUALS"]
@@ -114,16 +105,16 @@ KEY_EDITOR = [
     "key-editor.close",
 ]
 LIBRARY = [
-    "library.tab.active",
-    "library.active.change",
-    "library.active.expansion.campaign",
+    "library.games.totala-demo.install",
+    "library.games.kingdoms.locate",
+    "library.games.kingdoms-demo.install",
     "library.close",
     "library.refresh",
     "library.close-x",
+    "library.tab.games",
 ]
 WELCOME = [
     "first-run.language.skip",
-    "first-run.language.back",
     "first-run.language.next",
     "first-run.language.previous",
     "first-run.language.card.en",
@@ -146,136 +137,6 @@ ROOM = [
     "fixedloc", "mapping", "lostype", "cheating", "watching", "gameopen", "restrictions", "map",
     "mutators", "metal", "energy", "maxunits", "output", "message",
 ]
-
-
-class Failure(Exception):
-    """The native check failed."""
-
-
-def read_pipe(pipe, into):
-    """Reads lines from a pipe into a queue until the pipe closes."""
-    for line in pipe:
-        into.put(line)
-    into.put(None)
-
-
-def next_message(lines, timeout, stderr_lines):
-    """Returns the next JSON object, skipping blank lines."""
-    deadline = time.monotonic() + timeout
-    while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            err = "".join(stderr_lines)[-2000:]
-            raise Failure(f"no MCP message arrived\n{err}")
-        try:
-            line = lines.get(timeout=remaining)
-        except queue.Empty:
-            err = "".join(stderr_lines)[-2000:]
-            raise Failure(f"no MCP message arrived\n{err}") from None
-        if line is None:
-            err = "".join(stderr_lines)[-2000:]
-            raise Failure(f"standard output closed before a message\n{err}")
-        text = line.strip()
-        if not text:
-            continue
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError as error:
-            raise Failure(f"standard output was not JSON: {text!r}") from error
-
-
-def send(process, message):
-    """Writes one JSON-RPC message and a newline."""
-    process.stdin.write(json.dumps(message) + "\n")
-    process.stdin.flush()
-
-
-def require(condition, message):
-    """Raises Failure when a condition does not hold."""
-    if not condition:
-        raise Failure(message)
-
-
-class _Stderr:
-    """A queue-like sink that keeps stderr lines on a list."""
-
-    def __init__(self, lines):
-        self._lines = lines
-
-    def put(self, line):
-        """Keeps one line. None is the end of the pipe."""
-        if line is not None:
-            self._lines.append(line)
-
-
-class Client:
-    """One request, then its answer. A notice in between is skipped."""
-
-    def __init__(self, process, lines, stderr_lines):
-        self.process = process
-        self.lines = lines
-        self.stderr_lines = stderr_lines
-        self.next_id = 0
-
-    def request(self, method, params=None, timeout=STEP_TIMEOUT):
-        """Sends one request and returns the result, skipping notices."""
-        self.next_id += 1
-        ident = self.next_id
-        message = {"jsonrpc": "2.0", "id": ident, "method": method}
-        if params is not None:
-            message["params"] = params
-        send(self.process, message)
-        while True:
-            answer = next_message(self.lines, timeout, self.stderr_lines)
-            if answer.get("method"):
-                continue
-            require(answer.get("id") == ident, f"{method} answered {answer}")
-            if "error" in answer:
-                err = "".join(self.stderr_lines)[-2000:]
-                raise Failure(f"{method} failed: {answer['error']}\n{err}")
-            return answer.get("result") or {}
-
-    def call(self, name, arguments=None, timeout=STEP_TIMEOUT):
-        """Calls one tool and returns its result. A tool error fails the check."""
-        params = {"name": name}
-        if arguments is not None:
-            params["arguments"] = arguments
-        result = self.request("tools/call", params, timeout)
-        if result.get("isError"):
-            err = "".join(self.stderr_lines)[-2000:]
-            raise Failure(f"{name} failed: {text_of(result)}\n{err}")
-        return result
-
-
-def text_of(result):
-    """Returns the text of a tool result's first content block."""
-    content = result.get("content") or [{}]
-    return content[0].get("text") or ""
-
-
-def body_of(result):
-    """Parses a tool result's text as JSON."""
-    raw = text_of(result)
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as error:
-        raise Failure(f"a tool result was not JSON: {raw!r}") from error
-
-
-def leaves(tree):
-    """The controls of a tree, groups left out, in the order the tree lists them."""
-    found = []
-
-    def walk(node):
-        if node.get("group"):
-            for child in node.get("children") or []:
-                walk(child)
-        else:
-            found.append(node)
-
-    for root in tree.get("roots") or []:
-        walk(root)
-    return found
 
 
 def norm(name):
@@ -371,12 +232,8 @@ def expect_settings(order):
 
 
 def expect_library(order):
-    """Active's tab, its change and campaign rows, Close, Refresh and the close mark.
-
-    At Compact the search, the keys control, unload and the map links are
-    clipped out of the pane, so they are not stops. The library opens on
-    the search with the ring showing; the walk checks that before Tab.
-    """
+    """Games and the available actions, including Play when both games are here."""
+    order = [name.replace("kingdoms.play", "kingdoms.locate") for name in order]
     expect_one("library", order, (LIBRARY,))
 
 
@@ -411,7 +268,7 @@ def expect_mutators(order):
 
 
 def expect_welcome(order):
-    """Skip, the language move, the English card and the next card."""
+    """Skip, Next, the language move, the English card and the next card. Back is off."""
     expect_one("welcome", order, (WELCOME,))
 
 
@@ -440,36 +297,9 @@ def expect_match_sound(order):
     expect_one("in-game sound", order, (MATCH_SOUND,))
 
 
-def quoted(text):
-    """One preferences value, with quotes and backslashes escaped."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def write_preferences(path, welcome):
-    """Writes a fresh preferences file. The welcome launch leaves the first run open."""
-    rows = [
-        ("multiplayer|tcpaddr", "192.0.2.7"),
-        ("open-annihilation.update-check", "never"),
-        ("open-annihilation.content-updates", "never"),
-        ("open-annihilation.access.always-show-focus", "0"),
-    ]
-    if not welcome:
-        rows.append(("open-annihilation.first-run", "done"))
-    lines = ["open-annihilation-preferences 1"]
-    lines.extend(quoted(key) + " " + quoted(value) for key, value in rows)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def tree_of(client):
-    """The control tree, checked to be an object."""
-    tree = body_of(client.call("ui.tree"))
-    require(isinstance(tree, dict), f"the tree is {type(tree).__name__}")
-    return tree
-
-
 def screen_of(client):
     """What ui.screen reports."""
-    body = body_of(client.call("ui.screen"))
+    body = client.tool("ui.screen")
     require(isinstance(body, dict), f"the screen is {type(body).__name__}")
     return body
 
@@ -488,26 +318,6 @@ def focused_leaf(tree, name):
     return found
 
 
-def sample_names(tree):
-    """A short list of control names, for a failure."""
-    names = [str(leaf.get("name")) for leaf in leaves(tree) if leaf.get("name")]
-    return ", ".join(names[:24])
-
-
-def wait_screen(client, name, timeout_ms=WAIT_MS):
-    """Waits until that screen is shown."""
-    body = body_of(client.call("ui.wait", {"screen": name, "timeout_ms": timeout_ms}, START_TIMEOUT))
-    require(body.get("ok") is True, f"waiting for {name} answered {body}")
-
-
-def wait_control(client, name, timeout_ms=WAIT_MS):
-    """Waits until that control is listed."""
-    body = body_of(
-        client.call("ui.wait", {"control": name, "timeout_ms": timeout_ms}, START_TIMEOUT)
-    )
-    require(body.get("ok") is True, f"waiting for {name} answered {body}")
-
-
 def click_first(client, names):
     """Clicks the first of those controls that is shown and takes a click."""
     tree = tree_of(client)
@@ -522,23 +332,13 @@ def click_first(client, names):
     raise Failure(f"none of {names} is shown; controls: {sample_names(tree)}")
 
 
-def tab(client):
-    """Presses Tab and lets it go."""
-    client.call("ui.key", {"chord": "Tab", "phase": "tap"})
-
-
-def press(client, chord):
-    """Presses one chord and lets it go."""
-    client.call("ui.key", {"chord": chord, "phase": "tap"})
-
-
 def focus_named(client, name):
     """Tabs until that control has the keyboard."""
     wanted = norm(name)
     for _step in range(WALK_LIMIT):
         if norm(screen_of(client).get("focused")) == wanted:
             return
-        tab(client)
+        press(client, "Tab")
     raise Failure(f"Tab did not reach {name}")
 
 
@@ -566,8 +366,7 @@ def covering_dialog(body, tree):
 def walk(client, title, limit=WALK_LIMIT, check_ring=True):
     """Tabs until the order wraps. The ring must be hidden before the first Tab.
 
-    The Library opens with the ring on its search, so the player can type at
-    once. That station passes check_ring false.
+    The Library opens with the ring on Games. That station passes check_ring false.
     """
     print(f"walking {title}", flush=True)
     opened = screen_of(client)
@@ -579,7 +378,7 @@ def walk(client, title, limit=WALK_LIMIT, check_ring=True):
     order = []
     first = None
     for _step in range(limit):
-        tab(client)
+        press(client, "Tab")
         body = screen_of(client)
         name = body.get("focused")
         require(name, f"{title}: Tab left no focus after {shown(order)}")
@@ -608,11 +407,16 @@ def walk(client, title, limit=WALK_LIMIT, check_ring=True):
     return order
 
 
-def free_port():
-    """Returns a UDP port of 127.0.0.1 that nothing holds now."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind((ADDRESS, 0))
-        return probe.getsockname()[1]
+def check_sections(client, current, following):
+    """The section shortcuts select a neighbour and return with the ring on the open tab."""
+    for chord, tab_name in (("Ctrl+Tab", following), ("Ctrl+Shift+Tab", current)):
+        press(client, chord)
+        screen = screen_of(client)
+        focus = screen.get("focused")
+        require(screen.get("focus_shown") and norm(focus) == tab_name,
+                f"{chord} expected {tab_name}, focused {focus!r}")
+        require(any(norm(leaf.get("name")) == tab_name and leaf.get("checked")
+                    for leaf in leaves(tree_of(client))), f"{tab_name} is not selected")
 
 
 def drive_menus(client):
@@ -623,30 +427,28 @@ def drive_menus(client):
         opened.get("focused") is None and not opened.get("focus_shown"),
         f"the main menu at open names {opened.get('focused')!r}, ring {opened.get('focus_shown')}",
     )
+    # A second installation adds no stop.
     expect_one("main menu", walk(client, "main menu"), (MENU_PLAIN, MENU_STRIP))
     click_first(client, ["SINGLE", "SingleBtn"])
     wait_screen(client, "single_player")
     expect_one("single player", walk(client, "single player"), (SINGLE,))
     click_first(client, ["NewCamp"])
-    wait_control(client, "Arm")
+    wait_for(client, control="Arm")
     expect_one("new campaign", walk(client, "new campaign"), (CAMPAIGN,))
     click_first(client, ["PrevMenu"])
     wait_screen(client, "single_player")
     click_first(client, ["LoadGame"])
     wait_screen(client, "load_game")
-    wait_control(client, "OK")
+    wait_for(client, control="OK")
     expect_one("load game message", walk(client, "load game message"), (["OK"],))
     click_first(client, ["OK"])
-    wait_control(client, "GAMES")
-    expect_one("load game", walk(client, "load game"), (LOAD,))
-    click_first(client, ["CANCEL"])
     wait_screen(client, "single_player")
     click_first(client, ["Options"])
-    wait_control(client, "SOUND")
+    wait_for(client, control="SOUND")
     expect_one("options", walk(client, "options"), (HUB,))
     for name, order in (("SOUND", SOUND), ("MUSIC", MUSIC), ("SPEEDS", SPEEDS), ("VISUALS", VISUALS)):
         click_first(client, [name])
-        wait_control(client, order[len(SECTIONS)])
+        wait_for(client, control=order[len(SECTIONS)])
         expect_one(name.lower(), walk(client, name.lower()), (order,))
     click_first(client, ["PREV"])
     wait_screen(client, "single_player")
@@ -654,17 +456,17 @@ def drive_menus(client):
     wait_screen(client, "skirmish")
     expect_skirmish(walk(client, "skirmish"))
     click_first(client, ["SelectMap"])
-    wait_control(client, "MAPNAMES")
+    wait_for(client, control="MAPNAMES")
     expect_one("map selection", walk(client, "map selection"), (MAP_SELECT,))
     click_first(client, ["oa.more-maps", "more-maps"])
-    wait_control(client, "oa.maps-search")
+    wait_for(client, control="oa.maps-search")
     expect_map_browser(walk(client, "map browser"))
     click_first(client, ["oa.maps-close", "maps-close"])
-    wait_control(client, "MAPNAMES")
+    wait_for(client, control="MAPNAMES")
     click_first(client, ["PREVMENU"])
     wait_screen(client, "skirmish")
     click_first(client, ["oa.mutators", "Mutators"])
-    wait_control(client, "oa.mutators.close")
+    wait_for(client, control="oa.mutators.close")
     expect_mutators(walk(client, "mutators"))
     click_first(client, ["oa.mutators.close", "mutators.close"])
     wait_screen(client, "skirmish")
@@ -673,31 +475,33 @@ def drive_menus(client):
     click_first(client, ["PrevMenu"])
     wait_screen(client, "main_menu")
     click_first(client, ["oa.settings-button", "settings-button"])
-    wait_control(client, "oa.settings.ok")
+    wait_for(client, control="oa.settings.ok")
     expect_settings(walk(client, "settings"))
+    check_sections(client, "settings.nav.controls", "settings.nav.accessibility")
     click_first(client, ["oa.settings.key-layout.edit"])
-    wait_control(client, "oa.key-editor.close")
+    wait_for(client, control="oa.key-editor.close")
     expect_key_editor(walk(client, "key editor"))
+    check_sections(client, "key-editor.view.list", "key-editor.view.keyboard")
     click_first(client, ["oa.key-editor.close"])
-    wait_control(client, "oa.settings.ok")
+    wait_for(client, control="oa.settings.ok")
     click_first(client, ["oa.settings.close-x"])
     wait_screen(client, "main_menu")
     click_first(client, ["oa.button"])
-    wait_control(client, "oa.library.close")
+    wait_for(client, control="oa.library.close")
     opened = screen_of(client)
     require(
-        opened.get("focus_shown") and norm(opened.get("focused")) == "library.active.search",
+        opened.get("focus_shown") and norm(opened.get("focused")) == "library.tab.games",
         f"the library at open names {opened.get('focused')!r}, ring {opened.get('focus_shown')}",
     )
     expect_library(walk(client, "library", check_ring=False))
+    check_sections(client, "library.tab.games", "library.tab.active")
     click_first(client, ["oa.library.close-x"])
     wait_screen(client, "main_menu")
-    client.call("game.quit")
 
 
 def drive_welcome(client):
     """The welcome's language step. Return is not pressed."""
-    deadline = time.monotonic() + START_TIMEOUT
+    deadline = time.monotonic() + mcp_client.START_TIMEOUT
     while True:
         tree = tree_of(client)
         if any("first-run." in str(leaf.get("name") or "") and leaf.get("visible") for leaf in leaves(tree)):
@@ -705,11 +509,25 @@ def drive_welcome(client):
         require(time.monotonic() < deadline, "the welcome did not open")
         time.sleep(0.25)
     expect_welcome(walk(client, "welcome"))
-    client.call("game.quit")
+
+
+def walk_load_game(client):
+    """Saves the match under a name, then walks the Load Game dialog that lists it."""
+    click_first(client, ["SAVEGAME"])
+    wait_screen(client, "load_game")
+    client.call("ui.type", {"text": "walk", "submit": True})
+    wait_screen(client, "match")
+    wait_for(client, control="LOADGAME")
+    click_first(client, ["LOADGAME"])
+    wait_for(client, control="GAMES")
+    expect_one("load game", walk(client, "load game"), (LOAD,))
+    click_first(client, ["CANCEL"])
+    wait_screen(client, "match")
+    wait_for(client, control="OK")
 
 
 def drive_match(client):
-    """A skirmish, then the keys overlay, the in-game menu, its sound page and Options.
+    """A skirmish, then the keys overlay, the in-game menu, Load Game, the sound page and Options.
 
     Return on PREFS opens the sound page. Return on Previous comes back to
     Resume. The O key opens the Options hub.
@@ -720,26 +538,25 @@ def drive_match(client):
     click_first(client, ["Skirmish"])
     wait_screen(client, "skirmish")
     click_first(client, ["Start"])
-    body = body_of(client.call("ui.wait", {"screen": "match", "timeout_ms": 90000}, START_TIMEOUT))
-    require(body.get("ok") is True, f"the skirmish did not start: {body}")
+    wait_screen(client, "match", wait_ms=90000)
     client.call("ui.key", {"action": "ui.keys-overlay", "phase": "tap"})
-    wait_control(client, "oa.keys-overlay.close")
+    wait_for(client, control="oa.keys-overlay.close")
     expect_overlay(walk(client, "keys overlay"))
     click_first(client, ["oa.keys-overlay.close"])
     client.call("ui.key", {"action": "game.menu", "phase": "tap"})
-    wait_control(client, "OK")
+    wait_for(client, control="OK")
     expect_match_menu(walk(client, "in-game menu"))
+    walk_load_game(client)
     focus_named(client, "PREFS")
     press(client, "Return")
-    wait_control(client, "FXVOL")
+    wait_for(client, control="FXVOL")
     expect_match_sound(walk(client, "in-game sound"))
     focus_named(client, "PREV")
     press(client, "Return")
-    wait_control(client, "OK")
+    wait_for(client, control="OK")
     press(client, "O")
-    wait_control(client, "PREV")
+    wait_for(client, control="PREV")
     expect_match_options(walk(client, "in-game options"))
-    client.call("game.quit")
 
 
 def drive_room(client):
@@ -751,127 +568,31 @@ def drive_room(client):
         f"the battle room at open names {opened.get('focused')!r}, ring {opened.get('focus_shown')}",
     )
     expect_room(walk(client, "battle room"))
-    client.call("game.quit")
 
 
-def launch(native, game_dir, workdir, drive, extra, welcome):
-    """Starts the game from a fresh preferences file and runs one pass."""
-    write_preferences(workdir / "keyboard.PREFERENCES", welcome)
-    log_dir = workdir / "logs"
-    user_folder = workdir / "user"
-    data_folder = workdir / "data"
-    log_dir.mkdir()
-    user_folder.mkdir()
-    data_folder.mkdir()
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-    process = subprocess.Popen(
-        [
-            *RUNNER,
-            str(native),
-            "--game-dir",
-            str(game_dir),
-            "--skip-intro",
-            "--mute",
-            "--mcp",
-            "--resolution",
-            "640x480",
-            "--preferences-file",
-            str(workdir / "keyboard.PREFERENCES"),
-            "--log-dir",
-            str(log_dir),
-            "--user-folder",
-            str(user_folder),
-            "--data-dir",
-            str(data_folder),
-            *extra,
-        ],
-        cwd=workdir,
-        env=environment,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        errors="replace",
-    )
-    stdout_lines = queue.Queue()
-    stderr_lines = []
-    out_thread = threading.Thread(
-        target=read_pipe, args=(process.stdout, stdout_lines), daemon=True
-    )
-    err_thread = threading.Thread(
-        target=read_pipe, args=(process.stderr, _Stderr(stderr_lines)), daemon=True
-    )
-    out_thread.start()
-    err_thread.start()
-    try:
-        client = Client(process, stdout_lines, stderr_lines)
-        client.request(
-            "initialize",
-            {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "native-keyboard-walk", "version": "0"},
-            },
-            START_TIMEOUT,
-        )
-        send(process, {"jsonrpc": "2.0", "method": "notifications/initialized"})
-        drive(client)
-        code = process.wait(timeout=END_TIMEOUT)
-        require(code == 0, f"the game exited {code}\n{''.join(stderr_lines)[-2000:]}")
-    finally:
-        if process.poll() is None:
-            process.kill()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                pass
-        if process.stdin is not None:
-            process.stdin.close()
-
-
-def run_pass(native, game_dir, root, name, drive, extra, welcome):
-    """One launch in its own folder."""
-    print(f"launch {name}", flush=True)
-    with tempfile.TemporaryDirectory(prefix=f"A29-{name}-", dir=root) as work:
-        launch(native, game_dir, Path(work), drive, extra, welcome)
-
-
-def main():
+def check(native, game_dir, folder):
     """Runs every launch, each from its own preferences and user folder."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--native", required=True)
-    parser.add_argument("--game-dir", required=True)
-    parser.add_argument("--scratch-root", required=True)
-    args = parser.parse_args()
-    root = Path(args.scratch_root)
-    root.mkdir(parents=True, exist_ok=True)
-    native = Path(args.native)
-    game_dir = Path(args.game_dir)
-    run_pass(native, game_dir, root, "menus", drive_menus, [], False)
-    run_pass(native, game_dir, root, "welcome", drive_welcome, ["--first-run"], True)
-    run_pass(native, game_dir, root, "match", drive_match, [], False)
-    port = free_port()
-    run_pass(
-        native,
-        game_dir,
-        root,
-        "room",
-        drive_room,
-        ["--host", "--dplay-port", str(port), "--player-name", "Hoster", "--game-name", "Open Room"],
-        False,
-    )
-    print("native-keyboard-walk: ok")
-    return 0
+    for name, drive, extra in (
+            ("menus", drive_menus, ()),
+            ("welcome", drive_welcome, ("--first-run",)),
+            ("match", drive_match, ()),
+            ("room", drive_room, ("--host", "--player-name", "Hoster", "--game-name", "Open Room"))):
+        print(f"launch {name}", flush=True)
+        # The room's port is asked for only now, before another check can take it.
+        port = ("--dplay-port", str(free_port())) if name == "room" else ()
+        work = folder / name
+        (work / "data").mkdir(parents=True)
+        # The welcome launch leaves the first run open.
+        stored = native_offline.preferences_text(
+            ("multiplayer|tcpaddr", "192.0.2.7"),
+            ("open-annihilation.access.always-show-focus", "0"),
+            *([] if name == "welcome" else [("open-annihilation.first-run", "done")]))
+        with mcp_client.start(native, game_dir, work, "native-keyboard-walk", "--resolution", "640x480",
+                              "--data-dir", str(work / "data"), *extra, *port,
+                              preferences=stored, step_timeout=45) as client:
+            drive(client)
+            client.leave()
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (Failure, subprocess.TimeoutExpired, OSError) as error:
-        print(f"native-keyboard-walk: {error}", file=sys.stderr)
-        sys.exit(1)
+    sys.exit(mcp_client.run("native-keyboard-walk", check))

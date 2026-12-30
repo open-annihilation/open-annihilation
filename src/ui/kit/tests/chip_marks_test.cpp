@@ -4,10 +4,11 @@
 // A chip's state mark while shape cues are in effect. Each state draws its
 // tone's mark, a filter draws none, and with the cues off a chip's width
 // and pixels are today's.
+#include "ink.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/state_colours.hpp"
 #include "oa/ui/kit/text.hpp"
@@ -19,6 +20,7 @@
 #include <vector>
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace renderer = oa::ui::frontend_renderer;
 namespace vision = oa::present::colour_vision;
 
@@ -28,7 +30,7 @@ struct RestoreMode {
     ~RestoreMode() { vision::set_active(vision::Mode::off, false); }
 };
 
-constexpr kit::Colour kBlack{0, 0, 0};
+constexpr Ink kBlack{0, 0, 0};
 
 renderer::Surface black(int32_t width, int32_t height) {
     renderer::Surface surface;
@@ -68,17 +70,17 @@ const kit::Fonts& fonts() {
 }
 
 kit::Canvas canvas_on(renderer::Surface& surface) {
-    return {&surface, {0, 0, 1, {}}, &fonts(), {}};
+    return {&surface, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones};
 }
 
-kit::Colour pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
+Ink pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
     const std::size_t at =
         (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3;
     return {surface.rgb[at], surface.rgb[at + 1], surface.rgb[at + 2]};
 }
 
-void expect(const renderer::Surface& surface, int32_t x, int32_t y, kit::Colour colour) {
-    const kit::Colour got = pixel(surface, x, y);
+void expect(const renderer::Surface& surface, int32_t x, int32_t y, Ink colour) {
+    const Ink got = pixel(surface, x, y);
     if (got != colour) {
         std::fprintf(
             stderr,
@@ -126,18 +128,18 @@ void cues_off_match_today() {
 
 void marks_follow_the_tone() {
     vision::set_active(vision::Mode::off, true);
-    const auto mark = [](kit::ChipState state, int32_t x, int32_t y, kit::Colour ink) {
+    const auto mark = [](kit::ChipState state, int32_t x, int32_t y, Ink ink) {
         const renderer::Surface surface = draw({"GET", state});
         expect(surface, x, y, ink);
     };
     // The check, the warning and the cross sit where the chip centres an
     // 8-row mark. The "i" is centred in the room the chip adds.
-    const kit::Colour ok = kit::state_ink(kit::StateTone::ok);
+    const Ink ok = kit::state_ink(kit::StateTone::ok);
     mark(kit::ChipState::installed, 9, 3, ok);
     mark(kit::ChipState::playing, 9, 3, kit::colour::on_accent);
     mark(kit::ChipState::update, 6, 3, kit::state_ink(kit::StateTone::caution));
     mark(kit::ChipState::problem, 2, 3, kit::state_ink(kit::StateTone::danger));
-    const kit::Colour note = kit::state_ink(kit::StateTone::information);
+    const Ink note = kit::state_ink(kit::StateTone::information);
     mark(kit::ChipState::get, 4, 2, note);
     mark(kit::ChipState::online, 4, 2, note);
 

@@ -5,10 +5,9 @@
 // turn, after the events and the alliance and defeat changes and before
 // onTick, ordered by due tick and then by sequence number.
 
-#include "internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
 
 #include "oa/data/script_host/script_host.hpp"
-#include "oa/sim/match_runtime.hpp"
 
 #include "lua.hpp"
 
@@ -76,7 +75,9 @@ int create_timer(lua_State* state, const char* name, bool repeating) {
     timer.period = repeating ? static_cast<int32_t>(ticks) : 0;
     timer.sequence = seat->next_timer_sequence;
     ++seat->next_timer_sequence;
-    const uint32_t now = seat->match != nullptr ? seat->match->state().game.tick : 0;
+    uint32_t now = 0;
+    if (seat->match)
+        seat->hooks.match_tick(seat->hooks.context, &now);
     timer.due = static_cast<int64_t>(now) + ticks;
     timer.waiting = true;
     lua_pushinteger(state, static_cast<lua_Integer>(timer.sequence));
@@ -146,7 +147,8 @@ void run_due_timers(lua_State* state, Seat& seat) {
 
     if (state == nullptr || seat.match == nullptr)
         return;
-    const int64_t tick = static_cast<int64_t>(seat.match->state().game.tick);
+    uint32_t tick = 0;
+    seat.hooks.match_tick(seat.hooks.context, &tick);
     DueRef due[max_timers];
     uint16_t due_count = 0;
     for (uint16_t slot = 0; slot < max_timers; ++slot) {
@@ -185,7 +187,7 @@ void run_due_timers(lua_State* state, Seat& seat) {
         if (!timer.waiting && ref != timer_ref_empty)
             luaL_unref(state, LUA_REGISTRYINDEX, ref);
         script_host::charge_work(state, script_host::element_charge);
-        log_call(seat, "timer", nullptr, 0);
+        seat.hooks.call(seat, "timer", nullptr, 0);
         lua_call(state, 0, 0);
     }
 }

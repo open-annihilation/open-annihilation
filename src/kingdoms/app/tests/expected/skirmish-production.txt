@@ -1,0 +1,47 @@
+@abnar-setup@
+Setup SHA-256: df4b71d10d0db7157c4a24e3c6c70ef93012178690422fdfa7ce8c35c6a56107
+@abnar-ground@
+Play area: 1152x912 pixels.
+@abnar-loading@
+LIVE slot 127 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000
+LIVE slot 244 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000
+Requested match seed: 7
+Tick 100: state cb11fe85, units 2, players 2, projectiles 0
+Tick 200: state e84a62bc, units 3, players 2, projectiles 0
+Tick 300: state 4257c4cc, units 3, players 2, projectiles 0
+Tick 400: state 924ff7be, units 4, players 2, projectiles 0
+Tick 500: state 5ba5cf34, units 3, players 2, projectiles 0
+Tick 600: state c6f1d4bf, units 3, players 2, projectiles 0
+Tick 700: state f35c084a, units 3, players 2, projectiles 0
+Tick 800: state d7dc1540, units 3, players 2, projectiles 0
+Tick 900: state dca388f2, units 3, players 2, projectiles 0
+Tick 1000: state a71e13d9, units 3, players 2, projectiles 0
+Tick 1100: state d77be1b3, units 3, players 2, projectiles 0
+Tick 1200: state 68487fd9, units 3, players 2, projectiles 0
+Tick 1300: state ceec9e44, units 3, players 2, projectiles 0
+Tick 1400: state 8059424b, units 3, players 2, projectiles 0
+Tick 1500: state 93ec82d1, units 3, players 2, projectiles 0
+Tick 1600: state ebfbc0c3, units 3, players 2, projectiles 0
+Tick 1700: state 1e2d512f, units 3, players 2, projectiles 0
+Tick 1800: state c72ece46, units 3, players 2, projectiles 0
+Tick 1900: state 5c70cc64, units 3, players 2, projectiles 0
+Tick 2000: state e1c84bf9, units 4, players 2, projectiles 0
+Tick 2100: state a6724cac, units 5, players 2, projectiles 0
+Tick 2200: state 95a6b38a, units 5, players 2, projectiles 0
+Tick 2300: state 5a241346, units 5, players 2, projectiles 0
+Tick 2400: state ed7292c9, units 5, players 2, projectiles 0
+Tick 2500: state fe634dd7, units 5, players 2, projectiles 0
+Tick 2600: state 4287f7a0, units 5, players 2, projectiles 0
+Tick 2700: state 980294b7, units 6, players 2, projectiles 0
+Tick 2800: state efc8e4d5, units 6, players 2, projectiles 0
+Tick 2900: state 792c0a13, units 6, players 2, projectiles 0
+Tick 3000: state 02254d54, units 7, players 2, projectiles 0
+FINAL slot 127 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000
+FINAL slot 178 TARBLACK #37 XYZ 193006423,4128768,33622871 facing 40960 health 1700
+FINAL slot 213 TARZOM #70 XYZ 211212806,4849664,48329765 facing 44523 health 1111
+FINAL slot 231 TARCASTL #40 XYZ 209715200,4063232,30408704 facing 34090 health 16558
+FINAL slot 244 TARNECRO #59 XYZ 216832251,4063232,44403435 facing 57544 health 16000
+FINAL slot 247 TARCAGE #38 XYZ 207093760,4849664,54001664 facing 32768 health 4608
+FINAL slot 281 TARGARG #46 XYZ 209707682,4063232,38784683 facing 32768 health 39
+SEARCH worked 17 seeds 14 expansions 1100
+Ticks run: 3000 of 3000.

@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// copy_padded, copy_terminated and append_terminated with text shorter than,
+// copy_padded, copy_terminated, append_terminated and cut_at_last_dot with text shorter than,
 // as long as and longer than the field, and the bytes each leaves after the
-// text.
+// text; convert_escaped_newlines on a written line break.
 
 #include "oa/base/text.hpp"
+#include "oa/base/text/encoding.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
@@ -16,8 +17,11 @@
 namespace {
 
 using oa::base::text::append_terminated;
+using oa::base::text::convert_escaped_newlines;
 using oa::base::text::copy_padded;
 using oa::base::text::copy_terminated;
+using oa::base::text::cut_at_last_dot;
+using oa::base::text::iequals;
 using oa::base::text::whole_characters;
 
 /// Returns whether a field holds exactly the given bytes.
@@ -121,7 +125,73 @@ void cuts_between_characters() {
     OA_CHECK(whole_characters("a\xC1\x81", 2) == 2);
 }
 
+void cuts_at_the_last_dot() {
+    char path[] = {'a', '.', 'b', '.', 'c', '\0', '.', '\xee'};
+    OA_CHECK(cut_at_last_dot(path) == path);
+    OA_CHECK(std::memcmp(path, "a.b\0c\0.\xee", 8) == 0);
+    char plain[] = {'a', 'b', '\0', '.', '\xee'};
+    OA_CHECK(cut_at_last_dot(plain) == plain);
+    OA_CHECK(std::memcmp(plain, "ab\0.\xee", 5) == 0);
+    char first[] = {'.', 'x', '\0'};
+    OA_CHECK(cut_at_last_dot(first) == first);
+    OA_CHECK(std::memcmp(first, "\0x\0", 3) == 0);
+    char directory[] = "maps\\v1.0\\thing";
+    cut_at_last_dot(directory);
+    OA_CHECK(std::strcmp(directory, "maps\\v1") == 0);
+    char empty[] = {'\0', '\xee'};
+    OA_CHECK(cut_at_last_dot(empty) == empty);
+    OA_CHECK(std::memcmp(empty, "\0\xee", 2) == 0);
+}
+
+void converts_escaped_newlines() {
+    char text[] = "Line one\\nLine two";
+    convert_escaped_newlines(text);
+    OA_CHECK(std::strcmp(text, "Line one\r\nLine two") == 0);
+}
+
+void compares_without_case() {
+    OA_CHECK(iequals("", ""));
+    OA_CHECK(iequals("abc", "abc"));
+    OA_CHECK(iequals("AbC", "aBc"));
+    OA_CHECK(iequals("OAMOD.YAML", "oamod.yaml"));
+    OA_CHECK(iequals("a1_\\Z", "A1_\\z"));
+    OA_CHECK(iequals("z", "Z"));
+    OA_CHECK(iequals("Z", "z"));
+    // Nothing past each text is read: the bytes after these views differ.
+    const char left_bytes[] = {'a', 'b', 'X'};
+    const char right_bytes[] = {'a', 'b', 'Y'};
+    OA_CHECK(iequals(std::string_view(left_bytes, 2), std::string_view(right_bytes, 2)));
+    OA_CHECK(!iequals("abc", "abd"));
+    OA_CHECK(!iequals("abc", "ab"));
+    OA_CHECK(!iequals("ab", "abc"));
+    OA_CHECK(!iequals("", "a"));
+    // Only A-Z fold: the byte after 'Z' and bytes past ASCII do not.
+    OA_CHECK(!iequals("Z", "["));
+    OA_CHECK(!iequals("[", "{"));
+    OA_CHECK(!iequals("\xC0", "\xE0"));
+    OA_CHECK(iequals("\xC0", "\xC0"));
+}
+
+/// Checks each direction independently against Windows-1252.
+void windows_1252_bytes() {
+    // The five unassigned bytes retain their control characters.
+    constexpr std::u32string_view marks = U"€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8DŽ\x8F\x90‘’“”•–—˜™š›œ\x9DžŸ";
+    static_assert(marks.size() == 32);
+    for (unsigned index = 0; index < 256; ++index) {
+        const auto byte = static_cast<uint8_t>(index);
+        const char32_t expected = index >= 128 && index < 160 ? marks[index - 128] : index;
+        OA_CHECK(oa::base::text::code_page_character(byte) == expected);
+        OA_CHECK(oa::base::text::code_page_byte(expected) == byte);
+    }
+    OA_CHECK(!oa::base::text::code_page_byte(0x80));
+    OA_CHECK(!oa::base::text::code_page_byte(0x100));
+}
+
 int main() {
+    windows_1252_bytes();
+    compares_without_case();
+    converts_escaped_newlines();
+    cuts_at_the_last_dot();
     cuts_between_characters();
     padded_copies();
     terminated_copies();

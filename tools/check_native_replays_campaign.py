@@ -31,25 +31,18 @@ The scratch folders are removed whatever happens, so a second run starts as
 the first did. The script exits 77 when no game data is installed.
 """
 
-import argparse
 import json
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
 import zipfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import show
+from native_offline import Failure, preferences_text, RUNNER
+
 
 RUN_TIMEOUT_SECONDS = 900
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-)
 CAMPAIGN = "Arm Campaign"
 MISSIONS = {
     0: ("1: A Hero Returns", 2400, True),
@@ -86,69 +79,19 @@ TRACE_RECORDS_PER_TICK = 8
 TRACE_STRIDE = TRACE_RECORD_BYTES * TRACE_RECORDS_PER_TICK
 
 
-class ScriptFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-def quote_preference(text):
-    """One preferences token, quoted as the file stores it."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+# Preferences that record nothing on their own and ask no question.
+PREFERENCES = (("open-annihilation.first-run", "done"), ("open-annihilation.replays.record", "off"))
 
 
 def write_preferences(path):
-    """A preferences file that records nothing on its own and asks no question."""
-    lines = [
-        PREFERENCES_HEADER,
-        quote_preference("open-annihilation.update-check") + " " + quote_preference("never"),
-        quote_preference("open-annihilation.content-updates") + " " + quote_preference("never"),
-        quote_preference("open-annihilation.first-run") + " " + quote_preference("done"),
-        quote_preference("open-annihilation.replays.record") + " " + quote_preference("off"),
-    ]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def game_environment():
-    """The environment every run of the game takes: no window, no sound."""
-    return dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-
-
-def game_command(native, game_dir, arguments):
-    """The command line of one headless run of the game."""
-    return [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--headless-check",
-        *arguments,
-    ]
+    """Writes PREFERENCES to a file."""
+    path.write_text(preferences_text(*PREFERENCES), encoding="utf-8")
 
 
 def run_game(native, game_dir, work, arguments):
-    """Runs the game to its end. Returns its status and combined output."""
-    result = subprocess.run(
-        game_command(native, game_dir, arguments),
-        cwd=work,
-        env=game_environment(),
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
-
-
-def show(output):
-    """Prints a run's output, so that a failure carries it."""
-    print(output, end="" if output.endswith("\n") or output == "" else "\n")
+    """Runs the game headless to its end. Returns its status and combined output."""
+    return native_check.run_game(native, game_dir, work, "--headless-check", *arguments,
+                                 timeout=RUN_TIMEOUT_SECONDS)
 
 
 def trace_ticks(path):
@@ -214,21 +157,13 @@ def oa_tool_beside(native):
         if parent == directory:
             break
         directory = parent
-    raise ScriptFailure("oa-tool was not beside the game at " + str(native))
+    raise Failure("oa-tool was not beside the game at " + str(native))
 
 
 def run_tool(tool, work, arguments):
     """Runs oa-tool. Returns its status and combined output."""
-    result = subprocess.run(
-        [str(tool), *arguments],
-        cwd=work,
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
+    result = native_check.finished([tool, *arguments], cwd=work, timeout=RUN_TIMEOUT_SECONDS)
+    return result.returncode, native_check.printed(result)
 
 
 def expect_campaign_meta(replay, mission, mission_name):
@@ -238,7 +173,7 @@ def expect_campaign_meta(replay, mission, mission_name):
         meta = json.loads(archive.read("meta.json"))
         manifest = json.loads(archive.read("manifest.json"))
     if names[:3] != ["oademo", "meta.json", "manifest.json"] or "recording.tad.zst" not in names:
-        raise ScriptFailure(f"the replay holds the entries {names}")
+        raise Failure(f"the replay holds the entries {names}")
     recorded = meta.get("recorded", {})
     game = meta.get("game", {})
     recording = meta.get("recording", {})
@@ -251,16 +186,16 @@ def expect_campaign_meta(replay, mission, mission_name):
         or not recording.get("addresses_removed")
         or recording.get("packets", 0) < 2
     ):
-        raise ScriptFailure(f"meta.json describes the game as {json.dumps(meta)[:800]}")
+        raise Failure(f"meta.json describes the game as {json.dumps(meta)[:800]}")
     map_name = meta.get("map", {}).get("name")
     if not map_name or not same_name(map_name, mission_name):
-        raise ScriptFailure(f"the replay names the map {map_name!r}, not {mission_name!r}")
+        raise Failure(f"the replay names the map {map_name!r}, not {mission_name!r}")
     expansions = meta.get("content", {}).get("expansions", [])
     needs = manifest.get("needs", [])
     if "campaign" not in expansions or not any(
         need.get("kind") == "expansion" and need.get("id") == "campaign" for need in needs
     ):
-        raise ScriptFailure(
+        raise Failure(
             f"the replay does not name the campaign expansion ({expansions}, {needs})"
         )
     players = meta.get("players", [])
@@ -270,7 +205,7 @@ def expect_campaign_meta(replay, mission, mission_name):
         or not players[0].get("recorded_here")
         or players[1].get("kind") != "computer"
     ):
-        raise ScriptFailure(f"meta.json names the players {players}")
+        raise Failure(f"meta.json names the players {players}")
     return meta
 
 
@@ -301,24 +236,24 @@ def expect_clean_playback(native, game_dir, work, replay, label, ticks=PLAY_CEIL
     finished = DEMO_TICK.search(output)
     if found is None or finished is None or status != 0 or "demo check failed" in output:
         show(output)
-        raise ScriptFailure(
+        raise Failure(
             f"playing {replay.name} exited with {status} and was not clean and paced"
         )
     if found.group(2) != "0" or found.group(3) != "0":
         show(output)
-        raise ScriptFailure(
+        raise Failure(
             f"playing {replay.name} had {found.group(2)} record errors and "
             f"{found.group(3)} tick errors"
         )
     if int(finished.group(1)) < 2 or int(finished.group(3)) < 2:
         show(output)
-        raise ScriptFailure(
+        raise Failure(
             f"playing {replay.name} finished at tick {finished.group(1)} "
             f"after {finished.group(3)} frames"
         )
     if "demo map" in output and "is not installed" in output:
         show(output)
-        raise ScriptFailure(f"playing {replay.name} could not find the mission's map")
+        raise Failure(f"playing {replay.name} could not find the mission's map")
     return output
 
 
@@ -329,7 +264,7 @@ def expect_same_end(live, playback, label):
     if not live_rows or live_rows != {slot: played_rows.get(slot) for slot in live_rows}:
         show(live)
         show(playback)
-        raise ScriptFailure(f"{label}: the seats {live_rows} played back as {played_rows}")
+        raise Failure(f"{label}: the seats {live_rows} played back as {played_rows}")
     live_features = feature_rows(live)
     played_features = feature_rows(playback)
     paired = (
@@ -340,7 +275,7 @@ def expect_same_end(live, playback, label):
         if live_name not in live_features or live_features[live_name] != played_features.get(
             played_name
         ):
-            raise ScriptFailure(
+            raise Failure(
                 f"{label}: {live_name} is {live_features.get(live_name)}; "
                 f"the replay's {played_name} is {played_features.get(played_name)}"
             )
@@ -371,17 +306,17 @@ def expect_created(native, game_dir, work, replay, units, label):
     found = DEMO_SUMMARY.search(output)
     if found is None or "demo check failed: the replay was not clean" in output:
         show(output)
-        raise ScriptFailure(f"{label}: one tick of {replay.name} exited with {status}")
+        raise Failure(f"{label}: one tick of {replay.name} exited with {status}")
     if found.group(2) != "0" or found.group(3) != "0":
         show(output)
-        raise ScriptFailure(
+        raise Failure(
             f"{label}: one tick of {replay.name} had {found.group(2)} record errors and "
             f"{found.group(3)} tick errors"
         )
     created = int(found.group(1))
     if created != units:
         show(output)
-        raise ScriptFailure(
+        raise Failure(
             f"{label}: the replay created {created} units at tick 1; "
             f"the mission placed {units} at tick 0"
         )
@@ -419,11 +354,11 @@ def run_mission(native, game_dir, work, mission, ticks, label, extra):
     status, output = run_game(native, game_dir, work, arguments)
     if status != 0:
         show(output)
-        raise ScriptFailure(f"mission {mission} {label} exited with {status}")
+        raise Failure(f"mission {mission} {label} exited with {status}")
     result = RESULT.search(output)
     if result is None or int(result.group(2)) != 0 or int(result.group(3)) != 0:
         show(output)
-        raise ScriptFailure(f"mission {mission} {label} did not run clean")
+        raise Failure(f"mission {mission} {label} did not run clean")
     return output
 
 
@@ -443,21 +378,21 @@ def expect_same_traces(native, game_dir, work, mission, ticks, stem, past_outcom
         )
         if not trace.is_file():
             show(output)
-            raise ScriptFailure(f"mission {mission} {stem} {label} wrote no trace")
+            raise Failure(f"mission {mission} {stem} {label} wrote no trace")
         held = trace_ticks(trace)
         if held is None or held < 1:
-            raise ScriptFailure(f"the {label} trace of mission {mission} {stem} holds {held} ticks")
+            raise Failure(f"the {label} trace of mission {mission} {stem} holds {held} ticks")
         traces[label] = trace.read_bytes()
         outputs[label] = output
         if label == "off":
             folder = work / f"mission-{mission}-{stem}-{label}"
             written = list(folder.rglob("*.oademo")) if folder.is_dir() else []
             if written:
-                raise ScriptFailure(
+                raise Failure(
                     f"mission {mission} {stem} without --record-game wrote {written}"
                 )
     if traces["off"] != traces["on"]:
-        raise ScriptFailure(
+        raise Failure(
             f"mission {mission} {stem}: the traces differ with recording on and off "
             f"({len(traces['off'])} and {len(traces['on'])} bytes)"
         )
@@ -469,7 +404,7 @@ def expect_played_file(native, game_dir, work, replay, live, label, ticks, units
     playback = expect_clean_playback(native, game_dir, work, replay, label)
     finished = DEMO_TICK.search(playback)
     if int(finished.group(1)) != ticks:
-        raise ScriptFailure(
+        raise Failure(
             f"{label}: the replay plays to tick {finished.group(1)}, not {ticks}"
         )
     expect_same_end(live, playback, label)
@@ -482,14 +417,7 @@ def expect_indexed(native, game_dir, work, replay, end_tick, players, shows):
     user = work / "mission-index"
     preferences = work / "mission-0-index.conf"
     output = work / "mission-0-index.json"
-    lines = [
-        PREFERENCES_HEADER,
-        quote_preference("open-annihilation.update-check") + " " + quote_preference("never"),
-        quote_preference("open-annihilation.content-updates") + " " + quote_preference("never"),
-        quote_preference("open-annihilation.first-run") + " " + quote_preference("done"),
-        quote_preference("open-annihilation.replays.record") + " " + quote_preference("off"),
-    ]
-    preferences.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_preferences(preferences)
     print(f"replays campaign: indexing {replay.name}", flush=True)
     command = [
         *RUNNER,
@@ -507,31 +435,22 @@ def expect_indexed(native, game_dir, work, replay, end_tick, players, shows):
         "--preferences-file",
         str(preferences),
     ]
-    result = subprocess.run(
-        command,
-        cwd=work,
-        env=game_environment(),
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
+    result = native_check.finished(command, cwd=work, timeout=RUN_TIMEOUT_SECONDS)
     text = result.stdout + result.stderr
     if result.returncode != 0 or not output.is_file():
         show(text)
-        raise ScriptFailure(
+        raise Failure(
             f"indexing {replay.name} ended with status {result.returncode}"
         )
     try:
         parsed = json.loads(output.read_text(encoding="utf-8"))
     except (UnicodeError, ValueError) as error:
         show(text)
-        raise ScriptFailure(f"the index of {replay.name} is not JSON: {error}") from error
+        raise Failure(f"the index of {replay.name} is not JSON: {error}") from error
     ended = parsed.get("ended", {})
     if ended.get("how") != "finished" or ended.get("tick") != end_tick:
         show(text)
-        raise ScriptFailure(
+        raise Failure(
             f"{replay.name} indexed ended {ended.get('how')} at tick {ended.get('tick')}, "
             f"not finished at {end_tick}"
         )
@@ -549,7 +468,7 @@ def expect_indexed(native, game_dir, work, replay, end_tick, players, shows):
         or (shows == "Won" and player not in winners)
         or (shows == "Lost" and (player in winners or not winners))
     ):
-        raise ScriptFailure(
+        raise Failure(
             f"{replay.name} does not show {shows} for player {player}: {result}"
         )
     print(
@@ -567,14 +486,14 @@ def expect_mission_zero(native, game_dir, work):
     victory = OUTCOME.search(long_outputs["off"])
     if victory is None or victory.group(1) != "victory":
         show(long_outputs["off"])
-        raise ScriptFailure("mission 0's 2400-tick run printed no victory")
+        raise Failure("mission 0's 2400-tick run printed no victory")
     victory_tick = int(victory.group(2))
     own_outputs, own_bytes = expect_same_traces(
         native, game_dir, work, 0, victory_tick, "own", past_outcome=True
     )
     own_ticks = (own_bytes - TRACE_HEADER_BYTES) // TRACE_STRIDE
     if own_bytes != TRACE_HEADER_BYTES + victory_tick * TRACE_STRIDE or own_ticks != victory_tick:
-        raise ScriptFailure(
+        raise Failure(
             f"mission 0's own trace is {own_bytes} bytes, {own_ticks} ticks, not victory tick "
             f"{victory_tick}"
         )
@@ -591,20 +510,20 @@ def expect_mission_zero(native, game_dir, work):
     )
     if not replay.is_file() or "campaign: recorded the game to " not in live:
         show(live)
-        raise ScriptFailure("mission 0's victory recording wrote no replay")
+        raise Failure("mission 0's victory recording wrote no replay")
     units = tick_zero_units(live)
     if units is None:
         show(live)
-        raise ScriptFailure("mission 0 placed no units at the start")
+        raise Failure("mission 0 placed no units at the start")
     meta = expect_campaign_meta(replay, 0, mission_name)
     game = meta.get("game", {})
     if game.get("ended") != "finished" or game.get("length_ticks") != victory_tick:
-        raise ScriptFailure(
+        raise Failure(
             f"mission 0 ended at tick {victory_tick}, and the replay says "
             f"{game.get('ended')} length {game.get('length_ticks')}"
         )
     if game.get("campaign", {}).get("mission") != 0:
-        raise ScriptFailure(f"mission 0's replay is mission {game.get('campaign')}")
+        raise Failure(f"mission 0's replay is mission {game.get('campaign')}")
     _playback, created = expect_played_file(
         native, game_dir, work, replay, live, "mission-0", victory_tick, units
     )
@@ -635,19 +554,19 @@ def expect_mission_eight(native, game_dir, work):
         output = run_mission(native, game_dir, work, 8, ticks, label, extra)
         if not trace.is_file():
             show(output)
-            raise ScriptFailure(f"mission 8 with recording {label} wrote no trace")
+            raise Failure(f"mission 8 with recording {label} wrote no trace")
         outputs[label] = (output, trace.read_bytes())
         if label == "off":
             written = list(user.rglob("*.oademo"))
             if written:
-                raise ScriptFailure(f"mission 8 without --record-game wrote {written}")
+                raise Failure(f"mission 8 without --record-game wrote {written}")
         else:
             replay = user / "mission.oademo"
             if not replay.is_file() or "campaign: recorded the game to " not in output:
                 show(output)
-                raise ScriptFailure("mission 8 with --record-game wrote no replay")
+                raise Failure("mission 8 with --record-game wrote no replay")
     if outputs["off"][1] != outputs["on"][1]:
-        raise ScriptFailure(
+        raise Failure(
             f"mission 8: the traces differ with recording on and off "
             f"({len(outputs['off'][1])} and {len(outputs['on'][1])} bytes)"
         )
@@ -659,23 +578,23 @@ def expect_mission_eight(native, game_dir, work):
     meta = expect_campaign_meta(replay, 8, mission_name)
     game = meta.get("game", {})
     if game.get("ended") != ended or game.get("length_ticks") != outcome_tick:
-        raise ScriptFailure(
+        raise Failure(
             f"mission 8 ended {outcome} at tick {outcome_tick}, and the replay says "
             f"{game.get('ended')} length {game.get('length_ticks')}"
         )
     advances = list(ADVANCE.finditer(live))
     if advances:
-        raise ScriptFailure(f"mission 8 advanced to mission {advances[-1].group(1)}")
+        raise Failure(f"mission 8 advanced to mission {advances[-1].group(1)}")
     units = tick_zero_units(live)
     if units is None:
         show(live)
-        raise ScriptFailure("mission 8 placed no units at the start")
+        raise Failure("mission 8 placed no units at the start")
     length = game.get("length_ticks")
     _playback, created = expect_played_file(
         native, game_dir, work, replay, live, "mission-8", length, units
     )
     if outcome != "defeat":
-        raise ScriptFailure(f"mission 8 ended {outcome}, not a defeat")
+        raise Failure(f"mission 8 ended {outcome}, not a defeat")
     expect_indexed(native, game_dir, work, replay, length, meta.get("players", []), "Lost")
     trace_bytes = len(outputs["off"][1])
     print(
@@ -716,14 +635,14 @@ def expect_tad_round_trip(native, game_dir, work, tool, oademo, length):
     )
     if status != 0 or not unpacked.is_file():
         show(output)
-        raise ScriptFailure(f"unpacking {oademo.name} exited with {status}")
+        raise Failure(f"unpacking {oademo.name} exited with {status}")
     packed = work / "packed.oademo"
     status, output = run_tool(
         tool, work, ["replay", "pack", str(unpacked), "--out", str(packed)]
     )
     if status != 0 or not packed.is_file():
         show(output)
-        raise ScriptFailure(f"packing {unpacked.name} exited with {status}")
+        raise Failure(f"packing {unpacked.name} exited with {status}")
     files = (
         ("record-game", recorded),
         ("net-record", net_recorded),
@@ -732,11 +651,11 @@ def expect_tad_round_trip(native, game_dir, work, tool, oademo, length):
     )
     for label, path in files:
         if not path.is_file():
-            raise ScriptFailure(f"the {label} recording {path.name} was not written")
+            raise Failure(f"the {label} recording {path.name} was not written")
         playback = expect_clean_playback(native, game_dir, work, path, "tad-" + label)
         finished = DEMO_TICK.search(playback)
         if int(finished.group(1)) != length:
-            raise ScriptFailure(
+            raise Failure(
                 f"the {label} recording plays to tick {finished.group(1)}, not {length}"
             )
     print(
@@ -749,49 +668,22 @@ def expect_tad_round_trip(native, game_dir, work, tool, oademo, length):
 def expect_away_pause(native, game_dir, work):
     """Losing the window's focus pauses mission 0 while it is recorded."""
     user = work / "away"
-    preferences = work / "away.conf"
-    write_preferences(preferences)
     replay = work / "away.oademo"
-    result = subprocess.run(
-        [
-            *RUNNER,
-            str(native),
-            "--game-dir",
-            str(game_dir),
-            "--skip-intro",
-            "--mute",
-            "--check-away-pause",
-            "--campaign",
-            CAMPAIGN,
-            "--mission",
-            "0",
-            "--record-game",
-            str(replay),
-            "--user-folder",
-            str(user),
-            "--preferences-file",
-            str(preferences),
-        ],
-        cwd=work,
-        env=game_environment(),
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    output = result.stdout + result.stderr
+    status, output = native_check.launch(
+        native, game_dir, work, "away", "--check-away-pause", "--campaign", CAMPAIGN, "--mission", 0,
+        "--record-game", replay,
+        rows=PREFERENCES, user_folder=user, timeout=RUN_TIMEOUT_SECONDS)
     started = f"campaign start: {CAMPAIGN} mission 0"
     if (
-        result.returncode != 0
+        status != 0
         or AWAY_HELD not in output
         or AWAY_STEP not in output
         or started not in output
         or not replay.is_file()
     ):
         show(output)
-        raise ScriptFailure(
-            f"away pause on mission 0 exited with {result.returncode}, "
+        raise Failure(
+            f"away pause on mission 0 exited with {status}, "
             f"started the mission: {started in output}, "
             f"its lines say mission: {AWAY_HELD in output and AWAY_STEP in output}, "
             f"and the replay exists: {replay.is_file()}"
@@ -800,34 +692,25 @@ def expect_away_pause(native, game_dir, work):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    game_dir = args.game_dir.resolve()
+    args = native_check.arguments(__doc__)
+    game_dir = args.game_dir
     if not game_dir.is_dir():
         print("replays campaign: skipped, no installed game")
         return 77
-    native = args.native.resolve()
+    native = args.native
     tool = oa_tool_beside(native)
-    scratch_root = args.scratch_root.resolve()
-    scratch_root.mkdir(parents=True, exist_ok=True)
+    scratch_root = args.scratch_root
     with tempfile.TemporaryDirectory(
         prefix="native-replays-campaign-", dir=scratch_root
     ) as temporary:
         work = Path(temporary)
-        try:
-            expect_mission_zero(native, game_dir, work)
-            oademo, length = expect_mission_eight(native, game_dir, work)
-            expect_tad_round_trip(native, game_dir, work, tool, oademo, length)
-            expect_away_pause(native, game_dir, work)
-        except ScriptFailure as failure:
-            print(f"replays campaign: FAILED: {failure}")
-            return 1
+        expect_mission_zero(native, game_dir, work)
+        oademo, length = expect_mission_eight(native, game_dir, work)
+        expect_tad_round_trip(native, game_dir, work, tool, oademo, length)
+        expect_away_pause(native, game_dir, work)
     print("replays campaign: all checks passed")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    native_check.run(main, "replays campaign")

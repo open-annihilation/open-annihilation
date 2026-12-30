@@ -1,0 +1,32 @@
+open-annihilation reference cases, format 1
+checksum 56382adc1d65a48f
+What the game does in fixed cases, for startup_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+edit_position cases 11
+target	requested	edit_length	edit_caret	edit_scroll	edit_first	edit_last	first_change	change_count
+0:0	-1	5	1	0	1	4	0	1
+0:0	0	5	1	0	1	4	1	1
+0:0	3	5	1	0	1	4	2	1
+0:0	5	5	1	0	1	4	3	1
+0:0	9	5	1	0	1	4	4	1
+0:0	1	0	2	0	0	0	5	1
+0:0	2	10	1	1	2	8	6	1
+0:0	4	10	1	1	2	8	7	1
+0:0	8	10	1	1	2	8	8	1
+0:0	2147483647	10	1	0	0	1	9	1
+0:0	-2147483648	10	1	0	0	1	10	1
+
+edit_position changes 11
+buffer	offset	value
+0	149	0x00
+0	149	0x00
+0	149	0x03
+0	149	0x05
+0	149	0x05
+0	149	0x00
+0	149	0x02
+0	149	0x04
+0	149	0x08
+0	149	0x0a
+0	149	0x00

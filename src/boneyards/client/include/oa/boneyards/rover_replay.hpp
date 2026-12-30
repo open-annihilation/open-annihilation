@@ -33,6 +33,10 @@
 // login's system alert callback for alerts and pages. Members, lines and
 // echoes reach only the entered room; room-list updates reach its area.
 //
+// A login goes to a server of Rover's list, by its location, as it does with
+// Rover. One that names no listed server reaches none: start_login reports
+// stage 4 failed, and no line of the file is used up.
+//
 // A replay file holds one entry per line; blank lines and lines starting
 // with '#' are ignored:
 //   delay N          pumps between a request and the replies on the lines
@@ -41,6 +45,8 @@
 //                    a login progress report, queued by start_login; the
 //                    confirmation (stage 8, result 0) names the user id
 //                    echoes come from
+//   next_login       the progress lines after it answer the session's next
+//                    login; the last such lines answer every later one
 //   alert KIND TEXT[|NOTIFICATION_TYPE]
 //                    a system alert of KIND (0 ticker, 1 message box, 2
 //                    page, 3 notification) whose bag holds the command and,
@@ -51,14 +57,14 @@
 //   page USER_ID TEXT
 //                    alert 2 from USER_ID, the bag also holding user_id
 //                    (uint)
-//   dossier KEY int VALUE
+//   dossier KEY int|uint VALUE
 //   dossier KEY string TEXT
 //                    a dossier field; request_get_profile for the user id
 //                    the login confirmed answers, when no profile lines name
 //                    it, with a bag of every field and user_id (uint)
-//   profile USER_ID KEY int VALUE
+//   profile USER_ID KEY int|uint VALUE
 //   profile USER_ID KEY string TEXT
-//   ladder_profile USER_ID LADDER_ID SUBID KEY int VALUE
+//   ladder_profile USER_ID LADDER_ID SUBID KEY int|uint VALUE
 //   ladder_profile USER_ID LADDER_ID SUBID KEY string TEXT
 //                    a field of USER_ID's profile, or of its ladder standing
 //                    LADDER_ID/SUBID; request_get_profile (slot 63) for
@@ -79,6 +85,10 @@
 //   located_field KEY int|uint VALUE
 //   located_field KEY string TEXT
 //                    a field of the last located answer's bag
+//   area AREA ACTIVITY NAME
+//                    a chat area; request_areas (slot 68) answers with those
+//                    whose ids match under its mask, the last marked as
+//                    ending the list
 //   room AREA ROOM USERS TYPE NEEDS_PW [global] NAME[|DESCRIPTION[|TAG]]
 //                    a row of AREA's room list (NEEDS_PW 1 when a password
 //                    is needed; the word global, when present, is the
@@ -89,10 +99,11 @@
 //                    the answer to entering (slot 10) or switching to (slot
 //                    11) ROOM (0 entered); once entered, the room's members
 //                    and lines follow, then the updates after this line
-//   member AREA ROOM USER_ID LATENCY ICON RANK ALLEGIANCE NAME
+//   member AREA ROOM USER_ID LATENCY ICON RANK ALLEGIANCE NAME [house HOUSE]
 //   said AREA ROOM USER_ID TEXT
 //                    a member of ROOM and a line said there (USER_ID 0: a
-//                    line from the server)
+//                    line from the server); HOUSE is the member's house in
+//                    the Kingdoms game, left out when they are in none
 //   update CHANGE AREA ROOM USERS TYPE NEEDS_PW NAME[|DESCRIPTION[|TAG]]
 //                    a room-list row of AREA through the entered room's
 //                    room-list feed (CHANGE 0 adds or refreshes, 1 removes),
@@ -141,12 +152,26 @@
 //   record RECORD    another record oa-rover receives, delivered after the
 //                    launch line it follows (a debriefing, say)
 //   reply RECORD     an inbound record answering the next outbound whose
-//                    text contains command=matchmaking_ or command=quickplay_.
-//                    The delay in force applies. A delay of 0 is delivered
-//                    in that same pump
+//                    text contains command=matchmaking_ or command=quickplay_,
+//                    or is a profile change (command=set_profile). The delay
+//                    in force applies. A delay of 0 is delivered in that same
+//                    pump
+//   crusades_reply RECORD
+//                    the same for the next request sent to the Crusades
+//                    service (entering, leaving and the territory requests).
+//                    Those requests take these lines in order and never a
+//                    reply line
 //   then RECORD      another inbound record delivered with the reply it
 //                    follows, in the same answer; it is an error unless a
-//                    reply (or another then) came before it
+//                    reply, a crusades_reply, an answer or another then came
+//                    before it
+//   answer COMMAND RECORD
+//                    an inbound record answering the next outbound whose
+//                    command is COMMAND. The delay in force applies, and then
+//                    lines may follow it as they follow a reply. Kingdoms'
+//                    battle requests (slots 14, 16, 18, 20 and 22) go to
+//                    oa-rover and are answered this way; the battle and
+//                    launch lines answer Total Annihilation's
 #pragma once
 
 #include "oa/boneyards/service.hpp"
@@ -182,13 +207,16 @@ std::size_t rover_replay_room_count(uint32_t area_id);
 
 // The requests of the consoles a Central Command session would carry out.
 enum class ReplayRequest : uint8_t {
-    say,         // send_chat (slot 13)
-    page,        // send_page_by_name (slot 41)
-    switch_room, // slot 11
-    leave_room,  // slot 12, for a room other than 0
-    create_room, // slot 69
-    fetch,       // fetch_http_file (slot 32): the URL in text, the file in path
-    record,      // a record oa-rover queued for the Boneyards: its text
+    say,           // send_chat (slot 13)
+    page,          // send_page_by_name (slot 41) or send_page_by_id (slot 42)
+    enter_room,    // slot 10
+    switch_room,   // slot 11
+    leave_room,    // slot 12, for a room other than 0
+    create_room,   // slot 69
+    leave_battles, // slot 17, for the area in area_id
+    fetch,         // fetch_http_file (slot 32): the URL in text, the file in path
+    record,        // a record oa-rover queued for the Boneyards: its text
+    logout,        // send_logout (slot 8): the user id in target_user_id
 };
 
 inline constexpr std::size_t kReplaySentNameCapacity = 0x40;
@@ -196,9 +224,10 @@ inline constexpr std::size_t kReplaySentNameCapacity = 0x40;
 inline constexpr std::size_t kReplaySentTextCapacity = 0x401;
 
 // One request with its arguments; the fields a request lacks are 0 or "".
-// The area and room are the say's, the room switched to, the room left or
+// The area and room are the say's, the room entered or switched to, the room left or
 // the area of a creation; the old ones the room a switch leaves once the
-// new one is entered. The name is the user paged or the frequency created;
+// new one is entered. The name is the user paged or the frequency created, or
+// "" for a page by id, which names its user in target_user_id;
 // the text the message said or paged, the frequency's description, or a
 // record's text.
 struct ReplaySent {
@@ -207,7 +236,7 @@ struct ReplaySent {
     uint32_t room_id;
     uint32_t old_area_id;
     uint32_t old_room_id;
-    uint32_t target_user_id; // say: 0 for the whole room
+    uint32_t target_user_id; // say: 0 for the whole room; page: 0 for one by name
     char name[kReplaySentNameCapacity];
     char text[kReplaySentTextCapacity];
     char password[kReplaySentNameCapacity]; // switch_room, create_room
@@ -225,6 +254,20 @@ std::size_t rover_replay_sent_count();
 /// @param[out] out request and its arguments
 /// @return false past the last request
 bool rover_replay_sent(std::size_t index, ReplaySent* out);
+
+// The server, the name and the password a login was asked for with. It is not one of the
+// requests above, which a session sends once it is logged in.
+struct ReplayLogin {
+    char server[kReplaySentNameCapacity]{};
+    char name[kReplaySentNameCapacity]{};
+    char password[kReplaySentNameCapacity]{};
+};
+
+/// Returns the last login the installed replay was asked for.
+///
+/// @param[out] out the login's server, name and password
+/// @return false before the first login since the replay was installed
+bool rover_replay_login(ReplayLogin* out);
 
 // What the installed replay's room, member and said lines record: row
 // `index` of `area_id`'s room list, and member or line `index` of one of its

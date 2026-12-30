@@ -107,6 +107,12 @@ struct LanguageEntry {
 /// The word the settings keep for the operating system's choice of language.
 inline constexpr std::string_view system_choice = "system";
 
+/// Tests whether a preference names the system default.
+///
+/// @param text the stored preference
+/// @return true for "system" in any ASCII letter case
+[[nodiscard]] bool names_system(std::string_view text) noexcept;
+
 /// The most languages a fallback chain holds: a language, the fallbacks an
 /// entry may list and English.
 inline constexpr std::size_t most_chain_languages = 6;
@@ -123,9 +129,12 @@ struct FallbackChain {
     /// Returns the chain's languages.
     ///
     /// @return the first `count` entries of `languages`
-    [[nodiscard]] std::span<const Language* const> view() const noexcept {
+    [[nodiscard]] std::span<const Language* const> view() const& noexcept {
         return {languages.data(), count};
     }
+
+    /// Prevents borrowing the array of a temporary chain.
+    void view() const&& = delete;
 };
 
 /// Returns every live language: English first, then the built-in and
@@ -167,6 +176,13 @@ struct FallbackChain {
 /// @return true when the setting, the operating system's locale or 3.1c's
 ///     command-line word may choose it
 [[nodiscard]] bool playable(const Language& language) noexcept;
+
+/// Tells whether Kingdoms lists a language: it is compiled into the game,
+/// its letters are in the game fonts, and this build can show it.
+///
+/// @param language the language
+/// @return true for English, German, Spanish, French and Italian
+[[nodiscard]] bool game_font_language(const Language& language) noexcept;
 
 /// Tells whether a language turns Unicode multiplayer chat on while it is
 /// shown: its text is held in UTF-8 (TextNeeds::modern_fonts, or

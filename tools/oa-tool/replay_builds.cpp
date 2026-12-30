@@ -8,7 +8,8 @@
 #include "arguments.hpp"
 #include "command.hpp"
 
-#include "oa/app/game_directory.hpp"
+#include "oa/app/game_files/game_directory.hpp"
+#include "oa/app/profile_data_layout.hpp"
 #include "oa/core/unit_def.h"
 #include "oa/data/defs/asset_files.hpp"
 #include "oa/data/defs/files.hpp"

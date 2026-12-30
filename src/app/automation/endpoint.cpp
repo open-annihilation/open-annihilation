@@ -7,8 +7,7 @@
 #include "requests.hpp"
 #include "token.hpp"
 
-#include "oa/app/app.hpp"
-#include "oa/core/game_state.h"
+#include "oa/app/automation/event_feed.hpp"
 #include "oa/platform/log_files.hpp"
 
 #include <algorithm>
@@ -63,17 +62,6 @@ uint64_t steady_us() {
                                      std::chrono::steady_clock::now().time_since_epoch()
     )
                                      .count());
-}
-
-/// Returns this process's id.
-///
-/// @return the id
-uint64_t process_id() {
-#ifdef _WIN32
-    return GetCurrentProcessId();
-#else
-    return static_cast<uint64_t>(getpid());
-#endif
 }
 
 /// Returns a path as UTF-8 text.
@@ -206,6 +194,14 @@ const std::string* string_field(const Json& request, std::string_view name) {
 
 } // namespace
 
+uint64_t process_id() {
+#ifdef _WIN32
+    return GetCurrentProcessId();
+#else
+    return static_cast<uint64_t>(getpid());
+#endif
+}
+
 void Answer::refuse(std::string_view code, std::string_view message, std::string_view field) {
     error_code = code;
     error_message = message;
@@ -270,10 +266,7 @@ bool Endpoint::listening() const noexcept {
 }
 
 uint32_t Endpoint::tick() const noexcept {
-    if (automation_host_.match_game == nullptr)
-        return 0;
-    const oa::Game* game = automation_host_.match_game(automation_host_.context);
-    return game != nullptr ? game->tick : 0;
+    return game_ != nullptr ? game_->tick(game_->context) : 0;
 }
 
 bool Endpoint::take_quit() noexcept {
@@ -329,15 +322,12 @@ void Endpoint::send_event(JsonWriter& event) {
 }
 
 void Endpoint::serve_between_frames(
-    Runtime& runtime, const std::function<void(Endpoint&)>& work
+    const ServedGameHooks& game, const std::function<void(Endpoint&)>& work
 ) noexcept {
     if (!listening())
         return;
     try {
-        runtime_ = &runtime;
-        check_host_ = oa::app::check_host(runtime);
-        automation_host_ = oa::app::automation_host(runtime);
-        run_options_ = &runtime_options(runtime);
+        game_ = &game;
         work(*this);
         write_client();
     } catch (const std::exception& error) {
@@ -346,18 +336,18 @@ void Endpoint::serve_between_frames(
     } catch (...) {
         drop_client("dropped");
     }
-    runtime_ = nullptr;
-    run_options_ = nullptr;
+    game_ = nullptr;
 }
 
-void Endpoint::serve(Runtime& runtime, FrameStage stage) noexcept {
+void Endpoint::serve(const ServedGameHooks& game, FrameStage stage) noexcept {
     if (!listening())
         return;
     try {
-        runtime_ = &runtime;
-        check_host_ = oa::app::check_host(runtime);
-        automation_host_ = oa::app::automation_host(runtime);
-        run_options_ = &runtime_options(runtime);
+        game_ = &game;
+        // The client followed the other game's screens until now.
+        if (!served_.empty() && served_ != game.game && subscribed(event_kind::screen))
+            announce_screen(*game.screen_watch(game.context));
+        served_ = game.game;
         if (stage == FrameStage::pump) {
             ++frame_;
             accept_connections();
@@ -373,8 +363,7 @@ void Endpoint::serve(Runtime& runtime, FrameStage stage) noexcept {
     } catch (...) {
         drop_client("dropped");
     }
-    runtime_ = nullptr;
-    run_options_ = nullptr;
+    game_ = nullptr;
 }
 
 void Endpoint::accept_connections() {

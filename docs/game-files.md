@@ -1,12 +1,21 @@
 # Game files
 
+On a desktop either game is copied by [the setup](first-run.md), which shows
+the same steps for both:
+
+![Copying Kingdoms on a desktop, in the setup: the overall bar and one for each part.](images/first-run/kingdoms-copying.png)
+
+The rest of this page is about the screen of a phone or a tablet, and about
+the files both keep.
+
 On a phone or a tablet (see [the installation guide](installation/ios.md)),
 Open Annihilation keeps its own copy of your Total Annihilation files, in
 its own storage. When it starts without a game folder it can play, it opens
 the **Game files** screen, which brings the files in for you. On macOS,
 Windows and Linux the screen never opens: the game folder is asked for with
-the system's folder chooser, and the built-in locator is for Steam Deck
-Game Mode and for a Linux desktop whose folder dialog is not there. The
+the system's folder chooser, and the built-in locator is for a place to copy
+a game from, for Steam Deck Game Mode and for a Linux desktop whose folder
+dialog is not there. The
 phone's **Choose folder** and **Choose installer** use the system's document
 picker. The first start you are there
 for, when you have not named a folder with `--game-dir`, copies the known
@@ -127,23 +136,89 @@ replacements take effect from the next start of Open Annihilation, and
   An earlier unpack in `demo-1997` of the data folder is copied from once
   and left there.
 
+## TA: Kingdoms
+
+Open Annihilation looks for `data.hpi` and `maps.hpi` together in the
+same folder. Uppercase and lowercase letters both work. The search covers
+Steam libraries, GOG Galaxy's registry and library, Heroic, Lutris, Bottles
+and, under your home folder, CrossOver and Whisky bottles.
+
+On a desktop, `--game kingdoms` without a game folder or an
+environment override opens [the setup](first-run.md#the-game) for Kingdoms
+alone. **Locate…** plays the chosen folder where it is and remembers it;
+**Copy from a disc or installer** copies it. On iPhone and iPad,
+**Choose folder** copies the selected parts into **Open Annihilation ›
+Kingdoms** in Files. **I have copied it** checks that folder in place.
+
+**Ready to copy** groups the base archives (always copied), Iron Plague, the
+Boneyards and the Darien Crusades, movies, music, extra maps and the Atlas
+of Darien. Movies and the other groups besides the base have a switch.
+Windows programs, help files and uninstallers are left out, as they are for
+Total Annihilation. A module file (a name ending in `.icd`) is left out:
+the network word is fixed and is not read from the installed module. The
+copy lands in `Kingdoms` inside the player's Open Annihilation folder. A
+copy of the whole install, movies included, is about 1 GB. Every start
+accepts the folder when `data.hpi` is a version-2 archive, the same check
+the copy has to pass. While a disk image, an application or an installer is
+checked, the screen says **Looking at the file**, not the folder.
+
+### Kingdoms in a Steam library
+
+Open Annihilation checks the game folders in `steamapps/common` in each
+library Steam lists, including libraries on another drive or an SD card.
+If you installed the GOG copy through a non-Steam shortcut with Proton,
+it also checks `steamapps/compatdata/<number>/pfx/drive_c/GOG Games`.
+The number belongs to the shortcut. You don't need to look it up.
+
+We've inferred this layout from Steam's library lists and the GOG copy.
+We haven't verified a Steam release of Kingdoms. **Tell us if yours is
+not found.** Choose **Locate…** and select the folder containing both
+archives. Include the folder names below `steamapps` in your report,
+without sending any game files.
+
+Open Annihilation can't play some older copies. It leaves such a copy out of
+the setup's list, or marks it **Incomplete** in the Game files list. If you
+pick one with **Locate…**, it says "Choose a Kingdoms installation with a
+readable data.hpi." You need a newer copy of the game, such as GOG's.
+
+`maps.hpi` must sit beside `data.hpi` for the search to find a folder. The
+`Maps` folder holds extra `.kmp` maps. A copy without `Music` can still
+play. The Iron Plague needs both `IPData.hpi` and `IPMissions.hpi`. If one
+is missing or too old, you can still play the base game.
+
+### Checking a Kingdoms copy
+
+The native check `native-kingdoms-game-files` uses a new home and a scripted
+folder pick. It checks the seven rows and the Iron Plague label, taps Copy
+and Play, then starts again without a source folder and checks the main
+menu picture. From that menu it opens the multiplayer game list and hosts a
+LAN game up to the battle room. To exercise the screen in a check build with an empty profile:
+
+```sh
+scratch=$(mktemp -d)
+HOME="$scratch" SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_RENDER_DRIVER=software \
+  build/open-annihilation --game kingdoms --skip-intro --mute --frames 3 \
+  --preferences-file "$scratch/preferences.conf" --check-game-files \
+  --game-files-route folder --game-files-source "$OA_KINGDOMS_GAME_DIR"
+```
+
 ## For developers
 
-The import core (`src/app/game_files_import.cpp`, `game_files_scan.cpp`,
+The import core (`src/app/game-files/src/game_files_import.cpp`, `game_files_scan.cpp`,
 `game_files_run.cpp`, `game_files_state.cpp`) plans, copies, checks and
 commits with no SDL. The screen's model, texts, layout, hit test and focus
 are the UI module `src/ui/game-files`. The screen's loop
-(`src/app/game_files_screen.cpp`) runs on the game's window: it maps
+(`src/app/startup/src/game_files_screen.cpp`) runs on the game's window: it maps
 fingers, the mouse and keys to presses, polls the import's two worker
 threads into the model, paints the layout with the touch controls' painter
-(`src/app/game_files_paint.cpp`) into one streaming texture, repainting only
+(`src/app/startup/src/game_files_paint.cpp`) into one streaming texture, repainting only
 when something changed and at most four times a second for progress alone,
 and puts the renderer's state back when it ends. The **OA · Aa** dialog
-(`src/app/game_files_dialog.cpp`) draws the settings dialog in the bundled
+(`src/app/startup/src/game_files_dialog.cpp`) draws the settings dialog in the bundled
 fonts through its own game text hooks while it is up.
 
 The platform's side is the `GameFilesHooks` seam
-(`src/app/include/oa/app/game_files_hooks.hpp`): the file picker, the
+(`src/app/shell/include/oa/app/shell/game_files_hooks.hpp`): the file picker, the
 listing, the reading of each file, the free space, time away from the
 screen, the backup setting and the platform's own words in the texts. The
 screen is offered only where a platform installs the hooks. The desktop

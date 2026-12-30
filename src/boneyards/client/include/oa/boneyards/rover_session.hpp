@@ -10,6 +10,7 @@
 #include "oa/boneyards/people_lists.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/rover/platform.h"
+#include "oa/rover/profile.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +29,8 @@ struct RoverSession {
     char yard_host[256]{};
     PeopleLists* people_lists; // created on first use
     ServiceEvents events;
+    bool has_profile{};
+    oa::rover::GameProfile profile{};
 };
 
 /// Returns the one Rover session.
@@ -58,9 +61,9 @@ using PlayerFolderQuery = void (*)(void* context, char* out, std::size_t capacit
 /// player's folder when a copy is there, then from the game's files when a
 /// reader is set, then from the expansion folder when one is named and the
 /// file is there, and otherwise from `install_dir`. `boneyards/server.byd`
-/// is the exception, in any spelling: only the player's copy is read, so
-/// the 1998 list in the expansion or the game folder is absent. A relative path is
-/// never created inside `install_dir` or the expansion folder: it is created
+/// is the exception, in any spelling: only the player's copy and the
+/// expansion's are read. A server list that names a server of the closed original service is absent
+/// wherever it lies. A relative path is never created inside `install_dir` or the expansion folder: it is created
 /// under the player's folder, once that folder is named. Clears a folder
 /// named with rover_session_set_player_folder, a query set with
 /// rover_session_set_player_folder_query, an expansion folder named with
@@ -203,7 +206,8 @@ void rover_session_set_expansion_folder_query(PlayerFolderQuery query, void* con
 /// Reads a whole file the way the platform opens it.
 ///
 /// The player's copy, then the game's files, then the expansion folder, then
-/// the install's disk. `boneyards/server.byd` is only the player's copy.
+/// the install's disk. `boneyards/server.byd` is only the player's copy or
+/// the expansion's, and no server list of the closed original service is read.
 /// False when `path` or `out` is null or the file cannot be opened, and
 /// then `out` is left unchanged. An empty file is true and leaves `out`
 /// empty.
@@ -218,8 +222,8 @@ bool rover_session_read_file(const char* path, std::vector<uint8_t>* out);
 /// The player's copy when one is there, otherwise the expansion folder when
 /// the file is there, otherwise the same path under the game folder, its
 /// names matched without regard to case. `boneyards/server.byd` names the
-/// player's copy only, and no file when the player has none. The saved server list names the
-/// configured substitute while one is set. An absolute path is unchanged. A
+/// player's copy or the expansion's, and no file when neither has one. A server
+/// list of the closed original service is never named. The saved server list names the configured substitute while one is set. An absolute path is unchanged. A
 /// file that exists only among the game's files has this disk path only as
 /// the place a loose copy would be.
 ///
@@ -259,24 +263,38 @@ inline constexpr const char* kHostServerLocation = "Command Line Server";
 inline constexpr const char* kLoginEmailUnconfirmedText =
     "Confirm your email address first: check your inbox for the Core Prime email.";
 
-/// Resolves a server given in place of the saved server list.
+/// Resolves a Total Annihilation server given in place of the saved server list.
 ///
-/// An existing file is the list itself. Otherwise `server` names the yard
-/// master's host (":9110", the port Rover always dials, may follow) and a
-/// list holding just that host, selected, is written to the temporary
-/// directory.
+/// The same as the call below with totala_profile(), whose port is 9110.
 ///
 /// @param server server list file or host name
 /// @param[out] error reason when the server cannot be resolved
 /// @return the list's path, or "" with `error` set
 std::string rover_session_server_list(const std::string& server, std::string* error);
 
+/// Resolves a server given in place of the saved server list.
+///
+/// An existing file is the list itself. Otherwise `server` names the yard
+/// master's host and a list holding just that host, selected, is written to
+/// the temporary directory. The game's own port (default_yard_port), the one
+/// Rover always dials, may follow the host after a colon. Any other port is
+/// refused.
+///
+/// @param server server list file or host name
+/// @param profile the game whose yard master is named
+/// @param[out] error reason when the server cannot be resolved
+/// @return the list's path, or "" with `error` set
+std::string rover_session_server_list(
+    const std::string& server, const oa::rover::GameProfile& profile, std::string* error
+);
+
 /// Tells whether the configured server list is one written for a host.
 ///
 /// @return true while it is
 bool rover_session_uses_host_list();
 
-/// Returns the service the Boneyards screens use, bound to the Rover calls.
+/// Returns the service the Boneyards screens use, bound to the Rover calls using the Total
+/// Annihilation profile.
 ///
 /// Rover serves every request. The offline service answers only checks that
 /// build a screen without a session.
@@ -284,17 +302,29 @@ bool rover_session_uses_host_list();
 /// @return the service
 BoneyardsService rover_session_service();
 
+/// Returns the service bound to the Rover calls using `profile`.
+///
+/// Stores `profile` on the session and selects it on Rover before activation.
+///
+/// @param profile game profile (for example oa::rover::kingdoms_profile())
+/// @return the service
+BoneyardsService rover_session_service(const oa::rover::GameProfile& profile);
+
 /// Pumps Rover's events while the session is pumping (the idle tick's Rover call).
 ///
 /// @param session session to pump; null does nothing
 void rover_session_idle(const RoverSession* session);
 
+// Frontend clock units in one second.
+inline constexpr uint32_t kFrontendClockHz = 30;
+
 /// Remembers the frontend clock, in the same units the game draws by.
 ///
-/// Thirty units are one second. The idle tick ends a sector request once this
-/// clock has moved that far, or once three seconds of real time have passed,
-/// whichever is first. A run that steps the clock and does not sleep still
-/// finishes. Without a reading, only real time bounds the wait.
+/// Thirty units (kFrontendClockHz) are one second. The idle tick ends a sector
+/// request once this clock has moved kSectorFetchWaitTicks, or once three
+/// seconds of real time have passed, whichever is first. A run that steps the
+/// clock and does not sleep still finishes. Without a reading, only real time
+/// bounds the wait.
 ///
 /// @param tick the clock's current reading
 void rover_session_note_clock(uint32_t tick);

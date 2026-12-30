@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The kinds of package the game installs, and the names and folder reads
-// each kind shares: oamod, oamap, oalang, expansion, oamut, oabrain and oakeys.
+// each kind shares: oamod, oamap, oalang, expansion, oamut, oabrain, oakeys, oagfx and oashader.
 
 #include "files.hpp"
+#include "kind_words.hpp"
+#include "oashader.hpp"
 
-#include "oa/app/content_copy.hpp"
+#include "oa/app/game_files/content_copy.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oalang.hpp"
 #include "oa/app/package_install/oamap.hpp"
@@ -15,14 +17,16 @@
 #include "oa/app/package_install/oabrain.hpp"
 #include "oa/app/package_install/oaexp.hpp"
 #include "oa/app/package_install/oakeys.hpp"
+#include "oa/app/package_install/oagfx.hpp"
 #include "oa/data/brain_library/library.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/app/package_install/origin.hpp"
-#include "oa/app/package_install/prompts.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/threads.hpp"
+#include "oa/formats/graphics_pack.hpp"
 #include "oa/formats/oamod.hpp"
+#include "oa/present/shader_packs.hpp"
 
 #include <list>
 #include <string>
@@ -57,69 +61,6 @@ std::list<Noted>& noted_kinds() {
     return kinds;
 }
 
-constexpr KindPrompts kModPrompts{
-    .installing = &oamod::installing_prompt,
-    .question = &oamod::question_prompt,
-    .installed = &oamod::installed_prompt,
-    .updated = &oamod::updated_prompt,
-    .refusal_text = &oamod::refusal_text,
-    .refused = &oamod::refused_prompt,
-};
-
-constexpr KindPrompts kMapPrompts{
-    .installing = &oamap::installing_prompt,
-    .question = &oamap::question_prompt,
-    .installed = &oamap::installed_prompt,
-    .updated = &oamap::updated_prompt,
-    .refusal_text = &oamap::refusal_text,
-    .refused = &oamap::refused_prompt,
-};
-
-constexpr KindPrompts kLanguagePrompts{
-    .installing = &oalang::installing_prompt,
-    .question = &oalang::question_prompt,
-    .installed = &oalang::installed_prompt,
-    .updated = &oalang::updated_prompt,
-    .refusal_text = &oalang::refusal_text,
-    .refused = &oalang::refused_prompt,
-};
-
-constexpr KindPrompts kExpansionPrompts{
-    .installing = &oaexp::installing_prompt,
-    .question = &oaexp::question_prompt,
-    .installed = &oaexp::installed_prompt,
-    .updated = &oaexp::updated_prompt,
-    .refusal_text = &oaexp::refusal_text,
-    .refused = &oaexp::refused_prompt,
-};
-
-constexpr KindPrompts kMutatorPrompts{
-    .installing = &oamut::installing_prompt,
-    .question = &oamut::question_prompt,
-    .installed = &oamut::installed_prompt,
-    .updated = &oamut::updated_prompt,
-    .refusal_text = &oamut::refusal_text,
-    .refused = &oamut::refused_prompt,
-};
-
-constexpr KindPrompts kBrainPrompts{
-    .installing = &oabrain::installing_prompt,
-    .question = &oabrain::question_prompt,
-    .installed = &oabrain::installed_prompt,
-    .updated = &oabrain::updated_prompt,
-    .refusal_text = &oabrain::refusal_text,
-    .refused = &oabrain::refused_prompt,
-};
-
-constexpr KindPrompts kOakeysPrompts{
-    .installing = &oakeys::installing_prompt,
-    .question = &oakeys::question_prompt,
-    .installed = &oakeys::installed_prompt,
-    .updated = &oakeys::updated_prompt,
-    .refusal_text = &oakeys::refusal_text,
-    .refused = &oakeys::refused_prompt,
-};
-
 constexpr PackageKind kKinds[] = {
     {
         .name = "oamod",
@@ -133,7 +74,7 @@ constexpr PackageKind kKinds[] = {
         .read_backup = &oamod::read_backup,
         .plan = &oamod::plan_install,
         .check_staged = nullptr,
-        .prompts = &kModPrompts,
+        .words = &kind_words::mod,
     },
     {
         .name = "oamap",
@@ -147,7 +88,7 @@ constexpr PackageKind kKinds[] = {
         .read_backup = &oamap::read_backup,
         .plan = &oamap::plan_install,
         .check_staged = &oamap::check_staged,
-        .prompts = &kMapPrompts,
+        .words = &kind_words::map,
     },
     {
         .name = "oalang",
@@ -161,7 +102,7 @@ constexpr PackageKind kKinds[] = {
         .read_backup = &oalang::read_backup,
         .plan = &oalang::plan_install,
         .check_staged = &oalang::check_staged,
-        .prompts = &kLanguagePrompts,
+        .words = &kind_words::language,
     },
     {
         .name = "expansion",
@@ -175,7 +116,7 @@ constexpr PackageKind kKinds[] = {
         .read_backup = &oaexp::read_backup,
         .plan = &oaexp::plan_install,
         .check_staged = nullptr,
-        .prompts = &kExpansionPrompts,
+        .words = &kind_words::expansion,
     },
     {
         .name = "oamut",
@@ -189,7 +130,7 @@ constexpr PackageKind kKinds[] = {
         .read_backup = &oamut::read_backup,
         .plan = &oamut::plan_install,
         .check_staged = nullptr,
-        .prompts = &kMutatorPrompts,
+        .words = &kind_words::mutator,
     },
     {
         .name = "oabrain",
@@ -203,7 +144,7 @@ constexpr PackageKind kKinds[] = {
         .read_backup = &oabrain::read_backup,
         .plan = &oabrain::plan_install,
         .check_staged = &oabrain::check_staged,
-        .prompts = &kBrainPrompts,
+        .words = &kind_words::brain,
     },
     {
         .name = "oakeys",
@@ -217,7 +158,35 @@ constexpr PackageKind kKinds[] = {
         .read_backup = &oakeys::read_backup,
         .plan = &oakeys::plan_install,
         .check_staged = nullptr,
-        .prompts = &kOakeysPrompts,
+        .words = &kind_words::key_layout,
+    },
+    {
+        .name = "oagfx",
+        .extension = oagfx::oagfx_extension,
+        .manifest = "oagfx.yaml",
+        .manifest_most_bytes = oa::formats::graphics_pack::most_manifest_bytes,
+        .root_folder = oagfx::graphics_folder_name,
+        .prefix = ".oagfx-",
+        .read_manifest = &oagfx::read_manifest,
+        .read_installed = &oagfx::read_installed,
+        .read_backup = &oagfx::read_backup,
+        .plan = &oagfx::plan_install,
+        .check_staged = nullptr,
+        .words = &kind_words::graphics,
+    },
+    {
+        .name = "oashader",
+        .extension = ".oashader",
+        .manifest = oa::present::shader_packs::manifest_file,
+        .manifest_most_bytes = oa::present::shader_packs::most_manifest_bytes,
+        .root_folder = "Shaders",
+        .prefix = ".oashader-",
+        .read_manifest = &oashader::read_manifest,
+        .read_installed = &oashader::read_installed,
+        .read_backup = &oashader::read_backup,
+        .plan = &oagfx::plan_install,
+        .check_staged = &oashader::check_staged,
+        .words = &kind_words::shader,
     },
 };
 

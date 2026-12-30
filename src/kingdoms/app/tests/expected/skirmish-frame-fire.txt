@@ -1,0 +1,35 @@
+@circle-setup@
+Setup SHA-256: 3067d01560e7d15115045ac3041dbbc45187b1e64cc7953e8a7ea20f8c44e3eb
+@circle-ground@
+Play area: 512x432 pixels.
+@circle-loading@
+LIVE slot 54 ARAKING #14 XYZ 29360128,4128768,171966464 facing 32768 health 16000
+LIVE slot 277 TARNECRO #59 XYZ 166723584,4128768,36700160 facing 32768 health 16000
+Requested match seed: 7
+@circle-approach@
+Order after tick 2810: MOVE slot 54 Move_Ground target XYZ 158334976,4128768,37748736
+Tick 2900: state cd2fc613, units 4, players 2, projectiles 0
+Order after tick 2960: BUILD ARANGATE slot 54 MobileBuild target XYZ 147849216,4128768,37748736
+Tick 3000: state 512f688f, units 5, players 2, projectiles 0
+Tick 3100: state ef465554, units 5, players 2, projectiles 0
+Tick 3200: state beb67007, units 5, players 2, projectiles 0
+Tick 3300: state 7ac14332, units 5, players 2, projectiles 0
+Tick 3400: state f493e9fd, units 4, players 2, projectiles 0
+Tick 3500: state dcfb7eb9, units 4, players 2, projectiles 0
+Tick 3600: state 85999a30, units 4, players 2, projectiles 1
+Tick 3700: state 31e03c7d, units 4, players 2, projectiles 1
+Viewing seat 0, slot 54, build remaining 0.
+Model slot 54 at 256,216 layers 236,170..275,235 empty shadow projected
+Model slot 277 at 416,212 layers 377,169..448,236 empty shadow projected
+Model slot 130 at 121,217 layers 7,138..234,251 11,138..263,152 shadow projected
+FINAL slot 54 ARAKING #14 XYZ 156701449,4128768,37738083 facing 49385 health 7676
+FINAL slot 130 ARANGATE #18 XYZ 147849216,4128768,37748736 facing 32768 health 15522
+FINAL slot 264 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 5680
+FINAL slot 277 TARNECRO #59 XYZ 167227393,4128768,37431050 facing 16705 health 13399
+SEARCH worked 30 seeds 18 expansions 550
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 2135,328 pixels, visible units: 3.
+Blood drawn: 4 drops, 80 ground spots.
+Mixed shroud cells: 32.
+Ticks run: 3700 of 3700.

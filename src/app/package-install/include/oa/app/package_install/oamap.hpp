@@ -7,7 +7,6 @@
 #pragma once
 
 #include "oa/app/package_install.hpp"
-#include "oa/app/package_install/prompts.hpp"
 #include "oa/data/map_fit/map_fit.hpp"
 #include "oa/data/map_pack/manifest.hpp"
 
@@ -38,12 +37,14 @@ struct FitHooks {
     /// Checks one map in the staging folder against the content the game
     /// finds its features in: the base game and its expansions, with the
     /// expansions the pack's `requiredExpansions` names, never a mod.
+    /// `supported_games` is the pack's list, which chooses the terrain versions.
     oa::data::map_fit::Fit (*check_base_fit)(
         void* context,
         const std::filesystem::path& staged_folder,
         const oa::data::map_pack::MapEntry& map,
         std::string_view id,
-        std::span<const std::string> required_expansions
+        std::span<const std::string> required_expansions,
+        std::span<const std::string> supported_games
     ){};
 };
 
@@ -107,87 +108,5 @@ struct FitHooks {
     const PackageOptions& options,
     Problem& problem
 );
-
-/// Returns the prompt shown while a pack is checked, unpacked or put in place
-/// (INSTALLING MAP PACK).
-///
-/// @param incoming the pack
-/// @param done_bytes the bytes hashed or unpacked so far
-/// @param total_bytes the package file's size, or the bytes it unpacks to
-/// @param phase what the prompt says
-/// @param file_name the package's name, which the checking phase names
-/// @return the prompt: CANCEL
-[[nodiscard]] PackagePrompt installing_prompt(
-    const Incoming& incoming,
-    uint64_t done_bytes,
-    uint64_t total_bytes,
-    InstallingPhase phase,
-    std::string_view file_name
-);
-
-/// Returns the question a plan asks.
-///
-/// A new pack the player opened asks "Install the map pack {name} {version}
-/// ({n} maps)?" with Install and Cancel. An update, a reinstall and a
-/// replace name the versions, and a replace across registries names both.
-/// Nothing offers Install alongside.
-///
-/// @param plan the plan, one of the ask kinds
-/// @param incoming the pack
-/// @param file_name the package's name
-/// @param root the Maps folder
-/// @param played unused; a map pack is never what the game plays
-/// @return the prompt
-[[nodiscard]] PackagePrompt question_prompt(
-    const InstallPlan& plan,
-    const Incoming& incoming,
-    std::string_view file_name,
-    const std::filesystem::path& root,
-    bool played
-);
-
-/// Returns the prompt that says a map pack was installed (MAP PACK INSTALLED).
-///
-/// @param incoming the pack
-/// @param folder its folder
-/// @param play_now unused; PLAY NOW is not offered
-/// @return the prompt: OPEN FOLDER, OK
-[[nodiscard]] PackagePrompt
-installed_prompt(const Incoming& incoming, const std::filesystem::path& folder, bool play_now);
-
-/// Returns the prompt that says a map pack's folder was updated or installed
-/// again (MAP PACK UPDATED).
-///
-/// @param change what was done
-/// @param now what the folder holds now
-/// @param before what it held before
-/// @param folder the folder
-/// @param result what the change did
-/// @param play_now unused; PLAY NOW is not offered
-/// @return the prompt: OPEN FOLDER, OK
-[[nodiscard]] PackagePrompt updated_prompt(
-    Change change,
-    const Incoming& now,
-    const InstalledPackage& before,
-    const std::filesystem::path& folder,
-    const ChangeResult& result,
-    bool play_now
-);
-
-/// Returns the sentence that says why a map pack was not installed.
-///
-/// @param problem the problem
-/// @return the sentence
-[[nodiscard]] std::string refusal_text(const Problem& problem);
-
-/// Returns the prompt that says a map pack was not installed (MAP PACK NOT
-/// INSTALLED): the reason, and at most three of its manifest's diagnostics.
-///
-/// @param file_name the package's name
-/// @param problem why
-/// @param change_failed a change was tried and undone
-/// @return the prompt: OK
-[[nodiscard]] PackagePrompt
-refused_prompt(std::string_view file_name, const Problem& problem, bool change_failed);
 
 } // namespace oa::app::package_install::oamap

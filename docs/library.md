@@ -1,6 +1,7 @@
 # The Library
 
-The Library is where Open Annihilation finds, installs, updates, rolls
+The Library opens on **Games**, where you can switch games or install a demo.
+It also finds, installs, updates, rolls
 back and uninstalls mods, map packs, mutators and language packs without
 leaving the game, and where you choose the mod you play. It also lists
 brains: you get one here, update it and uninstall it, and you choose
@@ -22,6 +23,7 @@ Choosing a brain is [Playing with brains](playing-with-brains.md).
 ## Contents
 
 - [Opening the Library](#opening-the-library)
+- [Games](#games)
 - [The Active tab](#the-active-tab)
 - [Replays](#replays)
 - [Tabs and states](#tabs-and-states)
@@ -36,6 +38,7 @@ Choosing a brain is [Playing with brains](playing-with-brains.md).
 - [The download queue](#the-download-queue)
 - [Updates](#updates)
 - [The Registries tab](#the-registries-tab)
+- [Downloads in Kingdoms](#downloads-in-kingdoms)
 - [Which downloads ask first](#which-downloads-ask-first)
 - [The update question](#the-update-question)
 - [Rolling back](#rolling-back)
@@ -47,37 +50,47 @@ Choosing a brain is [Playing with brains](playing-with-brains.md).
 
 ## Opening the Library
 
-The Library opens on the main menu, from:
+In Kingdoms, choose the **OA button**, the plates over drive bays at the
+top right of the menu. The Library opens on **Games**, and its other
+sections hold what is made for Kingdoms
+([in Kingdoms](#downloads-in-kingdoms)). The gears beside it open [Settings](settings.md).
+
+On a phone the Library fills the screen, and everything you touch is large
+enough for a finger.
+
+To switch between the two games, open the Library from either game's main
+menu and choose **Play** beside the other one in [Games](#games).
+
+In Total Annihilation you can open the Library from
 
 - **the OA button**, the plates over drive bays at the bottom right of
   the main menu, a 48-pixel square left of the **Settings** button and its
   gears (the same size, a quarter of a side apart, 12 pixels in from the
-  frame). It opens on the [Active](#the-active-tab) tab. Its bottom-right
+  frame). It opens on [Games](#games). Its bottom-right
   corner shows how many packages you have added: mods, map packs, mutators,
   language packs and downloaded expansions. An installed brain is left out
   of that count, and so is a key layout. The base game and a language the game
   holds itself are left out, and a map pack counts once: `7`, `123`, or
-  `999+` above 999. While the catalogues are still being read and that
+  `999+` above 999. With none added there is no number. While the catalogues are still being read and that
   number is not final, a small spinner turns there instead, and stops once
   the list is in. The button's text says the same count, "Library · 1
   package" or "Library · N packages", and "Library · N packages · M updates"
-  while updates wait. While the count is not final the package count is
+  while updates wait. While the count is 0 or not final the package count is
   left out. The welcome's Library mark says what the number counts. While
   updates you can install wait, the button also wears an amber dot in its
   top right corner, from the moment OA finds them: you
   need not open the Library to learn of them, and its **Updates** tab lists
   them;
-- **More in the Library…** in Settings › Language, which opens it on
-  Languages, over the settings, which stay open under it;
+- **Open the Library…** beside **More languages** in Settings ›
+  Language, which opens it on Languages, over the settings, which stay open under it;
 - **Change layout…** on the key layout card in Settings › Controls, which
   opens it on Keys, over the settings;
 - **Get more brains...** in the brain menu of the skirmish setup or a
   campaign's setup, which goes back to the main menu and opens it on
   Brains ([Playing with brains](playing-with-brains.md)).
 
-The
-skirmish and battle room map lists have **MORE MAPS…** instead, which opens
-the map browser, and the battle room has **GET MAP**, which downloads the
+In Total Annihilation, **More maps…** in the skirmish and battle room
+map lists opens the map browser. The battle room has **GET MAP** to download the
 host's map without a detour ([map packs](maps/README.md)).
 
 The first time the main menu is reached, a welcome points out these two
@@ -98,25 +111,25 @@ a check for 0.8 seconds and then the arrow again. A refresh that fails goes
 straight back to the arrow; the offline line says why. Pressing it during
 the check asks again at once. The close mark does what **Close** does.
 **Close**, or Escape, goes back to the main menu.
-The Library shows only on the main menu: it closes when the menu gives way
-to another screen, and in a game the in-game menu's button, which shows the
-gears too, opens the settings, not the Library.
+In a paused skirmish, Ctrl+L opens Games with all actions locked.
+The gears on the in-game menu still open Settings.
 
 The Library lays itself out for the room the window gives it, at the
 Interface size and Window size in Settings › User Interface
 ([settings](settings.md#user-interface)). A section list down the left,
 drawn as Settings draws its sections, holds the tabs. The open tab is a
-filled row with the lime bar. Its filters and tags follow under a divider
-in that same list, indented, at every size. The content to the right
+filled row with the lime bar. The content to the right
 starts with the open tab's name as a heading in capitals, and on a
 catalogue tab the search sits at that row's right, at the control's
-height. In the Compact layout, as on a 640x480 window, the list fills the
+height, with the tab's filters and a menu of its tags in a row under
+them, over the list. In the Compact layout, as on a 640x480 window, the list fills the
 content and an entry's details are a page of their own. In the Regular
 layout, as on an 800x600 window, and the Large layout, as on 1280x720 and
 larger, the details sit beside the list in a bordered card, with the
 actions at the card's foot. A chosen list row is a filled row with the
-lime bar; the lime outline is the keyboard focus. A count beside a tab or
-a filter is drawn in the hint colour. Its rows, search field and buttons
+lime bar; the lime outline is the keyboard focus. A count beside a tab
+is drawn in the hint colour. The list's rows grow a little so that whole
+rows fill it to its foot. Its rows, search field and buttons
 grow with the layout. Its type, rows, chips and buttons are the settings'
 own: a row's title, then its lines a few points under it in the hint
 size, rows parted by a hairline, chips with room round their words, and
@@ -127,9 +140,50 @@ page are drawn by the Library's draw test from made-up packages, in the
 classic look, the game's own fonts; in the modern look, the default, the
 same screens are lettered in Barlow ([Look](settings.md#user-interface)).
 
+## Games
+
+If both full games are installed and you have no remembered choice,
+**Choose a game** opens before the main menu, in the setup's look. A
+missing game can be located there, or its demo played. A full game has no
+demo button there: the Library starts its demo. On a phone, this
+button reads **Set up…**.
+
+The Library marks the current game **Playing**. The other rows show
+what is installed and the version where known.
+
+| Game | When its files are missing |
+|---|---|
+| Total Annihilation | **Locate…** opens the [setup](first-run.md#install-in-the-library) for this game |
+| Total Annihilation Demo | **Install** downloads the demo |
+| Total Annihilation: Kingdoms | **Locate…** opens the setup for this game |
+| Total Annihilation: Kingdoms Demo | **Install** downloads the demo |
+
+**Install** uses Core Prime’s signed catalogue and your registry install
+ID. The game checks the installer and the archive before offering
+**Play**. You can follow progress on the row, press **Cancel**, or try
+**Install** again after a failure. See [Downloads and privacy](downloads.md)
+for the online settings. Each demo has its own folder under **Games**.
+
+**Play** closes the current game and starts your selection at its main
+menu in the same process. The next ordinary start remembers that choice.
+An explicit `--game` locks switching and leaves the remembered game alone.
+Network invitations and recordings still start Total Annihilation.
+
+On the main menu, Tab or the right shoulder button moves between
+controls in Total Annihilation. In Kingdoms, Tab, Right or D-pad Right
+moves between the Library and Settings. Left goes
+backwards. The help line names the focused control. Press Enter, Space
+or A, click or tap. In Games, Tab moves from the section list to
+the actions. Escape or B returns to the menu.
+
+In Kingdoms, F2 or Start previews the single-player pause menu. Hover
+**Play the Machine** or **Play an Opponent** first for the other pause
+menus. The gears at the bottom left, across from **Resume**, open
+[Settings](settings.md) with the same lock as a match.
+
 ## The Active tab
 
-**Active**, the first tab, shows what you are using now, as tiles. At
+**Active** shows what you are using now, as tiles. At
 every size, including a small window, the first row is **BASE GAME** and
 **LANGUAGE**, and the second is **EXPANSIONS** and **MOD**. **MAPS** stays
 under them, so the maps pane keeps a row.
@@ -148,7 +202,11 @@ under them, so the maps pane keeps a row.
   bottom right where the tile is narrow. It opens the base game chooser
   over the Library. **Change…** is
   greyed during a game, while the command line named the choice for this
-  run, and while the command line chose the run's mod.
+  run, and while the command line chose the run's mod. In Kingdoms it
+  lists the full game and the demo, and **Use this game** asks before it
+  switches. When the one you chose is not installed, the **Games** tab
+  opens instead. While the command line chose the game, Kingdoms' tile has
+  no **Change…**.
 - **EXPANSIONS**: one pill for each expansion of that base game. A pill
   that is on is filled. One that is copied and off is outlined, in the
   expansion's name. One that is not copied, and that a registry offers,
@@ -165,7 +223,7 @@ under them, so the maps pane keeps a row.
   them, "EXPANSIONS · 5 OF 7 ON". The expansion `boneyards` ("The Boneyards")
   extends Total Annihilation 3.1c and needs nothing else. It holds `by.ccx`
   and the game-data files of the install's `Boneyards/` folder, and the
-  Library offers and installs it as it does the Cavedog units. An install
+  Library offers and installs it as it does the developer's units. An install
   that already holds those files, including the known `by.ccx`, counts as
   having it. Enter Boneyards on the main menu, the B key and starting
   with -y ask before they open it. When a newer Open Annihilation is
@@ -175,7 +233,11 @@ under them, so the maps pane keeps a row.
   archive without leaving the menu, then opens the Boneyards. Until
   `by.ccx` is mounted the main-menu strip is drawn from the graphic
   embedded in the game, and from that archive once it is. A game
-  with none says "EXPANSIONS" and "This game has no expansions." A hint
+  with none says "EXPANSIONS" and "This game has no expansions." Kingdoms
+  plays The Iron Plague whenever its folder holds it, and cannot turn it
+  off. Its pill is then filled and takes no press, and the line under it
+  is "Installed with the game, and always on." Without it there is no
+  pill, and the line is "No expansion is installed." A hint
   under the pills names what the first expansion that is off still needs
   ("Core Contingency needs Campaign."). Pressing a pill follows the
   rules for turning an expansion on or off, and the choice waits on this
@@ -249,7 +311,7 @@ under them, so the maps pane keeps a row.
   lighter while the pointer rests on it. Choosing the link, with the
   pointer, Enter or a controller's A, opens the Maps tab with that pack
   selected and its row in view. When you have no map pack, the pane says
-  "No map packs are installed."
+  "No map packs are installed." and there is no search.
 
   The **MAPS** heading stays put, with a search field at its right,
   **Search maps**. Typing there leaves the maps whose name or pack name
@@ -261,7 +323,10 @@ under them, so the maps pane keeps a row.
 
 The badge, the title and the lines start at the top of each tile, with the
 same small padding above them and below the last line or, on a tile with a
-button, below **Change…** or **Unload mod**. A tile's lines stand a few
+button, below **Change…** or **Unload mod**. The button stands beside the
+words while the title is whole there, and under them otherwise; a title
+wider than its tile takes two or three lines, and "Built in" or "Playing" goes
+under a title that leaves it no room. A tile's lines stand a few
 points apart, as a setting's hint stands under its name. In a row, the two tiles share
 a title line and the same height, and so do maps in one row. Extra room
 stays under the shorter tile's lines. A minimap keeps its shape: it is
@@ -299,13 +364,13 @@ at least four rows fit. Moving the focus onto a map link, or onto the
 maps search, scrolls that control into view. No two texts are drawn over
 each other. The other tabs are where packages are got, updated and played.
 
-![The Active tab at Compact: base game and language on the first row, expansions and No Mod on the second, then the top of the page. Battle Tactics is off until the Library closes, and that hint wraps.](images/library/library-active-compact.png)
+![The Active tab at Compact: base game and language on the first row, expansions and No Mod on the second. The page scrolls to the rest.](images/library/library-active-compact.png)
 
-![The same Compact page scrolled to MAPS. Four rows fit under the heading, and each map line is whole. Atoll's title is the link and has no From line; the others keep From at the right of the line.](images/library/library-active-compact-maps.png)
+![The same Compact page scrolled to MAPS, under the key layout in use. Battle Tactics turns off when the Library closes, and that hint wraps. Each map line is whole. Atoll's title is the link and has no From line; the others keep From at the right of the line.](images/library/library-active-compact-maps.png)
 
-![The Active tab at Regular: the same four tiles, two by two, and under them each installed map with its minimap and a cut description. Atoll, alone in its pack, has no From line; the others keep one.](images/library/library-active-regular.png)
+![The Active tab at Regular: the same four tiles, two by two, with the key layout in use under them. The maps follow further down the page.](images/library/library-active-regular.png)
 
-![The Active tab at Large: the same tiles, with the maps in two columns of equal height.](images/library/library-active-large.png)
+![The Active tab at Large: the same tiles, the key layout in use, and MAPS with its search.](images/library/library-active-large.png)
 
 ## Replays
 
@@ -314,13 +379,19 @@ each other. The other tabs are where packages are got, updated and played.
 folder for each mod, `Imported` and `Core Prime` included ([what a game
 writes there](replays.md#recording-a-game)). Every network game you play is
 kept there unless the setting `open-annihilation.replays.record` says `off`.
+In Kingdoms the tab lists [Kingdoms' own recordings](kingdoms/recordings.md),
+with **Watch**, **Watch from**, **Export…**, **Keep**, **Delete replay** and
+**Open folder**. Both games list and share their own recordings on Core Prime.
+The package checks below apply to Total Annihilation. Kingdoms checks the
+map and mod when you watch.
 
 **On Core Prime.** A switch on the first row of either list chooses **On this
 computer** or **On Core Prime**. On Core Prime the filters are **Latest**,
-**Longest**, **Popular** and **By planet**. The planet menu lists every planet
+**Longest** and **Popular**. Total Annihilation also offers **By planet**.
+The planet menu lists every planet
 the pages loaded this run have named, and the chosen one stays checked. The
 list is paged as it scrolls, and the pages stay while that list is showing.
-While you are signed in, **My battles** is a fifth filter and lists your own.
+While you are signed in, **My battles** is another filter and lists your own.
 
 **Sign in**, beside **On this computer** and **On Core Prime**, asks for your
 Core Prime handle and password. A forgotten password is reset at
@@ -329,17 +400,26 @@ beside that same switch, and leaving the game, forget it, and it is never
 written down. A system without a secure connection does not offer sign in.
 It says so on that row, and a password is never sent in the clear. **Share
 on Core Prime…** sends that replay. The question proposes the Library's title
-and offers **Public** or **Unlisted**. The file keeps the chat and holds no network
-address. A file over 64 MiB is refused before anything is sent. When the
+and offers **Public** or **Unlisted**. An unlisted recording stays out of
+the list. Anyone with its link can watch and download it.
+
+[Kingdoms recordings](kingdoms/recordings.md#sharing-on-core-prime) include
+chat, even lines sent only to allies, and the names of everyone in the room,
+including watchers and anyone who left before the battle. Core Prime removes
+private connection messages, network addresses, the room password and your
+key presses from the shared copy. If Core Prime has no Kingdoms service yet,
+the page says so and leaves out Share.
+
+Both games keep chat in the shared copy and leave out network addresses. A file over 64 MiB is refused before anything is sent. When the
 share is accepted the card says **Shared on Core Prime** and offers **Open
-on Core Prime**. A battle Core Prime already lists says **On Core Prime**
+on Core Prime**. In Total Annihilation a battle Core Prime already lists says **On Core Prime**
 and offers **Open on Core Prime** whether or not you are signed in. Opening
 a public replay needs no account. **Share my own recording** waits until you
 are signed in, so one of that battle's players can replace the replay Core
 Prime published. Share… after a battle does the same: Sign in first when you
 are signed out, then the share question for that recording.
 
-**Download** saves the `.oademo` into `Recordings/Core Prime`. The file takes
+**Download** saves the `.oademo` or Kingdoms `.tkd` into `Recordings/Core Prime`. The file takes
 the map's name, then that name with the time it was recorded, then the
 replay's id, and the card says **Downloaded**, at the next start too while
 the file is there. **Watch** saves it and then plays it, or plays the saved
@@ -351,16 +431,17 @@ another replay's **Download** or **Watch** waits its turn, its button reading
 **Getting the replay…**. Each filter shows its count once its list has been
 read, and **By planet** the chosen planet's. The empty
 list on this computer offers **Browse Core Prime's replays**, which opens
-that list. A battle's planet and sector come from the feed, and so does each
+that list. In Total Annihilation a battle's planet and sector come from the feed, and so does each
 player's result and number of units destroyed, which the card names: Core
 Prime's list has no losses, and its rows need no **Reading…**. The game does
 not download a `.tad`.
 
-**Filters.** Under the section list's divider, in place of a catalogue's
+**Filters.** Over the list, in place of a catalogue's
 filters: **This month** (the replays recorded in the last 30 days, today
 included; the section opens on it), **Older**, **Kept** and **Imported**
 (the replays opened from outside, in `Recordings/Imported`), each with its
-count, which no search or kind changes. Over the list, a menu chooses the
+count, which no search or kind changes. With nothing recorded there are no
+filters. Under them a menu chooses the
 kind: **All kinds**, **Multiplayer**, **Skirmish**, **Campaign**, then each
 kind an extension registers, by its own title, such as the Boneyards'
 battles. A second menu sorts: **Newest first** (the default), **Longest
@@ -468,7 +549,10 @@ are marked the card says how many. The buttons are:
   dialog says so, and while a file is written it names that file. It then
   says where, with **Show in folder**. A write that fails stays on the form
   and says why. Cancelling drops the file being written and keeps the ones
-  already finished. Chat is kept, and no export holds a network address.
+  already finished. Chat is kept, and no export of a `.oademo` or a `.tad`
+  holds a network address. Kingdoms writes one kind of file, a `.tkd`, so its
+  dialog names that kind and its size and has nothing to choose but the
+  folder.
 - **Keep**, or **Kept** while every marked replay is kept: keeps them, or
   stops keeping them. A replay you keep is kept until you delete it. An
   imported replay is kept already, as its card says, and has no Keep.
@@ -568,7 +652,9 @@ Windows, Linux and macOS the empty section also offers **Open a replay
 file…**, and so does the Imported filter while it shows nothing. It asks for
 a `.oademo` or a `.tad` file. iOS and Android have no such button. A filter,
 a kind or a search that shows nothing says so, and a search that matches
-nothing does not offer the button.
+nothing does not offer the button. In Kingdoms the words are "until you
+delete them.", since it removes no recording by itself, and the button asks
+for a `.tkd` file.
 
 **Opened from outside.** A `.oademo` or a `.tad` you double-click, choose
 with Open With, drop on the window, name on its own on the command line, or
@@ -628,22 +714,27 @@ the move finishes.
 
 ## Tabs and states
 
-The tabs are **Active**, **Replays**, **Mods**, **Maps**, **Mutators**, **Brains**,
-**Keys**, **Languages**, **Updates** and **Registries**. Replays is always second, under
+The tabs are **Games**, **Active**, **Replays**, **Mods**, **Maps**, **Mutators**, **Brains**,
+**Keys**, **Languages**, **Graphics**, **Updates** and **Registries**. Replays is third, under
 Active, with a film frame for its icon ([Replays](#replays)). Each tab after Active shows how many it
 lists under All, before a search or a tag, after its title: "Replays (28)", "Mods (11)", "Maps (2)",
-"Mutators (4)", "Brains (3)", "Keys (3)", "Languages (2)", "Updates (2)", "Registries (2)". The
-count is drawn in the hint colour. The names are always the full ones. OA default is left out of the Keys count.
+"Mutators (4)", "Brains (3)", "Keys (4)", "Languages (2)", "Graphics (1)", "Updates (2)", "Registries (2)". The
+count is drawn in the hint colour. The names are always the full ones. OA default is one of the Keys counted.
 The open tab is a filled row with the lime bar. On a catalogue tab the search sits at the right of the heading row, at the control's height.
-When the tabs, filters and tags are taller than the list, the list scrolls, and the open tab is in view when it opens. The wheel over the list scrolls it.
+Each tab has an icon of its own.
+When the tabs are taller than the list, the list scrolls, and the open tab is in view when it opens. The wheel over the list scrolls it.
+A name too long for its row, or for the details, goes on to a second line.
 Where the widest tab's name does not fit beside its icon, the icons are left off and the names start where the icons were.
-Active
-has no count.
+Games and Active have no count.
 Replays counts this month's replays.
 Updates counts the updates you can install, as the OA button's dot does.
 Registries counts the registries listed. Registries is last, and it is
 where registries are added, checked and turned off
 ([the Registries tab](#the-registries-tab)).
+
+**Graphics** lists graphics packs for the game you are playing. Choose
+**Installed** to see just the packs on this computer. To turn a pack on
+or off without uninstalling it, use **Graphics** in Settings.
 
 Each row shows the package's badge (its own picture, or up to three
 letters), its name, its version ("4.8 · rev 4" from its second packaging
@@ -654,8 +745,9 @@ badge or its letters, except on the Maps tab, where a pack with no badge
 shows the first map's minimap. The minimap keeps its shape in the square:
 it is centred, and the rest of the square is the list's well colour. While the
 picture has not arrived the square is an empty dashed outline. The
-Regular and Large rows add who made it and its summary
-("by the Ridge team"), and Large adds its tags. A Compact row names the registry
+Regular and Large rows add who made it ("by the Ridge team"), and Large adds
+its summary and its tags. A name too long to stand beside its version has the
+version and size under it. A Compact row names the registry
 after the size when the package comes from one you added. The version
 always shows whole, revision and all, at every layout.
 
@@ -676,24 +768,25 @@ details. Anywhere else on the row, a press only chooses it. To automation
 they are `oa.library.row.<registry>.<key>.get` and `.update`
 ([automation](automation.md#the-library)).
 
-Under that icon, the same size and centred on it, a package from a
-built-in registry may show who made it. Open Annihilation's own packages
+The arrows stand in a square button as large as the row holds, up to the
+window's other buttons. Left of it, a package from a built-in registry may show who made it. Open Annihilation's own packages
 show a small copy of the app icon, the plates alone, filtered down from
-a copy kept for that size. Cavedog's show a bone, off-white with a dark
-outline, drawn as a shape. The name is the catalogue's `author`, or, when that listing
+a copy kept for that size. The developer's packages show an off-white bone
+with a dark outline. The name is the catalogue's `author`, or, when that listing
 names none, the installed manifest's `author.name`: "OpenAnnihilation",
-"Open Annihilation" or "OA team" for the badge, and "Cavedog
-Entertainment" for the bone, ignoring case and space at either end.
+"Open Annihilation" or "OA team" for the badge, and "the developer"
+for the bone. The Library also recognises the developer's name in older
+packages. It ignores case and space at either end.
 The publisher is not read. A package that names no author shows no
 mark, and another maker's package listed on Core Prime shows no mark.
 A package you added yourself, or one from a registry you added, shows
-no mark whatever its author says: an author name is free text. A row
-with no state icon still puts the mark in that column. The rows do not
-grow to make room; at every size class the mark fits under the icon.
+no mark whatever its author says: an author name is free text. A row with a
+state in words has no room for the mark beside it, and a row with no state
+puts the mark at its right.
 When a mark shows, the row's read text gains " · Open Annihilation" or
-" · Cavedog Entertainment". Its automation name does not change.
+" · the developer". Its automation name does not change.
 
-![Languages: the languages built into the game lead the list, each marked Built in, then the packs. Polski is the language in use. Portugues (Brasil), author OA team, is installed from the built-in registry, with the OA badge under its check.](images/library/library-languages-compact.png)
+![Languages: the filters over the list, and the languages built into the game first in it, each marked Built in. The packs follow further down.](images/library/library-languages-compact.png)
 
 A Get or Update that cannot act has its icon dimmed and takes no press,
 and the details say why:
@@ -724,19 +817,22 @@ on that tab in brackets, "Installed (4)", and each tag the packages carry,
 with how many have it. A filter's count is of the whole tab: the tag and
 the search you choose do not change it. **New** holds the ten packages the
 registries published last, newest first, by the day each release came out;
-a package whose registry gives no day is never among them. The filters and the tags are entries of the section list, under a divider
-below the tabs, at every size. The open filter and the chosen tag are
-filled rows with the lime bar. A count after a tab or a filter is drawn
-in the hint colour; the words a control reads still put that count in
-brackets, "Installed (4)". Choosing the tag already chosen clears it.
+a package whose registry gives no day is never among them. The filters stand
+in a row over the list, a pill each with the open one filled, and the tags
+in a menu after them, **Tags**, which reads the chosen tag and whose first
+item, **All**, lets it go. In the Compact layout the menu stands
+beside the search instead. Where the window is narrow the row goes on to a
+second line. A tab that holds nothing shows no filters.
 
-Each tab keeps its own filter: choosing Installed on Mods leaves Maps and
-Updates as they were. The **Updates** tab holds every kind of package and
-has the same filters, and it opens on Updates, every update together. Over
-its list a line says how many updates it shows ("3 updates"), with **Update
-all**.
+Each tab keeps its own filter: choosing Installed on Mods leaves Maps as
+it was. The **Updates** tab holds every update together, of every kind of
+package, and has no filters. Over its list a line says how many updates it
+shows ("3 updates"), with **Update all**. With none it says "Everything is
+up to date."
 
-An empty list says "Nothing matches "*search*".", "No updates.", "Nothing
+
+An empty list says "Nothing matches "*search*".", "No updates." under
+the **Updates** filter, "Nothing
 to show.", or, with no registry at all, "Nothing here yet. Turn a registry
 on in Settings › Downloads."
 
@@ -749,8 +845,8 @@ shows its first tag's icon. Letters show only when it has no tag, or the
 tag is not one of the eight. One that is not installed reads "Not
 installed · {version}". There is no Size fact, and no **Roll back**.
 **Get** and **Update** are the state icon, as on the other tabs. The
-filters are **All**, **New**, **Installed** and **Updates**, and **TAGS**
-for the tags a mutator carries: Statistics, Economy, Commanders, New
+filters are **All**, **New**, **Installed** and **Updates**, and **Tags**
+holds the tags a mutator carries: Statistics, Economy, Commanders, New
 Units, Disable, Gameplay, AI and Maps. The search reads "Search mutators,
 authors, tags".
 
@@ -763,7 +859,7 @@ not work with that mod, "With {mod}: it stopped: {reason}" when the check
 itself stopped, "Not checked with {mod}", or "Checking with {mod}…" while
 a check runs. With no mod each reads "With No Mod: {summary}", "With No
 Mod: no effect", "With No Mod: {reason}", "With No Mod: it stopped:
-{reason}", "Not checked with No Mod", or "Checking with No Mod…". The
+{reason}", "Not checked yet", or "Checking with No Mod…". The
 summary is the counts, or "changes other game data" when it changed
 nothing the counts name, or "changes the map when a match starts" for a
 mutator that changes maps. **Needs** names another mutator: "{name}
@@ -811,13 +907,13 @@ version, its size beside the version, and its state icon. The built-in
 computer player leads the list under **All** and **Installed**. It is
 absent under **New**: it is not a package a registry published. Its name
 is **Built-in computer player**. The summary under it reads "Open
-Annihilation's own computer player. It plays as Total Annihilation's
+Annihilation's own computer player. It plays as the original game's
 does." While it is the default, the status is **Built in · Default** and
 the chip **Default** marks the row. While it is not, the status is
 **Built in**. It cannot be removed.
 
 The search reads "Search brains, authors, tags". The filters are
-**All**, **New**, **Installed** and **Updates**, and **TAGS** for the
+**All**, **New**, **Installed** and **Updates**, and **Tags** holds the
 tags a brain carries: Economy, Classic, Rush, Turtle, Air, Naval,
 Learned, Teaching and Experimental. Any other tag id is shown as written.
 
@@ -838,7 +934,8 @@ the same sentences as a mutator's check. A brain that fits fills
 list the brain's options. Those are on the seat's picker.
 
 The built-in computer player's details are **Levels** (Easy, Medium and
-Hard) and **Works with** **Any mod**, and nothing else.
+Hard) and **Works with** **Any mod**, and nothing else. In Kingdoms it has
+no levels, and **Levels** is left out.
 
 A brain that does not fit the game being played keeps **Get** and
 **Update** on. That is information. At Compact the row ends "· {reason}".
@@ -1007,8 +1104,8 @@ back button follow whichever of those is showing.
 - **The summary**: the registry's, or for a mod of your own its
   `oamod.yaml`'s description.
 - **The tags**, under the summary: the package's tags as inactive pills
-  on a wrapping row. Pressing one chooses that tag, as its pill in the
-  filter row does, and pressing the chosen tag clears it. A package with
+  on a wrapping row. Pressing one chooses that tag, as the **Tags** menu
+  does, and pressing the chosen tag clears it. A package with
   no tags has no row.
 - **The map previews**, for a map pack: one large picture when the pack
   holds one map, and a grid of pictures when it holds several. Each
@@ -1036,7 +1133,8 @@ back button follow whichever of those is showing.
   - **Needs**: the Open Annihilation it needs, "Open Annihilation 0.8.0 or
     later ✓", in amber when this one does not meet it. When the package
     names expansions that must be on, a second Needs follows that one:
-    "Campaign ✓ · Battle Tactics off", in amber when any of them is off;
+    "Campaign ✓ · Battle Tactics off", in amber when any of them is off.
+    Kingdoms says "Iron Plague: not installed";
   - **Hacks**, for a mod: "8 change the game · 4 view only", and any it
     needs that this build lacks;
   - **Rules**, for a mod: its rules hash, "9c1f 4e0b"; with an update,
@@ -1138,7 +1236,9 @@ with that layout selected.
   summary on the row. The same words are on Maps and Languages. **Turn on**
   turns those expansions on in the choice the Library is holding. **PLAY
   NOW** is then offered, and the choice takes effect when the Library
-  closes. A package that cannot run stays in the list, and **Get** stays
+  closes. In Kingdoms, which cannot turn an expansion on, the sentence is
+  "Needs Iron Plague · not installed", and there is no **Turn on**. A
+  package that cannot run stays in the list, and **Get** stays
   on. A folder the game cannot play is
   refused, and a note over the Library says why under **SWITCH MOD**:
   "That folder cannot be played; the log says why.", with **OK**.
@@ -1161,16 +1261,18 @@ opens the Library again over the main menu once the game has reloaded: on
 the tab you left, with each tab's filter, the tag, the search and the
 details as they were, and the entry you had chosen selected. The list is
 scrolled as it was, or, when that entry is no longer where it was, so that
-its row is in view. The Library waits until the game has found your
+its row is in view. An entry the Library does not list yet is selected
+once it does, unless you have chosen another.
+
+In Total Annihilation, the Library waits until the game has found your
 installed packages, so that no row moves as they arrive, and the switch's
 dialog stays over the main menu meanwhile. A message or notice on the main
 menu comes first, and neither the dialog nor the Library opens over it.
 The wait lasts at most five seconds from the main menu's first frame: the
 Library then opens with what has been found, and if the main menu is still
 not free, as when a notice is still open, it stays closed and does not
-open later. An entry the Library does not list yet is selected once it
-does, unless you have chosen another. Any other reload, such as Roll back
-on the mod you play, comes back to the main menu with the Library closed.
+open later. Any other reload, such as Roll back on the mod you play,
+comes back to the main menu with the Library closed.
 
 ## Choosing a language
 
@@ -1206,9 +1308,9 @@ where a mod's folder goes to be listed
 
 | Key | Does |
 |---|---|
-| Tab, Shift+Tab | the next and previous stop. The tabs are one stop, and so are the filters (Core Prime's too), the tags, the Active tab's expansion pills, a package's tags and the Replays switch (On this computer, On Core Prime) |
+| Tab, Shift+Tab | the next and previous stop. The tabs are one stop, and so are the filters (Core Prime's too), the Active tab's expansion pills, a package's tags and the Replays switch (On this computer, On Core Prime) |
 | arrow keys | move by where controls are; inside one of those stops, along it, staying at either end; on the list, Up and Down choose the row |
-| Page Up, Page Down, Home, End | move through the list, or scroll the details while they have the focus, and on the Active tab scroll the maps pane. Home and End inside one of those stops go to its ends. Page Up and Page Down inside the filters or the tags move within that stop |
+| Page Up, Page Down, Home, End | move through the list, or scroll the details while they have the focus, and on the Active tab scroll the maps pane. Home and End inside one of those stops go to its ends |
 | Enter, Space | on a row: open its details page in Compact, or go to its first button; on Unload mod: ask SWITCH MOD; on a map's From link: open Maps on that pack; on the maps search, Enter moves to the first map link |
 | Cmd+F (Ctrl+F elsewhere), or `/` | the search; on the Active tab, the maps search |
 | F5 | the header's refresh icon, when a registry can be asked |
@@ -1219,8 +1321,7 @@ With a controller, Y focuses the search (the maps search on the Active tab),
 X presses the chosen entry's Get,
 Update, Cancel or Retry, L1 and R1 change tab, B goes back as Escape does,
 and the right stick scrolls ([gamepad controls](controllers.md#menus)).
-The wheel over the section list scrolls it when the tabs, filters and tags
-do not fit; elsewhere the wheel scrolls the page under the pointer. Every scroll bar can be
+The wheel over the section list scrolls it when the tabs do not fit; elsewhere the wheel scrolls the page under the pointer. Every scroll bar can be
 dragged by its thumb, and a press above or below the thumb moves it
 there.
 A finger or the mouse presses any control. A press, double click or tap on
@@ -1355,17 +1456,18 @@ Each card shows:
 - the heading, which is the registry's title when it has one ("Core Prime
   - Official Open Annihilation Packages") and its short name when it does
   not;
-- a key icon, whole, in the title band at the card's right. A built-in
-  registry whose author is Open Annihilation or Cavedog Entertainment
-  shows that maker's mark directly under the key, the same size, inside
-  the band. A registry you added shows no mark. Resting on the key,
+- under the heading, a key icon. A built-in
+  registry whose author is Open Annihilation or the developer
+  shows that maker's mark before the key, the same size. A registry you
+  added shows no mark. Resting on the key,
   or moving the keys or the pad onto it, shows a card headed **Signing key**,
   or **Signing keys**, with the keys its signatures are
   checked against: each key's fingerprint ("7001 · af50 · b971 · 5bb4")
   and its full public key (`ed25519:…`), and "built in" or "added by you",
   wide enough or wrapped so those words show whole. A registry that names
   no key says "No signing key". Pressing the icon asks for nothing;
-- **Refresh**, a standard button beside the switch. It asks that registry
+- **Refresh**, a standard button beside the switch, at the right of the
+  heading, or under it where the card is too narrow for both. It asks that registry
   for its catalogue. It is greyed while the
   registry is off or already being asked, and while it is being asked the
   refresh icon beside it turns, one full turn every 1.6 seconds. When that
@@ -1385,9 +1487,9 @@ Each card shows:
   ("31 packages · not reviewed"), then how many mirrors you added
   (" · 2 mirrors").
 
-A registry that ships with the game has a **Built in** pill on the title's
-line, at its right, the same neutral pill the Active tab's Language tile
-uses. It does not look like an installed chip.
+A registry that ships with the game has a **Built in** pill under the
+title, before the maker's mark and the key, an outline with quiet
+words. It does not look like an installed chip.
 
 A registry you added also has **Remove** and **Add mirror…**, standard
 buttons, under the subtitle. **Remove** forgets the registry at once and
@@ -1417,11 +1519,66 @@ The cards and the note scroll together when they are taller than the
 window. Settings › Downloads, on the main menu, has **Registries in the
 Library…**, which opens the Library on this tab.
 
-![The Registries tab at Compact: Core Prime's card, with its title and the Built in pill beside it, then the description, key icon, Refresh and switch.](images/library/library-registries-compact.png)
+![The Registries tab at Compact: Core Prime's card, with its title, the Built in pill and the key icon under it, Refresh and the switch, then its address and description.](images/library/library-registries-compact.png)
 
 ![The Registries tab at Regular: the same cards, one under another.](images/library/library-registries-regular.png)
 
 ![The Registries tab at Large: the same cards, with the note under the last.](images/library/library-registries-large.png)
+
+## Downloads in Kingdoms
+
+Kingdoms' Library reads the same registries as Total Annihilation's, and
+lists what they hold for Kingdoms. **Get**, **Update**, **Update all**,
+**Cancel**, **Retry**, the refresh icon, a registry's switch, its
+**Refresh** and **Remove** work as this page describes. An update keeps
+your choice in Settings: a graphics pack you turned off stays off.
+
+**Play now** and **Switch off** reload Kingdoms and [reopen the Library
+where you left it](#after-a-switch).
+
+The package list and the details page show the same badge, even at
+640×480. A catalogue picture takes precedence over a mod's own
+`oamod.png` or the icon in an installed mutator, brain or key layout.
+The Library checks catalogue pictures and keeps them for offline use.
+While a picture is missing or unreadable, the package's initials show
+instead. A mutator with a recognised tag can show its tag icon.
+
+A few things differ:
+
+- the registries are asked for their lists when you open the Library, not
+  when the game starts;
+- a download never takes the place of a copy that came from a file or from
+  another registry. Its row says so; uninstall that copy, then try again;
+- the mod you are playing is not updated. Switch it off first;
+- each mirror you added has its own **Remove** beside its address. That
+  button leaves the registry and its other mirrors in place. The registries
+  and mirrors you add in either game are used by both.
+
+**More maps** in a skirmish or network room opens the picture browser, not
+the Library. Use **Get**, **Update** or **Uninstall** on the Library's
+**Maps** tab. The books button on the main menu opens the Library. The full game reads packs
+from **Maps** in your Open Annihilation folder. Choose a map in the room
+to see its picture, size and player count.
+
+Everyone in a network game needs the pack installed. A player without it is
+told which pack to install, and cannot be ready until it is. Players using the
+original game cannot join a battle on a pack map. Keep the pack to load
+saved games and watch recordings on its maps. If you remove it, install
+it again before playing them.
+
+A download that finishes during a game is installed when you are back at
+the menus.
+
+Kingdoms' battle rooms offer the brains and mutators installed in the
+**Brains** and **Mutators** folders of your Open Annihilation folder, where
+the Library puts them, and not those in the **Kingdoms** folder there. That
+folder holds saved games, recordings and any mods you place there yourself.
+Kingdoms' Settings lists those mods beside the ones the Library installed
+([Kingdoms mods](mods/kingdoms.md)).
+
+In a skirmish or a network room, the button beside a computer player you
+add shows its brain and level. Press it to open the
+[brain menu](playing-with-brains.md#a-computer-seats-brain).
 
 ## Which downloads ask first
 
@@ -1490,19 +1647,18 @@ rules they were saved with:
 
 > **Update Ridge**
 >
-> Ridge 4.8 · revision 3 → 4
+> Ridge 4.8
 >
 > Revision 4 changes the game's rules. Saved games from revision 3 won't
 > load under revision 4. Revision 3 is kept, and Roll back brings it back.
 >
-> Rules: 9c1f 4e0b → 51d2 07aa
 > Download: 3.2 MB
 >
 > **Not now** · **Update**
 
 When OA cannot tell, it says "OA can't tell whether revision 4 changes the
 game's rules. If it does, saved games from revision 3 won't load under it.
-Revision 3 is kept, and Roll back brings it back.", with "Rules: unknown".
+Revision 3 is kept, and Roll back brings it back.".
 For the mod being played it adds "It finishes when you leave Ridge.".
 **Not now**, or Escape, leaves the mod as it is; **Update** starts the
 download. An update whose rules stay the same does not ask.
@@ -1515,22 +1671,24 @@ do not ask start whatever the answer.
 
 ## Rolling back
 
-Updating or replacing a mod keeps the copy it replaced, one copy back.
-**Roll back**, in the Library's details, brings it back. It shows on a mod
-only while the copy kept is one the game can play. It asks first, **ROLL
-BACK MOD**: "Roll back Ridge to 4.8 revision 3? 4.8 revision 4 is kept in
-its place, and Roll back again brings it back.", with **Cancel** and **Roll back**. The two copies swap, so a second Roll back undoes the first. The
-record of where the mod came from goes back with it, so the update you
-rolled back is offered again, and nothing installs it until you press
-Update. A roll back that cannot be made, as when the copy kept can no
+Updating or replacing a mod or a graphics pack keeps the copy it replaced, one
+copy back. **Roll back**, in the Library's details, brings it back. It shows
+only while the copy kept can be read and is for the game you are playing; on a
+mod, it must also be one the game can play. No other package has Roll back.
+For a mod it asks first, **ROLL BACK MOD**: "Roll back Ridge to 4.8 revision
+3? 4.8 revision 4 is kept in its place, and Roll back again brings it back.",
+with **Cancel** and **Roll back**. The two copies swap, so a second Roll back
+undoes the first. The record of where the mod came from goes back with it, so
+the update you rolled back is offered again, and nothing installs it until you
+press Update. A roll back that cannot be made, as when the copy kept can no
 longer be played, changes nothing, and **MOD NOT ROLLED BACK** over the
-Library says why.
+Library says why. A graphics pack asks the same question under the title
+**Roll back**.
 
 Rolling back the mod being played reloads the game's data at once and
 returns to the main menu ("The game reloads its data for the mod and
-returns to the main menu."). In 0.8 only mods roll back: the button also
-shows on a map or language pack that keeps an earlier copy, but does
-nothing there.
+returns to the main menu."). In Kingdoms the mod being played has no Roll
+back: switch it off first.
 
 ## Uninstalling
 
@@ -1617,13 +1775,16 @@ mods icon, the plates over drive bays, then the title and this build's
 version. When a registry could not be reached, the
 word "offline" stands in amber beside the refresh icon, and a line over
 the list says, in amber, "Showing the list from 2 h ago. OA couldn't reach
-the registries." The list stays usable however old it is.
+the registries." The list stays usable however old it is. A tab the
+registries have given nothing says "OA couldn't reach Core Prime." instead,
+with **Try again** beside it, over what you have installed.
 
 ## Check that you're a person
 
 When many downloads come from one address in a short time, as at a LAN
 party, Core Prime's registry may ask for a check before more downloads,
-and OA shows it on the main menu, over the Library or the settings:
+and OA shows it over the menu the download started from: the Library, the
+mutators, the maps, a battle room or a game's setup, in both games:
 
 > **Downloads** · Check that you're a person
 >
@@ -1646,7 +1807,7 @@ itself and the download goes on; your install ID is then trusted for a
 day. A check left too long says "The check ran out. Try again for a new
 code.", and **Try again** asks for a new one. **Cancel** cancels that
 download and the others waiting for that registry. A check that comes
-during a game waits for the main menu. What a check keeps is under
+during a game waits for the next menu. What a check keeps is under
 [privacy](downloads.md#what-core-prime-records).
 
 ## Where packages go

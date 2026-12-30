@@ -66,14 +66,14 @@ stream.
 
 ### Implementation notes
 
-- `match_display_rules` in [src/app/view_rules.cpp](../../../src/app/view_rules.cpp)
+- `match_display_rules` in [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp)
   turns `ModProfile::ui.effects_tweaks` (`endsmoke_explosion`,
   `explosion_smoke_puff`) into the match's `DisplayRules`
   (`end_smoke_explosion`, `explosion_smoke_column`).
 - The match applies them in
-  [src/sim/match-runtime/src/effects.cpp](../../../src/sim/match-runtime/src/effects.cpp)
+  [src/totala/sim/match-runtime/src/effects.cpp](../../../src/totala/sim/match-runtime/src/effects.cpp)
   (the weapon's burst) and through `EffectWorld::explosion_smoke_column` in
-  [src/sim/effect-particles/src/explosions.cpp](../../../src/sim/effect-particles/src/explosions.cpp)
+  [src/totala/sim/effect-particles/src/explosions.cpp](../../../src/totala/sim/effect-particles/src/explosions.cpp)
   (`log_explosion`).
 - Tests: `app-view-rules` (`match_display_rules_follow_the_profile`),
   `match-effect-hooks` (the explosions under the tweaked rules),

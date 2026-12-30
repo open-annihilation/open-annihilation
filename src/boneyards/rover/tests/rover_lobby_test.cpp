@@ -6,17 +6,22 @@
 // reply reaches the game's callback through the pump. HTTP fetches run on
 // the fetch thread against a platform table that answers from memory.
 
+#include "../src/lobby.h"
+#include "../src/lobby_handlers.h"
 #include "../src/requests.h"
 #include "../src/state.h"
 #include "../src/wire_text.h"
 #include "oa/rover/interface.h"
 #include "oa/rover/platform.h"
+#include "oa/rover/profile.hpp"
 #include "oa/rover/strings.h"
 #include "oa/rover/wire_text.h"
 #include "oa/platform/system.hpp"
 #include "oa/platform/files.hpp"
 
 #include <atomic>
+#include <map>
+#include <string>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -280,8 +285,8 @@ void check_locator() {
     check(
         rover_handler_is_armed(handlers, RoverHandlerId::UserLocated) &&
             handlers.lobby.user_located.callback == on_located &&
-            strcmp(handlers.lobby.user_located.name, "Steve_Of_The_Co") == 0,
-        "the locator keeps the callback and the name's first 15 characters"
+            strcmp(handlers.lobby.user_located.name, "Steve_Of_The_Cor") == 0,
+        "the locator keeps the callback and the name's first 16 characters"
     );
     deliver(
         "{[Rover<S:command=user_located><I:loc_code=1><U:user_id=2a><S:name=other>"
@@ -292,6 +297,14 @@ void check_locator() {
         "an answer about another name is left alone"
     );
     deliver(
+        "{[Rover<S:command=user_located><I:loc_code=1><U:user_id=2a><S:name=Steve_Of_The_Cow>"
+        "<I:user_icon=3>]}"
+    );
+    check(
+        g_located.calls == 0 && rover_handler_is_armed(handlers, RoverHandlerId::UserLocated),
+        "an answer about a name that differs in its 16th letter is left alone"
+    );
+    deliver(
         "{[Rover<S:command=user_located><I:loc_code=1><U:user_id=2a><S:name=Steve_Of_The_Core>]}"
     );
     check(
@@ -299,13 +312,13 @@ void check_locator() {
         "an answer without user_icon is taken and ignored"
     );
     deliver(
-        "{[Rover<S:command=user_located><I:loc_code=1><U:user_id=2a><S:name=STEVE_OF_THE_COWS>"
+        "{[Rover<S:command=user_located><I:loc_code=1><U:user_id=2a><S:name=STEVE_OF_THE_CORD>"
         "<I:user_icon=3><S:area_name=Hub><U:area_id=709><S:room_name=Frequency 5>]}"
     );
     check(
         g_located.calls == 1 && g_located.loc_code == 1 && g_located.user_id == 0x2a &&
-            strcmp(g_located.name, "STEVE_OF_THE_COWS") == 0 && g_located.user_icon == 3,
-        "an answer matching the first 15 characters in any case reaches the game"
+            strcmp(g_located.name, "STEVE_OF_THE_CORD") == 0 && g_located.user_icon == 3,
+        "an answer matching the first 16 characters in any case reaches the game"
     );
     check(
         g_located.fields == 4 && strcmp(g_located.command, "user_located") == 0 &&
@@ -775,6 +788,8 @@ int32_t g_member_latency = -1;
 int32_t g_member_icon = -1;
 int32_t g_member_rank = -1;
 char g_member_allegiance[16];
+bool g_member_housed = false;
+uint32_t g_member_house = 0;
 int32_t g_chat_server = -1;
 int32_t g_chat_user = -1;
 char g_chat_text[64];
@@ -846,6 +861,7 @@ void ROVER_CALL on_member(
     g_member_icon = icon;
     g_member_rank = rank;
     snprintf(g_member_allegiance, sizeof g_member_allegiance, "%s", allegiance);
+    g_member_housed = rover_take_member_house(&g_member_house);
 }
 
 void ROVER_CALL on_chat(int32_t from_server, int32_t user, const char* text) {
@@ -1104,6 +1120,27 @@ void check_rooms() {
             strcmp(g_member_allegiance, "CORE") == 0,
         "room_info passes the member, an unknown latency as 1"
     );
+    check(!g_member_housed, "a member whose entry names no house has none");
+    deliver(
+        "{[Rover<S:command=room_info><U:area_id=709><U:room_id=5><U:user_id=3><S:username=third>"
+        "<U:TEAM_ID=2a>]}"
+    );
+    check(
+        g_member_id == 3 && g_member_housed && g_member_house == 0x2a,
+        "room_info names the member's house beside the callback"
+    );
+    deliver(
+        "{[Rover<S:command=room_info><U:area_id=709><U:room_id=5><U:user_id=2><S:username=second>"
+        "<I:latency=7><I:icon=4><I:rank=3><S:allegiance=CORE>]}"
+    );
+    check(!g_member_housed, "a later member does not inherit the house");
+    uint32_t left_house = 0;
+    rover_note_member_house(true, 0x2a);
+    check(
+        rover_take_member_house(&left_house) && left_house == 0x2a &&
+            !rover_take_member_house(&left_house),
+        "a noted house is taken once"
+    );
     deliver("{[Rover<S:command=room_list><U:area_id=709><U:room_id=5><S:name=Lobby><I:users=13>]}");
     check(
         g_updates.calls == 1 && g_updates.users == 13 && g_updates.room == 5,
@@ -1341,6 +1378,47 @@ void check_room_creation() {
         !rover_handler_is_armed(handlers, RoverHandlerId::RoomCreated),
         "even an empty reply answers the creation"
     );
+}
+
+int g_areas_listed = 0;
+uint32_t g_listed_area = 0;
+char g_listed_name[32];
+int32_t g_listed_activity = -1;
+int32_t g_listed_last = -1;
+
+void ROVER_CALL
+on_area_listed(uint32_t* area_id, const char* name, int32_t activity, int32_t last) {
+    ++g_areas_listed;
+    g_listed_area = *area_id;
+    snprintf(g_listed_name, sizeof g_listed_name, "%s", name);
+    g_listed_activity = activity;
+    g_listed_last = last;
+}
+
+/// Checks that slot 68 queues get_areas with the mask and id (both U) and that every chat_area
+/// from then on is reported, the fields it lacks as 0 and "".
+void check_chat_areas() {
+    deliver("{[Rover<S:command=chat_area><U:area_id=7><S:name=Early>]}");
+    check(g_areas_listed == 0, "chat_area before any request is not taken");
+    g_rover->request_areas(0x2000, 0, on_area_listed);
+    check_sent("{[ChatManager<U:area_id=0><U:area_mask=2000><S:command=get_areas>]}", "get_areas");
+    deliver("{[Rover<S:command=chat_area><U:area_id=7><S:name=The War Room><I:activity=2>]}");
+    check(
+        g_areas_listed == 1 && g_listed_area == 7 && strcmp(g_listed_name, "The War Room") == 0 &&
+            g_listed_activity == 2 && g_listed_last == 0,
+        "an area is reported with its name and activity"
+    );
+    deliver("{[Rover<S:command=chat_area><I:last=1>]}");
+    check(
+        g_areas_listed == 2 && g_listed_area == 0 && g_listed_name[0] == '\0' &&
+            g_listed_activity == 0 && g_listed_last == 1,
+        "the last area may be empty"
+    );
+    check(
+        rover_handler_is_armed(g_rover_state->handlers, RoverHandlerId::ChatArea),
+        "the area handler stays armed after the last area"
+    );
+    rover_handler_disarm(g_rover_state->handlers, RoverHandlerId::ChatArea);
 }
 
 // ---- battles -------------------------------------------------------------------
@@ -1857,6 +1935,18 @@ void check_report_wire() {
     memcpy(settings + at + 127, ">]}", 4);
     check_sent(settings, "a mission cuts at 127 bytes and a game id at 36");
 
+    g_rover->send_game_settings(0x709, "game", 0, "", 2, 2, 1000, 1000, 2, 1, 2, 250, 1, 1, 0);
+    check_sent(
+        "{[GameManager<U:area_id=709><S:command=game_settings><S:game_id=game><I:mapping=2>]}",
+        "a change of mapping leaves the usual unit limit out"
+    );
+
+    g_rover->send_game_settings(0x709, "game", 0, "", 2, 2, 1000, 1000, 2, 1, 1, 20, 1, 1, 0);
+    check_sent(
+        "{[GameManager<U:area_id=709><S:command=game_settings><S:game_id=game><I:maxunits=20>]}",
+        "a change of unit limit leaves the usual mapping out"
+    );
+
     g_rover->send_left_game(0x709, game_id);
     fill_between(
         expected, "{[GameManager<U:area_id=709><S:command=left_game><S:game_id=", 'G', 40, ">]}"
@@ -1871,6 +1961,153 @@ void check_report_wire() {
         "a chat relay stays UTF-8 when the server accepts it"
     );
     rover_set_wire_utf8(false);
+}
+
+// ---- houses ----------------------------------------------------------------------
+
+std::string g_house_command;
+std::map<std::string, std::string> g_house_fields;
+int32_t g_house_reply_calls = 0;
+
+void ROVER_CALL on_house_reply(const char* command, RoverPropertyBag* fields) {
+    ++g_house_reply_calls;
+    g_house_command = command;
+    g_house_fields.clear();
+    for (RoverBagEntry* entry = g_rover->get_first_bag_entry(fields); entry != nullptr;
+         entry = g_rover->get_next_bag_entry(fields)) {
+        RoverString key{};
+        RoverString value{};
+        check(
+            g_rover->get_entry_name(entry, &key) && g_rover->get_entry_string(entry, &value),
+            "every field of a house reply is a text"
+        );
+        g_house_fields[rover_string_text(&key)] = rover_string_text(&value);
+        rover_string_release(&value);
+        rover_string_release(&key);
+    }
+}
+
+/// Returns a field of the last house reply, or null.
+const char* house_field(const char* key) {
+    const auto found = g_house_fields.find(key);
+    return found != g_house_fields.end() ? found->second.c_str() : nullptr;
+}
+
+void check_houses() {
+    constexpr const char* members =
+        "{[Rover<S:command=house_members><S:status=1 2><S:user_ids=11 22><S:user_names=Alice Bob>]"
+        "}";
+    rover_house_set_handler(on_house_reply);
+    g_house_reply_calls = 0;
+
+    // Total Annihilation has no houses: its lobby neither asks for them nor takes their replies.
+    check(!rover_house_info_req("core_info", 0x2a), "TA's profile asks for no house");
+    check(!rover_set_house_member_info("Accept", 0x21, 0x2a), "TA's profile changes no member");
+    check(!rover_set_affiliation(1), "TA's profile chooses no side");
+    check(!rover_find_house_default_crest(0x2154307), "TA's profile looks for no crest");
+    check(!rover_create_house("Iron Oath", 0x2154307, 1), "TA's profile creates no house");
+    check(!rover_set_house_info(0x2a, "Hold", "", "", ""), "TA's profile writes no house's texts");
+    check_nothing_sent("TA's profile sends no house request");
+    deliver(members);
+    check(g_house_reply_calls == 0, "TA's profile takes no house reply");
+
+    const oa::rover::GameProfile kingdoms = oa::rover::kingdoms_profile();
+    oa::rover::set_active_profile(&kingdoms);
+    check(rover_house_info_req("core_info", 0x2a), "house_info_req for core_info reports true");
+    check_sent(
+        "{[HousesManager<S:command=house_info_req><U:house_id=2a><S:type=core_info>]}",
+        "house_info_req for core_info, as the game sends it"
+    );
+    check(!rover_house_info_req("", 0x2a), "house_info_req refuses an empty type");
+    check(!rover_house_info_req(nullptr, 0x2a), "house_info_req refuses no type");
+    check(rover_set_house_member_info("Accept", 0x21, 0x2a), "set_house_member_info reports true");
+    check_sent(
+        "{[HousesManager<S:command=set_house_member_info><U:houseid=2a><S:type=Accept><U:uid=21>]"
+        "}",
+        "set_house_member_info, as the game sends it"
+    );
+    check(!rover_set_house_member_info("", 0x21, 0x2a), "a member change refuses an empty type");
+    check(rover_set_affiliation(2), "set_affiliation reports true");
+    check_sent(
+        "{[UserManager<I:affiliation=2><S:command=set_affiliation>]}",
+        "set_affiliation, as the game sends it"
+    );
+    check(!rover_set_affiliation(0), "no side is not a choice");
+    check(!rover_set_affiliation(3), "a third side is not a choice");
+    check_nothing_sent("a refused house request sends nothing");
+
+    check(rover_find_house_default_crest(0x2154307), "find_house reports true");
+    check_sent(
+        "{[HousesManager<S:command=find_house><U:crest_code=2154307><S:type=default_crest>]}",
+        "find_house, as the game sends it"
+    );
+    check(rover_create_house("Iron Oath", 0x2154307, 1), "create_house for honour reports true");
+    check_sent(
+        "{[HousesManager<S:allegiance=H><S:command=create_house><S:crest=2154307>"
+        "<S:house_name=Iron Oath>]}",
+        "create_house for honour, as the game sends it"
+    );
+    check(rover_create_house("Iron Oath", 0xa, 2), "create_house for terror reports true");
+    check_sent(
+        "{[HousesManager<S:allegiance=T><S:command=create_house><S:crest=a>"
+        "<S:house_name=Iron Oath>]}",
+        "create_house for terror, with a short crest"
+    );
+    check(!rover_create_house("", 0xa, 1), "a house needs a name");
+    check(!rover_create_house("Iron Oath", 0xa, 0), "a house needs a side");
+    check(rover_set_house_info(0x2a, "Hold", "For honour", "", nullptr), "orders and creed go");
+    check_sent(
+        "{[HousesManager<S:command=set_house_info><S:creed=For honour><U:house_id=2a>"
+        "<S:orders=Hold>]}",
+        "set_house_info with the first two texts"
+    );
+    check(rover_set_house_info(0x2a, "", "", "Write to us", "A fine house"), "the others go");
+    check_sent(
+        "{[HousesManager<S:command=set_house_info><S:contact_info=Write to us>"
+        "<S:house_desc=A fine house><U:house_id=2a>]}",
+        "set_house_info with the last two texts"
+    );
+    check(!rover_set_house_info(0x2a, "", "", "", nullptr), "a house's texts are not all empty");
+    check_nothing_sent("a refused creation sends nothing");
+
+    deliver(members);
+    check(g_house_reply_calls == 1, "a house reply reaches its callback once");
+    check(g_house_command == "house_members", "the reply keeps its command");
+    check(g_house_fields.size() == 3, "the reply keeps its three fields");
+    const char* names = house_field("user_names");
+    check(names != nullptr && strcmp(names, "Alice Bob") == 0, "the reply keeps field text");
+
+    // A number arrives as the server wrote it, and an empty text is there.
+    deliver("{[Rover<S:command=house_core><U:fealty_uid=2a><I:result=-3><S:orders=>]}");
+    const char* number = house_field("fealty_uid");
+    check(number != nullptr && strcmp(number, "2a") == 0, "an unsigned number stays hexadecimal");
+    number = house_field("result");
+    check(number != nullptr && strcmp(number, "-3") == 0, "a signed number stays as written");
+    const char* orders = house_field("orders");
+    check(orders != nullptr && orders[0] == '\0', "an empty field is not dropped");
+
+    // Twenty names of thirty letters stay whole.
+    std::string list;
+    for (int32_t index = 0; index < 20; ++index)
+        list += (index > 0 ? " " : "") + std::string(30, static_cast<char>('a' + index));
+    deliver(("{[Rover<S:command=house_members><S:user_names=" + list + ">]}").c_str());
+    names = house_field("user_names");
+    check(names != nullptr && list == names, "a full part of the member list stays whole");
+
+    // Nothing of a reply with many fields and a long key is dropped or cut.
+    std::string many = "{[Rover<S:command=house_history><S:abcdefghijklmnopqrstuvwxyz123456=long>";
+    for (int32_t index = 1; index <= 24; ++index) {
+        char field[16];
+        snprintf(field, sizeof field, "<S:f%02d=v%02d>", index, index);
+        many += field;
+    }
+    deliver((many + "]}").c_str());
+    check(g_house_fields.size() == 25, "a reply keeps all its fields");
+    check(house_field("abcdefghijklmnopqrstuvwxyz123456") != nullptr, "a long key stays whole");
+    check(house_field("f24") != nullptr, "the last field is kept");
+
+    rover_house_set_handler(nullptr);
+    oa::rover::set_active_profile(nullptr);
 }
 
 } // namespace
@@ -1910,7 +2147,9 @@ int main() {
         check_profiles();
         check_rooms();
         check_room_creation();
+        check_chat_areas();
         check_battles();
+        check_houses();
         check_http_fetch();
         check_report_wire();
         check_nothing_sent("no request left unchecked");

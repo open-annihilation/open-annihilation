@@ -48,7 +48,7 @@ constexpr AreaRow kAreas[] = {
     {"watching", words::area_watching, kit::KeyTint::none, words::letter_watching, true},
     {"window", words::area_window, kit::KeyTint::window, words::letter_window, true},
     {"menus", words::area_menus, kit::KeyTint::none, words::letter_menus, true},
-    {"photo", words::area_photo, kit::KeyTint::none, {}, true},
+    {"photo", words::area_photo, kit::KeyTint::none, words::letter_photo, true},
     {"developer", words::area_developer, kit::KeyTint::developer, words::letter_developer, false},
     {"megamap", words::area_megamap, kit::KeyTint::hacks, words::letter_hacks, false},
     {"whiteboard", words::area_whiteboard, kit::KeyTint::hacks, words::letter_hacks, false},
@@ -89,6 +89,7 @@ struct Listed {
     std::vector<keys::Chord> chords{};
     std::vector<keys::Step> steps{};
     bool read_only{false};
+    bool of_game{false}; ///< the game reads its keys itself
     bool changed{false};
     bool latchable{false};
     bool confirmable{false};
@@ -448,6 +449,24 @@ std::string tag_sentence(const TextHooks& hooks, std::string_view pattern, std::
     return fill(show(hooks, pattern), {{"word", word}});
 }
 
+/// Names a `select.tag-` action. The game's own name for it wins over the
+/// family's; the description keeps the data's word, so a search finds it.
+///
+/// @param hooks the lookup
+/// @param word the data's spelling, or an unknown id's suffix
+/// @param[in,out] listed the row, its id set
+void name_tag(const TextHooks& hooks, std::string_view word, Listed& listed) {
+    const acts::Family* family = tag_family();
+    if (family == nullptr || word.empty()) {
+        listed.name = listed.id;
+        return;
+    }
+    const ActionWords* own = game_words(hooks, listed.id);
+    listed.name =
+        own != nullptr ? show(hooks, own->name) : tag_sentence(hooks, family->words.name, word);
+    listed.description = tag_sentence(hooks, family->words.description, word);
+}
+
 /// A source token as the details say it.
 ///
 /// @param hooks the lookup
@@ -596,6 +615,100 @@ bool erase_id(std::vector<std::string>& ids, std::string_view id) {
     return true;
 }
 
+/// The place of the key whose events carry a character.
+///
+/// @param keyboard the keyboard
+/// @param character the character; a chord's capital letter is no key's
+/// @return the position number, or nothing when no key has it
+std::optional<uint16_t> place_of(const keys::KeyboardMap& keyboard, char32_t character) {
+    for (const keys::KeyPosition& key : keys::key_positions()) {
+        if (key.prints && keyboard.event_key_code(key.scancode) == character)
+            return key.scancode;
+    }
+    return std::nullopt;
+}
+
+/// The key of a table that this chord names, or null.
+///
+/// @param table the table's keys
+/// @param chord the chord, as the table numbers it
+/// @return the key
+const TableKey* key_in(const std::vector<TableKey>& table, const keys::Chord& chord) {
+    const auto found = std::ranges::find(table, chord, &TableKey::chord);
+    return found == table.end() ? nullptr : &*found;
+}
+
+/// The command only the game's own table has, or null.
+///
+/// @param table the table
+/// @param id the action id
+/// @return the command
+const keys::GameCommand* command_of(const GameTable& table, std::string_view id) {
+    const auto found = std::ranges::find(table.commands, id, &keys::GameCommand::id);
+    return found == table.commands.end() ? nullptr : &*found;
+}
+
+/// The keys of one table that differ from another, each with what it does in
+/// the first. A key the first does not have is listed without a command.
+///
+/// @param now the table
+/// @param before the other
+/// @return the keys
+std::vector<TableKey>
+table_diff(const std::vector<TableKey>& now, const std::vector<TableKey>& before) {
+    std::vector<TableKey> differ;
+    for (const TableKey& key : now) {
+        const TableKey* was = key_in(before, key.chord);
+        if (was == nullptr || *was != key)
+            differ.push_back(key);
+    }
+    for (const TableKey& was : before) {
+        if (key_in(now, was.chord) == nullptr)
+            differ.push_back({was.chord, {}, {}});
+    }
+    return differ;
+}
+
+/// True when the table no longer gives an action the keys the game came with.
+///
+/// @param table the table
+/// @param id the action id
+/// @return true when Reset has a key to put back
+bool table_changed(const GameTable& table, std::string_view id) {
+    const auto moved = [&](const std::vector<TableKey>& from, const std::vector<TableKey>& to) {
+        return std::ranges::any_of(from, [&](const TableKey& key) {
+            if (key.action != id)
+                return false;
+            const TableKey* other = key_in(to, key.chord);
+            return other == nullptr || *other != key;
+        });
+    };
+    return moved(table.now, table.installed) || moved(table.installed, table.now);
+}
+
+/// The table with one action's keys as the game came with them. A key another
+/// command took from the action returns to it, and a key the action took
+/// returns to the command that had it.
+///
+/// @param table the table
+/// @param id the action id
+/// @return the keys
+std::vector<TableKey> table_reset(const GameTable& table, std::string_view id) {
+    std::vector<TableKey> next;
+    for (const TableKey& key : table.now) {
+        const TableKey* installed = key_in(table.installed, key.chord);
+        if (key.action != id && (installed == nullptr || installed->action != id))
+            next.push_back(key);
+        else if (installed != nullptr)
+            next.push_back(*installed);
+    }
+    for (const TableKey& key : table.installed) {
+        if (key.action == id && key_in(table.now, key.chord) == nullptr)
+            next.push_back(key);
+    }
+    return next;
+}
+
 /// The category id of one bound action. Empty when the editor does not list it.
 ///
 /// @param bound the action
@@ -603,6 +716,8 @@ bool erase_id(std::vector<std::string>& ids, std::string_view id) {
 /// @return the category id
 std::string category_id(const keys::Bound& bound, const EditorInputs& inputs) {
     const std::string& id = bound.id;
+    if (command_of(inputs.table, id) != nullptr)
+        return std::string(table_category);
     if (id.starts_with("ui.screen-"))
         return "oa-screens";
     if (id.starts_with("select.category-") || id.starts_with("select.tag-"))
@@ -839,31 +954,37 @@ void category_look(
     if (id == "all") {
         title = show(hooks, words::all_actions);
         tint = kit::KeyTint::none;
-        letter.clear();
+        letter = words::sign_all;
         return;
     }
     if (id == "common") {
         title = show(hooks, words::common_commands);
         tint = kit::KeyTint::none;
-        letter.clear();
+        letter = words::sign_common;
         return;
     }
     if (id == "oa-screens") {
-        title = show(hooks, words::oa_screens);
+        title = show(hooks, words::context_oa);
         tint = kit::KeyTint::none;
-        letter.clear();
+        letter = words::sign_oa;
+        return;
+    }
+    if (id == table_category) {
+        title = inputs.table.title;
+        tint = kit::KeyTint::game;
+        letter = words::sign_table;
         return;
     }
     if (id == "unknown") {
         title = show(hooks, words::not_in_version);
         tint = kit::KeyTint::none;
-        letter.clear();
+        letter = words::sign_unknown;
         return;
     }
     if (id == "mod.categories") {
         title = show(hooks, words::tags);
         tint = kit::KeyTint::mod;
-        letter = show(hooks, words::letter_mod);
+        letter = words::sign_tags;
         return;
     }
     if (id == "mod.menus") {
@@ -933,12 +1054,20 @@ Listed list_bound(
     );
     listed.entry = bound.entry;
     const keys::GuiKey* made = gui_key(inputs.mod, bound.id);
+    const keys::GameCommand* command = command_of(inputs.table, bound.id);
     if (bound.entry != nullptr) {
-        listed.name = show(hooks, bound.entry->words.name);
-        listed.description = show(hooks, bound.entry->words.description);
-        listed.latchable = bound.entry->latchable;
-        listed.confirmable = bound.entry->confirmable;
-        listed.gadget = std::string(bound.entry->gadget);
+        const ActionWords* game_text = game_words(hooks, bound.id);
+        listed.name = action_name(hooks, bound.id, bound.entry->words.name);
+        listed.description = show(
+            hooks,
+            game_text != nullptr && !game_text->description.empty() ? game_text->description
+                                                                    : bound.entry->words.description
+        );
+        listed.latchable = !bound.fixed && bound.entry->latchable;
+        listed.confirmable = !bound.fixed && bound.entry->confirmable;
+        // An order the game names itself is not on Total Annihilation's button.
+        if (game_text == nullptr)
+            listed.gadget = std::string(bound.entry->gadget);
     } else if (made != nullptr) {
         if (!made->caption.empty())
             listed.name = button_name(made->caption);
@@ -953,18 +1082,16 @@ Listed list_bound(
     ) {
         listed.name = utf8_of(static_cast<char32_t>(bound.id.back() - 'a' + 'A'));
     } else if (bound.id.starts_with("select.tag-")) {
-        const std::string word = tag_display_word(inputs, bound.id);
-        const acts::Family* family = tag_family();
-        if (family != nullptr && !word.empty()) {
-            listed.name = tag_sentence(hooks, family->words.name, word);
-            listed.description = tag_sentence(hooks, family->words.description, word);
-        } else {
-            listed.name = bound.id;
-        }
+        name_tag(hooks, tag_display_word(inputs, bound.id), listed);
+    } else if (command != nullptr) {
+        listed.name = command->name;
     } else {
         listed.name = bound.id;
     }
-    listed.changed = draft_names(own, bound.id);
+    listed.of_game = bound.fixed;
+    listed.read_only = bound.fixed;
+    listed.changed =
+        !bound.fixed && (draft_names(own, bound.id) || table_changed(inputs.table, bound.id));
     listed.latch_on = listed.latchable && latch_is_on(effective, bound.id);
     listed.confirm_on = listed.confirmable && confirm_is_on(effective, bound.id);
     const acts::Kind kind = kind_of(bound);
@@ -977,7 +1104,7 @@ Listed list_bound(
         in_clash(clashes, bound.id),
         listed.chords.empty(),
         listed.changed,
-        bound.entry != nullptr && bound.entry->fixed
+        bound.fixed || (bound.entry != nullptr && bound.entry->fixed)
     );
     std::vector<std::string> aside;
     if (kind == acts::Kind::hold)
@@ -998,7 +1125,9 @@ Listed list_bound(
     listed.aside = joined(aside, " · ");
     const bool held = kind == acts::Kind::hold;
     const std::string& place = listed.menu.empty() ? listed.category_title : listed.menu;
-    listed.where = where_text(hooks, bound.contexts, held, place);
+    // The table's keys are the battle's.
+    listed.where = command != nullptr ? place + " · " + show(hooks, words::while_playing)
+                                      : where_text(hooks, bound.contexts, held, place);
     listed.works_with = works_text(hooks, bound.when);
     std::vector<std::string> defaults;
     std::string source;
@@ -1019,6 +1148,12 @@ Listed list_bound(
         source = source_text(hooks, "data");
         if (order_panel(made->gadget))
             panel = made->gadget;
+    } else if (command != nullptr) {
+        for (const TableKey& key : inputs.table.installed) {
+            if (key.action == bound.id)
+                defaults.push_back(keys::chord_text(key.chord));
+        }
+        source = inputs.table.title;
     }
     listed.base = base_text(hooks, keyboard, inputs.platform, defaults, source, panel);
     return listed;
@@ -1049,14 +1184,7 @@ Listed list_unknown(
         inputs.text, listed.category, inputs, listed.category_title, listed.tint, listed.letter
     );
     if (missing_tag) {
-        const std::string word(binding.action.substr(prefix.size()));
-        const acts::Family* family = tag_family();
-        if (family != nullptr) {
-            listed.name = tag_sentence(inputs.text, family->words.name, word);
-            listed.description = tag_sentence(inputs.text, family->words.description, word);
-        } else {
-            listed.name = binding.action;
-        }
+        name_tag(inputs.text, std::string_view(binding.action).substr(prefix.size()), listed);
         listed.aside = show(inputs.text, words::not_in_loaded_units);
     } else {
         listed.name = binding.action;
@@ -1069,6 +1197,21 @@ Listed list_unknown(
         row_mark(in_clash(clashes, binding.action), listed.chords.empty(), listed.changed, false);
     listed.where = listed.category_title;
     return listed;
+}
+
+/// The layers an action's keys are read in.
+///
+/// @param resolved the bindings in use
+/// @param action the action id
+/// @return its context bits; none for a name that is no action
+uint32_t contexts_in(const keys::Resolved& resolved, std::string_view action) {
+    for (const keys::Bound& row : resolved.actions) {
+        if (row.id == action)
+            return row.contexts;
+    }
+    if (const acts::Action* entry = acts::find(action))
+        return entry->context;
+    return 0;
 }
 
 /// Chords the draft took, so the other action lost them at resolution.
@@ -1147,6 +1290,46 @@ std::vector<Listed> list_resolved(
     return rows;
 }
 
+/// Reports which commands the editor can show.
+///
+/// @param inputs the editor inputs
+/// @param id the action id
+/// @return how the game reads this command
+keys::ActionUse editor_use(const EditorInputs& inputs, std::string_view id) {
+    return inputs.action_use ? inputs.action_use(inputs.action_context, id, inputs.scheme)
+                             : keys::ActionUse::bound;
+}
+
+/// Uses the same commands for the draft, its previews and both key pictures.
+///
+/// @param inputs the editor inputs
+/// @param own the draft
+/// @param chosen the selected layout, or null for the default
+/// @param number_keys whether numbers select groups
+/// @return the bindings to resolve
+keys::ResolveInput editor_bindings(
+    const EditorInputs& inputs,
+    const keys::Layout& own,
+    const LayoutSummary* chosen,
+    bool number_keys
+) {
+    keys::ResolveInput input;
+    input.base = inputs.base;
+    input.game = &inputs.game;
+    input.game_commands = &inputs.table.commands;
+    input.chosen = chosen ? &chosen->layout : nullptr;
+    input.mod = &inputs.mod;
+    input.action_use = inputs.action_use;
+    input.action_context = inputs.action_context;
+    input.own = &own;
+    input.hacks_on = inputs.hacks_on;
+    input.scheme = inputs.scheme;
+    input.number_keys_select_groups = number_keys;
+    input.platform = inputs.platform;
+    input.keyboard = &inputs.keyboard;
+    return input;
+}
+
 /// Every row the editor lists, in category order.
 ///
 /// @param inputs the inputs
@@ -1164,16 +1347,7 @@ std::vector<Listed> build_list(
     const oa::formats::oakeys::Helpers& helpers,
     bool number_keys
 ) {
-    keys::ResolveInput input;
-    input.base = inputs.base;
-    input.chosen = has_chosen ? &chosen.layout : nullptr;
-    input.mod = &inputs.mod;
-    input.own = &own;
-    input.hacks_on = inputs.hacks_on;
-    input.scheme = inputs.scheme;
-    input.number_keys_select_groups = number_keys;
-    input.platform = inputs.platform;
-    input.keyboard = &inputs.keyboard;
+    const auto input = editor_bindings(inputs, own, has_chosen ? &chosen : nullptr, number_keys);
     resolutions.fetch_add(1, std::memory_order_relaxed);
     const keys::Resolved resolved = keys::resolve(input);
     const std::vector<keys::Clash> clashes = keys::find_clashes(resolved, input);
@@ -1306,7 +1480,7 @@ const Listed* find_listed(const std::vector<Listed>& rows, std::string_view id) 
 /// @return true when the row is read only
 bool unknown_row(const std::vector<Listed>& rows, std::string_view id) {
     const Listed* listed = find_listed(rows, id);
-    return listed != nullptr && listed->read_only;
+    return listed != nullptr && listed->read_only && !listed->of_game;
 }
 
 /// Replaces or appends one draft binding.
@@ -1426,6 +1600,9 @@ Editor::Editor(EditorInputs inputs) : inputs_(std::move(inputs)) {
     has_chosen_ = inputs_.has_chosen;
     chosen_ = inputs_.chosen;
     installed_ = inputs_.installed;
+    if (!inputs_.table.commands.empty())
+        use_table(std::move(inputs_.table.now));
+    opened_.table = inputs_.table.now;
     opened_.layout_id = layout_id();
     opened_.number_keys = number_keys_;
     opened_.scheme = inputs_.scheme;
@@ -1436,17 +1613,7 @@ Editor::Editor(EditorInputs inputs) : inputs_(std::move(inputs)) {
 }
 
 keys::ResolveInput Editor::resolve_input() const {
-    keys::ResolveInput input;
-    input.base = inputs_.base;
-    input.chosen = has_chosen_ ? &chosen_.layout : nullptr;
-    input.mod = &inputs_.mod;
-    input.own = &own_;
-    input.hacks_on = inputs_.hacks_on;
-    input.scheme = inputs_.scheme;
-    input.number_keys_select_groups = number_keys_;
-    input.platform = inputs_.platform;
-    input.keyboard = &inputs_.keyboard;
-    return input;
+    return editor_bindings(inputs_, own_, has_chosen_ ? &chosen_ : nullptr, number_keys_);
 }
 
 keys::Resolved Editor::resolved() const {
@@ -1724,8 +1891,10 @@ categories_of(const std::vector<Listed>& listed, const EditorInputs& inputs) {
     }
     add("common", common, false);
     for (const AreaRow& area : kAreas) {
-        if (area.main)
-            add(std::string(area.id), count_of(area.id), false);
+        const std::size_t count = count_of(area.id);
+        // A game that has none of an area's actions has no such area.
+        if (area.main && count > 0)
+            add(std::string(area.id), count, false);
     }
     std::vector<std::string> hacks;
     for (const std::string_view hack : acts::hack_ids()) {
@@ -1749,10 +1918,12 @@ categories_of(const std::vector<Listed>& listed, const EditorInputs& inputs) {
     const bool mod_rows = tag_count > 0 || count_of("mod.menus") > 0;
     const bool mod_data =
         !inputs.mod.categories.empty() || !inputs.mod.keys.empty() || !inputs.mod.tags.empty();
-    if (!inputs.mod_name.empty() || mod_rows || mod_data) {
+    // The mod's name heads its tags and its menu buttons. With no name there
+    // is no heading: Tags would stand over Tags.
+    if (!inputs.mod_name.empty() && (mod_rows || mod_data)) {
         CategoryEntry heading;
         heading.id = "heading.mod";
-        heading.title = inputs.mod_name.empty() ? show(inputs.text, words::tags) : inputs.mod_name;
+        heading.title = inputs.mod_name;
         heading.read_only = true;
         out.push_back(std::move(heading));
     }
@@ -1763,9 +1934,13 @@ categories_of(const std::vector<Listed>& listed, const EditorInputs& inputs) {
     if (inputs.developer_mode)
         add("developer", count_of("developer"), false);
     add("oa-screens", count_of("oa-screens"), false);
+    if (!inputs.table.commands.empty())
+        add(std::string(table_category), count_of(table_category), false);
     if (count_of("unknown") > 0)
         add("unknown", count_of("unknown"), true);
-    add("all", listed.size(), false);
+    // The mod's menu buttons, a thousand in some mods, are counted in their
+    // own category, where they stand under their screens.
+    add("all", listed.size() - count_of("mod.menus"), false);
     return out;
 }
 
@@ -1865,6 +2040,11 @@ Editor::rows(std::string_view category, Filter filter, std::string_view query) c
     }
     // Every category's rows in the nav's order: each row's place in the nav
     // is found once, then the rows are put in that order.
+    // The mod's menu buttons, a thousand in some mods, would bury every other
+    // action in All actions. They stay in their own category until something
+    // asks for them there: a search, the changes or the clashes.
+    const bool buttons = category.empty() || !query.empty() || filter == Filter::changed ||
+                         filter == Filter::clashes;
     const std::vector<CategoryEntry>& order = listing_now->categories;
     auto index_of = [&](const std::string& id) {
         std::size_t index = 0;
@@ -1880,7 +2060,7 @@ Editor::rows(std::string_view category, Filter filter, std::string_view query) c
     std::vector<std::pair<std::size_t, const Listed*>> placed;
     placed.reserve(listed.size());
     for (const Listed& row : listed) {
-        if (!kept(row, filter) || !matches(row, query))
+        if ((!buttons && row.category == "mod.menus") || !kept(row, filter) || !matches(row, query))
             continue;
         placed.emplace_back(index_of(row.category), &row);
     }
@@ -1916,7 +2096,7 @@ Details Editor::details(std::string_view id) const {
                 continue;
             shown.id = std::string(id);
             if (const acts::Action* action = acts::find(id))
-                shown.name = std::string(action->words.name);
+                shown.name = action_name(inputs_.text, id, action->words.name);
             for (const keys::Chord& chord : binding.chords) {
                 ChordDetail detail;
                 detail.chord = chord;
@@ -1939,7 +2119,8 @@ Details Editor::details(std::string_view id) const {
     shown.confirm_offered = row->confirmable;
     shown.confirm_on = row->confirm_on;
     shown.confirm_setting_off = row->confirmable && !inputs_.hold_to_confirm_setting;
-    shown.reset = fill(show(inputs_.text, words::reset_to), {{"layout", layout_name()}});
+    shown.from = of_table(id) ? inputs_.table.title : layout_name();
+    shown.reset = fill(show(inputs_.text, words::reset_to), {{"layout", shown.from}});
     shown.read_only = row->read_only;
     shown.tint = row->tint;
     shown.letter = row->letter;
@@ -1953,7 +2134,7 @@ Details Editor::details(std::string_view id) const {
         ChordDetail chord;
         chord.chord = row->chords[index];
         chord.step = index < row->steps.size() ? row->steps[index] : keys::Step::base;
-        chord.fixed = fixed_escape(*row, chord.chord, inputs_.keyboard);
+        chord.fixed = row->of_game || fixed_escape(*row, chord.chord, inputs_.keyboard);
         chord.removable = !row->read_only && !chord.fixed;
         chord.explanation = explain_chord(
             inputs_.text, chord.chord, inputs_.keyboard, inputs_.platform, chord.step
@@ -1968,11 +2149,14 @@ FilterCounts Editor::counts() const {
     const std::shared_ptr<const Listing> listing_now = listing();
     const std::vector<Listed>& listed = listing_now->listed;
     for (const Listed& row : listed) {
-        ++counts.all;
         if (row.changed)
             ++counts.changed;
         if (row.mark == kit::KeyMark::clash)
             ++counts.clashes;
+        // As All actions lists them: without the mod's menu buttons.
+        if (row.category == "mod.menus")
+            continue;
+        ++counts.all;
         if (row.chords.empty())
             ++counts.unbound;
         if (row.latchable)
@@ -1994,7 +2178,10 @@ bool Editor::remove_chord(std::string_view id, std::size_t index) {
         if (chord != index)
             remain.push_back(row->chords[chord]);
     }
-    put_binding(own_, std::string(id), std::move(remain));
+    if (of_table(id))
+        set_table_keys(id, remain, std::nullopt);
+    else
+        put_binding(own_, std::string(id), std::move(remain));
     return true;
 }
 
@@ -2005,6 +2192,10 @@ bool Editor::reset_action(std::string_view id) {
     if (!row || row->read_only)
         return false;
     bool changed = erase_binding(own_, id);
+    if (table_changed(inputs_.table, id)) {
+        use_table(table_reset(inputs_.table, id));
+        changed = true;
+    }
     if (helpers_.toggle && erase_id(*helpers_.toggle, id))
         changed = true;
     if (helpers_.hold_to_confirm && erase_id(*helpers_.hold_to_confirm, id))
@@ -2017,6 +2208,8 @@ void Editor::restore_defaults() {
     const std::vector<Listed> listed =
         listed_of(inputs_, own_, has_chosen_, chosen_, helpers_, number_keys_);
     keep_unknowns(listed, own_, helpers_);
+    if (!inputs_.table.commands.empty())
+        use_table(inputs_.table.installed);
     number_keys_ = inputs_.number_keys_select_groups;
     held_clashes_.clear();
     imported_from_.reset();
@@ -2105,6 +2298,8 @@ bool Editor::choose_layout(std::string_view id, KeepChanges keep) {
         const std::vector<Listed> listed =
             listed_of(inputs_, own_, has_chosen_, chosen_, helpers_, number_keys_);
         keep_unknowns(listed, own_, helpers_);
+        if (!inputs_.table.commands.empty())
+            use_table(opened_.table);
         held_clashes_.clear();
         imported_from_.reset();
     }
@@ -2278,6 +2473,7 @@ std::size_t Editor::unsaved() const {
     if (inputs_.scheme != opened_.scheme)
         count += 1;
     count += binding_diff(own_, opened_.own);
+    count += table_diff(inputs_.table.now, opened_.table).size();
     count += list_diff(helpers_.toggle, opened_.helpers.toggle);
     count += list_diff(helpers_.hold_to_confirm, opened_.helpers.hold_to_confirm);
     std::vector<std::string> now;
@@ -2336,6 +2532,7 @@ SaveResult Editor::result() const {
     saved.manifest = keys::manifest_from_layout(layout, rest);
     saved.number_keys = number_keys_;
     saved.layout_id = layout_id();
+    saved.table = table_diff(inputs_.table.now, opened_.table);
     for (const std::string& id : written_) {
         for (const LayoutSummary& summary : installed_) {
             if (summary.id == id) {
@@ -2404,14 +2601,117 @@ const std::string& Editor::mod_name() const noexcept {
     return inputs_.mod_name;
 }
 
-bool Editor::set_chords(std::string_view id, std::vector<keys::Chord> chords) {
+bool Editor::accepts_binding(std::string_view id) const {
+    return editor_use(inputs_, id) == keys::ActionUse::bound;
+}
+
+bool Editor::of_table(std::string_view id) const {
+    return command_of(inputs_.table, id) != nullptr;
+}
+
+std::optional<keys::Chord> Editor::table_key(const keys::Chord& chord) const {
+    if (inputs_.table.keys.empty() || chord.gesture != keys::Gesture::press ||
+        (chord.kind != keys::TriggerKind::character && chord.kind != keys::TriggerKind::named))
+        return std::nullopt;
+    keys::Chord asked = keys::pressed_chord(chord, inputs_.platform);
+    if (asked.kind == keys::TriggerKind::character) {
+        asked.scancode = 0;
+        const std::optional<uint16_t> place = place_of(inputs_.keyboard, asked.character);
+        const char32_t symbol = place ? inputs_.keyboard.shifted(*place) : 0;
+        if (asked.modifiers == keys::Modifier::shift && symbol != 0) {
+            asked.character = symbol;
+            asked.modifiers = 0;
+        }
+    }
+    for (const keys::Chord& key : inputs_.table.keys) {
+        if (chords_match(key, asked, inputs_.keyboard, inputs_.platform))
+            return key;
+    }
+    return std::nullopt;
+}
+
+bool Editor::table_key_changed(const keys::Chord& key) const {
+    const TableKey* now = key_in(inputs_.table.now, key);
+    const TableKey* installed = key_in(inputs_.table.installed, key);
+    return now != nullptr && (installed == nullptr || *now != *installed);
+}
+
+void Editor::use_table(std::vector<TableKey> table) {
+    inputs_.table.now = std::move(table);
+    inputs_.game.bindings.clear();
+    inputs_.game.bindings.reserve(inputs_.table.now.size());
+    for (const TableKey& key : inputs_.table.now)
+        inputs_.game.bindings.push_back({.action = key.action, .chords = {key.chord}});
+}
+
+void Editor::set_table_keys(
+    std::string_view id,
+    const std::vector<keys::Chord>& chords,
+    const std::optional<keys::Chord>& given_up
+) {
+    std::vector<keys::Chord> wanted;
+    wanted.reserve(chords.size());
+    for (const keys::Chord& chord : chords) {
+        if (const std::optional<keys::Chord> key = table_key(chord))
+            wanted.push_back(*key);
+    }
+    const std::shared_ptr<const InUse> bound = in_use();
+    const std::optional<keys::Chord> dropped = given_up ? table_key(*given_up) : std::nullopt;
+    const auto unseen = [&](const keys::Chord& chord) {
+        if (chord == dropped)
+            return false;
+        return std::ranges::any_of(
+                   bound->resolved.reserved,
+                   [&](const keys::ReservedChord& past) {
+                       return past.action == id && past.chord == chord;
+                   }
+               ) ||
+               std::ranges::any_of(bound->resolved.lost, [&](const keys::Lost& lost) {
+                   return lost.step == keys::Step::game && lost.action == id && lost.chord == chord;
+               });
+    };
+    std::vector<TableKey> next = inputs_.table.now;
+    std::erase_if(next, [&](const TableKey& key) {
+        return key.action == id && std::ranges::find(wanted, key.chord) == wanted.end() &&
+               !unseen(key.chord);
+    });
+    for (const keys::Chord& chord : wanted) {
+        const auto had = std::ranges::find(next, chord, &TableKey::chord);
+        if (had == next.end())
+            next.push_back({chord, std::string(id), std::string(id)});
+        else if (had->action != id)
+            *had = {chord, std::string(id), std::string(id)};
+    }
+    use_table(std::move(next));
+}
+
+bool Editor::takes(std::string_view id, const keys::Chord& chord) const {
+    if (of_table(id))
+        return table_key(chord).has_value();
+    const acts::Action* action = acts::find(id);
+    if (action == nullptr || keys::takes_chord(*action, chord))
+        return true;
+    // A saved layout may hold one. It stays until the player takes it away.
+    const auto same = [&](const keys::Chord& held) {
+        return keys::same_key(held, chord, &inputs_.keyboard);
+    };
+    const std::vector<ChordDetail> shown = details(id).chords;
+    return std::ranges::any_of(shown, [&](const ChordDetail& one) { return same(one.chord); });
+}
+
+bool Editor::set_chords(
+    std::string_view id, std::vector<keys::Chord> chords, const std::optional<keys::Chord>& given_up
+) {
     const EditStep step(*this);
     constexpr std::size_t chord_limit = 4;
     if (chords.size() > chord_limit)
         return false;
     const std::optional<Listed> row =
         listed_alone(inputs_, own_, effective_helpers(), in_use()->resolved, id);
-    // The same hack-hidden actions: the binding is kept for when the hack is on.
+    if (!std::ranges::all_of(chords, [&](const keys::Chord& chord) { return takes(id, chord); }))
+        return false;
+    // An action only the other game has, or one of a hack that is off: the
+    // binding is kept for where it answers.
     if (!row) {
         if (acts::find(id) == nullptr)
             return false;
@@ -2431,7 +2731,10 @@ bool Editor::set_chords(std::string_view id, std::vector<keys::Chord> chords) {
         if (!kept)
             return false;
     }
-    put_binding(own_, std::string(id), std::move(chords));
+    if (of_table(id))
+        set_table_keys(id, chords, given_up);
+    else
+        put_binding(own_, std::string(id), std::move(chords));
     return true;
 }
 
@@ -2452,9 +2755,12 @@ std::vector<keys::Clash> Editor::clashes_for(std::string_view id, const keys::Ch
     const std::shared_ptr<const InUse> kept_now = in_use();
     const keys::Resolved& bound = kept_now->resolved;
     std::vector<keys::Clash> found = keys::clashes_with(bound, input, id, asked);
-    const std::optional<keys::Chord> paired = paired_chord(asked, inputs_.platform);
-    if (paired) {
-        const std::vector<keys::Clash> more = keys::clashes_with(bound, input, id, *paired);
+    // The other names of the same key: Primary's, and the table's own.
+    for (const std::optional<keys::Chord>& other :
+         {paired_chord(asked, inputs_.platform), table_key(asked)}) {
+        if (!other)
+            continue;
+        const std::vector<keys::Clash> more = keys::clashes_with(bound, input, id, *other);
         for (const keys::Clash& extra : more) {
             bool seen = false;
             for (const keys::Clash& have : found) {
@@ -2465,16 +2771,7 @@ std::vector<keys::Clash> Editor::clashes_for(std::string_view id, const keys::Ch
                 found.push_back(extra);
         }
     }
-    auto contexts_of = [&](std::string_view action) -> uint32_t {
-        for (const keys::Bound& row : bound.actions) {
-            if (row.id == action)
-                return row.contexts;
-        }
-        if (const acts::Action* entry = acts::find(action))
-            return entry->context;
-        return 0;
-    };
-    const uint32_t mine = contexts_of(id);
+    const uint32_t mine = contexts_in(bound, id);
     auto named = [&](std::string_view other) {
         for (const keys::Clash& have : found) {
             if (have.b == other)
@@ -2488,7 +2785,7 @@ std::vector<keys::Clash> Editor::clashes_for(std::string_view id, const keys::Ch
         auto add_other = [&](const std::string& other) {
             if (other.empty() || other == id || named(other))
                 return;
-            if (!keys::layers_meet(mine, contexts_of(other)))
+            if (!keys::layers_meet(mine, contexts_in(bound, other)))
                 return;
             keys::Clash extra;
             extra.a = std::string(id);
@@ -2500,6 +2797,20 @@ std::vector<keys::Clash> Editor::clashes_for(std::string_view id, const keys::Ch
         add_other(take.loser);
     }
     return found;
+}
+
+std::string Editor::game_reads(std::string_view id, const keys::Chord& chord) const {
+    const std::shared_ptr<const InUse> kept_now = in_use();
+    const keys::Resolved& resolved = kept_now->resolved;
+    const uint32_t mine = contexts_in(resolved, id);
+    for (const keys::Bound& bound : resolved.actions) {
+        if (!bound.fixed || bound.id == id || !keys::layers_meet(mine, bound.contexts))
+            continue;
+        for (const keys::BoundChord& held : bound.chords)
+            if (chords_match(held.chord, chord, inputs_.keyboard, inputs_.platform))
+                return bound.id;
+    }
+    return {};
 }
 
 std::vector<DraftTake> Editor::draft_takes() const {
@@ -2580,7 +2891,7 @@ bool Editor::settle_paste_clash(const keys::Clash& clash, Settle which) {
                 remain.push_back(one.chord);
         }
         if (!holder.id.empty() && !holder.read_only)
-            set_chords(taken.holder, std::move(remain));
+            set_chords(taken.holder, std::move(remain), taken.chord);
         const Details pasted = details(taken.pasted);
         if (pasted.id.empty() || pasted.read_only)
             return true;
@@ -2627,6 +2938,7 @@ EditStep::~EditStep() {
 Editor::Draft Editor::draft_now() const {
     Draft draft;
     draft.own = own_;
+    draft.table = inputs_.table.now;
     draft.helpers = helpers_;
     draft.number_keys = number_keys_;
     draft.has_chosen = has_chosen_;
@@ -2645,6 +2957,8 @@ std::string Editor::draft_print(const Draft& draft) {
         print += binding_line(binding);
         print += '\n';
     }
+    for (const TableKey& key : draft.table)
+        print += keys::chord_text(key.chord) + "\t" + key.command + "\n";
     const auto list = [&](const std::optional<std::vector<std::string>>& ids) {
         if (!ids) {
             print += "-\n";
@@ -2682,6 +2996,8 @@ bool Editor::undo() {
     Draft draft = std::move(undo_.back());
     undo_.pop_back();
     own_ = std::move(draft.own);
+    if (!inputs_.table.commands.empty())
+        use_table(std::move(draft.table));
     helpers_ = std::move(draft.helpers);
     number_keys_ = draft.number_keys;
     has_chosen_ = draft.has_chosen;

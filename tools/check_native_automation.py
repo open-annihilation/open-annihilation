@@ -22,9 +22,9 @@ which only its owner may read, and then, over 127.0.0.1:
   screen is refused screen_changed and pushes nothing, events that cannot
   be read are refused bad_request, and a click on SINGLE through the event
   queue is answered once the game has taken it and opens Single Player;
-- Load Game, with no saved games, stacks its message box over its dialog:
-  screen lists msgbox before loadgame, and controls the box's OK first;
-  OK closes the box and Cancel the dialog;
+- Load Game, with no saved games, opens a message box alone: screen lists
+  msgbox only, controls the box's own, its OK first, and OK goes back to
+  Single Player;
 - a client that sends hello and quit at once and then ends its side of the
   connection has both answered, and the game ends with status 0.
 
@@ -35,7 +35,6 @@ import json
 import os
 from pathlib import Path
 import queue
-import shlex
 import socket
 import stat
 import subprocess
@@ -45,10 +44,8 @@ import threading
 import time
 import zlib
 import native_offline
+from native_offline import Failure, RUNNER
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
 # Seconds the game may take to start serving, to answer, or to end.
 TIMEOUT = 120
 # What the preferences file holds before the run.
@@ -75,8 +72,7 @@ MAGIC = b"AUTO/1 "
 HELLO_JSON_BYTES = 4096
 
 
-class AutomationFailure(Exception):
-    """A behaviour that differs from the expected one."""
+AutomationFailure = Failure
 
 
 def encode(message):
@@ -156,6 +152,38 @@ def refused(message, code):
     return message.get("ok") is False and message.get("error", {}).get("code") == code
 
 
+def wait_endpoint(file, process, tail=str, timeout=TIMEOUT):
+    """Waits for the file a game writes about its endpoint and returns what it holds.
+
+    tail gives what the failure shows of the game's output.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if file.is_file():
+            return json.loads(file.read_text(encoding="utf-8"))
+        if process.poll() is not None:
+            break
+        time.sleep(0.1)
+    raise AutomationFailure(f"the game wrote no endpoint file\n{tail()}".rstrip())
+
+
+def connect(endpoint, name="check"):
+    """Returns a client that has said hello under that name.
+
+    Until the endpoint has seen its last client go, a new one is busy.
+    """
+    deadline = time.monotonic() + TIMEOUT
+    while True:
+        client = Client(endpoint["address"])
+        hello = client.request("hello", versions=[1], client=name, token=endpoint["token"])
+        if hello.get("ok") is True:
+            return client
+        client.close()
+        if not refused(hello, "busy") or time.monotonic() > deadline:
+            raise AutomationFailure(f"hello was answered {hello}")
+        time.sleep(0.1)
+
+
 def find_control(client, name):
     """Returns the shown screen's control of a name, compared ignoring case."""
     answer = client.request("controls")
@@ -207,29 +235,32 @@ def wait_screen(client, name):
 
 
 class Game:
-    """The running game, whose output the check keeps; arguments are added to its command line."""
+    """The running game, whose output the check keeps; arguments are added to its command line.
 
-    def __init__(self, native, game_dir, workdir, arguments=()):
+    keeps_data is false for a game that takes no --data-dir. stored is more lines of
+    the preferences it starts with. profile=False starts without a preferences file.
+    variables is more of its environment."""
+
+    def __init__(self, native, game_dir, workdir, arguments=(), keeps_data=True, stored="", profile=True,
+                 variables=None):
         self.lines = []
         self._queue = queue.Queue()
         self.preferences = workdir / "automation.conf"
         enters = "-y" in arguments
         self.preferences.write_text(
-            entry_preferences(PREFERENCES) if enters else PREFERENCES, encoding="utf-8")
+            (entry_preferences(PREFERENCES) if enters else PREFERENCES) + stored, encoding="utf-8")
         data_dir = workdir / "data"
         data_dir.mkdir(parents=True, exist_ok=True)
         self.file = workdir / "endpoint" / "automation.json"
-        environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                           SDL_RENDER_DRIVER="software")
         command = [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-                   "--preferences-file", str(self.preferences),
+                   *(["--preferences-file", str(self.preferences)] if profile else []),
                    "--fark", "--fark-file", str(self.file), *arguments]
-        if "--data-dir" not in arguments:
+        if keeps_data and "--data-dir" not in arguments:
             command[command.index("--fark"):command.index("--fark")] = ["--data-dir", str(data_dir)]
         self.process = subprocess.Popen(
             command,
-            cwd=workdir, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors="replace")
+            cwd=workdir, env=native_offline.quiet_environment(**(variables or {})),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
@@ -245,14 +276,7 @@ class Game:
 
     def endpoint(self):
         """Waits for the endpoint's file and returns what it holds."""
-        deadline = time.monotonic() + TIMEOUT
-        while time.monotonic() < deadline:
-            if self.file.is_file():
-                return json.loads(self.file.read_text(encoding="utf-8"))
-            if self.process.poll() is not None:
-                break
-            time.sleep(0.1)
-        raise AutomationFailure("the game wrote no endpoint file")
+        return wait_endpoint(self.file, self.process)
 
     def wait_end(self):
         try:
@@ -389,19 +413,17 @@ def check(native, game_dir, workdir):
             raise AutomationFailure(f"Single Player was answered {single}")
 
         # The check's own folder holds no saved games, so Load Game says so
-        # in a message box over its dialog, which takes the pointer first.
+        # in a message box that stands alone, and whose OK goes back.
         click_control(client, "LoadGame", "single_player")
         wait_screen(client, "load_game")
-        wait_dialogs(client, ["msgbox", "loadgame"])
+        wait_dialogs(client, ["msgbox"])
         listed = client.request("controls").get("controls", [])
         box = [control for control in listed if control.get("dialog") == "msgbox"]
-        if not box or box != listed[:len(box)] or box[0].get("name") != "OK" or \
+        if not box or box != listed or box[0].get("name") != "OK" or \
                 not box[0].get("enabled") or \
                 "There are no saved games to choose from" not in [c.get("text") for c in box]:
             raise AutomationFailure(f"Load Game's message box is listed as {listed}")
         click_control(client, "OK", "load_game")
-        wait_dialogs(client, ["loadgame"])
-        click_control(client, "CANCEL", "load_game")
         back = wait_screen(client, "single_player")
         if back.get("dialogs") != []:
             raise AutomationFailure(f"Single Player after Load Game was answered {back}")

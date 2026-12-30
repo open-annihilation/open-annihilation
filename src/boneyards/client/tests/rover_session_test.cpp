@@ -33,6 +33,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -105,6 +106,7 @@ struct FakeRover {
     RoverChatMsgFn chat_msg = nullptr;
     RoverRoomLeftFn left = nullptr;
     RoverRoomCreatedFn created = nullptr;
+    RoverAreaListFn areas = nullptr;
 };
 
 FakeRover g_fake;
@@ -369,6 +371,15 @@ void ROVER_CALL fake_send_page_by_name(const char* user_name, const char* messag
     g_fake.room_calls.push_back(std::string("41:") + user_name + "," + message);
 }
 
+void ROVER_CALL fake_send_page_by_id(int32_t user_id, const char* message) {
+    g_fake.room_calls.push_back("42:" + std::to_string(user_id) + "," + message);
+}
+
+void ROVER_CALL fake_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas) {
+    g_fake.room_calls.push_back("68:" + std::to_string(area_mask) + "," + std::to_string(area_id));
+    g_fake.areas = areas;
+}
+
 void ROVER_CALL fake_create_room(
     uint32_t area_id,
     const char* room_name,
@@ -402,6 +413,7 @@ struct Reports {
     std::vector<std::string> room_events; // each chat room event, fields in order
     uint32_t alert_sender = 0;
     std::string alert_type;
+    std::optional<HouseInvitation> alert_invitation;
     bool in_battle = false;
 };
 
@@ -428,6 +440,9 @@ void record_alert(void*, const AlertReport* alert) {
     g_reports.alert_text = alert->text;
     g_reports.alert_sender = alert->sender_id;
     g_reports.alert_type = alert->notification_type;
+    g_reports.alert_invitation.reset();
+    if (alert->invitation != nullptr)
+        g_reports.alert_invitation = *alert->invitation;
 }
 
 bool report_battle(void*) {
@@ -530,6 +545,13 @@ void record_room_created(void*, uint32_t area_id, uint32_t room_id, const char* 
     );
 }
 
+void record_area_listed(void*, uint32_t area_id, const char* name, int32_t activity, bool last) {
+    g_reports.room_events.push_back(
+        "area " + std::to_string(area_id) + "," + name + "," + std::to_string(activity) + "," +
+        std::to_string(last)
+    );
+}
+
 BoneyardsService g_service;
 
 void reset_all() {
@@ -565,6 +587,8 @@ void reset_all() {
     g_table.leave_room = fake_leave_room;
     g_table.send_chat = fake_send_chat;
     g_table.send_page_by_name = fake_send_page_by_name;
+    g_table.send_page_by_id = fake_send_page_by_id;
+    g_table.request_areas = fake_request_areas;
     g_table.create_room = fake_create_room;
     rover_module_set_source(fake_get_interface);
     g_service = rover_session_service();
@@ -586,6 +610,7 @@ void reset_all() {
     events.chat_message = record_chat_message;
     events.room_left = record_room_left;
     events.room_created = record_room_created;
+    events.area_listed = record_area_listed;
     g_service.set_events(g_service.user, &events);
 }
 
@@ -1263,9 +1288,11 @@ void remember_listed_server(void* context, const char* location) {
     );
 }
 
-// The expansion's 1998 server.byd is not a server list. With no player
-// copy and no saved list, Rover attaches on the baked Alpha entry. The
-// player's own server.byd and serv_sav.byd still win.
+// A list of the closed original service is not a server list, in the
+// expansion or in the player's folder, which may be the game's own. With no
+// other list, Rover attaches on the baked Alpha entry. The expansion's own
+// list replaces that entry, and the player's own server.byd and serv_sav.byd
+// still win.
 void test_expansion_server_list_uses_baked_alpha() {
     namespace fs = std::filesystem;
     const fs::path root = fs::temp_directory_path() / "oa-boneyards-baked-alpha-test";
@@ -1296,6 +1323,29 @@ void test_expansion_server_list_uses_baked_alpha() {
     );
     g_service.close(g_service.user);
 
+    // The game's own files in the player's folder: the list as the game has it, and a saved one.
+    const char* const closed = "byjove\t \t0\tInternal Test\t\r\n"
+                               "byatlantic\tBoneyards.net\t2\tUSA, East Coast\tD\r\n";
+    write_player_copy(player / "Boneyards" / "server.byd", closed);
+    write_player_copy(player / "Boneyards" / "serv_sav.byd", closed);
+    CHECK(read_through_rover("./boneyards/server.byd") == "(missing)");
+    CHECK(read_through_rover("./boneyards/serv_sav.byd") == "(missing)");
+    CHECK(rover_session_placed_path("./boneyards/server.byd").empty());
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    locations.clear();
+    g_service.list_servers(g_service.user, remember_listed_server, &locations);
+    CHECK(locations.size() == 1 && locations[0] == "CorePrime (Alpha)");
+    g_service.close(g_service.user);
+
+    std::ofstream(expansion / "boneyards" / "server.byd", std::ios::binary)
+        << "new\texample.net\t0\tExpansion Yard\tD\r\n";
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    locations.clear();
+    g_service.list_servers(g_service.user, remember_listed_server, &locations);
+    CHECK(locations.size() == 1 && locations[0] == "Expansion Yard");
+    g_service.close(g_service.user);
+
+    fs::remove(player / "Boneyards" / "serv_sav.byd");
     write_player_copy(
         player / "Boneyards" / "server.byd", "mine\texample.net\t0\tPlayer Yard\tD\r\n"
     );
@@ -1345,6 +1395,17 @@ void test_host_server_list() {
     CHECK(!list.empty() && error.empty());
     CHECK(file_text(list) == "127.0.0.1\t \t0\tCommand Line Server\tD\r\n");
     CHECK(rover_session_server_list("yard.example.net", &error) != list);
+
+    // Each game's port is accepted for that game alone.
+    error.clear();
+    CHECK(rover_session_server_list("127.0.0.1:9120", &error).empty());
+    CHECK(error == "Rover dials the yard master on port 9110 only: 127.0.0.1:9120");
+    const oa::rover::GameProfile& kingdoms = oa::rover::kingdoms_profile();
+    error.clear();
+    CHECK(rover_session_server_list("127.0.0.1:9110", kingdoms, &error).empty());
+    CHECK(error == "Rover dials the yard master on port 9120 only: 127.0.0.1:9110");
+    error.clear();
+    CHECK(rover_session_server_list("127.0.0.1:9120", kingdoms, &error) == list && error.empty());
 
     reset_all();
     g_table.find_current_area = fake_no_current_area;
@@ -1540,6 +1601,49 @@ void test_locate_user() {
     rover_module_unload();
 }
 
+/// A Crusades chat area identifies a player among the battles or in one.
+void test_locate_crusades() {
+    // Zero leaves the field out of the reply.
+    const auto area = [](int32_t status, uint32_t battle, uint32_t chat) {
+        std::vector<LocateReport> located;
+        CHECK(
+            g_service.locate_user(g_service.user, "lyra", record_locate, &located) ==
+            ServiceResult::pending
+        );
+        RoverPropertyBag* bag = rover_call_create_property_bag();
+        if (battle != 0)
+            put_uint(bag, "area_id", battle);
+        if (chat != 0)
+            put_uint(bag, "chat_area_id", chat);
+        if (g_fake.located != nullptr)
+            g_fake.located(status, 88, "lyra", 3, bag);
+        rover_call_destroy_property_bag(bag);
+        CHECK(located.size() == 1 && located.front().status == status);
+        return located.empty() ? 0u : located.front().area_id;
+    };
+
+    reset_all();
+    g_service = rover_session_service(oa::rover::kingdoms_profile());
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    CHECK(area(3, 8193, 0) == 8193);
+    CHECK(area(2, 0, 8194) == 8194);
+    CHECK(area(3, 0, 8193) == 8193);
+    CHECK(area(3, 2, 8193) == 8193);
+    CHECK(area(2, 8194, 1) == 8194);
+    CHECK(area(2, 8193, 8194) == 8194);
+    CHECK(area(3, 2, 1) == 2);
+    CHECK(area(3, 2, 73731) == 73731);
+    CHECK(area(2, 0, 0) == 0);
+    CHECK(area(3, 0, 0) == 0);
+    CHECK(area(1, 2, 8193) == 2);
+
+    // Total Annihilation keeps the battle area.
+    reset_all();
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    CHECK(area(3, 2, 8193) == 2);
+    rover_module_unload();
+}
+
 // What a profile request's callbacks read from the fields they were handed:
 // the user id, login name and icon of a profile (and a text it wrote back),
 // the user id and rank of a ladder standing.
@@ -1669,7 +1773,62 @@ void test_profile_requests() {
     rover_module_unload();
 }
 
-// The chat room entries call slots 9 to 13, 41 and 69 with Rover's argument
+/// Raises a notification with the fields of an invitation into a house.
+void notify_of_house(const char* type, uint32_t house_id) {
+    RoverPropertyBag* bag = rover_call_create_property_bag();
+    put_text(bag, "notification_type", type);
+    if (house_id != 0)
+        put_uint(bag, "house_id", house_id);
+    put_text(bag, "house_name", "Order of Lions");
+    put_uint(bag, "crest", 0xd00d48);
+    g_fake.alert(3, "knight_ann has invited you.", bag);
+    rover_call_destroy_property_bag(bag);
+}
+
+// The house that invites the player: a notification hands it on, and the
+// player's own profile names it until a later one does not.
+void test_house_invitation() {
+    reset_all();
+    const RoverInterface* real = nullptr;
+    rover_get_interface(&real);
+    g_table.get_field_int = real->get_field_int;
+    g_table.get_field_string = real->get_field_string;
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    login("kestrel", "secret");
+    pump(confirm_contact);
+    const auto is_lions = [](const HouseInvitation& house) {
+        return house.house_id == 7 && house.crest == 0xd00d48 &&
+               std::strcmp(house.name, "Order of Lions") == 0;
+    };
+    pump([] { notify_of_house("HOUSE_INVITATION", 7); });
+    CHECK(g_reports.alert_kind == 3 && g_reports.alert_text == "knight_ann has invited you.");
+    CHECK(g_reports.alert_type == "HOUSE_INVITATION");
+    CHECK(g_reports.alert_invitation && is_lions(*g_reports.alert_invitation));
+    // Without a house, or as another notification, it is no invitation.
+    pump([] { notify_of_house("HOUSE_INVITATION", 0); });
+    CHECK(g_reports.alert_type == "HOUSE_INVITATION" && !g_reports.alert_invitation);
+    pump([] { notify_of_house("PROMOTION", 7); });
+    CHECK(g_reports.alert_type == "PROMOTION" && !g_reports.alert_invitation);
+
+    const RoverProfileFn dossier = g_fake.profile;
+    RoverPropertyBag* invited = profile_bag(42, "Kestrel", 18);
+    put_uint(invited, "HOUSE_INVITE_ID", 7);
+    put_text(invited, "HOUSE_INVITE_NAME", "Order of Lions");
+    put_uint(invited, "HOUSE_INVITE_CREST", 0xd00d48);
+    dossier(true, invited);
+    rover_call_destroy_property_bag(invited);
+    CHECK(level() == SessionLevel::dossier_loaded);
+    CHECK(is_lions(rover_session()->record.invitation));
+    ProfileTaker pane;
+    g_service.request_profile(g_service.user, 42, take_profile, take_ladder, &pane);
+    RoverPropertyBag* plain = profile_bag(42, "Kestrel", 18);
+    g_fake.profile(true, plain);
+    rover_call_destroy_property_bag(plain);
+    CHECK(rover_session()->record.invitation.house_id == 0);
+    rover_module_unload();
+}
+
+// The chat room entries call slots 9 to 13, 41, 42, 68 and 69 with Rover's argument
 // order (room before area) and hand it the same four room callbacks for an
 // entry and a switch; the callbacks raise the room events with the fields
 // in order; a refused request fails.
@@ -1696,6 +1855,8 @@ void test_chat_room_entries() {
         g_service.send_chat(g_service.user, 14, 1802, 9, "<Whispered> hi") == ServiceResult::pending
     );
     CHECK(g_service.page_user(g_service.user, "zed", "hello") == ServiceResult::pending);
+    CHECK(g_service.page_user_id(g_service.user, 9, "back") == ServiceResult::pending);
+    CHECK(g_service.request_areas(g_service.user, 0x2000, 0) == ServiceResult::pending);
     CHECK(
         g_service.create_room(g_service.user, 1802, "Mine", "a room", "sesame") ==
         ServiceResult::pending
@@ -1708,6 +1869,8 @@ void test_chat_room_entries() {
                                   "12:14,1802",
                                   "13:14,1802,9,<Whispered> hi",
                                   "41:zed,hello",
+                                  "42:9,back",
+                                  "68:8192,0",
                                   "69:1802,Mine,a room,sesame"
                               })
     );
@@ -1724,6 +1887,7 @@ void test_chat_room_entries() {
     uint32_t created_area = 1802;
     uint32_t created_room = 16;
     g_fake.created(&created_area, &created_room, "Mine");
+    g_fake.areas(&created_area, "Veruna", 2, 1);
     CHECK(
         (g_reports.room_events == std::vector<std::string>{
                                       "listed 0,1801,13,Calm,quiet,0,2,1,tag,0",
@@ -1735,7 +1899,8 @@ void test_chat_room_entries() {
                                       "chat 0,9,hi all",
                                       "chat 1,0,Server restarting",
                                       "left 1",
-                                      "created 1802,16,Mine"
+                                      "created 1802,16,Mine",
+                                      "area 1802,Veruna,2,1"
                                   })
     );
 
@@ -1753,6 +1918,8 @@ void test_chat_room_entries() {
     const std::size_t calls = g_fake.room_calls.size();
     CHECK(g_service.request_room_list(g_service.user, 1801) == ServiceResult::failed);
     CHECK(g_service.page_user(g_service.user, "zed", "hello") == ServiceResult::failed);
+    CHECK(g_service.page_user_id(g_service.user, 9, "back") == ServiceResult::failed);
+    CHECK(g_service.request_areas(g_service.user, 0x2000, 0) == ServiceResult::failed);
     CHECK(g_service.create_room(g_service.user, 1801, "Mine", "", "") == ServiceResult::failed);
     CHECK(g_fake.room_calls.size() == calls);
 }
@@ -1903,6 +2070,17 @@ struct Reply {
     }
 };
 
+/// Queues one inbound record for the next pump.
+void queue_inbound(const char* text, int32_t length) {
+    RoverRecord* pending = nullptr;
+    RoverRecord* received = nullptr;
+    int32_t consumed = 0;
+    CHECK(
+        rover_record_receive(&pending, text, length, &consumed, &received) == RoverRecordStatus::Ok
+    );
+    rover_queue_push(g_rover_state->inbound, received);
+}
+
 // Formats the reply, reads it back as the link does and pumps it through the
 // session.
 void deliver(Reply& reply) {
@@ -1913,14 +2091,54 @@ void deliver(Reply& reply) {
         rover_record_format(*reply.record, text, sizeof text - 1, &length) == RoverRecordStatus::Ok
     );
     rover_record_destroy(&reply.record);
-    RoverRecord* pending = nullptr;
-    RoverRecord* received = nullptr;
-    int32_t consumed = 0;
-    CHECK(
-        rover_record_receive(&pending, text, length, &consumed, &received) == RoverRecordStatus::Ok
-    );
-    rover_queue_push(g_rover_state->inbound, received);
+    queue_inbound(text, length);
     g_service.pump(g_service.user);
+}
+
+/// Checks a burst of house history: every reply raises one event during the pump, in order.
+void test_house_replies() {
+    reset_all();
+    const RoverInterface* real = nullptr;
+    rover_get_interface(&real);
+    g_table.attach = real->attach;
+    g_table.detach = real->detach;
+    g_table.pump_events = real->pump_events;
+    g_service = rover_session_service(oa::rover::kingdoms_profile());
+    CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
+    CHECK(g_rover_state != nullptr);
+    if (g_rover_state == nullptr)
+        return;
+    login("kestrel", "secret");
+    confirm_contact();
+
+    const auto history = [](int count) {
+        for (int i = 0; i < count; ++i) {
+            const std::string record =
+                "{[Rover<S:command=house_history><S:description=Win " + std::to_string(i) + ">]}";
+            queue_inbound(record.data(), static_cast<int32_t>(record.size()));
+        }
+        g_service.pump(g_service.user);
+    };
+    std::vector<ServiceAnswer> answers;
+    ServiceEvents events{};
+    events.user = &answers;
+    events.house_answer = [](void* user, const ServiceAnswer* answer) {
+        static_cast<std::vector<ServiceAnswer>*>(user)->push_back(*answer);
+    };
+    g_service.set_events(g_service.user, &events);
+    history(600);
+    CHECK(answers.size() == 600);
+    for (std::size_t at = 0; at < answers.size(); ++at) {
+        CHECK(answers[at].command == "house_history" && answers[at].fields.size() == 1);
+        const std::string* text = answers[at].text("description");
+        CHECK(text != nullptr && *text == "Win " + std::to_string(at));
+    }
+
+    g_service.logout(g_service.user);
+    CHECK(g_fake.logouts == 1);
+    g_fake.logged_out();
+    CHECK(level() == SessionLevel::client_active);
+    g_service.close(g_service.user);
 }
 
 constexpr const char* kGame = "9bfaa0d0f7b93f12";
@@ -2070,11 +2288,12 @@ void test_battle_entries() {
         sent() == "{[GameManager<U:area_id=709><S:command=join_game>"
                   "<S:game_id=9bfaa0d0f7b93f12><S:password=pw>]}"
     );
-    Reply refused("launch_game");
-    deliver(refused.text("game_id", kGame)
-                .text("address", "1.2.3.4")
-                .text("password", "x")
-                .number("result", 3));
+    // A refusal's address and password can be empty, and it still reaches the game.
+    const std::string refused =
+        "{[Rover<S:command=launch_game><U:area_id=709><S:game_id=" + std::string(kGame) +
+        "><S:address=><S:password=><I:result=3>]}";
+    queue_inbound(refused.c_str(), static_cast<int32_t>(refused.size()));
+    g_service.pump(g_service.user);
     CHECK(
         g_battle_events.size() == 1 && g_battle_events[0].rfind("launch ", 0) == 0 &&
         g_battle_events[0].substr(g_battle_events[0].size() - 2) == ",3"
@@ -2329,39 +2548,40 @@ void take_utf8_bag(void* context, bool, const screens::ProfileFields* fields) {
     fields->get_string(fields->user, "LOGINNAME", sample->login, sizeof sample->login);
 }
 
-// A session name and password keep 15 characters, a guest keeps "?_" plus
+// A session name keeps 16 characters and a password 15, a guest keeps "?_" plus
 // the name inside that same limit, and a profile bag copies on a character
 // boundary. The dossier is not delivered here: it would replace the name.
 void test_utf8_session_text() {
     reset_all();
     CHECK(g_service.activate(g_service.user) == ActivationResult::ok);
-    const std::string fifteen = repeat_unit(kEast, 15);
     const std::string sixteen = repeat_unit(kEast, 16);
-    login(fifteen.c_str(), "secret");
-    CHECK(g_fake.login_user == fifteen);
-    CHECK(std::strcmp(rover_session()->record.user_name, fifteen.c_str()) == 0);
-    CHECK(utf8::characters(rover_session()->record.user_name) == 15);
+    const std::string seventeen = repeat_unit(kEast, 17);
+    for (const std::string& whole : {repeat_unit(kEast, 15), sixteen}) {
+        login(whole.c_str(), "secret");
+        CHECK(g_fake.login_user == whole);
+        CHECK(std::strcmp(rover_session()->record.user_name, whole.c_str()) == 0);
+    }
 
     const std::string typed(20, 'p');
-    login(sixteen.c_str(), typed.c_str());
-    CHECK(g_fake.login_user == fifteen && g_fake.login_password == typed.substr(0, 15));
-    CHECK(std::strcmp(rover_session()->record.user_name, fifteen.c_str()) == 0);
+    login(seventeen.c_str(), typed.c_str());
+    CHECK(g_fake.login_user == sixteen && g_fake.login_password == typed.substr(0, 15));
+    CHECK(std::strcmp(rover_session()->record.user_name, sixteen.c_str()) == 0);
     CHECK(std::strcmp(rover_session()->password, typed.substr(0, 15).c_str()) == 0);
 
     const std::string guest_name(20, 'a');
     const LoginRequest guest{guest_name.c_str(), "", false, nullptr};
     CHECK(g_service.login(g_service.user, &guest) == ServiceResult::pending);
-    CHECK(g_fake.login_user == guest_name.substr(0, 15));
-    CHECK(std::strcmp(rover_session()->record.user_name, "?_aaaaaaaaaaaaa") == 0);
-    CHECK(utf8::characters(rover_session()->record.user_name) == 15);
+    CHECK(g_fake.login_user == guest_name.substr(0, 16));
+    CHECK(std::strcmp(rover_session()->record.user_name, "?_aaaaaaaaaaaaaa") == 0);
+    CHECK(utf8::characters(rover_session()->record.user_name) == 16);
 
-    const LoginRequest guest_east{sixteen.c_str(), "", false, nullptr};
+    const LoginRequest guest_east{seventeen.c_str(), "", false, nullptr};
     CHECK(g_service.login(g_service.user, &guest_east) == ServiceResult::pending);
-    CHECK(g_fake.login_user == fifteen);
+    CHECK(g_fake.login_user == sixteen);
     CHECK(
-        std::strcmp(rover_session()->record.user_name, ("?_" + repeat_unit(kEast, 13)).c_str()) == 0
+        std::strcmp(rover_session()->record.user_name, ("?_" + repeat_unit(kEast, 14)).c_str()) == 0
     );
-    CHECK(utf8::characters(rover_session()->record.user_name) == 15);
+    CHECK(utf8::characters(rover_session()->record.user_name) == 16);
 
     reset_all();
     const RoverInterface* real = nullptr;
@@ -2376,14 +2596,14 @@ void test_utf8_session_text() {
     );
     CHECK(g_fake.profile != nullptr);
     rover_session()->record.user_id = 42;
-    RoverPropertyBag* self = profile_bag(42, sixteen.c_str(), 1);
+    RoverPropertyBag* self = profile_bag(42, seventeen.c_str(), 1);
     put_text(self, "CLAN", kTokyo);
     g_fake.profile(true, self);
     CHECK(sample.found);
     CHECK(std::strcmp(sample.clan, kEast) == 0);
-    CHECK(std::strcmp(sample.login, sixteen.c_str()) == 0);
-    CHECK(std::strcmp(rover_session()->record.user_name, fifteen.c_str()) == 0);
-    CHECK(utf8::characters(rover_session()->record.user_name) == 15);
+    CHECK(std::strcmp(sample.login, seventeen.c_str()) == 0);
+    CHECK(std::strcmp(rover_session()->record.user_name, sixteen.c_str()) == 0);
+    CHECK(utf8::characters(rover_session()->record.user_name) == 16);
     rover_call_destroy_property_bag(self);
     rover_module_unload();
 }
@@ -2411,9 +2631,12 @@ int main() {
     test_war_map_entries();
     test_offline_war_map();
     test_locate_user();
+    test_locate_crusades();
     test_profile_requests();
+    test_house_invitation();
     test_chat_room_entries();
     test_content_fetches();
+    test_house_replies();
     test_battle_entries();
     test_profile_submission();
     test_login_through_screens();

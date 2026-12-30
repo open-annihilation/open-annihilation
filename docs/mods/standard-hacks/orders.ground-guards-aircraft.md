@@ -43,7 +43,7 @@ All machines must use the same setting; it is part of the profile hash.
 
 ### Implementation notes
 
-- `moves_to_aircraft` in `src/sim/gameplay-input/src/order_cursor.cpp` and `GroundMissions::follow` in `src/sim/match-runtime/src/tick_missions_attack.cpp`.
+- `moves_to_aircraft` in `src/totala/sim/gameplay-input/src/order_cursor.cpp` and `GroundMissions::follow` in `src/totala/sim/match-runtime/src/tick_missions_attack.cpp`.
 - Tests: `gameplay-input` (`ground_units_and_aircraft`) and `match-mod-rules` (`ground_units_guard_aircraft`).
 
 ## Full configuration schema

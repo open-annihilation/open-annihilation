@@ -34,6 +34,12 @@
 
 namespace oa::data::match_rules {
 
+/// The base game these records describe: Total Annihilation. They are filled
+/// from that game's hack registry. Kingdoms has its own registry and does
+/// not fill these records; a Kingdoms profile leaves them at the defaults
+/// below, which are 3.1c's, until that registry names rules of its own.
+inline constexpr std::string_view rules_base_id = "ta-3.1c";
+
 /// Text of at most Capacity bytes of UTF-8, held in place.
 ///
 /// @tparam Capacity the most bytes it holds

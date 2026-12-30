@@ -1,0 +1,513 @@
+open-annihilation reference cases, format 1
+checksum ff3e36248e637ce5
+What the game does in fixed cases, for unit_records_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+initial cases 2
+p_exchange	exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	game_mission	game_used0	game_id0	game_status0	game_info0	game_used9	game_id9	game_status9	game_info9	game_used10	game_id10	game_status10	game_info10	mission_kind	info_role	root	result	first_change	change_count	first_call	call_count
+0:0	0	0	11	1	0	0	0	0	2:0	1	47	2	3:0	1	79	1	3:0	1	81	3	3:0	3	1	1:0	0:0	0	16	0	1
+0:0	2	2	0	0	1	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	2	1	1:0	0:0	16	15	1	1
+
+initial changes 31
+buffer	offset	value
+0	0	0x38
+0	16	0x38
+0	32	0x38
+0	48	0x38
+0	64	0x38
+0	80	0x38
+0	96	0x38
+0	112	0x38
+0	128	0x38
+0	144	0x38
+0	160	0x00
+0	169	0x01
+0	179	0x01
+0	180	0x09
+0	184	0x4f
+0	188	0x00
+0	0	0x38
+0	16	0x38
+0	32	0x38
+0	48	0x38
+0	64	0x38
+0	80	0x38
+0	96	0x38
+0	112	0x38
+0	128	0x38
+0	144	0x38
+0	160	0x01
+0	170	0x01
+0	179	0x00
+0	180	0x00
+0	184	0x00
+
+initial calls 2
+called	argument_count	result	arguments
+0	1	0	0:144
+0	1	0	0:0
+
+start cases 2
+exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	game_mission	game_used0	game_id0	game_status0	game_info0	game_used9	game_id9	game_status9	game_info9	game_used10	game_id10	game_status10	game_info10	mission_kind	info_role	root	active	first_change	change_count	first_call	call_count
+0	0	0	0	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	0	0	13	0	2
+0	0	5	0	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	0:0	13	0	2	0
+
+start changes 13
+buffer	offset	value
+0	0	0x38
+0	16	0x38
+0	32	0x38
+0	48	0x38
+0	64	0x38
+0	80	0x38
+0	96	0x38
+0	112	0x38
+0	128	0x38
+0	144	0x38
+0	160	0x01
+0	170	0x01
+0	184	0x2f
+
+start calls 2
+called	argument_count	result	arguments
+0	1	0:0	192
+1	1	0	0:0
+
+pending cases 8
+p_exchange	exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	game_mission	game_used0	game_id0	game_status0	game_info0	game_used9	game_id9	game_status9	game_info9	game_used10	game_id10	game_status10	game_info10	mission_kind	info_role	root	result
+0:0	0	0	0	0	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	1:9304
+0:0	0	0	0	1	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	1:11752
+0:0	0	0	0	1	0	1	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	0
+0:0	0	0	0	1	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	2	1:0	0
+0:0	0	0	0	1	0	0	0	0	2:0	1	47	1	3:0	0	79	3	3:0	1	81	3	3:0	3	1	1:0	0
+0:0	0	0	0	1	0	0	0	0	2:0	1	47	1	3:0	1	79	2	3:0	1	81	3	3:0	3	1	1:0	0
+0:0	0	0	0	0	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	2	1	1:0	0
+0:0	0	0	0	0	0	0	0	0	2:0	1	47	2	3:0	1	79	1	3:0	1	81	3	3:0	3	1	1:0	1:11752
+
+ready cases 3
+p_exchange	exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	game_mission	game_used0	game_id0	game_status0	game_info0	game_used9	game_id9	game_status9	game_info9	game_used10	game_id10	game_status10	game_info10	mission_kind	info_role	root	result
+0:0	0	0	0	0	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	0
+0:0	0	0	0	1	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	0
+0:0	0	0	0	1	0	1	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	1
+
+waiting cases 4
+exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	game_mission	game_used0	game_id0	game_status0	game_info0	game_used9	game_id9	game_status9	game_info9	game_used10	game_id10	game_status10	game_info10	mission_kind	info_role	root	active	result
+0	0	0	0	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	0:0	1:9304
+0	0	0	1	0	0	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	0:0	1:11752
+0	0	0	1	0	1	0	0	2:0	1	47	1	3:0	1	79	3	3:0	1	81	3	3:0	3	1	1:0	0:0	0
+0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1:0	0	0
+
+checksum cases 6
+p_exchange	seat	exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	result
+0:0	0	0	0	0	0	0	0	0	0	0
+0:0	0	0	0	0	0	0	0	1:0	1:4	54460417
+0:0	0	0	0	0	0	0	0	1:0	1:8	221970434
+0:0	0	0	0	0	0	0	0	1:0	1:32	272367624
+0:0	0	0	0	0	0	0	0	1:0	1:36	373030921
+0:0	1	0	0	0	0	0	0	1:0	1:8	0
+
+send_names cases 8
+p_exchange	exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	game_mission	game_used0	game_id0	game_status0	game_info0	game_used9	game_id9	game_status9	game_info9	game_used10	game_id10	game_status10	game_info10	mission_kind	info_role	root	first_change	change_count	first_call	call_count
+0:0	0	47	0	0	0	0	1:0	1:36	4:0	1	47	1	5:0	1	79	3	5:0	1	81	3	5:0	3	1	3:0	0	1	0	1
+0:0	0	47	8	0	0	0	1:0	1:36	4:0	1	47	1	5:0	1	79	3	5:0	1	81	3	5:0	3	1	3:0	1	1	1	1
+0:0	0	47	9	0	0	0	1:0	1:36	4:0	1	47	1	5:0	1	79	3	5:0	1	81	3	5:0	3	1	3:0	2	1	2	1
+0:0	0	47	1	0	0	0	1:0	1:36	4:0	1	47	1	5:0	1	79	3	5:0	1	81	3	5:0	3	1	3:0	3	0	3	1
+0:0	0	47	1	0	0	0	1:0	1:0	4:0	1	47	1	5:0	1	79	3	5:0	1	81	3	5:0	3	1	3:0	3	1	4	1
+0:0	0	47	0	0	1	0	1:0	1:4	4:0	1	47	1	5:0	1	79	3	5:0	1	81	3	5:0	3	1	3:0	4	0	5	1
+0:0	0	47	0	0	0	0	1:0	1:8	4:0	1	47	1	5:0	1	79	3	5:0	1	81	3	5:0	1	1	3:0	4	0	6	0
+0:0	0	47	0	0	0	0	1:0	1:8	4:0	1	47	1	5:0	1	79	3	5:0	1	81	3	5:0	3	2	3:0	4	0	6	0
+
+send_names changes 4
+buffer	offset	value
+0	188	0x08
+0	188	0x09
+0	188	0x00
+0	188	0x00
+
+send_names calls 6
+called	argument_count	result	arguments
+1	3	1	47	-2:0	29
+1	3	1	47	-2:0	9
+1	3	0	47	-2:0	29
+1	3	0	47	-2:0	30
+1	3	1	47	-2:0	4
+0	4	1	47	79	-2:0	3
+
+receive cases 6
+p_exchange	seat	p_payload	length	exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	payload_hash	first_change	change_count
+0:0	9	1:0	0	0	0	0	0	0	0	0	0	0	0	1
+0:0	9	1:0	4	0	0	0	0	0	0	0	0	0	1	1
+0:0	9	1:0	4	0	0	0	0	0	0	0	0	5	2	0
+0:0	9	1:0	4	0	0	0	0	1	0	0	0	0	2	0
+0:0	9	1:0	4	0	0	0	0	0	0	2:0	2:8	221970434	2	1
+0:0	9	1:0	4	0	0	0	0	0	0	2:0	2:8	0	3	0
+
+receive changes 3
+buffer	offset	value
+0	169	0x01
+0	179	0x01
+0	179	0x01
+
+tokens cases 1
+p_exchange	seat	p_payload	length	exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	exchange_remote	exchange_remote_end	exchange_capacity	game_mission	game_used0	game_id0	game_status0	game_info0	game_used9	game_id9	game_status9	game_info9	game_used10	game_id10	game_status10	game_info10	mission_kind	info_role	root	first_change	change_count	first_call	call_count
+0:0	9	1:0	15	0	47	0	0	0	0	0	0	3:0	3:0	3:28	6:0	1	47	1	7:0	1	79	3	7:0	1	81	3	7:0	3	1	5:0	0	1	0	9
+
+tokens changes 1
+buffer	offset	value
+0	152	0x08
+
+tokens calls 9
+called	argument_count	result	arguments
+0	1	1:0	1:0
+1	0	2:0
+2	1	4:0	8
+1	0	2:0
+2	1	4:32	9
+1	0	2:0
+1	0	2:0
+3	1	0	1:0
+4	4	1	47	79	-2:0	7
+
+accept_names cases 3
+p_payload	seat	exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	payload_hash	game_mission	game_used0	game_id0	game_status0	game_info0	game_used9	game_id9	game_status9	game_info9	game_used10	game_id10	game_status10	game_info10	mission_kind	info_role	root	active	first_change	change_count	first_call	call_count
+1:0	9	0	0	0	0	0	0	0	0	813	3:0	1	47	1	4:0	1	79	3	4:0	1	81	3	4:0	3	1	2:0	0	0	14	0	2
+1:0	9	0	0	0	0	0	0	0	0	1837	3:0	1	47	1	4:0	1	79	3	4:0	1	81	3	4:0	3	1	2:0	0:0	14	1	2	0
+1:0	9	0	0	0	0	0	0	0	0	813	3:0	1	47	1	4:0	1	79	3	4:0	1	81	3	4:0	3	1	2:0	0:0	15	1	2	0
+
+accept_names changes 16
+buffer	offset	value
+0	0	0x38
+0	16	0x38
+0	32	0x38
+0	48	0x38
+0	64	0x38
+0	80	0x38
+0	96	0x38
+0	112	0x38
+0	128	0x38
+0	144	0x38
+0	160	0x01
+0	169	0x01
+0	170	0x01
+0	184	0x2f
+0	179	0x01
+0	169	0x01
+
+accept_names calls 2
+called	argument_count	result	arguments
+0	1	0:0	192
+1	1	0	0:0
+
+common cases 2
+p_exchange	p_out	exchange_local	exchange_sender	exchange_cursor	exchange_done	exchange_ack	exchange_last	exchange_start	exchange_finish	exchange_remote	exchange_remote_end	exchange_capacity	out_start	out_finish	out_limit	game_mission	game_used0	game_id0	game_status0	game_info0	game_used9	game_id9	game_status9	game_info9	game_used10	game_id10	game_status10	game_info10	mission_kind	info_role	root	first_change	change_count
+0:0	3:0	0	0	0	1	0	1	1:0	1:8	1:40	1:44	0	4:0	4:0	4:12	6:0	1	47	1	7:0	1	79	3	7:0	1	81	3	7:0	3	1	5:0	0	1
+0:0	3:0	0	0	0	1	0	1	1:0	1:8	1:40	1:44	0	4:0	4:0	4:12	6:0	1	47	1	7:0	1	79	3	7:0	1	81	3	7:0	3	2	5:0	1	1
+
+common changes 2
+buffer	offset	value
+3	8	0x04
+3	8	0x08
+
+snapshot cases 8
+p_writer	p_unit	writer_word	writer_bit	writer_capacity	writer_data	unit_type	unit_motion	unit_x	unit_y	unit_z	unit_bank	unit_heading	unit_pitch	unit_carrier	unit_definition	unit_experience	unit_build	unit_health	unit_piece	unit_activity	unit_speed	unit_flags	definition_max	definition_step	motion_along	motion_cross	motion_lateral	motion_speed	motion_flags	carrier_slot	carrier_flags	game_width	game_tick	root	first_change	change_count
+0:0	0	0	0	32	1:0	0	0	305463295	-65537	559165968	64786	13432	22153	0	3:0	731	0x00000000	-312	-7	139	84567	0	0	100	287454020	-56	17185	-3	0	33605	0	8	0	6:0	0	1
+0:0	2:0	0	6	32	1:0	34	0	305463295	-65537	559165968	64786	13432	22153	0	3:0	731	0x00000000	-312	-7	139	84567	0	0	100	287454020	-56	17185	-3	0	33605	0	10	0	6:0	1	1
+0:0	2:0	0	23	32	1:0	133	0	305463295	-65537	559165968	64786	13432	22153	0	3:0	731	0x00000000	-312	-7	139	84567	285212672	0	100	287454020	-56	17185	-3	0	33605	0	8	0	6:0	2	4
+0:0	2:0	0	0	32	1:0	201	0	305463295	-65537	559165968	64786	13432	22153	0	3:0	731	0x00000000	-312	-7	139	84567	16777216	0	100	287454020	-56	17185	-3	0	33605	0	9	0	6:0	6	17
+0:0	2:0	0	4	32	1:0	327	4:0	305463295	-65537	559165968	64786	13432	22153	5:0	3:0	731	0x3f400000	-312	-7	139	84567	16777218	196608	100	287454020	-56	17185	-3	2049	33605	16777216	10	0	6:0	23	37
+0:0	2:0	0	0	32	1:0	300	4:0	305463295	-65537	559165968	64786	13432	22153	5:0	3:0	731	0x3f800000	-312	-7	139	84567	16777217	1	100	287454020	-56	17185	-3	4097	33605	0	12	0	6:0	60	36
+0:0	2:0	0	22	32	1:0	456	4:0	305463295	-65537	559165968	64786	13432	22153	0	3:0	731	0x38d1b717	-312	-7	139	84567	16777219	100000	100	287454020	-56	17185	-3	6144	33605	0	9	0	6:0	96	34
+0:0	2:0	0	0	32	1:0	1	0	305463295	-65537	559165968	64786	13432	22153	0	3:0	731	0x7fc00000	-312	-7	139	84567	16777216	-1	100	287454020	-56	17185	-3	0	33605	0	8	0	6:0	130	17
+
+snapshot changes 147
+buffer	offset	value
+0	4	0x08
+0	4	0x10
+0	0	0x01
+0	4	0x00
+1	2	0x80
+1	3	0xc2
+0	0	0x03
+0	4	0x19
+1	0	0xc9
+1	1	0xd0
+1	2	0x48
+1	3	0xf8
+1	4	0xff
+1	5	0x53
+1	6	0x85
+1	7	0xd0
+1	8	0x58
+1	9	0xf5
+1	10	0x03
+1	11	0xd9
+1	12	0x1f
+1	13	0x60
+1	14	0xf1
+0	0	0x08
+0	4	0x1f
+1	0	0x70
+1	1	0x14
+1	2	0x1a
+1	3	0x09
+1	4	0xff
+1	5	0x7f
+1	6	0xaa
+1	7	0x10
+1	8	0x1a
+1	9	0xab
+1	10	0x7e
+1	11	0x15
+1	12	0x17
+1	13	0x0d
+1	14	0xf2
+1	15	0x91
+1	16	0xfd
+1	17	0x7f
+1	18	0x17
+1	19	0xaf
+1	20	0xff
+1	21	0xff
+1	22	0xff
+1	23	0x9f
+1	24	0x68
+1	25	0x46
+1	26	0x24
+1	27	0x02
+1	28	0xf9
+1	29	0xff
+1	30	0xff
+1	31	0x3f
+1	32	0x64
+1	33	0x08
+1	35	0x20
+0	0	0x08
+0	4	0x1d
+1	0	0x2c
+1	1	0x81
+1	2	0x46
+1	3	0xc2
+1	4	0xff
+1	5	0x9f
+1	6	0x2a
+1	7	0x84
+1	8	0xc6
+1	9	0xaa
+1	10	0x9f
+1	11	0xaa
+1	13	0x80
+1	14	0x7c
+1	15	0x64
+1	16	0xff
+1	17	0xff
+1	18	0xc5
+1	19	0xeb
+1	20	0xff
+1	21	0xff
+1	22	0xff
+1	23	0x27
+1	24	0x9a
+1	25	0x11
+1	26	0x89
+1	27	0x40
+1	28	0xfe
+1	29	0xff
+1	30	0xff
+1	31	0x0f
+1	32	0x19
+1	33	0x02
+1	35	0x10
+0	0	0x08
+0	4	0x19
+1	3	0x72
+1	4	0x34
+1	5	0x12
+1	6	0xfe
+1	7	0xff
+1	8	0x54
+1	9	0x21
+1	10	0x34
+1	11	0x56
+1	12	0xfd
+1	13	0xca
+1	14	0x43
+1	15	0xf6
+1	16	0x0f
+1	17	0x58
+1	18	0xbc
+1	19	0xfe
+1	20	0xff
+1	21	0xff
+1	22	0x7f
+1	23	0xa2
+1	24	0x19
+1	25	0x91
+1	26	0x08
+1	27	0xe4
+1	28	0xff
+1	29	0xff
+1	30	0xff
+1	31	0x90
+1	32	0x21
+1	34	0x80
+1	35	0x01
+0	0	0x03
+0	4	0x18
+1	0	0x01
+1	1	0x68
+1	2	0x24
+1	3	0xfc
+1	4	0xff
+1	5	0xa9
+1	6	0x42
+1	7	0x68
+1	8	0xac
+1	9	0xfa
+1	10	0x81
+1	11	0xec
+1	12	0x0f
+1	13	0xb0
+1	14	0x78
+
+state cases 10
+p_player	player_id	player_tick	player_first	player_last	player_base	player_limit	player_index	units_type0	units_slot0	units_motion0	units_seat0	units_flags0	units_type1	units_slot1	units_motion1	units_seat1	units_flags1	units_type2	units_slot2	units_motion2	units_seat2	units_flags2	units_type3	units_slot3	units_motion3	units_seat3	units_flags3	nav_self	nav_methods	options_settings	settings_modulus	game_width	game_tick	root	preferences	cursor	cursor_written	cursor_after	first_change	change_count	first_call	call_count
+0:0	47	7	1:0	1:624	211	0	2	42	210	2:0	0:0	285212672	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	10	256	5:0	3:0	4	1	0	0	2	0	1
+0:0	47	7	1:0	1:624	211	1	2	42	210	2:0	0:0	285212672	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	8	5	5:0	3:0	-1	1	2	2	1	1	3
+0:0	47	7	1:0	1:624	211	6	2	42	210	2:0	0:0	285212672	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	9	2	5:0	3:0	2	1	0	3	1	4	2
+0:0	47	7	1:0	1:624	211	7	2	42	210	2:0	0:0	285212672	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	9	3	5:0	3:0	2	0	0	4	1	6	5
+0:0	47	7	1:0	1:624	211	12	2	42	210	2:0	0:0	285212672	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	9	3	5:0	3:0	0	0	0	5	1	11	5
+0:0	47	7	1:0	1:624	211	13	2	42	210	2:0	0:0	285212672	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	8	0	5:0	3:0	1	1	2	6	1	16	5
+0:0	47	7	1:0	1:624	211	180	2	42	210	2:0	0:0	285212672	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	31	3	5:0	3:0	0	0	0	7	1	21	31
+0:0	47	7	1:0	1:624	211	180	2	42	210	2:0	0:0	285212672	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	9	3	5:0	3:0	0	0	0	8	1	52	59
+0:0	47	7	1:0	1:624	211	1	2	42	210	0	0:0	285212672	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	8	5	5:0	3:0	-1	1	2	9	1	111	1
+0:0	47	7	1:0	1:624	211	1	2	42	210	2:0	0:0	0	0	0	0	0	0	71	215	2:0	0:0	285212672	0	0	0	0	16777216	2:4	2:16	4:0	3	8	5	5:0	3:0	-1	1	2	10	1	112	1
+
+state changes 11
+buffer	offset	value
+0	24	0x00
+0	25	0x01
+0	24	0x05
+0	24	0x02
+0	24	0x03
+0	24	0x03
+0	24	0x00
+0	24	0x03
+0	24	0x03
+0	24	0x05
+0	24	0x05
+
+state calls 113
+called	argument_count	result	arguments
+2	3	1	47	-2:0	11
+0	1	1	2:4
+1	2	0	2:4	-2:0
+2	3	1	47	-2:0	14
+0	1	0	2:4
+2	3	1	47	-2:0	11
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+2	3	1	47	-2:0	17
+0	1	256	2:4
+1	2	0	2:4	-2:0
+0	1	256	2:4
+1	2	0	2:4	-2:0
+2	3	1	47	-2:0	17
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+2	3	1	47	-2:0	17
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+2	3	1	47	-2:0	102
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+0	1	1	2:4
+1	2	0	2:4	-2:0
+2	3	1	47	-2:0	101
+2	3	1	47	-2:0	11
+2	3	1	47	-2:0	11

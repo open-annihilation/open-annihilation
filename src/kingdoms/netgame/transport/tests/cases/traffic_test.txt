@@ -1,0 +1,15 @@
+open-annihilation reference cases, format 1
+checksum 86fd08d94e4fe7bb
+What the game does in fixed cases, for traffic_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+net_count_datagram cases 8
+name	size	condensed	sent	condensed_bytes	received_datagrams	received_bytes	sent_datagrams	sent_bytes	condensed_bytes_written	condensed_bytes_after	received_datagrams_written	received_datagrams_after	received_bytes_written	received_bytes_after	sent_datagrams_written	sent_datagrams_after	sent_bytes_written	sent_bytes_after
+receive	30	0	0	37	5	101	7	211	0	0	1	6	1	131	0	0	0	0
+send with wire length	23	20	1	37	5	101	7	211	1	57	0	0	0	0	1	8	1	234
+send without wire length	48	0	1	37	5	101	7	211	0	0	0	0	0	0	1	8	1	259
+ignore negative length	8	-1	1	37	5	101	7	211	0	0	0	0	0	0	1	8	1	219
+positive length independent of direction	0	1	0	37	5	101	7	211	1	38	1	6	0	0	0	0	0	0
+whole direction word	65537	-2147483648	256	37	5	101	7	211	0	0	0	0	0	0	1	8	1	65748
+receive wraps	16	-1	0	37	4294967295	4294967289	7	211	0	0	1	0	1	9	0	0	0	0
+send wraps	29	18	1	4294967294	5	101	4294967295	4294967280	1	16	0	0	0	0	1	0	1	13

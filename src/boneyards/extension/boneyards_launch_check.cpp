@@ -25,7 +25,9 @@
 #include "oa/boneyards/screens/registration.hpp"
 #include "oa/core/game_state.h"
 #include "oa/app/netgame/extension_api.hpp"
+#include "oa/netgame/socket/overlay_route.hpp"
 #include "oa/sim/match_runtime.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
 #include "oa/ui/frontend_multiplayer/panel.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
@@ -38,6 +40,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace oa::app {
@@ -50,8 +53,7 @@ namespace by_screens = oa::boneyards::screens;
 namespace mp = oa::ui::frontend_multiplayer;
 namespace exit_code = launch_check_exit;
 
-// What each side types at the login and says in the battle.
-constexpr const char* kGuestName[] = {"oa_host", "oa_joiner"};
+// What each side says in the battle.
 constexpr const char* kChatLine[] = {"host here, good luck", "joiner here, have fun"};
 constexpr const char* kHostedLine = "boneyards launch check: the battle room is hosted";
 // The game the host names on the Host pane, and the game type it picks.
@@ -60,6 +62,7 @@ constexpr const char* kHostedType = "Galactic War";
 constexpr int32_t kPlayersInBattle = 2;
 // What the replays' launch names, as the records and screens show it.
 constexpr const char* kLaunchMission = "Coast To Coast";
+constexpr const char* kRoomMission = "Canal Crossing";
 constexpr const char* kAreaField = "<U:area_id=709>";
 constexpr const char* kLaunchLabel = "Boneyards";
 // Longest a stage may run, in frames: two minutes at the game's full rate.
@@ -80,7 +83,10 @@ constexpr uint32_t kNameClearKeys = 0x20;
 // Frames the battle runs before the chat line, and the joiner's commander
 // self-destructs after the chat line has gone.
 constexpr uint32_t kChatAfterFrames = 90;
-constexpr uint32_t kDestructAfterFrames = 60;
+// Play through a score interval on the direct connection. The relay
+// battle ends shortly after chat, before the first interval.
+constexpr uint64_t kLongBattleMs = 90'000;
+constexpr uint64_t kShortBattleMs = 2'000;
 // The centre of the end-of-game screen's MainMenu button (ENDMSN.GUI, 120 by
 // 20 at x 460) on the 640x480 canvas, where a battle that cannot go on puts
 // it: 416 down.
@@ -152,6 +158,10 @@ struct LaunchCheck {
     uint32_t stage_limit{kStageLimitFrames};
     uint32_t stage_frames{};
     uint32_t battle_frames{};
+    uint64_t battle_start_ms{};
+    bool relayed{};
+    bool sampled_scores{};
+    bool commander_selected{};
     uint32_t login_frames{};
     bool said{};
     bool destructed{};
@@ -163,6 +173,8 @@ struct LaunchCheck {
     // The host picks For Fun. The notice is then the share prompt.
     bool for_fun{};
     bool notice_shot{};
+    // What the host and the joiner type at the login.
+    std::string names[2]{"oa_host", "oa_joiner"};
     // Frames network play's launch was active on, and whether it has once
     // disagreed with the Boneyards' launched battle.
     uint32_t launch_frames{};
@@ -176,6 +188,11 @@ LaunchCheck g_check;
 /// Returns the index of the side the check plays: 0 for the host, 1 for the joiner.
 std::size_t side(const LaunchCheck& check) {
     return check.role == LaunchCheckRole::host ? 0 : 1;
+}
+
+/// Returns the name the check's side logs in with.
+const std::string& own_name(const LaunchCheck& check) {
+    return check.names[side(check)];
 }
 
 /// Prints a line of the check's progress to standard output.
@@ -295,8 +312,7 @@ std::size_t count_records(
 /// Returns the side's chat line as the score report message carries it:
 /// "<name> text", with '<' and '>' as %4 and %5.
 std::string reported_chat(const LaunchCheck& check) {
-    return std::string("<S:message=%4") + kGuestName[side(check)] + "%5 " + kChatLine[side(check)] +
-           ">";
+    return "<S:message=%4" + own_name(check) + "%5 " + kChatLine[side(check)] + ">";
 }
 
 /// Returns the field naming the launched battle's game id.
@@ -309,16 +325,6 @@ bool chat_reported(const LaunchCheck& check) {
     return count_records(
                sent_records(), "score_report", {kAreaField, game_field(), reported_chat(check)}
            ) != 0;
-}
-
-/// Tells whether a score report went out while the battle ran: one with no message
-/// that is not the last.
-bool interval_reported() {
-    for (const std::string& record : sent_records())
-        if (has(record, "<S:command=score_report>") && !has(record, "<S:message=") &&
-            !has(record, "<I:last=1>"))
-            return true;
-    return false;
 }
 
 /// Checks what the records must hold once the side is back in the Boneyards.
@@ -335,36 +341,49 @@ void check_records(const LaunchCheck& check) {
             ) == 1,
             "one host_game for the hosted battle"
         );
+        expect(count_records(records, "game_settings") == 1, "one game_settings from the host");
+        if (check.relayed) {
+            expect(
+                count_records(
+                    records,
+                    "game_settings",
+                    {area, game, "<S:mission=Coast To Coast>", "<I:lockOptions=1>", "<I:mapping=2>"}
+                ) == 1 &&
+                    count_records(records, "game_settings", {"<I:maxunits="}) == 0 &&
+                    count_records(records, "game_settings", {"<I:watching="}) == 0,
+                "the locked launch omits the usual unit limit and watching rule"
+            );
+        } else {
+            const std::string settings = "{[GameManager<U:area_id=709><S:command=game_settings>" +
+                                         game +
+                                         "<I:mapping=2><I:maxunits=20>"
+                                         "<S:mission=Canal Crossing><I:playerlimit=4>]}";
+            expect(
+                count_records(records, "game_settings", {settings}) == 1,
+                "the unlocked room reports its map, mapping, unit limit and player limit"
+            );
+        }
         expect(
             count_records(
                 records,
-                "game_settings",
-                {area, game, std::string("<S:mission=") + kLaunchMission + ">"}
-            ) == 1,
-            "the battle's game_settings, once"
-        );
-        // The replay's launch locks the options and leaves watching as the
-        // battle room opened it, disallowed, which game_settings leaves out.
-        expect(
-            count_records(records, "game_settings", {"<I:lockOptions=1>"}) == 1,
-            "game_settings says the options are locked, as the launch locked them"
-        );
-        expect(
-            count_records(records, "game_settings", {"<I:watching="}) == 0,
-            "game_settings says watching is disallowed, as the launch left it"
-        );
-        expect(
-            count_records(
-                records, "player_info", {area, game, "<S:name=oa_host>", "<S:allegiance=Arm>"}
+                "player_info",
+                {area, game, "<S:name=" + check.names[0] + ">", "<S:allegiance=Arm>"}
             ) == 1 &&
                 count_records(
                     records,
                     "player_info",
-                    {area, game, "<S:name=oa_joiner>", "<S:allegiance=Core>"}
+                    {area,
+                     game,
+                     "<S:name=" + check.names[1] + ">",
+                     check.relayed ? "<S:allegiance=Core>" : "<S:allegiance=Arm>"}
                 ) == 1,
             "a player_info for each player, with its side"
         );
-        expect(interval_reported(), "a score_report while the battle ran");
+        expect(check.sampled_scores, "the host sampled the running battle");
+        expect(
+            count_records(records, "score_report", {area, game, "<I:last=1>"}) == 2,
+            "a final score for each player"
+        );
         expect(
             count_records(records, "score_report", {area, game, "<I:last=1>", "<I:victory=1>"}) ==
                 1,
@@ -451,6 +470,27 @@ void enter(Stage stage) {
 /// Tells whether a stage repeats its press on this frame.
 bool repeat_due() {
     return g_check.stage_frames % kRepeatFrames == 1;
+}
+
+/// Returns what the multiplayer screens tell the player: their notice, or the
+/// lines of the game's message box over them.
+///
+/// @return the words, or nothing when neither shows
+std::string shown_notice() {
+    namespace dialogs = oa::ui::frontend_dialogs;
+    std::string words = mp::multiplayer_message();
+    const auto* box = dialogs::dialog_kind() == dialogs::DialogKind::message_box
+                          ? dialogs::dialog_resources()
+                          : nullptr;
+    if (box == nullptr)
+        return words;
+    for (const auto& gadget : box->layout.gadgets)
+        if (const auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields)) {
+            if (!words.empty())
+                words += ' ';
+            words += label->text;
+        }
+    return words;
 }
 
 /// Returns what the Boneyards status widget shows now.
@@ -675,6 +715,22 @@ void tick_battle_screens(by_console::StatusWidget* widget) {
     }
 }
 
+/// Checks that a screen's two players carry the names both sides logged in with, whole.
+void expect_names(const Game& game, const char* where) {
+    const auto name_of = [&](int32_t slot) {
+        const char* name = game.players[slot].name;
+        return std::string(name, ::strnlen(name, sizeof game.players[slot].name));
+    };
+    const int32_t own = game.local_player_index;
+    const std::string mine = name_of(own);
+    const std::string theirs = name_of(own == 0 ? 1 : 0);
+    report(std::string("names in the ") + where + ": " + mine + ", " + theirs);
+    expect(
+        mine == own_name(g_check) && theirs == g_check.names[1 - side(g_check)],
+        std::string("both names whole in the ") + where
+    );
+}
+
 /// Checks the battle room against the launch and marks the side ready once both players are in.
 void tick_battle_room(ScreenContext* ctx) {
     if (ctx->screen != mp::kScreenBattleroom)
@@ -691,9 +747,10 @@ void tick_battle_room(ScreenContext* ctx) {
         const mp::PlayerSetupInfo& me = mp::local_info(lobby);
         const bool host = g_check.role == LaunchCheckRole::host;
         expect(((me.role & mp::kRoleHost) != 0) == host, "the side hosts only as the host");
-        expect(me.side == (host ? 0 : 1), "the launch's allegiance is the side");
+        g_check.relayed = oa::netgame::sock::overlay_route() != nullptr;
+        expect(me.side == (host || !g_check.relayed ? 0 : 1), "the side matches the launch");
         expect(mp::lobby_launch_active(lobby), "the Boneyards launched the game");
-        expect(mp::lobby_options_locked(lobby), "the launch locks the options");
+        expect(mp::lobby_options_locked(lobby) == g_check.relayed, "the launch option lock");
         expect(
             mp::panel_text(mp::multiplayer_panel(), "PREVMENU") == kLaunchLabel,
             "PREVMENU reads the launcher's label"
@@ -702,18 +759,25 @@ void tick_battle_room(ScreenContext* ctx) {
         expect(
             label != nullptr && std::strcmp(label, kLaunchLabel) == 0, "the online launch is active"
         );
-        if (host)
-            expect(
-                std::string(me.map_name, ::strnlen(me.map_name, sizeof me.map_name)) ==
-                    kLaunchMission,
-                "the host plays the launch's map"
+        if (host) {
+            const std::string map(me.map_name, ::strnlen(me.map_name, sizeof me.map_name));
+            const bool mapped = (me.options & mp::option::unmapped) == 0;
+            report(
+                map + (mapped ? " mapped, " : " unmapped, ") + std::to_string(me.max_units) +
+                " units"
             );
+            expect(map == (g_check.relayed ? kLaunchMission : kRoomMission), "the room's map");
+            expect(mapped, "the host starts with the map revealed");
+            expect(me.max_units == (g_check.relayed ? 250 : 20), "the room's unit limit");
+        }
     }
     if (mp::lobby_player_count(*lobby.game) < kPlayersInBattle)
         return;
     const int slot = lobby.game->local_player_index;
     char ready[0x10];
     std::snprintf(ready, sizeof ready, "READY%d", slot);
+    if (!g_check.ready_pressed)
+        expect_names(*lobby.game, "battle room");
     if (!g_check.ready_pressed || repeat_due()) {
         const auto& me = mp::local_info(lobby);
         if ((me.options & mp::option::ready) == 0) {
@@ -730,6 +794,7 @@ void tick_battle_room(ScreenContext* ctx) {
 void tick_start(ScreenContext* ctx) {
     if (ctx->screen == kMatchScreen && ctx->world != nullptr) {
         g_check.battle_frames = 0;
+        g_check.battle_start_ms = SDL_GetTicks();
         enter(Stage::battle);
         return;
     }
@@ -757,14 +822,34 @@ void tick_battle(ScreenContext* ctx) {
         type_text(kChatLine[side(g_check)]);
         press_key(SDLK_RETURN);
         g_check.said = true;
+        if (const Game* game = mp::multiplayer_lobby().game; game != nullptr)
+            expect_names(*game, "battle");
+        else
+            expect(false, "a game in the battle");
         report(std::string("said \"") + kChatLine[side(g_check)] + "\"");
         return;
     }
-    if (g_check.role != LaunchCheckRole::join || !g_check.said || g_check.destructed ||
-        g_check.battle_frames < kChatAfterFrames + kDestructAfterFrames)
+    const uint64_t duration = g_check.relayed ? kShortBattleMs : kLongBattleMs;
+    if (SDL_GetTicks() - g_check.battle_start_ms < duration)
+        return;
+    if (g_check.role == LaunchCheckRole::host) {
+        // Sample now. The host may wait for the peer for another interval
+        // before the final scores go out. Chat records do not carry kills.
+        if (!g_check.sampled_scores) {
+            g_check.sampled_scores = true;
+            const auto scores = count_records(
+                sent_records(), "score_report", {kAreaField, game_field(), "<I:kills="}
+            );
+            report(std::to_string(scores) + " scores at " + std::to_string(duration / 1000) + " s");
+            expect(scores == (g_check.relayed ? 0u : 2u), "scores at the battle time limit");
+        }
+        return;
+    }
+    if (!g_check.said || g_check.destructed)
         return;
     // Ctrl+C selects the commander; Ctrl+D a tick later sets it to destruct.
-    if (g_check.battle_frames == kChatAfterFrames + kDestructAfterFrames) {
+    if (!g_check.commander_selected) {
+        g_check.commander_selected = true;
         press_key(SDLK_C, SDL_KMOD_LCTRL);
         return;
     }
@@ -848,14 +933,13 @@ void tick_check(ScreenContext* ctx, void*) {
     }
     if (g_check.stage_frames > g_check.stage_limit) {
         const auto index = static_cast<std::size_t>(g_check.stage);
+        const std::string notice = shown_notice();
         finish(
             ctx,
             kStageExit[index],
             std::string("timed out in stage ") + kStageNames[index] + " on screen " +
                 std::to_string(ctx->screen) +
-                (mp::multiplayer_message().empty()
-                     ? std::string()
-                     : ", message \"" + mp::multiplayer_message() + "\"")
+                (notice.empty() ? std::string() : ", message \"" + notice + "\"")
         );
         return;
     }
@@ -890,7 +974,7 @@ void tick_check(ScreenContext* ctx, void*) {
         // typed again.
         const by_console::MainFrameProbe probe = probe_widget();
         if (probe.connection_level >= kLoggedInLevel) {
-            report(std::string("logged in as ") + kGuestName[side(g_check)]);
+            report("logged in as " + own_name(g_check));
             enter(Stage::galactic_map);
             return;
         }
@@ -903,7 +987,7 @@ void tick_check(ScreenContext* ctx, void*) {
         if (step == kLoginSettleFrames) {
             for (uint32_t i = 0; i < kNameClearKeys; ++i)
                 press_key(SDLK_BACKSPACE);
-            type_text(kGuestName[side(g_check)]);
+            type_text(own_name(g_check).c_str());
             press_key(SDLK_TAB);
         } else if (step == kLoginSettleFrames * 2) {
             press_key(SDLK_RETURN);
@@ -2374,10 +2458,16 @@ void boneyards_launch_notice_taken() {
     g_check.notice_shot = true;
 }
 
-void register_boneyards_launch_check(ScreenRegistry* registry, LaunchCheckRole role, bool for_fun) {
+void register_boneyards_launch_check(
+    ScreenRegistry* registry, LaunchCheckRole role, bool for_fun, const LaunchCheckNames& names
+) {
     g_check = LaunchCheck{};
     g_check.role = role;
     g_check.for_fun = for_fun;
+    if (!names.host.empty()) {
+        g_check.names[0] = names.host;
+        g_check.names[1] = names.join;
+    }
     g_check.stage_limit = scaled_stage_limit();
     OverlayDesc desc{};
     desc.name = "boneyards-launch-check";

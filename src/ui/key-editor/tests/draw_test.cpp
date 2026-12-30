@@ -21,10 +21,11 @@
 // and a text that is no key layout) and key-editor-import-*.png, and
 // keys-overlay-<class>.png with no key-editor- prefix. --record merges this
 // group's hashes into the frames table and leaves the other group. --data
-// draws in the installed game's fonts. A scene with no hash fails unless
-// --record is set.
+// draws in the installed game's fonts, and --parchment in the other game's
+// colours, a group of its own. A scene with no hash fails unless --record is
+// set.
 //
-//   oa-ui-key-editor-draw-test [--data] [--record] [--frames DIR]
+//   oa-ui-key-editor-draw-test [--data] [--parchment] [--record] [--frames DIR]
 
 #include "oa/base/sha256.hpp"
 #include "oa/data/input_actions/actions.hpp"
@@ -32,7 +33,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/key_editor/model.hpp"
 #include "oa/ui/key_editor/overlay.hpp"
@@ -74,7 +75,9 @@ using key_editor_fixture::fonts;
 using key_editor_fixture::frame_for;
 
 /// The colour the picture starts as. Only this test names it.
-constexpr kit::Colour untouched{0x12, 0x34, 0x56};
+constexpr oa::ui::paint::Rgba untouched{0x12, 0x34, 0x56, 0xff};
+/// The colours every scene is drawn in.
+const kit::Tones* drawn_tones = &kit::olive_tones;
 
 /// Which screen a picture shows.
 enum class Shown : uint8_t {
@@ -602,7 +605,7 @@ Drawing draw_overlay_scene(const Scene& scene, const kit::Fonts& measured) {
         static_cast<std::size_t>(scene.width) * static_cast<std::size_t>(scene.height) * 3, 0
     );
     fill_untouched(drawing.surface);
-    kit::Canvas canvas;
+    kit::Canvas canvas{.tones = drawn_tones};
     canvas.surface = &drawing.surface;
     canvas.placement = {laid.panel.x, laid.panel.y, drawing.scale, {}};
     canvas.fonts = &measured;
@@ -632,7 +635,7 @@ Drawing draw_scene(const Scene& scene, const kit::Fonts& measured) {
         static_cast<std::size_t>(scene.width) * static_cast<std::size_t>(scene.height) * 3, 0
     );
     fill_untouched(drawing.surface);
-    kit::Canvas canvas;
+    kit::Canvas canvas{.tones = drawn_tones};
     canvas.surface = &drawing.surface;
     canvas.placement = {0, 0, drawing.scale, {}};
     canvas.fonts = &measured;
@@ -874,6 +877,7 @@ bool write_merged(
 int main(int argc, char** argv) {
     bool record = false;
     bool data = false;
+    bool parchment = false;
     std::optional<std::filesystem::path> frames;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
@@ -881,6 +885,8 @@ int main(int argc, char** argv) {
             record = true;
         else if (argument == "--frames" && index + 1 < argc)
             frames = std::filesystem::path(argv[++index]);
+        else if (argument == "--parchment")
+            parchment = true;
         else if (argument == oa::test::kGameDataSwitch)
             data = true;
         else {
@@ -894,7 +900,10 @@ int main(int argc, char** argv) {
         oa::AssetStore assets = oa::test::require_game_assets("the key editor's pictures");
         measured = kit::load_game_fonts(assets);
     }
-    const std::string group = data ? "game" : "block";
+    const std::string group =
+        std::string(data ? "game" : "block") + (parchment ? "-parchment" : "");
+    if (parchment)
+        drawn_tones = &kit::parchment_tones;
     if (frames) {
         std::error_code directory_error;
         std::filesystem::create_directories(*frames, directory_error);
@@ -956,7 +965,7 @@ int main(int argc, char** argv) {
                 drawing.surface.height = 720;
                 drawing.surface.rgb.assign(1280u * 720u * 3u, 0);
                 fill_untouched(drawing.surface);
-                kit::Canvas canvas;
+                kit::Canvas canvas{.tones = drawn_tones};
                 canvas.surface = &drawing.surface;
                 canvas.placement = {0, 0, drawing.scale, {}};
                 canvas.fonts = &modern;
@@ -977,7 +986,7 @@ int main(int argc, char** argv) {
             drawing.surface.height = 480;
             drawing.surface.rgb.assign(640u * 480u * 3u, 0);
             fill_untouched(drawing.surface);
-            kit::Canvas canvas;
+            kit::Canvas canvas{.tones = drawn_tones};
             canvas.surface = &drawing.surface;
             canvas.placement = {0, 0, 1, {}};
             canvas.fonts = &modern;

@@ -242,7 +242,7 @@ bool modifier_held(std::string_view code, uint8_t layer) noexcept {
 /// @return the name
 std::string action_name(const Editor& editor, const keys::Bound& bound, const TextHooks& hooks) {
     if (bound.entry != nullptr && !bound.entry->words.name.empty())
-        return show(hooks, bound.entry->words.name);
+        return key_editor::action_name(hooks, bound.id, bound.entry->words.name);
     const std::string named = editor.details(bound.id).name;
     if (!named.empty())
         return named;
@@ -324,6 +324,7 @@ std::string key_caption(const Editor& editor, const keys::Bound& bound, const Te
         {"select.box-factories", words::cap_box_fact},
         {"select.box-builders", words::cap_box_bld},
         {"select.next-primary", "Next"},
+        {"game.team-menu", "Menu"},
         {"order.self-destruct", words::cap_destruct},
         {"order.on-off", words::cap_on_off},
         {"order.fire-state", words::cap_fire},
@@ -482,8 +483,9 @@ chord_note(const keys::Bound& bound, const keys::BoundChord& chord, const TextHo
         note = show(hooks, words::a_release);
     if (bound.entry != nullptr && !bound.entry->replaces.empty() && !bound.entry->source.empty()) {
         const acts::Action* replaced = acts::find(bound.entry->replaces);
-        const std::string instead = replaced != nullptr ? show(hooks, replaced->words.name)
-                                                        : std::string(bound.entry->replaces);
+        const std::string instead =
+            replaced != nullptr ? key_editor::action_name(hooks, replaced->id, replaced->words.name)
+                                : std::string(bound.entry->replaces);
         const std::string standing = pretty_source(bound.entry->source.front()) + ", " +
                                      std::string(show(hooks, words::in_place_of)) + " " + instead;
         if (!note.empty())
@@ -600,7 +602,10 @@ keyboard_look(const Editor& editor, const KeyboardViewInputs& inputs, const Labe
                 apply_style(key.cap, action.entry->area, hooks);
             if (clashing_key(clashes, place.code, inputs.layer, map, platform))
                 key.cap.mark = kit::KeyMark::clash;
-            else if (chord.step == keys::Step::own)
+            else if (
+                chord.step == keys::Step::own ||
+                (chord.step == keys::Step::game && editor.table_key_changed(chord.chord))
+            )
                 key.cap.mark = kit::KeyMark::changed;
         }
         const bool labelled = !key.cap.label.empty();
@@ -628,7 +633,8 @@ std::vector<CardLine> key_card(const Editor& editor, std::string_view code, uint
             if (!trigger_matches(chord.chord, code, map))
                 continue;
             CardLine line;
-            line.context = card_context(action.contexts, hooks);
+            line.context = editor.of_table(action.id) ? show(hooks, words::card_while_playing)
+                                                      : card_context(action.contexts, hooks);
             line.action = action_name(editor, action, hooks);
             line.note = chord_note(action, chord, hooks);
             line.id = action.id;

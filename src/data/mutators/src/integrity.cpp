@@ -6,10 +6,11 @@
 // its section holds its slot, a class only in CLASS0 to CLASS31, a side
 // only while every earlier side is present.
 #include "oa/data/mutators/integrity.hpp"
+#include "oa/base/text.hpp"
 
-#include "oa/core/move_class.h"
 #include "oa/data/defs/layout.hpp"
-#include "oa/data/defs/unit_catalog.hpp"
+#include "oa/data/limits.hpp"
+#include "oa/data/move_classes/read.hpp"
 #include "oa/formats/tdf.hpp"
 
 #include <algorithm>
@@ -23,9 +24,13 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace {
 
 namespace defs = oa::data::defs;
+namespace limits = oa::data::limits;
 namespace rules = oa::data::mutation_rules;
 namespace tdf = oa::formats::tdf;
 
@@ -63,16 +68,6 @@ int compare_folded(std::string_view left, std::string_view right) {
     return 0;
 }
 
-bool same_text(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t offset = 0; offset < left.size(); ++offset) {
-        if (fold_ascii(left[offset]) != fold_ascii(right[offset]))
-            return false;
-    }
-    return true;
-}
-
 char fold_path_byte(char byte) {
     if (byte == '\\')
         return '/';
@@ -105,7 +100,7 @@ std::string stem_of(std::string_view path) {
 }
 
 bool file_named(std::string_view path, std::string_view file) {
-    return same_text(file_name_of(path), file);
+    return iequals(file_name_of(path), file);
 }
 
 const char* value_of(const tdf::Block* block, const char* key) {
@@ -128,7 +123,7 @@ const tdf::Block* first_named(const tdf::Block* root, const char* name) {
     const uint32_t count = tdf::child_count(root);
     for (uint32_t index = 0; index < count; ++index) {
         const tdf::Block* child = tdf::child_at(root, index);
-        if (child != nullptr && child->name != nullptr && same_text(child->name, name))
+        if (child != nullptr && child->name != nullptr && iequals(child->name, name))
             return child;
     }
     return nullptr;
@@ -136,7 +131,7 @@ const tdf::Block* first_named(const tdf::Block* root, const char* name) {
 
 /// CLASS or SIDE index, when the name is that word and then digits.
 std::optional<uint32_t> numbered(std::string_view name, std::string_view prefix) {
-    if (name.size() <= prefix.size() || !same_text(name.substr(0, prefix.size()), prefix))
+    if (name.size() <= prefix.size() || !iequals(name.substr(0, prefix.size()), prefix))
         return std::nullopt;
     uint32_t value = 0;
     for (std::size_t offset = prefix.size(); offset < name.size(); ++offset) {
@@ -213,7 +208,7 @@ std::string names_sentence(
 
 bool unit_named(const std::vector<UnitRow>& units, std::string_view name) {
     for (const UnitRow& unit : units) {
-        if (same_text(unit.name, name))
+        if (iequals(unit.name, name))
             return true;
     }
     return false;
@@ -221,7 +216,7 @@ bool unit_named(const std::vector<UnitRow>& units, std::string_view name) {
 
 bool feature_named(const std::vector<std::string>& features, std::string_view name) {
     for (const std::string& feature : features) {
-        if (same_text(feature, name))
+        if (iequals(feature, name))
             return true;
     }
     return false;
@@ -231,7 +226,7 @@ bool weapon_named(const std::vector<WeaponSlot>& slots, std::string_view name) {
     if (name.empty())
         return false;
     for (const WeaponSlot& slot : slots) {
-        if (slot.held && same_text(slot.name, name))
+        if (slot.held && iequals(slot.name, name))
             return true;
     }
     return false;
@@ -350,8 +345,8 @@ void read_move_classes(
     const rules::DocumentSet& documents,
     const defs::DataLayout& layout,
     const IntegrityLimits& limits,
-    std::array<std::string, OA_MOVE_CLASS_COUNT>& names,
-    std::array<uint8_t, OA_MOVE_CLASS_COUNT>& seen,
+    std::array<std::string, move_classes::slot_count>& names,
+    std::array<uint8_t, move_classes::slot_count>& seen,
     std::vector<IntegrityIssue>& issues
 ) {
     const std::string_view folder = directory_of(layout, defs::DataDirectory::gamedata);
@@ -369,10 +364,10 @@ void read_move_classes(
             const std::optional<uint32_t> slot = numbered(section->name, "CLASS");
             if (!slot.has_value())
                 continue;
-            if (*slot >= OA_MOVE_CLASS_COUNT) {
+            if (*slot >= move_classes::slot_count) {
                 std::string sentence = section->name;
                 sentence += " is past the ";
-                sentence += std::to_string(OA_MOVE_CLASS_COUNT);
+                sentence += std::to_string(move_classes::slot_count);
                 sentence += " movement classes the game reads";
                 add_issue(
                     issues,
@@ -398,12 +393,12 @@ void read_move_classes(
 }
 
 bool class_named(
-    const std::array<std::string, OA_MOVE_CLASS_COUNT>& names,
-    const std::array<uint8_t, OA_MOVE_CLASS_COUNT>& seen,
+    const std::array<std::string, move_classes::slot_count>& names,
+    const std::array<uint8_t, move_classes::slot_count>& seen,
     std::string_view name
 ) {
-    for (std::size_t index = 0; index < OA_MOVE_CLASS_COUNT; ++index) {
-        if (seen[index] != 0 && same_text(names[index], name))
+    for (std::size_t index = 0; index < move_classes::slot_count; ++index) {
+        if (seen[index] != 0 && iequals(names[index], name))
             return true;
     }
     return false;
@@ -413,8 +408,8 @@ void check_units(
     const std::vector<UnitRow>& units,
     const std::vector<WeaponSlot>& weapons,
     const std::vector<std::string>& features,
-    const std::array<std::string, OA_MOVE_CLASS_COUNT>& classes,
-    const std::array<uint8_t, OA_MOVE_CLASS_COUNT>& class_seen,
+    const std::array<std::string, move_classes::slot_count>& classes,
+    const std::array<uint8_t, move_classes::slot_count>& class_seen,
     const IntegrityLimits& limits,
     const std::function<bool(std::string_view)>& store_holds,
     std::vector<IntegrityIssue>& issues
@@ -429,7 +424,7 @@ void check_units(
     for (const UnitRow& unit : units) {
         uses.push_back(NameUse{unit.name, unit.path});
         const std::string_view written = text_of(unit.info, "UnitName");
-        if (!written.empty() && !same_text(written, stem_of(unit.path))) {
+        if (!written.empty() && !iequals(written, stem_of(unit.path))) {
             const std::string stem = stem_of(unit.path);
             std::string sentence = unit.path;
             sentence += "'s file name is not its UnitName ";
@@ -541,7 +536,7 @@ void check_units(
     for (std::size_t place = 1; place < order.size(); ++place) {
         const std::size_t earlier = order[place - 1];
         const std::size_t later = order[place];
-        if (same_text(uses[earlier].name, uses[later].name))
+        if (iequals(uses[earlier].name, uses[later].name))
             repeated[later] = 1;
     }
     for (std::size_t index = 0; index < uses.size(); ++index) {
@@ -645,11 +640,11 @@ void check_download(
 ) {
     const std::vector<std::size_t> listed =
         files_in(documents, layout, defs::DataDirectory::download, ".tdf");
-    if (listed.size() > defs::max_download_files) {
+    if (listed.size() > limits::max_download_files) {
         std::string sentence = "the match has ";
         sentence += std::to_string(listed.size());
         sentence += " download files, past the ";
-        sentence += std::to_string(defs::max_download_files);
+        sentence += std::to_string(limits::max_download_files);
         sentence += " the game reads";
         add_issue(
             issues, Problem::too_many_download_files, limits, {}, {}, {}, {}, std::move(sentence)
@@ -660,7 +655,7 @@ void check_download(
         const tdf::Block* root = loaded.document.root();
         const uint32_t count = tdf::child_count(root);
         const uint32_t kept =
-            count < defs::download_menu_entries ? count : defs::download_menu_entries;
+            count < limits::download_menu_entries ? count : limits::download_menu_entries;
         for (uint32_t child = 0; child < kept; ++child) {
             const tdf::Block* section = tdf::child_at(root, child);
             if (section == nullptr || section->name == nullptr)
@@ -723,11 +718,11 @@ void check_pages(
 void check_counts(
     std::size_t unit_count, const IntegrityLimits& limits, std::vector<IntegrityIssue>& issues
 ) {
-    if (unit_count > static_cast<std::size_t>(defs::max_unit_defs - 1u)) {
+    if (unit_count > static_cast<std::size_t>(limits::max_unit_defs - 1u)) {
         std::string sentence = "the match has ";
         sentence += std::to_string(unit_count);
         sentence += " unit files, past the ";
-        sentence += std::to_string(defs::max_unit_defs - 1u);
+        sentence += std::to_string(limits::max_unit_defs - 1u);
         sentence += " the game can load";
         add_issue(
             issues, Problem::too_many_unit_types, limits, {}, {}, {}, {}, std::move(sentence)
@@ -776,9 +771,9 @@ bool base_has(std::span<const IntegrityIssue> base, const IntegrityIssue& issue)
     for (const IntegrityIssue& earlier : base) {
         if (earlier.problem != issue.problem)
             continue;
-        if (!same_text(earlier.field, issue.field) || !same_text(earlier.target, issue.target))
+        if (!iequals(earlier.field, issue.field) || !iequals(earlier.target, issue.target))
             continue;
-        if (reference_name(issue.problem) || same_text(earlier.record, issue.record))
+        if (reference_name(issue.problem) || iequals(earlier.record, issue.record))
             return true;
     }
     return false;
@@ -786,33 +781,33 @@ bool base_has(std::span<const IntegrityIssue> base, const IntegrityIssue& issue)
 
 bool field_write(const JournalEntry& entry, const IntegrityIssue& issue) {
     return entry.change == Change::set && !issue.field.empty() && !issue.record.empty() &&
-           same_text(entry.field, issue.field) && same_text(entry.record, issue.record);
+           iequals(entry.field, issue.field) && iequals(entry.record, issue.record);
 }
 
 bool menu_add(const JournalEntry& entry, const IntegrityIssue& issue) {
     return issue.problem == Problem::menu_names_missing_unit && entry.change == Change::added &&
            entry.collection == Collection::menus && !issue.record.empty() &&
-           same_text(entry.record, issue.record);
+           iequals(entry.record, issue.record);
 }
 
 bool removed_target(const JournalEntry& entry, const IntegrityIssue& issue) {
     return entry.change == Change::removed && !issue.target.empty() &&
-           same_text(entry.record, issue.target);
+           iequals(entry.record, issue.target);
 }
 
 bool renamed_target(const JournalEntry& entry, const IntegrityIssue& issue) {
     if (issue.target.empty() || !entry.old_text.has_value() ||
-        !same_text(*entry.old_text, issue.target))
+        !iequals(*entry.old_text, issue.target))
         return false;
     if (entry.change == Change::added)
         return true;
     return entry.change == Change::set &&
-           (same_text(entry.field, "unitname") || same_text(entry.field, "name"));
+           (iequals(entry.field, "unitname") || iequals(entry.field, "name"));
 }
 
 bool renumbered_target(const JournalEntry& entry, const IntegrityIssue& issue) {
-    return entry.change == Change::set && same_text(entry.field, "id") && !issue.target.empty() &&
-           same_text(entry.record, issue.target);
+    return entry.change == Change::set && iequals(entry.field, "id") && !issue.target.empty() &&
+           iequals(entry.record, issue.target);
 }
 
 bool hid_path(const JournalEntry& entry, const IntegrityIssue& issue) {
@@ -893,7 +888,7 @@ std::optional<uint16_t> blame(
         return target;
     std::optional<uint16_t> record;
     for (const JournalEntry& entry : entries) {
-        if (!issue.record.empty() && same_text(entry.record, issue.record))
+        if (!issue.record.empty() && iequals(entry.record, issue.record))
             take_higher(record, highest_named(entry));
     }
     return record;
@@ -914,8 +909,8 @@ std::vector<IntegrityIssue> integrity_issues(
     collect_weapons(documents, layout, limits, weapons, issues);
     std::vector<std::string> features;
     collect_features(documents, features);
-    std::array<std::string, OA_MOVE_CLASS_COUNT> classes{};
-    std::array<uint8_t, OA_MOVE_CLASS_COUNT> class_seen{};
+    std::array<std::string, move_classes::slot_count> classes{};
+    std::array<uint8_t, move_classes::slot_count> class_seen{};
     read_move_classes(documents, layout, limits, classes, class_seen, issues);
     check_units(units, weapons, features, classes, class_seen, limits, store_holds, issues);
     check_sides(documents, layout, units, limits, issues);

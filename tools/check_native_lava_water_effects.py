@@ -26,21 +26,17 @@ The card draws these frames, so the check needs the system's video driver;
 where no renderer on a graphics card can be made it skips. With --pictures
 it copies a still of each view of each render there.
 """
-import argparse
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import struct
 import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import preferences_text, RUNNER
+
 
 # Each map: the name the game lists it by, its archive, and whether its sea
 # is lava.
@@ -164,7 +160,7 @@ def render(native, game_dir, workdir, label, map_name, stage, camera, percent):
     (folder / "shore.oascript").write_text(
         SCRIPT.format(x=camera[0], z=camera[1], turn=TURN_TICK, end=END_TICK))
     preferences = folder / "shore.conf"
-    preferences.write_text("open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n"
+    preferences.write_text(preferences_text() +
                            f"\"Total Annihilation|SkirmishMap\" \"{map_name}\"\n")
     effects = []
     for effect in WATER_EFFECTS:
@@ -198,20 +194,13 @@ def render(native, game_dir, workdir, label, map_name, stage, camera, percent):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--oa-tool", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    parser.add_argument("--pictures", type=Path,
-                        help="a folder to copy each render's stills into")
-    arguments = parser.parse_args()
-    # The runs start in the scratch folder.
-    native = arguments.native.absolute()
-    game_dir = arguments.game_dir.absolute()
-    oa_tool = arguments.oa_tool.absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(
+        __doc__,
+        oa_tool={"type": Path, "required": True},
+        pictures={"type": Path, "help": "a folder to copy each render's stills into"})
+    native = arguments.native
+    game_dir = arguments.game_dir
+    oa_tool = arguments.oa_tool
     if arguments.pictures:
         arguments.pictures.mkdir(parents=True, exist_ok=True)
     problems = []
@@ -255,4 +244,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "lava water effects")

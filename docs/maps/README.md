@@ -6,6 +6,20 @@ models those features use, and previews for the map browser. A pack only
 adds. It does not carry units, weapons, sounds or textures, and playing one
 of its maps loads that map's files alone.
 
+A Kingdoms pack is the same kind of file. It may also carry a map's
+scenario, its description, a per-map override, and terrain pictures the
+game does not already have. It does not carry sounds, unit or weapon files,
+model textures, the game's own terrain pictures, DDS pictures, a `.kmp`
+wrapper or a mission script. Kingdoms gets, updates and plays its packs from
+its own Library ([in Kingdoms](../library.md#downloads-in-kingdoms)). While
+you are playing Total Annihilation the map stays in the list and is greyed.
+Kingdoms' map lists leave out the packs made for another game, and grey a
+map that needs Iron Plague while it is off. GET MAP, in Total
+Annihilation's battle room, offers a pack the local player does not have. It does not filter that
+offer by which game the pack is for. An original Kingdoms client in
+the same game is unaffected: it never sends a pack record, so nobody is
+offered GET MAP for it, and the battle room still shows the joined name.
+
 This page is for players: getting a pack, what its maps are called, how
 OA decides whether a map fits the game you play, the map browser, and GET
 MAP in the battle room.
@@ -22,7 +36,7 @@ MAP in the battle room.
 - [One map's files at a time](#one-maps-files-at-a-time)
 - [A mod's settings for a pack's map](#a-mods-settings-for-a-packs-map)
 - [Whether a map fits](#whether-a-map-fits)
-- [The map lists and MORE MAPS…](#the-map-lists-and-more-maps)
+- [The map lists and More maps…](#the-map-lists-and-more-maps)
 - [The map browser](#the-map-browser)
 - [GET MAP in the battle room](#get-map-in-the-battle-room)
 - [What 3.1c players see](#what-31c-players-see)
@@ -66,15 +80,17 @@ A replace keeps the copy it replaced in the pack's folder, as `.backup`.
 When the pack is in place, **MAP PACK INSTALLED** says where, with **OPEN
 FOLDER** and **OK**.
 
-Nothing installs during a game. Every map in a pack is checked as it is
-installed against the game you have, where the game finds a map's
-features: Total Annihilation 3.1c, the expansions that are on, and each
-expansion the pack's `requiredExpansions` names (with those it needs) that
-you have copied, but never a mod. A pack with a map that clashes with them
-is refused ([whether a map fits](#whether-a-map-fits)), and so is one with
+Nothing installs during a game. Every map in a Total Annihilation pack is
+checked as it is installed against the game you have, where the game finds
+a map's features: Total Annihilation 3.1c, the expansions that are on, and
+each expansion the pack's `requiredExpansions` names (with those it needs)
+that you have copied, but never a mod. A Kingdoms pack is not checked
+against those folders; it installs, and the lists grey it while this game
+is Total Annihilation. A Total Annihilation pack with a map that clashes
+with them is refused ([whether a map fits](#whether-a-map-fits)), and so is one with
 a map that places a feature none of them defines, naming it:
 **MAP PACK NOT INSTALLED** names the file and why. Core Contingency's
-water metal (`ArchiAquaOre1` to `ArchiAquaOre3`), which Cavedog's Starfish
+water metal (`ArchiAquaOre1` to `ArchiAquaOre3`), which Starfish
 Isle, Tropical Paradise and Long Lakes place, is defined in Core
 Contingency's own archive, so those packs install while Core Contingency
 is on. A pack is refused too
@@ -103,7 +119,7 @@ a saved game; the pack refuses a map whose name would not.
 The map browser, the skirmish map list and the battle room's map list show
 a map's own title, "Isle of Ashes". When that title would read the same as
 another row, the pack map's row adds its pack's name in brackets, "Comet
-Catcher (Cavedog: Comet Catcher)". Choosing the map, the battle room's
+Catcher (Maps from the developer)". Choosing the map, the battle room's
 name sent to other players, a saved game and GET MAP use its name,
 `isle_of_ashes@archipelago`. A 3.1c player's battle room receives that
 name too. The game's own maps stay listed by their file names.
@@ -136,7 +152,7 @@ another map, when the match ends, and on the main menu.
 
 Some mods ship their own OTA for a map the game does not include, without
 the map's terrain: Total Mayhem carries its settings, such as the computer
-player's profile, for Cavedog's downloadable maps. Played over the game
+player's profile, for the developer's downloadable maps. Played over the game
 alone, such an OTA has nothing to play on, so the lists leave it out, as
 they leave out any map whose terrain no file holds. The log names those
 maps once each time the lists are built:
@@ -209,7 +225,7 @@ map, from a save or by its name, is refused and keeps the map you had.
 OA checks a map again each time it adds its files, and when a match
 starts, against the game and the mod being played then.
 
-## The map lists and MORE MAPS…
+## The map lists and More maps…
 
 The skirmish list and the battle room host's map list hold every installed
 pack's maps beside the base maps, in one order by the name the row shows.
@@ -230,7 +246,7 @@ A pack installed from the Library joins both lists at once. A pack
 removed leaves both lists at once.
 
 Under the skirmish map list, and under the battle room's map list for the
-host, **MORE MAPS…** sits clear of the list's frame, at the same size.
+host, **More maps…** sits clear of the list's frame, at the same size.
 It opens the map browser, and so do Cmd+F on macOS, Ctrl+F elsewhere and
 a controller's Y.
 
@@ -250,13 +266,15 @@ Settings does, and opens where you left it:
 - **Filters**, as counted pills: All, Game (the base game and every
   expansion that is on), Mod (maps from the mod's own layers) and Downloads
   (packs you have installed and packs a catalogue offers, together), each
-  with its count, as in "All (324)". **PLAYERS** and **SIZE** are one
+  with its count, as in "All (324)", or without it where the window has no
+  room for the counts beside the search. **PLAYERS** and **SIZE** are one
   choice each, a strip as Settings' choices are, Any first, then 2, 3, 4
   or 5–10, and S, M or L (S up to 10
   on its longer side, M up to 20, L above). "Search maps" finds a map by
   its title, its name, its pack's name or where it comes from.
-- **The cards** are in order of their titles, a map online among the rest,
-  and a map you have installed shown once. Each shows its preview, "Loading
+- **The cards** start with the game's own maps, then the mod's, then the
+  packs you have installed, then those to download, each in order of their
+  titles, and a map you have installed is shown once. Each shows its preview, "Loading
   preview" until it is drawn, or "No preview"; a chip naming where it comes
   from ("TA 3.1c", "Core Contingency", "Battle Tactics", the mod's name,
   the pack's name, "Downloaded" when you have a pack named for the map,
@@ -323,4 +341,20 @@ file instead. The host's player card says whether you have its pack:
 Nothing new. A pack's map is a map a 3.1c player does not have: their
 battle room says so with the missing-map line, naming the map as
 `isle_of_ashes@archipelago`, and they cannot ready up, as for any map they
-lack. Packs change nothing that 3.1c sends or expects.
+lack. Packs change nothing that 3.1c sends or expects. An original Kingdoms
+client never sends or sees GET MAP. It would ask the host for the map's file,
+which a pack does not have, so the room tells a Kingdoms host to choose
+another map. The room stays open, and the battle cannot start on that map.
+
+In Kingdoms' battle room a guest without the host's pack, or with another
+release of it, is told so in a line above the chat and cannot be ready. GET MAP
+beside the line installs the host's release when the guest's catalogue lists
+it. Otherwise update the pack on the Library's Maps tab. The books button on
+the main menu opens the Library. **More maps** in Play the Machine and in a
+network room opens the picture browser over the maps that room already lists,
+including a pack's `stem@pack-id`. Choosing one returns that map to the room.
+Closing the browser without a choice leaves the map. Y on the map list opens
+the same browser. A map that needs Iron Plague stays grey, and the browser
+says "Needs Iron Plague, which is off. Turn it on in the Library." A battle
+room opened from the War Room has no such line or button: a message box says
+it instead.

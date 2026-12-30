@@ -71,7 +71,8 @@ extern const WindowOps k_blank_button_ops;
 /// Builds a message box as a raised top-level window of the installed desktop.
 ///
 /// The flags are cleared now and set when a button or key closes the box.
-/// The box keeps the keyboard. Enter presses Ok or Yes until an answer has
+/// Nothing behind the box works until it is answered: it holds the pointer
+/// and the keyboard. Enter presses Ok or Yes until an answer has
 /// the focus; Return and Space then press that answer. A letter presses the
 /// button it starts, and Escape presses Cancel or No. The first arrow lands
 /// on the default answer, and later arrows move between the answers.
@@ -103,11 +104,6 @@ void message_box_set_opened(MessageBoxOpened opened);
 /// @param caption caption shown in every state
 /// @return the button
 Window* blank_button_create(Window* parent, int32_t dx, int32_t dy, const char* caption);
-
-/// Rewrites every literal backslash-n pair as CR LF, in place.
-///
-/// @param[in,out] text NUL-terminated text to rewrite
-void convert_escaped_newlines(char* text);
 
 /// Finds the open (not yet closed) message box among the desktop's top-level windows.
 ///

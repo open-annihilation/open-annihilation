@@ -18,7 +18,6 @@ Through its tools it starts the game on the dummy SDL drivers, and then:
 - read_events gives the screen events of both changes, in order;
 - game_quit ends the game with status 0, and game_status says so.
 """
-import argparse
 import base64
 import json
 import os
@@ -26,7 +25,9 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import native_offline
+
+import native_check
+from native_offline import Failure
 
 # A command that starts the executable under test, such as the compatibility
 # layer a cross build runs its tests through; empty runs it directly.
@@ -35,10 +36,6 @@ SERVER = Path(__file__).resolve().parent / "mcp" / "oa_mcp_server.py"
 # Seconds the game may take to start and show its main menu.
 START_SECONDS = 120
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-
-
-class McpFailure(Exception):
-    """The server or the game did not answer as the check expects."""
 
 
 class Client:
@@ -58,17 +55,17 @@ class Client:
         self.process.stdin.flush()
         line = self.process.stdout.readline()
         if not line:
-            raise McpFailure(f"the server ended while answering {method}")
+            raise Failure(f"the server ended while answering {method}")
         answer = json.loads(line)
         if "error" in answer:
-            raise McpFailure(f"{method}: {answer['error']}")
+            raise Failure(f"{method}: {answer['error']}")
         return answer["result"]
 
     def tool(self, tool_name, **arguments):
         """Calls a tool; returns its content, and fails when the tool reports an error."""
         result = self.rpc("tools/call", {"name": tool_name, "arguments": arguments})
         if result.get("isError"):
-            raise McpFailure(f"{tool_name}: {result['content'][0].get('text')}")
+            raise Failure(f"{tool_name}: {result['content'][0].get('text')}")
         return result["content"]
 
     def tool_json(self, tool_name, **arguments):
@@ -88,22 +85,22 @@ def check(native, game_dir):
         info = client.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                          "clientInfo": {"name": "native-mcp-server", "version": "1"}})
         if info["serverInfo"]["name"] != "open-annihilation":
-            raise McpFailure(f"initialize named {info['serverInfo']}")
+            raise Failure(f"initialize named {info['serverInfo']}")
         launched = client.tool_json("game_launch", game_dir=str(game_dir), headless=True, mute=True,
                                     timeout=START_SECONDS)
         if launched["hello"].get("automation") != 1:
-            raise McpFailure(f"game_launch answered {launched['hello']}")
+            raise Failure(f"game_launch answered {launched['hello']}")
         scratch = Path(client.tool_json("game_status")["scratch"])
         preferences = Path(launched["preferences_file"])
         if scratch not in preferences.parents or not preferences.is_file():
-            raise McpFailure(f"the game was given no new preferences file in {scratch}: {launched}")
+            raise Failure(f"the game was given no new preferences file in {scratch}: {launched}")
         client.tool_json("wait_for", screen="main_menu", timeout=START_SECONDS)
         names = [control["name"] for control in client.tool_json("controls")["controls"]]
         if "SINGLE" not in names:
-            raise McpFailure(f"controls listed no SINGLE: {names}")
+            raise Failure(f"controls listed no SINGLE: {names}")
         picture = client.tool("screenshot")[0]
         if picture.get("type") != "image" or not base64.b64decode(picture["data"]).startswith(PNG_SIGNATURE):
-            raise McpFailure("screenshot answered no PNG picture")
+            raise Failure("screenshot answered no PNG picture")
         client.tool_json("subscribe", events=["screen"])
         clicked = client.tool_json("click_control", name="SINGLE")
         client.tool_json("wait_for", screen="single_player", timeout=30)
@@ -113,37 +110,26 @@ def check(native, game_dir):
                    for event in client.tool_json("read_events", wait_seconds=5)["events"]
                    if event.get("event") == "screen" and event.get("previous")]
         if changes != [("main_menu", "single_player"), ("single_player", "main_menu")]:
-            raise McpFailure(f"read_events gave the screen changes {changes} (click: {clicked})")
+            raise Failure(f"read_events gave the screen changes {changes} (click: {clicked})")
         ended = client.tool("game_quit")[0]["text"]
         if ended != "the game ended with status 0":
-            raise McpFailure(f"game_quit: {ended}")
+            raise Failure(f"game_quit: {ended}")
         status = client.tool_json("game_status")
         if status["running"] or status["exit_code"] != 0:
-            raise McpFailure(f"game_status after quit: {status}")
+            raise Failure(f"game_status after quit: {status}")
     finally:
         client.close()
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", required=True, type=Path, help="the game's executable")
-    parser.add_argument("--game-dir", required=True, type=Path, help="the installed game")
-    parser.add_argument("--scratch-root", type=Path, help="where the check's own folder is made")
-    args = parser.parse_args(argv)
-    if args.scratch_root:
-        args.scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(__doc__)
     # The server makes its own scratch folder in the system's temporary
     # folder; the check's own is where that is made.
     with tempfile.TemporaryDirectory(dir=args.scratch_root) as scratch:
         os.environ["TMPDIR"] = scratch
-        try:
-            check(args.native, args.game_dir)
-        except McpFailure as failure:
-            print(f"native-mcp-server: {failure}", file=sys.stderr)
-            return 1
+        check(args.native, args.game_dir)
     print("native-mcp-server: the MCP server drove the game as expected")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-mcp-server")

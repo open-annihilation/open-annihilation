@@ -87,7 +87,7 @@ constexpr char kKeyScore[] = "score";
 constexpr char kKeyVictory[] = "victory";
 
 // The game options with the value game_settings leaves out and launch_game
-// assumes when a field is absent. mapping and maxunits differ between them.
+// assumes when a field is absent. Mapping and the unit limit differ between them.
 struct GameOptionDefaults {
     int32_t lock_options;
     int32_t playerlimit;
@@ -347,7 +347,7 @@ bool send_with_bag(
 }
 
 // The launch fields both launch_game handlers read first: area and game
-// match the handler, the reply names an address and password.
+// match the handler. Only a successful launch needs connection details.
 enum class LaunchRead { Taken, Ignored, NotOurs };
 
 struct LaunchReply {
@@ -363,6 +363,7 @@ LaunchRead read_launch(
     bool any_game,
     uint32_t area_id,
     const char* game_id,
+    int32_t result,
     LaunchReply* out_reply
 ) {
     out_reply->area = rover_entry_find(entry, kRoverKeyAreaId);
@@ -376,11 +377,9 @@ LaunchRead read_launch(
     if (!any_game && !rover_game_id_matches(*out_reply->game, game_id))
         return LaunchRead::NotOurs;
     rover_entry_get_string(entry, kKeySession, &out_reply->session, kRoverNoText);
-    rover_entry_get_string(entry, kKeyAddress, &out_reply->address, kRoverNoText);
-    if (strlen(out_reply->address) == 0)
-        return LaunchRead::Ignored;
-    rover_entry_get_string(entry, kRoverKeyPassword, &out_reply->password, kRoverNoText);
-    if (strlen(out_reply->password) == 0)
+    out_reply->address = rover_field_text(*address);
+    out_reply->password = rover_field_text(*password);
+    if (result == kLaunchOk && (!*out_reply->address || !*out_reply->password))
         return LaunchRead::Ignored;
     return LaunchRead::Taken;
 }
@@ -432,8 +431,10 @@ void reset_launch_handler(RoverLaunchHandler& handler) {
 ///
 /// A result of 0 (or none) arms the debriefing that follows the game. A host takes the launch of
 /// any game in its area, a joiner only that of the game it asked to join. An entry without area_id,
-/// game_id, address or password, or with an empty address or password, is taken and ignored. Absent
-/// options take the launch defaults; "creator" and "lockOptions" are true only when 1.
+/// game_id, address or password is taken and ignored, and so is an accepted launch whose address or
+/// password is empty. A refusal can leave both empty: the original ignores that one too, which
+/// leaves the player without an answer, so here it reaches the game. Absent options take the launch
+/// defaults; "creator" and "lockOptions" are true only when 1.
 ///
 /// @param[in,out] handlers handler set holding the launch continuation
 /// @param command the entry's command field
@@ -443,9 +444,10 @@ bool accept_launch(RoverHandlerSet& handlers, const RoverField& command, const R
     if (!rover_command_is(command, kCommandLaunchGame))
         return false;
     RoverLaunchHandler& handler = handlers.lobby.launch;
+    const int32_t result = launch_result(entry);
     LaunchReply reply;
     LaunchRead read =
-        read_launch(entry, handler.any_game, handler.area_id, handler.game_id, &reply);
+        read_launch(entry, handler.any_game, handler.area_id, handler.game_id, result, &reply);
     if (read != LaunchRead::Taken)
         return read == LaunchRead::Ignored;
     bool creator = launch_flag(entry, kKeyCreator);
@@ -467,7 +469,6 @@ bool accept_launch(RoverHandlerSet& handlers, const RoverField& command, const R
     const char* allegiance = nullptr;
     rover_entry_get_string(entry, kRoverKeyAllegiance, &allegiance, kRoverNoText);
     int32_t team = launch_option(entry, kKeyTeam, 0);
-    int32_t result = launch_result(entry);
     if (handler.callback) {
         if (result == kLaunchOk)
             arm_debriefing(handlers, reply, handler.debriefing);
@@ -517,12 +518,12 @@ bool accept_launch_fields(
     if (!rover_command_is(command, kCommandLaunchGame))
         return false;
     RoverLaunchFieldsHandler& handler = handlers.lobby.launch_fields;
+    const int32_t result = launch_result(entry);
     LaunchReply reply;
     LaunchRead read =
-        read_launch(entry, handler.any_game, handler.area_id, handler.game_id, &reply);
+        read_launch(entry, handler.any_game, handler.area_id, handler.game_id, result, &reply);
     if (read != LaunchRead::Taken)
         return read == LaunchRead::Ignored;
-    int32_t result = launch_result(entry);
     static const char* const kDecoded[] = {
         kRoverKeyAreaId,
         kRoverKeyGameId,

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/formats/objects3d.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,8 +19,8 @@ namespace oa::formats::objects3d {
 namespace {
 
 // Little-endian on-disk records: the object, vertex and primitive records in
-// file order. The reserved words are zero in every shipped model; they are
-// decoded but not used.
+// file order. The two reserved slots can name an extra string and corner data
+// when binding the records in place.
 constexpr int32_t kVersionSignature = 1;
 constexpr uint64_t kObjectFieldCount = 13;
 constexpr uint64_t kPrimitiveFieldCount = 8;
@@ -33,7 +34,10 @@ constexpr uint32_t kMaxElementsPerObject = 1'000'000;
 constexpr uint32_t kMaxStringBytes = 4'096;
 // Copies a whole model may make, however its records share arrays and
 // names: the largest model of the game and the mods it was measured against
-// copies 17,573 vertex indices and 32,417 name bytes.
+// copies 17,573 vertex indices and 32,417 name bytes. A larger file may copy
+// up to its own size in indices and twice its size in name bytes, so a model
+// that writes every name and index out always loads, and records that share
+// them can make the reader hold at most about three times the file.
 constexpr uint64_t kMaxModelVertexIndices = 1u << 20;
 constexpr uint64_t kMaxModelNameBytes = 1u << 20;
 // Vertices, and primitives, a whole model may copy beyond as many as its
@@ -41,6 +45,16 @@ constexpr uint64_t kMaxModelNameBytes = 1u << 20;
 // No model of the game and the mods it was measured against shares an array;
 // the largest copies 7,503 vertices and 4,466 primitives.
 constexpr uint64_t kMaxModelSharedElements = 1u << 18;
+
+/// The vertex indices a file of `file_bytes` may copy.
+constexpr uint64_t vertex_index_budget(uint64_t file_bytes) {
+    return std::max(kMaxModelVertexIndices, file_bytes);
+}
+
+/// The name bytes a file of `file_bytes` may copy.
+constexpr uint64_t name_byte_budget(uint64_t file_bytes) {
+    return std::max(kMaxModelNameBytes, 2 * file_bytes);
+}
 
 struct ObjectRecord {
     int32_t version_signature{};
@@ -156,9 +170,12 @@ std::string read_name(ByteReader& reader, uint32_t offset) {
 class Parser {
   public:
 
-    explicit Parser(std::span<const std::byte> bytes) : r(bytes) {}
+    Parser(std::span<const std::byte> bytes, std::vector<ObjectOffsets>* offsets)
+        : r(bytes), offsets_(offsets) {}
 
     Decoded<Model> parse() {
+        if (offsets_)
+            offsets_->clear();
         if (r.size() < kObjectRecordBytes)
             return DecodeError{DecodeCode::truncated, 0, "3DO root header is truncated"};
         walk();
@@ -297,6 +314,15 @@ class Parser {
             );
             return kNoObject;
         }
+        if (offsets_) {
+            const auto secondary = as_offset(h.reserved);
+            if (secondary != 0) {
+                r.c_string_at(secondary, kMaxStringBytes - 1);
+                if (!r.ok())
+                    return kNoObject;
+            }
+            offsets_->push_back({at, name_at, secondary, vertices_at, primitives_at, {}});
+        }
         object.primitives.reserve(primitive_count);
         for (uint32_t i = 0; i < primitive_count; ++i) {
             const uint64_t p = static_cast<uint64_t>(primitives_at) + i * kPrimitiveRecordBytes;
@@ -313,7 +339,7 @@ class Parser {
             const auto indices_at = as_offset(raw.offset_to_vertex_index_array);
             if (!check_array(r, indices_at, n, kVertexIndexBytes))
                 return kNoObject;
-            if (n > kMaxModelVertexIndices - vertex_indices_copied_) {
+            if (n > vertex_index_budget(r.size()) - vertex_indices_copied_) {
                 r.fail(
                     DecodeCode::limit_exceeded,
                     p + offsetof(PrimitiveRecord, number_of_vertex_indexes),
@@ -330,6 +356,12 @@ class Parser {
             const auto texture_at = as_offset(raw.offset_to_texture_name);
             if (texture_at != 0 && !copy_name(texture_at, primitive.texture_name))
                 return kNoObject;
+            if (offsets_) {
+                const auto corners = as_offset(raw.reserved);
+                if (corners != 0 && !check_array(r, corners, n, sizeof(uint32_t)))
+                    return kNoObject;
+                offsets_->back().faces.push_back({corners, indices_at, texture_at});
+            }
             primitive.vertex_indices.reserve(n);
             for (uint32_t j = 0; j < n; ++j) {
                 const auto index_at = static_cast<uint64_t>(indices_at) + j * kVertexIndexBytes;
@@ -373,12 +405,12 @@ class Parser {
     /// @param at file offset of the name
     /// @param[out] name the name, when it reads and fits the budget
     /// @return false when the name is bad or the model's names pass
-    ///         kMaxModelNameBytes; the reader holds the error
+    ///         name_byte_budget; the reader holds the error
     [[nodiscard]] bool copy_name(uint32_t at, std::string& name) {
         std::string read = read_name(r, at);
         if (!r.ok())
             return false;
-        if (read.size() > kMaxModelNameBytes - name_bytes_copied_) {
+        if (read.size() > name_byte_budget(r.size()) - name_bytes_copied_) {
             r.fail(DecodeCode::limit_exceeded, at, "3DO names exceed the model's safety limit");
             return false;
         }
@@ -388,6 +420,7 @@ class Parser {
     }
 
     ByteReader r;
+    std::vector<ObjectOffsets>* offsets_{};
     Model model;
     uint64_t vertices_copied_{};       ///< vertices the model has copied
     uint64_t primitives_copied_{};     ///< primitives the model has copied
@@ -412,26 +445,19 @@ bool checked_add(int32_t a, int32_t b, int32_t& sum) {
     return true;
 }
 
-int32_t wrapping_negate(int32_t value) {
-    return std::bit_cast<int32_t>(0U - std::bit_cast<uint32_t>(value));
-}
-
-int32_t signed_high_word(int32_t value) {
-    return static_cast<int16_t>(std::bit_cast<uint32_t>(value) >> 16U);
-}
+using oa::base::game_math::wrap_neg;
+using oa::base::game_math::signed_high_word;
 
 } // namespace
 
-Decoded<Model> load_3do(std::span<const std::byte> bytes) {
-    return Parser(bytes).parse();
+Decoded<Model> load_3do(std::span<const std::byte> bytes, std::vector<ObjectOffsets>* offsets) {
+    return Parser(bytes, offsets).parse();
 }
 
 Decoded<int32_t> maximum_height_fixed(const Model& model) {
     if (model.objects.empty())
         return 0;
-    const auto wrapping_add = [](int32_t a, int32_t b) {
-        return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-    };
+    using oa::base::game_math::wrap_add;
 
     // One level of the walk: a sibling list, the object of it being visited
     // and the highest Y found on the level so far. The objects of every
@@ -457,7 +483,7 @@ Decoded<int32_t> maximum_height_fixed(const Model& model) {
                 return child_maximum;
             auto& above = levels.back();
             const auto& object = model.objects[above.index];
-            const auto candidate = wrapping_add(child_maximum, object.offset_from_parent.y);
+            const auto candidate = wrap_add(child_maximum, object.offset_from_parent.y);
             if (above.maximum < candidate)
                 above.maximum = candidate;
             above.index = object.next_sibling;
@@ -474,7 +500,7 @@ Decoded<int32_t> maximum_height_fixed(const Model& model) {
         chain.push_back(index);
         const auto& object = model.objects[index];
         for (const auto& vertex : object.vertices) {
-            const auto candidate = wrapping_add(vertex.y, object.offset_from_parent.y);
+            const auto candidate = wrap_add(vertex.y, object.offset_from_parent.y);
             if (level.maximum < candidate)
                 level.maximum = candidate;
         }
@@ -488,19 +514,13 @@ Decoded<int32_t> maximum_height_fixed(const Model& model) {
 Decoded<UnitTypeBounds>
 derive_unit_type_bounds(const Model& model, int16_t footprint_x, int16_t footprint_z) {
     constexpr int32_t kFootprintCellFixed = 0x0010'0000;
-    const auto multiply_wrapping = [](int32_t a, int32_t b) {
-        const auto product =
-            static_cast<uint64_t>(std::bit_cast<uint32_t>(a)) * std::bit_cast<uint32_t>(b);
-        return std::bit_cast<int32_t>(static_cast<uint32_t>(product));
-    };
-    const auto subtract_wrapping = [](int32_t a, int32_t b) {
-        return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
-    };
+    using oa::base::game_math::wrap_mul;
+    using oa::base::game_math::wrap_sub;
     const auto axis = [&](int16_t footprint) {
         const auto value = static_cast<int32_t>(footprint);
-        const auto minimum = multiply_wrapping(value, -kFootprintCellFixed) / 2;
-        const auto maximum = multiply_wrapping(value, kFootprintCellFixed) / 2;
-        return std::array{minimum, maximum, subtract_wrapping(maximum, minimum)};
+        const auto minimum = wrap_mul(value, -kFootprintCellFixed) / 2;
+        const auto maximum = wrap_mul(value, kFootprintCellFixed) / 2;
+        return std::array{minimum, maximum, wrap_sub(maximum, minimum)};
     };
     const auto x = axis(footprint_x);
     const auto z = axis(footprint_z);
@@ -512,22 +532,20 @@ derive_unit_type_bounds(const Model& model, int16_t footprint_x, int16_t footpri
 }
 
 ObjectBounds object_bounds(const Object& object) noexcept {
-    const auto add = [](int32_t a, int32_t b) {
-        return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
-    };
+    using oa::base::game_math::wrap_add;
     ObjectBounds bounds;
     if (object.vertices.size() <= 2)
         return bounds;
     const FixedVector3 offset{
-        wrapping_negate(object.offset_from_parent.x),
+        wrap_neg(object.offset_from_parent.x),
         object.offset_from_parent.y,
-        wrapping_negate(object.offset_from_parent.z)
+        wrap_neg(object.offset_from_parent.z)
     };
     for (const auto& vertex : object.vertices) {
         const FixedVector3 point{
-            add(wrapping_negate(vertex.x), offset.x),
-            add(vertex.y, offset.y),
-            add(wrapping_negate(vertex.z), offset.z)
+            wrap_add(wrap_neg(vertex.x), offset.x),
+            wrap_add(vertex.y, offset.y),
+            wrap_add(wrap_neg(vertex.z), offset.z)
         };
         bounds.maximum.x = std::max(bounds.maximum.x, point.x);
         bounds.minimum.x = std::min(bounds.minimum.x, point.x);
@@ -552,11 +570,11 @@ ShadowBitmapExtent shadow_bitmap_extent(const Model& model) {
         if (object.vertices.size() < 3)
             continue;
         for (const auto& vertex : object.vertices) {
-            const auto runtime_x = wrapping_negate(vertex.x);
-            const auto runtime_z = wrapping_negate(vertex.z);
+            const auto runtime_x = wrap_neg(vertex.x);
+            const auto runtime_z = wrap_neg(vertex.z);
             const auto y_quarter = signed_high_word(vertex.y) >> 2;
             const auto projected_x = signed_high_word(runtime_x) + y_quarter;
-            const auto projected_y = signed_high_word(wrapping_negate(runtime_z)) - y_quarter;
+            const auto projected_y = signed_high_word(wrap_neg(runtime_z)) - y_quarter;
             if (projected_x < minimum_x)
                 minimum_x = projected_x;
             if (maximum_x < projected_x)
@@ -638,6 +656,48 @@ Decoded<std::vector<RenderPrimitive>> flatten_for_render(const Model& model) {
         }
     }
     return result;
+}
+
+const char* model_hierarchy_error(const Model* model) {
+    if (!model || model->objects.empty())
+        return "3DO model is empty";
+
+    // Public callers may construct Models without going through load_3do.
+    const auto count = model->objects.size();
+    auto valid_link = [count](uint32_t link) { return link == kNoObject || link < count; };
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& object = model->objects[i];
+        if (!valid_link(object.parent) || !valid_link(object.first_child) ||
+            !valid_link(object.next_sibling))
+            return "3DO model contains an out-of-range hierarchy link";
+        if (object.parent != kNoObject && object.parent >= i)
+            return "3DO model hierarchy is not parent-before-child preorder";
+    }
+
+    struct Pending {
+        uint32_t object{};
+        uint32_t expected_parent{};
+    };
+
+    std::vector<Pending> pending{{0, kNoObject}};
+    std::vector<uint8_t> topology_seen(count);
+    while (!pending.empty()) {
+        const auto [current, expected_parent] = pending.back();
+        pending.pop_back();
+        if (topology_seen[current] != 0)
+            return "3DO model hierarchy contains a cycle or duplicate link";
+        topology_seen[current] = 1;
+        const auto& object = model->objects[current];
+        if (object.parent != expected_parent)
+            return "3DO model parent link disagrees with child/sibling topology";
+        if (object.next_sibling != kNoObject)
+            pending.push_back({object.next_sibling, expected_parent});
+        if (object.first_child != kNoObject)
+            pending.push_back({object.first_child, current});
+    }
+    if (std::find(topology_seen.begin(), topology_seen.end(), 0) != topology_seen.end())
+        return "3DO model contains an unreachable object";
+    return nullptr;
 }
 
 } // namespace oa::formats::objects3d

@@ -20,6 +20,7 @@
 #include "oa/ui/kit/keys.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/looks.hpp"
+#include "oa/ui/kit/question_input.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -61,6 +62,7 @@ EditorResult asked(EditorAction action, std::string id, bool draw) {
 }
 
 void focus_on(ScreenState& state, kit::ControlId id);
+void open_prompt(ScreenState& state, Prompt which);
 
 /// Leaves the editor, asking first while the draft differs from what was
 /// opened: the close question offers Save, Discard and Keep editing, Save
@@ -73,10 +75,19 @@ void focus_on(ScreenState& state, kit::ControlId id);
 EditorResult leave(const Editor& editor, ScreenState& state) {
     if (editor.unsaved() == 0)
         return asked(EditorAction::cancel, {}, false);
-    state.menu = Menu::none;
-    state.prompt = Prompt::leave;
+    open_prompt(state, Prompt::leave);
     focus_on(state, editor.can_save() ? controls::leave_save : controls::leave_keep);
     return redrawn();
+}
+
+/// True when the list shows Large's nav, wherever the nav is scrolled to.
+///
+/// @param list the display list
+/// @return true when one of its entries is in view
+bool nav_shown(const kit::DisplayList& list) {
+    return std::any_of(list.controls.begin(), list.controls.end(), [](const kit::Control& control) {
+        return control.id >= controls::nav_first && control.id < controls::row_first;
+    });
 }
 
 /// True at Compact, where the filters live in the category menu and there is no nav.
@@ -84,8 +95,7 @@ EditorResult leave(const Editor& editor, ScreenState& state) {
 /// @param list the display list
 /// @return true at Compact, including its details page
 bool compact_list(const kit::DisplayList& list) {
-    return kit::control_of(list, controls::filter_all) == nullptr &&
-           kit::control_of(list, controls::nav_first) == nullptr;
+    return kit::control_of(list, controls::filter_all) == nullptr && !nav_shown(list);
 }
 
 /// The size class the list was laid out for, read from which controls it has.
@@ -93,7 +103,7 @@ bool compact_list(const kit::DisplayList& list) {
 /// @param list the display list
 /// @return the class
 kit::SizeClass size_of(const kit::DisplayList& list) {
-    if (kit::control_of(list, controls::nav_first) != nullptr)
+    if (nav_shown(list))
         return kit::SizeClass::large;
     if (kit::control_of(list, controls::filter_all) != nullptr)
         return kit::SizeClass::regular;
@@ -152,9 +162,10 @@ void open_layout_question(const Editor& editor, ScreenState& state, Prompt which
 EditorResult answer_layout_question(Editor& editor, ScreenState& state);
 void open_import(ScreenState& state);
 void focus_finished(const Editor& editor, ScreenState& state);
-void start_capture(const Editor& editor, ScreenState& state, std::optional<std::size_t> replacing);
+bool start_capture(const Editor& editor, ScreenState& state, std::optional<std::size_t> replacing);
 void start_finding(ScreenState& state);
 EditorResult confirm_clash(Editor& editor, ScreenState& state);
+EditorResult leave_page(ScreenState& state);
 EditorResult open_settle(Editor& editor, ScreenState& state);
 EditorResult choose_found(Editor& editor, ScreenState& state, std::size_t index);
 void show_view(Editor& editor, ScreenState& state, View shown);
@@ -170,8 +181,6 @@ bool in_keyboard_well(const kit::DisplayList& list, kit::Point at);
 int32_t keyboard_scroll_limit(const kit::DisplayList& list);
 EditorResult finish_apply(Editor& editor, ScreenState& state, ClashChoice choice);
 EditorResult press_ok(Editor& editor, ScreenState& state);
-std::optional<std::size_t>
-index_of_chord(const Editor& editor, std::string_view id, const keys::Chord& chord);
 
 /// The first details control in Tab's order.
 ///
@@ -183,6 +192,25 @@ kit::ControlId first_detail(const kit::DisplayList& list) {
             return id;
     }
     return kit::no_control;
+}
+
+/// Tells whether Left goes from one of the details' controls to the list beside
+/// them: none of theirs lies in line to its left. The kit alone would search
+/// all the details first, and go down to one that only ends further left.
+///
+/// @param list the display list
+/// @param aimed the control with the focus
+/// @return true when the list takes the focus
+bool left_to_list(const kit::DisplayList& list, kit::ControlId aimed) {
+    const kit::Control* from = kit::control_of(list, aimed);
+    if (!detail_control(aimed) || from == nullptr || from->steps ||
+        kit::control_of(list, controls::list) == nullptr)
+        return false;
+    const kit::Control* next =
+        kit::control_of(list, kit::focus_toward(list, aimed, kit::Direction::left));
+    return next == nullptr || !detail_control(next->id) ||
+           next->rect.y >= from->rect.y + from->rect.height ||
+           next->rect.y + next->rect.height <= from->rect.y;
 }
 
 /// The filter a menu item names.
@@ -225,73 +253,164 @@ list_area(const Editor& editor, const ScreenState& state, const kit::DisplayList
     return area;
 }
 
-/// The scroll bar's look, matched to the bar's rectangle.
+/// A pane that scrolls, named as its scroll bar is.
+using Pane = ScreenState::Bar;
+
+/// Returns the offset to change, releasing the menu mark that holds a row in view.
 ///
-/// @param list the display list
-/// @param well the bar
-/// @return the look, or null
-const kit::ScrollBarLook* bar_look(const kit::DisplayList& list, const kit::Rect& well) {
-    for (const kit::Item& item : list.items) {
-        if (item.role != kit::Role::scroll_bar || item.rect.x != well.x || item.rect.y != well.y ||
-            item.rect.width != well.width || item.rect.height != well.height)
-            continue;
-        if (const auto* look = std::get_if<kit::ScrollBarLook>(&item.look))
-            return look;
+/// @param[in,out] state the screen's state
+/// @param pane the pane; the list for none
+/// @return the offset in menu entries or, for other panes, points
+int32_t& scroll_of(ScreenState& state, Pane pane) noexcept {
+    switch (pane) {
+    case Pane::details:
+        return state.details_scroll;
+    case Pane::nav:
+        return state.nav_scroll;
+    case Pane::mouse:
+        return state.mouse_scroll;
+    case Pane::keys:
+        return state.key_list_scroll;
+    case Pane::menu:
+        state.menu_marked = -1;
+        return state.menu_first;
+    case Pane::list:
+    case Pane::none:
+        break;
     }
-    return nullptr;
+    return state.list_scroll;
 }
 
-/// The details' scroll area, read back from the bar the layout drew.
+/// The control of a pane's scroll bar.
 ///
+/// @param pane the pane
+/// @return the bar's number; no_control for none
+kit::ControlId bar_of(Pane pane) noexcept {
+    switch (pane) {
+    case Pane::list:
+        return controls::list_bar;
+    case Pane::details:
+        return controls::details_bar;
+    case Pane::nav:
+        return controls::nav_bar;
+    case Pane::mouse:
+        return controls::mouse_table_bar;
+    case Pane::keys:
+        return controls::key_list_bar;
+    case Pane::menu:
+    case Pane::none:
+        break;
+    }
+    return kit::no_control;
+}
+
+/// The pane whose scroll bar a control is.
+///
+/// @param id the control
+/// @return the pane; none when it is not a bar
+Pane pane_of_bar(kit::ControlId id) noexcept {
+    for (const Pane pane : {Pane::list, Pane::details, Pane::nav, Pane::mouse, Pane::keys}) {
+        if (bar_of(pane) == id)
+            return pane;
+    }
+    return Pane::none;
+}
+
+/// A pane's scroll area.
+///
+/// @param editor the list's content and the nav's
 /// @param state the scroll
 /// @param list the display list
-/// @return the area; none while the details do not scroll
+/// @param pane the pane
+/// @return the area; none while the pane is not shown or does not scroll
 std::optional<kit::ScrollArea>
-details_area(const ScreenState& state, const kit::DisplayList& list) {
-    const kit::Control* bar = kit::control_of(list, controls::details_bar);
+pane_area(const Editor& editor, const ScreenState& state, const kit::DisplayList& list, Pane pane) {
+    if (pane == Pane::none)
+        return std::nullopt;
+    if (pane == Pane::list)
+        return list_area(editor, state, list);
+    if (pane == Pane::menu) {
+        // The kit draws the bar inside the menu. Its thumb measures entries,
+        // including headings, even when their heights differ.
+        for (const kit::Item& item : list.items) {
+            const auto* menu = std::get_if<kit::ChoiceMenuLook>(&item.look);
+            if (menu == nullptr)
+                continue;
+            kit::ScrollArea area;
+            area.view.height = static_cast<int32_t>(menu->shown.size());
+            area.content_height = menu->total;
+            area.limit = menu->total - area.view.height;
+            area.offset = menu->first;
+            const int32_t width = kit::metrics_of(size_of(list)).scroll_thumb_width;
+            area.well = {
+                item.rect.x + item.rect.width - width, item.rect.y, width, item.rect.height
+            };
+            return area;
+        }
+        return std::nullopt;
+    }
+    // The layout leaves the content's height in the bar's group.
+    const kit::Control* bar = kit::control_of(list, bar_of(pane));
     if (bar == nullptr || bar->rect.height <= 0)
         return std::nullopt;
-    const kit::ScrollBarLook* look = bar_look(list, bar->rect);
-    if (look == nullptr || look->thumb.height <= 0)
-        return std::nullopt;
-    const int32_t least = kit::metrics_of(size_of(list)).least_thumb_height;
-    const int32_t view_h = bar->rect.height;
-    int32_t low = view_h;
-    int32_t high = view_h * 40;
-    if (high < low)
-        high = low;
-    while (low < high) {
-        const int32_t mid = low + (high - low) / 2;
-        kit::ScrollArea probe;
-        probe.well = bar->rect;
-        probe.view = {0, bar->rect.y, 1, view_h};
-        probe.content_height = mid;
-        probe.limit = std::max(mid - view_h, int32_t{0});
-        probe.offset = 0;
-        if (probe.thumb(least).height > look->thumb.height)
-            low = mid + 1;
-        else
-            high = mid;
-    }
     kit::ScrollArea area;
     area.well = bar->rect;
-    area.view = {bar->rect.x - 1, bar->rect.y, 1, view_h};
-    area.content_height = low;
-    area.limit = std::max(low - view_h, int32_t{0});
-    area.offset = std::clamp(state.details_scroll, int32_t{0}, area.limit);
+    area.view = {bar->rect.x - 1, bar->rect.y, 1, bar->rect.height};
+    area.content_height = bar->group;
+    area.limit = std::max(bar->group - bar->rect.height, int32_t{0});
+    int32_t offset = 0;
+    if (pane == Pane::nav)
+        offset = state.nav_scroll >= 0
+                     ? state.nav_scroll
+                     : nav_first_shown(
+                           state, editor.categories(), bar->rect.height / large_nav_row_height
+                       ) * large_nav_row_height;
+    else if (pane == Pane::details)
+        offset = state.details_scroll;
+    else
+        offset = pane == Pane::mouse ? state.mouse_scroll : state.key_list_scroll;
+    area.offset = std::clamp(offset, int32_t{0}, area.limit);
     return area;
 }
 
-/// Scrolls a pane to an offset.
+/// True when a point is over details that scroll: beside their bar, right of
+/// the list where one is shown.
 ///
-/// @param[in,out] state the screen's state
-/// @param details true for the details
-/// @param offset the offset, already within the limit
-void scroll_to(ScreenState& state, bool details, int32_t offset) {
-    if (details)
-        state.details_scroll = offset;
-    else
-        state.list_scroll = offset;
+/// @param list the display list
+/// @param at the point
+/// @return true when a turn of the wheel there is the details'
+bool over_details(const kit::DisplayList& list, kit::Point at) {
+    const kit::Control* bar = kit::control_of(list, controls::details_bar);
+    if (bar == nullptr)
+        return false;
+    const kit::Control* rows = kit::control_of(list, controls::list);
+    const int32_t left = rows != nullptr ? rows->rect.x + rows->rect.width : 0;
+    const kit::Rect pane{left, bar->rect.y, bar->rect.x + bar->rect.width - left, bar->rect.height};
+    return kit::contains(pane, at);
+}
+
+/// The pane under a point: the list, or a pane whose bar shows it scrolls.
+///
+/// @param list the display list
+/// @param at the point
+/// @return the pane; none where nothing scrolls
+Pane pane_at(const kit::DisplayList& list, kit::Point at) {
+    const auto on = [&](kit::ControlId id) {
+        const kit::Control* control = kit::control_of(list, id);
+        return control != nullptr && kit::contains(control->rect, at);
+    };
+    if (on(controls::list) || on(controls::list_bar))
+        return Pane::list;
+    if (over_details(list, at))
+        return Pane::details;
+    if (on(controls::mouse_table) || on(controls::mouse_table_bar))
+        return Pane::mouse;
+    if (on(controls::key_list) || on(controls::key_list_bar))
+        return Pane::keys;
+    const kit::ControlId under = kit::hit(list, at);
+    if (under == controls::nav_bar || (under >= controls::nav_first && under < controls::row_first))
+        return Pane::nav;
+    return Pane::none;
 }
 
 /// Holds a scroll bar, or jumps its thumb when the press missed it.
@@ -299,29 +418,26 @@ void scroll_to(ScreenState& state, bool details, int32_t offset) {
 /// @param[in,out] state the screen's state
 /// @param editor the list's content
 /// @param list the display list
-/// @param details true for the details' bar
+/// @param pane the pane whose bar it is
 /// @param at the pointer
 /// @return true when the bar is held
 bool take_bar(
-    ScreenState& state,
-    const Editor& editor,
-    const kit::DisplayList& list,
-    bool details,
-    kit::Point at
+    ScreenState& state, const Editor& editor, const kit::DisplayList& list, Pane pane, kit::Point at
 ) {
-    const std::optional<kit::ScrollArea> area =
-        details ? details_area(state, list) : list_area(editor, state, list);
+    const std::optional<kit::ScrollArea> area = pane_area(editor, state, list, pane);
     if (!area || area->limit <= 0 || area->well.height <= 0)
+        return false;
+    if (pane == Pane::menu && !kit::contains(area->well, at))
         return false;
     const int32_t least = kit::metrics_of(size_of(list)).least_thumb_height;
     const kit::Rect thumb = area->thumb(least);
-    state.bar = details ? ScreenState::Bar::details : ScreenState::Bar::list;
+    state.bar = pane;
     state.interaction.pressed = kit::no_control;
     if (kit::contains(thumb, at)) {
         state.bar_grab = at.y - thumb.y;
     } else {
         state.bar_grab = thumb.height / 2;
-        scroll_to(state, details, area->offset_at(at.y - state.bar_grab, least));
+        scroll_of(state, pane) = area->offset_at(at.y - state.bar_grab, least);
     }
     return true;
 }
@@ -336,50 +452,19 @@ bool take_bar(
 bool move_bar(
     ScreenState& state, const Editor& editor, const kit::DisplayList& list, kit::Point at
 ) {
-    const bool details = state.bar == ScreenState::Bar::details;
-    const std::optional<kit::ScrollArea> area =
-        details ? details_area(state, list) : list_area(editor, state, list);
+    const std::optional<kit::ScrollArea> area = pane_area(editor, state, list, state.bar);
     if (!area)
         return false;
     const int32_t least = kit::metrics_of(size_of(list)).least_thumb_height;
     const int32_t next = area->offset_at(at.y - state.bar_grab, least);
     if (next == area->offset)
         return false;
-    scroll_to(state, details, next);
+    scroll_of(state, state.bar) = next;
     return true;
 }
 
-/// The row under a point.
-///
-/// @param editor the editor
-/// @param state the list
-/// @param list the display list
-/// @param at the point
-/// @return the action id; empty when the point misses every row
-std::string row_at(
-    const Editor& editor, const ScreenState& state, const kit::DisplayList& list, kit::Point at
-) {
-    const kit::ControlId id = kit::hit(list, at);
-    if (id < controls::row_first || id >= controls::chord_first)
-        return {};
-    const std::vector<Slot> slots = list_slots(editor, state);
-    const auto index = static_cast<std::size_t>(id - controls::row_first);
-    if (index >= slots.size() || slots[index].kind != Slot::Kind::row)
-        return {};
-    return slots[index].id;
-}
-
-/// True when a point lies in the list's view.
-///
-/// @param list the display list
-/// @param at the point
-/// @return true when it does
-bool in_list(const kit::DisplayList& list, kit::Point at) {
-    const kit::Control* port = kit::control_of(list, controls::list);
-    return port != nullptr && kit::contains(port->rect, at);
-}
-
-/// Puts the focus on a control and shows it.
+/// Puts the focus on a control and shows it. The details scroll to one of
+/// theirs.
 ///
 /// @param[in,out] state the screen's state
 /// @param id the control
@@ -387,6 +472,30 @@ void focus_on(ScreenState& state, kit::ControlId id) {
     state.interaction.focused = id;
     state.interaction.focus_shown = true;
     state.interaction.pointer_hid_ring = false;
+    state.reveal_focus = true;
+}
+
+/// Puts the focus on a chord of the chosen action, or on + Add a key.
+///
+/// @param[in,out] state the focus
+/// @param at the chord's place, from 0; none for + Add a key
+void focus_chord(ScreenState& state, std::optional<std::size_t> at) {
+    focus_on(
+        state,
+        at ? controls::chord_row_first + static_cast<kit::ControlId>(*at) : controls::detail_add
+    );
+}
+
+/// Shows a prompt over the screen, and keeps what had the focus for when it
+/// closes.
+///
+/// @param[in,out] state the prompt
+/// @param which the prompt
+void open_prompt(ScreenState& state, Prompt which) {
+    if (state.prompt == Prompt::none)
+        state.prompt_opener = state.interaction.focused;
+    state.menu = Menu::none;
+    state.prompt = which;
 }
 
 /// Scrolls the list so one slot is wholly in view.
@@ -481,6 +590,8 @@ void close_menu(ScreenState& state) {
     state.menu = Menu::none;
     state.menu_marked = -1;
     state.menu_first = 0;
+    if (state.bar == Pane::menu)
+        state.bar = Pane::none;
 }
 
 /// Keeps the marked menu item among the items the menu shows.
@@ -631,6 +742,7 @@ void toggle_menu(
         return;
     }
     state.menu = menu;
+    state.menu_wheel = {};
     const std::vector<MenuEntry> entries = menu_entries(editor, menu, state, compact_list(list));
     state.menu_marked = menu_chosen(editor, menu, state, entries);
     if (state.menu_marked < 0) {
@@ -750,7 +862,7 @@ activate(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit::
     }
     if (id >= controls::mouse_first && id < controls::mouse_table_first)
         return press_mouse_button(editor, state, static_cast<int>(id - controls::mouse_first));
-    if (id >= controls::mouse_table_first)
+    if (id >= controls::mouse_table_first && id < controls::mouse_table)
         return press_mouse_row(editor, state, static_cast<int>(id - controls::mouse_table_first));
     if (id == controls::layout_choice) {
         toggle_menu(state, editor, list, Menu::layout);
@@ -786,6 +898,10 @@ activate(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit::
         const std::vector<CategoryEntry> categories = editor.categories();
         const auto index = static_cast<std::size_t>(id - controls::nav_first);
         if (index < categories.size() && categories[index].id.rfind("heading.", 0) != 0) {
+            // The nav stays where it is under the pointer.
+            if (const std::optional<kit::ScrollArea> nav =
+                    pane_area(editor, state, list, Pane::nav))
+                state.nav_scroll = nav->offset;
             state.category = categories[index].id;
             state.list_scroll = 0;
             // The nav is one Tab stop: the category in use keeps it.
@@ -804,6 +920,11 @@ activate(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit::
             state.selected = slots[index].id;
             state.details_scroll = 0;
             focus_on(state, controls::list);
+            // Compact has no details beside the list: the press opens their page.
+            if (compact_list(list)) {
+                state.details_page = true;
+                state.page_pressed = true;
+            }
         }
         return redrawn();
     }
@@ -893,10 +1014,8 @@ activate(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit::
             which = "ddraw";
         return asked(EditorAction::read_import, std::move(which), true);
     }
-    if (id == controls::back) {
-        state.details_page = false;
-        return redrawn();
-    }
+    if (id == controls::back)
+        return leave_page(state);
     if (id == controls::cancel || id == controls::close_mark)
         return leave(editor, state);
     if (id == controls::leave_save) {
@@ -1013,7 +1132,19 @@ activate(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit::
     return {};
 }
 
-/// Enter or Space on the list: Compact's details page, or the details' first control.
+/// Leaves Compact's details page. The keys are on the list again, whose row
+/// stays chosen.
+///
+/// @param[in,out] state the page and the focus
+/// @return what the host is to do
+EditorResult leave_page(ScreenState& state) {
+    state.details_page = false;
+    state.interaction.focused = controls::list;
+    return redrawn();
+}
+
+/// Enter or Space on the list: Compact's details page, on its first control,
+/// or the details' first control.
 ///
 /// @param[in,out] state the page or the focus
 /// @param list the display list
@@ -1022,6 +1153,7 @@ EditorResult open_details(ScreenState& state, const kit::DisplayList& list) {
     if (compact_list(list)) {
         state.details_page = true;
         state.details_scroll = 0;
+        focus_on(state, controls::back);
         return redrawn();
     }
     const kit::ControlId detail = first_detail(list);
@@ -1109,10 +1241,8 @@ EditorResult escape_key(Editor& editor, ScreenState& state) {
         state.list_scroll = 0;
         return redrawn();
     }
-    if (state.details_page) {
-        state.details_page = false;
-        return redrawn();
-    }
+    if (state.details_page)
+        return leave_page(state);
     return leave(editor, state);
 }
 
@@ -1134,33 +1264,127 @@ bool details_focused(const ScreenState& state) {
 /// @param[in,out] state the scroll and the carry
 /// @param editor the list's content
 /// @param list the display list
-/// @param details true for the details
+/// @param pane the pane
 /// @param notches the turn
 /// @return what the host is to do
 EditorResult turn_pane(
-    ScreenState& state,
-    const Editor& editor,
-    const kit::DisplayList& list,
-    bool details,
-    float notches
+    ScreenState& state, const Editor& editor, const kit::DisplayList& list, Pane pane, float notches
 ) {
     if (!std::isfinite(notches))
         return {};
-    const std::optional<kit::ScrollArea> area =
-        details ? details_area(state, list) : list_area(editor, state, list);
+    const std::optional<kit::ScrollArea> area = pane_area(editor, state, list, pane);
     if (!area || area->limit <= 0)
         return {};
-    const int32_t step = details ? std::max(kit::metrics_of(size_of(list)).small_line, int32_t{1})
-                                 : std::max(list_row_height(size_of(list)), int32_t{1});
-    kit::WheelCarry& carry = details ? state.details_wheel : state.list_wheel;
-    const int32_t next = kit::wheel_offset(carry, notches, step, area->offset, area->limit);
+    // A notch is a row, a line of the details, or three of the list of keys.
+    const int32_t line = std::max(kit::metrics_of(size_of(list)).small_line, int32_t{1});
+    int32_t step = std::max(list_row_height(size_of(list)), int32_t{1});
+    kit::WheelCarry* carry = &state.list_wheel;
+    if (pane == Pane::menu) {
+        step = 1;
+        carry = &state.menu_wheel;
+    } else if (pane == Pane::details) {
+        step = line;
+        carry = &state.details_wheel;
+    } else if (pane == Pane::nav) {
+        step = large_nav_row_height;
+        carry = &state.nav_wheel;
+    } else if (pane == Pane::mouse) {
+        carry = &state.mouse_wheel;
+    } else if (pane == Pane::keys) {
+        step = line * 3;
+        carry = &state.keys_wheel;
+    }
+    const int32_t next = kit::wheel_offset(*carry, notches, step, area->offset, area->limit);
     if (next == area->offset)
         return {};
-    scroll_to(state, details, next);
+    scroll_of(state, pane) = next;
     return redrawn();
 }
 
-/// A finger pressed in a pane. A drag scrolls it. A tap chooses the row under it.
+/// Presses what lies under the pointer. A press outside an open menu closes it.
+///
+/// @param editor the panes' content
+/// @param[in,out] state the press
+/// @param list the display list
+/// @param at the pointer
+/// @param bars whether the press may hold a scroll bar, which a tap never does
+/// @return what the host is to do
+EditorResult press_at(
+    const Editor& editor,
+    ScreenState& state,
+    const kit::DisplayList& list,
+    kit::Point at,
+    bool bars = true
+) {
+    const kit::ControlId under = kit::hit(list, at);
+    if (bars && state.menu != Menu::none && take_bar(state, editor, list, Pane::menu, at))
+        return redrawn();
+    if (state.menu != Menu::none && !menu_item(under) && !menu_opener(state.menu, under)) {
+        close_menu(state);
+        return redrawn();
+    }
+    if (const Pane barred = pane_of_bar(under); barred != Pane::none) {
+        if (take_bar(state, editor, list, barred, at))
+            return redrawn();
+        return {};
+    }
+    const kit::PointerOutcome pressed = kit::pointer_down(state.interaction, list, at);
+    if (under == controls::search)
+        focus_on(state, controls::search);
+    if (pressed.result == kit::PointerResult::redraw || under == controls::search)
+        return redrawn();
+    return {};
+}
+
+/// Lets go of what was pressed. A control let go where it was pressed acts.
+///
+/// @param[in,out] editor the model
+/// @param[in,out] state the press
+/// @param list the display list
+/// @param at the pointer
+/// @return what the host is to do
+EditorResult
+release_at(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit::Point at) {
+    const kit::PointerOutcome released = kit::pointer_up(state.interaction, list, at);
+    if (released.result != kit::PointerResult::activated)
+        return released.result == kit::PointerResult::redraw ? redrawn() : EditorResult{};
+    return activate(editor, state, list, released.control);
+}
+
+/// Presses and lets go of the control a finger tapped, or the nearest one
+/// within its reach. A scroll bar is never that control.
+///
+/// @param[in,out] editor the model
+/// @param[in,out] state the press
+/// @param list the display list
+/// @param finger where the finger went down
+/// @param reach how far a control may lie from the finger
+/// @return what the host is to do
+EditorResult tap_at(
+    Editor& editor,
+    ScreenState& state,
+    const kit::DisplayList& list,
+    kit::Point finger,
+    int32_t reach
+) {
+    if (state.menu != Menu::none) {
+        const std::optional<kit::ScrollArea> menu = pane_area(editor, state, list, Pane::menu);
+        if (menu && menu->limit > 0 && kit::contains(menu->well, finger))
+            return {};
+    }
+    kit::DisplayList targets = list;
+    std::erase_if(targets.controls, [](const kit::Control& control) {
+        return pane_of_bar(control.id) != Pane::none;
+    });
+    const kit::Point tapped = kit::reach(targets, finger, reach).at;
+    const EditorResult pressed = press_at(editor, state, targets, tapped, false);
+    if (state.interaction.pressed == kit::no_control)
+        return pressed;
+    return release_at(editor, state, targets, tapped);
+}
+
+/// A finger pressed in a pane. A drag scrolls it. A tap presses the control
+/// under it, or the nearest one within its reach.
 ///
 /// @param[in,out] editor the model
 /// @param[in,out] state the finger
@@ -1181,8 +1405,8 @@ EditorResult finger_pointer(
 ) {
     if (kind == PointerKind::down && button == 1) {
         const kit::ControlId under = kit::hit(list, at);
-        if (under == controls::list_bar || under == controls::details_bar) {
-            if (take_bar(state, editor, list, under == controls::details_bar, at))
+        if (const Pane barred = pane_of_bar(under); barred != Pane::none) {
+            if (take_bar(state, editor, list, barred, at))
                 return redrawn();
             return {};
         }
@@ -1192,7 +1416,7 @@ EditorResult finger_pointer(
             state.finger_origin = at;
             state.finger_at = at;
             state.finger_moved = false;
-            state.finger_in_details = false;
+            state.finger_pane = Pane::none;
             state.finger_scroll = state.keyboard_scroll;
             state.finger_row = code_of_key(state, under);
             return {};
@@ -1201,9 +1425,12 @@ EditorResult finger_pointer(
         state.finger_origin = at;
         state.finger_at = at;
         state.finger_moved = false;
-        state.finger_in_details = !in_list(list, at);
-        state.finger_scroll = state.finger_in_details ? state.details_scroll : state.list_scroll;
-        state.finger_row = row_at(editor, state, list, at);
+        state.finger_pane = pane_at(list, at);
+        if (state.finger_pane == Pane::none)
+            state.finger_pane = Pane::details;
+        const std::optional<kit::ScrollArea> pressed =
+            pane_area(editor, state, list, state.finger_pane);
+        state.finger_scroll = pressed ? pressed->offset : 0;
         return {};
     }
     if (!state.finger)
@@ -1227,15 +1454,15 @@ EditorResult finger_pointer(
             return redrawn();
         }
         const std::optional<kit::ScrollArea> area =
-            state.finger_in_details ? details_area(state, list) : list_area(editor, state, list);
+            pane_area(editor, state, list, state.finger_pane);
         if (!area)
             return {};
         const int32_t next = std::clamp(
             state.finger_scroll + (state.finger_origin.y - at.y), int32_t{0}, area->limit
         );
-        if (next == (state.finger_in_details ? state.details_scroll : state.list_scroll))
+        if (next == area->offset)
             return {};
-        scroll_to(state, state.finger_in_details, next);
+        scroll_of(state, state.finger_pane) = next;
         return redrawn();
     }
     if (kind == PointerKind::up) {
@@ -1265,28 +1492,21 @@ EditorResult finger_pointer(
             return redrawn();
         }
         const bool tap = !state.finger_moved;
-        const std::string row = state.finger_row;
         state.finger = false;
         state.finger_moved = false;
-        state.finger_row.clear();
         if (!tap)
             return redrawn();
-        const std::string chosen = row_at(editor, state, list, at);
-        const std::string id = chosen.empty() ? row : chosen;
-        if (id.empty())
-            return {};
-        state.selected = id;
-        state.details_scroll = 0;
-        focus_on(state, controls::list);
-        return redrawn();
+        return tap_at(editor, state, list, state.finger_origin, reach);
     }
     return {};
 }
 
-/// Closes a prompt without writing the draft.
+/// Closes a prompt without writing the draft. The focus goes back to where it
+/// was when the prompt opened.
 ///
-/// @param[in,out] state the prompt
+/// @param[in,out] state the prompt and the focus
 void close_prompt(ScreenState& state) {
+    focus_on(state, state.prompt_opener);
     state.prompt = Prompt::none;
     state.capture = Capture{};
     state.pending_clash = {};
@@ -1304,8 +1524,7 @@ void close_prompt(ScreenState& state) {
 /// @param[in,out] editor the share name
 /// @param[in,out] state the prompt
 void open_share(Editor& editor, ScreenState& state) {
-    state.menu = Menu::none;
-    state.prompt = Prompt::share;
+    open_prompt(state, Prompt::share);
     state.exchange_scroll = 0;
     state.share_field = {};
     state.share_place.clear();
@@ -1325,8 +1544,7 @@ void open_share(Editor& editor, ScreenState& state) {
 /// @param[in,out] state the question
 /// @param which Prompt::clone or Prompt::describe
 void open_layout_question(const Editor& editor, ScreenState& state, Prompt which) {
-    state.menu = Menu::none;
-    state.prompt = which;
+    open_prompt(state, which);
     state.exchange_scroll = 0;
     state.layout_name_field = {};
     state.layout_description_field = {};
@@ -1385,8 +1603,7 @@ kit::TextField* layout_field(ScreenState& state) noexcept {
 ///
 /// @param[in,out] state the prompt
 void open_import(ScreenState& state) {
-    state.menu = Menu::none;
-    state.prompt = Prompt::import;
+    open_prompt(state, Prompt::import);
     state.exchange_scroll = 0;
     state.importing = {};
     state.import_chosen = -1;
@@ -1411,15 +1628,16 @@ void focus_finished(const Editor& editor, ScreenState& state) {
         focus_on(state, controls::capture_cancel);
 }
 
-/// Opens the capture for the chosen action.
+/// Opens the capture for the chosen action, unless its keys cannot be changed.
 ///
-/// @param editor the action's letter or place
+/// @param editor the actions
 /// @param[in,out] state the prompt
 /// @param replacing the chord being changed; none for + ADD KEY
-void start_capture(const Editor& editor, ScreenState& state, std::optional<std::size_t> replacing) {
-    static_cast<void>(editor);
-    state.menu = Menu::none;
-    state.prompt = Prompt::capture;
+/// @return true when the capture opened
+bool start_capture(const Editor& editor, ScreenState& state, std::optional<std::size_t> replacing) {
+    if (editor.details(state.selected).read_only)
+        return false;
+    open_prompt(state, Prompt::capture);
     state.capture = Capture{};
     state.capture.action = state.selected;
     state.capture.replacing = replacing;
@@ -1430,6 +1648,7 @@ void start_capture(const Editor& editor, ScreenState& state, std::optional<std::
     else
         state.capture.means = acts::By::letter;
     focus_on(state, controls::capture_cancel);
+    return true;
 }
 
 /// The control of one keyboard key.
@@ -1585,7 +1804,8 @@ bool complete_key(Editor& editor, ScreenState& state, std::string_view code) {
     std::optional<keys::Chord> chord = chord_of_key(editor, state.layer, code, action->by);
     if (!chord)
         return false;
-    start_capture(editor, state, std::nullopt);
+    if (!start_capture(editor, state, std::nullopt))
+        return false;
     state.capture.means =
         chord->kind == keys::TriggerKind::character ? acts::By::letter : acts::By::place;
     state.capture.chord = std::move(chord);
@@ -1747,7 +1967,8 @@ EditorResult press_mouse_button(Editor& editor, ScreenState& state, int index) {
     }
     if (state.selected.empty())
         return {};
-    start_capture(editor, state, std::nullopt);
+    if (!start_capture(editor, state, std::nullopt))
+        return {};
     keys::Chord chord;
     chord.gesture = keys::Gesture::press;
     if (index == 3) {
@@ -1857,7 +2078,7 @@ int filter_place(kit::ControlId id) noexcept {
 ///
 /// @param editor the categories
 /// @param[in,out] state the category, the scroll and the focus
-/// @param list the display list, for the entries it shows
+/// @param list the display list, for how far the nav is scrolled
 /// @param down true for Down
 /// @return what the host is to do
 EditorResult
@@ -1873,8 +2094,14 @@ step_category(const Editor& editor, ScreenState& state, const kit::DisplayList& 
     for (int place = at + step; place >= 0 && place < count; place += step) {
         const CategoryEntry& entry = categories[static_cast<std::size_t>(place)];
         const kit::ControlId id = controls::nav_first + static_cast<kit::ControlId>(place);
-        if (entry.id.rfind("heading.", 0) == 0 || kit::control_of(list, id) == nullptr)
+        if (entry.id.rfind("heading.", 0) == 0)
             continue;
+        // The nav scrolls no further than shows the entry whole.
+        if (const std::optional<kit::ScrollArea> nav = pane_area(editor, state, list, Pane::nav)) {
+            const int32_t top = place * large_nav_row_height;
+            const int32_t end = top + large_nav_row_height - nav->view.height;
+            state.nav_scroll = std::clamp(nav->offset, std::max(end, int32_t{0}), top);
+        }
         state.category = entry.id;
         state.list_scroll = 0;
         focus_on(state, id);
@@ -2051,7 +2278,9 @@ void find_on_keyboard(const Editor& editor, ScreenState& state) {
         focus_on(state, controls::view_keyboard);
 }
 
-/// Writes a finished capture and closes the prompt.
+/// Writes a finished capture and closes the prompt. From the details, the
+/// focus goes to the chord just given; from the inspector's buttons, which
+/// change with the draft, to the key they were for.
 ///
 /// @param[in,out] editor the draft
 /// @param[in,out] state the prompt and the chosen row
@@ -2065,7 +2294,19 @@ EditorResult finish_apply(Editor& editor, ScreenState& state, ClashChoice choice
         state.selected = applied.select;
     state.details_scroll = 0;
     state.list_scroll = 0;
+    // A changed chord keeps its place, and a new one is the last.
+    std::optional<std::size_t> given = state.capture.replacing;
+    const std::size_t held = editor.details(state.selected).chords.size();
+    if (!given && held > 0)
+        given = held - 1;
     close_prompt(state);
+    if (state.details_page || detail_control(state.interaction.focused))
+        focus_chord(state, given);
+    const kit::ControlId opener = state.interaction.focused;
+    if (opener == controls::card_change || opener == controls::card_use) {
+        const std::string& code = state.card_code.empty() ? state.focus_code : state.card_code;
+        focus_on(state, key_control(state, code));
+    }
     return redrawn();
 }
 
@@ -2084,11 +2325,11 @@ EditorResult press_ok(Editor& editor, ScreenState& state) {
         if (state.pending_clash.a != state.capture.action &&
             state.pending_clash.b == state.capture.action)
             std::swap(state.pending_clash.a, state.pending_clash.b);
-        state.prompt = Prompt::clash;
+        open_prompt(state, Prompt::clash);
         state.settling = false;
         state.outcome = 0;
         state.outcomes = clash_outcomes(editor, state);
-        focus_on(state, controls::clash_confirm);
+        focus_on(state, controls::clash_another);
         return redrawn();
     }
     if (state.capture.state != CaptureState::complete)
@@ -2111,6 +2352,8 @@ EditorResult confirm_clash(Editor& editor, ScreenState& state) {
         state.selected = clash.a;
         state.details_scroll = 0;
         close_prompt(state);
+        // Settle… goes with the clash.
+        focus_chord(state, index_of_chord(editor, state.selected, clash.chord));
         return redrawn();
     }
     const bool swap = state.outcome == 1 && state.capture.replacing.has_value();
@@ -2126,13 +2369,16 @@ EditorResult open_settle(Editor& editor, ScreenState& state) {
     const std::optional<keys::Clash> clash = editor.draft_clash(state.selected);
     if (!clash)
         return {};
-    state.menu = Menu::none;
-    state.prompt = Prompt::clash;
+    open_prompt(state, Prompt::clash);
     state.pending_clash = *clash;
     state.settling = true;
     state.outcome = 0;
     state.outcomes = clash_outcomes(editor, state);
-    focus_on(state, controls::clash_confirm);
+    focus_on(
+        state,
+        index_of_chord(editor, clash->a, clash->chord) ? controls::clash_another
+                                                       : controls::clash_cancel
+    );
     return redrawn();
 }
 
@@ -2140,14 +2386,14 @@ EditorResult open_settle(Editor& editor, ScreenState& state) {
 ///
 /// @param[in,out] state the prompt
 void start_finding(ScreenState& state) {
-    state.menu = Menu::none;
-    state.prompt = Prompt::find;
+    open_prompt(state, Prompt::find);
     state.finding = Capture{};
     focus_on(state, controls::find_close);
 }
 
 /// A Find by key row's Open ›: chooses that action in the list and closes.
-/// The list shows the action's own category when the open one lacks it.
+/// The list shows All actions when the open category lacks it, or Menu
+/// buttons for one of those, which All actions leaves out.
 ///
 /// @param editor the rows
 /// @param[in,out] state the list
@@ -2171,33 +2417,13 @@ EditorResult choose_found(Editor& editor, ScreenState& state, std::size_t index)
             listed = true;
     }
     if (!listed) {
-        state.category = "all";
+        state.category = id.starts_with("gui.") ? "mod.menus" : "all";
         state.filter = Filter::all;
         state.search = {};
     }
     state.list_scroll = 0;
     focus_on(state, controls::list);
     return redrawn();
-}
-
-/// The place of a chord among an action's chords.
-///
-/// @param editor the keyboard
-/// @param id the action
-/// @param chord the chord
-/// @return the place, from 0, or nothing
-std::optional<std::size_t>
-index_of_chord(const Editor& editor, std::string_view id, const keys::Chord& chord) {
-    const Details action = editor.details(id);
-    const keys::KeyboardMap& board = editor.keyboard();
-    for (std::size_t at = 0; at < action.chords.size(); ++at) {
-        if (keys::same_key(action.chords[at].chord, chord, &board))
-            return at;
-        const std::optional<keys::Chord> paired = paired_chord(chord, editor.platform());
-        if (paired && keys::same_key(action.chords[at].chord, *paired, &board))
-            return at;
-    }
-    return std::nullopt;
 }
 
 /// The chord's button number for a platform button. SDL's right and middle
@@ -2326,8 +2552,17 @@ EditorResult editor_pointer(
     PointerKind kind,
     uint8_t button,
     kit::Point at,
-    int32_t finger_reach
+    int32_t finger_reach,
+    uint8_t clicks
 ) {
+    if (kind == PointerKind::down) {
+        // The second press of a double click on a row was aimed at the row,
+        // not at what the page it opened has under the pointer.
+        const bool repeated = state.page_pressed && clicks >= 2;
+        state.page_pressed = false;
+        if (repeated)
+            return {};
+    }
     if (state.prompt != Prompt::none)
         return prompt_pointer(editor, state, list, kind, button, at);
     if (state.bar != ScreenState::Bar::none) {
@@ -2368,36 +2603,16 @@ EditorResult editor_pointer(
             return redrawn();
         return {};
     }
-    if (kind == PointerKind::down) {
-        if (button != 1)
-            return {};
-        const kit::ControlId under = kit::hit(list, at);
-        if (state.menu != Menu::none && !menu_item(under) && !menu_opener(state.menu, under)) {
-            close_menu(state);
-            return redrawn();
-        }
-        if (under == controls::list_bar || under == controls::details_bar) {
-            if (take_bar(state, editor, list, under == controls::details_bar, at))
-                return redrawn();
-            return {};
-        }
-        const kit::PointerOutcome pressed = kit::pointer_down(state.interaction, list, at);
-        if (under == controls::search)
-            focus_on(state, controls::search);
-        if (pressed.result == kit::PointerResult::redraw || under == controls::search)
-            return redrawn();
-        return {};
-    }
-    const kit::PointerOutcome released = kit::pointer_up(state.interaction, list, at);
-    if (released.result != kit::PointerResult::activated)
-        return released.result == kit::PointerResult::redraw ? redrawn() : EditorResult{};
-    return activate(editor, state, list, released.control);
+    if (kind == PointerKind::down)
+        return button == 1 ? press_at(editor, state, list, at) : EditorResult{};
+    return release_at(editor, state, list, at);
 }
 
 EditorResult
 editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
     if (state.prompt != Prompt::none) {
-        if (pressed == kit::Key::escape) {
+        const bool question = state.confirmation();
+        if (pressed == kit::Key::escape && !question) {
             close_prompt(state);
             return redrawn();
         }
@@ -2422,7 +2637,9 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
                 return {};
             }
         }
-        const kit::KeyOutcome outcome = kit::key(state.interaction, list, pressed);
+        // Both axes follow Tab through the answers and any outcome cards.
+        const auto outcome = question ? kit::question_control_key(state.interaction, list, pressed)
+                                      : kit::key(state.interaction, list, pressed);
         if (outcome.result == kit::KeyResult::redraw)
             return redrawn();
         if (outcome.result == kit::KeyResult::to_control)
@@ -2447,6 +2664,29 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
     kit::focus_opened(state.interaction, list, false);
     const kit::ControlId aimed =
         state.interaction.focus_shown ? state.interaction.focused : kit::no_control;
+    // A pointer opened Compact's details page and left the keys on the list
+    // under it: the first key takes them to the page.
+    if (state.details_page && aimed == controls::list) {
+        focus_on(state, controls::back);
+        return redrawn();
+    }
+    // One of the details' controls can go while it has the focus, as a chord's
+    // do when it is taken off: the keys go on from + Add a key. One the wheel
+    // took out of view is shown again before a key acts on it.
+    if (detail_control(aimed)) {
+        const kit::Control* control = kit::control_of(list, aimed);
+        const bool acts = pressed == kit::Key::enter || pressed == kit::Key::space ||
+                          pressed == kit::Key::delete_forward;
+        if (control == nullptr) {
+            const bool add = kit::control_of(list, controls::detail_add) != nullptr;
+            focus_on(state, add ? controls::detail_add : first_detail(list));
+            return redrawn();
+        }
+        if (acts && !controls::in_view(*control)) {
+            state.reveal_focus = true;
+            return redrawn();
+        }
+    }
     const bool on_search = aimed == controls::search;
     if (on_search && (pressed == kit::Key::left || pressed == kit::Key::right ||
                       pressed == kit::Key::home || pressed == kit::Key::end ||
@@ -2485,21 +2725,12 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
     if (on_pill && (pressed == kit::Key::left || pressed == kit::Key::right))
         return step_filter(state, list, pressed == kit::Key::right);
     if (on_view && (pressed == kit::Key::left || pressed == kit::Key::right)) {
-        View shown = View::list;
-        if (state.view == View::keyboard)
-            shown = View::mouse;
-        else if (state.view == View::mouse)
-            shown = pressed == kit::Key::right ? View::list : View::keyboard;
-        else
-            shown = pressed == kit::Key::right ? View::keyboard : View::mouse;
-        if (state.view == View::list && pressed == kit::Key::left)
-            shown = View::mouse;
-        if (state.view == View::keyboard && pressed == kit::Key::left)
-            shown = View::list;
-        if (state.view == View::keyboard && pressed == kit::Key::right)
-            shown = View::mouse;
-        show_view(editor, state, shown);
-        return redrawn();
+        return editor_command(
+            editor,
+            state,
+            list,
+            pressed == kit::Key::right ? EditorCommand::next_view : EditorCommand::previous_view
+        );
     }
     if (on_layer && (pressed == kit::Key::left || pressed == kit::Key::right)) {
         const uint8_t layer =
@@ -2531,6 +2762,28 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
         }
     }
 
+    // The mouse table and the list of keys are read, not chosen from: the
+    // keys that move a list scroll them.
+    if (aimed == controls::mouse_table || aimed == controls::key_list) {
+        const Pane pane = aimed == controls::mouse_table ? Pane::mouse : Pane::keys;
+        const std::optional<kit::ScrollArea> area = pane_area(editor, state, list, pane);
+        const int32_t row = pane == Pane::mouse ? list_row_height(size_of(list))
+                                                : kit::metrics_of(size_of(list)).small_line * 3;
+        std::optional<int32_t> moved;
+        if (pressed == kit::Key::up || pressed == kit::Key::down)
+            moved = pressed == kit::Key::up ? -row : row;
+        else if (area && (pressed == kit::Key::page_up || pressed == kit::Key::page_down))
+            moved = pressed == kit::Key::page_up ? -area->view.height : area->view.height;
+        else if (area && (pressed == kit::Key::home || pressed == kit::Key::end))
+            moved = pressed == kit::Key::home ? -area->limit : area->limit;
+        if (moved) {
+            if (!area)
+                return {};
+            scroll_of(state, pane) = std::clamp(area->offset + *moved, int32_t{0}, area->limit);
+            return redrawn();
+        }
+    }
+
     const bool on_list = aimed == controls::list;
     if (on_list &&
         (pressed == kit::Key::up || pressed == kit::Key::down || pressed == kit::Key::page_up ||
@@ -2557,9 +2810,16 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
     if (on_list && (pressed == kit::Key::enter || pressed == kit::Key::space))
         return open_details(state, list);
 
-    const kit::KeyOutcome outcome = kit::key(state.interaction, list, pressed);
-    if (outcome.result == kit::KeyResult::redraw)
+    if (pressed == kit::Key::left && left_to_list(list, aimed)) {
+        focus_on(state, controls::list);
         return redrawn();
+    }
+
+    const kit::KeyOutcome outcome = kit::key(state.interaction, list, pressed);
+    if (outcome.result == kit::KeyResult::redraw) {
+        state.reveal_focus = true;
+        return redrawn();
+    }
     if (outcome.result == kit::KeyResult::to_control) {
         if (outcome.control == controls::search) {
             if (kit::edit_text(state.search, pressed)) {
@@ -2579,7 +2839,8 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
             pressed == kit::Key::page_up || pressed == kit::Key::home ? -page : page;
         if (pressed == kit::Key::home || pressed == kit::Key::end) {
             if (details) {
-                const std::optional<kit::ScrollArea> area = details_area(state, list);
+                const std::optional<kit::ScrollArea> area =
+                    pane_area(editor, state, list, Pane::details);
                 state.details_scroll = pressed == kit::Key::home || !area ? 0 : area->limit;
             } else {
                 const std::optional<kit::ScrollArea> area = list_area(editor, state, list);
@@ -2591,7 +2852,7 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
             state,
             editor,
             list,
-            details,
+            details ? Pane::details : Pane::list,
             pressed == kit::Key::page_up ? static_cast<float>(-step) : static_cast<float>(step)
         );
     }
@@ -2676,22 +2937,8 @@ EditorResult editor_wheel(
         }
         return {};
     }
-    if (state.view == View::keyboard && state.keys_as_list) {
-        const kit::Control* keys_list = kit::control_of(list, controls::key_list);
-        if (keys_list != nullptr && kit::contains(keys_list->rect, at)) {
-            const int32_t line = std::max(kit::metrics_of(size_of(list)).small_line, int32_t{1});
-            int32_t rows = 0;
-            for (const kit::KeyPlace& place : kit::keyboard_places(state.shape))
-                rows += static_cast<int32_t>(key_card(editor, place.code, state.layer).size());
-            const int32_t limit = std::max(rows * line - keys_list->rect.height / 2, int32_t{0});
-            const int32_t delta = notches > 0 ? -line * 3 : line * 3;
-            const int32_t next = std::clamp(state.key_list_scroll + delta, int32_t{0}, limit);
-            if (next == state.key_list_scroll)
-                return {};
-            state.key_list_scroll = next;
-            return redrawn();
-        }
-    }
+    if (state.menu != Menu::none)
+        return turn_pane(state, editor, list, Pane::menu, notches);
     if (state.view == View::keyboard && in_keyboard_well(list, at)) {
         const int32_t step = 24;
         const int32_t delta = notches > 0 ? -step : step;
@@ -2702,14 +2949,10 @@ EditorResult editor_wheel(
         state.keyboard_scroll = next;
         return redrawn();
     }
-    const kit::Control* list_bar = kit::control_of(list, controls::list_bar);
-    const kit::Control* details_bar = kit::control_of(list, controls::details_bar);
-    const bool on_list =
-        in_list(list, at) || (list_bar != nullptr && kit::contains(list_bar->rect, at));
-    const bool on_details = details_bar != nullptr && kit::contains(details_bar->rect, at);
-    if (!on_list && !on_details)
+    const Pane pane = pane_at(list, at);
+    if (pane == Pane::none)
         return {};
-    return turn_pane(state, editor, list, on_details && !on_list, notches);
+    return turn_pane(state, editor, list, pane, notches);
 }
 
 EditorResult editor_command(
@@ -2725,6 +2968,20 @@ EditorResult editor_command(
             return activate(editor, state, list, controls::leave_save);
         return {};
     }
+    if (command == EditorCommand::next_view || command == EditorCommand::previous_view) {
+        const bool next = command == EditorCommand::next_view;
+        const View view = state.view == View::list       ? (next ? View::keyboard : View::mouse)
+                          : state.view == View::keyboard ? (next ? View::mouse : View::list)
+                                                         : (next ? View::list : View::keyboard);
+        show_view(editor, state, view);
+        focus_on(
+            state,
+            view == View::list       ? controls::view_list
+            : view == View::keyboard ? controls::view_keyboard
+                                     : controls::view_mouse
+        );
+        return redrawn();
+    }
     if (command == EditorCommand::add_key) {
         if (state.selected.empty())
             return {};
@@ -2739,10 +2996,8 @@ EditorResult editor_command(
         return redrawn();
     }
     if (command == EditorCommand::back) {
-        if (state.details_page) {
-            state.details_page = false;
-            return redrawn();
-        }
+        if (state.details_page)
+            return leave_page(state);
         return leave(editor, state);
     }
     if (command == EditorCommand::save) {
@@ -2763,7 +3018,12 @@ EditorResult
 editor_stick(Editor& editor, ScreenState& state, const kit::DisplayList& list, float notches) {
     if (state.prompt != Prompt::none)
         return {};
-    return turn_pane(state, editor, list, details_focused(state), notches);
+    Pane pane = details_focused(state) ? Pane::details : Pane::list;
+    if (state.view == View::mouse)
+        pane = Pane::mouse;
+    else if (state.view == View::keyboard)
+        pane = Pane::keys;
+    return turn_pane(state, editor, list, pane, notches);
 }
 
 EditorResult

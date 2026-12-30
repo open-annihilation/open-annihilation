@@ -5,7 +5,9 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "draw_access.hpp"
 #include "oa/boneyards/toolkit.hpp"
+#include "oa/ui/toolkit/routing.hpp"
 #include "ops_defaults.hpp"
 
 namespace oa::boneyards {
@@ -49,30 +51,27 @@ void show_item(Window* cell, const char* name, int32_t value, const Handle* imag
 /// @param[in,out] self grid (a GridBox record) that was placed
 void grid_box_create_cells(Window* self) {
     GridBox* grid = as_grid(self);
-    if (grid->rows == 0 || grid->columns == 0 || grid->cell_width == 0 || grid->cell_height == 0) {
-        return;
-    }
-    for (int32_t column = 0; column < grid->columns; ++column) {
-        for (int32_t row = 0; row < grid->rows; ++row) {
-            Window* cell = gadget_create();
-            window_create(
-                cell,
-                k_empty_cell,
-                grid->cell_width * column + self->x,
-                grid->cell_height * row + self->y,
-                grid->cell_width,
-                grid->cell_height,
-                self,
-                false
-            );
-            for (int32_t i = 0; i < k_cell_handles; ++i) {
-                if (grid->cell_sounds[i] >= 0) {
-                    window_set_state_sound(cell, i, grid->cell_sounds[i]);
-                }
+
+    struct GridAccess {
+        int32_t rows(const GridBox& self) const { return self.rows; }
+
+        int32_t columns(const GridBox& self) const { return self.columns; }
+
+        int32_t cell_width(const GridBox& self) const { return self.cell_width; }
+
+        int32_t cell_height(const GridBox& self) const { return self.cell_height; }
+    };
+
+    place_grid_cells(*grid, self->x, self->y, GridAccess{}, [&](const CellPlace& place) {
+        Window* cell = gadget_create();
+        window_create(cell, k_empty_cell, place.x, place.y, place.width, place.height, self, false);
+        for (int32_t i = 0; i < k_cell_handles; ++i) {
+            if (grid->cell_sounds[i] >= 0) {
+                window_set_state_sound(cell, i, grid->cell_sounds[i]);
             }
-            cell->visible = 1;
         }
-    }
+        cell->visible = 1;
+    });
 }
 
 /// Tests whether a class name is "GridBox".
@@ -80,7 +79,7 @@ void grid_box_create_cells(Window* self) {
 /// @param name class name to test; may be null
 /// @return true when `name` is "GridBox"
 bool grid_box_is_class(const char* name) {
-    return names_equal(name, class_name::grid_box);
+    return ops::is_class_named(name, class_name::grid_box);
 }
 
 /// Returns the GridBox class's type code, which nothing in the engine reads.
@@ -127,18 +126,7 @@ void grid_box_on_notify(Window* self, const Notify* notify) {
 /// @param self grid to draw
 /// @return true (handled)
 bool grid_box_draw(Window* self) {
-    if (window_is_shown(self)) {
-        const int32_t state = self->states.current;
-        const Handle image =
-            state >= 0 && state < self->states.count ? self->states.images[state] : k_no_handle;
-        if (image >= 0) {
-            image_draw(self->x, self->y, self->width, self->height, image);
-        } else {
-            color_fill(self->x, self->y, self->width, self->height, self->color);
-        }
-        window_draw_children(self);
-    }
-    return true;
+    return ops::grid_box_draw(self, detail::DrawAccess{});
 }
 
 /// Frees a GridBox: its items, the empty-cell image, the cell sounds that are

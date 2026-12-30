@@ -23,16 +23,12 @@ must end with `no difference`, and every classic seat line must say
 `start same`.
 """
 import argparse
-import os
 from pathlib import Path
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import preferences_text
+
 
 TICKS = 600
 # The load's player pass, then one pass for each timed tick.
@@ -43,16 +39,10 @@ BRAIN = Path(__file__).resolve().parents[1] / "tests" / "data" / "brains" / "ste
 
 
 def run(native, game_dir, workdir, *extra, timeout=600):
-    profile = workdir / "preferences.conf"
     user = workdir / "user"
     user.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--preferences-file", str(profile), "--user-folder", str(user),
-         *map(str, extra)],
-        cwd=workdir, timeout=timeout, check=False, capture_output=True, text=True,
-    )
-    return result
+    return native_check.play(native, game_dir, workdir, "preferences", "--headless-check", *extra,
+                             user_folder=user, status=None, timeout=timeout)
 
 
 def skirmish(native, game_dir, workdir, name, *extra):
@@ -138,7 +128,7 @@ CLASSIC_TIMEOUT = 500
 def four_player_preferences(path):
     """Four slots: local Arm, Arm computer, Core computer, Arm computer."""
     path.write_text(
-        "open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n"
+        preferences_text() +
         "\"Total Annihilation|NumSkirmishPlayers\" \"4\"\n"
         "\"Total Annihilation\\\\Skirmish|Player0Controller\" \"1\"\n"
         "\"Total Annihilation\\\\Skirmish|Player0Side\" \"0\"\n"

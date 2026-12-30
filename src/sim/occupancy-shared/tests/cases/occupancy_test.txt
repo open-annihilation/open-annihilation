@@ -1,0 +1,36 @@
+open-annihilation reference cases, format 1
+checksum 02e96f327a24f5e2
+What the game does in fixed cases, for occupancy_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+base_height cases 10
+definition	cell	game_width	game_depth	game_sea	game_plots	kind_columns	kind_rows	kind_mask	kind_line	yard_cells	terrain_low0	terrain_high0	terrain_low1	terrain_high1	terrain_low2	terrain_high2	terrain_low3	terrain_high3	game_ptr	result
+1:0	65537	6	5	17	3:0	2	2	2:0	3	134744072	19	20	21	22	18	23	11	14	0:0	11
+1:0	65537	6	5	17	3:0	2	2	2:0	3	269488136	19	20	21	22	18	23	11	14	0:0	19
+1:0	65537	6	5	17	3:0	2	2	2:0	3	134217728	19	20	21	22	18	23	11	14	0:0	11
+1:0	65537	6	5	17	3:0	2	2	2:0	20	269488144	19	20	21	22	18	23	11	14	0:0	253
+1:0	65537	6	5	17	3:0	2	2	2:0	-8	0	19	20	21	22	18	23	11	14	0:0	25
+1:0	65536	6	5	17	3:0	2	2	2:0	1	8	19	20	21	22	18	23	11	14	0:0	0
+1:0	1	6	5	17	3:0	2	2	2:0	1	8	19	20	21	22	18	23	11	14	0:0	0
+1:0	65540	6	5	17	3:0	2	2	2:0	1	8	19	20	21	22	18	23	11	14	0:0	0
+1:0	196609	6	5	17	3:0	2	2	2:0	1	8	19	20	21	22	18	23	11	14	0:0	0
+1:0	65537	6	5	17	3:0	2	2	2:0	1	2048	19	20	21	22	18	23	11	14	0:0	21
+
+yard_site cases 16
+definition	origin	ignore	seat	moving	game_width	game_depth	game_sea	game_plots	game_count	game_features	kind_columns	kind_rows	kind_mask	kind_line	kind_slope	kind_deep	kind_shallow	yard_cells	terrain_low0	terrain_high0	terrain_low1	terrain_high1	terrain_feature	terrain_other	terrain_mark	features_wide	features_tall	features_value	features_bits	game_ptr	accepted	result	accepted_written	accepted_after
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	2056	17	19	18	21	65535	65535	0	2	1	0x3f800000	0	0:0	999	1	1	17
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	2056	16	19	18	21	65535	65535	0	2	1	0x3f800000	0	0:0	999	0	1	0
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	2056	17	19	18	22	65535	65535	0	2	1	0x3f800000	0	0:0	999	0	1	0
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	2056	20	21	16	21	65535	65535	0	2	1	0x3f800000	0	0:0	999	0	1	0
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	2057	17	19	18	21	65535	65535	16	2	1	0x3f800000	0	0:0	999	0	1	0
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	2057	17	19	18	21	65535	65535	32	2	1	0x3f800000	0	0:0	999	1	1	17
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	34952	17	19	18	21	0	65535	0	2	1	0x3f800000	0	0:0	999	0	1	0
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	34952	17	19	18	21	0	0	0	2	1	0x3f800000	0	0:0	999	1	1	17
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	34952	17	19	18	21	65535	65535	0	2	1	0x3f800000	0	0:0	999	0	1	0
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	2088	17	19	18	21	0	65535	0	2	1	0x3f800000	32	0:0	999	0	1	0
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	2120	17	19	18	21	0	65535	0	2	1	0x3f800000	256	0:0	999	0	1	0
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	2120	17	19	18	21	0	65535	0	2	1	0x3f800000	32	0:0	999	1	1	17
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	-1	4	3	-1	4112	17	19	18	21	65535	65535	0	2	1	0x3f800000	0	0:0	999	1	1	21
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	4112	17	19	18	21	65535	65535	0	2	1	0x3f800000	0	0:0	999	0	1	0
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	4104	17	19	18	17	65535	65535	0	2	1	0x3f800000	0	0:0	999	1	1	17
+1:0	65537	0	0	0	6	5	20	3:0	1	4:0	2	1	2:0	0	4	3	-1	4104	17	19	18	18	65535	65535	0	2	1	0x3f800000	0	0:0	999	0	1	0

@@ -5,7 +5,7 @@
 // seat's strategic strengths. --data checks every installed ai/*.txt file.
 #include "match_fixture.hpp"
 
-#include "internal.hpp"
+#include "oa/sim/match_brains/detail/match_internal.hpp"
 
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/limits.hpp"

@@ -46,7 +46,6 @@ add_library(oa-update-core STATIC
   src/window.cpp)
 add_library(oa::update::core ALIAS oa-update-core)
 target_include_directories(oa-update-core PUBLIC include)
-target_include_directories(oa-update-core PRIVATE ${PROJECT_SOURCE_DIR}/src/app/include)
 target_include_directories(oa-update-core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(oa-update-core PUBLIC cxx_std_20)
 # The root's per-source definitions do not reach a subdirectory target.
@@ -54,7 +53,7 @@ target_compile_features(oa-update-core PUBLIC cxx_std_20)
 target_compile_definitions(oa-update-core PUBLIC "OA_SELF_CHECKS_BUILT=$<BOOL:${OA_SELF_CHECKS}>")
 target_link_libraries(oa-update-core
   PUBLIC oa-app-update
-  PRIVATE oa-data-engine-feed oa-base-sha256 oa-base-signing oa-formats-zip oa-formats-json
+  PRIVATE oa-app-startup-includes oa-data-engine-feed oa-base-sha256 oa-base-signing oa-formats-zip oa-formats-json
     oa-ui-kit oa-ui-paint oa-platform-text-font oa-platform-shims oa-options SDL3::SDL3)
 if(APPLE)
   # The new bundle's signature, and Launch Services, which starts it. AppKit

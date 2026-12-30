@@ -16,11 +16,11 @@ window's controls, clicks its button, and reads its clock:
   thirtieth of a second, the fixed clock's step, both before the click and
   after it.
 """
-import argparse
 from pathlib import Path
 import sys
 import tempfile
-import native_offline
+
+import native_check
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_native_automation as automation  # noqa: E402
@@ -117,22 +117,11 @@ def check(native, game_dir, workdir):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", required=True, type=Path, help="the game's executable")
-    parser.add_argument("--game-dir", required=True, type=Path, help="the installed game")
-    parser.add_argument("--scratch-root", type=Path, help="where the check's own folder is made")
-    args = parser.parse_args(argv)
-    if args.scratch_root:
-        args.scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(__doc__)
     with tempfile.TemporaryDirectory(dir=args.scratch_root) as scratch:
-        try:
-            check(args.native, args.game_dir, Path(scratch))
-        except automation.AutomationFailure as failure:
-            print(f"native-automation-extension-windows: {failure}", file=sys.stderr)
-            return 1
+        check(args.native, args.game_dir, Path(scratch))
     print("native-automation-extension-windows: the fixture's window answered as expected")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-automation-extension-windows")

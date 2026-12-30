@@ -234,8 +234,9 @@ struct BaseMapPlayers {
 
 /// Fills what shows from the cards and the filters: the cards that match
 /// the source, the players choice (a count the map is for; Any matches
-/// every map), the size choice and the search. Every match is ordered by
-/// title, ignoring ASCII case, then by name, wherever the map comes from.
+/// every map), the size choice and the search. The game's own maps come
+/// first, then the mod's, the installed packs' and those to download, each
+/// ordered by title, ignoring ASCII case, then by name.
 /// A selection that no longer shows is cleared. No card is dropped from
 /// the browser's list.
 ///

@@ -52,6 +52,10 @@
 #
 # Defaults: turning an entry on with no parameters gives the variant most mods use; a mod whose values
 # differ writes them in its own profile.
+#
+# Kingdoms has a registry of its own (src/data/mod-profile/src/registry.cpp). It takes
+# ui.self-destruct-countdown and ui.select-commander-at-start from here, so both games offer them with one
+# title and one scope.
 
 registry: 1
 catalogue: 1
@@ -321,6 +325,17 @@ entries:
       count: {type: int, min: 5, max: 32, unit: sides, baseline: 5, default: 10, adjustable: fixed, scope: sim}
     presets:
       baseline: {count: 5}
+  limits.map-side:
+    kind: limit
+    area: limits
+    summary: "Attribute cells on a side a map may have: the 1,280 the original games ship, up to 2,040. Raised, a larger map plays only between Open Annihilation machines."
+    ownership: all-machines
+    scope: sim
+    shorthand: cells
+    params:
+      cells: {type: int, min: 1280, max: 2040, unit: attribute cells, baseline: 1280, default: 2040, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {cells: 1280}
 
   # ---- script extensions (profile block script-extensions)
   unit.kills-x100:
@@ -783,6 +798,18 @@ entries:
     ownership: all-machines
     scope: sim
     params: {}
+  orders.factory-repeat:
+    kind: hack
+    title: Factory Repeat
+    implemented: true
+    area: orders
+    summary: "A factory can repeat the units it builds, putting each finished unit back on its queue ahead of its rally orders, and pause production so the unit it has started stays as it is (3.1c builds the queue once and does not hold a factory)."
+    ownership: all-machines
+    scope: sim
+    params: {}
+    actions:
+      - order.factory-repeat
+      - order.factory-pause
   orders.patrol-reclaim-thresholds:
     kind: hack
     title: Patrol Reclaim Thresholds
@@ -1810,6 +1837,26 @@ entries:
       stockpile-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
       transport-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
       group-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
+  ui.self-destruct-countdown:
+    kind: hack
+    title: Self-Destruct Countdown
+    implemented: true
+    area: ui
+    visual: true
+    summary: "A unit with a self-destruct order shows the count it has left as a number above its health bar (3.1c: no number; its owner hears the count). Kingdoms has this hack too."
+    ownership: local-view
+    scope: view
+    params: {}
+  ui.select-commander-at-start:
+    kind: hack
+    title: Select Commander at Start
+    implemented: true
+    area: ui
+    visual: true
+    summary: "A new battle opens with the player's commander selected (3.1c: nothing selected). In Kingdoms, which has this hack too, it is the monarch. A loaded game keeps the selection it was saved with."
+    ownership: local-view
+    scope: view
+    params: {}
   ui.aircraft-repair-spray:
     kind: hack
     title: Aircraft Repair Spray
@@ -2009,7 +2056,7 @@ entries:
   identity.side-names:
     kind: identity
     area: sides
-    summary: "Names of the side slots that the game itself uses for AI player names, elimination messages and side-button gadget names (SIDEDATA keeps its own copies for everything else): one a side, two or more, and no more than the profile's limits.sides; every side past the last name takes the last."
+    summary: "Names the game uses for computer players, elimination messages and the side-button gadgets: one a side, in the game's side-data order, and no more than the profile's limits.sides; a side past the last name takes the last. The campaign list's side key, and the campaign it opens on, stay the names in the game's side data. When no side count has been loaded from that data, the lobby's side count is the number of these names."
     ownership: all-machines
     scope: sim
     key: side-names

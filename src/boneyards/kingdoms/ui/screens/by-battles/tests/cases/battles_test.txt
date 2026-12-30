@@ -1,0 +1,639 @@
+open-annihilation reference cases, format 1
+checksum b8f5db4719efc24b
+What the game does in fixed cases, for battles_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+battle_row cases 25
+name	row_item	row_caption	row_forming	row_side	row_players	row_creon	row_icon	session_crusades	open_session	first_call	call_count
+forming 0, crusades 0, players 0, side 0, creon 0, plague 0	0:0	0	0	0	0	0	0	0	1:0	0	3
+forming 0, crusades 0, players 2, side 1, creon 1, plague 0	0:0	0	0	1	2	1	0	0	1:0	3	3
+forming 0, crusades 1, players 2, side 1, creon 1, plague 0	0:0	0	0	1	2	1	0	1	1:0	6	3
+forming 0, crusades 1, players 4, side 2, creon 0, plague 0	0:0	0	0	2	4	0	0	1	1:0	9	3
+forming 1, crusades 0, players 0, side 0, creon 0, plague 0	0:0	0	1	0	0	0	0	0	1:0	12	3
+forming 1, crusades 0, players 2, side 1, creon 0, plague 0	0:0	0	1	1	2	0	0	0	1:0	15	3
+forming 1, crusades 0, players 4, side 2, creon 0, plague 0	0:0	0	1	2	4	0	0	0	1:0	18	3
+forming 1, crusades 0, players 0, side 0, creon 1, plague 0	0:0	0	1	0	0	1	0	0	1:0	21	5
+forming 1, crusades 0, players 0, side 0, creon 1, plague 1	0:0	0	1	0	0	1	0	0	1:0	26	4
+forming 1, crusades 1, players 0, side 1, creon 0, plague 0	0:0	0	1	1	0	0	0	1	1:0	30	3
+forming 1, crusades 1, players 0, side 2, creon 0, plague 0	0:0	0	1	2	0	0	0	1	1:0	33	3
+forming 1, crusades 1, players 1, side 1, creon 0, plague 0	0:0	0	1	1	1	0	0	1	1:0	36	3
+forming 1, crusades 1, players 1, side 2, creon 0, plague 0	0:0	0	1	2	1	0	0	1	1:0	39	3
+forming 1, crusades 1, players 2, side 1, creon 0, plague 0	0:0	0	1	1	2	0	0	1	1:0	42	3
+forming 1, crusades 1, players 2, side 2, creon 0, plague 0	0:0	0	1	2	2	0	0	1	1:0	45	3
+forming 1, crusades 1, players 3, side 1, creon 0, plague 0	0:0	0	1	1	3	0	0	1	1:0	48	3
+forming 1, crusades 1, players 3, side 2, creon 0, plague 0	0:0	0	1	2	3	0	0	1	1:0	51	3
+forming 1, crusades 1, players 4, side 1, creon 0, plague 0	0:0	0	1	1	4	0	0	1	1:0	54	3
+forming 1, crusades 1, players 4, side 2, creon 0, plague 0	0:0	0	1	2	4	0	0	1	1:0	57	3
+forming 1, crusades 1, players 5, side 1, creon 0, plague 0	0:0	0	1	1	5	0	0	1	1:0	60	3
+forming 1, crusades 1, players 5, side 2, creon 0, plague 0	0:0	0	1	2	5	0	0	1	1:0	63	3
+forming 1, crusades 1, players 3, side 1, creon 1, plague 0	0:0	0	1	1	3	1	0	1	1:0	66	5
+forming 1, crusades 1, players 3, side 1, creon 1, plague 1	0:0	0	1	1	3	1	0	1	1:0	71	4
+forming 1, crusades 1, players 2, side 1, creon 1, plague 0	0:0	0	1	1	2	1	0	1	1:0	75	3
+forming 1, crusades 1, players 4, side 2, creon 1, plague 0	0:0	0	1	2	4	1	0	1	1:0	78	3
+
+battle_row calls 81
+called	argument_count	result	arguments
+0	3	0	0	-3:0	4294967295
+2	4	7	-3:0	-3:0	3	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	4294967295
+2	4	7	-3:0	-3:0	3	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	4294967295
+2	4	7	-3:0	-3:0	3	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	4294967295
+2	4	7	-3:0	-3:0	3	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	4294967295
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	4294967295
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	4294967295
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	4294967295
+1	0	0
+0	3	0	0	-3:0	10066329
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	4294967295
+1	0	1
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10909534
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10268034
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10909534
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10268034
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10909534
+2	4	7	-3:0	-3:0	1	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10268034
+2	4	7	-3:0	-3:0	1	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10909534
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10268034
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10909534
+2	4	7	-3:0	-3:0	2	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10268034
+2	4	7	-3:0	-3:0	2	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10909534
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10268034
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10909534
+1	0	0
+0	3	0	0	-3:0	10066329
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10909534
+1	0	1
+2	4	7	-3:0	-3:0	0	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10909534
+2	4	7	-3:0	-3:0	1	9
+3	3	0	0	1	7
+0	3	0	0	-3:0	10268034
+2	4	7	-3:0	-3:0	2	9
+3	3	0	0	1	7
+
+list_order cases 5
+name	row_item	forming	row_table	row_first	row_end	row_parent	other_table	parent_first	parent_end	items_list[6]	first_change	change_count	first_call	call_count
+forming, battles first	0:0	1	2:0	5:0	5:4	3:0	2:0	4:0	4:12	1:0	1:0	1:0	0	0	0	0	1	0	5
+forming, a slider first	0:0	1	2:0	5:0	5:4	3:0	2:0	4:0	4:12	1:0	1:0	1:0	0	0	0	1	1	5	6
+forming, no battle in the list	0:0	1	2:0	5:0	5:4	3:0	2:0	4:0	4:8	1:0	1:0	0	0	0	0	2	1	11	6
+in progress	0:0	0	2:0	5:0	5:4	3:0	2:0	4:0	4:12	1:0	1:0	1:0	0	0	0	3	0	17	3
+neither	0:0	2	2:0	5:0	5:4	3:0	2:0	4:0	4:12	1:0	1:0	1:0	0	0	0	3	1	20	3
+
+list_order changes 4
+buffer	offset	value
+0	473	0x01
+0	473	0x01
+0	473	0x01
+0	473	0x02
+
+list_order calls 23
+called	argument_count	result	arguments
+0	2	0	3:0	0:0
+3	2	1	1:0	-3:0
+1	3	0	3:0	0:0	4:0
+4	1	0	3:0
+5	1	0	0:0
+0	2	0	3:0	0:0
+3	2	0	1:0	-3:0
+3	2	1	1:0	-3:0
+1	3	0	3:0	0:0	4:4
+4	1	0	3:0
+5	1	0	0:0
+0	2	0	3:0	0:0
+3	2	0	1:0	-3:0
+3	2	0	1:0	-3:0
+1	3	0	3:0	0:0	0
+4	1	0	3:0
+5	1	0	0:0
+2	2	0	3:0	0:0
+4	1	0	3:0
+5	1	0	0:0
+2	2	0	3:0	0:0
+4	1	0	3:0
+5	1	0	0:0
+
+forming_panel cases 4
+name	console_item	row_item	console_panel	panel_caption	panel_page	dialogue_words	control_table	row_type	row_password	row_death	row_count	open_dialogue	first_change	change_count	first_call	call_count
+type 4, death 2, count 3, password 0	0:0	7:0	1:0	5:0	2:0	3:0	6:0	4	0	2	3	4:0	0	0	0	26
+type 0, death 1, count 0, password 1	0:0	7:0	1:0	5:0	2:0	3:0	6:0	0	1	1	0	4:0	0	1	26	25
+type 6, death 3, count 12, password 0	0:0	7:0	1:0	5:0	2:0	3:0	6:0	6	0	3	12	4:0	1	0	51	26
+type 5, death 0, count 1, password 1	0:0	7:0	1:0	5:0	2:0	3:0	6:0	5	1	0	1	4:0	1	1	77	30
+
+forming_panel changes 2
+buffer	offset	value
+1	193	0x01
+1	193	0x01
+
+forming_panel calls 107
+called	argument_count	result	arguments
+0	3	0	5:0	7:126	0
+1	3	0	-2:0	7:126	-2:0
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+1	3	0	-2:0	-3:0	-2:0
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	-3:0	14
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	-2:0	1
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	7:217	3
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+7	2	0	1:0	7:581
+8	4	0	1:0	7:650	7:779	7:908
+0	3	0	5:0	7:126	0
+1	3	0	-2:0	7:126	-2:0
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+1	3	0	-2:0	-3:0	-2:0
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	-3:0	9
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	7:217	3
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+7	2	0	1:0	7:581
+8	4	0	1:0	7:650	7:779	7:908
+3	2	0	-2:0	0
+4	3	0	-2:0	8	1
+5	3	0	3:0	-3:0	-2:0
+6	1	0	2:0
+0	3	0	5:0	7:126	0
+1	3	0	-2:0	7:126	-2:0
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+1	3	0	-2:0	-3:0	-2:0
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	-3:0	10
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	-2:0	2
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	7:217	0
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+7	2	0	1:0	7:581
+8	4	0	1:0	7:650	7:779	7:908
+0	3	0	5:0	7:126	0
+1	3	0	-2:0	7:126	-2:0
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+1	3	0	-2:0	-3:0	-2:0
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	-3:0	7
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	-2:0	1
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+3	2	0	-2:0	0
+2	3	0	-2:0	7:217	3
+5	3	0	3:0	-3:0	-2:0
+3	2	0	-2:0	1
+6	1	0	2:0
+7	2	0	1:0	7:581
+8	4	0	1:0	7:650	7:779	7:908
+3	2	0	-2:0	0
+4	3	0	-2:0	8	1
+5	3	0	3:0	-3:0	-2:0
+6	1	0	2:0
+
+progress_panel cases 5
+name	console_item	row_item	console_panel	row_players	first_call	call_count
+0 players of 0 reported	0:0	2:0	1:0	0	0	10
+1 players of 1 reported	0:0	2:0	1:0	1	10	10
+3 players of 3 reported	0:0	2:0	1:0	3	20	10
+2 players of 3 reported	0:0	2:0	1:0	2	30	10
+8 players of 8 reported	0:0	2:0	1:0	8	40	10
+
+progress_panel calls 50
+called	argument_count	result	arguments
+0	2	0	1:0	2:1037
+1	2	0	1:0	-2:0
+2	7	0	1:0	0	0	0	0	0	0
+2	7	0	1:0	1	0	0	0	0	0
+2	7	0	1:0	2	0	0	0	0	0
+2	7	0	1:0	3	0	0	0	0	0
+2	7	0	1:0	4	0	0	0	0	0
+2	7	0	1:0	5	0	0	0	0	0
+2	7	0	1:0	6	0	0	0	0	0
+2	7	0	1:0	7	0	0	0	0	0
+0	2	0	1:0	2:1037
+1	2	0	1:0	-2:0
+2	7	0	1:0	0	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	1	0	0	0	0	0
+2	7	0	1:0	2	0	0	0	0	0
+2	7	0	1:0	3	0	0	0	0	0
+2	7	0	1:0	4	0	0	0	0	0
+2	7	0	1:0	5	0	0	0	0	0
+2	7	0	1:0	6	0	0	0	0	0
+2	7	0	1:0	7	0	0	0	0	0
+0	2	0	1:0	2:1037
+1	2	0	1:0	-2:0
+2	7	0	1:0	0	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	1	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	2	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	3	0	0	0	0	0
+2	7	0	1:0	4	0	0	0	0	0
+2	7	0	1:0	5	0	0	0	0	0
+2	7	0	1:0	6	0	0	0	0	0
+2	7	0	1:0	7	0	0	0	0	0
+0	2	0	1:0	2:1037
+1	2	0	1:0	-2:0
+2	7	0	1:0	0	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	1	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	2	0	0	0	0	0
+2	7	0	1:0	3	0	0	0	0	0
+2	7	0	1:0	4	0	0	0	0	0
+2	7	0	1:0	5	0	0	0	0	0
+2	7	0	1:0	6	0	0	0	0	0
+2	7	0	1:0	7	0	0	0	0	0
+0	2	0	1:0	2:1037
+1	2	0	1:0	-2:0
+2	7	0	1:0	0	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	1	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	2	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	3	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	4	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	5	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	6	-2:0	0	-2:0	-2:0	0
+2	7	0	1:0	7	-2:0	0	-2:0	-2:0	0
+
+player_line cases 4
+name	panel_item	line	player	user	kills	losses	icon	panel_names[8]	panel_killed[8]	panel_lost[8]	panel_ranks[8]	control_table	kills_control_table	losses_control_table	first_change	change_count	first_call	call_count
+first line	0:0	0	1:0	77	1:32	1:64	5	2:0	2:0	2:0	2:0	2:0	2:0	2:0	2:0	3:0	3:0	3:0	3:0	3:0	3:0	3:0	3:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	5:0	5:0	5:0	5:0	5:0	5:0	5:0	5:0	6:0	6:0	6:0	0	6	0	6
+last line	0:0	7	1:0	77	1:32	1:64	5	2:0	2:0	2:0	2:0	2:0	2:0	2:0	2:0	3:0	3:0	3:0	3:0	3:0	3:0	3:0	3:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	5:0	5:0	5:0	5:0	5:0	5:0	5:0	5:0	6:0	6:0	6:0	6	6	6	6
+no player	0:0	2	0	77	1:32	1:64	5	2:0	2:0	2:0	2:0	2:0	2:0	2:0	2:0	3:0	3:0	3:0	3:0	3:0	3:0	3:0	3:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	5:0	5:0	5:0	5:0	5:0	5:0	5:0	5:0	6:0	6:0	6:0	12	1	12	4
+empty name	0:0	2	1:0	77	1:32	1:64	5	2:0	2:0	2:0	2:0	2:0	2:0	2:0	2:0	3:0	3:0	3:0	3:0	3:0	3:0	3:0	3:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	5:0	5:0	5:0	5:0	5:0	5:0	5:0	5:0	6:0	6:0	6:0	13	1	16	4
+
+player_line changes 14
+buffer	offset	value
+0	329	0x4d
+0	365	0x01
+0	366	0x1b
+0	368	0x38
+0	369	0x03
+5	20	0x00
+0	357	0x4d
+0	477	0x01
+0	478	0x1b
+0	480	0x38
+0	481	0x03
+5	20	0x00
+5	20	0x00
+5	20	0x00
+
+player_line calls 20
+called	argument_count	result	arguments
+0	3	0	2:0	1:0	1
+0	3	0	3:0	1:32	0
+0	3	0	4:0	1:64	0
+1	2	0	0:361	1
+2	2	0	0:361	3
+3	3	0	5:0	1	0
+0	3	0	2:0	1:0	1
+0	3	0	3:0	1:32	0
+0	3	0	4:0	1:64	0
+1	2	0	0:473	1
+2	2	0	0:473	3
+3	3	0	5:0	1	0
+0	3	0	2:0	-3:0	0
+0	3	0	3:0	-3:0	0
+0	3	0	4:0	-3:0	0
+3	3	0	5:0	0	0
+0	3	0	2:0	-3:0	0
+0	3	0	3:0	-3:0	0
+0	3	0	4:0	-3:0	0
+3	3	0	5:0	0	0
+
+rank_strip cases 7
+name	known	answer	session_crusades	panel_controls[8]	panel_pictures[8]	panel_names[29]	panel_busy	open_panel	open_session	first_change	change_count	first_call	call_count
+crusades 0, Vex, icon 5, found 1, named 1	1	0:0	0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	0	44	0	0	0	0	0	0	3:0	0	0	0	3:16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	2:0	1:0	0	4	0	5
+crusades 1, Vex, icon 5, found 1, named 1	1	0:0	1	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	0	44	0	0	0	0	0	0	3:0	0	0	0	3:16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	2:0	1:0	4	4	5	5
+crusades 0, Mor, icon 0, found 1, named 1	1	0:0	0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	0	44	0	0	0	0	0	0	3:0	0	0	0	3:16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	2:0	1:0	8	4	10	6
+crusades 1, Mor, icon 19, found 1, named 1	1	0:0	1	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	0	44	0	0	0	0	0	0	3:0	0	0	0	3:16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	2:0	1:0	12	4	16	6
+crusades 0, Zed, icon 5, found 1, named 1	1	0:0	0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	0	44	0	0	0	0	0	0	3:0	0	0	0	3:16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	2:0	1:0	16	1	22	3
+crusades 0, Vex, icon 5, found 0, named 1	1	0:0	0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	0	44	0	0	0	0	0	0	3:0	0	0	0	3:16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	2:0	1:0	17	1	25	2
+crusades 0, Vex, icon 5, found 1, named 0	1	0:0	0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	4:0	0	44	0	0	0	0	0	0	3:0	0	0	0	3:16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	2:0	1:0	18	2	27	3
+
+rank_strip changes 20
+buffer	offset	value
+2	297	0x07
+2	501	0x00
+3	143	0x00
+4	20	0x01
+2	297	0x07
+2	501	0x00
+3	143	0x00
+4	20	0x01
+2	301	0x07
+2	501	0x00
+3	143	0x00
+4	20	0x01
+2	301	0x07
+2	501	0x00
+3	143	0x00
+4	20	0x01
+3	143	0x00
+2	501	0x00
+2	501	0x00
+3	143	0x00
+
+rank_strip calls 30
+called	argument_count	result	arguments
+0	2	0	-2:0	0
+1	3	1	0:0	-3:0	-2:0
+2	3	1	0:0	-3:0	-2:0
+4	4	7	-3:0	-3:0	5	9
+5	3	0	4:0	1	7
+0	2	0	-2:0	0
+1	3	1	0:0	-3:0	-2:0
+2	3	1	0:0	-3:0	-2:0
+4	4	7	-3:0	-3:0	5	9
+5	3	0	4:0	1	7
+0	2	0	-2:0	0
+1	3	1	0:0	-3:0	-2:0
+2	3	1	0:0	-3:0	-2:0
+3	1	0	44
+4	4	7	-3:0	-3:0	0	9
+5	3	0	4:0	1	7
+0	2	0	-2:0	0
+1	3	1	0:0	-3:0	-2:0
+2	3	1	0:0	-3:0	-2:0
+3	1	0	44
+4	4	7	-3:0	-3:0	19	9
+5	3	0	4:0	1	7
+0	2	0	-2:0	0
+1	3	1	0:0	-3:0	-2:0
+2	3	1	0:0	-3:0	-2:0
+0	2	0	-2:0	0
+1	3	0	0:0	-3:0	-2:0
+0	2	0	-2:0	0
+1	3	1	0:0	-3:0	-2:0
+2	3	0	0:0	-3:0	-2:0
+
+type_choice cases 4
+name	dialogue_item	dialogue_two	dialogue_three	dialogue_three_plus	dialogue_four	first_call	call_count
+type 0	0:0	1:0	2:0	3:0	4:0	0	6
+type 1	0:0	1:0	2:0	3:0	4:0	6	9
+type 2	0:0	1:0	2:0	3:0	4:0	15	9
+type 4	0:0	1:0	2:0	3:0	4:0	24	9
+
+type_choice calls 33
+called	argument_count	result	arguments
+0	1	0	0:0
+1	2	0	1:0	2
+1	2	0	2:0	2
+1	2	0	3:0	2
+1	2	0	4:0	2
+1	2	0	1:0	1
+0	1	1	0:0
+1	2	0	1:0	2
+1	2	0	2:0	2
+1	2	0	3:0	2
+1	2	0	4:0	2
+1	2	0	1:0	1
+1	2	0	2:0	0
+1	2	0	3:0	0
+1	2	0	4:0	0
+0	1	2	0:0
+1	2	0	1:0	2
+1	2	0	2:0	2
+1	2	0	3:0	2
+1	2	0	4:0	2
+1	2	0	1:0	0
+1	2	0	2:0	1
+1	2	0	3:0	2
+1	2	0	4:0	2
+0	1	4	0:0
+1	2	0	1:0	2
+1	2	0	2:0	2
+1	2	0	3:0	2
+1	2	0	4:0	2
+1	2	0	1:0	1
+1	2	0	2:0	0
+1	2	0	3:0	0
+1	2	0	4:0	0
+
+host_submit cases 8
+name	dialogue_item	event_item	event_control	dialogue_cancel	dialogue_okay	dialogue_name_entry	dialogue_password_entry	dialogue_types	dialogue_novice	dialogue_seasoned	dialogue_expert	dialogue_two	dialogue_three	dialogue_four	dialogue_ends	okay_state	name_entry_text	name_entry_length	name_entry_room	password_entry_text	password_entry_length	password_entry_room	novice_state	seasoned_state	expert_state	two_state	three_state	four_state	ends_state	session_lobby	open_screen	open_session	first_change	change_count	first_call	call_count
+open battle	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	8:0	9:0	10:0	11:0	12:0	13:0	1	14:1	10	127	0	0	127	2	1	2	1	2	2	1	77	19:0	16:0	0	1	0	9
+locked battle	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	8:0	9:0	10:0	11:0	12:0	13:0	1	14:1	9	127	15:1	6	127	1	2	2	2	1	2	2	77	19:0	16:0	1	1	9	9
+fifth race ticked	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	8:0	9:0	10:0	11:0	12:0	13:0	1	14:1	9	127	0	0	127	2	2	1	2	2	1	1	77	19:0	16:0	2	1	18	11
+fifth race unticked	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	8:0	9:0	10:0	11:0	12:0	13:0	1	14:1	9	127	0	0	127	2	1	2	1	2	2	1	77	19:0	16:0	3	1	29	10
+long words	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	8:0	9:0	10:0	11:0	12:0	13:0	1	14:1	70	127	15:1	70	127	2	1	2	1	2	2	2	77	19:0	16:0	4	1	39	9
+no name	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	8:0	9:0	10:0	11:0	12:0	13:0	1	0	0	127	15:1	1	127	2	1	2	1	2	2	1	77	19:0	16:0	5	0	48	4
+cancel	1:0	0:0	3:0	3:0	2:0	4:0	5:0	6:0	7:0	8:0	9:0	10:0	11:0	12:0	13:0	1	14:1	10	127	0	0	127	2	1	2	1	2	2	1	77	19:0	16:0	5	1	52	0
+okay disabled	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	8:0	9:0	10:0	11:0	12:0	13:0	0	14:1	10	127	0	0	127	2	1	2	1	2	2	1	77	19:0	16:0	6	0	52	0
+
+host_submit changes 6
+buffer	offset	value
+1	23	0x01
+1	23	0x01
+1	23	0x01
+1	23	0x01
+1	23	0x01
+1	23	0x01
+
+host_submit calls 52
+called	argument_count	result	arguments
+0	2	0	2:0	0
+3	1	0	1:0
+4	0	18:0
+5	3	0	18:0	-3:0	1
+5	3	0	18:0	-3:0	2
+5	3	0	18:0	-3:0	1
+6	3	0	19:0	-3:0	-3:0
+8	8	0	77	0	-2:0	0	0	18:0	-3:0	-3:0
+9	1	0	18:0
+0	2	0	2:0	0
+3	1	2	1:0
+4	0	18:0
+5	3	0	18:0	-3:0	0
+5	3	0	18:0	-3:0	3
+5	3	0	18:0	-3:0	2
+6	3	0	19:0	-3:0	-3:0
+8	8	0	77	2	-2:0	-2:0	0	18:0	-3:0	-3:0
+9	1	0	18:0
+0	2	0	2:0	0
+3	1	2	1:0
+4	0	18:0
+5	3	0	18:0	-3:0	2
+5	3	0	18:0	-3:0	4
+5	3	0	18:0	-3:0	1
+6	3	17:0	19:0	-3:0	-3:0
+7	1	1	17:0
+5	3	0	18:0	-3:0	1
+8	8	0	77	2	-2:0	0	0	18:0	-3:0	-3:0
+9	1	0	18:0
+0	2	0	2:0	0
+3	1	1	1:0
+4	0	18:0
+5	3	0	18:0	-3:0	1
+5	3	0	18:0	-3:0	2
+5	3	0	18:0	-3:0	1
+6	3	17:0	19:0	-3:0	-3:0
+7	1	0	17:0
+8	8	0	77	1	-2:0	0	0	18:0	-3:0	-3:0
+9	1	0	18:0
+0	2	0	2:0	0
+3	1	4	1:0
+4	0	18:0
+5	3	0	18:0	-3:0	1
+5	3	0	18:0	-3:0	2
+5	3	0	18:0	-3:0	2
+6	3	0	19:0	-3:0	-3:0
+8	8	0	77	4	-2:0	-2:0	0	18:0	-3:0	-3:0
+9	1	0	18:0
+0	2	0	2:0	0
+1	1	20:0	135
+2	6	0	20:0	-3:0	1	0	0	0
+0	2	0	2:0	2
+
+meta_submit cases 8
+name	dialogue_item	event_item	event_control	dialogue_cancel	dialogue_okay	dialogue_name_entry	dialogue_password_entry	dialogue_two	dialogue_four	okay_state	name_entry_text	name_entry_length	name_entry_room	password_entry_text	password_entry_length	password_entry_room	two_state	four_state	session_lobby	open_screen	open_session	first_change	change_count	first_call	call_count
+two players	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	1	8:1	10	127	0	0	127	1	2	77	13:0	10:0	0	1	0	6
+four players, locked	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	1	8:1	9	127	9:1	6	127	2	1	77	13:0	10:0	1	1	6	6
+fifth race ticked	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	1	8:1	9	127	0	0	127	2	1	77	13:0	10:0	2	1	12	8
+fifth race unticked	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	1	8:1	9	127	0	0	127	1	2	77	13:0	10:0	3	1	20	7
+long words	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	1	8:1	70	127	9:1	70	127	1	2	77	13:0	10:0	4	1	27	6
+no name	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	1	0	0	127	9:1	1	127	1	2	77	13:0	10:0	5	0	33	4
+cancel	1:0	0:0	3:0	3:0	2:0	4:0	5:0	6:0	7:0	1	8:1	10	127	0	0	127	1	2	77	13:0	10:0	5	1	37	0
+okay disabled	1:0	0:0	2:0	3:0	2:0	4:0	5:0	6:0	7:0	0	8:1	10	127	0	0	127	1	2	77	13:0	10:0	6	0	37	0
+
+meta_submit changes 6
+buffer	offset	value
+1	23	0x01
+1	23	0x01
+1	23	0x01
+1	23	0x01
+1	23	0x01
+1	23	0x01
+
+meta_submit calls 37
+called	argument_count	result	arguments
+0	2	0	2:0	0
+3	0	12:0
+4	3	0	12:0	-3:0	2
+5	3	0	0	-3:0	-3:0
+7	8	0	77	5	-2:0	0	0	12:0	-3:0	-3:0
+8	1	0	12:0
+0	2	0	2:0	0
+3	0	12:0
+4	3	0	12:0	-3:0	4
+5	3	0	0	-3:0	-3:0
+7	8	0	77	5	-2:0	-2:0	0	12:0	-3:0	-3:0
+8	1	0	12:0
+0	2	0	2:0	0
+3	0	12:0
+4	3	0	12:0	-3:0	4
+5	3	11:0	0	-3:0	-3:0
+6	1	1	11:0
+4	3	0	12:0	-3:0	1
+7	8	0	77	5	-2:0	0	0	12:0	-3:0	-3:0
+8	1	0	12:0
+0	2	0	2:0	0
+3	0	12:0
+4	3	0	12:0	-3:0	2
+5	3	11:0	0	-3:0	-3:0
+6	1	0	11:0
+7	8	0	77	5	-2:0	0	0	12:0	-3:0	-3:0
+8	1	0	12:0
+0	2	0	2:0	0
+3	0	12:0
+4	3	0	12:0	-3:0	2
+5	3	0	0	-3:0	-3:0
+7	8	0	77	5	-2:0	-2:0	0	12:0	-3:0	-3:0
+8	1	0	12:0
+0	2	0	2:0	0
+1	1	14:0	135
+2	6	0	14:0	-3:0	1	0	0	0
+0	2	0	2:0	2
+
+meta_players cases 5
+name	dialogue_item	dialogue_two	dialogue_four	two_state	four_state	result
+two 1, four 2	0:0	1:0	2:0	1	2	2
+two 2, four 1	0:0	1:0	2:0	2	1	4
+two 2, four 2	0:0	1:0	2:0	2	2	1
+two 1, four 0	0:0	1:0	2:0	1	0	2
+two 0, four 1	0:0	1:0	2:0	0	1	4

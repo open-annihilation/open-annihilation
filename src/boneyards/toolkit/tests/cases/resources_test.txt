@@ -1,0 +1,40 @@
+open-annihilation reference cases, format 1
+checksum d2873d83377d2da0
+What the game does in fixed cases, for resources_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+cursor_pulse cases 10
+name	self	handler_frame	handler_start	handler_end	handler_service	handler_shown	handler_remaining	images_first	images_second	images_third	first_change	change_count	first_call	call_count
+first	0:0	0	1:0	1:12	2:0	0	0	41	72	93	0	2	0	1
+last	0:0	1	1:0	1:12	2:0	0	0	41	72	93	2	2	1	1
+wrap	0:0	2	1:0	1:12	2:0	0	0	41	72	93	4	2	2	1
+hold	0:0	2	1:0	1:12	2:0	0	1	41	72	93	6	1	3	0
+delay	0:0	1	1:0	1:12	2:0	0	5	41	72	93	7	1	3	0
+single	0:0	0	1:0	1:4	2:0	0	0	41	72	93	8	1	3	1
+empty	0:0	0	1:0	1:0	2:0	0	0	41	72	93	9	0	4	0
+negative	0:0	-1	1:0	1:12	2:0	0	0	41	72	93	9	0	4	0
+outside	0:0	3	1:0	1:12	2:0	0	0	41	72	93	9	0	4	0
+rollover	0:0	1	1:0	1:12	2:0	0	-2147483648	41	72	93	9	4	4	0
+
+cursor_pulse changes 13
+buffer	offset	value
+0	16	0x01
+0	1041	0x07
+0	16	0x02
+0	1041	0x07
+0	16	0x00
+0	1041	0x07
+0	1041	0x00
+0	1041	0x04
+0	1041	0x07
+0	1041	0xff
+0	1042	0xff
+0	1043	0xff
+0	1044	0x7f
+
+cursor_pulse calls 4
+called	argument_count	result	arguments
+0	2	7	2:0	72
+0	2	7	2:0	93
+0	2	7	2:0	41
+0	2	7	2:0	41

@@ -9,15 +9,12 @@
 // them, and the tags are gathered from the match's unit definitions the
 // first time one is asked.
 
-#include "definitions.hpp"
-#include "handles_internal.hpp"
-#include "internal.hpp"
-#include "lua_game.hpp"
+#include "oa/sim/brains/detail/definitions.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
+#include "oa/sim/brains/detail/lua_game.hpp"
 
-#include "oa/core/world.h"
 #include "oa/data/script_host/script_host.hpp"
-#include "oa/data/unit_definitions.hpp"
-#include "oa/sim/match_runtime.hpp"
 
 #include "lua.hpp"
 
@@ -56,12 +53,13 @@ bool fold_word(char* dest, std::size_t room, const char* text, std::size_t lengt
 /// The seat's units by type index, counted again only when a unit was made
 /// or freed since the last count, or the tick moved on.
 const uint32_t* own_types(lua_State* lua, Seat& seat) {
-    oa::World& world = seat.match->state();
-    const oa::Player& record = world.game.players[seat.player];
+    UnitChanges changes{};
+    if (!seat.hooks.unit_changes(seat.hooks.context, &changes))
+        return nullptr;
     UnitTally& tally = seat.tally;
-    const uint32_t types = world.unit_def_count;
-    if (tally.counted && tally.types == types && tally.tick == world.game.tick &&
-        tally.created == record.units_created && tally.live == record.unit_count)
+    const uint32_t types = changes.types;
+    if (tally.counted && tally.types == types && tally.tick == changes.tick &&
+        tally.created == changes.made && tally.live == changes.count)
         return tally.by_type.get();
     if (tally.by_type == nullptr || tally.types != types) {
         auto* memory = new (std::nothrow) uint32_t[types == 0 ? 1 : types]();
@@ -74,16 +72,10 @@ const uint32_t* own_types(lua_State* lua, Seat& seat) {
     } else {
         std::fill_n(tally.by_type.get(), types, 0u);
     }
-    uint32_t span = 0;
-    const oa::Unit* first = oa::world_player_units(&world, &record, &span);
-    for (uint32_t step = 0; first != nullptr && step < span; ++step) {
-        const uint16_t type = first[step].type_index;
-        if (type != 0 && type < types)
-            ++tally.by_type[type];
-    }
-    tally.tick = world.game.tick;
-    tally.created = record.units_created;
-    tally.live = record.unit_count;
+    const uint32_t span = seat.hooks.count_types(seat.hooks.context, tally.by_type.get(), types);
+    tally.tick = changes.tick;
+    tally.created = changes.made;
+    tally.live = changes.count;
     tally.counted = true;
     script_host::charge_work(lua, (span + slots_per_charge - 1) / slots_per_charge);
     return tally.by_type.get();
@@ -95,14 +87,15 @@ void build_tags(lua_State* lua, const Seat& seat) {
     lua_newtable(lua);
     const int tags = lua_gettop(lua);
     uint64_t units = 0;
-    const oa::World& world = seat.match->state();
-    const uint32_t types = std::min<uint32_t>(world.unit_def_count, 0x10000u);
+    UnitChanges changes{};
+    seat.hooks.unit_changes(seat.hooks.context, &changes);
+    const uint32_t types = std::min<uint32_t>(changes.types, 0x10000u);
     for (uint32_t type = 1; type < types; ++type) {
-        const data::unit_definitions::UnitDefinition* definition =
-            seat.match->unit_definition(static_cast<uint16_t>(type));
-        if (definition == nullptr)
-            continue;
-        for (const auto& word : definition->categories) {
+        std::string_view word;
+        for (uint32_t index = 0; seat.hooks.type_category(
+                 seat.hooks.context, static_cast<uint16_t>(type), index, &word
+             );
+             ++index) {
             char folded[tag_room];
             if (!fold_word(folded, sizeof folded, word.data(), word.size()))
                 continue;
@@ -158,7 +151,8 @@ int method_unit_count_of(lua_State* lua) {
         return luaL_error(lua, "%s", usage);
     script_host::charge_work(lua, script_host::element_charge);
     Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr || seat->player >= OA_PLAYER_COUNT) {
+    UnitChanges changes{};
+    if (!seat || !seat->hooks.unit_changes(seat->hooks.context, &changes)) {
         lua_pushnil(lua);
         return 1;
     }
@@ -181,8 +175,7 @@ int method_unit_count_of(lua_State* lua) {
     }
     // ALL holds every type, as the category registry's own ALL does.
     if (std::string_view(folded, length) == "all") {
-        const oa::Player& record = seat->match->state().game.players[seat->player];
-        lua_pushinteger(lua, static_cast<lua_Integer>(record.unit_count));
+        lua_pushinteger(lua, static_cast<lua_Integer>(changes.count));
         return 1;
     }
     push_tag(lua, *seat, folded, length);
@@ -222,8 +215,9 @@ void install_unit_counts(lua_State* state, Seat& seat) {
     // The match lays out each player's units once, Game.units_per_player
     // slots apiece, and a unit is made only in a free slot of its owner's
     // range. That is 3.1c's limit, or Enhanced Mode's larger one.
-    if (seat.match != nullptr)
-        lua_pushinteger(state, static_cast<lua_Integer>(seat.match->state().game.units_per_player));
+    int32_t limit{};
+    if (seat.hooks.unit_limit(seat.hooks.context, &limit))
+        lua_pushinteger(state, limit);
     else
         lua_pushnil(state);
     set_game_field(state, seat, "unit_limit");

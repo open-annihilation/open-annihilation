@@ -23,6 +23,10 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::platform {
+struct GameIdentity;
+}
+
 namespace oa::ui::game_files {
 
 using oa::ui::display_layout::Insets;
@@ -36,17 +40,16 @@ using oa::ui::touch_hud::DeviceClass;
 /// A colour, 0 to 255 a channel.
 using Colour = oa::ui::kit::Colour;
 
-inline constexpr Colour background_colour =
+inline constexpr auto background_colour =
     oa::ui::kit::screen_colour::background; ///< the screen behind everything
-inline constexpr Colour panel_colour =
-    oa::ui::kit::screen_colour::panel;                                  ///< cards, rows and sheets
-inline constexpr Colour line_colour = oa::ui::kit::screen_colour::line; ///< outlines and dividers
-inline constexpr Colour text_colour = oa::ui::kit::screen_colour::text; ///< text
-inline constexpr Colour dim_colour = oa::ui::kit::screen_colour::dim;   ///< secondary text
-inline constexpr Colour green_colour =
+inline constexpr auto panel_colour = oa::ui::kit::screen_colour::panel; ///< cards, rows and sheets
+inline constexpr auto line_colour = oa::ui::kit::screen_colour::line;   ///< outlines and dividers
+inline constexpr auto text_colour = oa::ui::kit::screen_colour::text;   ///< text
+inline constexpr auto dim_colour = oa::ui::kit::screen_colour::dim;     ///< secondary text
+inline constexpr auto green_colour =
     oa::ui::kit::screen_colour::green; ///< the main button, found, done
-inline constexpr Colour amber_colour = oa::ui::kit::screen_colour::amber; ///< warnings
-inline constexpr Colour red_colour = oa::ui::kit::screen_colour::red;     ///< problems and removals
+inline constexpr auto amber_colour = oa::ui::kit::screen_colour::amber; ///< warnings
+inline constexpr auto red_colour = oa::ui::kit::screen_colour::red;     ///< problems and removals
 
 inline constexpr float min_button_points = 44.0f; ///< every button is at least this high
 inline constexpr float pick_reach_points = oa::ui::touch_hud::gadget_pick_points; ///< 22 pt
@@ -126,17 +129,24 @@ enum class Problem : uint8_t {
 
 /// The parts' rows (mirrors oa::app::game_files::Part, plus the rows only S3 and S8 show).
 enum class PartKind : uint8_t {
-    game_archives,    ///< totala1-4.hpi, worlds.hpi
-    update_31c,       ///< rev31.gp3
-    core_contingency, ///< the Core Contingency expansion
-    battle_tactics,   ///< the Battle Tactics expansion
-    extra,            ///< other archives at the top
-    music,            ///< music/
-    movies,           ///< the intro and ending movies
-    mod,              ///< one mod
-    left_out,         ///< the files left out
-    demo,             ///< the demo's installer
-    demo_data,        ///< the demo's unpacked data
+    game_archives,        ///< totala1-4.hpi, worlds.hpi
+    update_31c,           ///< rev31.gp3
+    core_contingency,     ///< the Core Contingency expansion
+    battle_tactics,       ///< the Battle Tactics expansion
+    extra,                ///< other archives at the top
+    music,                ///< music/
+    movies,               ///< the intro and ending movies
+    mod,                  ///< one mod
+    left_out,             ///< the files left out
+    demo,                 ///< the demo's installer
+    demo_data,            ///< the demo's unpacked data
+    kingdoms_base,        ///< TA: Kingdoms
+    kingdoms_iron_plague, ///< Iron Plague
+    kingdoms_online,      ///< the Boneyards and the Darien Crusades
+    kingdoms_movies,      ///< Kingdoms movies
+    kingdoms_music,       ///< Kingdoms music
+    kingdoms_maps,        ///< extra Kingdoms maps
+    kingdoms_atlas,       ///< the Atlas of Darien
 };
 
 /// A row's mark.
@@ -156,7 +166,7 @@ enum class Mark : uint8_t {
 struct PartRow {
     PartKind kind{};                   ///< which part
     std::string name{};                ///< a mod's name (for PartKind::mod); empty otherwise
-    std::string files{};               ///< "totala1.hpi, totala2.hpi, …" or "16 tracks"
+    std::string files{};               ///< the archives' names, comma separated, or "16 tracks"
     uint64_t bytes{};                  ///< its known size
     bool bytes_known = true;           ///< false when some sizes were not reported
     uint32_t count{};                  ///< files, or music tracks
@@ -184,6 +194,32 @@ struct Progress {
         seconds_left{}; ///< none: "working out the time left" (first 5 s, or a download waited on)
 };
 
+/// Wording and layout a caller hands this screen.
+///
+/// A default value is Total Annihilation's screen. The caller that opens the
+/// screen for another game fills it. The layout reads these fields and does
+/// not ask which game is running.
+struct FilesShown {
+    std::string_view title{};               ///< first-step title; empty keeps Total Annihilation's
+    std::string_view pick_folder{};         ///< pick-folder card; empty keeps the game in play's
+    std::string_view pick_folder_short{};   ///< the card's one line; empty keeps the game in play's
+    std::string_view copy_yourself{};       ///< copy-yourself card; empty keeps the platform steps
+    std::string_view copy_yourself_short{}; ///< that card's one line
+    std::string_view lead_when_copying{};   ///< lead when copying; empty keeps the first game
+    std::string_view lead_when_installed{}; ///< lead when the installed folder is played
+    std::string_view footer{};              ///< footer; empty keeps the OA settings hint
+    std::string_view cannot_play{};         ///< cannot-play sentence; empty keeps the marker text
+    std::string_view not_the_demo{};        ///< not-the-demo sentence; empty keeps the 1997 text
+    /// Demo name and installer size. Null is Total Annihilation's.
+    const oa::platform::GameIdentity* demo{};
+    bool installer_instead_of_demo{}; ///< the installer card, offered when pick_files is set
+    bool offers_other_game{};         ///< a button that chooses Total Annihilation
+    bool copying_lists_parts{};       ///< copying shows the parts, and Esc does nothing
+    bool unpack_uses_copy_size{};     ///< unpacking names the copy's size
+    bool hides_size_note{};           ///< the folder card has no size note
+    bool cannot_play_picks_folder{};  ///< cannot-play offers another folder
+};
+
 /// What the app tells the screen; the UI keeps only sheets, focus, scroll and presses.
 struct Model {
     Step step{Step::first_run};           ///< the step shown
@@ -191,10 +227,16 @@ struct Model {
     Banner banner{Banner::none};          ///< the banner shown
     Problem problem{Problem::not_a_game}; ///< S6's problem
     std::string version{};                ///< the header's version text, "v0.6"
+    FilesShown files{};                   ///< wording and layout the caller handed
+    bool choosing_install{};              ///< the candidates are installed games, not subfolders
+    bool found_install{};                 ///< show the single game's folder in a notice
     bool management{};                    ///< opened from Settings: Back goes to S8, no OA · Aa
     bool offers_pick_folder{};            ///< capability pick_folder
     bool offers_pick_files{};             ///< capability pick_files
     bool offers_copy_yourself{};          ///< capability shared_documents (card 2)
+    bool offers_demo_download{};          ///< S1: this game's demo is available from Core Prime
+    bool downloading_demo{};              ///< S1: show just the download and Cancel
+    std::string demo_download_status{};   ///< S1: progress or a problem, in the player's language
     std::array<std::string, 8> words{};   ///< GameFilesText words, by its order; empty: neutral
     std::string location{};               ///< the source's display location
     std::string detail{};                 ///< the engine's or the importer's sentence (S6, banner)
@@ -219,6 +261,7 @@ struct Model {
     bool space_short{};                   ///< not enough space
     std::vector<PartKind> fitting_off{};  ///< parts whose switch would make it fit
     bool demo{};                          ///< the demo route: its single row, and S2 names a file
+    bool package{};                       ///< a disk image, an installer or an application is read
     Progress progress{};                  ///< S4
     std::string ready_summary{}; ///< S5 "Total Annihilation 3.1c with …" (texts.cpp builds it)
     std::array<bool, 11>
@@ -270,6 +313,9 @@ enum class ControlKind : uint8_t {
     manage_remove_all,     ///< S8 Remove all game files…
     manage_cancel_pending, ///< S8 Cancel THE REPLACEMENT
     manage_done,           ///< S8 Done
+    choose_totala,         ///< switch from the Kingdoms routes to Total Annihilation
+    download_demo,         ///< S1 Download demo
+    cancel_download,       ///< S1 Cancel download
 };
 
 /// A control: its kind and, for repeated ones, its index. Each part that draws a control
@@ -300,6 +346,8 @@ enum class Command : uint8_t {
     redraw,                ///< only the look changed (sheet, switch, focus, scroll)
     pick_game_folder,      ///< show the picker for the game folder
     pick_installer,        ///< show the picker for the demo's installer
+    download_demo,         ///< fetch this game's demo installer
+    cancel_download,       ///< stop fetching the installer and keep the part
     pick_additions_folder, ///< show the picker for an additions folder
     pick_archives,         ///< show the picker for archives
     check_copied,          ///< I have copied it, Check again (S1 banner, S6 no game folder yet)
@@ -326,6 +374,7 @@ enum class Command : uint8_t {
     manage_cancel_pending, ///< S8 cancel the waiting replacement
     remove_demo_data,      ///< S8 remove the demo's unused data, after its confirm
     retry,                 ///< S6 TRY AGAIN (picker or staging)
+    choose_totala,         ///< choose Total Annihilation on the Kingdoms screen
     done,                  ///< S8 Done: close the screen
 };
 
@@ -392,6 +441,42 @@ struct Layout {
 /// @param demo the demo is installed
 /// @return the summary line
 [[nodiscard]] std::string summary_text(const std::array<bool, 11>& parts, uint32_t mods, bool demo);
+
+/// How many TA: Kingdoms parts Ready to copy shows. The array order is the base, Iron Plague,
+/// the Boneyards and the Darien Crusades, movies, music, extra maps, the Atlas of Darien.
+/// The Total Annihilation parts array stays eleven entries, through PartKind::demo_data.
+inline constexpr std::size_t kingdoms_part_count = 7;
+
+/// One TA: Kingdoms part on Ready to copy.
+struct KingdomsPartChoice {
+    PartKind kind{};      ///< which row the choice describes
+    std::string title{};  ///< the part's name
+    bool optional = true; ///< false for the base, which has no switch
+    bool present{};       ///< the folder holds it
+    bool on = true;       ///< the switch; the base stays on
+};
+
+/// The TA: Kingdoms rows, in kingdoms_part_count order.
+///
+/// @param present which parts the folder holds, in that order
+/// @return one row per part; the base has no switch
+[[nodiscard]] std::array<KingdomsPartChoice, kingdoms_part_count>
+kingdoms_part_choices(const std::array<bool, kingdoms_part_count>& present);
+
+/// Ready to play for TA: Kingdoms: "Total Annihilation: Kingdoms with Iron Plague and movies."
+///
+/// @param present which parts the copy holds, in kingdoms_part_count order
+/// @return the sentence
+[[nodiscard]] std::string kingdoms_ready_text(const std::array<bool, kingdoms_part_count>& present);
+
+/// Fills the wording and layout Total Annihilation: Kingdoms' Game files screen shows.
+///
+/// An empty FilesShown is Total Annihilation's screen. KingdomsScreen::open calls this with
+/// Kingdoms' record, which supplies the demo's name and the installer's size.
+///
+/// @param[in,out] model the screen
+/// @param game the record whose demo the download banner names
+void hand_other_game_files(Model& model, const oa::platform::GameIdentity& game);
 
 /// Lays a step out for a viewport (tablet or phone form by device_class).
 ///

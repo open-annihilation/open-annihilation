@@ -1,0 +1,9 @@
+progress 4 0 0 0
+progress 7 0 0 0
+progress 8 0 1 0
+dossier USER_STATUS int 1
+dossier ALLEGIANCE string A
+area 1 1 Halls
+room 1 11 1 1 0 Great Hall
+entered 1 11 0
+answer host_game {[Rover<S:command=launch_game><U:area_id=b><S:game_id=F-1><S:address=127.0.0.1><S:password=oak><S:session=F-1><I:creator=1><I:result=0><S:mission=dawn><I:playerlimit=2><I:game_type=0>]}

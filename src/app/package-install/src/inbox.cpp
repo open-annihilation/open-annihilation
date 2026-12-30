@@ -7,7 +7,9 @@
 #include "files.hpp"
 
 #include "oa/app/package_install/inbox.hpp"
+#include "oa/app/package_install/handoff.hpp"
 #include "oa/app/package_install/prompts.hpp"
+#include "oa/app/shell/start_options.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/platform/file_types.hpp"
 
@@ -16,6 +18,7 @@
 #include <deque>
 #include <exception>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -143,13 +146,18 @@ void post_package_file(const fs::path& file, const Origin& origin) {
     state.files.push_back(OpenedPackage{form, kept});
 }
 
-std::optional<OpenedPackage> take_package_file() {
+std::optional<OpenedPackage> take_package_file(std::optional<OriginKind> origin) {
     Kept& state = kept();
     const base::threads::LockGuard guard(state.lock);
-    if (state.files.empty())
+    if (origin && state.current)
         return std::nullopt;
-    OpenedPackage opened = std::move(state.files.front());
-    state.files.pop_front();
+    const auto next = std::ranges::find_if(state.files, [origin](const OpenedPackage& file) {
+        return !origin || file.origin.kind == *origin;
+    });
+    if (next == state.files.end())
+        return std::nullopt;
+    OpenedPackage opened = std::move(*next);
+    state.files.erase(next);
     state.current = opened;
     return opened;
 }
@@ -217,7 +225,7 @@ bool opens_file(const fs::path& file) {
         if (extension == type.extension &&
             type.opening == oa::platform::file_types::Opening::install)
             return true;
-    return false;
+    return kind_for_file(file) != nullptr;
 }
 
 void post_registry_file(const fs::path& file) {
@@ -252,7 +260,7 @@ bool registry_files_waiting() {
 
 bool opens_replay(const fs::path& file) {
     return extension_is(file, oa::platform::file_types::replay_extension) ||
-           extension_is(file, oa::platform::file_types::tad_extension);
+           extension_is(file, oa::platform::file_types::tad_extension) || extension_is(file, "tkd");
 }
 
 void post_replay_file(const fs::path& file) {
@@ -281,6 +289,18 @@ bool replay_files_waiting() {
     Kept& state = kept();
     const base::threads::LockGuard guard(state.lock);
     return !state.replays.empty();
+}
+
+bool collect_handed_files() {
+    const auto folder = handoff_folder();
+    if (!folder)
+        return false;
+    const auto files = take_handed_files(*folder);
+    for (const auto& file : files) {
+        detail::log_line("handed over by another start: " + detail::utf8_of(file));
+        post_opened_file(file);
+    }
+    return !files.empty();
 }
 
 void post_opened_file(const fs::path& file) {
@@ -421,6 +441,25 @@ std::optional<fs::path> handoff_folder() {
     Kept& state = kept();
     const base::threads::LockGuard guard(state.lock);
     return state.handoff;
+}
+
+void refuse_files_nobody_answers(const StartOptions& options, bool nobody_watches) {
+    if (options.check_mod_install || !nobody_watches)
+        return;
+    // A replay is copied into the Library with no question, watched or not.
+    const auto asked =
+        std::find_if_not(options.open_files.begin(), options.open_files.end(), opens_replay);
+    if (asked == options.open_files.end())
+        return;
+    std::string named;
+    for (const char8_t unit : asked->filename().u8string())
+        named += static_cast<char>(unit);
+    throw std::runtime_error(
+        named +
+        ": a file to open (.oamod, .oalang, .oamap, .oamut, .oabrain, .oakeys or .oareg), after "
+        "--open or on its own, is asked about before it installs, which a run on SDL's dummy or "
+        "offscreen video driver, or under CI, never shows; open it in a game someone watches"
+    );
 }
 
 } // namespace oa::app::package_install

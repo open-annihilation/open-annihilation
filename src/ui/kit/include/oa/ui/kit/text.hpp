@@ -12,8 +12,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/present/game_text.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/theme.hpp"
 
 #include <array>
@@ -72,10 +71,19 @@ enum class FontRole : uint8_t {
     return role == FontRole::small ? oa::present::TextFace::status : oa::present::TextFace::message;
 }
 
+/// Gives the characters an FNT font draws: the bytes it has glyphs for. A
+/// GUI font read as one (formats::fnt::Font::gaf_backed) draws its GUI
+/// font's characters: every glyph that is not the picture of glyph 0, its
+/// box for a missing character.
+///
+/// @param font the font
+/// @return the characters
+[[nodiscard]] present::FontCharacters fnt_font_characters(const formats::fnt::Font& font);
+
 /// The fonts a screen draws its texts in.
 struct Fonts {
-    oa::ui::frontend_renderer::TextFont regular; ///< labels, values and buttons
-    oa::ui::frontend_renderer::TextFont small;   ///< the section heading, the hints and the version
+    artless::TextFont regular; ///< labels, values and buttons
+    artless::TextFont small;   ///< the section heading, the hints and the version
     /// The characters each font draws, for UTF-8 texts such as a language's
     /// name in itself; the modern fonts draw the others.
     oa::present::FontCharacters regular_characters{};
@@ -136,9 +144,36 @@ modern_type(FontRole role, bool tracked, SizeClass size_class = SizeClass::compa
                : ModernType{steps.small_size, Weight::regular, Family::interface};
 }
 
+/// Returns the type the modern look draws a level of the type scale in at a
+/// size class, all in the one interface family (Barlow): title in Bold at
+/// title_size, label in SemiBold at label_size, body in Regular at body_size
+/// and small in Regular at small_size.
+///
+/// @param level the level of the type scale
+/// @param size_class the class whose steps it takes (Fonts::size_class)
+/// @return the type
+[[nodiscard]] constexpr ModernType
+modern_type(TextLevel level, SizeClass size_class = SizeClass::compact) noexcept {
+    using oa::platform::text_font::Family;
+    using oa::platform::text_font::Weight;
+    const Metrics& steps = metrics_of(size_class);
+    switch (level) {
+    case TextLevel::title:
+        return {steps.title_size, Weight::bold, Family::interface};
+    case TextLevel::label:
+        return {steps.label_size, Weight::semibold, Family::interface};
+    case TextLevel::body:
+        return {steps.body_size, Weight::regular, Family::interface};
+    case TextLevel::small:
+        return {steps.small_size, Weight::regular, Family::interface};
+    }
+    return {steps.body_size, Weight::regular, Family::interface};
+}
+
 /// Returns a line's width in the modern look: each character's advance at
-/// a scale of 1, and the tracking after each character but the last. The
-/// line is as wide in points at every scale it is drawn at (modern_line).
+/// a scale of 1, and the tracking after each character but the last. A space
+/// is never narrower than the font's own. The line is as wide in points at
+/// every scale it is drawn at (modern_line).
 ///
 /// @param fonts the modern look's stack
 /// @param text the text, in UTF-8
@@ -152,9 +187,10 @@ modern_type(FontRole role, bool tracked, SizeClass size_class = SizeClass::compa
     int32_t tracking
 );
 
-/// One character of a line in the modern look, drawn at a scale.
+/// One character of a line in the modern look, or the characters of a script
+/// whose letters join, drawn at a scale.
 struct ModernGlyph {
-    oa::platform::text_font::Coverage coverage{}; ///< the character, antialiased
+    oa::platform::text_font::Coverage coverage{}; ///< the characters, antialiased
     int32_t pen{}; ///< the pen's column, in pixels from the line's start
 };
 
@@ -162,15 +198,16 @@ struct ModernGlyph {
 struct ModernLine {
     int32_t width{}; ///< points, as modern_width gives it
     /// Its characters, or the whole line as one where nothing needs them
-    /// apart: at a scale of 1 without tracking.
+    /// apart: at a scale of 1 without tracking or a widened space.
     std::vector<ModernGlyph> glyphs{};
 };
 
 /// Draws a line in the modern look at a scale. Each character is drawn at
 /// the type's size times the scale, its pen at its pen at a scale of 1
 /// times the scale, rounded, so the line keeps the width its measure gave
-/// at every scale. A line in an alphabet Barlow lacks is drawn whole in
-/// the sans faces (oa::platform::text_font::Family).
+/// at every scale. Letters that are shaped together, as Bengali's and
+/// Devanagari's are, are drawn together at the pen of their first. A line in
+/// an alphabet Barlow lacks is drawn whole in the sans faces (oa::platform::text_font::Family).
 ///
 /// @param fonts the modern look's stack
 /// @param text the text, in UTF-8
@@ -199,7 +236,11 @@ struct ModernLine {
 
 /// Loads the game's fonts: the button font as the regular one and the label
 /// font as the small one, each readied for text in one colour. Their letters
-/// keep their shading and lose the dark outline round them.
+/// keep their shading and lose the dark outline round them. The capitals of
+/// French and Italian the fonts hold no picture for (À, È, Ê and their
+/// neighbours) are made of the letter and another letter's mark, so that a
+/// line in either language is drawn in one font, and the small font's
+/// umlauts have two plain dots close over their letters.
 ///
 /// Throws std::runtime_error when a font or the game's palette is missing, or a
 /// font is malformed.
@@ -219,6 +260,16 @@ struct ModernLine {
 /// @param text the text, in UTF-8
 /// @return the width, in points
 [[nodiscard]] int32_t text_width(const Fonts& fonts, FontRole role, std::string_view text);
+
+/// Returns a UTF-8 text's width at a level of the type scale: in the modern
+/// look, its width in modern_type(level, fonts.size_class); in the classic
+/// look, its width in classic_font(level).
+///
+/// @param fonts the fonts
+/// @param level the level of the type scale
+/// @param text the text, in UTF-8
+/// @return the width, in points
+[[nodiscard]] int32_t text_width(const Fonts& fonts, TextLevel level, std::string_view text);
 
 /// Returns a text's width with extra columns after each character but the last.
 ///
@@ -260,7 +311,8 @@ tracked_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t 
 
 /// Returns a text as a font shows it. Where the game font lacks the ellipsis
 /// or the mark between a location's folders, the characters it draws in their
-/// place are written instead: "..." and ">". A font the modern face stands in
+/// place are written instead: "..." and ">", and "oe" for French's ligature
+/// œ. A font the modern face stands in
 /// for wholly, and every text in the modern look, is returned unchanged.
 ///
 /// @param fonts the fonts
@@ -284,8 +336,8 @@ tracked_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t 
 /// @param colour the colour, red, green and blue
 /// @return the pen column after the text, in points
 int32_t draw_text(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
+    artless::Surface& target,
+    const artless::Placement& placement,
     const Fonts& fonts,
     FontRole role,
     std::string_view text,
@@ -317,12 +369,62 @@ enum class Align : uint8_t {
 /// @param colour the text's colour, red, green and blue
 /// @param tracking extra columns after each glyph but the last
 void draw_boxed_text(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
+    artless::Surface& target,
+    const artless::Placement& placement,
     const Fonts& fonts,
     FontRole role,
     std::string_view shown,
-    const oa::ui::frontend_renderer::SourceRect& box,
+    const artless::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking = 0
+);
+
+/// Draws a text in a box at a level of the type scale, its capitals centred
+/// on the box's height. In the modern look it draws in
+/// modern_type(level, fonts.size_class); in the classic look it draws in
+/// classic_font(level).
+///
+/// @param[in,out] target the surface
+/// @param placement where the picture lands
+/// @param fonts the fonts
+/// @param level the level of the type scale
+/// @param shown the text to draw, in UTF-8
+/// @param box the box, in points
+/// @param align where the text sits along the box's width
+/// @param colour the text's colour, red, green and blue
+/// @param tracking extra columns after each glyph but the last
+void draw_boxed_text(
+    artless::Surface& target,
+    const artless::Placement& placement,
+    const Fonts& fonts,
+    TextLevel level,
+    std::string_view shown,
+    const artless::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking = 0
+);
+
+/// Draws a text in a box in one type of the modern look, its capitals centred
+/// on the box's height: a line larger than the type scale's steps.
+///
+/// @param[in,out] target the surface
+/// @param placement where the picture lands
+/// @param fonts the fonts, in the modern look (modern_look)
+/// @param type the type
+/// @param shown the text to draw, in UTF-8
+/// @param box the box, in points
+/// @param align where the text sits along the box's width
+/// @param colour the text's colour, red, green and blue
+/// @param tracking extra points after each character but the last
+void draw_boxed_text(
+    artless::Surface& target,
+    const artless::Placement& placement,
+    const Fonts& fonts,
+    const ModernType& type,
+    std::string_view shown,
+    const artless::SourceRect& box,
     Align align,
     std::array<uint8_t, 3> colour,
     int32_t tracking = 0
@@ -461,6 +563,21 @@ inline constexpr std::string_view ellipsis = "\xE2\x80\xA6";
 /// @param measure a text's width
 /// @return the line as it fits; empty when not even the ellipsis fits
 [[nodiscard]] std::string fit(std::string_view text, int32_t width, const Measure& measure);
+
+/// Returns a sentence whose name is shortened until the sentence fits a width.
+///
+/// A package's name may be of any length, and the words around it say what
+/// happens. The name keeps as many whole characters as fit before "...", and
+/// at least one, so a sentence too wide for the room even so is still wider
+/// than it.
+///
+/// @param text the sentence, in UTF-8
+/// @param name the name in it; a sentence without it is returned whole
+/// @param width the room, in the measure's units
+/// @param measure a text's width
+/// @return the sentence, whole when it fits
+[[nodiscard]] std::string
+fit_name(std::string_view text, std::string_view name, int32_t width, const Measure& measure);
 
 /// Measures a screen's text in the modern fonts, at a size in canvas pixels,
 /// for a screen laid out in canvas pixels (the Game files screen and the

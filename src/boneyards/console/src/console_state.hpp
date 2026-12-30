@@ -173,9 +173,9 @@ struct PlanetHotspot {
 // planet is the galaxy model's territory.planet.
 struct BattleSummary {
     MainFrame* frame;
-    Surface background; // over the Main Frame's background image
-    Handle arm_logo;    // Widgets.gaf ArmCoreLogos frame 0
-    Handle core_logo;   // frame 1
+    Surface background{}; // over the Main Frame's background image
+    Handle arm_logo;      // Widgets.gaf ArmCoreLogos frame 0
+    Handle core_logo;     // frame 1
     Window* name;
     Window* owner;
     Window* battles_caption;

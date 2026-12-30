@@ -4,24 +4,24 @@
 // The read-only `me` object: the seat's player, economy, units, squads and
 // the built-in player's knowledge snapshot. Nothing here walks the seat's
 // units to count them. A start is nil, and an alliance list is empty, when
-// the seat has no match.
+// the seat has no match. Interface version 1 reads metal and energy as
+// fields of `me`. Interface version 2 reads the same figures as
+// `me.resources`, one row per resource, and those fields are nil.
 
-#include "handles_internal.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
-#include "internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
+#include "read_only.hpp"
 
 #include "oa/base/game_math.hpp"
-#include "oa/core/player_setup.h"
-#include "oa/core/world.h"
-#include "oa/data/limits.hpp"
 #include "oa/data/script_host/f32.hpp"
 #include "oa/data/script_host/fixed.hpp"
 #include "oa/data/script_host/script_host.hpp"
-#include "oa/sim/ai.hpp"
-#include "oa/sim/match_runtime.hpp"
 
 #include "lua.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -34,8 +34,6 @@ char me_getter_token;
 char me_method_token;
 char me_values_token;
 
-constexpr std::size_t most_members =
-    static_cast<std::size_t>(data::limits::highest_enhanced_units_per_player);
 constexpr uint64_t geometry_charge = 4;
 
 void push_nil(lua_State* lua) {
@@ -78,16 +76,27 @@ void ensure_table(lua_State* lua, const void* token) {
     lua_rawsetp(lua, LUA_REGISTRYINDEX, token);
 }
 
-const oa::Player* seat_record(lua_State* lua) {
+/// True when this seat still reads metal and energy as fields of `me`.
+bool legacy_fields(lua_State* lua) {
     const Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->player >= OA_PLAYER_COUNT)
-        return nullptr;
-    if (seat->match == nullptr) {
-        if (seat->calls.host.world == nullptr)
-            return nullptr;
-        return &seat->calls.host.world->game.players[seat->player];
-    }
-    return &seat->match->state().game.players[seat->player];
+    return seat == nullptr || seat->interface_version < interface_version_list;
+}
+
+/// Charges one unit and pushes nil when the seat is on the resource list.
+///
+/// @return true when the caller should read a metal or energy field
+bool legacy_store(lua_State* lua) {
+    if (legacy_fields(lua))
+        return true;
+    charge_one(lua);
+    push_nil(lua);
+    return false;
+}
+
+bool seat_record(lua_State* lua, PlayerRow* row) {
+    const Seat* seat = seat_of(lua);
+    return seat && seat->player < most_players &&
+           seat->hooks.player(seat->hooks.context, seat->player, row);
 }
 
 void push_hidden(lua_State* lua, const char* name) {
@@ -115,95 +124,6 @@ bool read_squad(lua_State* lua, int index, const char* method, uint32_t* squad_n
     return true;
 }
 
-bool kept_in_squad(const Seat& seat, uint32_t squad_number, uint16_t slot) noexcept {
-    if (squad_number != 0)
-        return true;
-    oa::World* world = nullptr;
-    if (seat.match == nullptr)
-        world = seat.calls.host.world;
-    else
-        world = &seat.match->state();
-    if (world == nullptr)
-        return false;
-    const oa::Unit* unit = oa::world_unit_at(world, slot);
-    if (unit == nullptr || unit->type_index == 0 || !oa::unit_is_live_target(unit->flags))
-        return false;
-    if (seat.calls.unit_squad == nullptr)
-        return unit->squad == 0;
-    try {
-        return seat.calls.unit_squad(const_cast<sim::ai::ComputerHost*>(&seat.calls.host), slot) ==
-               0;
-    } catch (const std::exception&) {
-        return false;
-    }
-}
-
-bool copy_members(
-    const Seat& seat,
-    uint32_t squad_number,
-    bool filter_squad_zero,
-    uint16_t* out,
-    std::size_t room,
-    std::size_t* used
-) {
-    *used = 0;
-    if (seat.match == nullptr) {
-        if (seat.calls.host.squad_size == nullptr || seat.calls.host.squad_member == nullptr)
-            return true;
-        try {
-            const auto squad = static_cast<sim::ai::Squad>(squad_number);
-            const uint32_t count =
-                seat.calls.host.squad_size(seat.calls.host.context, seat.player, squad);
-            for (uint32_t index = 0; index < count && *used < room; ++index) {
-                const uint16_t member = seat.calls.host.squad_member(
-                    seat.calls.host.context, seat.player, squad, index
-                );
-                if (filter_squad_zero && !kept_in_squad(seat, squad_number, member))
-                    continue;
-                out[*used] = member;
-                *used += 1;
-            }
-            return true;
-        } catch (const std::exception&) {
-            return false;
-        }
-    }
-    try {
-        if (seat.calls.host.squad_size != nullptr && seat.calls.host.squad_member != nullptr) {
-            const auto squad = static_cast<sim::ai::Squad>(squad_number);
-            const uint32_t count =
-                seat.calls.host.squad_size(seat.calls.host.context, seat.player, squad);
-            for (uint32_t index = 0; index < count && *used < room; ++index) {
-                const uint16_t member = seat.calls.host.squad_member(
-                    seat.calls.host.context, seat.player, squad, index
-                );
-                if (filter_squad_zero && !kept_in_squad(seat, squad_number, member))
-                    continue;
-                out[*used] = member;
-                *used += 1;
-            }
-            return true;
-        }
-        const auto members = seat.match->squad_members(seat.player, squad_number);
-        for (const uint16_t member : members) {
-            if (*used >= room)
-                break;
-            if (filter_squad_zero && !kept_in_squad(seat, squad_number, member))
-                continue;
-            out[*used] = member;
-            *used += 1;
-        }
-    } catch (const std::exception&) {
-        return false;
-    }
-    return true;
-}
-
-bool watching_player(const oa::World& world, const oa::Player& record) {
-    const oa::PlayerSetupInfo* info = oa::world_player_info(&world, &record);
-    return info != nullptr && (info->options & OA_SETUP_OPTION_WATCHER) != 0;
-}
-
 const oa::data::brain_facts::MapStart*
 mapped_start(const oa::data::brain_facts::GameFacts& facts, int16_t index) {
     for (const oa::data::brain_facts::MapStart& marker : facts.map_starts) {
@@ -213,14 +133,14 @@ mapped_start(const oa::data::brain_facts::GameFacts& facts, int16_t index) {
     return nullptr;
 }
 
-void push_player_start(lua_State* lua, const Seat& seat, const oa::World& world, uint8_t which) {
+void push_player_start(lua_State* lua, const Seat& seat, const PlayerRow& record, uint8_t which) {
     lua_pushnil(lua);
     lua_setfield(lua, -2, "start");
     lua_pushnil(lua);
     lua_setfield(lua, -2, "start_x");
     lua_pushnil(lua);
     lua_setfield(lua, -2, "start_z");
-    if (seat.facts == nullptr || seat.match == nullptr || which >= OA_PLAYER_COUNT)
+    if (seat.facts == nullptr || !record.has_start || which >= most_players)
         return;
     if (seat.facts->starts == oa::data::brain_facts::StartRule::unknown)
         return;
@@ -228,8 +148,7 @@ void push_player_start(lua_State* lua, const Seat& seat, const oa::World& world,
     const bool fixed = seat.facts->starts == oa::data::brain_facts::StartRule::fixed;
     if (!fixed && !own_row)
         return;
-    const oa::Player& record = world.game.players[which];
-    if (watching_player(world, record))
+    if (record.watching)
         return;
     const int16_t start_index = seat.facts->player_start[which];
     if (start_index < 0)
@@ -245,59 +164,14 @@ void push_player_start(lua_State* lua, const Seat& seat, const oa::World& world,
     lua_setfield(lua, -2, "start_z");
 }
 
-bool players_allied(const Seat& seat, uint8_t other) {
-    if (seat.calls.host.allied != nullptr)
-        return seat.calls.host.allied(seat.calls.host.context, seat.player, other);
-    if (seat.match == nullptr)
-        return false;
-    return seat.match->allied(seat.player, other);
-}
-
-std::size_t occupied_count(const Seat& seat) noexcept {
-    if (seat.player >= OA_PLAYER_COUNT)
-        return 0;
-    oa::World* world = nullptr;
-    if (seat.match == nullptr)
-        world = seat.calls.host.world;
-    else
-        world = &seat.match->state();
-    if (world == nullptr)
-        return 0;
-    const oa::Player& record = world->game.players[seat.player];
-    uint32_t span = 0;
-    const oa::Unit* first = oa::world_player_units(world, &record, &span);
-    if (first == nullptr)
-        return 0;
-    std::size_t found = 0;
-    for (uint32_t step = 0; step < span; ++step) {
-        if (first[step].type_index != 0)
-            ++found;
-    }
-    return found;
-}
-
-void push_side(lua_State* lua, const Seat& seat, const oa::Player& record) {
-    if (seat.match == nullptr) {
-        push_nil(lua);
-        return;
-    }
-    const oa::PlayerSetupInfo* info = oa::world_player_info(&seat.match->state(), &record);
-    if (info == nullptr)
+void push_index(lua_State* lua, int32_t index) {
+    if (index < 0)
         push_nil(lua);
     else
-        lua_pushinteger(lua, static_cast<lua_Integer>(info->side));
+        lua_pushinteger(lua, index);
 }
 
-void push_team(lua_State* lua, const oa::Player& record) {
-    if (record.team == OA_PLAYER_NO_TEAM)
-        push_nil(lua);
-    else
-        lua_pushinteger(lua, static_cast<lua_Integer>(record.team));
-}
-
-int32_t wrapped_difference(int32_t later, int32_t earlier) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(later) - static_cast<uint32_t>(earlier));
-}
+using oa::base::game_math::wrap_sub;
 
 bool read_endpoint(
     lua_State* lua, int index, const char* function, oa::FixedVec3* out, bool* hidden
@@ -305,21 +179,61 @@ bool read_endpoint(
     UnitRef ref{};
     if (to_unit(lua, index, &ref)) {
         const Seat* seat = seat_of(lua);
-        if (seat == nullptr || unit_access(*seat, ref, Access::seen) != Read::allow) {
-            *hidden = true;
-            return true;
-        }
-        const oa::Unit* unit = oa::world_unit_at(&seat->match->state(), ref.slot);
-        if (unit == nullptr) {
-            *hidden = true;
-            return true;
-        }
-        *out = unit->position;
-        *hidden = false;
+        *hidden = seat == nullptr || unit_access(*seat, ref, Access::seen) != Read::allow ||
+                  !seat->hooks.unit_place(seat->hooks.context, ref.slot, out);
         return true;
     }
     *hidden = false;
     return read_position(lua, index, function, out);
+}
+
+int32_t collect_resources(lua_State* lua, ResourceAmount* out, int32_t capacity) {
+    const Seat* seat = seat_of(lua);
+    if (!seat)
+        return 0;
+    const int32_t wrote = seat->hooks.resources(seat->hooks.context, out, capacity);
+    return std::clamp(wrote, 0, capacity);
+}
+
+/// Pushes one figure as `f32`, or nil when it is unknown.
+void push_figure(lua_State* lua, bool known, float value) {
+    if (!known)
+        push_nil(lua);
+    else
+        script_host::push_f32(lua, value);
+}
+
+/// Pushes one read-only resource row.
+void push_resource_row(lua_State* lua, const ResourceAmount& amount) {
+    lua_createtable(lua, 0, 7);
+    lua_pushstring(lua, amount.name == nullptr ? "" : amount.name);
+    lua_setfield(lua, -2, "name");
+    push_figure(lua, amount.known, amount.stored);
+    lua_setfield(lua, -2, "stored");
+    push_figure(lua, amount.known, amount.storage);
+    lua_setfield(lua, -2, "storage");
+    push_figure(lua, amount.known, amount.produced);
+    lua_setfield(lua, -2, "produced");
+    push_figure(lua, amount.known, amount.requested);
+    lua_setfield(lua, -2, "requested");
+    push_figure(lua, amount.known && amount.spent_known, amount.spent);
+    lua_setfield(lua, -2, "spent");
+    if (!amount.known)
+        push_nil(lua);
+    else
+        lua_pushnumber(lua, amount.surplus);
+    lua_setfield(lua, -2, "surplus");
+    push_read_only(lua, "me is read-only");
+}
+
+/// Pushes a fresh read-only list of `count` rows.
+void push_resource_list(lua_State* lua, const ResourceAmount* amounts, int32_t count) {
+    lua_createtable(lua, count, 0);
+    for (int32_t index = 0; index < count; ++index) {
+        push_resource_row(lua, amounts[index]);
+        lua_rawseti(lua, -2, static_cast<lua_Integer>(index) + 1);
+    }
+    push_read_only(lua, "me is read-only");
 }
 
 extern "C" {
@@ -380,227 +294,127 @@ int getter_options(lua_State* lua) {
 
 int getter_name(lua_State* lua) {
     charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
+    PlayerRow row;
+    if (!seat_record(lua, &row))
         push_nil(lua);
-        return 1;
-    }
-    push_text(lua, record->name, sizeof record->name);
+    else
+        lua_pushlstring(lua, row.name.data(), row.name.size());
     return 1;
 }
 
 int getter_side(lua_State* lua) {
     charge_one(lua);
-    const Seat* seat = seat_of(lua);
-    const oa::Player* record = seat_record(lua);
-    if (seat == nullptr || record == nullptr) {
+    PlayerRow row;
+    if (!seat_record(lua, &row))
         push_nil(lua);
-        return 1;
-    }
-    push_side(lua, *seat, *record);
-    return 1;
-}
-
-int getter_side_name(lua_State* lua) {
-    charge_one(lua);
-    const Seat* seat = seat_of(lua);
-    const oa::Player* record = seat_record(lua);
-    if (seat == nullptr || seat->match == nullptr || record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    const oa::World& world = seat->match->state();
-    const oa::PlayerSetupInfo* info = oa::world_player_info(&world, record);
-    const oa::Side* side = info != nullptr ? oa::world_side(&world, info->side) : nullptr;
-    if (side == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_text(lua, side->name, sizeof side->name);
+    else
+        push_index(lua, row.side);
     return 1;
 }
 
 int getter_team(lua_State* lua) {
     charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
+    PlayerRow row;
+    if (!seat_record(lua, &row))
         push_nil(lua);
-        return 1;
-    }
-    push_team(lua, *record);
+    else
+        push_index(lua, row.team);
     return 1;
 }
 
 int getter_color(lua_State* lua) {
     charge_one(lua);
-    const Seat* seat = seat_of(lua);
-    const oa::Player* record = seat_record(lua);
-    if (seat == nullptr || seat->match == nullptr || record == nullptr) {
+    PlayerRow row;
+    if (!seat_record(lua, &row))
         push_nil(lua);
-        return 1;
-    }
-    const oa::PlayerSetupInfo* info = oa::world_player_info(&seat->match->state(), record);
-    if (info == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(info->color));
+    else
+        push_index(lua, row.colour);
     return 1;
 }
 
-int getter_energy(lua_State* lua) {
+int getter_side_name(lua_State* lua) {
     charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
+    PlayerRow row;
+    if (!seat_record(lua, &row) || row.side_name.data() == nullptr)
         push_nil(lua);
+    else
+        lua_pushlstring(lua, row.side_name.data(), row.side_name.size());
+    return 1;
+}
+
+// The first interface names each store separately. Only seats with both
+// stores expose these fields.
+int legacy_amount(lua_State* lua, int index, float ResourceAmount::* figure) {
+    if (!legacy_store(lua))
         return 1;
-    }
-    script_host::push_f32(lua, record->energy);
+    charge_one(lua);
+    ResourceAmount stores[2]{};
+    if (collect_resources(lua, stores, 2) != 2 || !stores[index].known ||
+        (figure == &ResourceAmount::spent && !stores[index].spent_known))
+        push_nil(lua);
+    else if (figure == nullptr)
+        lua_pushnumber(lua, stores[index].surplus);
+    else
+        script_host::push_f32(lua, stores[index].*figure);
     return 1;
 }
 
 int getter_metal(lua_State* lua) {
-    charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_f32(lua, record->metal);
-    return 1;
-}
-
-int getter_energy_storage(lua_State* lua) {
-    charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_f32(lua, record->energy_storage);
-    return 1;
+    return legacy_amount(lua, 0, &ResourceAmount::stored);
 }
 
 int getter_metal_storage(lua_State* lua) {
-    charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_f32(lua, record->metal_storage);
-    return 1;
-}
-
-int getter_energy_produced(lua_State* lua) {
-    charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_f32(lua, record->energy_produced);
-    return 1;
+    return legacy_amount(lua, 0, &ResourceAmount::storage);
 }
 
 int getter_metal_produced(lua_State* lua) {
-    charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_f32(lua, record->metal_produced);
-    return 1;
-}
-
-int getter_energy_requested(lua_State* lua) {
-    charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_f32(lua, record->energy_requested);
-    return 1;
+    return legacy_amount(lua, 0, &ResourceAmount::produced);
 }
 
 int getter_metal_requested(lua_State* lua) {
-    charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_f32(lua, record->metal_requested);
-    return 1;
-}
-
-// What the seat's economy paid out at its last settlement. A seat with no
-// match has no settlement, so the field is nil.
-int push_spent(lua_State* lua, bool metal) {
-    charge_one(lua);
-    const Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr || seat->player >= OA_PLAYER_COUNT) {
-        push_nil(lua);
-        return 1;
-    }
-    if (seat->replay_seat) {
-        const ReplayEconomy& rates = seat->replay_economy;
-        script_host::push_f32(lua, metal ? rates.metal_spent : rates.energy_spent);
-        return 1;
-    }
-    const match_runtime::SettledSpending spending = seat->match->settled_spending(seat->player);
-    script_host::push_f32(lua, metal ? spending.metal : spending.energy);
-    return 1;
-}
-
-int getter_energy_spent(lua_State* lua) {
-    return push_spent(lua, false);
+    return legacy_amount(lua, 0, &ResourceAmount::requested);
 }
 
 int getter_metal_spent(lua_State* lua) {
-    return push_spent(lua, true);
-}
-
-int getter_energy_surplus(lua_State* lua) {
-    charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushnumber(lua, oa::player_energy_surplus(record));
-    return 1;
+    return legacy_amount(lua, 0, &ResourceAmount::spent);
 }
 
 int getter_metal_surplus(lua_State* lua) {
-    charge_one(lua);
-    const oa::Player* record = seat_record(lua);
-    if (record == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushnumber(lua, oa::player_metal_surplus(record));
-    return 1;
+    return legacy_amount(lua, 0, nullptr);
+}
+
+int getter_energy(lua_State* lua) {
+    return legacy_amount(lua, 1, &ResourceAmount::stored);
+}
+
+int getter_energy_storage(lua_State* lua) {
+    return legacy_amount(lua, 1, &ResourceAmount::storage);
+}
+
+int getter_energy_produced(lua_State* lua) {
+    return legacy_amount(lua, 1, &ResourceAmount::produced);
+}
+
+int getter_energy_requested(lua_State* lua) {
+    return legacy_amount(lua, 1, &ResourceAmount::requested);
+}
+
+int getter_energy_spent(lua_State* lua) {
+    return legacy_amount(lua, 1, &ResourceAmount::spent);
+}
+
+int getter_energy_surplus(lua_State* lua) {
+    return legacy_amount(lua, 1, nullptr);
 }
 
 int getter_tick(lua_State* lua) {
     charge_one(lua);
     const Seat* seat = seat_of(lua);
-    if (seat == nullptr) {
+    uint32_t tick{};
+    if (seat && seat->hooks.match_tick(seat->hooks.context, &tick))
+        lua_pushinteger(lua, tick);
+    else
         push_nil(lua);
-        return 1;
-    }
-    if (seat->match == nullptr) {
-        if (seat->calls.host.world == nullptr) {
-            push_nil(lua);
-            return 1;
-        }
-        lua_pushinteger(lua, static_cast<lua_Integer>(seat->calls.host.world->game.tick));
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(seat->match->state().game.tick));
     return 1;
 }
 
@@ -621,7 +435,7 @@ int getter_replay(lua_State* lua) {
 int getter_refused(lua_State* lua) {
     charge_one(lua);
     const Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr) {
+    if (seat == nullptr || !seat->hooks.counts_refused_assignments) {
         push_nil(lua);
         return 1;
     }
@@ -650,34 +464,17 @@ int knowledge_owned(lua_State* lua) {
 
 int getter_knowledge(lua_State* lua) {
     const Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->calls.knowledge == nullptr) {
+    Knowledge knowledge;
+    if (!seat || !seat->hooks.knowledge(seat->hooks.context, &knowledge)) {
         charge_one(lua);
         push_nil(lua);
         return 1;
     }
-    uint32_t refreshed = 0;
-    const sim::ai::ComputerKnowledge* knowledge = nullptr;
-    try {
-        knowledge = seat->calls.knowledge(
-            const_cast<sim::ai::ComputerHost*>(&seat->calls.host), seat->player, &refreshed
-        );
-    } catch (const std::exception&) {
-        knowledge = nullptr;
-    }
-    if (knowledge == nullptr) {
-        charge_one(lua);
-        push_nil(lua);
-        return 1;
-    }
-    const int32_t builders = knowledge->builder_count;
-    const oa::FixedVec3 base = knowledge->base_position;
-    const oa::World* world = nullptr;
-    if (seat->match != nullptr)
-        world = &seat->match->state();
-    else
-        world = seat->calls.host.world;
-    const uint32_t type_count = world != nullptr ? world->unit_def_count : 0;
-    const int16_t* counts = knowledge->owned_counts;
+    const auto refreshed = knowledge.tick;
+    const auto builders = knowledge.builders;
+    const auto base = knowledge.base;
+    const auto type_count = knowledge.types;
+    const auto* counts = knowledge.owned;
     charge_sequence(lua, counts == nullptr ? 0 : type_count);
     lua_createtable(lua, 0, 4);
     lua_pushinteger(lua, static_cast<lua_Integer>(refreshed));
@@ -700,20 +497,8 @@ int getter_knowledge(lua_State* lua) {
 
 int getter_builds_held_until(lua_State* lua) {
     const Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->calls.builds_held_until == nullptr) {
-        charge_one(lua);
-        push_nil(lua);
-        return 1;
-    }
-    uint32_t held = 0;
-    bool failed = false;
-    try {
-        held = seat->calls.builds_held_until(
-            const_cast<sim::ai::ComputerHost*>(&seat->calls.host), seat->player
-        );
-    } catch (const std::exception&) {
-        failed = true;
-    }
+    uint32_t held{};
+    const bool failed = !seat || !seat->hooks.builds_held_until(seat->hooks.context, &held);
     charge_one(lua);
     if (failed) {
         push_nil(lua);
@@ -731,14 +516,10 @@ int method_allied(lua_State* lua) {
         return luaL_error(lua, "allied expects a player from 0 to 9");
     charge_one(lua);
     const Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    bool allied = false;
-    try {
-        allied = players_allied(*seat, static_cast<uint8_t>(which));
-    } catch (const std::exception&) {
+    bool allied{};
+    if (!seat || !seat->hooks.allied(
+                     seat->hooks.context, seat->player, static_cast<uint8_t>(which), &allied
+                 )) {
         push_nil(lua);
         return 1;
     }
@@ -748,18 +529,14 @@ int method_allied(lua_State* lua) {
 
 int method_allies(lua_State* lua) {
     const Seat* seat = seat_of(lua);
-    std::array<uint8_t, OA_PLAYER_COUNT> allies{};
+    std::array<uint8_t, most_players> allies{};
     std::size_t found = 0;
-    if (seat != nullptr && seat->match != nullptr) {
-        for (uint8_t which = 0; which < OA_PLAYER_COUNT; ++which) {
+    if (seat != nullptr) {
+        for (uint8_t which = 0; which < most_players; ++which) {
             if (which == seat->player)
                 continue;
             bool allied = false;
-            try {
-                allied = players_allied(*seat, which);
-            } catch (const std::exception&) {
-                allied = false;
-            }
+            seat->hooks.allied(seat->hooks.context, seat->player, which, &allied);
             if (!allied)
                 continue;
             allies[found] = which;
@@ -777,18 +554,13 @@ int method_allies(lua_State* lua) {
 
 int method_players(lua_State* lua) {
     const Seat* seat = seat_of(lua);
-    const oa::World* world = nullptr;
-    if (seat != nullptr) {
-        if (seat->match != nullptr)
-            world = &seat->match->state();
-        else
-            world = seat->calls.host.world;
-    }
-    std::array<uint8_t, OA_PLAYER_COUNT> listed{};
+    std::array<PlayerRow, most_players> rows{};
+    std::array<uint8_t, most_players> listed{};
     std::size_t found = 0;
-    if (world != nullptr) {
-        for (uint8_t which = 0; which < OA_PLAYER_COUNT; ++which) {
-            if (world->game.players[which].in_use == 0)
+    if (seat != nullptr) {
+        for (uint8_t which = 0; which < most_players; ++which) {
+            if (!seat->hooks.player(seat->hooks.context, which, &rows[which]) ||
+                !rows[which].in_use)
                 continue;
             listed[found] = which;
             ++found;
@@ -798,21 +570,22 @@ int method_players(lua_State* lua) {
     // Each row's allies, excluding that player, in index order. The bits are
     // the match's table as it is held now. No match means an empty list.
     struct RowAllies {
-        std::array<uint8_t, OA_PLAYER_COUNT> allies{};
+        std::array<uint8_t, most_players> allies{};
         uint8_t count{};
     };
 
-    std::array<RowAllies, OA_PLAYER_COUNT> row_allies{};
+    std::array<RowAllies, most_players> row_allies{};
     uint64_t ally_units = 0;
     if (found > 0) {
         for (std::size_t row = 0; row < found; ++row) {
             const uint8_t owner = listed[row];
             uint8_t count = 0;
-            if (seat != nullptr && seat->match != nullptr) {
-                for (uint8_t other = 0; other < OA_PLAYER_COUNT; ++other) {
+            if (seat != nullptr) {
+                for (uint8_t other = 0; other < most_players; ++other) {
                     if (other == owner)
                         continue;
-                    if (!seat->match->allied(owner, other))
+                    bool allied{};
+                    if (!seat->hooks.allied(seat->hooks.context, owner, other, &allied) || !allied)
                         continue;
                     row_allies[row].allies[count] = other;
                     ++count;
@@ -827,33 +600,29 @@ int method_players(lua_State* lua) {
         script_host::charge_work(lua, script_host::element_charge * ally_units);
     lua_createtable(lua, static_cast<int>(found), 0);
     const int sequence = lua_gettop(lua);
-    if (seat == nullptr || world == nullptr)
+    if (seat == nullptr)
         return 1;
     for (std::size_t row = 0; row < found; ++row) {
         const uint8_t which = listed[row];
-        const oa::Player& record = world->game.players[which];
+        const auto& record = rows[which];
         lua_createtable(lua, 0, 11);
         lua_pushinteger(lua, static_cast<lua_Integer>(which));
         lua_setfield(lua, -2, "player");
-        push_text(lua, record.name, sizeof record.name);
+        lua_pushlstring(lua, record.name.data(), record.name.size());
         lua_setfield(lua, -2, "name");
-        push_side(lua, *seat, record);
+        push_index(lua, record.side);
         lua_setfield(lua, -2, "side");
-        push_team(lua, record);
+        push_index(lua, record.team);
         lua_setfield(lua, -2, "team");
         bool allied = false;
-        try {
-            allied = players_allied(*seat, which);
-        } catch (const std::exception&) {
-            allied = false;
-        }
+        seat->hooks.allied(seat->hooks.context, seat->player, which, &allied);
         push_bool(lua, allied);
         lua_setfield(lua, -2, "allied");
-        push_bool(lua, record.status == OA_PLAYER_STATUS_COMPUTER);
+        push_bool(lua, record.computer);
         lua_setfield(lua, -2, "computer");
-        push_bool(lua, record.unit_count > 0);
+        push_bool(lua, record.alive);
         lua_setfield(lua, -2, "alive");
-        push_player_start(lua, *seat, *world, which);
+        push_player_start(lua, *seat, record, which);
         lua_createtable(lua, static_cast<int>(row_allies[row].count), 0);
         for (uint8_t ally = 0; ally < row_allies[row].count; ++ally) {
             lua_pushinteger(lua, static_cast<lua_Integer>(row_allies[row].allies[ally]));
@@ -867,36 +636,15 @@ int method_players(lua_State* lua) {
 
 int method_units(lua_State* lua) {
     Seat* seat = seat_of(lua);
-    const std::size_t found = seat == nullptr ? 0 : occupied_count(*seat);
+    std::array<uint16_t, most_own_units> slots;
+    const uint32_t found =
+        seat ? seat->hooks.own_units(seat->hooks.context, slots.data(), most_own_units) : 0;
     charge_sequence(lua, found);
     lua_createtable(lua, static_cast<int>(found), 0);
-    if (seat == nullptr || found == 0)
-        return 1;
-    oa::World* world = nullptr;
-    if (seat->match != nullptr)
-        world = &seat->match->state();
-    else
-        world = seat->calls.host.world;
-    if (world == nullptr || seat->player >= OA_PLAYER_COUNT)
-        return 1;
-    const oa::Player& record = world->game.players[seat->player];
-    uint32_t span = 0;
-    const oa::Unit* first = oa::world_player_units(world, &record, &span);
-    if (first == nullptr)
-        return 1;
-    lua_Integer row = 0;
     const int sequence = lua_gettop(lua);
-    for (uint32_t step = 0; step < span && static_cast<std::size_t>(row) < found; ++step) {
-        if (first[step].type_index == 0)
-            continue;
-        // The handle names the record's place in the table. Unit.id is that
-        // place once a world is initialised, and a cleared id must not send
-        // the squad sort's stance write to slot 0.
-        const uint32_t slot = oa::world_unit_slot(world, &first[step]);
-        if (slot > 65535u)
-            continue;
-        push_unit(lua, *seat, seat_unit_ref(*seat, static_cast<uint16_t>(slot)));
-        lua_rawseti(lua, sequence, ++row);
+    for (uint32_t row = 0; row < found; ++row) {
+        push_unit(lua, *seat, seat_unit_ref(*seat, slots[row]));
+        lua_rawseti(lua, sequence, static_cast<lua_Integer>(row + 1));
     }
     return 1;
 }
@@ -905,31 +653,12 @@ int method_each_unit(lua_State* lua) {
     if (lua_type(lua, 2) != LUA_TFUNCTION)
         return luaL_error(lua, "each_unit expects a function");
     Seat* seat = seat_of(lua);
-    std::array<UnitRef, most_members> held{};
-    std::size_t found = 0;
-    if (seat != nullptr && seat->player < OA_PLAYER_COUNT) {
-        oa::World* world = nullptr;
-        if (seat->match != nullptr)
-            world = &seat->match->state();
-        else
-            world = seat->calls.host.world;
-        if (world != nullptr) {
-            const oa::Player& record = world->game.players[seat->player];
-            uint32_t span = 0;
-            const oa::Unit* first = oa::world_player_units(world, &record, &span);
-            if (first != nullptr) {
-                for (uint32_t step = 0; step < span && found < held.size(); ++step) {
-                    if (first[step].type_index == 0)
-                        continue;
-                    const uint32_t slot = oa::world_unit_slot(world, &first[step]);
-                    if (slot > 65535u)
-                        continue;
-                    held[found] = seat_unit_ref(*seat, static_cast<uint16_t>(slot));
-                    ++found;
-                }
-            }
-        }
-    }
+    std::array<UnitRef, most_own_units> held{};
+    std::array<uint16_t, most_own_units> slots;
+    const uint32_t found =
+        seat ? seat->hooks.own_units(seat->hooks.context, slots.data(), most_own_units) : 0;
+    for (uint32_t row = 0; row < found; ++row)
+        held[row] = seat_unit_ref(*seat, slots[row]);
     charge_sequence(lua, found);
     for (std::size_t row = 0; row < found; ++row) {
         lua_pushvalue(lua, 2);
@@ -942,14 +671,7 @@ int method_each_unit(lua_State* lua) {
 int method_unit_count(lua_State* lua) {
     charge_one(lua);
     const Seat* seat = seat_of(lua);
-    std::size_t found = 0;
-    // The match keeps the count in Player.unit_count, raised as a unit takes
-    // a slot and lowered as its slot is freed, so it is the occupied slots
-    // the walk would find. A seat with no match walks its host's world.
-    if (seat != nullptr && seat->match != nullptr && seat->player < OA_PLAYER_COUNT)
-        found = seat->match->state().game.players[seat->player].unit_count;
-    else if (seat != nullptr)
-        found = occupied_count(*seat);
+    const uint32_t found = seat ? seat->hooks.unit_count(seat->hooks.context) : 0;
     lua_pushinteger(lua, static_cast<lua_Integer>(found));
     return 1;
 }
@@ -960,35 +682,8 @@ int method_squad_size(lua_State* lua) {
         return 0;
     charge_one(lua);
     const Seat* seat = seat_of(lua);
-    std::size_t used = 0;
-    bool failed = false;
-    if (seat != nullptr && seat->match == nullptr) {
-        if (seat->calls.host.squad_size != nullptr) {
-            try {
-                used = seat->calls.host.squad_size(
-                    seat->calls.host.context,
-                    seat->player,
-                    static_cast<sim::ai::Squad>(squad_number)
-                );
-            } catch (const std::exception&) {
-                failed = true;
-            }
-        }
-    } else if (seat != nullptr && seat->match != nullptr) {
-        try {
-            if (seat->calls.host.squad_size != nullptr) {
-                used = seat->calls.host.squad_size(
-                    seat->calls.host.context,
-                    seat->player,
-                    static_cast<sim::ai::Squad>(squad_number)
-                );
-            } else {
-                used = seat->match->squad_members(seat->player, squad_number).size();
-            }
-        } catch (const std::exception&) {
-            failed = true;
-        }
-    }
+    uint32_t used{};
+    const bool failed = seat && !seat->hooks.squad_size(seat->hooks.context, squad_number, &used);
     if (failed) {
         push_nil(lua);
         return 1;
@@ -1013,10 +708,16 @@ int method_squad_member(lua_State* lua) {
         return 1;
     }
     Seat* seat = seat_of(lua);
-    std::array<uint16_t, most_members> slots{};
-    std::size_t used = 0;
-    const bool copied = seat != nullptr &&
-                        copy_members(*seat, squad_number, false, slots.data(), slots.size(), &used);
+    std::array<uint16_t, most_own_units> slots;
+    uint32_t used = 0;
+    const bool copied = seat != nullptr && seat->hooks.squad_members(
+                                               seat->hooks.context,
+                                               squad_number,
+                                               false,
+                                               slots.data(),
+                                               static_cast<uint32_t>(slots.size()),
+                                               &used
+                                           );
     if (!copied || static_cast<std::size_t>(at) > used) {
         push_nil(lua);
         return 1;
@@ -1034,10 +735,16 @@ int method_squad(lua_State* lua) {
     if (!read_squad(lua, 2, "squad", &squad_number))
         return 0;
     Seat* seat = seat_of(lua);
-    std::array<uint16_t, most_members> slots{};
-    std::size_t used = 0;
-    const bool copied = seat != nullptr &&
-                        copy_members(*seat, squad_number, true, slots.data(), slots.size(), &used);
+    std::array<uint16_t, most_own_units> slots;
+    uint32_t used = 0;
+    const bool copied = seat != nullptr && seat->hooks.squad_members(
+                                               seat->hooks.context,
+                                               squad_number,
+                                               true,
+                                               slots.data(),
+                                               static_cast<uint32_t>(slots.size()),
+                                               &used
+                                           );
     if (!copied) {
         charge_one(lua);
         push_nil(lua);
@@ -1071,21 +778,7 @@ int method_assign(lua_State* lua) {
         push_bool(lua, false);
         return 1;
     }
-    bool failed = false;
-    try {
-        if (seat->calls.host.set_squad != nullptr) {
-            seat->calls.host.set_squad(
-                seat->calls.host.context, ref.slot, static_cast<sim::ai::Squad>(squad_number)
-            );
-        } else if (seat->match != nullptr) {
-            seat->match->set_unit_squad(ref.slot, squad_number);
-        } else {
-            failed = true;
-        }
-    } catch (const std::exception&) {
-        failed = true;
-    }
-    if (failed) {
+    if (!seat->hooks.set_squad(seat->hooks.context, ref.slot, squad_number)) {
         seat->refused_assignments += 1;
         push_bool(lua, false);
         return 1;
@@ -1108,8 +801,8 @@ int brain_distance(lua_State* lua) {
         push_nil(lua);
         return 1;
     }
-    const int32_t dx = wrapped_difference(to.x, from.x);
-    const int32_t dz = wrapped_difference(to.z, from.z);
+    const int32_t dx = wrap_sub(to.x, from.x);
+    const int32_t dz = wrap_sub(to.z, from.z);
     const auto length = oa::base::game_math::distance(dx, dz);
     script_host::push_fixed(lua, static_cast<int64_t>(length));
     return 1;
@@ -1129,10 +822,47 @@ int brain_direction(lua_State* lua) {
         push_nil(lua);
         return 1;
     }
-    const int32_t dx = wrapped_difference(to.x, from.x);
-    const int32_t dz = wrapped_difference(to.z, from.z);
+    const int32_t dx = wrap_sub(to.x, from.x);
+    const int32_t dz = wrap_sub(to.z, from.z);
     const auto heading = oa::base::game_math::direction(dx, dz);
     lua_pushinteger(lua, static_cast<lua_Integer>(heading));
+    return 1;
+}
+
+int getter_resources(lua_State* lua) {
+    const Seat* seat = seat_of(lua);
+    if (seat == nullptr || seat->interface_version < interface_version_list) {
+        charge_one(lua);
+        push_nil(lua);
+        return 1;
+    }
+    ResourceAmount amounts[static_cast<std::size_t>(resource_list_cap)]{};
+    const int32_t count = collect_resources(lua, amounts, resource_list_cap);
+    charge_sequence(lua, static_cast<std::size_t>(count));
+    push_resource_list(lua, amounts, count);
+    return 1;
+}
+
+int brain_interface(lua_State* lua) {
+    Seat* seat = seat_of(lua);
+    const int arguments = lua_gettop(lua);
+    if (arguments == 0) {
+        charge_one(lua);
+        const int version =
+            seat == nullptr ? static_cast<int>(interface_version_fields) : seat->interface_version;
+        lua_pushinteger(lua, version);
+        return 1;
+    }
+    if (arguments != 1 || lua_isinteger(lua, 1) == 0)
+        return luaL_error(lua, "brain.interface: argument 1 must be 1 or 2");
+    const lua_Integer asked = lua_tointeger(lua, 1);
+    if (asked != static_cast<lua_Integer>(interface_version_fields) &&
+        asked != static_cast<lua_Integer>(interface_version_list))
+        return luaL_error(lua, "brain.interface: argument 1 must be 1 or 2");
+    charge_one(lua);
+    if (seat != nullptr)
+        seat->interface_version = static_cast<uint8_t>(asked);
+    lua_pushinteger(lua, asked);
     return 1;
 }
 
@@ -1243,6 +973,7 @@ void install_me(lua_State* lua, Seat& seat) {
     add_me_getter(lua, "metal_spent", getter_metal_spent);
     add_me_getter(lua, "energy_surplus", getter_energy_surplus);
     add_me_getter(lua, "metal_surplus", getter_metal_surplus);
+    add_me_getter(lua, "resources", getter_resources);
     add_me_getter(lua, "tick", getter_tick);
     add_me_getter(lua, "handed_over", getter_handed_over);
     add_me_getter(lua, "replay", getter_replay);
@@ -1269,6 +1000,8 @@ void install_me(lua_State* lua, Seat& seat) {
     lua_setfield(lua, -2, "distance");
     lua_pushcfunction(lua, brain_direction);
     lua_setfield(lua, -2, "direction");
+    lua_pushcfunction(lua, brain_interface);
+    lua_setfield(lua, -2, "interface");
     lua_setglobal(lua, "brain");
 }
 

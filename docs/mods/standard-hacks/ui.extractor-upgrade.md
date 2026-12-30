@@ -44,7 +44,7 @@ The builders get ordinary orders, so other machines need nothing. Players of one
 
 ### Implementation notes
 
-- `Runtime::lesser_extractor_at` in `src/app/runtime_world_draw.cpp` finds the old extractor and `Runtime::issue_pending_build` gives the orders.
+- `Runtime::lesser_extractor_at` in `src/totala/app/runtime_world_draw.cpp` finds the old extractor and `Runtime::issue_pending_build` gives the orders.
 
 ## Full configuration schema
 

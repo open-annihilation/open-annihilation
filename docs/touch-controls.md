@@ -66,13 +66,16 @@ float over it:
   drawer (**ORDERS** for a unit that builds nothing); **QUEUE** and
   **ADD**; **CLEAR** and **SELECT ▾**; zoom **−** and **+**.
 - **Top**: a compact resource strip, and under it a status pill that says
-  what a tap would do now ("TAP: MOVE · ENEMY: ATTACK"); **PAUSE** and
-  **MENU** at the top right.
+  what a tap would do now ("TAP: MOVE · ENEMY: ATTACK"), which goes while
+  the in-game menu is open; **PAUSE** and **MENU** at the top right.
 - **Order rail**, down the right edge: the orders the selection can take,
   as many as fit (six on most phones), in the order MOVE, ATTACK, PATROL,
   GUARD, STOP, REPAIR, RECLAIM, CAPTURE, LOAD, UNLOAD, D-GUN, and **MORE**
   last. The armed order is lit.
 - **Group chips** along the bottom for the stored groups, and **+**.
+
+The in-game menu, Save Game and Load Game show whole on the screen, made
+smaller where it is lower than they are.
 
 **MENU** opens a small menu: Game menu (the in-game menu), Slower, Faster,
 Chat and Photo mode. At the larger Control sizes the items take two
@@ -107,7 +110,7 @@ prompt and Done button stand in it.
 | Tap the battlefield while a replay plays | Shows the playback bar |
 | Drag on the replay's timeline | Seeks to that moment |
 | Double tap a unit | Selects the units of its type, as a double click does |
-| One-finger drag | Tablet: a selection box; with ATTACK, RECLAIM or REPAIR armed, an area order. Phone: scrolls the map |
+| One-finger drag | With One-finger drag at Automatic: a selection box on a tablet (with ATTACK, RECLAIM or REPAIR armed, an area order) and a scroll on a phone. Box always draws the box. Scroll always scrolls the map. Kingdoms offers the same three choices on its Settings page |
 | Hold, then drag | A selection box, on both layouts |
 | Hold, then lift without moving | Opens the order wheel at that point (below) |
 | Two-finger drag | Scrolls the map, which follows the fingers and glides on a little after they lift |
@@ -117,7 +120,7 @@ prompt and Done button stand in it.
 A tap does not have to land exactly on a unit: when nothing lies under the
 finger, the nearest unit within about 12 points is taken. On buttons, in
 menus and dialogs the nearest button within about 22 points is pressed.
-Between an OA-layer button (Mutators, MORE MAPS…, GET MAP) and the 3.1c
+Between an OA-layer button (Mutators, More maps…, GET MAP) and the 3.1c
 gadget beside it, the nearer one is pressed, each measured to its edge, and
 a point inside the gadget stays the gadget's. The two buttons at the main
 menu's bottom right, the **OA** button, which opens the Library, and the
@@ -288,7 +291,7 @@ The OA settings gain a **Touch** section while the touch controls are on:
 
 | Setting | Choices | Kept as |
 |---|---|---|
-| One-finger drag | Automatic (a box on a tablet, scrolling on a phone), Box, Scroll | `open-annihilation.touch-drag` |
+| One-finger drag | Automatic (a box on a tablet, scrolling on a phone), Box, Scroll. Kingdoms shows this row; a battle there reads the same three choices, and Automatic on a phone scrolls | `open-annihilation.touch-drag` |
 | Hold delay | 250 to 700 ms, 350 ms by default | `open-annihilation.touch-hold-delay` |
 | QUEUE and ADD | Stay on, or One action | `open-annihilation.touch-latches` |
 | Haptics | On or off: a tap of the device's haptics as a hold starts, a box starts, a site is refused or a factory's queue goes down | `open-annihilation.touch-haptics` |

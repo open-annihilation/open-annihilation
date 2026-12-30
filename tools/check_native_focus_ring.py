@@ -29,220 +29,18 @@ opens, before any key, and on Load game's message. Each launch writes its
 preferences at the start, so one run cannot leave an answer the next would
 read. Update checks stay off, so the game does not contact a catalogue.
 """
-import argparse
-import base64
-import json
-import os
 from pathlib import Path
-import queue
-import shlex
-import struct
-import subprocess
 import sys
-import tempfile
-import threading
-import time
-import zlib
-import native_offline
 
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
-START_TIMEOUT = 120
-STEP_TIMEOUT = 45
-END_TIMEOUT = 60
-WAIT_MS = 20000
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/totala/app/mcp/tests"))
+import native_offline  # noqa: E402
+import mcp_client  # noqa: E402
+from mcp_client import (  # noqa: E402
+    Failure, click, leaves, picture_of, require, sample_names, screen_name, tree_of, wait_for, wait_screen)
+from native_pictures import png_pixels  # noqa: E402
+
 # kit::colour::focus, the ring's own colour, as three bytes of a picture.
 FOCUS = bytes((0xB6, 0xE0, 0x5A))
-
-
-class Failure(Exception):
-    """The native check failed."""
-
-
-def read_pipe(pipe, into):
-    """Reads lines from a pipe into a queue until the pipe closes."""
-    for line in pipe:
-        into.put(line)
-    into.put(None)
-
-
-def next_message(lines, timeout, stderr_lines):
-    """Returns the next JSON object, skipping blank lines."""
-    deadline = time.monotonic() + timeout
-    while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            err = "".join(stderr_lines)[-2000:]
-            raise Failure(f"no MCP message arrived\n{err}")
-        try:
-            line = lines.get(timeout=remaining)
-        except queue.Empty:
-            err = "".join(stderr_lines)[-2000:]
-            raise Failure(f"no MCP message arrived\n{err}") from None
-        if line is None:
-            err = "".join(stderr_lines)[-2000:]
-            raise Failure(f"standard output closed before a message\n{err}")
-        text = line.strip()
-        if not text:
-            continue
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError as error:
-            raise Failure(f"standard output was not JSON: {text!r}") from error
-
-
-def send(process, message):
-    """Writes one JSON-RPC message and a newline."""
-    process.stdin.write(json.dumps(message) + "\n")
-    process.stdin.flush()
-
-
-def require(condition, message):
-    """Raises Failure when a condition does not hold."""
-    if not condition:
-        raise Failure(message)
-
-
-class _Stderr:
-    """A queue-like sink that keeps stderr lines on a list."""
-
-    def __init__(self, lines):
-        self._lines = lines
-
-    def put(self, line):
-        """Keeps one line. None is the end of the pipe."""
-        if line is not None:
-            self._lines.append(line)
-
-
-class Client:
-    """One request, then its answer. A notice in between is skipped."""
-
-    def __init__(self, process, lines, stderr_lines):
-        self.process = process
-        self.lines = lines
-        self.stderr_lines = stderr_lines
-        self.next_id = 0
-
-    def request(self, method, params=None, timeout=STEP_TIMEOUT):
-        """Sends one request and returns the result, skipping notices."""
-        self.next_id += 1
-        ident = self.next_id
-        message = {"jsonrpc": "2.0", "id": ident, "method": method}
-        if params is not None:
-            message["params"] = params
-        send(self.process, message)
-        while True:
-            answer = next_message(self.lines, timeout, self.stderr_lines)
-            if answer.get("method"):
-                continue
-            require(answer.get("id") == ident, f"{method} answered {answer}")
-            if "error" in answer:
-                err = "".join(self.stderr_lines)[-2000:]
-                raise Failure(f"{method} failed: {answer['error']}\n{err}")
-            return answer.get("result") or {}
-
-    def call(self, name, arguments=None, timeout=STEP_TIMEOUT):
-        """Calls one tool and returns its result. A tool error fails the check."""
-        params = {"name": name}
-        if arguments is not None:
-            params["arguments"] = arguments
-        result = self.request("tools/call", params, timeout)
-        if result.get("isError"):
-            err = "".join(self.stderr_lines)[-2000:]
-            raise Failure(f"{name} failed: {text_of(result)}\n{err}")
-        return result
-
-
-def text_of(result):
-    """Returns the text of a tool result's first content block."""
-    content = result.get("content") or [{}]
-    return content[0].get("text") or ""
-
-
-def body_of(result):
-    """Parses a tool result's text as JSON."""
-    raw = text_of(result)
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as error:
-        raise Failure(f"a tool result was not JSON: {raw!r}") from error
-
-
-def leaves(tree):
-    """The controls of a tree, groups left out, in the order the tree lists them."""
-    found = []
-
-    def walk(node):
-        if node.get("group"):
-            for child in node.get("children") or []:
-                walk(child)
-        else:
-            found.append(node)
-
-    for root in tree.get("roots") or []:
-        walk(root)
-    return found
-
-
-def sample_names(tree):
-    """A short list of control names, for a failure."""
-    names = [leaf.get("name") for leaf in leaves(tree) if leaf.get("name")]
-    return ", ".join(names[:24])
-
-
-def screen_name(body):
-    """The screen a ui.screen, ui.tree or ui.wait answer names."""
-    if isinstance(body, dict) and isinstance(body.get("screen"), dict):
-        return body["screen"].get("screen")
-    if isinstance(body, dict):
-        return body.get("screen")
-    return None
-
-
-def quoted(text):
-    """One preferences value, with quotes and backslashes escaped."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def write_preferences(path, always):
-    """Writes a fresh preferences file. Always show focus is set either way."""
-    rows = [
-        ("multiplayer|tcpaddr", "192.0.2.7"),
-        ("open-annihilation.update-check", "never"),
-        ("open-annihilation.content-updates", "never"),
-        ("open-annihilation.access.always-show-focus", "1" if always else "0"),
-    ]
-    lines = ["open-annihilation-preferences 1"]
-    lines.extend(quoted(key) + " " + quoted(value) for key, value in rows)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def png_pixels(data):
-    """The size and RGB pixels of a PNG: 8-bit RGB, not interlaced, rows unfiltered."""
-    if not data.startswith(PNG_SIGNATURE):
-        raise Failure("the picture does not start with PNG's signature")
-    at, header, image_data = len(PNG_SIGNATURE), None, b""
-    while at + 12 <= len(data):
-        length = int.from_bytes(data[at:at + 4], "big")
-        kind, body = data[at + 4:at + 8], data[at + 8:at + 8 + length]
-        crc_at = at + 8 + length
-        if zlib.crc32(kind + body) != int.from_bytes(data[crc_at:crc_at + 4], "big"):
-            raise Failure(f"the picture's {kind!r} chunk fails its CRC")
-        if kind == b"IHDR":
-            header = struct.unpack(">IIBBBBB", body)
-        elif kind == b"IDAT":
-            image_data += body
-        at += 12 + length
-    if header is None or header[2:4] != (8, 2) or header[6] != 0:
-        raise Failure(f"the picture's header is {header}, not 8-bit RGB without interlacing")
-    width, height = header[0], header[1]
-    rows = zlib.decompress(image_data)
-    stride = width * 3 + 1
-    if len(rows) != stride * height or any(rows[row * stride] != 0 for row in range(height)):
-        raise Failure("the picture's rows are not stored unfiltered")
-    pixels = b"".join(rows[row * stride + 1:(row + 1) * stride] for row in range(height))
-    return width, height, pixels
 
 
 def focused_leaf(tree):
@@ -394,29 +192,6 @@ def mid_edges(frame):
     )
 
 
-def shoot(client):
-    """The presented picture at the window's own size, and what the tool says of it."""
-    result = client.call("capture.screenshot", {"source": "presented"})
-    content = result.get("content") or []
-    require(len(content) >= 2, f"a picture answered {content}")
-    info = json.loads(content[0].get("text") or "")
-    image = content[1]
-    require(image.get("type") == "image", f"the picture block is {image.get('type')}")
-    require(image.get("mimeType") == "image/png", f"the picture type is {image.get('mimeType')}")
-    raw = base64.b64decode(image.get("data") or "")
-    width, height, pixels = png_pixels(raw)
-    require(info.get("source") == "presented", f"the picture source is {info.get('source')}")
-    require(width > 0 and height > 0, f"the picture is {width}x{height}")
-    return width, height, pixels
-
-
-def tree_of(client):
-    """The control tree, checked to be an object."""
-    tree = body_of(client.call("ui.tree"))
-    require(isinstance(tree, dict), f"the tree is {type(tree).__name__}")
-    return tree
-
-
 def focus_of(client, screen):
     """The focused control on this screen, and the ring's frame around it."""
     tree = tree_of(client)
@@ -478,32 +253,9 @@ def expect_present(pixels, width, height, leaf, frame, where):
     )
 
 
-def wait_screen(client, name):
-    """Waits until that screen is shown."""
-    body = body_of(client.call("ui.wait", {"screen": name, "timeout_ms": WAIT_MS}, START_TIMEOUT))
-    require(body.get("ok") is True, f"waiting for {name} answered {body}")
-    require(screen_name(body) == name, f"the screen is {screen_name(body)}, not {name}")
-
-
-def click_named(client, wanted):
-    """Clicks the control the tree names, using the spelling the tree gives."""
-    tree = tree_of(client)
-    folded = wanted.casefold()
-    leaf = None
-    for candidate in leaves(tree):
-        if str(candidate.get("name") or "").casefold() == folded and candidate.get("visible"):
-            leaf = candidate
-            break
-    require(
-        leaf is not None,
-        f"no visible control {wanted}; controls: {sample_names(tree)}",
-    )
-    client.call("ui.click", {"name": leaf["name"]})
-
-
 def move_pointer(client):
     """Moves the pointer by more than a pixel, in the canvas's own coordinates."""
-    screen = body_of(client.call("ui.screen"))
+    screen = client.tool("ui.screen")
     pointer = screen.get("pointer") or {}
     across = int(pointer.get("x") or 0)
     down = int(pointer.get("y") or 0)
@@ -515,7 +267,7 @@ def move_pointer(client):
 
 def reported_focus(client):
     """The control ui.screen names, and whether its ring is drawn."""
-    body = body_of(client.call("ui.screen"))
+    body = client.tool("ui.screen")
     return body.get("focused"), bool(body.get("focus_shown"))
 
 
@@ -535,7 +287,7 @@ def check_screen(client, screen, always):
                 f"the main menu at open names {focused!r}, ring {shown}",
             )
     leaf, frame = focus_of(client, screen)
-    width, height, pixels = shoot(client)
+    width, height, pixels = png_pixels(picture_of(client))
     if always:
         expect_present(pixels, width, height, leaf, frame, f"{screen} at open")
         return
@@ -549,11 +301,11 @@ def check_screen(client, screen, always):
             f"the main menu after Tab names {focused!r}, ring {shown}",
         )
     leaf, frame = focus_of(client, screen)
-    width, height, pixels = shoot(client)
+    width, height, pixels = png_pixels(picture_of(client))
     expect_present(pixels, width, height, leaf, frame, f"{screen} after Tab")
     move_pointer(client)
     wait_screen(client, screen)
-    width, height, pixels = shoot(client)
+    width, height, pixels = png_pixels(picture_of(client))
     expect_absent(pixels, width, height, leaf, frame, f"{screen} after the pointer moved")
 
 
@@ -605,32 +357,27 @@ def check_load_message(client, always):
     tab_until(client, "single_player", "LoadGame")
     client.call("ui.key", {"action": "ui.menu-press", "phase": "tap"})
     wait_screen(client, "load_game")
-    body = body_of(
-        client.call("ui.wait", {"screen": "load_game", "control": "OK", "timeout_ms": WAIT_MS})
-    )
-    require(body.get("ok") is True, f"Load game's message did not open: {body}")
+    wait_for(client, screen="load_game", control="OK")
     tree = tree_of(client)
     leaf = leaf_named(tree, "OK")
     require(leaf is not None, f"Load game's message has no OK; controls: {sample_names(tree)}")
     frame = ring_frame(leaf)
-    width, height, pixels = shoot(client)
+    width, height, pixels = png_pixels(picture_of(client))
     if always:
         expect_present(pixels, width, height, leaf, frame, "Load game's message at open")
     else:
         expect_absent(pixels, width, height, leaf, frame, "Load game's message at open")
-    click_named(client, "OK")
-    wait_screen(client, "load_game")
-    click_named(client, "CANCEL")
+    click(client, "OK")
     wait_screen(client, "single_player")
 
 
 def check_mutators_and_match(client):
     """Skirmish's mutators button, then the in-game menu's OK."""
-    click_named(client, "Skirmish")
+    click(client, "Skirmish")
     wait_screen(client, "skirmish")
     leaf = tab_until(client, "skirmish", "oa.mutators")
     frame = ring_frame(leaf)
-    width, height, pixels = shoot(client)
+    width, height, pixels = png_pixels(picture_of(client))
     expect_present(pixels, width, height, leaf, frame, "oa.mutators after Tab")
     focused, shown = reported_focus(client)
     require(
@@ -639,25 +386,17 @@ def check_mutators_and_match(client):
     )
     move_pointer(client)
     wait_screen(client, "skirmish")
-    width, height, pixels = shoot(client)
+    width, height, pixels = png_pixels(picture_of(client))
     expect_absent(pixels, width, height, leaf, frame, "oa.mutators after the pointer moved")
     focused, shown = reported_focus(client)
     require(
         focused == "oa.mutators" and not shown,
         f"Skirmish after the pointer names {focused!r}, ring {shown}",
     )
-    click_named(client, "Start")
-    body = body_of(
-        client.call("ui.wait", {"screen": "match", "timeout_ms": 90000}, START_TIMEOUT)
-    )
-    require(body.get("ok") is True, f"the skirmish did not start: {body}")
+    click(client, "Start")
+    wait_for(client, 90000, screen="match")
     client.call("ui.key", {"action": "game.menu", "phase": "tap"})
-    body = body_of(
-        client.call(
-            "ui.wait", {"screen": "match", "control": "OK", "timeout_ms": WAIT_MS}, STEP_TIMEOUT
-        )
-    )
-    require(body.get("ok") is True, f"the in-game menu did not open: {body}")
+    wait_for(client, screen="match", control="OK")
     # Resume is focused at open; Tab moves to the next stop of the menu's
     # order, Load Game, and shows the ring there.
     client.call("ui.key", {"action": "ui.menu-focus-next", "phase": "tap"})
@@ -666,7 +405,7 @@ def check_mutators_and_match(client):
     leaf = leaf_named(tree, "LOADGAME")
     require(leaf is not None and leaf.get("focused"), f"the in-game menu's LOADGAME is {leaf}")
     frame = ring_frame(leaf)
-    width, height, pixels = shoot(client)
+    width, height, pixels = png_pixels(picture_of(client))
     expect_present(pixels, width, height, leaf, frame, "the in-game menu after Tab")
     focused, shown = reported_focus(client)
     require(
@@ -676,17 +415,12 @@ def check_mutators_and_match(client):
     # O, the Options button's quick key, turns the in-game panel's page while
     # the ring shows. The page opens with the ring hidden, and Tab shows it.
     client.call("ui.key", {"chord": "O", "phase": "tap"})
-    body = body_of(
-        client.call(
-            "ui.wait", {"screen": "match", "control": "PREV", "timeout_ms": WAIT_MS}, STEP_TIMEOUT
-        )
-    )
-    require(body.get("ok") is True, f"the in-game Options page did not open: {body}")
+    wait_for(client, screen="match", control="PREV")
     tree = tree_of(client)
     leaf = leaf_named(tree, "PREV")
     require(leaf is not None and leaf.get("focused"), f"the Options page's PREV is {leaf}")
     frame = ring_frame(leaf)
-    width, height, pixels = shoot(client)
+    width, height, pixels = png_pixels(picture_of(client))
     expect_absent(pixels, width, height, leaf, frame, "the in-game Options page at open")
     focused, shown = reported_focus(client)
     require(
@@ -700,120 +434,37 @@ def check_mutators_and_match(client):
     leaf = leaf_named(tree, "CANCEL")
     require(leaf is not None and leaf.get("focused"), f"the Options page's CANCEL is {leaf}")
     frame = ring_frame(leaf)
-    width, height, pixels = shoot(client)
+    width, height, pixels = png_pixels(picture_of(client))
     expect_present(pixels, width, height, leaf, frame, "the in-game Options page after Tab")
 
 
 def drive(client, always):
     """Walks the menus. With the ring hidden at open, it also plays a skirmish."""
     check_screen(client, "main_menu", always)
-    click_named(client, "SINGLE")
+    click(client, "SINGLE")
     check_screen(client, "single_player", always)
     check_load_message(client, always)
-    click_named(client, "Options")
+    click(client, "Options")
     check_screen(client, "options", always)
     if not always:
-        click_named(client, "PREV")
+        click(client, "PREV")
         wait_screen(client, "single_player")
         check_mutators_and_match(client)
-    client.call("game.quit")
+    client.leave()
 
 
-def launch(native, game_dir, workdir, always):
-    """Starts the game from a fresh preferences file and runs one pass."""
-    write_preferences(workdir / "focus.PREFERENCES", always)
-    log_dir = workdir / "logs"
-    user_folder = workdir / "user"
-    log_dir.mkdir()
-    user_folder.mkdir()
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-    process = subprocess.Popen(
-        [
-            *RUNNER,
-            str(native),
-            "--game-dir",
-            str(game_dir),
-            "--skip-intro",
-            "--mute",
-            "--mcp",
-            "--resolution",
-            "640x480",
-            "--preferences-file",
-            str(workdir / "focus.PREFERENCES"),
-            "--log-dir",
-            str(log_dir),
-            "--user-folder",
-            str(user_folder),
-        ],
-        cwd=workdir,
-        env=environment,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        errors="replace",
-    )
-    stdout_lines = queue.Queue()
-    stderr_lines = []
-    out_thread = threading.Thread(
-        target=read_pipe, args=(process.stdout, stdout_lines), daemon=True
-    )
-    err_thread = threading.Thread(
-        target=read_pipe, args=(process.stderr, _Stderr(stderr_lines)), daemon=True
-    )
-    out_thread.start()
-    err_thread.start()
-    try:
-        client = Client(process, stdout_lines, stderr_lines)
-        client.request(
-            "initialize",
-            {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "native-focus-ring", "version": "0"},
-            },
-            START_TIMEOUT,
-        )
-        send(process, {"jsonrpc": "2.0", "method": "notifications/initialized"})
-        drive(client, always)
-        code = process.wait(timeout=END_TIMEOUT)
-        require(code == 0, f"the game exited {code}\n{''.join(stderr_lines)[-2000:]}")
-    finally:
-        if process.poll() is None:
-            process.kill()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                pass
-        if process.stdin is not None:
-            process.stdin.close()
-
-
-def main():
+def check(native, game_dir, folder):
     """Runs both passes, each from its own folder."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--native", required=True)
-    parser.add_argument("--game-dir", required=True)
-    parser.add_argument("--scratch-root", required=True)
-    args = parser.parse_args()
-    root = Path(args.scratch_root)
-    root.mkdir(parents=True, exist_ok=True)
     for always in (False, True):
-        prefix = "A15-focus-shown-" if always else "A15-focus-hidden-"
-        with tempfile.TemporaryDirectory(prefix=prefix, dir=root) as work:
-            launch(Path(args.native), Path(args.game_dir), Path(work), always)
-    print("native-focus-ring: ok")
-    return 0
+        work = folder / ("shown" if always else "hidden")
+        work.mkdir()
+        stored = native_offline.preferences_text(
+            ("multiplayer|tcpaddr", "192.0.2.7"),
+            ("open-annihilation.access.always-show-focus", "1" if always else "0"))
+        with mcp_client.start(native, game_dir, work, "native-focus-ring", "--resolution", "640x480",
+                              preferences=stored, step_timeout=45) as client:
+            drive(client, always)
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (Failure, subprocess.TimeoutExpired, OSError, zlib.error) as error:
-        print(f"native-focus-ring: {error}", file=sys.stderr)
-        sys.exit(1)
+    sys.exit(mcp_client.run("native-focus-ring", check))

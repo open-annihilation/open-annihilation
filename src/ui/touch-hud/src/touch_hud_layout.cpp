@@ -401,15 +401,16 @@ void add_menu_items(
 /// Returns how many items a menu sheet lists.
 ///
 /// @param sheet the open sheet
+/// @param profile the game's, which may leave out the phone menu's last items
 /// @return its items; 0 for a sheet that is not a menu
-int menu_item_count(Sheet sheet) noexcept {
+int menu_item_count(Sheet sheet, const HudProfile& profile) noexcept {
     switch (sheet) {
     case Sheet::select_menu:
         return static_cast<int>(select_item_count);
     case Sheet::speed:
         return 2;
     case Sheet::phone_menu:
-        return 5;
+        return std::min(profile.phone_menu_items, phone_menu_item_count);
     case Sheet::none:
     case Sheet::more:
     case Sheet::drawer:
@@ -457,7 +458,7 @@ void add_rail_menu(
     int left_limit,
     int clear_of = 0
 ) noexcept {
-    const int items = menu_item_count(sheet);
+    const int items = menu_item_count(sheet, *builder.viewport.profile);
     const int room = high_bottom - low;
     int columns = 1;
     if (sheet == Sheet::phone_menu && menu_panel_size(builder, items, 1).height > room)
@@ -555,23 +556,23 @@ void add_placement(
 
 /// Returns the group chips that fit a row and their width.
 ///
-/// @param builder the units
 /// @param state the stored groups
 /// @param row_left where the chips start
 /// @param row_right where the row ends
 /// @param chip_width the chips' width before shrinking, canvas pixels
 /// @param gap between chips, canvas pixels
 /// @param after_chips the width of what follows the chips (STORE, SELECT), gaps included
+/// @param least the narrowest a chip gets, canvas pixels
 /// @param[out] width the chips' width
 /// @return how many of the stored groups get a chip, lowest numbers first
 int fitting_chips(
-    const Builder& builder,
     const HudState& state,
     int row_left,
     int row_right,
     int chip_width,
     int gap,
     int after_chips,
+    int least,
     int& width
 ) noexcept {
     int stored = 0;
@@ -584,7 +585,7 @@ int fitting_chips(
         return 0;
     const int room = row_right - row_left - after_chips;
     if (stored * (chip_width + gap) > room)
-        width = std::max(builder.px(min_chip_width), room / stored - gap);
+        width = std::max(least, room / stored - gap);
     return std::clamp(room / (width + gap), 0, stored);
 }
 
@@ -788,13 +789,13 @@ void lay_out_tablet(
     const int after_chips = builder.px(store_width) + gap + builder.px(select_width);
     int chip_width = 0;
     const int shown = fitting_chips(
-        builder,
         state,
         bar_x,
         rail_x - builder.px(edge_points),
         builder.px(tablet_chip_width),
         gap,
         after_chips,
+        builder.px(min_chip_width),
         chip_width
     );
     int x = add_chips(
@@ -848,7 +849,7 @@ void lay_out_tablet(
     // Sheets.
     switch (state.sheet) {
     case Sheet::select_menu: {
-        const int items = menu_item_count(Sheet::select_menu);
+        const int items = menu_item_count(Sheet::select_menu, *builder.viewport.profile);
         const int top_limit = field_top + builder.px(edge_points);
         const int columns =
             menu_columns_for(builder, items, select.y - builder.px(edge_points) - top_limit);
@@ -867,7 +868,9 @@ void lay_out_tablet(
         Rect anchor = builder.rect_of(Control::speed);
         if (rects::empty(anchor))
             anchor = builder.rect_of(Control::pause);
-        const int height = menu_panel_size(builder, menu_item_count(Sheet::speed), 1).height;
+        const int height =
+            menu_panel_size(builder, menu_item_count(Sheet::speed, *builder.viewport.profile), 1)
+                .height;
         add_rail_menu(
             builder,
             Sheet::speed,
@@ -1129,21 +1132,24 @@ void lay_out_phone(
         pill_width,
         builder.px(pill_height)
     };
-    if (state.banner.shown)
-        add_banner(builder, {pill.x, pill.y, pill_width, builder.px(banner_height)});
-    else
-        builder.frame.status = pill;
+    // The in-game menu opens over their place, so neither shows while it holds the match.
+    if (!state.menu_open) {
+        if (state.banner.shown)
+            add_banner(builder, {pill.x, pill.y, pill_width, builder.px(banner_height)});
+        else
+            builder.frame.status = pill;
+    }
 
     const int chip_gap = builder.px(phone_gap);
     int chip_width = 0;
     const int shown = fitting_chips(
-        builder,
         state,
         row_left,
         geometry.rail_x - builder.px(strip_inset),
         builder.px(phone_chip_width),
         chip_gap,
         builder.px(phone_chip_width),
+        builder.px(min_chip_width),
         chip_width
     );
     const int store_x = add_chips(
@@ -1202,7 +1208,7 @@ void lay_out_phone(
         add_more(builder, state, geometry);
         break;
     case Sheet::select_menu: {
-        const int items = menu_item_count(Sheet::select_menu);
+        const int items = menu_item_count(Sheet::select_menu, *builder.viewport.profile);
         const int columns = menu_columns_for(builder, items, room_bottom - room_top);
         Rect panel = menu_panel_size(builder, items, columns);
         panel.x = geometry.column_right + builder.px(edge_points);
@@ -1253,7 +1259,7 @@ void lay_out_phone(
 void add_centred_menu(
     Builder& builder, Sheet sheet, int left, int top, int right, int bottom
 ) noexcept {
-    const int items = menu_item_count(sheet);
+    const int items = menu_item_count(sheet, *builder.viewport.profile);
     if (items == 0)
         return;
     const int columns =
@@ -1321,13 +1327,13 @@ void lay_out_pad(
     const int group_y = bottom_line - builder.px(pad_group_height);
     int group_width = 0;
     const int shown = fitting_chips(
-        builder,
         state,
         field_left + builder.px(pad_inset),
         field_right - builder.px(pad_inset),
         builder.px(pad_group_width),
         builder.px(pad_group_gap),
         0,
+        builder.px(min_chip_width),
         group_width
     );
     std::ignore = add_chips(
@@ -1486,13 +1492,208 @@ void mirror_frame(Builder& builder, int left, int right) noexcept {
         frame.more_cells[index].x += sheet_dx;
 }
 
+/// Places a design rectangle in the window: every length grown by the scale and truncated, and
+/// a rectangle at or past the table's anchored column kept as far from the right edge as the
+/// design has it.
+///
+/// @param rect the rectangle in design pixels
+/// @param table the design table
+/// @param viewport the window
+/// @param scale design_scale's thousandths
+/// @return the rectangle in canvas pixels
+Rect design_place(
+    const Rect& rect, const DesignTable& table, const Viewport& viewport, int scale
+) noexcept {
+    const auto grown = [scale](int length) { return length * scale / 1000; };
+    int left = grown(rect.x);
+    if (rect.x >= table.anchored_column)
+        left += viewport.width - grown(table.canvas_width);
+    return {left, grown(rect.y), grown(rect.width), grown(rect.height)};
+}
+
+/// The columns a design screen's controls keep to.
+struct Columns {
+    int left{};  ///< the first
+    int right{}; ///< the one after the last
+};
+
+/// Returns the columns a design screen's controls keep to: the window beside its side panel, and
+/// beside the minimap over that. The whole window where the screen has no side panel.
+///
+/// @param screen the screen
+/// @param table its design table
+/// @param viewport the window, and the side its panel is on
+/// @param scale design_scale's thousandths
+/// @return the columns
+Columns design_columns(
+    const DesignScreen& screen, const DesignTable& table, const Viewport& viewport, int scale
+) noexcept {
+    if (rects::empty(screen.side_panel))
+        return {0, viewport.width};
+    const int edge = design_place(screen.side_panel, table, viewport, scale).x;
+    if (viewport.design_panel_left)
+        return {viewport.width - edge, viewport.width};
+    return {0, edge};
+}
+
+/// Lays out the open menu sheet of a design screen beside the button that opens it, on the side
+/// with more room: SPEED's, or the phone menu's beside MENU. The row it is centred on is the
+/// button's, kept inside the window and above the match's own controls.
+///
+/// @param[in,out] builder receives the panel and its items
+/// @param sheet the open sheet
+void add_design_sheet(Builder& builder, Sheet sheet) noexcept {
+    if (sheet != Sheet::speed && sheet != Sheet::phone_menu)
+        return;
+    const Rect anchor = builder.rect_of(sheet == Sheet::speed ? Control::speed : Control::menu);
+    if (rects::empty(anchor))
+        return;
+    const Viewport& viewport = builder.viewport;
+    const int items = menu_item_count(sheet, *viewport.profile);
+    const int edge = builder.px(edge_points);
+    Rect panel = menu_panel_size(builder, items, 1);
+    const bool rightwards = anchor.x < viewport.width - right_of(anchor);
+    panel.x = rightwards ? right_of(anchor) + edge : anchor.x - edge - panel.width;
+    const int floor = viewport.design_floor > 0 ? viewport.design_floor : viewport.height;
+    panel.y = clamp_low_first(
+        rects::centre(anchor).y - panel.height / 2, edge, floor - edge - panel.height
+    );
+    builder.frame.sheet = panel;
+    add_menu_items(builder, panel, items, 1);
+}
+
+/// Returns how far a design screen's lower controls move up (DesignScreen::lifted_row).
+///
+/// @param screen the screen
+/// @param table its design table
+/// @param viewport the window
+/// @param scale design_scale's thousandths
+/// @return canvas pixels, 0 for none
+int design_lift(
+    const DesignScreen& screen, const DesignTable& table, const Viewport& viewport, int scale
+) noexcept {
+    if (viewport.design_floor <= 0 || screen.lifted_row <= 0)
+        return 0;
+    int lift = 0;
+    const auto reach = [&](const Rect& at) {
+        if (!rects::empty(at) && at.y >= screen.lifted_row)
+            lift = std::max(
+                lift, bottom_of(design_place(at, table, viewport, scale)) - viewport.design_floor
+            );
+    };
+    for (const DesignPlace& place : screen.controls)
+        reach(place.at);
+    reach(screen.groups.chip);
+    return lift;
+}
+
+/// Lays out a design screen's row of stored groups, with STORE after them.
+///
+/// @param[in,out] builder receives the chips
+/// @param state the stored groups
+/// @param screen the screen
+/// @param table its design table
+/// @param scale design_scale's thousandths
+/// @param lift design_lift's canvas pixels
+/// @param first design_columns' first column
+void add_design_groups(
+    Builder& builder,
+    const HudState& state,
+    const DesignScreen& screen,
+    const DesignTable& table,
+    int scale,
+    int lift,
+    int first
+) noexcept {
+    const DesignGroups& groups = screen.groups;
+    if (rects::empty(groups.chip))
+        return;
+    const auto grown = [scale](int length) { return length * scale / 1000; };
+    Rect chip = design_place(groups.chip, table, builder.viewport, scale);
+    chip.x += first;
+    if (screen.lifted_row > 0 && groups.chip.y >= screen.lifted_row)
+        chip.y -= lift;
+    const int gap = grown(groups.gap);
+    const int store = grown(groups.store_width);
+    const int right =
+        first + design_place({groups.right, 0, 0, 0}, table, builder.viewport, scale).x;
+    int width = 0;
+    const int shown = fitting_chips(
+        state, chip.x, right, chip.width, gap, store, grown(groups.least_width), width
+    );
+    const int after = add_chips(builder, state, chip.x, chip.y, width, chip.height, gap, shown);
+    if (store > 0)
+        builder.add(Control::group_store, 0, {after, chip.y, store, chip.height}, Layer::base);
+}
+
+/// Lays out a design table's screen: the pad HUD's, else the phone's or the tablet's.
+///
+/// @param viewport the window
+/// @param state what is open (the sheet, the rings and the pad HUD)
+/// @param table the profile's design table
+/// @return the frame
+Frame lay_out_design(
+    const Viewport& viewport, const HudState& state, const DesignTable& table
+) noexcept {
+    Builder builder = make_builder(viewport);
+    if (!state.in_match || viewport.width <= 0 || viewport.height <= 0)
+        return builder.frame;
+    const int scale = design_scale(viewport);
+    const DesignScreen* shown = &table.tablet;
+    if (state.pad.hud)
+        shown = &table.pad;
+    else if (viewport.device == DeviceClass::phone)
+        shown = &table.phone;
+    const DesignScreen& screen = *shown;
+    const auto lifts = [&](const DesignPlace& place) {
+        return viewport.design_floor > 0 && screen.lifted_row > 0 &&
+               place.at.y >= screen.lifted_row;
+    };
+    const int lift = design_lift(screen, table, viewport, scale);
+    const Columns columns = design_columns(screen, table, viewport, scale);
+    for (const DesignPlace& place : screen.controls) {
+        Rect rect = design_place(place.at, table, viewport, scale);
+        rect.x += columns.left;
+        if (lifts(place))
+            rect.y -= lift;
+        builder.add(place.control, place.index, rect, Layer::base);
+    }
+    add_design_groups(builder, state, screen, table, scale, lift, columns.left);
+    add_design_sheet(builder, state.sheet);
+    add_radial(builder, state);
+    add_build_ring(builder, state);
+    add_group_ring(builder, state);
+    if (viewport.left_handed)
+        mirror_frame(builder, columns.left, columns.right);
+    // The regions are placed after the mirror: a left hand moves the controls, not the regions.
+    // The minimap and the side panel change sides; the others are the field's, and go with it.
+    const auto region = [&](Rect& placed, const Rect& design, bool beside_field) {
+        if (rects::empty(design))
+            return;
+        placed = design_place(design, table, viewport, scale);
+        if (!beside_field)
+            placed.x += columns.left;
+        else if (viewport.design_panel_left)
+            placed = mirror_in(placed, 0, viewport.width);
+    };
+    region(builder.frame.minimap, screen.minimap, true);
+    region(builder.frame.status, screen.status, false);
+    region(builder.frame.side_panel, screen.side_panel, true);
+    region(builder.frame.bottom_bar, screen.bottom_bar, false);
+    leave_out_covered(builder);
+    add_tip(builder, state);
+    return builder.frame;
+}
+
 } // namespace
 
 namespace rects {
 
 Rect radial_area(const Viewport& viewport) noexcept {
-    const Builder builder = make_builder(viewport);
     const Rect safe = safe_area(viewport);
+    if (viewport.profile->ring_area == RingArea::safe_area)
+        return safe;
+    const Builder builder = make_builder(viewport);
     if (viewport.device == DeviceClass::tablet) {
         const MatchLayout& chrome = viewport.chrome;
         return from_edges(
@@ -1528,6 +1729,8 @@ uint8_t rail_capacity(const Viewport& viewport) noexcept {
 }
 
 Frame lay_out(const Viewport& viewport, const HudState& state) noexcept {
+    if (const DesignTable* table = viewport.profile->design)
+        return lay_out_design(viewport, state, *table);
     Builder builder = make_builder(viewport);
     if (!state.in_match || viewport.width <= 0 || viewport.height <= 0)
         return builder.frame;
@@ -1560,7 +1763,25 @@ GroupRing make_group_ring(const Viewport& viewport) noexcept {
     Point centre{};
     int mirror_left = 0;
     int mirror_right = 0;
-    if (viewport.device == DeviceClass::phone) {
+    if (const DesignTable* table = viewport.profile->design) {
+        // At the left of the controls' columns, above the pad screen's lower controls and the build buttons.
+        const int scale = design_scale(viewport);
+        const DesignScreen& screen = table->pad;
+        int bottom_line = bottom_of(safe);
+        for (const DesignPlace& place : screen.controls)
+            bottom_line = std::min(bottom_line, design_place(place.at, *table, viewport, scale).y);
+        if (!rects::empty(screen.groups.chip))
+            bottom_line =
+                std::min(bottom_line, design_place(screen.groups.chip, *table, viewport, scale).y);
+        bottom_line -= design_lift(screen, *table, viewport, scale);
+        const Columns columns = design_columns(screen, *table, viewport, scale);
+        mirror_left = std::max(columns.left, safe.x);
+        mirror_right = std::min(columns.right, right_of(safe));
+        centre = {
+            mirror_left + builder.px(edge_points) + ring.outer_radius,
+            bottom_line - builder.px(edge_points) - ring.outer_radius
+        };
+    } else if (viewport.device == DeviceClass::phone) {
         // Right of the left column, above the group chips.
         const PhoneGeometry geometry = phone_geometry(builder, false);
         centre = {
@@ -1605,6 +1826,22 @@ Rect mirrored(const Rect& rect, const Viewport& viewport) noexcept {
     Rect result = rect;
     result.x = viewport.width - rect.x - rect.width;
     return result;
+}
+
+int design_scale(const Viewport& viewport) noexcept {
+    const DesignTable* table = viewport.profile->design;
+    if (table == nullptr || table->canvas_width <= 0 || table->canvas_height <= 0)
+        return 1000;
+    if (viewport.width <= 0 || viewport.height <= 0)
+        return 1;
+    const int across = viewport.width * 1000 / table->canvas_width;
+    const int down = viewport.height * 1000 / table->canvas_height;
+    int scale = across < down ? across : down;
+    if (scale > table->largest_scale_milli)
+        scale = table->largest_scale_milli;
+    if (scale < 1)
+        scale = 1;
+    return scale;
 }
 
 } // namespace oa::ui::touch_hud

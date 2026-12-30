@@ -112,10 +112,14 @@ unit a factory makes does.
 
 A player number that is not a slot is announced, "No such player", and no
 unit is created. A slot nobody is using still gets the unit on this
-machine. In a network game a seated player's unit is created on the
-machine that plays that player, at that machine's pointer. The other
-machines do not create a second one. A line with no player number makes the
-unit on the machine that typed it alone.
+machine.
+
+In a network game leave the player number out: the unit is yours, and the
+others see it. Every machine counts its own player as player 0 and the
+others in an order of its own, so a number names somebody else on each of
+them. With the number of a player another machine runs, your machine creates
+no unit, and that machine reads the same number in its own order. In a game
+of two, `+unitname 1` creates no unit for anybody.
 
 This is a cheat: a skirmish and a campaign always, a multiplayer game
 only while Cheats is allowed. A unit whose name is itself a command, such
@@ -128,7 +132,8 @@ These are not typed on the chat line.
 - **DRDEATH**, in capitals, on the single-player screen shows the control
   that opens any campaign mission. Typing it again hides that control.
   Settings › User Interface › Show Play Any Game, On by default, shows
-  the control whatever the code says ([Settings](settings.md)).
+  the control whatever the code says ([Settings](settings.md)). New
+  Campaign opens the same screen without the code, as in 3.1c.
 - **\*III** through **\*X**, in capitals, on the skirmish setup sets the
   number of slots from 3 to 10. A setting can choose the same numbers.
 - **\\** repeats the last command, under the same rule as typing it

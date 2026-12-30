@@ -4,7 +4,6 @@
 #pragma once
 
 #include "oa/audio/mixer.hpp"
-#include "oa/core/game_state.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -274,17 +273,20 @@ void cd_save_disc_cache(
 
 /// Handles a disc insertion or removal.
 ///
-/// Reopens the device, reapplies the music options from the game, moves the
+/// Reopens the device, reapplies the game's music options, moves the
 /// disc's cache record to the front (or starts a new front record) and
-/// restores its track kinds, then advances when bit 2 of Game.session_flags is
-/// set and Game.mode is 6, and stops otherwise.
+/// restores its track kinds, then advances or stops.
 ///
 /// @param[in,out] mixer Mixer that owns the CD player.
 /// @param[in,out] cache Most-recently-used disc cache.
-/// @param game Game state supplying music_flags, cd_mode and the play gate.
+/// @param enabled Nonzero when the game has music on.
+/// @param play_mode The game's play mode, a CdPlayMode value.
+/// @param play True to advance to a track, false to stop.
 /// @quirk A new front record takes the 16-track data-disc kinds whatever the
 ///        disc, and keeps the rest of its previous contents, block_before_disc_id
 ///        included.
-void cd_handle_disc_change(Mixer& mixer, DiscCache& cache, const Game& game) noexcept;
+void cd_handle_disc_change(
+    Mixer& mixer, DiscCache& cache, int32_t enabled, int32_t play_mode, bool play
+) noexcept;
 
 } // namespace oa::audio

@@ -288,6 +288,10 @@ void check_words() {
     OA_CHECK(viewer::player_colour(-1, -1, -1, 2) == 2);
     OA_CHECK(viewer::player_colour(-1, -1, -1, 12) == 2);
     OA_CHECK(viewer::player_colour(-1, -1, -1, -1) == -1);
+    OA_CHECK((viewer::player_ink(0) == kit::Colour{0x1f, 0x4f, 0xd6}));
+    OA_CHECK((viewer::player_ink(9) == kit::Colour{0xb0, 0x7a, 0x3a}));
+    OA_CHECK((viewer::player_ink(12) == kit::Colour{0xe8, 0xe8, 0xe8}));
+    OA_CHECK(viewer::player_ink(-1) == kit::hud_colour::label);
 }
 
 /// The centre of a rectangle.
@@ -305,7 +309,8 @@ kit::Point centre(const kit::Rect& rect) {
 /// @param y the row
 /// @param ink the colour, opacity included
 /// @return true when the pixel is that colour
-bool pixel_is(const paint::Canvas& pixels, int x, int y, kit::Colour ink) {
+bool pixel_is(const paint::Canvas& pixels, int x, int y, const kit::Colour& colour) {
+    const paint::Rgba ink = colour.in(kit::olive_tones);
     const paint::Rgba pixel = paint::pixel_at(pixels, x, y);
     return pixel.r == ink.r && pixel.g == ink.g && pixel.b == ink.b && pixel.a == ink.a;
 }
@@ -371,12 +376,12 @@ void check_draw(int width, int height) {
     const auto draw_into =
         [](paint::Canvas& pixels, const viewer::Model& shown_model, const viewer::Layout& layout) {
             paint::Painter painter(pixels);
-            kit::Canvas canvas;
+            kit::Canvas canvas{.tones = &kit::olive_tones};
             canvas.smooth.painter = &painter;
             canvas.smooth.scale_percent = 100;
             viewer::draw(canvas, layout, shown_model);
         };
-    kit::Colour face = kit::hud_colour::panel;
+    paint::Rgba face = kit::olive_tones.hud_panel;
     face.a = 255;
     {
         const viewer::Layout layout = viewer::lay_out(width, height, model, true);
@@ -394,6 +399,23 @@ void check_draw(int width, int height) {
         expect_button(pixels, layout.library, face);
         expect_button(pixels, layout.export_button, face);
         expect_card(pixels, layout.end);
+
+        // The time under the pointer stands above the timeline and covers none of it.
+        viewer::Model pointed = model;
+        pointed.pointer_over = true;
+        pointed.pointer_x = layout.knob.x;
+        pointed.pointer_y = layout.timeline.y + layout.timeline.height - 1;
+        paint::Canvas named = paint::make_canvas(width, height);
+        draw_into(named, pointed, layout);
+        for (int32_t y = layout.timeline.y; y < layout.timeline.y + layout.timeline.height; ++y) {
+            for (int32_t x = layout.timeline.x; x < layout.timeline.x + layout.timeline.width;
+                 ++x) {
+                const paint::Rgba before = paint::pixel_at(pixels, x, y);
+                const paint::Rgba after = paint::pixel_at(named, x, y);
+                OA_CHECK(before.r == after.r && before.g == after.g && before.b == after.b);
+            }
+        }
+        OA_CHECK(pixel_is(named, layout.knob.x, layout.timeline.y - 18, viewer::card_fill));
     }
     model.keys_open = true;
     const viewer::Layout layout = viewer::lay_out(width, height, model, true);
@@ -444,13 +466,13 @@ void expect_mark(
 /// @param width the canvas width
 /// @param height the canvas height
 void check_marks(int width, int height) {
-    kit::Colour face = kit::hud_colour::panel;
+    paint::Rgba face = kit::olive_tones.hud_panel;
     face.a = 255;
     const auto draw_bar = [width, height](const viewer::Model& model) {
         const viewer::Layout layout = viewer::lay_out(width, height, model, true);
         paint::Canvas pixels = paint::make_canvas(width, height);
         paint::Painter painter(pixels);
-        kit::Canvas canvas;
+        kit::Canvas canvas{.tones = &kit::olive_tones};
         canvas.smooth.painter = &painter;
         canvas.smooth.scale_percent = 100;
         viewer::draw(canvas, layout, model);

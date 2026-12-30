@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <string>
 #include <string_view>
 
 namespace oa::platform {
@@ -34,6 +35,14 @@ inline constexpr std::size_t model_file_limit = 256;
 /// @return true when the model starts with raspberry_pi_model_prefix,
 ///     letter case included
 [[nodiscard]] bool raspberry_pi_model(std::string_view model) noexcept;
+
+/// Reads a model file.
+///
+/// Reads at most model_file_limit bytes. A NUL and whatever follows it are dropped.
+///
+/// @param model_file the file holding the board's model
+/// @return the model text, or empty when the file is missing, unreadable or empty
+[[nodiscard]] std::string model_file_text(const std::filesystem::path& model_file);
 
 /// Tells whether a model file names a Raspberry Pi.
 ///

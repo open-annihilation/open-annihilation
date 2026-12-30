@@ -13,15 +13,15 @@
 // side of each call (the nickname, the pending flag, the close handler, the
 // leave itself, the lines posted to a running match) is checked by the
 // engine's netgame-launch-binding.
-#include "boneyards_data.hpp"
 #include "boneyards_launch.hpp"
 #include "boneyards_mod_gate.hpp"
 #include "boneyards_report.hpp"
+#include "boneyards_words.hpp"
 #include "launch_binding.hpp"
 
 #include "oa/boneyards/overlay_launch.hpp"
 #include "oa/boneyards/rover_calls.hpp"
-#include "oa/netgame/overlay_route.hpp"
+#include "oa/netgame/socket/overlay_route.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/app/netgame/extension_api.hpp"
 #include "oa/netgame/frontend/multiplayer_states.hpp"
@@ -372,7 +372,7 @@ std::string profile_text(std::string_view body) {
 }
 
 DataFacts facts_of(std::string text) {
-    DataFacts facts{};
+    DataFacts facts{.words = kBoneyardsDataWords};
     facts.profile_text = std::move(text);
     facts.profile_name = "oamod.yaml";
     return facts;
@@ -389,7 +389,7 @@ std::optional<oa::base::sha256::Digest> hash_of(std::string_view text) {
 }
 
 struct HeldFacts {
-    DataFacts facts{};
+    DataFacts facts{.words = kBoneyardsDataWords};
 };
 
 DataFacts hold_facts(void* context) {
@@ -401,12 +401,12 @@ DataFacts hold_facts(void* context) {
 // Tactics add no profile, so they are the plain case.
 void test_data_gate() {
     namespace profiles = oa::data::mod_profile;
-    const DataVerdict plain = boneyards_data_verdict(DataFacts{});
+    const DataVerdict plain = boneyards_data_verdict(DataFacts{.words = kBoneyardsDataWords});
     check(
         plain.allowed && plain.message == nullptr,
         "plain 3.1c, Core Contingency and Battle Tactics may be launched"
     );
-    DataFacts developer_only{};
+    DataFacts developer_only{.words = kBoneyardsDataWords};
     developer_only.developer_mode = true;
     check(
         boneyards_data_verdict(developer_only).allowed,
@@ -426,7 +426,7 @@ void test_data_gate() {
     );
 
     const std::optional<oa::base::sha256::Digest> own_hash = hash_of(boneyards);
-    DataFacts shipped{};
+    DataFacts shipped{.words = kBoneyardsDataWords};
     shipped.shipped_sim_hash = own_hash;
     check(
         own_hash.has_value() && boneyards_data_verdict(shipped).allowed,
@@ -441,7 +441,7 @@ void test_data_gate() {
             std::strcmp(other.message, kBoneyardsDataRefusal) == 0,
         "another mod is refused with the Boneyards' sentence"
     );
-    DataFacts other_shipped{};
+    DataFacts other_shipped{.words = kBoneyardsDataWords};
     other_shipped.shipped_sim_hash =
         hash_of(profile_text("layout:\n  installation-archives: [extra.ccx]\n"));
     check(
@@ -449,15 +449,15 @@ void test_data_gate() {
             !boneyards_data_verdict(other_shipped).allowed,
         "a resolved profile of another mod is refused"
     );
-    DataFacts unread{};
+    DataFacts unread{.words = kBoneyardsDataWords};
     unread.profile_text = "not a profile";
     unread.profile_name = "oamod.yaml";
     check(!boneyards_data_verdict(unread).allowed, "a profile that cannot be read is refused");
-    DataFacts broken{};
+    DataFacts broken{.words = kBoneyardsDataWords};
     broken.unreadable = true;
     check(!boneyards_data_verdict(broken).allowed, "data that cannot be confirmed is refused");
 
-    DataFacts changed{};
+    DataFacts changed{.words = kBoneyardsDataWords};
     changed.developer_mode = true;
     changed.options.overrides.push_back(
         profiles::HackOverride{
@@ -477,7 +477,7 @@ void test_data_gate() {
         !boneyards_data_verdict(changed_profile).allowed,
         "the same change over the Boneyards' profile is refused"
     );
-    DataFacts view_change{};
+    DataFacts view_change{.words = kBoneyardsDataWords};
     view_change.developer_mode = true;
     view_change.options.overrides.push_back(profiles::HackOverride{"ui.megamap", true, {}});
     check(
@@ -495,7 +495,7 @@ void test_data_gate() {
     const auto base_resolved = profiles::resolve_profile(
         std::span<const uint8_t>(base_bytes, base_text.size()), profiles::base_game_id
     );
-    DataFacts engine_plain{};
+    DataFacts engine_plain{.words = kBoneyardsDataWords};
     if (base_resolved.resolution)
         engine_plain.run_sim_hash =
             profiles::digest_text(base_resolved.resolution->profile.sim_hash);
@@ -503,7 +503,7 @@ void test_data_gate() {
         base_resolved.resolution && boneyards_data_verdict(engine_plain).allowed,
         "the engine's plain 3.1c hash is allowed"
     );
-    DataFacts engine_changed{};
+    DataFacts engine_changed{.words = kBoneyardsDataWords};
     engine_changed.run_sim_hash = profiles::digest_text(*other_shipped.shipped_sim_hash);
     const DataVerdict engine_changed_verdict = boneyards_data_verdict(engine_changed);
     check(
@@ -519,11 +519,11 @@ void test_data_gate() {
         boneyards_data_verdict(engine_over_profile).allowed,
         "the engine's hash decides, ahead of a profile supplied beside it"
     );
-    DataFacts own_id{};
+    DataFacts own_id{.words = kBoneyardsDataWords};
     own_id.profile_id = "boneyards";
     own_id.run_sim_hash = engine_plain.run_sim_hash;
     check(boneyards_data_verdict(own_id).allowed, "the Boneyards' own profile id is allowed");
-    DataFacts ridge{};
+    DataFacts ridge{.words = kBoneyardsDataWords};
     ridge.profile_text = "id: ridge\n";
     ridge.run_sim_hash = engine_plain.run_sim_hash;
     const DataVerdict ridge_verdict = boneyards_data_verdict(ridge);
@@ -532,11 +532,11 @@ void test_data_gate() {
             std::strcmp(ridge_verdict.message, kBoneyardsDataRefusal) == 0,
         "a data-only mod profile is refused"
     );
-    DataFacts folder_only{};
+    DataFacts folder_only{.words = kBoneyardsDataWords};
     folder_only.mod_folder = true;
     folder_only.run_sim_hash = engine_plain.run_sim_hash;
     check(!boneyards_data_verdict(folder_only).allowed, "a mod folder with no profile is refused");
-    DataFacts one_mutator{};
+    DataFacts one_mutator{.words = kBoneyardsDataWords};
     one_mutator.mutator_count = 1;
     one_mutator.run_sim_hash = engine_plain.run_sim_hash;
     const DataVerdict mutator_verdict = boneyards_data_verdict(one_mutator);
@@ -556,7 +556,7 @@ void test_data_gate() {
 
     // Enhanced Mode from the menu: a Boneyards room opens Off, so the launch
     // plays the rules without it, and a report judges the rules played.
-    DataFacts enhanced{};
+    DataFacts enhanced{.words = kBoneyardsDataWords};
     enhanced.run_sim_hash = engine_changed.run_sim_hash;
     enhanced.run_sim_hash_enhanced_off = engine_plain.run_sim_hash;
     check(
@@ -937,10 +937,16 @@ void test_tunnel_exits() {
     check(install_refused_route(), "the route installs again after the battle room");
     // MatchEvent: finished 0, torn_down 1, left 2, watching_kept 5.
     check(
-        !boneyards_match_event_leaves(1) && !boneyards_match_event_leaves(5) &&
-            boneyards_match_event_leaves(0) && boneyards_match_event_leaves(2) &&
-            oa::netgame::sock::overlay_route() != nullptr,
-        "setting the battle up keeps the route; finishing or leaving drops it"
+        !boneyards_match_event_ends(1) && !boneyards_match_event_ends(5) &&
+            boneyards_match_event_ends(0) && oa::netgame::sock::overlay_route() != nullptr,
+        "setting the battle up keeps the route; finishing drops it"
+    );
+    // The session of a match that is left closes as the match is torn down,
+    // and says over the route that this player has gone.
+    check(
+        !boneyards_match_event_ends(2) && boneyards_match_event_ends(1) &&
+            !boneyards_match_event_ends(1),
+        "leaving keeps the route until the match is torn down, once"
     );
     boneyards_match_ended();
     check(oa::netgame::sock::overlay_route() == nullptr, "the match ending drops the route");
@@ -974,6 +980,18 @@ void test_tunnel_exits() {
     check(install_refused_route(), "the route installs again after quitting");
     boneyards_runtime_released();
     check(oa::netgame::sock::overlay_route() == nullptr, "releasing the runtime drops the route");
+
+    // Pumping a route whose relay refuses the connection posts the failure
+    // line to the battle.
+    check(install_refused_route(), "the route installs again for its pump");
+    oa::Game& frontend = mp::multiplayer_game();
+    const auto bridge_for_pump = boneyards_launch_bridge();
+    bridge_for_pump.empty_chat_ring(bridge_for_pump.user);
+    frontend.gui_flags = 0;
+    for (int step = 0; step < 10000 && (frontend.gui_flags & 1U) == 0; ++step)
+        boneyards_pump_overlay_route();
+    check((frontend.gui_flags & 1U) != 0, "pumping the route shows the relay failure line");
+    boneyards_remove_overlay_route();
 }
 
 // No mod, and the Boneyards' own profile, go on. Another mod asks a player

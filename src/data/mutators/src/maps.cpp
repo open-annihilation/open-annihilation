@@ -13,6 +13,7 @@
 // in the turn's fixed error buffer until then, and no exception leaves a
 // callback.
 #include "oa/data/mutators/maps.hpp"
+#include "oa/base/text.hpp"
 
 #include "incompatible.hpp"
 #include "oa/data/mutators/collections.hpp"
@@ -41,6 +42,9 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace {
 
 namespace host = oa::data::script_host;
@@ -275,20 +279,10 @@ char fold_byte(char piece) noexcept {
     return piece;
 }
 
-bool same_text(std::string_view left, std::string_view right) noexcept {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t offset = 0; offset < left.size(); ++offset) {
-        if (fold_byte(left[offset]) != fold_byte(right[offset]))
-            return false;
-    }
-    return true;
-}
-
 bool starts_with_nocase(std::string_view text, std::string_view prefix) noexcept {
     if (text.size() < prefix.size())
         return false;
-    return same_text(text.substr(0, prefix.size()), prefix);
+    return iequals(text.substr(0, prefix.size()), prefix);
 }
 
 bool contains_nocase(std::string_view hay, std::string_view needle) noexcept {
@@ -297,7 +291,7 @@ bool contains_nocase(std::string_view hay, std::string_view needle) noexcept {
     if (needle.size() > hay.size())
         return false;
     for (std::size_t start = 0; start + needle.size() <= hay.size(); ++start) {
-        if (same_text(hay.substr(start, needle.size()), needle))
+        if (iequals(hay.substr(start, needle.size()), needle))
             return true;
     }
     return false;
@@ -1280,14 +1274,14 @@ bool remove_placed(MapWork& work, int schema, bool features, int item) {
 /// The stored spelling of a placed entry's writable field, or null.
 const char* placed_spelling(std::string_view key, bool features) noexcept {
     if (features)
-        return same_text(key, "featurename") ? "Featurename" : nullptr;
-    if (same_text(key, "unitname"))
+        return iequals(key, "featurename") ? "Featurename" : nullptr;
+    if (iequals(key, "unitname"))
         return "UnitName";
-    if (same_text(key, "xpos"))
+    if (iequals(key, "xpos"))
         return "XPos";
-    if (same_text(key, "zpos"))
+    if (iequals(key, "zpos"))
         return "ZPos";
-    if (same_text(key, "player"))
+    if (iequals(key, "player"))
         return "Player";
     return nullptr;
 }
@@ -1304,17 +1298,17 @@ void where_text(
 ) noexcept {
     present = false;
     text = {};
-    if (same_text(field, "name")) {
+    if (iequals(field, "name")) {
         text = mission_name(work);
         present = true;
         return;
     }
-    if (same_text(field, "file")) {
+    if (iequals(field, "file")) {
         text = work.chosen->key;
         present = true;
         return;
     }
-    if (same_text(field, "pack")) {
+    if (iequals(field, "pack")) {
         text = work.chosen->pack;
         present = true;
         return;
@@ -1344,12 +1338,12 @@ void schema_field_text(
     tdf::Block* schema = schema_block(work, number);
     if (schema == nullptr || has_nul(field))
         return;
-    if (same_text(field, "index")) {
+    if (iequals(field, "index")) {
         text = std::string_view(digits, spell_whole(number, digits));
         present = true;
         return;
     }
-    if (same_text(field, "players")) {
+    if (iequals(field, "players")) {
         text = std::string_view(digits, spell_whole(start_positions(schema), digits));
         present = true;
         return;
@@ -1380,7 +1374,7 @@ bool need_holds(const sm::Need& need, bool present, std::string_view text) noexc
         double number = 0;
         met = fully_numeric(text.data(), number) && need.low <= number && number <= need.high;
     } else if (need.kind == sm::NeedKind::equals) {
-        met = same_text(text, need.text);
+        met = iequals(text, need.text);
     } else {
         met = contains_nocase(text, need.text);
     }
@@ -1602,19 +1596,19 @@ bool schema_read(lua_State* state, MapWork& work, Emit& emit) {
     const char* raw = lua_tolstring(state, 2, &length);
     const std::string_view key(raw, length);
     tdf::Block* schema = schema_block(work, box->schema);
-    if (same_text(key, "index")) {
+    if (iequals(key, "index")) {
         emit = integer_emit(box->schema);
         return true;
     }
-    if (same_text(key, "players")) {
+    if (iequals(key, "players")) {
         emit = integer_emit(start_positions(schema));
         return true;
     }
-    if (same_text(key, "units")) {
+    if (iequals(key, "units")) {
         emit = box_emit(kBoxUnits, kUnitsMeta, box->schema, -1);
         return true;
     }
-    if (same_text(key, "features")) {
+    if (iequals(key, "features")) {
         emit = box_emit(kBoxFeatures, kFeaturesMeta, box->schema, -1);
         return true;
     }
@@ -1633,7 +1627,7 @@ bool schema_write(lua_State* state, MapWork& work, Emit&) {
     std::size_t length = 0;
     const char* raw = lua_tolstring(state, 2, &length);
     const std::string_view key(raw, length);
-    if (same_text(key, "units") || same_text(key, "features")) {
+    if (iequals(key, "units") || iequals(key, "features")) {
         hold(work, "a placed unit cannot be added");
         return false;
     }
@@ -1723,7 +1717,7 @@ bool item_write(lua_State* state, MapWork& work, Emit&) {
     ValueAction action;
     if (!read_action(state, 3, nullptr, action, work))
         return false;
-    const bool name = features || same_text(key, "unitname");
+    const bool name = features || iequals(key, "unitname");
     if (name) {
         if (action.kind != ValueKind::text) {
             hold(
@@ -1746,7 +1740,7 @@ bool item_write(lua_State* state, MapWork& work, Emit&) {
         work.lookup_feature = features;
         return true;
     }
-    const bool player = same_text(key, "player");
+    const bool player = iequals(key, "player");
     double integral = 0;
     const bool ok =
         action.kind == ValueKind::number && whole_number(action.number, integral) &&

@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "console_state.hpp"
 #include "html_view.hpp"
@@ -55,6 +56,8 @@ constexpr int32_t go_x = 0x100, go_y = 0x83;
 namespace player_layout {
 constexpr int32_t rank_icon_x = 5, rank_icon_y = 7, rank_icon_size = 0xb;
 constexpr int32_t name_x = 0x12, name_y = 7, name_width = 0x53, name_height = 0xb;
+// A name too wide for its place takes two lines, which end above the rank.
+constexpr int32_t name_wide_y = 3, name_wide_height = 0x14;
 constexpr int32_t rank_x = 5, rank_y = 0x18, rank_width = 0x60;
 constexpr int32_t insignia_x = 5, insignia_y = 0x29, insignia_size = 0x20;
 constexpr int32_t clan_x = 5, clan_y = 0x4c, clan_width = 0x60;
@@ -608,7 +611,17 @@ void player_pane_show(PlayerPaneView* view, const screens::PlayerPane& pane, boo
     }
     view->rank_icon->visible = pane.user_icon_shown ? 1 : 0;
     const Handle font = side_font(f, pane.name_color);
-    screens::lobby_label_set_text(view->name, pane.name);
+    int32_t lines = 0;
+    const std::string name =
+        screens::whole_name_lines(pane.name, font, player_layout::name_width, &lines);
+    const bool wide = lines > 1;
+    view->name->y = view->pane.base.y + (wide ? player_layout::name_wide_y : player_layout::name_y);
+    window_set_size(
+        view->name,
+        player_layout::name_width,
+        wide ? player_layout::name_wide_height : player_layout::name_height
+    );
+    screens::lobby_label_set_text(view->name, name.c_str());
     window_set_font_handle(view->name, font);
     screens::lobby_label_set_text(view->rank, text_or_empty(pane.rank));
     window_set_font_handle(view->rank, font);

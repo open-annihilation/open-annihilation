@@ -1,0 +1,52 @@
+@abnar-setup@
+Setup SHA-256: 22498e86fdf3800132719a497ddb4b8feb5d3b7aee1ca580794e93f6e8ec02dc
+@abnar-ground@
+Play area: 512x432 pixels.
+@abnar-loading@
+LIVE slot 54 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000
+LIVE slot 277 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000
+Requested match seed: 7
+Order after tick 1: BUILD ARAKEEP slot 54 MobileBuild target XYZ 34603008,4063232,199229440
+Tick 100: state 9ed6d84a, units 3, players 2, projectiles 0
+Tick 200: state 52e98fc0, units 4, players 2, projectiles 0
+Tick 300: state feb909de, units 4, players 2, projectiles 0
+Tick 400: state ff48784c, units 4, players 2, projectiles 0
+Tick 500: state f5d3d251, units 4, players 2, projectiles 0
+Tick 600: state 402a782c, units 4, players 2, projectiles 0
+Tick 700: state 71e014ad, units 5, players 2, projectiles 0
+Tick 800: state 45c9cbb9, units 5, players 2, projectiles 0
+Tick 900: state 579f9c0d, units 5, players 2, projectiles 0
+Tick 1000: state 965c5e74, units 5, players 2, projectiles 0
+Tick 1100: state e73960de, units 5, players 2, projectiles 0
+Tick 1200: state 7cf8c1a5, units 5, players 2, projectiles 0
+Tick 1300: state c6f0b052, units 5, players 2, projectiles 0
+Tick 1400: state eeb3a456, units 5, players 2, projectiles 0
+Tick 1500: state 7cf39f95, units 5, players 2, projectiles 0
+Tick 1600: state e189dab7, units 5, players 2, projectiles 0
+Tick 1700: state 51774578, units 5, players 2, projectiles 0
+Tick 1800: state ef421566, units 5, players 2, projectiles 0
+Tick 1900: state 3c1a60f6, units 5, players 2, projectiles 0
+Tick 2000: state f425d858, units 5, players 2, projectiles 0
+Order after tick 2000: BUILD ARASWORD slot 22 BuildingBuild
+Tick 2100: state 2bbf7c40, units 6, players 2, projectiles 0
+Tick 2200: state a2253ec6, units 7, players 2, projectiles 0
+Tick 2300: state 57894f66, units 7, players 2, projectiles 0
+Factory slot 22 completed slot 61.
+Tick 2400: state 33bc063e, units 7, players 2, projectiles 0
+Viewing seat 0, slot 61, build remaining 0.
+Model slot 22 at 309,118 layers 235,-7..382,194 269,-6..409,222 shadow projected
+Model slot 54 at 373,123 layers 332,69..394,144 empty shadow projected
+Model slot 61 at 256,216 layers 227,182..274,234 empty shadow animated
+FINAL slot 22 ARAKEEP #13 XYZ 35127296,4063232,199229440 facing 30822 health 17162
+FINAL slot 54 ARAKING #14 XYZ 39375884,4063232,199614571 facing 15441 health 16000
+FINAL slot 61 ARASWORD #28 XYZ 31691239,4063232,205699368 facing 18408 health 2500
+FINAL slot 152 tarlode #54 XYZ 232783872,4194304,30408704 facing 32768 health 5680
+FINAL slot 211 TARCASTL #40 XYZ 210763776,4063232,59768832 facing 31182 health 16558
+FINAL slot 277 TARNECRO #59 XYZ 233785911,4194304,32376827 facing 55971 health 16000
+FINAL slot 294 TARBLACK #37 XYZ 210772784,4063232,68145019 facing 32768 health 608
+SEARCH worked 5 seeds 5 expansions 121
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 227,2891 pixels, visible units: 3.
+Mixed shroud cells: 31.
+Ticks run: 2400 of 2400.

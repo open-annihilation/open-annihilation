@@ -134,6 +134,7 @@ void submit(ChatConsole* console, const std::string& text) {
 void test_chat() {
     const std::string fifteen = repeat(kEast, 15);
     const std::string sixteen = repeat(kEast, 16);
+    const std::string seventeen = repeat(kEast, 17);
     const std::string room_ok = repeat(kEast, 23);
     const std::string room_long = repeat(kEast, 24);
     const std::string desc_ok = repeat(kEast, 127);
@@ -156,8 +157,8 @@ void test_chat() {
     ui.message_box = on_box;
     chat_console_init(&console, &session, &service, ui);
 
-    chat_update_player(&console, PlayerListChange::joined, 8, fifteen.c_str(), 0, 1);
-    CHECK_STR(console.players[0].name, fifteen.c_str());
+    chat_update_player(&console, PlayerListChange::joined, 8, sixteen.c_str(), 0, 1);
+    CHECK_STR(console.players[0].name, sixteen.c_str());
     CHECK(intact(console.players[0].name));
     chat_update_player(&console, PlayerListChange::joined, 9, acute_row.c_str(), 0, 1);
     CHECK(utf8::characters(console.players[1].name) == 127);
@@ -181,19 +182,21 @@ void test_chat() {
     );
 
     const std::size_t chats = take.chats.size();
-    submit(&console, "+w " + fifteen + " hi");
+    submit(&console, "+w " + sixteen + " hi");
     CHECK(take.boxes.empty());
     CHECK(take.chats.size() == chats + 1);
     CHECK_STR(take.chats.back().c_str(), "<Whispered> hi");
-    submit(&console, "+w " + sixteen + " hi");
+    submit(&console, "+w " + seventeen + " hi");
     CHECK_STR(take.boxes.back().c_str(), "Usage:\n\nUser name too long");
-    submit(&console, "+p " + sixteen + " hi");
+    submit(&console, "+p " + seventeen + " hi");
     CHECK_STR(take.boxes.back().c_str(), "Usage:\n\nUser name too long");
-    submit(&console, "+wl " + sixteen);
+    submit(&console, "+wl " + seventeen);
     CHECK_STR(take.boxes.back().c_str(), "Usage:\n\nUser name too long");
     submit(&console, "+l " + fifteen);
     CHECK(take.locates.size() == 1 && take.locates.back() == fifteen);
     submit(&console, "+l " + sixteen);
+    CHECK(take.locates.size() == 2 && take.locates.back() == sixteen);
+    submit(&console, "+l " + seventeen);
     CHECK_STR(take.boxes.back().c_str(), "Usage:\n\nUser name too long");
 
     submit(&console, "+c " + room_ok);
@@ -236,16 +239,16 @@ void test_chat() {
 }
 
 void test_profile() {
-    const std::string fifteen = repeat(kEast, 15);
     const std::string sixteen = repeat(kEast, 16);
+    const std::string seventeen = repeat(kEast, 17);
 
     Bag exact;
-    exact.values = {{"user_id", "7"}, {"LOGINNAME", fifteen}};
+    exact.values = {{"user_id", "7"}, {"LOGINNAME", sixteen}};
     ProfileFields exact_fields = fields_of(&exact);
     ProfileRecord record{};
     profile_record_init(&record);
     profile_from_fields(&record, nullptr, &exact_fields);
-    CHECK_STR(record.name, fifteen.c_str());
+    CHECK_STR(record.name, sixteen.c_str());
     CHECK(intact(record.name));
     profile_record_release(&record);
 
@@ -254,13 +257,13 @@ void test_profile() {
     ProfileFields ascii_fields = fields_of(&ascii);
     profile_record_init(&record);
     profile_from_fields(&record, nullptr, &ascii_fields);
-    CHECK_STR(record.name, "SentinelOfTheYa");
+    CHECK_STR(record.name, "SentinelOfTheYar");
     profile_record_release(&record);
 
     Bag bag;
     bag.values = {
         {"user_id", "7"},
-        {"LOGINNAME", sixteen},
+        {"LOGINNAME", seventeen},
         {"TAG", repeat(kEast, 256)},
         {"TAFORUM_ALIAS", std::string(14, 'P') + kAcute + "Z"},
     };
@@ -273,8 +276,8 @@ void test_profile() {
     profile_from_fields(&console.profile, nullptr, &fields);
     profile_update_tab(&console, 0);
     profile_select_tab(&console, 1);
-    CHECK_STR(console.profile.name, fifteen.c_str());
-    CHECK_STR(console.tabs.login_name, fifteen.c_str());
+    CHECK_STR(console.profile.name, sixteen.c_str());
+    CHECK_STR(console.tabs.login_name, sixteen.c_str());
     CHECK(utf8::characters(console.profile.tag_line) == 256);
     CHECK(utf8::characters(console.tabs.tag_line.text) == 255);
     CHECK_STR(console.tabs.tag_line.text, repeat(kEast, 255).c_str());
@@ -289,15 +292,15 @@ void test_profile() {
     profile_from_fields(&console.profile, nullptr, &fields);
     profile_update_tab(&console, 0);
     profile_update_tab(&console, 1);
-    CHECK_STR(console.tabs.login_name, "SentinelOfTheYa");
+    CHECK_STR(console.tabs.login_name, "SentinelOfTheYar");
     CHECK(std::strlen(console.tabs.tag_line.text) == 255);
     CHECK(std::strlen(console.profile.tag_line) == 300);
     profile_record_release(&console.profile);
 }
 
 void test_battles() {
-    const std::string fifteen = repeat(kEast, 15);
     const std::string sixteen = repeat(kEast, 16);
+    const std::string seventeen = repeat(kEast, 17);
     const std::string battle_name = repeat(kEast, 32);
     const std::string long_id = std::string(35, 'A') + kAcute + "Z";
     const std::string mission = std::string(62, 'M') + kAcute + "Z";
@@ -326,13 +329,13 @@ void test_battles() {
     BattleIntel intel{};
     intel.game_id = "yard";
     intel.user_id = 4;
-    intel.user_name = sixteen.c_str();
+    intel.user_name = seventeen.c_str();
     intel.mission = mission.c_str();
     battle_list_on_battle_intel(&list, &intel);
     named = battle_list_entry(&list, battle_list_find(&list, "yard"));
     CHECK(named != nullptr);
     if (named != nullptr) {
-        CHECK_STR(named->host_name, fifteen.c_str());
+        CHECK_STR(named->host_name, sixteen.c_str());
         CHECK(intact(named->host_name));
         CHECK_STR(named->mission, std::string(62, 'M').c_str());
         CHECK(intact(named->mission));
@@ -347,7 +350,7 @@ void test_battles() {
     named = battle_list_entry(&list, battle_list_find(&list, "yard"));
     CHECK(named != nullptr);
     if (named != nullptr) {
-        CHECK_STR(named->scores[0].name, fifteen.c_str());
+        CHECK_STR(named->scores[0].name, sixteen.c_str());
         CHECK(intact(named->scores[0].name));
         CHECK_STR(named->report_names, repeat(kEast, 62).c_str());
         CHECK(intact(named->report_names));
@@ -369,8 +372,8 @@ ServiceResult take_login(void*, const LoginRequest* request) {
 }
 
 void test_login_and_locator() {
-    const std::string fifteen = repeat(kEast, 15);
     const std::string sixteen = repeat(kEast, 16);
+    const std::string seventeen = repeat(kEast, 17);
     const std::string password(20, 'p');
 
     g_login = LoginTake{};
@@ -378,20 +381,20 @@ void test_login_and_locator() {
     service.login = take_login;
     LoginDialog dialog{};
     login_init(&dialog, &service, nullptr, nullptr);
-    utf8::copy(dialog.name, sizeof dialog.name, sixteen.c_str(), 0);
+    utf8::copy(dialog.name, sizeof dialog.name, seventeen.c_str(), 0);
     utf8::copy(dialog.password, sizeof dialog.password, password.c_str(), 0);
     login_on_control(&dialog, LoginControl::login_button);
-    CHECK_STR(dialog.name, sixteen.c_str());
+    CHECK_STR(dialog.name, seventeen.c_str());
     CHECK_STR(dialog.password, password.c_str());
-    CHECK_STR(dialog.session_name, fifteen.c_str());
+    CHECK_STR(dialog.session_name, sixteen.c_str());
     CHECK_STR(dialog.session_password, password.substr(0, 15).c_str());
-    CHECK(g_login.user == fifteen && g_login.password == password.substr(0, 15));
+    CHECK(g_login.user == sixteen && g_login.password == password.substr(0, 15));
     CHECK(intact(dialog.session_name) && intact(dialog.session_password));
 
     static Locator locator;
     locator_init(&locator, nullptr);
-    locator_set_identity(&locator, sixteen.c_str(), password.c_str());
-    CHECK_STR(locator.session_name, fifteen.c_str());
+    locator_set_identity(&locator, seventeen.c_str(), password.c_str());
+    CHECK_STR(locator.session_name, sixteen.c_str());
     CHECK_STR(locator.session_password, password.substr(0, 15).c_str());
     CHECK(intact(locator.session_name));
 }
@@ -407,15 +410,17 @@ void fill_registration(RegistrationForm* form, const std::string& name) {
 
 void test_registration() {
     RegistrationForm form{};
-    fill_registration(&form, repeat(kEast, 15));
-    registration_form_review(&form);
-    CHECK(form.check == registration_check::ok);
-    CHECK(utf8::characters(form.name) == 15 && intact(form.name));
+    for (const int characters : {15, 16}) {
+        fill_registration(&form, repeat(kEast, characters));
+        registration_form_review(&form);
+        CHECK(form.check == registration_check::ok);
+        CHECK(utf8::characters(form.name) == characters && intact(form.name));
+    }
 
-    fill_registration(&form, repeat(kAcute, 16));
+    fill_registration(&form, repeat(kAcute, 17));
     registration_form_review(&form);
     CHECK(form.check == registration_check::name_too_long);
-    CHECK(utf8::characters(form.name) == 16);
+    CHECK(utf8::characters(form.name) == 17);
 }
 
 void test_planet() {

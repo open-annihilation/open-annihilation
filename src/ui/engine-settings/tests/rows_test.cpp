@@ -22,6 +22,7 @@
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/kit/rows.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -33,8 +34,10 @@
 #include <cstdint>
 #include <iostream>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -70,11 +73,11 @@ struct Expected {
 // choices are those of a dialog of the engine's settings opened over the
 // defaults: Language offers System default and the built-in languages.
 // clang-format off
-constexpr std::array<Expected, 152> kExpected{{
+constexpr std::array<Expected, 174> kExpected{{
     {Setting::path_search, RowKind::slider, "Pathfinding cycles", 1, 1, 8, 0, 0, false, Lock::in_game, &Locks::path_search},
     {Setting::wheel_zoom, RowKind::toggle, "Mouse wheel zoom", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::max_zoom_out, RowKind::choice, "Maximum zoom out", 1, 1, 7, 200, 0, false, Lock::none, nullptr},
-    {Setting::max_zoom_in, RowKind::choice, "Maximum zoom in", 1, 1, 4, 200, 0, false, Lock::none, nullptr},
+    {Setting::max_zoom_out, RowKind::choice, "Maximum zoom out", 1, 1, 7, 248, 0, false, Lock::none, nullptr},
+    {Setting::max_zoom_in, RowKind::choice, "Maximum zoom in", 1, 1, 4, 248, 0, false, Lock::none, nullptr},
     {Setting::view_past_map_edge, RowKind::levels, "View past the map's edge", 1, 1, 3, 34, 3, false, Lock::none, nullptr},
     {Setting::middle_click_pan, RowKind::toggle, "Middle-click pans", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::escape_opens_menu, RowKind::toggle, "Escape opens the game menu", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
@@ -85,16 +88,16 @@ constexpr std::array<Expected, 152> kExpected{{
     {Setting::max_frame_rate, RowKind::slider, "Maximum frame rate", 1, 2, 19, 0, 0, false, Lock::none, &Locks::max_frame_rate},
     {Setting::anti_aliasing, RowKind::levels, "Enhanced anti-aliasing", 1, 1, 5, 23, 5, false, Lock::none, nullptr},
     {Setting::screen_size, RowKind::slider, "Screen size", 1, 1, 5, 0, 0, false, Lock::none, nullptr},
-    {Setting::developer_mode, RowKind::toggle, "Enable Developer Mode", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::developer_mode, RowKind::toggle, "Enable developer mode", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::frame_stats, RowKind::toggle, "Show performance statistics", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::renderer, RowKind::levels, "Renderer", 2, 2, 4, 76, 4, true, Lock::none, &Locks::renderer},
+    {Setting::renderer, RowKind::levels, "Renderer", 2, 2, 3, 76, 3, true, Lock::none, &Locks::renderer},
     {Setting::vertical_sync, RowKind::toggle, "Vertical sync", 1, 1, 0, 0, 0, false, Lock::none, &Locks::vertical_sync},
-    {Setting::language, RowKind::choice, "Language", 1, 1, 6, 200, 0, false, Lock::none, &Locks::language},
+    {Setting::language, RowKind::choice, "Language", 1, 1, 6, 280, 0, false, Lock::none, &Locks::language},
     {Setting::modern_fonts, RowKind::toggle, "Use modern fonts for game text", 1, 1, 0, 0, 0, false, Lock::none, &Locks::modern_fonts},
     {Setting::text_outline, RowKind::toggle, "Font outline", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::text_shadow, RowKind::toggle, "Font shadow", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::text_background, RowKind::toggle, "Game text background", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::unicode_chat, RowKind::toggle, "Enable Unicode Multiplayer Chat", 1, 1, 0, 0, 0, false, Lock::none, &Locks::unicode_chat},
+    {Setting::unicode_chat, RowKind::toggle, "Enable Unicode multiplayer chat", 1, 1, 0, 0, 0, false, Lock::none, &Locks::unicode_chat},
     {Setting::text_size, RowKind::slider, "Text size", 1, 1, 26, 0, 0, false, Lock::none, &Locks::text_size},
     {Setting::touch_drag, RowKind::levels, "One-finger drag", 1, 1, 3, 59, 3, false, Lock::none, nullptr},
     {Setting::touch_hold_delay, RowKind::slider, "Hold delay", 1, 1, 10, 0, 0, false, Lock::none, nullptr},
@@ -136,15 +139,15 @@ constexpr std::array<Expected, 152> kExpected{{
     {Setting::user_folder, RowKind::buttons, "Your files", 2, 2, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::menu_scaling, RowKind::levels, "Menu scaling", 1, 1, 3, 71, 3, false, Lock::none, nullptr},
     {Setting::native_density, RowKind::toggle, "Native pixel density", 1, 1, 0, 0, 0, false, Lock::none, &Locks::native_density},
-    {Setting::explosion_flash, RowKind::levels, "Explosion flash", 1, 1, 3, 50, 3, false, Lock::none, nullptr},
-    {Setting::zoomed_out_units, RowKind::levels, "Zoomed out units", 1, 1, 3, 56, 2, false, Lock::none, nullptr},
+    {Setting::explosion_flash, RowKind::levels, "Explosion flash", 1, 1, 3, 50, 3, false, Lock::none, &Locks::card_effects},
+    {Setting::zoomed_out_units, RowKind::levels, "Zoomed out units", 2, 2, 3, 56, 2, false, Lock::none, &Locks::card_effects},
     {Setting::zoomed_out_after, RowKind::choice, "After zoom", 1, 1, 10, 200, 0, false, Lock::none, &Locks::zoomed_out_after},
     {Setting::window_frame, RowKind::levels, "Window frame", 1, 1, 2, 85, 2, false, Lock::none, nullptr},
     {Setting::hud_scaling, RowKind::toggle, "HUD scaling", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::interface_size, RowKind::choice, "Interface size", 1, 1, 5, 200, 0, false, Lock::none, nullptr},
-    {Setting::more_in_library, RowKind::link, "", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::more_in_library, RowKind::value_and_button, "More languages", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::kit_gallery, RowKind::value_and_button, "UI kit gallery", 2, 2, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::file_type_registration, RowKind::text, "File Type Registration", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::file_type_registration, RowKind::text, "File type registration", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::file_type_oamod, RowKind::toggle, "Mod packages (.oamod)", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::file_type_oamap, RowKind::toggle, "Map packs (.oamap)", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::file_type_oalang, RowKind::toggle, "Language packs (.oalang)", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
@@ -160,25 +163,25 @@ constexpr std::array<Expected, 152> kExpected{{
 #endif
     {Setting::skirmish_players, RowKind::slider, "Skirmish players", 1, 1, 9, 0, 0, false, Lock::in_game, &Locks::skirmish_players},
     {Setting::smooth_motion, RowKind::toggle, "Smooth motion", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::weapon_lighting, RowKind::slider, "Coloured weapon lighting", 0, 0, 21, 0, 0, false, Lock::none, nullptr},
-    {Setting::nanolathe_lighting, RowKind::slider, "Nanolathe glow", 0, 0, 21, 0, 0, false, Lock::none, nullptr},
-    {Setting::wreck_glow, RowKind::slider, "Wreck glow", 0, 0, 21, 0, 0, false, Lock::none, nullptr},
-    {Setting::heat_distortion, RowKind::slider, "Heat distortion", 0, 0, 21, 0, 0, false, Lock::none, nullptr},
-    {Setting::water_ripples, RowKind::slider, "Water ripples", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
-    {Setting::coastal_waves, RowKind::slider, "Coastal waves", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
-    {Setting::underwater_shimmer, RowKind::slider, "Underwater shimmer", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
-    {Setting::naval_reflections, RowKind::slider, "Naval reflections", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
+    {Setting::weapon_lighting, RowKind::slider, "Coloured weapon lighting", 1, 1, 21, 0, 0, false, Lock::none, &Locks::card_effects},
+    {Setting::nanolathe_lighting, RowKind::slider, "Nanolathe glow", 1, 1, 21, 0, 0, false, Lock::none, nullptr},
+    {Setting::wreck_glow, RowKind::slider, "Wreck glow", 1, 1, 21, 0, 0, false, Lock::none, nullptr},
+    {Setting::heat_distortion, RowKind::slider, "Heat distortion", 1, 1, 21, 0, 0, false, Lock::none, &Locks::card_effects},
+    {Setting::water_ripples, RowKind::slider, "Water ripples", 1, 1, 21, 0, 0, false, Lock::none, &Locks::water_effects},
+    {Setting::coastal_waves, RowKind::slider, "Coastal waves", 1, 1, 21, 0, 0, false, Lock::none, &Locks::water_effects},
+    {Setting::underwater_shimmer, RowKind::slider, "Underwater shimmer", 1, 1, 21, 0, 0, false, Lock::none, &Locks::water_effects},
+    {Setting::naval_reflections, RowKind::slider, "Naval reflections", 1, 1, 21, 0, 0, false, Lock::none, &Locks::water_effects},
     {Setting::allow_full_3d, RowKind::toggle, "3D camera", 1, 1, 0, 0, 0, false, Lock::none, &Locks::camera_3d},
     {Setting::unlocked_camera, RowKind::toggle, "Unlocked camera", 1, 1, 0, 0, 0, false, Lock::none, &Locks::unlocked_camera},
     {Setting::welcome_setup, RowKind::value_and_button, "Welcome setup", 2, 2, 0, 0, 0, false, Lock::main_menu, &Locks::welcome_setup},
-    {Setting::fog_of_war, RowKind::levels, "Fog of War", 1, 1, 2, 56, 2, false, Lock::none, nullptr},
-    {Setting::lighter_far_units, RowKind::toggle, "Lighter far units", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::fog_of_war, RowKind::levels, "Fog of war", 1, 1, 2, 56, 2, false, Lock::none, nullptr},
+    {Setting::lighter_far_units, RowKind::toggle, "Lighter far units", 1, 1, 0, 0, 0, false, Lock::none, &Locks::card_effects},
     {Setting::new_unit_shadows, RowKind::toggle, "New unit shadows", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::mod_limits_heading, RowKind::text, "Set by the mod", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::weapon_types, RowKind::text, "Weapon types", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::sides, RowKind::text, "Sides", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::mod_limits_heading, RowKind::heading, "SET BY THE MOD", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::weapon_types, RowKind::text, "Weapon types at most", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::sides, RowKind::text, "Sides at most", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::key_layout, RowKind::value_and_button, "Key layout", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::key_layout_for_mod, RowKind::choice, "Key layout with {mod}", 1, 1, 1, 200, 0, false, Lock::none, nullptr},
+    {Setting::key_layout_for_mod, RowKind::choice, "Key layout with {mod}", 1, 1, 1, 248, 0, false, Lock::none, nullptr},
     {Setting::show_keys_on_buttons, RowKind::toggle, "Show keys on buttons", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::latching, RowKind::value_and_button, "Hold keys that latch", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::sticky_modifiers, RowKind::toggle, "Sticky modifiers", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
@@ -194,7 +197,7 @@ constexpr std::array<Expected, 152> kExpected{{
     {Setting::drag_threshold, RowKind::slider, "Drag threshold", 1, 1, 9, 0, 0, false, Lock::none, nullptr},
     {Setting::edge_scroll, RowKind::toggle, "Edge scrolling", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::move_overlays, RowKind::toggle, "Move overlays", 2, 2, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::arrange_overlays, RowKind::value_and_button, "Overlay places", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::arrange_overlays, RowKind::value_and_button, "Overlay places", 1, 1, 0, 0, 0, false, Lock::none, &Locks::arrange_overlays},
     {Setting::window_size, RowKind::choice, "Window size", 1, 1, 4, 200, 0, false, Lock::none, nullptr},
     {Setting::reset_window_positions, RowKind::value_and_button, "Reset window positions", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::group_keys_centre, RowKind::choice, "Group keys centre the view", 1, 1, 3, 248, 0, false, Lock::none, nullptr},
@@ -219,7 +222,6 @@ constexpr std::array<Expected, 152> kExpected{{
     {Setting::frame_graph, RowKind::levels, "Performance graph", 1, 1, 4, 31, 4, false, Lock::none, nullptr},
     {Setting::enhanced_mode, RowKind::toggle, "Enhanced Mode", 1, 1, 0, 0, 0, false, Lock::in_game, &Locks::enhanced_mode},
     {Setting::graphics_card, RowKind::choice, "Graphics card", 1, 1, 3, 200, 0, false, Lock::none, &Locks::graphics_card},
-    {Setting::graphics_mode_heading, RowKind::heading, "GRAPHICS MODE", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::display_heading, RowKind::heading, "DISPLAY", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::camera_heading, RowKind::heading, "CAMERA", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::units_heading, RowKind::heading, "UNITS", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
@@ -227,24 +229,47 @@ constexpr std::array<Expected, 152> kExpected{{
     {Setting::water_heading, RowKind::heading, "WATER", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::play_any_game, RowKind::toggle, "Show Play Any Game", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::cursor_size, RowKind::choice, "Cursor size", 1, 1, 5, 200, 0, false, Lock::none, nullptr},
+    {Setting::hardware_cursor, RowKind::toggle, "Hardware cursor", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::effects_volume, RowKind::slider, "Sound effects", 0, 0, 65, 0, 0, false, Lock::none, nullptr},
+    {Setting::music_volume, RowKind::slider, "Music volume", 0, 0, 128, 0, 0, false, Lock::none, nullptr},
+    {Setting::music_enabled, RowKind::toggle, "Play music", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::unit_speech, RowKind::toggle, "Unit speech", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::left_click_orders, RowKind::toggle, "Left-click orders", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_packs_heading, RowKind::heading, "GRAPHICS PACKS", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_1, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_2, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_3, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_4, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_5, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_6, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_7, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_8, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_9, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_10, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_11, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_12, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_13, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_14, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_15, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::graphics_pack_16, RowKind::toggle, "", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
 }};
 // clang-format on
 
 static_assert(
-    kExpected.size() == static_cast<std::size_t>(Setting::cursor_size) + 1,
+    kExpected.size() == static_cast<std::size_t>(Setting::graphics_pack_16) + 1,
     "every setting has its row"
 );
 
 /// Every field of the dialog's locks that locks a row.
-constexpr std::array<Lock Locks::*, 22> kLockFields{
+constexpr std::array<Lock Locks::*, 24> kLockFields{
     &Locks::path_search,     &Locks::unit_limit,       &Locks::skirmish_players,
     &Locks::max_frame_rate,  &Locks::renderer,         &Locks::vertical_sync,
     &Locks::mex_snap,        &Locks::wreck_snap,       &Locks::text_size,
     &Locks::language,        &Locks::modern_fonts,     &Locks::unicode_chat,
     &Locks::native_density,  &Locks::zoomed_out_after, &Locks::edge_stickiness,
-    &Locks::unlocked_camera, &Locks::water_effects,    &Locks::enhanced_mode,
-    &Locks::welcome_setup,   &Locks::shape_cues,       &Locks::graphics_card,
-    &Locks::camera_3d,
+    &Locks::unlocked_camera, &Locks::card_effects,     &Locks::water_effects,
+    &Locks::enhanced_mode,   &Locks::welcome_setup,    &Locks::shape_cues,
+    &Locks::graphics_card,   &Locks::camera_3d,        &Locks::arrange_overlays,
 };
 
 /// Returns a dialog of the engine's settings opened over the defaults.
@@ -406,7 +431,7 @@ settings::Dialog engine_dialog_of(
         game_files,
         controller
     );
-    dialog.user_folder = "/Users/player/Documents/Open Annihilation";
+    dialog.user_folder = std::string("/Users/player/Documents/Open Annihilation");
     return dialog;
 }
 
@@ -755,7 +780,11 @@ std::vector<int32_t> with_footer_and_list(std::vector<int32_t> rows) {
     order.reserve(rows.size() + 5);
     order.push_back(settings::section_list_control);
     order.insert(order.end(), rows.begin(), rows.end());
-    for (const int32_t control : {15, 16, 17, settings::close_x_control})
+    for (const int32_t control :
+         {settings::restore_control,
+          settings::cancel_control,
+          settings::ok_control,
+          settings::close_x_control})
         order.push_back(control);
     return order;
 }
@@ -768,14 +797,13 @@ void tab_follows_the_dialogs_focus_order() {
         engine_dialog_of({}, settings::Page::controls, true, true, true);
     OA_CHECK(
         tab_order(controls) ==
-        with_footer_and_list({19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33})
+        with_footer_and_list({20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 34})
     );
     settings::Dialog linked = controls;
     linked.library_link = true;
     OA_CHECK(
         tab_order(linked) == with_footer_and_list(
                                  {settings::change_layout_control,
-                                  19,
                                   20,
                                   21,
                                   22,
@@ -787,8 +815,9 @@ void tab_follows_the_dialogs_focus_order() {
                                   28,
                                   29,
                                   30,
-                                  32,
-                                  33}
+                                  31,
+                                  33,
+                                  34}
                              )
     );
     // Accessibility: the section list, then every row, Bounce keys included,
@@ -801,23 +830,23 @@ void tab_follows_the_dialogs_focus_order() {
     // Colour vision and Shape cues, then Screen reader through Always show
     // focus. The preview row takes a number and no Tab stop. Overlay places
     // stays out until Move overlays is on.
-    OA_CHECK(tab_order(accessibility) == with_footer_and_list({19, 20, 22, 23, 24, 25, 26,
-                                                               27, 28, 29, 30, 31, 32, 33,
-                                                               34, 35, 36, 37, 38, 39, 40}));
+    OA_CHECK(tab_order(accessibility) == with_footer_and_list({20, 21, 23, 24, 25, 26, 27,
+                                                               28, 29, 30, 31, 32, 33, 34,
+                                                               35, 36, 37, 38, 39, 40, 41}));
     accessibility.chosen.move_overlays = true;
-    OA_CHECK(tab_order(accessibility) == with_footer_and_list({19, 20, 22, 23, 24, 25, 26, 27,
-                                                               28, 29, 30, 31, 32, 33, 34, 35,
-                                                               36, 37, 38, 39, 40, 41}));
+    OA_CHECK(tab_order(accessibility) == with_footer_and_list({20, 21, 23, 24, 25, 26, 27, 28,
+                                                               29, 30, 31, 32, 33, 34, 35, 36,
+                                                               37, 38, 39, 40, 41, 42}));
     accessibility.chosen.move_overlays = false;
     accessibility.chosen.sticky_modifiers = true;
     OA_CHECK(
         tab_order(accessibility) ==
         with_footer_and_list(
-            {19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30,
-             31, 32, 33, 34, 35, 36, 37, 38, 39, 40, settings::helpers_off_control}
+            {20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+             32, 33, 34, 35, 36, 37, 38, 39, 40, 41, settings::helpers_off_control}
         )
     );
-    // Graphics: the section list, then the rows. The six headings take no
+    // Graphics: the section list, then the rows. The five headings take no
     // stop, and with Software 3D camera, Unlocked camera and the water's
     // sliders stay locked.
     settings::Dialog graphics = controls;
@@ -830,16 +859,16 @@ void tab_follows_the_dialogs_focus_order() {
     );
     // Developer with its first area open: the section list, then its rows,
     // Performance graph's strip, UI kit gallery's SHOW and Update channel
-    // last of them, its list's headers, Show Active Only and Restore profile
+    // last of them, its list's headers, Show active only and Restore profile
     // values, then the footer and the close mark.
     settings::Dialog developer = controls;
     developer.page = settings::Page::developer;
     developer.chosen.developer_mode = true;
     developer.developer.areas_open[0] = 1;
-    OA_CHECK(tab_order(developer) == with_footer_and_list({19, 20, 21, 22, 23, 26, 27, 28, 29,
-                                                           30, 31, 32, 33, 34, 35, 36, 37, 38,
-                                                           39, 40, 41, 42, 43, 44, 45, 46, 47,
-                                                           48, 49, 50, 51, 52, 24, 25}));
+    OA_CHECK(tab_order(developer) == with_footer_and_list({20, 21, 22, 23, 24, 27, 28, 29, 30,
+                                                           31, 32, 33, 34, 35, 36, 37, 38, 39,
+                                                           40, 41, 42, 43, 44, 45, 46, 47, 48,
+                                                           49, 50, 51, 52, 53, 25, 26}));
 }
 
 void updates_names_its_ways() {
@@ -1185,6 +1214,232 @@ void the_graphics_card_row_names_the_card_the_window_is_drawn_on() {
 
 } // namespace
 
+/// Returns Graphics opened over settings, with the host's packs listed.
+///
+/// @param packs the packs installed for the game in play
+/// @param current the settings in effect
+/// @param locks what cannot be changed now
+/// @return the dialog
+settings::Dialog graphics_with_packs(
+    std::vector<settings::GraphicsPackRow> packs,
+    const settings::EngineSettings& current = {},
+    const Locks& locks = {}
+) {
+    settings::Dialog dialog;
+    settings::open_dialog(dialog, current, {}, locks, "v0.8.0", settings::Page::graphics);
+    dialog.graphics_packs = std::move(packs);
+    return dialog;
+}
+
+/// Returns the settings Graphics shows in a dialog, top to bottom.
+std::vector<Setting> graphics_rows(const settings::Dialog& dialog) {
+    return geometry::section_settings(
+        settings::Page::graphics, nullptr, geometry::row_context(dialog)
+    );
+}
+
+/// Tells whether any part the dialog draws shows a text, at every offset
+/// its open section scrolls to.
+bool shows_anywhere(settings::Dialog dialog, std::string_view text) {
+    static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::home));
+    for (int32_t page = 0; page < 64; ++page) {
+        for (const settings::LayoutPart& part : settings::dialog_layout(dialog))
+            if (part.text == text)
+                return true;
+        const int32_t before = dialog.scroll[static_cast<std::size_t>(settings::Page::graphics)];
+        static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::page_down));
+        if (dialog.scroll[static_cast<std::size_t>(settings::Page::graphics)] == before)
+            break;
+    }
+    return false;
+}
+
+/// Presses Space on a row of the open section.
+settings::DialogAction space_on(settings::Dialog& dialog, std::size_t row) {
+    dialog.focused = settings::first_row_control + static_cast<int32_t>(row);
+    dialog.focus_shown = true;
+    return settings::dialog_key(dialog, settings::DialogKey::space);
+}
+
+/// With no pack for the game in play Graphics ends at its own rows and
+/// shows no heading; with packs it lists the heading and a switch for each,
+/// named by the pack and its version, On until the player turns it off.
+void graphics_lists_a_switch_for_each_installed_pack() {
+    const std::size_t own = settings::page_settings(settings::Page::graphics).size();
+    OA_CHECK(own == 29);
+
+    // No pack, as when the only pack installed is for the other game: the
+    // host lists none.
+    const settings::Dialog none = graphics_with_packs({});
+    OA_CHECK(graphics_rows(none).size() == own);
+    OA_CHECK(graphics_rows(none).back() == Setting::naval_reflections);
+    OA_CHECK(!shows_anywhere(none, "GRAPHICS PACKS"));
+    OA_CHECK(shows_anywhere(none, "WATER"));
+
+    settings::Dialog dialog = graphics_with_packs({
+        {"units", "Better units", "1.2.3"},
+        {"plain", "", ""},
+    });
+    const auto rows = graphics_rows(dialog);
+    OA_CHECK(rows.size() == own + 3);
+    if (rows.size() != own + 3)
+        return;
+    OA_CHECK(rows[own - 1] == Setting::naval_reflections);
+    OA_CHECK(rows[own] == Setting::graphics_packs_heading);
+    OA_CHECK(rows[own + 1] == Setting::graphics_pack_1);
+    OA_CHECK(rows[own + 2] == Setting::graphics_pack_2);
+    OA_CHECK(shows_anywhere(dialog, "GRAPHICS PACKS"));
+    OA_CHECK(shows_anywhere(dialog, "Better units"));
+    OA_CHECK(shows_anywhere(dialog, "Version 1.2.3"));
+    // A pack with no name is named by its id, and one with no version has
+    // no line under it.
+    OA_CHECK(shows_anywhere(dialog, "plain"));
+    const kit::RowView first =
+        kit::view_of(geometry::row_spec(Setting::graphics_pack_1), model_of(dialog), {});
+    OA_CHECK(first.kind == RowKind::toggle && first.on && first.label == "Better units");
+    OA_CHECK(first.hints == std::vector<std::string>{"Version 1.2.3"});
+    const kit::RowView second =
+        kit::view_of(geometry::row_spec(Setting::graphics_pack_2), model_of(dialog), {});
+    OA_CHECK(second.on && second.label == "plain" && second.hints.empty());
+
+    // Every control of the page with the packs is named once, the switches
+    // by their rows.
+    check_list(dialog, "Graphics with two packs");
+    static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::end));
+    check_list(dialog, "Graphics with two packs, at its end");
+    const kit::DisplayList list = geometry::dialog_list(dialog, nullptr);
+    const kit::Control* pack_switch =
+        kit::control_of(list, settings::first_row_control + static_cast<int32_t>(own + 1));
+    OA_CHECK(pack_switch != nullptr && pack_switch->name == "settings.graphics-pack-1");
+
+    // Space turns the first pack off, and only it.
+    OA_CHECK(settings::changed_settings_count(dialog) == 0);
+    OA_CHECK(space_on(dialog, own + 1) == settings::DialogAction::changed);
+    OA_CHECK(!settings::graphics_pack_on(dialog.chosen, "units"));
+    OA_CHECK(settings::graphics_pack_on(dialog.chosen, "plain"));
+    OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"units"});
+    OA_CHECK(settings::changed_settings_count(dialog) == 1);
+    OA_CHECK(!kit::view_of(geometry::row_spec(Setting::graphics_pack_1), model_of(dialog), {}).on);
+    // OK stores 0 under the pack's key, and nothing for the pack left on.
+    oa::platform::preferences::Values values;
+    settings::write_settings(
+        values, dialog.opened, dialog.chosen, dialog.defaults, dialog.restored
+    );
+    OA_CHECK(values.size() == 1 && values["open-annihilation.graphics-pack.units"] == "0");
+    // The heading takes no press.
+    OA_CHECK(space_on(dialog, own) != settings::DialogAction::changed);
+    OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"units"});
+
+    // A press on the switch where it is drawn turns the pack on again.
+    static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::end));
+    const geometry::Row row = geometry::open_rows(dialog).rows.rows[own + 1];
+    OA_CHECK(row.setting == Setting::graphics_pack_1 && row.lock == Lock::none);
+    const int32_t x = row.control_area.x + row.control_area.width - 3;
+    const int32_t y = row.control_area.y + row.control_area.height / 2;
+    static_cast<void>(settings::dialog_pointer_move(dialog, x, y));
+    static_cast<void>(settings::dialog_pointer_down(dialog, x, y));
+    OA_CHECK(settings::dialog_pointer_up(dialog, x, y) == settings::DialogAction::changed);
+    OA_CHECK(dialog.chosen.graphics_packs_off.empty());
+    OA_CHECK(settings::changed_settings_count(dialog) == 0);
+
+    // Cancel leaves the packs as the dialog opened with them.
+    OA_CHECK(space_on(dialog, own + 2) == settings::DialogAction::changed);
+    OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"plain"});
+    OA_CHECK(
+        settings::dialog_key(dialog, settings::DialogKey::escape) ==
+        settings::DialogAction::cancelled
+    );
+    OA_CHECK(dialog.chosen.graphics_packs_off.empty());
+}
+
+/// The switches work whatever draws the battle, and during one: no renderer
+/// and no game in progress locks them.
+void pack_switches_work_in_every_renderer() {
+    const std::size_t own = settings::page_settings(settings::Page::graphics).size();
+    const Locks in_game = settings::settings_locks(settings::GameState{true, false, false, false});
+    for (const settings::Renderer renderer :
+         {settings::Renderer::software,
+          settings::Renderer::hardware_2d,
+          settings::Renderer::full_3d}) {
+        for (const Locks& locks : {Locks{}, in_game}) {
+            settings::EngineSettings current{};
+            current.set_renderer(renderer);
+            settings::Dialog dialog =
+                graphics_with_packs({{"units", "Better units", "1.2.3"}}, current, locks);
+            OA_CHECK(dialog.chosen.renderer == renderer);
+            const auto rows = graphics_rows(dialog);
+            OA_CHECK(rows.size() == own + 2 && rows.back() == Setting::graphics_pack_1);
+            static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::end));
+            const geometry::Rows placed = geometry::open_rows(dialog).rows;
+            OA_CHECK(placed.rows.size() == own + 2);
+            if (placed.rows.size() != own + 2)
+                continue;
+            OA_CHECK(placed.rows[own].setting == Setting::graphics_packs_heading);
+            OA_CHECK(placed.rows[own + 1].setting == Setting::graphics_pack_1);
+            OA_CHECK(placed.rows[own + 1].lock == Lock::none);
+            OA_CHECK(space_on(dialog, own + 1) == settings::DialogAction::changed);
+            OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"units"});
+            OA_CHECK(dialog.chosen.renderer == renderer);
+            OA_CHECK(space_on(dialog, own + 1) == settings::DialogAction::changed);
+            OA_CHECK(dialog.chosen.graphics_packs_off.empty());
+        }
+    }
+}
+
+/// Restore defaults turns the listed packs on and leaves another game's
+/// pack, which has no row here, as it was; Graphics lists at most
+/// most_graphics_pack_rows switches; a mod's options list none.
+void restore_defaults_turns_the_listed_packs_on() {
+    const std::size_t own = settings::page_settings(settings::Page::graphics).size();
+    settings::EngineSettings current{};
+    current.graphics_packs_off = {"other-game", "units"};
+    settings::Dialog dialog = graphics_with_packs(
+        {{"units", "Better units", "1.2.3"}, {"water", "Water", "2.0"}}, current
+    );
+    OA_CHECK(!kit::view_of(geometry::row_spec(Setting::graphics_pack_1), model_of(dialog), {}).on);
+    OA_CHECK(kit::view_of(geometry::row_spec(Setting::graphics_pack_2), model_of(dialog), {}).on);
+    OA_CHECK(space_on(dialog, own + 2) == settings::DialogAction::changed);
+    OA_CHECK(
+        dialog.chosen.graphics_packs_off ==
+        (std::vector<std::string>{"other-game", "units", "water"})
+    );
+    dialog.focused = settings::restore_control;
+    dialog.focus_shown = true;
+    OA_CHECK(
+        settings::dialog_key(dialog, settings::DialogKey::space) == settings::DialogAction::changed
+    );
+    OA_CHECK(dialog.restored);
+    OA_CHECK(dialog.chosen.graphics_packs_off == std::vector<std::string>{"other-game"});
+    // OK then erases the key of the pack that went back on, and keeps the
+    // other game's.
+    oa::platform::preferences::Values values{
+        {"open-annihilation.graphics-pack.other-game", "0"},
+        {"open-annihilation.graphics-pack.units", "0"},
+    };
+    settings::write_settings(
+        values, dialog.opened, dialog.chosen, dialog.defaults, dialog.restored
+    );
+    OA_CHECK(values.contains("open-annihilation.graphics-pack.other-game"));
+    OA_CHECK(!values.contains("open-annihilation.graphics-pack.units"));
+    OA_CHECK(!values.contains("open-annihilation.graphics-pack.water"));
+
+    // Twenty packs: the heading and the first sixteen.
+    std::vector<settings::GraphicsPackRow> many;
+    for (int32_t pack = 0; pack < 20; ++pack)
+        many.push_back({"pack-" + std::to_string(pack), "Pack " + std::to_string(pack), "1.0"});
+    const settings::Dialog crowded = graphics_with_packs(many);
+    OA_CHECK(settings::most_graphics_pack_rows == 16);
+    OA_CHECK(graphics_rows(crowded).size() == own + 1 + 16);
+    OA_CHECK(graphics_rows(crowded).back() == Setting::graphics_pack_16);
+    OA_CHECK(shows_anywhere(crowded, "Pack 15") && !shows_anywhere(crowded, "Pack 16"));
+
+    // A mod's options have no Graphics section and list no pack.
+    settings::Dialog options;
+    settings::open_mod_options_dialog(options, {}, {}, {}, "v0.8.0", settings::Page::mod_keys);
+    options.graphics_packs = many;
+    OA_CHECK(geometry::row_context(options).graphics_packs == 0);
+}
+
 int main() {
     the_graphics_card_row_names_the_card_the_window_is_drawn_on();
     the_setups_switch_chooses_and_locks_as_the_row_does();
@@ -1201,5 +1456,8 @@ int main() {
     an_open_list_names_its_controls();
     tab_follows_the_dialogs_focus_order();
     updates_names_its_ways();
+    graphics_lists_a_switch_for_each_installed_pack();
+    pack_switches_work_in_every_renderer();
+    restore_defaults_turns_the_listed_packs_on();
     return oa::test::check_exit_status();
 }

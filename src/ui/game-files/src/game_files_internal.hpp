@@ -144,7 +144,7 @@ struct ProblemContent {
     std::string title{};                   ///< the title
     std::vector<std::string> paragraphs{}; ///< what happened (first) and what to do
     Glyph glyph{Glyph::warning};           ///< the mark beside the title
-    Colour colour{amber_colour};           ///< its colour
+    Colour colour = amber_colour;          ///< its colour
     std::vector<Action> actions{};         ///< the buttons, left to right as listed
 };
 
@@ -183,7 +183,7 @@ struct BannerContent {
     bool shown{};                  ///< a banner is shown
     std::string text{};            ///< its text
     Glyph glyph{Glyph::info};      ///< the mark at its left
-    Colour colour{amber_colour};   ///< its rule and mark
+    Colour colour = amber_colour;  ///< its rule and mark
     std::vector<Action> actions{}; ///< its buttons, left to right
 };
 

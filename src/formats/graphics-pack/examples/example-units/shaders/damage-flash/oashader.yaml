@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# A reference OAShader: it draws a unit for eight seconds after a hit, and
+# leaves it as the standard look draws it once the flash has faded.
+oashader: 1
+id: damage-flash
+name: Damage Flash
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+licence: GPL-3.0-only. Original work of the Open Annihilation Authors.
+description: A unit throbs slightly brighter as it takes damage.
+stage: unit
+draws: damaged
+source: damage-flash.glsl
+inputs: [damage, time, health]

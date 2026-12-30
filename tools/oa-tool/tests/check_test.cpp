@@ -203,13 +203,15 @@ std::string unimplemented_hack() {
     return {};
 }
 
-std::string profile_with_hack(std::string_view hack) {
+std::string profile_with_hack(std::string_view hack, std::string_view base = "ta-3.1c") {
     return "oamod: 1\n"
            "id: example-mod\n"
            "name: Example Mod\n"
            "version: \"1.0\"\n"
            "description: A made-up mod the check reports.\n"
-           "requires: {base: ta-3.1c, catalogue: 1}\n"
+           "requires: {base: " +
+           std::string(base) +
+           ", catalogue: 1}\n"
            "author: {name: Ada Example}\n"
            "packaging: {revision: 1, date: 2026-11-01, packager: Open Annihilation}\n"
            "hacks:\n"
@@ -439,6 +441,21 @@ void test_unimplemented(const Scratch& scratch) {
     OA_CHECK(contains(accepted.out, "accepted for development"));
 }
 
+/// A Kingdoms mod's hacks are reported by the names Kingdoms gives them.
+void test_kingdoms_hacks(const Scratch& scratch) {
+    const fs::path path = write_package(
+        scratch, "kingdoms-hack.oamod", profile_with_hack("setup.unit-set", "tak-30bb")
+    );
+    const Captured checked =
+        run({"check", "--accept-unimplemented-hacks", path.string(), "--json"});
+    expect_status(checked, oa::tool::exit_done);
+    const std::optional<json::Json> report = parsed_object(checked);
+    const json::Json* hacks = report ? member(*report, "hacks") : nullptr;
+    OA_CHECK(hacks != nullptr);
+    if (hacks != nullptr)
+        expect_strings(member(*hacks, "ids"), {"setup.unit-set"});
+}
+
 void test_usage(const Scratch& scratch) {
     const Captured none = run({"check"});
     expect_status(none, oa::tool::exit_usage);
@@ -475,11 +492,8 @@ void test_oalang(const fs::path& manifest_path) {
     OA_CHECK(report && report->type() == json::JsonType::object);
     if (!report)
         return;
-    expect_names(
-        *report,
-        {"id", "name", "version", "revision", "supportedGames", "requiredExpansions", "language"}
-    );
-    expect_strings(member(*report, "supportedGames"), {"totala", "totala-demo"});
+    expect_names(*report, {"id", "name", "version", "revision", "requiredExpansions", "language"});
+    OA_CHECK(member(*report, "supportedGames") == nullptr);
     expect_strings(member(*report, "requiredExpansions"), {});
     OA_CHECK(text_of(member(*report, "id")) == "en-XA");
     OA_CHECK(text_of(member(*report, "name")) == "［测Pseudo试］");
@@ -563,6 +577,97 @@ void test_content_suggestions(const Scratch& scratch) {
     expect_strings(member(*quiet_report, "supportedGames"), {"totala"});
 }
 
+/// Writes one file of a stand-in game, with its folders.
+void write_game_file(const fs::path& game, std::string_view path, std::string_view text) {
+    const fs::path file = game / path;
+    fs::create_directories(file.parent_path());
+    write_bytes(file, {reinterpret_cast<const uint8_t*>(text.data()), text.size()});
+}
+
+/// Checks one kind of text of a report's coverage.
+void expect_coverage(
+    const json::Json& report,
+    std::string_view kind,
+    int64_t count,
+    int64_t covered,
+    const std::vector<std::string>& missing
+) {
+    const json::Json* coverage = member(report, "coverage");
+    const json::Json* texts = coverage != nullptr ? member(*coverage, kind) : nullptr;
+    OA_CHECK(texts != nullptr);
+    if (texts == nullptr)
+        return;
+    OA_CHECK(member(*texts, "count") && member(*texts, "count")->integer() == count);
+    OA_CHECK(member(*texts, "covered") && member(*texts, "covered")->integer() == covered);
+    expect_strings(member(*texts, "missing"), missing);
+}
+
+/// One pack for both games is compared with the game the folder holds.
+void test_language_coverage(const Scratch& scratch) {
+    constexpr std::string_view manifest =
+        "oalang: 1\ntag: en-XC\nname: Coverage\nword: Coverage\nversion: \"1\"\n"
+        "supportedGames: [totala, kingdoms]\n";
+    const raw::RawArchive archive = raw::build_raw_archive(
+        {raw::stored_text("language.yaml", manifest),
+         raw::stored_text("translate.tdf", "[Attack] { Coverage=Strike; }\n"),
+         raw::stored_text("units.tdf", "[TESTTANK] { name=Wagon; }\n"),
+         raw::stored_text("text.tdf", "[Begin] { Coverage=Start; }\n[Empty] { Coverage=; }\n"),
+         raw::stored_text("files/missions/first.txt", "Hold the hill.")}
+    );
+    const fs::path pack = scratch.path / "coverage.oalang";
+    write_bytes(pack, archive.bytes);
+
+    const auto unnamed =
+        raw::build_raw_archive({raw::stored_text("language.yaml", language_with_revision)});
+    const fs::path unlisted = scratch.path / "all.oalang";
+    write_bytes(unlisted, unnamed.bytes);
+    const Captured all = run({"check", unlisted.string(), "--json"});
+    expect_status(all, oa::tool::exit_done);
+    if (const auto report = parsed_object(all)) {
+        OA_CHECK(member(*report, "supportedGames") == nullptr);
+        expect_strings(member(*report, "requiredExpansions"), {});
+    }
+
+    const fs::path kingdoms = scratch.path / "kingdoms-game";
+    write_game_file(kingdoms, "translate/menus.tdf", "[Begin] { }\n[Empty] { }\n[Quit] { }\n");
+    write_game_file(kingdoms, "translate/units.tdf", "[Archer] { }\n[Begin] { }\n");
+    write_game_file(kingdoms, "missions/first.txt", "First.");
+    write_game_file(kingdoms, "missions/second.txt", "Second.");
+    const Captured checked =
+        run({"check", pack.string(), "--game-dir", kingdoms.string(), "--json"});
+    expect_status(checked, oa::tool::exit_done);
+    if (const std::optional<json::Json> report = parsed_object(checked)) {
+        expect_strings(member(*report, "supportedGames"), {"totala", "kingdoms"});
+        const json::Json* coverage = member(*report, "coverage");
+        OA_CHECK(coverage != nullptr && text_of(member(*coverage, "game")) == "kingdoms");
+        expect_coverage(*report, "texts", 4, 1, {"Archer", "Empty", "Quit"});
+        expect_coverage(*report, "briefings", 2, 1, {"missions/second.txt"});
+    }
+
+    const fs::path totala = scratch.path / "totala-game";
+    write_game_file(totala, "gamedata/translate.tdf", "[Attack] { }\n[Guard] { }\n");
+    write_game_file(totala, "units/testtank.fbi", "[UNITINFO] { UnitName=TESTTANK; }\n");
+    write_game_file(totala, "units/testship.fbi", "[UNITINFO] { UnitName=TESTSHIP; }\n");
+    const Captured other = run({"check", pack.string(), "--game-dir", totala.string(), "--json"});
+    expect_status(other, oa::tool::exit_done);
+    if (const std::optional<json::Json> report = parsed_object(other)) {
+        expect_strings(member(*report, "supportedGames"), {"totala", "kingdoms"});
+        const json::Json* coverage = member(*report, "coverage");
+        OA_CHECK(coverage != nullptr && text_of(member(*coverage, "game")) == "totala");
+        expect_coverage(*report, "texts", 2, 1, {"Guard"});
+        expect_coverage(*report, "units", 2, 1, {"TESTSHIP"});
+    }
+
+    const fs::path neither = scratch.path / "no-game";
+    fs::create_directories(neither);
+    expect_status(
+        run({"check", pack.string(), "--game-dir", neither.string()}), oa::tool::exit_failed
+    );
+    const Captured alone = run({"check", pack.string()});
+    expect_status(alone, oa::tool::exit_done);
+    OA_CHECK(!contains(alone.out, "covered"));
+}
+
 void test_help() {
     const Captured help = run({"help", "check"});
     expect_status(help, oa::tool::exit_done);
@@ -583,9 +688,11 @@ int main(int argc, char** argv) {
     test_mod(scratch);
     test_refusals(scratch);
     test_unimplemented(scratch);
+    test_kingdoms_hacks(scratch);
     test_usage(scratch);
     test_oalang(argv[1]);
     test_content_suggestions(scratch);
+    test_language_coverage(scratch);
     test_help();
     return oa::test::check_exit_status();
 }

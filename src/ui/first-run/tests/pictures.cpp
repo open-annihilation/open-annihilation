@@ -8,10 +8,12 @@
 
 #include "oa/ui/first_run/first_run.hpp"
 
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/platform/text_font.hpp"
-#include "oa/present/game_text.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/engine_settings/challenge.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/paint/painter.hpp"
@@ -26,13 +28,13 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
 namespace paint = oa::ui::paint;
 namespace png = oa::formats::png;
-namespace present = oa::present;
 namespace renderer = oa::ui::frontend_renderer;
 namespace text_font = oa::platform::text_font;
 
@@ -47,7 +49,7 @@ struct Picture {
     int32_t points_height{};
     paint::Canvas pixels;
     paint::Painter painter;
-    oa::ui::kit::Canvas canvas{};
+    oa::ui::kit::Canvas canvas{.tones = &oa::ui::kit::olive_tones};
     oa::ui::kit::Fonts fonts{};
 
     Picture(text_font::FontStack* modern, int32_t point_width, int32_t point_height, int32_t scale)
@@ -58,6 +60,7 @@ struct Picture {
         canvas.smooth.painter = &painter;
         canvas.smooth.fonts = modern;
         canvas.smooth.scale_percent = std::max(scale, int32_t{100});
+        fonts.modern = modern;
         canvas.fonts = &fonts;
     }
 
@@ -79,6 +82,7 @@ struct Picture {
         canvas.smooth.painter = &painter;
         canvas.smooth.fonts = modern;
         canvas.smooth.scale_percent = std::max(frame.scale_percent, int32_t{100});
+        fonts.modern = modern;
         canvas.fonts = &fonts;
         // The pixels the frame leaves at the right and bottom are the window's face.
         painter.fill_rect({0, 0, width, height}, paint::Rgba{0x1b, 0x1e, 0x19, 255});
@@ -126,73 +130,6 @@ bool write_png(const Picture& picture, const std::filesystem::path& path) {
     );
     return static_cast<bool>(output);
 }
-
-/// The settings game text uses while the pictures measure. Outlines would
-/// make a line wider than the smooth text that draws it.
-present::TextSettings smooth_settings(void* /*context*/) {
-    present::TextSettings settings;
-    settings.style.modern_fonts = true;
-    settings.style.outline = false;
-    settings.style.shadow = false;
-    settings.style.background = false;
-    settings.style.size = present::game_font_text_size;
-    return settings;
-}
-
-/// Measures a line as the smooth canvas draws it: 12-point bold for the
-/// regular font, 10-point regular for the small one.
-std::shared_ptr<const present::TextMask> smooth_mask(
-    void* context, std::string_view text, present::TextFace face, int32_t scale, int32_t size
-) {
-    if (context == nullptr || text.empty())
-        return nullptr;
-    auto& stack = *static_cast<text_font::FontStack*>(context);
-    const bool small = face == present::TextFace::status;
-    int32_t pixel_size = (small ? 10 : 12) * std::max(scale, int32_t{1});
-    if (size > 0 && size != 100)
-        pixel_size = std::max(1, (pixel_size * size + 50) / 100);
-    pixel_size = std::clamp(pixel_size, 1, text_font::max_pixel_size);
-    text_font::Style style;
-    style.pixel_size = pixel_size;
-    style.weight =
-        face == present::TextFace::message ? text_font::Weight::bold : text_font::Weight::regular;
-    style.rendering = text_font::Rendering::antialiased;
-    const auto placements = stack.layout(text, style);
-    const auto characters = text_font::decode_utf8(text);
-    if (!placements || !characters)
-        return nullptr;
-    auto mask = std::make_shared<present::TextMask>();
-    std::size_t placed = 0;
-    int32_t pen = 0;
-    for (const char32_t character : *characters) {
-        if (!text_font::is_invisible(character) && placed < placements->size()) {
-            const auto& placement = (*placements)[placed++];
-            pen = placement.pen + placement.advance;
-        }
-        mask->character_ends.push_back(pen);
-    }
-    mask->advance = pen;
-    mask->width = std::max(pen, int32_t{0});
-    mask->height = std::max(pixel_size, 1);
-    mask->baseline = mask->height;
-    return mask;
-}
-
-/// Installs the measure for one run of the pictures, and takes it down after.
-struct MeasureHooks {
-    explicit MeasureHooks(text_font::FontStack* stack) {
-        present::GameTextHooks hooks;
-        hooks.context = stack;
-        hooks.settings = smooth_settings;
-        hooks.draw = smooth_mask;
-        present::set_game_text_hooks(hooks);
-    }
-
-    ~MeasureHooks() { present::set_game_text_hooks({}); }
-
-    MeasureHooks(const MeasureHooks&) = delete;
-    MeasureHooks& operator=(const MeasureHooks&) = delete;
-};
 
 /// An icon kept alive for the canvas that draws it.
 struct Icon {
@@ -408,8 +345,19 @@ MenuButtons menu_buttons_for(int32_t width, int32_t height) {
 /// @param width the window's width, in its points
 /// @param height the window's height, in its points
 /// @param density the window's pixels a point
+/// @param interface_percent the Interface size setting, in percent; 0 is the
+/// size it starts with
 /// @return the frame
-oa::ui::kit::Frame window_frame(int32_t width, int32_t height, int32_t density) {
+oa::ui::kit::Frame
+window_frame(int32_t width, int32_t height, int32_t density, int32_t interface_percent = 0) {
+    if (interface_percent > 0) {
+        oa::ui::kit::Viewport canvas;
+        canvas.width = width * density;
+        canvas.height = height * density;
+        return oa::ui::first_run::setup_frame(
+            oa::ui::kit::layer_viewport(canvas, interface_percent), interface_percent
+        );
+    }
     return oa::ui::first_run::setup_frame(width * density, height * density, density * 100, true);
 }
 
@@ -462,6 +410,8 @@ oa::ui::first_run::Session language_session(bool offline) {
     oa::ui::first_run::bind(session);
     session.model.sample_own = "English";
     session.model.sample_english = "English";
+    session.model.sample_engine = {1, 0, 0};
+    session.model.sample_games.rows[0].version = "3.1c";
     return session;
 }
 
@@ -475,69 +425,205 @@ oa::ui::first_run::Session game_session() {
     fuller.title = "setup_total_annihilation.exe";
     fuller.detail = "~/Downloads";
     fuller.mark = oa::ui::first_run::SourceMark::gog;
-    fuller.footnote = "1.0 GB";
-    fuller.chips.push_back({"Total Annihilation 3.1c", true});
-    fuller.chips.push_back({"Campaign", true});
-    fuller.chips.push_back({"Core Contingency", true});
-    fuller.chips.push_back({"Battle Tactics", true});
-    fuller.chips.push_back({"Music", true});
+    fuller.bytes = 970'000'000;
+    fuller.chips.push_back({.name = "Total Annihilation 3.1c", .bytes = 219'000'000});
+    fuller.chips.push_back({.name = "Campaign", .bytes = 175'000'000});
+    fuller.chips.push_back({.name = "Core Contingency", .bytes = 297'000'000});
+    fuller.chips.push_back({.name = "Battle Tactics", .bytes = 195'000'000});
+    fuller.chips.push_back({.name = "Music", .bytes = 84'000'000});
     oa::ui::first_run::GameSource thinner;
     thinner.token = "thin";
     thinner.title = "setup_total_annihilation_2.exe";
     thinner.detail = "~/Downloads";
     thinner.mark = oa::ui::first_run::SourceMark::gog;
-    thinner.footnote = "1.0 GB";
-    thinner.chips.push_back({"Total Annihilation 3.1c", true});
-    thinner.chips.push_back({"Music", true});
-    session.model.sources.push_back(std::move(fuller));
-    session.model.sources.push_back(std::move(thinner));
-    session.model.source = 0;
+    thinner.bytes = 303'000'000;
+    thinner.chips.push_back({.name = "Total Annihilation 3.1c", .bytes = 219'000'000});
+    thinner.chips.push_back({.name = "Music", .bytes = 84'000'000});
+    oa::ui::first_run::GameOffer& offer = session.model.games[0];
+    offer.token = "totala";
+    offer.name = "Total Annihilation";
+    offer.title = "Locate Total Annihilation Game Files";
+    offer.offered = true;
+    offer.sources.push_back(std::move(fuller));
+    offer.sources.push_back(std::move(thinner));
+    offer.source = 0;
+    oa::ui::first_run::choose_how(offer, oa::ui::first_run::How::copy);
     return session;
 }
 
-/// The copying step from the fuller installer the game step chose: its five
-/// bundles, more than the panel holds, so the panel scrolls. While it copies,
-/// two bundles are done beside the one copying, so the rows can be compared,
-/// and the list follows the one copying. Once the check is done every row
-/// shows a result, and the list shows Music's tracks note.
+/// The game step on a first start: both games ticked, the first copied from
+/// the fuller installer and the second played from its own folder.
+///
+/// @return the session
+oa::ui::first_run::Session two_games_session() {
+    oa::ui::first_run::Session session = game_session();
+    session.model.games[0].ways = true;
+    session.model.games[0].demo_offered = true;
+    oa::ui::first_run::GameOffer& second = session.model.games[1];
+    second.token = "kingdoms";
+    second.name = "Total Annihilation: Kingdoms";
+    second.offered = true;
+    second.ways = true;
+    second.demo_offered = true;
+    second.folder = "~/Games/Total Annihilation Kingdoms";
+    oa::ui::first_run::choose_how(second, oa::ui::first_run::How::locate);
+    return session;
+}
+
+/// A part of a game, with its size.
+struct PartSize {
+    const char* name{};
+    uint64_t bytes{};
+};
+
+/// The parts of Kingdoms' disk image, in the order they are copied.
+constexpr PartSize kKingdomsParts[] = {
+    {"Total Annihilation: Kingdoms", 372'000'000},
+    {"Iron Plague", 153'000'000},
+    {"The Boneyards and the Darien Crusades", 16'000'000},
+    {"Movies", 389'000'000},
+    {"Music", 81'000'000},
+    {"Extra maps", 14'000'000},
+    {"Atlas of Darien", 9'000'000},
+};
+
+/// Kingdoms' disk image with all its parts, as a place to copy from.
+///
+/// @return the place
+oa::ui::first_run::GameSource kingdoms_image() {
+    oa::ui::first_run::GameSource image;
+    image.title = "total_annihilation_kingdoms_2.0.0.4.dmg";
+    image.detail = "~/Downloads";
+    image.mark = oa::ui::first_run::SourceMark::disc;
+    image.bytes = 1'034'000'000;
+    for (const PartSize& part : kKingdomsParts)
+        image.chips.push_back({.name = part.name, .bytes = part.bytes});
+    return image;
+}
+
+/// The game step of a first start with both games copied, each from the
+/// fullest place there is for it.
+///
+/// @return the session
+oa::ui::first_run::Session two_copies_session() {
+    oa::ui::first_run::Session session = two_games_session();
+    oa::ui::first_run::GameOffer& first = session.model.games[0];
+    first.sources.resize(1);
+    first.sources[0].bytes = 1'040'000'000;
+    first.sources[0].chips.push_back({.name = "Units from the developer", .bytes = 200'000});
+    first.sources[0].chips.push_back({.name = "Tilesets from the developer", .bytes = 70'000'000});
+    oa::ui::first_run::GameOffer& second = session.model.games[1];
+    second.folder.clear();
+    second.sources.push_back(kingdoms_image());
+    second.source = 0;
+    oa::ui::first_run::choose_how(second, oa::ui::first_run::How::copy);
+    return session;
+}
+
+/// The game step of the Library's Install of Kingdoms, with its disk image found.
+///
+/// @return the session
+oa::ui::first_run::Session kingdoms_game_session() {
+    oa::ui::first_run::Session session;
+    session.model.step = oa::ui::first_run::Step::game;
+    session.model.walk = oa::ui::first_run::Walk::install;
+    session.model.leave = oa::ui::first_run::Leave::cancel;
+    oa::ui::first_run::GameOffer& offer = session.model.games[1];
+    offer.token = "kingdoms";
+    offer.name = "Total Annihilation: Kingdoms";
+    offer.title = "Locate Total Annihilation: Kingdoms Game Files";
+    offer.offered = true;
+    offer.ways = true;
+    offer.demo_offered = true;
+    offer.sources.push_back(kingdoms_image());
+    offer.source = 0;
+    oa::ui::first_run::choose_how(offer, oa::ui::first_run::How::copy);
+    return session;
+}
+
+/// The copying step from Kingdoms' disk image: its films copy after three
+/// finished parts, or every part has been checked.
+///
+/// @param checked the copy has been checked
+/// @return the session
+oa::ui::first_run::Session kingdoms_copying_session(bool checked) {
+    oa::ui::first_run::Session session = kingdoms_game_session();
+    session.model.step = oa::ui::first_run::Step::copying;
+    oa::ui::first_run::CopyView& copy = session.model.copy;
+    copy.title = "Copying Total Annihilation: Kingdoms";
+    copy.destination = "To Documents › Open Annihilation › Kingdoms";
+    copy.from = "total_annihilation_kingdoms_2.0.0.4.dmg";
+    copy.ready_title = "Total Annihilation: Kingdoms is ready";
+    copy.done = checked ? 1000 : 712;
+    copy.whole = 1000;
+    copy.running = !checked;
+    copy.checked = checked;
+    copy.overall = checked ? "1.03 GB copied" : "736 MB of 1.03 GB · 71%";
+    if (checked)
+        copy.verdict = "All files match";
+    else
+        copy.remaining = "a few seconds left";
+    constexpr std::size_t kCopying = 3;
+    for (std::size_t at = 0; at < std::size(kKingdomsParts); ++at) {
+        oa::ui::first_run::CopyBundle part;
+        part.name = kKingdomsParts[at].name;
+        part.bytes = kKingdomsParts[at].bytes;
+        part.whole = 1000;
+        if (checked || at < kCopying) {
+            part.phase = oa::ui::first_run::CopyPhase::done;
+            part.done = 1000;
+        } else if (at == kCopying) {
+            part.phase = oa::ui::first_run::CopyPhase::copying;
+            part.bytes_done = 195'000'000;
+            part.done = 501;
+        }
+        copy.bundles.push_back(std::move(part));
+    }
+    return session;
+}
+
+/// The copying step from the fuller installer the game step chose, with its
+/// five bundles. While it copies, two bundles are done beside the one copying.
+/// Once the check is done Music's row says which tracks the installer held.
 ///
 /// @param checked the copy has been checked
 /// @return the session
 oa::ui::first_run::Session copying_session(bool checked) {
     oa::ui::first_run::Session session = game_session();
     session.model.step = oa::ui::first_run::Step::copying;
-    session.model.copy.from = "setup_total_annihilation.exe";
-    session.model.copy.done = checked ? 1000 : 310;
-    session.model.copy.whole = 1000;
-    session.model.copy.running = !checked;
-    session.model.copy.checked = checked;
-    session.model.copy.overall = checked ? "38 of 38 · 100%" : "12 of 38 · 31%";
+    oa::ui::first_run::CopyView& copy = session.model.copy;
+    copy.from = "setup_total_annihilation.exe";
+    copy.ready_title = "Total Annihilation is ready";
+    copy.done = checked ? 1000 : 505;
+    copy.whole = 1000;
+    copy.running = !checked;
+    copy.checked = checked;
+    copy.overall = checked ? "970 MB copied" : "490 MB of 970 MB · 50%";
     if (!checked)
-        session.model.copy.remaining = "about 40 seconds left";
-    const char* names[] = {
-        "Total Annihilation 3.1c", "Campaign", "Core Contingency", "Battle Tactics", "Music"
-    };
+        copy.remaining = "about a minute left";
     constexpr std::size_t kCopying = 2;
     constexpr std::size_t kMusic = 4;
-    for (std::size_t at = 0; at < std::size(names); ++at) {
+    const std::vector<oa::ui::first_run::SourceChip> parts =
+        session.model.games[0].sources.front().chips;
+    for (std::size_t at = 0; at < parts.size(); ++at) {
         oa::ui::first_run::CopyBundle bundle;
-        bundle.name = names[at];
+        bundle.name = parts[at].name;
+        bundle.bytes = parts[at].bytes;
         bundle.whole = 1000;
         if (checked || at < kCopying) {
             bundle.phase = oa::ui::first_run::CopyPhase::done;
             bundle.done = 1000;
-            bundle.note = at == kMusic;
-            bundle.amount = bundle.note ? "17 of 18 tracks" : "All files match";
+            bundle.note = checked && at == kMusic;
+            bundle.amount = bundle.note ? "17 of 18 tracks" : "";
         } else if (at == kCopying) {
             bundle.phase = oa::ui::first_run::CopyPhase::copying;
-            bundle.file = "ccdata.ccx";
-            bundle.amount = "31%";
-            bundle.done = 310;
+            bundle.bytes_done = 96'000'000;
+            bundle.done = 323;
         }
-        session.model.copy.bundles.push_back(std::move(bundle));
+        copy.bundles.push_back(std::move(bundle));
     }
     if (checked) {
-        session.model.copy.verdict = "All files match";
+        copy.verdict = "All files match";
         session.copy_continue_ms = 3000;
     }
     return session;
@@ -558,7 +644,6 @@ oa::ui::first_run::Session changed_session() {
     copy.done = 0;
     for (oa::ui::first_run::CopyBundle& bundle : copy.bundles) {
         bundle.phase = oa::ui::first_run::CopyPhase::waiting;
-        bundle.file.clear();
         bundle.amount.clear();
         bundle.done = 0;
     }
@@ -569,6 +654,17 @@ oa::ui::first_run::Session changed_session() {
     return session;
 }
 
+/// The check Core Prime asks for before it hands out a demo.
+///
+/// @return the question
+oa::ui::kit::Question person_check() {
+    oa::ui::engine_settings::ChallengeWindow window;
+    window.registry_name = "Core Prime";
+    window.code = "HXQ7-4KP2";
+    window.address = "downloads.example.net/verify";
+    return oa::ui::engine_settings::challenge_question(window);
+}
+
 void draw_step(
     Picture& picture,
     const oa::ui::first_run::Session& session,
@@ -577,6 +673,7 @@ void draw_step(
 ) {
     picture.canvas.icon = icon;
     picture.canvas.smooth.scale_percent = std::max(frame.scale_percent, int32_t{100});
+    picture.fonts.size_class = frame.size_class;
     const auto scene = oa::ui::first_run::lay_out(session, frame, &picture.fonts);
     oa::ui::first_run::draw(picture.canvas, scene, session);
 }
@@ -630,7 +727,7 @@ Icon visible_icon(const Icon& icon) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::cerr << "usage: oa-ui-first-run-pictures DIRECTORY\n";
+        std::cerr << "usage: oa-ui-first-run-pictures DIRECTORY [INTERFACE_TDF LANGUAGE]\n";
         return 2;
     }
     const std::filesystem::path directory(argv[1]);
@@ -640,12 +737,25 @@ int main(int argc, char** argv) {
         std::cerr << "could not make " << directory << '\n';
         return 1;
     }
+    // The engine's words in one of its languages, English without them.
+    oa::data::languages::InterfaceText catalogue;
+    if (argc > 3) {
+        std::ifstream words(argv[2], std::ios::binary);
+        const std::string text{
+            std::istreambuf_iterator<char>(words), std::istreambuf_iterator<char>()
+        };
+        const auto* language = oa::data::languages::find_by_tag(argv[3]);
+        if (language == nullptr || !catalogue.add(text)) {
+            std::cerr << "the words of " << argv[3] << " could not be read\n";
+            return 1;
+        }
+        oa::data::languages::set_interface_language(&catalogue, *language);
+    }
     auto fonts = text_font::FontStack::open(text_font::bundled_font_directory());
     if (fonts == nullptr) {
         std::cerr << "the bundled fonts could not be opened\n";
         return 1;
     }
-    const MeasureHooks measuring(fonts.get());
     Icon loaded_icon;
     const bool have_icon = decode_png(branding_file("open-annihilation-256.png"), &loaded_icon);
     if (!have_icon)
@@ -662,8 +772,7 @@ int main(int argc, char** argv) {
     };
 
     {
-        // The pre-game window has no game fonts yet. These three are that
-        // window's language step, with a fixture pack on the carousel: two
+        // These three are the window before the game's language step, with a fixture pack on the carousel: two
         // windows, and full screen at 1920 by 1080, with the mark and the name.
         const struct Size {
             const char* name;
@@ -679,7 +788,6 @@ int main(int argc, char** argv) {
         for (const Size& size : sizes) {
             const oa::ui::kit::Frame frame = window_frame(size.width, size.height, 1);
             Picture picture(fonts.get(), frame, size.width, size.height);
-            picture.canvas.fonts = nullptr;
             oa::ui::first_run::Session session = language_session(false);
             session.model.walk = oa::ui::first_run::Walk::setup;
             session.model.leave = oa::ui::first_run::Leave::quit;
@@ -770,6 +878,13 @@ int main(int argc, char** argv) {
         if (!write_png(picture, directory / "buttons.png"))
             return 1;
     }
+    for (const bool small : {false, true}) {
+        const oa::ui::kit::Frame frame = small ? window_frame(640, 480, 1) : manual;
+        Picture picture(fonts.get(), frame, small ? 640 : kWidth, small ? 480 : kHeight);
+        draw_step(picture, in_window(two_games_session()), frame, icon);
+        if (!write_png(picture, directory / (small ? "games-640x480.png" : "games.png")))
+            return 1;
+    }
     {
         Picture picture = manual_picture();
         draw_step(picture, in_window(game_session()), manual, icon);
@@ -789,6 +904,35 @@ int main(int argc, char** argv) {
             return 1;
     }
     {
+        const std::pair<const char*, oa::ui::first_run::Session> kingdoms[] = {
+            {"kingdoms-game.png", kingdoms_game_session()},
+            {"kingdoms-copying.png", kingdoms_copying_session(false)},
+            {"kingdoms-check.png", kingdoms_copying_session(true)},
+        };
+        for (const auto& [name, session] : kingdoms) {
+            Picture picture = manual_picture();
+            draw_step(picture, in_window(session), manual, icon);
+            if (!write_png(picture, directory / name))
+                return 1;
+        }
+    }
+    {
+        Picture picture = manual_picture();
+        auto checked = two_games_session();
+        for (auto& offer : checked.model.games) {
+            offer.sources.clear();
+            offer.folder.clear();
+            oa::ui::first_run::tick(offer, false);
+        }
+        oa::ui::first_run::choose_how(checked.model.games[0], oa::ui::first_run::How::demo);
+        checked.model.games[0].demo_downloading = true;
+        checked.model.games[0].demo_line = "41%";
+        checked.model.check = person_check();
+        draw_step(picture, in_window(checked), manual, icon);
+        if (!write_png(picture, directory / "person-check.png"))
+            return 1;
+    }
+    {
         Picture picture = manual_picture();
         draw_step(picture, in_window(changed_session()), manual, icon);
         if (!write_png(picture, directory / "changed.png"))
@@ -802,14 +946,24 @@ int main(int argc, char** argv) {
         int32_t height;
         int32_t density;
         const char* folder;
+        /// The Interface size setting, in percent; 0 is the size it starts with.
+        int32_t interface_percent{};
     } sizes[] = {
         {640, 480, 1, "640x480"},
         {1280, 720, 1, "1280x720"},
         {1344, 838, 1, "1344x838"},
         {1920, 1080, 1, "1920x1080"},
+        {2560, 1080, 1, "2560x1080"},
+        {852, 393, 1, "phone"},
         {640, 480, 2, "640x480-2x"},
         {1280, 720, 2, "1280x720-2x"},
         {1344, 838, 2, "1344x838-2x"},
+        {640, 480, 1, "640x480-at-100", 100},
+        {1920, 1080, 1, "1920x1080-at-100", 100},
+        {2560, 1080, 1, "2560x1080-at-100", 100},
+        {640, 480, 1, "640x480-at-200", 200},
+        {1920, 1080, 1, "1920x1080-at-200", 200},
+        {2560, 1080, 1, "2560x1080-at-200", 200},
     };
 
     for (const Size& size : sizes) {
@@ -817,7 +971,8 @@ int main(int argc, char** argv) {
         std::filesystem::create_directories(folder, error);
         if (error)
             return 1;
-        const oa::ui::kit::Frame frame = window_frame(size.width, size.height, size.density);
+        const oa::ui::kit::Frame frame =
+            window_frame(size.width, size.height, size.density, size.interface_percent);
         const auto save = [&](oa::ui::first_run::Session session, const char* name) {
             session.model.windowed = true;
             Picture picture(
@@ -844,6 +999,65 @@ int main(int argc, char** argv) {
         oa::ui::first_run::Session quit_online = skip_online;
         quit_online.model.walk = oa::ui::first_run::Walk::setup;
         quit_online.model.leave = oa::ui::first_run::Leave::quit;
+        // The game step while Next takes no press: nothing ticked, a game
+        // ticked with no folder, and a demo that is arriving.
+        oa::ui::first_run::Session unticked = two_games_session();
+        for (auto& offer : unticked.model.games) {
+            offer.sources.clear();
+            offer.folder.clear();
+            oa::ui::first_run::tick(offer, false);
+        }
+        oa::ui::first_run::Session unlocated = unticked;
+        oa::ui::first_run::tick(unlocated.model.games[0], true);
+        oa::ui::first_run::Session arriving = unlocated;
+        oa::ui::first_run::choose_how(arriving.model.games[0], oa::ui::first_run::How::demo);
+        arriving.model.games[0].demo_downloading = true;
+        arriving.model.games[0].demo_line = "41%";
+        if (!save(unticked, "games-unticked.png") || !save(unlocated, "games-unlocated.png") ||
+            !save(arriving, "games-demo.png") || !save(two_games_session(), "games.png"))
+            return 1;
+        oa::ui::first_run::Session checked = arriving;
+        checked.model.check = person_check();
+        if (!save(checked, "person-check.png"))
+            return 1;
+        // The copy of the first of two games, from its place opening to its
+        // end, and the second.
+        oa::ui::first_run::Session opening = kingdoms_copying_session(false);
+        opening.model.copy.opening = true;
+        opening.model.copy.done = 0;
+        opening.model.copy.remaining.clear();
+        opening.pulse_ms = 700;
+        for (auto& part : opening.model.copy.bundles) {
+            part.phase = oa::ui::first_run::CopyPhase::waiting;
+            part.done = 0;
+            part.bytes_done = 0;
+        }
+        oa::ui::first_run::Session first_copy = copying_session(false);
+        first_copy.model.copy.games = 2;
+        first_copy.model.copy.next_game = "Total Annihilation: Kingdoms";
+        first_copy.model.copy.remaining = "working out the time left";
+        oa::ui::first_run::Session checking = copying_session(true);
+        checking.copy_continue_ms = 0;
+        checking.model.copy.games = 2;
+        checking.model.copy.checked = false;
+        checking.model.copy.running = checking.model.copy.hashing = true;
+        checking.model.copy.verdict.clear();
+        checking.model.copy.overall = "Checking the files… 40%";
+        checking.model.copy.done = 400;
+        checking.model.copy.bundles.back().note = false;
+        checking.model.copy.bundles.back().amount.clear();
+        oa::ui::first_run::Session first_done = copying_session(true);
+        first_done.model.copy.games = 2;
+        first_done.model.copy.next_game = "Total Annihilation: Kingdoms";
+        oa::ui::first_run::Session second_copy = kingdoms_copying_session(false);
+        second_copy.model.walk = oa::ui::first_run::Walk::setup;
+        second_copy.model.leave = oa::ui::first_run::Leave::quit;
+        second_copy.model.copy.game = second_copy.model.copy.games = 2;
+        if (!save(two_copies_session(), "games-copied.png") ||
+            !save(opening, "copy-1-opening.png") || !save(first_copy, "copy-2-first.png") ||
+            !save(checking, "copy-3-checking.png") || !save(first_done, "copy-4-ready.png") ||
+            !save(second_copy, "copy-5-second.png"))
+            return 1;
         const MenuButtons placed = menu_buttons_for(frame.area.width, frame.area.height);
         oa::ui::first_run::Session buttons;
         buttons.model.step = oa::ui::first_run::Step::buttons;
@@ -855,7 +1069,8 @@ int main(int argc, char** argv) {
             !save(skip_game, "skip-game.png") || !save(quit_copy, "quit-copying.png") ||
             !save(skip_copy, "skip-copying.png") || !save(quit_checked, "quit-checked.png") ||
             !save(skip_online, "skip-online.png") || !save(quit_online, "quit-online.png") ||
-            !save(buttons, "buttons.png"))
+            !save(buttons, "buttons.png") || !save(kingdoms_game_session(), "kingdoms-game.png") ||
+            !save(kingdoms_copying_session(false), "kingdoms-copying.png"))
             return 1;
     }
     return 0;

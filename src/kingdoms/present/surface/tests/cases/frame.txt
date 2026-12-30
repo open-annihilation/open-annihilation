@@ -1,0 +1,91 @@
+open-annihilation reference cases, format 1
+checksum ad330c3b3f1d8b77
+What the game does in fixed cases, for frame.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+surface_extent cases 7
+name	screen	display_width	display_height	display_clip[4]	first_change	change_count
+frame 0	0:0	0	0	-5	2	7	-11	0	10
+frame 1	0:0	1	1	-5	2	7	-11	10	10
+frame 2	0:0	4	3	-5	2	7	-11	20	10
+frame 3	0:0	640	480	-5	2	7	-11	30	11
+frame 4	0:0	1280	960	-5	2	7	-11	41	11
+frame 5	0:0	1024	768	-5	2	7	-11	52	11
+frame 6	0:0	1280	720	-5	2	7	-11	63	11
+
+surface_extent changes 74
+buffer	offset	value
+0	304	0x00
+0	305	0x00
+0	306	0x00
+0	307	0x00
+0	308	0x00
+0	312	0x00
+0	316	0x00
+0	317	0x00
+0	318	0x00
+0	319	0x00
+0	304	0x00
+0	305	0x00
+0	306	0x00
+0	307	0x00
+0	308	0x00
+0	312	0x01
+0	316	0x01
+0	317	0x00
+0	318	0x00
+0	319	0x00
+0	304	0x00
+0	305	0x00
+0	306	0x00
+0	307	0x00
+0	308	0x00
+0	312	0x04
+0	316	0x03
+0	317	0x00
+0	318	0x00
+0	319	0x00
+0	304	0x00
+0	305	0x00
+0	306	0x00
+0	307	0x00
+0	308	0x00
+0	312	0x80
+0	313	0x02
+0	316	0xe0
+0	317	0x01
+0	318	0x00
+0	319	0x00
+0	304	0x00
+0	305	0x00
+0	306	0x00
+0	307	0x00
+0	308	0x00
+0	312	0x00
+0	313	0x05
+0	316	0xc0
+0	317	0x03
+0	318	0x00
+0	319	0x00
+0	304	0x00
+0	305	0x00
+0	306	0x00
+0	307	0x00
+0	308	0x00
+0	312	0x00
+0	313	0x04
+0	316	0x00
+0	317	0x03
+0	318	0x00
+0	319	0x00
+0	304	0x00
+0	305	0x00
+0	306	0x00
+0	307	0x00
+0	308	0x00
+0	312	0x00
+0	313	0x05
+0	316	0xd0
+0	317	0x02
+0	318	0x00
+0	319	0x00

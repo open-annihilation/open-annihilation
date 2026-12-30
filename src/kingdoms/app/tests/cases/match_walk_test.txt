@@ -1,0 +1,42 @@
+open-annihilation reference cases, format 1
+checksum c86c079f7a5bb095
+What the game does in fixed cases, for match_walk_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+melee_query cases 1
+name	behavior	result
+melee	0:0	1
+
+ranged_query cases 15
+name	behavior	result
+ballistic	0:0	0
+lightning	0:0	0
+fire	0:0	0
+guided	0:0	0
+remote	0:0	0
+hail	0:0	0
+wandering	0:0	0
+remote frozen	0:0	0
+remote mind	0:0	0
+earthquake	0:0	0
+line	0:0	0
+line frozen	0:0	0
+line stone	0:0	0
+line mind	0:0	0
+dropped	0:0	0
+
+water_damage cases 2
+source	target	amount	kind	direction	units_slot	units_seat	units_credit	units_health	units_flags	player_occupied	player_status	game_begin	game_end	match	first_change	change_count
+0	0:312	100	13	0	1	1:0	10	150	16777216	1	1	0:0	0:312	2:0	0	3
+0	0:312	75	13	0	1	1:0	2	60	16777216	1	2	0:0	0:312	2:0	3	5
+
+water_damage changes 8
+buffer	offset	value
+0	580	0x32
+0	583	0x0d
+0	587	0xf0
+0	580	0xf1
+0	581	0xff
+0	583	0x0d
+0	587	0xf0
+0	617	0x10

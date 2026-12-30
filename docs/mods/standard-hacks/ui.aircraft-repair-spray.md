@@ -40,7 +40,8 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `DisplayRules::repair_spray_when_repairing`, read in `src/sim/match-runtime/src/tick_missions_vtol_build.cpp`.
+- `DisplayRules::repair_spray_when_repairing`, read in `src/totala/sim/match-runtime/src/tick_missions_vtol_build.cpp`.
+- Test: `match-missions-vtol-build`.
 
 ## Full configuration schema
 

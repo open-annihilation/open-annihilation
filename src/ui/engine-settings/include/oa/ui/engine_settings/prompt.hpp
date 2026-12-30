@@ -136,24 +136,8 @@ prompt_layout(const Prompt& prompt, const DialogFonts* fonts = nullptr);
 /// progress bar, and its buttons right-aligned in the footer, an accent one
 /// as OK looks and the others as Cancel, the marked one ringed in green.
 ///
-/// @param[in,out] target the surface
-/// @param placement where the prompt's top left corner lands, and its scale
-/// @param prompt the prompt
-/// @param fonts its fonts
-/// @param icon the Open Annihilation icon; an empty picture draws the OA mark
-void draw_prompt(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
-    const Prompt& prompt,
-    const DialogFonts& fonts,
-    const oa::ui::frontend_renderer::RgbaPicture& icon
-);
-
-/// Draws a prompt as draw_prompt does on a canvas of either form, laid out
-/// in the canvas's game fonts.
-///
-/// @param canvas where the prompt's top left corner lands, its fonts and
-///     its icon; without game fonts nothing is drawn
+/// @param canvas where the prompt's top left corner lands, its game fonts,
+///     its icon and its colours; without game fonts nothing is drawn
 /// @param prompt the prompt
 void draw_prompt(const oa::ui::kit::Canvas& canvas, const Prompt& prompt);
 

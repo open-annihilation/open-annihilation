@@ -44,7 +44,7 @@ Row built_in_row(const Picker& picker) {
     Row row;
     row.name = std::string(library::shown(hooks, words::built_in_player));
     row.chosen = picker.choice.brain.empty();
-    if (row.chosen) {
+    if (row.chosen && detail::built_in_has_levels(picker.inputs)) {
         row.line = detail::built_in_level_name(picker.inputs, picker.choice.level);
         row.tone = Tone::hint;
     } else {
@@ -190,8 +190,10 @@ Details built_in_details(const Picker& picker) {
     Details shown;
     shown.name = std::string(library::shown(hooks, words::built_in_player));
     shown.description = std::string(library::shown(hooks, words::built_into));
-    shown.levels = built_in_levels(picker.inputs);
     shown.chosen = picker.choice.brain.empty();
+    if (!detail::built_in_has_levels(picker.inputs))
+        return shown;
+    shown.levels = built_in_levels(picker.inputs);
     const std::string level_id =
         shown.chosen ? picker.choice.level
                      : std::string(detail::difficulty_id(picker.inputs.setup_difficulty));
@@ -214,7 +216,7 @@ Details built_in_details(const Picker& picker) {
 /// @param spec the option
 /// @return the value
 std::string
-option_value(const Picker& picker, const Brain& brain, const mutator_picker::OptionSpec& spec) {
+option_value(const Picker& picker, const Brain& brain, const picker_screen::OptionSpec& spec) {
     if (picker.choice.brain == brain.id) {
         for (const auto& [option_id, stored] : picker.choice.options) {
             if (option_id != spec.id)
@@ -250,13 +252,13 @@ Details brain_details(const Picker& picker, const Brain& brain) {
     shown.level = index < brain.levels.size() ? index : 0;
     shown.options = brain.options;
     shown.values.reserve(brain.options.size());
-    for (const mutator_picker::OptionSpec& spec : brain.options)
+    for (const picker_screen::OptionSpec& spec : brain.options)
         shown.values.push_back(option_value(picker, brain, spec));
     shown.facts = brain_facts(hooks, brain);
     return shown;
 }
 
-/// The choice as a seat, without a version.
+/// The choice as a seat.
 ///
 /// @param picker the picker
 /// @return the seat
@@ -272,13 +274,19 @@ SeatShown choice_shown(const Picker& picker) {
         shown.level = picker.choice.level;
         return shown;
     }
-    shown.name = brain->name.empty() ? brain->id : brain->name;
-    shown.level = detail::level_name(*brain, picker.choice.level);
-    shown.full_awareness = brain->full_awareness;
-    return shown;
+    return brain_shown(*brain, picker.choice.level);
 }
 
 } // namespace
+
+SeatShown brain_shown(const Brain& brain, std::string_view level) {
+    return {
+        brain.name.empty() ? brain.id : brain.name,
+        brain.version,
+        detail::level_name(brain, level),
+        brain.full_awareness
+    };
+}
 
 std::vector<Row> rows(const Picker& picker) {
     std::vector<Row> listed;
@@ -329,6 +337,8 @@ std::string hint(const Picker& picker) {
 std::string seat_label(const SeatShown& shown, bool with_version, const library::TextHooks& hooks) {
     if (shown.name.empty()) {
         const std::string brain(library::shown(hooks, words::built_in));
+        if (shown.level.empty())
+            return brain;
         return library::filled(
             hooks, words::brain_level, {{"brain", brain}, {"level", shown.level}}
         );

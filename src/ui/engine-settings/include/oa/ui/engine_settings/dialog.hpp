@@ -6,7 +6,7 @@
 // are drawn. The dialog is laid out in points, one point a pixel of the
 // game's 640x480 picture, at its size class (Dialog::size_class: Compact,
 // 0.7.3's 480 by 324, Regular or Large), and drawn without the game's art
-// (oa/ui/frontend_renderer/artless.hpp) in the game's own fonts at a whole
+// (oa/ui/kit/artless.hpp) in the game's own fonts at a whole
 // scale. A host places it, darkens what lies under it, turns its events into
 // dialog points and puts the settings it reports in effect.
 #pragma once
@@ -16,8 +16,7 @@
 #include "oa/data/languages.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/ui/engine_settings.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -52,9 +51,6 @@ inline constexpr int32_t menu_button_side = 48;
 /// The OA button's side in the in-game menu's column, in source pixels.
 inline constexpr int32_t ingame_button_side = 24;
 
-/// The colour the screen under the dialog is darkened with.
-inline constexpr oa::ui::frontend_renderer::Rgb backdrop_color =
-    oa::ui::kit::rgb(oa::ui::kit::colour::backdrop);
 /// How far the main menu is darkened under the dialog, in 256ths.
 inline constexpr uint32_t menu_backdrop_opacity = oa::ui::kit::menu_backdrop_opacity;
 /// How far the in-game menu's column is darkened beside the dialog, in 256ths.
@@ -114,6 +110,11 @@ enum class Page : uint8_t {
     /// Limits. Its number follows Accessibility's, so every section before it
     /// keeps its own, and the mod options' sections count from their own first.
     replays,
+    /// Sound: the volumes of the effects and the music, whether the music
+    /// plays and whether the units speak. Listed after Graphics, only for a
+    /// game whose own options the settings hold (Dialog::game_controls). Its
+    /// number follows Replays', so every section before it keeps its own.
+    sound,
     mod_keys,   ///< the mod's keys
     mod_patrol, ///< what patrolling builders do
     mod_guard,  ///< what guarding builders do
@@ -125,13 +126,13 @@ enum class Page : uint8_t {
 };
 
 /// The number of sections, of every kind of dialog, counting Downloads,
-/// Updates, Accessibility, Replays, Game Content, System and the registered
-/// page.
-inline constexpr std::size_t page_count = 21;
-/// The most sections a dialog lists: the engine's settings' fifteen with
-/// Touch, Controller and Game files, twelve without them; a mod's options have
-/// five.
-inline constexpr std::size_t most_listed_pages = 15;
+/// Updates, Accessibility, Replays, Sound, Game Content, System and the
+/// registered page.
+inline constexpr std::size_t page_count = 22;
+/// The most sections a dialog lists: the engine's settings' sixteen with
+/// Touch, Controller, Game files and Sound, twelve without them; a mod's
+/// options have five.
+inline constexpr std::size_t most_listed_pages = 16;
 /// Windows and Linux register the eight file types at run time, and macOS
 /// chooses whether this copy is the default opener of each, so System lists
 /// a switch for each. iOS takes the types from the app and has no way to
@@ -166,14 +167,20 @@ enum class DialogKind : uint8_t {
 /// @param controller a gamepad has sent input in this run
 ///     (Dialog::controller), so that the engine's settings list Controller
 ///     after Touch and before Game files and Developer
+/// @param sound the settings hold the game's own sound options
+///     (Dialog::game_controls), so that they list Sound after Graphics
 /// @return twelve sections for the engine's settings (Controls, Common
 ///     Tweaks, Language & Text, Graphics, User Interface, Accessibility,
 ///     Downloads, Updates, Game Content, Replays, System and Developer), one
-///     more for each of Touch, Controller and Game files listed, fifteen with
-///     all three; five for a mod's options and one for Language & Text
+///     more for each of Touch, Controller, Game files and Sound listed,
+///     sixteen with all four; five for a mod's options and one for Language & Text
 ///     alone, whatever the others say
 [[nodiscard]] std::span<const Page> dialog_pages(
-    DialogKind kind, bool touch = false, bool game_files = false, bool controller = false
+    DialogKind kind,
+    bool touch = false,
+    bool game_files = false,
+    bool controller = false,
+    bool sound = false
 ) noexcept;
 
 /// Returns a section's word: its name in kebab case, the same in every
@@ -209,8 +216,8 @@ enum class Setting : uint8_t {
     screen_size,    ///< Screen size: a slider
     developer_mode, ///< Enable Developer Mode: a switch
     frame_stats,    ///< Show performance statistics: a switch
-    /// Renderer: a strip of Software, Hardware 2D, Legacy 3D and Full 3D
-    /// whose two hint lines are its status
+    /// Renderer: a strip of Software, Hardware 2D and Full 3D whose two
+    /// hint lines are its status
     renderer,
     vertical_sync, ///< Vertical sync: a switch
     /// Language: a drop-down of System default and the languages the game
@@ -295,7 +302,7 @@ enum class Setting : uint8_t {
     /// Interface size: a drop-down of Auto, 100%, 200%, 300% and 400%, on
     /// User Interface
     interface_size,
-    /// MORE IN THE LIBRARY…: a link under Language's row that opens the
+    /// More languages: a link under Language's row that opens the
     /// Library on Languages, listed only while Dialog::library_link is set;
     /// it changes no setting
     more_in_library,
@@ -457,17 +464,51 @@ enum class Setting : uint8_t {
     /// performance, from the next start; locked with the card's name where
     /// the host reports one card
     graphics_card,
-    graphics_mode_heading, ///< Graphics mode: the heading over the renderer's rows
-    display_heading,       ///< Display: the heading over the window's and frames' rows
-    camera_heading,        ///< Camera: the heading over the turned view's rows
-    units_heading,         ///< Units: the heading over how units are drawn
-    effects_heading,       ///< Effects: the heading over the light and fog effects
-    water_heading,         ///< Water: the heading over the water's effects
-    play_any_game,         ///< Show Play Any Game: a switch
-    /// Cursor size: a drop-down of 100%, 150%, 200%, 300% and 400%, User
-    /// Interface's last row
+    display_heading, ///< Display: the heading over the window's and frames' rows
+    camera_heading,  ///< Camera: the heading over the turned view's rows
+    units_heading,   ///< Units: the heading over how units are drawn
+    effects_heading, ///< Effects: the heading over the light and fog effects
+    water_heading,   ///< Water: the heading over the water's effects
+    play_any_game,   ///< Show Play Any Game: a switch
+    /// Cursor size: a drop-down of 100%, 150%, 200%, 300% and 400%
     cursor_size,
+    /// Hardware cursor: a switch, User Interface's last row
+    hardware_cursor,
+    effects_volume, ///< effects slider
+    music_volume,   ///< music slider
+    music_enabled,  ///< play the score
+    unit_speech,    ///< spoken acknowledgements
+    /// Order with the left button instead of the right.
+    left_click_orders,
+    /// Graphics packs: the heading over the installed packs' switches,
+    /// Graphics' last rows. Listed only while a pack is installed for the
+    /// game in play.
+    graphics_packs_heading,
+    /// One installed graphics pack each: a switch that draws the pack or
+    /// leaves it out, labelled with the pack's name over its version. They
+    /// stand for Dialog::graphics_packs' packs in its order, and Graphics
+    /// lists as many as it holds, up to most_graphics_pack_rows.
+    graphics_pack_1,
+    graphics_pack_2,
+    graphics_pack_3,
+    graphics_pack_4,
+    graphics_pack_5,
+    graphics_pack_6,
+    graphics_pack_7,
+    graphics_pack_8,
+    graphics_pack_9,
+    graphics_pack_10,
+    graphics_pack_11,
+    graphics_pack_12,
+    graphics_pack_13,
+    graphics_pack_14,
+    graphics_pack_15,
+    graphics_pack_16,
 };
+
+/// The most installed graphics packs Graphics lists a switch for. A pack past
+/// these has no row and stays as the preferences have it.
+inline constexpr std::size_t most_graphics_pack_rows = 16;
 
 /// Returns the settings a section shows, top to bottom.
 ///
@@ -531,7 +572,7 @@ inline constexpr int32_t first_row_control = scroll_bar_control + 1;
 inline constexpr int32_t developer_row_count = 5;
 /// Developer's Enable Developer Mode switch, its first row's control.
 inline constexpr int32_t developer_mode_control = first_row_control;
-/// Developer's Show Active Only switch, under its list.
+/// Developer's Show active only switch, under its list.
 inline constexpr int32_t active_only_control = first_row_control + developer_row_count;
 /// Developer's Restore profile values button, under its list.
 inline constexpr int32_t restore_profile_control = active_only_control + 1;
@@ -651,9 +692,12 @@ enum class AccelerationState : uint8_t {
     /// for this game, and Full takes effect from the next
     /// (AccelerationStatus::replay says which match).
     full_waiting_for_game_end,
-    /// Full 3D, but it could not start on this graphics card, or failed its
-    /// check there: Legacy 3D is in use in its place.
-    full_3d_fell_back,
+    /// Full 3D in use, but its self-check failed on this graphics card: the
+    /// processor places the turned view's models.
+    full_3d_processor_places,
+    /// Full 3D in use, but no graphics device could be made for its turned
+    /// view: turning the view is refused.
+    full_3d_no_turning,
     in_use_on_another_driver, ///< In use, on another graphics driver: one failed
     in_use_no_smoothing,      ///< In use, with no smoothing when zoomed out on this machine
     full_in_use,              ///< Full in use: the graphics card draws the view
@@ -748,7 +792,7 @@ enum class DialogAction : uint8_t {
     /// Kept so a host's switch over every action still compiles. The Library's
     /// Registries tab asks for its own mirror, not this.
     add_mirror,
-    /// MORE IN THE LIBRARY… was pressed: the host opens the Library on
+    /// More languages was pressed: the host opens the Library on
     /// Dialog::library_tab over the dialog, which stays open under it
     open_library,
     /// SHOW on Developer's UI kit gallery: the host opens the gallery over
@@ -884,7 +928,7 @@ struct DeveloperList {
     /// Which hacks are open (1) or closed (0), in the registry's order;
     /// every one starts closed.
     std::vector<uint8_t> hacks_open;
-    /// Show Active Only: the list shows only the hacks that are on, and the
+    /// Show active only: the list shows only the hacks that are on, and the
     /// areas that hold one.
     bool active_only{};
 };
@@ -898,12 +942,14 @@ struct HackArea {
     std::vector<std::size_t> hacks;
 };
 
-/// Returns the areas of the standard hacks. The list shows the areas, and
+/// Returns the areas of a game's standard hacks. The list shows the areas, and
 /// the hacks within each, alphabetically by their titles in the language
 /// shown, which in English is this order.
 ///
+/// @param game the game's base id
 /// @return each area, alphabetically by its title in English
-[[nodiscard]] std::span<const HackArea> developer_areas();
+[[nodiscard]] std::span<const HackArea>
+developer_areas(std::string_view game = oa::data::mod_profile::base_game_id);
 
 struct Dialog;
 
@@ -939,7 +985,7 @@ struct AvailableLanguage {
 /// bytes, whole kB; under 100 MB, one decimal of MB; otherwise whole MB.
 ///
 /// @param bytes the pack's size
-/// @return the size, such as "312 kB", "4.0 MB" or "188 MB"
+/// @return the size, such as "312 KB", "4.0 MB" or "188 MB"
 [[nodiscard]] std::string download_size_text(uint64_t bytes);
 
 /// Returns a package's size as the Library shows it, the figure the update
@@ -984,10 +1030,14 @@ struct GameContentStray {
 };
 
 struct GameContentRow {
-    std::string id;       ///< the bundle's id, a row word such as totala
-    std::string name;     ///< the name shown, in the language shown
-    std::string size;     ///< the size, already as the page shows it
-    std::string check;    ///< the check, already in the language shown
+    std::string id;    ///< the bundle's id, a row word such as totala
+    std::string name;  ///< the name shown, in the language shown
+    std::string size;  ///< the size, already as the page shows it
+    std::string check; ///< the check, already in the language shown
+    /// What the check says while the copy does not hold the bundle, already in
+    /// the language shown: that it is not added, or that it is installed in a
+    /// folder of its own, as the Library says it.
+    std::string absent{};
     bool warn{};          ///< the check names files that differ
     bool copying{};       ///< this bundle is being copied; the row offers Cancel
     bool checking{};      ///< a check is running; `check` is its progress
@@ -1139,6 +1189,13 @@ struct InstallIdChoice {
     bool on{true};           ///< the switch
 };
 
+/// The icon a registered page's entry shows in the section list.
+enum class PageIcon : uint8_t {
+    window,   ///< a window, for a page of any other kind
+    play,     ///< a play mark in a circle, for the games
+    packages, ///< a package, for the mods
+};
+
 /// One registered settings page the engine's dialog lists after its own
 /// sections, under a divider naming its owner. The rows stay the caller's.
 struct RegisteredPage {
@@ -1150,6 +1207,11 @@ struct RegisteredPage {
     /// Called by the host once per key OK changed, after the preferences are written.
     void (*applied)(void* state, const char* key, const char* value){};
     void* state{}; ///< what applied is called with
+    /// The host's immediate action for button rows, if any.
+    void (*act)(void* state, oa::ui::kit::ActionId action){};
+    /// A page can ask for a taller section entry and buttons for fingers.
+    int32_t minimum_height{};
+    PageIcon icon{PageIcon::window}; ///< its entry's icon
 };
 
 /// One key OK changed on a registered page, and who the host tells once it is saved.
@@ -1158,6 +1220,14 @@ struct RegisteredWrite {
     std::string value; ///< the text to store; empty when the key is cleared
     void (*applied)(void* state, const char* key, const char* value){}; ///< the page's applied
     void* state{};                                                      ///< the page's state
+};
+
+/// One graphics pack installed for the game in play, as Graphics names it
+/// beside its switch. The host lists them after open_dialog.
+struct GraphicsPackRow {
+    std::string id;      ///< the pack's id, which ends its preference key
+    std::string name;    ///< the pack's name, as its author wrote it
+    std::string version; ///< the pack's version, as its author wrote it
 };
 
 /// The weapon types and sides a mod fixes, as Engine Limits shows them.
@@ -1253,6 +1323,8 @@ struct PracticePad {
 /// developer between openings; section_hooks is set only by tests and
 /// checks; the other members after them are the dialog's own.
 struct Dialog {
+    /// The game supplies sound and mouse options in its profile.
+    bool game_controls{};
     EngineSettings opened{};   ///< in effect as it opened; Cancel puts them back
     EngineSettings chosen{};   ///< what it shows; in effect as they change
     EngineSettings defaults{}; ///< what Restore defaults sets
@@ -1272,8 +1344,8 @@ struct Dialog {
     /// The times the player asked, since the dialog opened, for the graphics
     /// card to be tried afresh: each press of Restore defaults, and each
     /// time Renderer passed to a later renderer, as from Software to
-    /// Hardware 2D or from Legacy 3D to Full 3D. The count stays if the row
-    /// goes back down.
+    /// Hardware 2D or from Hardware 2D to Full 3D. The count stays if the
+    /// row goes back down.
     uint32_t forget_renderer_failures{};
     int32_t hovered{no_control}; ///< the control under the pointer
     int32_t pressed{no_control}; ///< the control a held press is on
@@ -1291,6 +1363,10 @@ struct Dialog {
     /// until an arrow or a press chooses another.
     int32_t nav_part{no_control};
     bool dragging{}; ///< the held press drags a slider's knob or the scroll bar's thumb
+    /// The last release or key worked a section, a switch, a drop-down or a
+    /// button. The host clears it as it plays the click of the game's own
+    /// buttons.
+    bool clicked{};
     /// Each section's scroll offset, in source pixels from its top; clamped
     /// to the section's limit wherever it is used. Every section starts at
     /// its top when the dialog opens.
@@ -1320,6 +1396,11 @@ struct Dialog {
     /// the game sets the display's own once the dialog has opened. Never
     /// empty.
     std::vector<ScreenSize> offered_screen_sizes{screen_sizes.begin(), screen_sizes.end()};
+    /// The renderers the Graphics page offers, in its order; every one for a
+    /// game that says nothing. A stored renderer that is not among them
+    /// shows as shown_renderer gives it, and stays stored until another is
+    /// picked. The game sets them once the dialog has opened. Never empty.
+    std::vector<Renderer> offered_renderers{renderers.begin(), renderers.end()};
     /// The window's own size, which Screen size shows in a window until its
     /// knob moves, whatever the setting chosen: Desktop leaves a window as
     /// it is. Empty in full screen, and once the knob has moved. The game
@@ -1390,6 +1471,12 @@ struct Dialog {
     /// Weapon types and sides, as the mod fixes them and as a match loaded
     /// them. The host sets it as the dialog opens. The default is the base game.
     ModLimitsShown mod_limits{};
+    /// The graphics packs installed for the game in play, in the order they
+    /// are read. Graphics lists a switch for each under GRAPHICS PACKS, and
+    /// neither the heading nor a row while it is empty. A pack the mod being
+    /// played carries is not listed: it comes and goes with the mod. The
+    /// host sets it as the dialog opens.
+    std::vector<GraphicsPackRow> graphics_packs;
     /// The mod being played, as players see its name. Empty while no mod is
     /// played, and Controls then hides Key layout with that mod.
     std::string played_mod;
@@ -1410,6 +1497,25 @@ struct Dialog {
     /// the card says it applies with that mod only; false, it applies to every
     /// game. The host sets it with the summary.
     bool key_layout_mod_only{};
+    /// The rows that do nothing in the game shown, which no section lists.
+    /// Their settings stay as they are stored, and Restore defaults leaves
+    /// them alone. A heading goes with the last row under it, the practice
+    /// pad with Slow keys, and Updates with Update channel. The host sets it
+    /// as the dialog opens.
+    std::span<const Setting> left_out{};
+    /// The base id of the game whose standard hacks Developer lists
+    /// (list_hacks).
+    std::string_view hacks_game{oa::data::mod_profile::base_game_id};
+    /// The game shown smooths its battlefield on the graphics card alone: its
+    /// processor draws every unit at the game's own size, so Enhanced
+    /// anti-aliasing's hint says the level is for 3D. The host that shows
+    /// that game sets it as the dialog opens.
+    bool smoothed_on_card_only{};
+    /// Interface size still offers 150% while Use modern fonts for game text
+    /// is Off. Kingdoms sets this: its own fonts are not what draws that
+    /// size. Total Annihilation leaves it clear, and 150% needs the modern
+    /// fonts there.
+    bool interface_at_one_and_a_half{};
     /// The modifier Key layout's hint names in "{primary}+/". The host gives
     /// Cmd on macOS; elsewhere, and in the tests and their pins, it is Ctrl.
     std::string primary_modifier{"Ctrl"};
@@ -1446,7 +1552,7 @@ struct Dialog {
     std::vector<AvailableLanguage> available_languages{};
     /// The tag DialogAction::download_language asks the host to download.
     std::string download_request;
-    /// Language lists MORE IN THE LIBRARY… under its row: a host sets it as
+    /// Language lists More languages under its row: a host sets it as
     /// the engine's settings open on the main menu, where the Library can
     /// open over them; never in a match, and never for Language alone.
     bool library_link{};
@@ -1489,6 +1595,11 @@ struct Dialog {
     /// the room it has; the scroll offsets are held to the class's limits
     /// wherever they are used.
     oa::ui::kit::SizeClass size_class{oa::ui::kit::SizeClass::compact};
+    /// The room on a phone the dialog fills, in its own points, as the host
+    /// measures it before each layout: each control is then as tall as a
+    /// finger needs (oa::ui::kit::touch_target). Zero lays the dialog out at
+    /// its size class.
+    oa::ui::kit::Point phone_room{};
     /// The fonts the host draws the dialog in, at the type of the class they
     /// carry. The pointer, a finger, the keys and the wheel find every
     /// control where these fonts place it, as the drawing does, and
@@ -1516,6 +1627,8 @@ struct Dialog {
     /// with Touch, Controller and Game files all listed, scrolls a little
     /// too.
     int32_t nav_scroll{};
+    /// A finger on the section list can pull later sections into view.
+    std::optional<int32_t> nav_finger_y{};
     /// The part of a source pixel the wheel has turned over the section list
     /// and not yet scrolled.
     float nav_wheel_rows{};
@@ -1530,6 +1643,16 @@ struct Dialog {
     /// the bundles with REMOVE…, in the check's order. The host fills it
     /// with the bundles.
     std::vector<GameContentStray> game_content_strays;
+    /// The folder the game in play reads its files from, in UTF-8, for Game
+    /// Content's first row; empty where the host knows of none.
+    std::string game_content_folder{};
+    /// That folder is the player's own copy, not one the player chose.
+    bool game_content_own_copy{true};
+    /// What the check the player asked for with Check again found, under that
+    /// button; empty before a press and while the check runs.
+    std::string game_content_result{};
+    /// The player pressed Check again, and its check has not ended.
+    bool game_content_asked{};
     /// The stray whose REMOVE… was pressed, as an index into
     /// game_content_strays; -1 when none was.
     int32_t stray_pressed{-1};
@@ -1560,8 +1683,20 @@ struct Dialog {
 /// @return one state for each standard hack, in the registry's order
 [[nodiscard]] std::vector<oa::data::mod_profile::HackState> shown_hacks(const Dialog& dialog);
 
+/// Has Developer list a game's standard hacks, every part of the list closed.
+/// open_dialog lists Total Annihilation's; the host of another game calls
+/// this next.
+///
+/// @param[in,out] dialog the dialog
+/// @param game the game's base id, which outlives the dialog
+/// @param profile the game's hacks as its profile resolves them, without the
+///     player's own changes, in its registry's order; empty for none on
+void list_hacks(
+    Dialog& dialog, std::string_view game, std::span<const oa::data::mod_profile::HackState> profile
+);
+
 /// Counts the standard hacks that are on as Developer Mode shows them: the
-/// X of Show Active Only (X/Y), whose Y is every standard hack.
+/// X of Show active only (X/Y), whose Y is every standard hack.
 ///
 /// @param dialog the dialog
 /// @return the hacks that are on
@@ -1767,6 +1902,19 @@ void open_language_text_dialog(
 /// folder's path at without the fonts, in source pixels.
 inline constexpr int32_t estimated_character_width = oa::ui::kit::estimated_character_width;
 
+/// Gives Screen size its stops once the dialog has opened: Desktop, the
+/// sizes the display offers, and, listed in its place, the size the slider
+/// opens at where the display does not offer it.
+///
+/// @param[in,out] dialog the open dialog
+/// @param offered the sizes the display offers, narrower first
+/// @param window the window's own size, which the slider opens at and shows
+///     as Custom where the display does not offer it; empty in full screen
+///     and without a window, where it opens at the setting
+void set_screen_sizes(
+    Dialog& dialog, std::span<const ScreenSize> offered, std::optional<ScreenSize> window
+);
+
 /// Gives the dialog Renderer's status as it is now; a host
 /// calls it each frame while the dialog is open.
 ///
@@ -1876,7 +2024,7 @@ set_controller_section(Dialog& dialog, bool controller, bool steam_input) noexce
 /// Enter is OK and Escape Cancel, whatever has the focus. Tab and Shift+Tab
 /// move the focus to the next and the previous control in the declared
 /// order, round from one end to the other: the open section's rows that
-/// take a change (on Developer, then its list's rows, Show Active Only and,
+/// take a change (on Developer, then its list's rows, Show active only and,
 /// while Developer Mode is on, Restore profile values), the footer's
 /// buttons, then the sections' entries. Up and Down move the focus to the
 /// control above or below, by where the controls lie
@@ -1996,31 +2144,13 @@ dialog_practice_key(Dialog& dialog, const PracticeKey& key, bool down, uint64_t 
 /// @return true inside its class's width and height
 [[nodiscard]] bool dialog_contains(const Dialog& dialog, int32_t x, int32_t y) noexcept;
 
-/// Draws the dialog at its size class (Dialog::size_class), at the
-/// placement's whole scale. Its header shows the Open Annihilation icon,
-/// scaled to 20 by 20 source pixels at the surface's own resolution; without
-/// the icon it shows the OA mark, green letters in a green outlined square.
+/// Draws the dialog at its size class (Dialog::size_class): its display list
+/// (geometry::dialog_list), laid out in the canvas's game fonts, painted with
+/// kit::paint. Its header shows the canvas's icon, scaled to 20 by 20 points;
+/// without the icon it shows the OA mark.
 ///
-/// @param[in,out] target the surface
-/// @param placement where the dialog's top left corner lands, and its scale
-/// @param dialog the dialog
-/// @param fonts its fonts
-/// @param icon the Open Annihilation icon; an empty picture draws the OA mark
-void draw_dialog(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
-    const Dialog& dialog,
-    const DialogFonts& fonts,
-    const oa::ui::frontend_renderer::RgbaPicture& icon
-);
-
-/// Draws the dialog at its size class on a canvas of either form: its
-/// display list (geometry::dialog_list), laid out in the canvas's game
-/// fonts, painted with kit::paint. The crisp form draws what draw_dialog
-/// draws; the smooth form draws the same parts at its own scale.
-///
-/// @param canvas where the dialog's top left corner lands, its fonts and its
-///     icon; without game fonts nothing is drawn
+/// @param canvas where the dialog's top left corner lands, its fonts, its
+///     icon and its colours; without game fonts nothing is drawn
 /// @param dialog the dialog
 void draw_dialog(const oa::ui::kit::Canvas& canvas, const Dialog& dialog);
 
@@ -2032,7 +2162,7 @@ namespace geometry {
 /// heading and rows (the kit's rows, or Developer's rows, list and
 /// footer), the footer band and buttons, the edge and an open drop-down
 /// list. Tab follows the declared order: the open section's rows that take
-/// a change (on Developer, then its list's rows, Show Active Only and,
+/// a change (on Developer, then its list's rows, Show active only and,
 /// while Developer Mode is on, Restore profile values), the footer's
 /// buttons, then the sections' entries. A row's control lies across the
 /// section at its control's line, so that the arrows keep to the column of
@@ -2053,50 +2183,14 @@ namespace geometry {
 /// @param dialog the dialog
 /// @param fonts the fonts it is drawn in; null measures texts at
 ///     estimated_character_width a character
+/// @param tones the colours the sections' icons are drawn in; null leaves
+///     them out, for a list that is asked for its controls and texts
 /// @return the display list
-[[nodiscard]] oa::ui::kit::DisplayList dialog_list(const Dialog& dialog, const DialogFonts* fonts);
+[[nodiscard]] oa::ui::kit::DisplayList dialog_list(
+    const Dialog& dialog, const DialogFonts* fonts, const oa::ui::kit::Tones* tones = nullptr
+);
 
 } // namespace geometry
-
-/// Draws the OA button: a small bevelled square showing the Open
-/// Annihilation icon, scaled to the button's side less 3 source pixels all
-/// round at the surface's own resolution. Under the pointer the button
-/// lights and a green outline rings the icon; held, its bevel sinks and
-/// the icon moves one source pixel right and down. Without the icon it
-/// shows the OA mark, green letters in a green outlined square, lighter
-/// under the pointer and held.
-///
-/// @param[in,out] target the surface
-/// @param placement where the button's top left corner lands, and its scale
-/// @param side the button's side, in source pixels (menu_button_side or ingame_button_side)
-/// @param look how it looks
-/// @param fonts the dialog's fonts
-/// @param icon the Open Annihilation icon; an empty picture draws the OA mark
-void draw_oa_button(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
-    int32_t side,
-    ButtonLook look,
-    const DialogFonts& fonts,
-    const oa::ui::frontend_renderer::RgbaPicture& icon
-);
-
-/// Draws the Open Annihilation mark alone, for other screens that show it
-/// as the dialog does: the icon scaled to fill a square at the surface's
-/// own resolution, or without the icon the OA mark the OA button shows at
-/// rest, green letters in a green outlined square 20/32 of the square's
-/// side in its middle. Nothing else of the square is drawn.
-///
-/// @param[in,out] target the surface
-/// @param placement where the square's top left corner lands, and its scale
-/// @param side the square's side, in source pixels; 0 or less draws nothing
-/// @param icon the Open Annihilation icon; an empty picture draws the OA mark
-void draw_oa_mark(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
-    int32_t side,
-    const oa::ui::frontend_renderer::RgbaPicture& icon
-);
 
 /// The sentence File Type Registration shows when macOS kept this copy as the
 /// opener of each extension in `dotted` (each with its dot, in switch order).

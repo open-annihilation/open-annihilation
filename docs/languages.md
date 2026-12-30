@@ -8,6 +8,20 @@ Chinese. English is the game data's own language. Every language beyond
 the five 3.1c's data holds is a pack, which the game downloads from a
 registry when you choose it ([language packs](#language-packs)).
 
+Kingdoms ships the same five languages. Its translate files hold a wording
+for English, French, German, Italian and Spanish on each string. A shared
+choice Kingdoms has a wording for is the language it shows, including the
+operating system's language when the choice is System default. A choice
+Kingdoms has no wording for, and no language pack for, leaves the
+language Kingdoms had stored. A pack adds its language to Kingdoms as it
+does to Total Annihilation, whichever fonts its text needs
+([packs for both games](#packs-for-both-games)). A blank wording keeps a
+wording an earlier translate file gave that string. A string with no
+wording shows its own id. The Atlas of Darien is the install's own pages,
+in the language they were written in
+([the Atlas](kingdoms/atlas.md)). [Kingdoms](kingdoms/README.md) says what
+plays today.
+
 ## How the language is chosen
 
 The first of these that says decides, once at start and again each time
@@ -198,8 +212,10 @@ pack keys it.
 ## Language packs
 
 A language pack is a folder of texts for one language, named by its tag.
-It never replaces the game data's translations; it adds to them, entry by
-entry:
+For Total Annihilation it adds to the game data's texts entry by entry and
+does not replace them. For Kingdoms, a wording in `text.tdf` is what the
+game shows for that string id, and the `line` of `speech.tdf` is what the
+Speech row shows. One folder may hold the tables of both games:
 
 ```
 zh-Hans/
@@ -209,6 +225,8 @@ zh-Hans/
   missions.tdf    missions' names, descriptions and hints, by mission file
   interface.tdf   the engine's own words, as the interface catalogue reads them
   pictures.tdf    captions drawn over the player's own pictures
+  text.tdf        Kingdoms string ids, in the installation's text-table shape
+  speech.tdf      the Speech row, under the section `line`
   files/          whole files in the game data's language folders
   fonts/          font files the manifest's fonts key names
   warmup.txt      characters drawn ahead, when the manifest names it
@@ -229,7 +247,6 @@ text: {needs: modern-fonts}
 unicode: true
 homepage: "https://example.org/languages"
 tags: [translation]
-supportedGames: [totala, totala-demo]
 requires: {engine: ">= 0.8.0"}
 fonts:
   - {file: NotoSansCJKsc-Bold.otf, role: ideographs}
@@ -246,7 +263,7 @@ name, word and drawing needs as they are. A language a registry offers,
 whose pack is not installed and whose text this build can draw, is offered
 under AVAILABLE TO DOWNLOAD, by the name, tag and locales the catalogue
 gives, until its pack arrives.
-`unicode: true` turns Enable Unicode Multiplayer Chat on while the
+`unicode: true` turns Enable Unicode multiplayer chat on while the
 language is shown ([Settings](settings.md#language)). A language whose
 text needs the modern fonts, or shaping, turns it on too, with or without
 its pack, since its text is UTF-8. The installer checks `requires.engine` when a pack is
@@ -254,9 +271,20 @@ installed, and reading a pack that is already installed does not, so an
 installed pack stays available when this Open Annihilation is older than
 the pack asks for. Quote the requirement: a value that starts with `>`
 is refused unless it is quoted. `supportedGames` names the base games the
-pack's text is for. Leaving it out means every base game, `totala` then
-`totala-demo`. `requires.base: ta-3.1c` still reads, and when
-`supportedGames` is omitted it means `[totala]` rather than every game.
+pack's text is for. Leaving it out means every base game, in the table's
+order: `totala`, `totala-demo`, `kingdoms`, then `kingdoms-demo`.
+`requires.base` of `ta-3.1c` reads as `totala`, `tak-30bb` reads as
+`kingdoms`, and a base-game id reads as itself. When `supportedGames` is
+omitted, that game is the list. When the written games are only the other
+title, the refusal names both.
+A registry's catalogue entry for a pack reads the same way: without
+`supportedGames` the pack is offered in every base game, in the Library, on
+the first start's language screen and in Settings, and an entry that names
+games keeps to them. Versions up to 0.9.13 read an entry without the key as
+Total Annihilation's, and drop one that names a game they do not know. So a
+pack for both games leaves the key out of its entry, and every version
+offers it. Every other kind of package that leaves the key out is for Total
+Annihilation ([catalogue](registries/catalogue.md)).
 `requiredExpansions` names expansions that must be on; leaving it out means
 none. An id is a built-in bundle, and a required expansion must extend one
 of the supported games.
@@ -302,7 +330,7 @@ nobody watches, and it does not install while a match loads or runs.
 
 Language packs are downloaded from inside the game: from Settings ›
 Language's list, from the notice at start, and from the Library's
-Languages tab, which Settings › Language's **MORE IN THE LIBRARY…** opens
+Languages tab, which Settings › Language's **Open the Library…** opens
 ([the Library](library.md)). Each pack and revision is also a release of
 the open-annihilation/languages repository on GitHub, named by the pack's
 tag and revision (`zh-Hans-r2`), whose `.oalang` file installs as above
@@ -338,9 +366,38 @@ full-width `；`.
 - **pictures.tdf**: captions drawn over the player's own pictures (Words
   in pictures, below). The file and each entry are optional: a picture
   with no caption, or a caption left out, is drawn as it is.
+- **text.tdf**: Kingdoms' texts, `[Begin] { Chinese=开始; }`: the section
+  is the string id, exactly as the installation's `translate` tables write
+  it, and the key is the pack's word. Menus, units' names, missions' names
+  and objectives, map names and messages are all in these tables. The
+  few lines the game holds outside its tables are looked up by their
+  English words; the hint on the network games' screen is
+  `[Free internet play on the boneyards. Think you're pretty good? Prove it.]`.
+  [Kingdoms texts without an id](kingdoms/pack-words.md) lists them: the War
+  Room's and the messages of network games. A weapon's name on an order
+  button, a side's name in a battle room and a map's name are ids as well: the
+  weapon's as its file writes it, `Aramon`, and the map's file name in small
+  letters. A unit's name is drawn whole however many bytes it has.
+- **speech.tdf**: `[line] { Chinese=…; }`, what Kingdoms' Speech row shows.
 - **files/** holds whole files under the game data's language folders, as
-  `files/camps/briefs-Chinese/<briefing>.txt`: the missions' briefings in
-  the language, in UTF-8.
+  `files/camps/briefs-Chinese/<briefing>.txt` for Total Annihilation and
+  `files/missions/<mission>.txt` for Kingdoms: the missions' briefings in
+  the language, in UTF-8. The next table says what else Kingdoms takes.
+
+What a file under `files/` replaces in Kingdoms. The case of the letters in
+its name does not matter, every file is UTF-8, and one the pack leaves out
+stays the installation's:
+
+| File in the pack | Replaces |
+| --- | --- |
+| `files/missions/<mission>.txt` | a mission's briefing |
+| `files/maps/<map>.txt` or `files/kmap/<map>.txt` | a map's description, in the skirmish setup, a battle room and the War Room. The game looks in both folders, `maps` first, whether the map is the installation's or a package's |
+| `files/atlas/<page>.html` | a page of [the Atlas](kingdoms/atlas.md) |
+| `files/boneyards/help/help.def` | the list of the War Room's help |
+| `files/boneyards/<folder>/<page>.htm` | a page the War Room shows: its help, a territory's details, a profile. The marks the page has for names and numbers stay as they are. A page ends at the foot of its last row's letters, so a `<BR>` at its end keeps the letters that hang below it |
+
+No screen shows the installation's `Docs/*.txt`, so a pack has nothing to
+replace there.
 
 For a text in a language, the game tries, in order:
 
@@ -362,6 +419,60 @@ game data's texts and units the pack misses and which `-from` fields are
 stale. `--catalogue` compares `interface.tdf` with catalogue files of the
 engine's words.
 
+`oa-tool check PACK.oalang --game-dir GAME` checks a packed one and adds
+`coverage`: which game the folder holds, and how many of its texts the
+pack covers, with the ones it misses by name. For Total Annihilation
+these are the texts and the units; for Kingdoms, the string ids of the
+`translate` tables and the briefings of the `missions` folder.
+
+To see which texts a pack still misses in Kingdoms, play with an input
+script that has `"list_texts": true`: the game then prints each text it
+draws, and each caption it had to shrink with its room in pixels
+([how](../src/kingdoms/app/README.md)). `native-kingdoms-pack-texts` does
+that on every screen with a pack of made-up words.
+
+### Packs for both games
+
+`supportedGames` says which games a pack holds texts for. A pack for both
+keeps each game's texts in that game's tables, side by side:
+
+| | Total Annihilation | Kingdoms |
+| --- | --- | --- |
+| The game's own texts | `translate.tdf` | `text.tdf` |
+| Units' names and descriptions | `units.tdf` | `text.tdf` |
+| Missions' names | `missions.tdf` | `text.tdf` |
+| Briefings | `files/camps/briefs-<word>/` | `files/missions/` |
+| Maps' descriptions, the Atlas, the War Room's pages | | `files/maps/`, `files/atlas/`, `files/boneyards/` |
+| The Speech row | | `speech.tdf` |
+| Open Annihilation's own words | `interface.tdf` | `interface.tdf` |
+| Words in pictures | `pictures.tdf` | `pictures.tdf` |
+| Fonts and their warm-up | `fonts/`, `warmup.txt` | `fonts/`, `warmup.txt` |
+
+Each game reads its own tables and passes over the other's.
+
+A pack that names only Total Annihilation still offers its language in
+Kingdoms when it has an `interface.tdf`. Open Annihilation's own screens,
+Settings, the Library and the rest, are then in that language, with the
+pack's fonts, and Kingdoms' own menus, units and briefings stay as the
+installation has them, in the game's fonts. Its pictures are left as they
+are. A pack for Total Annihilation without an `interface.tdf` has no word
+for Kingdoms, and its language is not offered there. Where one language
+has a pack for each game, Kingdoms uses its own first.
+
+While Kingdoms shows a pack whose text needs the modern fonts, or
+shaping, every text with a letter in it is drawn in them, English that
+the pack leaves out included, and numbers keep the game's own. Each text
+takes the place and the colour of the game's: a caption of one line may
+run on to the control after it, and one that is too long for its place is
+drawn smaller, then in more rows where there is room, and
+ends in an ellipsis only when neither helps. Lines break where the script
+allows. Chat, players' names and saved games' names that the game's own
+fonts cannot draw are drawn in the modern fonts whatever the language, as
+in Total Annihilation: Latin and Cyrillic always, and other scripts while
+the language shown brings a font that holds them. A character no font
+holds is an empty box. A computer player's name takes at most 15 bytes of
+UTF-8, which is seven Cyrillic letters or five ideographs.
+
 ### Words in pictures
 
 Some words are part of the game's pictures: the order buttons, the top
@@ -376,6 +487,34 @@ right. Leave a picture out, or give its section no keys, and it keeps its
 art; leave out `pictures.tdf` and no picture changes. A picture the game
 data holds in the language's own folder (`bitmaps-<word>`,
 `anims-<word>`) already shows its words and is left as it is.
+
+A pack captions Kingdoms' GAF pictures in the same table, each caption in
+the picture's own colours:
+
+```
+[connectionbutton.gaf/ConnectionButton]
+{
+  text=…;
+  area=8,28,78,24;
+  align=centre;
+}
+```
+
+Few of Kingdoms' pictures hold words, since its menus are drawn from
+texts. Those that do are:
+
+- `connectionbutton.gaf` and `connectionscreen.gaf`: the badges for play
+  on the internet, which are brand names;
+- the maps in the pages of the story book, such as `story1.gaf`: names of
+  places;
+- the main menu's background: the game's title, the copyright line and
+  names of places. It is a true-colour picture (a JPEG), which takes no
+  caption, so it stays as it is in every language.
+
+The titles in `igtitles.gaf`, `endmsn.gaf` and `titles.gaf` are in the
+installation, but no screen shows them: victory, defeat, the pause and
+the screens' titles are texts of `text.tdf`. The loading pictures hold no
+words.
 
 ## Simplified Chinese
 
@@ -493,8 +632,8 @@ download. The file is read with the other catalogue files, before any
 pack, by the same catalogue a pack's `interface.tdf` is added to. A later
 file replaces a text. The four languages address the player informally
 (German du, French tu, Spanish tú, Italian tu), as games in those
-languages usually do. The names Open Annihilation, OA, Core Prime, Total
-Annihilation and Cavedog Entertainment are left as written. A native
+languages usually do. The names Open Annihilation, OA, Core Prime and Total
+Annihilation are left as written. A native
 speaker should still review each language.
 
 The Simplified Chinese pack's `interface.tdf` translates them for

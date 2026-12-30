@@ -6,14 +6,17 @@
 #include "stored_words.hpp"
 
 #include "oa/present/colour_vision/colour_vision.hpp"
-#include "oa/sim/session.hpp"
+#include "oa/ui/kit/layout.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::ui::engine_settings {
 
@@ -30,10 +33,10 @@ static_assert(
     static_cast<uint8_t>(ColourVision::achromatopsia) ==
     static_cast<uint8_t>(oa::present::colour_vision::Mode::achromatopsia)
 );
-static_assert(default_unit_limit == oa::sim::session::kDefaultUnitLimit);
-static_assert(lowest_stored_unit_limit == oa::sim::session::kMinUnitLimit);
+static_assert(default_unit_limit == oa::data::limits::UnitsPerPlayer{}.default_limit);
+static_assert(lowest_stored_unit_limit == oa::data::limits::UnitsPerPlayer{}.minimum);
 static_assert(lowest_stored_unit_limit <= lowest_unit_limit);
-static_assert(oa::sim::session::kMaxUnitLimit <= highest_unit_limit);
+static_assert(oa::data::limits::UnitsPerPlayer{}.maximum <= highest_unit_limit);
 static_assert(highest_offered_unit_limit({}) == highest_unit_limit);
 static_assert(raspberry_pi_frame_rate >= lowest_frame_rate);
 static_assert(raspberry_pi_frame_rate <= highest_frame_rate);
@@ -256,16 +259,20 @@ std::optional<HardwareAcceleration> stored_acceleration(std::string_view text) {
     return number->value > 0 ? HardwareAcceleration::full : HardwareAcceleration::off;
 }
 
-/// Returns the renderer the preferences keep: the renderer key's word, else
-/// the renderer the hardware acceleration key the setting was before stood
-/// for (renderer_for).
+/// Returns the renderer the preferences keep: the renderer key's word, a
+/// retired renderer's word read as the renderer that draws in its place,
+/// else the renderer the hardware acceleration key the setting was before
+/// stood for (renderer_for).
 ///
 /// @param values the preferences
 /// @return the renderer; nothing when neither key holds a value read so
 std::optional<Renderer> stored_renderer(const oa::platform::preferences::Values& values) {
-    if (const auto found = values.find(std::string{key::renderer}); found != values.end())
+    if (const auto found = values.find(std::string{key::renderer}); found != values.end()) {
         if (const auto renderer = renderer_from_text(found->second))
             return renderer;
+        if (const RetiredRenderer* const retired = retired_renderer(found->second))
+            return retired->now;
+    }
     if (const auto found = values.find(std::string{key::hardware_acceleration});
         found != values.end())
         if (const auto level = stored_acceleration(found->second))
@@ -465,14 +472,26 @@ constexpr std::array<ChoiceWord<UpdateInstall>, 2> update_install_words{{
 
 EngineSettings default_settings(const Inputs& inputs) {
     EngineSettings settings{};
-    settings.escape_opens_menu = inputs.macos && inputs.players_own_profile;
+    settings.escape_opens_menu = inputs.players_own_profile;
     // Full 3D for the player's own file on every machine: whether the
     // graphics card is used is decided apart, so the default never moves
     // with it.
     settings.set_renderer(inputs.players_own_profile ? Renderer::full_3d : Renderer::software);
+    settings.sun_shadows = oa::present::renderer::sun_shadows_default(
+        inputs.light_machine, renderer_info(settings.renderer).can
+    );
     for (const EffectSlider& slider : effect_sliders)
         settings.*slider.percent =
             default_effect_intensity(slider.percent, settings.hardware_acceleration);
+    // A game that keeps its own keys starts the sea as that game draws it:
+    // none of the four water effects. Total Annihilation has no such keys
+    // and keeps the sliders' defaults.
+    if (!inputs.own_keys.empty()) {
+        settings.water_ripples = 0;
+        settings.coastal_waves = 0;
+        settings.underwater_shimmer = 0;
+        settings.naval_reflections = 0;
+    }
     // A named file draws game text in the game's own fonts, and OA's own
     // screens in them too.
     settings.modern_fonts = inputs.players_own_profile;
@@ -511,6 +530,46 @@ EngineSettings default_settings(const Inputs& inputs) {
             inputs.steam_deck_panel_hz, lowest_frame_rate, highest_frame_rate, frame_rate_step
         );
         settings.touch_control_size = steam_deck_control_size;
+    }
+    // A game that keeps its own keys starts from the picture it already
+    // draws. New unit shadows are off there: on would soften every aircraft
+    // shadow in the pictures already checked. Coloured weapon lighting is off
+    // there too: Full acceleration would otherwise light every weapon effect.
+    // Fog of war stays Classic: the live drawer already paints the fog, and
+    // Smooth would feather every sight edge. Heat distortion stays off:
+    // Full acceleration would otherwise shimmer every weapon effect.
+    // Zoomed out units stay rendered: dots would mark every far unit.
+    if (!inputs.own_keys.empty()) {
+        settings.new_unit_shadows = false;
+        settings.weapon_lighting = 0;
+        settings.fog_of_war = FogOfWar::classic;
+        settings.heat_distortion = 0;
+        settings.zoomed_out_units = ZoomedOutUnits::rendered;
+    }
+    // A game that keeps its own keys draws one picture a tick until the
+    // player asks for more, does not move the view on a group's key, holds
+    // the view on the map, leaves the pointer free, keeps playing when the
+    // window loses focus, draws its battle panels at one size, and keeps
+    // every recording, until the player says otherwise. Weapon lighting and
+    // heat distortion stay at the percent already chosen when the renderer
+    // changes. A game with no keys of its own keeps the shared defaults.
+    if (!inputs.own_keys.empty()) {
+        settings.smooth_motion = false;
+        settings.group_keys_centre = GroupKeysCentre::never;
+        settings.view_past_map_edge = ViewPastMapEdge::off;
+        settings.window_edge = WindowEdge::free;
+        settings.focus_lost = FocusLost::keep_playing;
+        settings.hud_scaling = false;
+        settings.replays_keep = ReplayKeep::forever;
+        // Modern letters are off until the player turns them on. Text size
+        // 100 and no outline, shadow or background is how a language pack
+        // that forces the modern letters is drawn today.
+        settings.modern_fonts = false;
+        settings.interface_half_step = true;
+        settings.text_outline = false;
+        settings.text_shadow = false;
+        settings.text_background = false;
+        settings.text_size = 100;
     }
     return settings;
 }
@@ -650,6 +709,12 @@ std::string_view interface_size_text(InterfaceSize size) noexcept {
     return {};
 }
 
+int32_t layer_interface_percent(InterfaceSize size, bool modern_fonts) noexcept {
+    if (size == InterfaceSize::automatic && modern_fonts)
+        return kit::auto_with_fraction_percent;
+    return interface_size_percent(interface_size_with_fonts(size, modern_fonts));
+}
+
 std::optional<InterfaceSize> interface_size_from_text(std::string_view text) noexcept {
     for (const InterfaceSize size : interface_size_choices)
         if (text == interface_size_text(size))
@@ -757,14 +822,76 @@ void read_replays_settings(
     settings.replays_open_files = file_type_on(values, key::replays_open_files);
 }
 
+void restore_own_replay_keep(
+    const oa::platform::preferences::Values& values,
+    EngineSettings& settings,
+    std::string_view own_keys
+) {
+    if (own_keys.empty())
+        return;
+    // read_replays_settings always starts from the shared span. A game that
+    // keeps its own span starts again from that game's default, then reads
+    // the prefixed key. The shared key is left as the other game stored it.
+    Inputs inputs{};
+    inputs.own_keys = own_keys;
+    settings.replays_keep = default_settings(inputs).replays_keep;
+    read_word(
+        values, kept_key(key::replays_keep, own_keys), replay_keep_words, settings.replays_keep
+    );
+}
+
+/// The settings each game keeps for itself (Inputs::own_keys).
+constexpr std::array own_settings{
+    key::path_search_nodes,
+    key::enhanced_mode,
+    key::hardware_cursor,
+    key::developer_mode,
+    key::frame_stats,
+    key::frame_graph,
+    key::smooth_motion,
+    key::new_unit_shadows,
+    key::explosion_flash,
+    key::weapon_lighting,
+    key::weapon_lighting_intensity,
+    key::fog_of_war,
+    key::heat_distortion,
+    key::heat_distortion_intensity,
+    key::lighter_far_units,
+    key::zoomed_out_units,
+    key::zoomed_out_after,
+    key::water_ripples_intensity,
+    key::coastal_waves_intensity,
+    key::underwater_shimmer_intensity,
+    key::naval_reflections_intensity,
+    key::group_keys_centre,
+    key::view_past_map_edge,
+    key::window_edge,
+    key::focus_lost,
+    key::hud_scaling,
+    key::replays_keep,
+    key::modern_fonts,
+    key::text_outline,
+    key::text_shadow,
+    key::text_background,
+    key::text_size,
+};
+
+std::string kept_key(std::string_view name, std::string_view own_keys) {
+    constexpr std::string_view shared{"open-annihilation."};
+    if (own_keys.empty() || std::ranges::find(own_settings, name) == own_settings.end())
+        return std::string(name);
+    return std::string(own_keys).append(name.substr(shared.size()));
+}
+
 EngineSettings read_settings(
     const oa::platform::preferences::Values& values, const Inputs& inputs, bool switch_alt
 ) {
     EngineSettings settings = default_settings(inputs);
     settings.switch_alt = switch_alt;
-    if (const auto number = stored_number(values, key::enhanced_mode))
+    const auto own = [&inputs](std::string_view name) { return kept_key(name, inputs.own_keys); };
+    if (const auto number = stored_number(values, own(key::enhanced_mode)))
         settings.enhanced_mode = *number > 0;
-    if (const auto number = stored_number(values, key::path_search_nodes))
+    if (const auto number = stored_number(values, own(key::path_search_nodes)))
         settings.path_search_nodes =
             clamped(*number, base_path_search_nodes, highest_path_search_nodes);
     if (const auto number = stored_number(values, key::wheel_zoom))
@@ -798,9 +925,9 @@ EngineSettings read_settings(
     read_word(values, key::max_zoom_out, zoom_out_words, settings.max_zoom_out);
     read_word(values, key::max_zoom_in, zoom_in_words, settings.max_zoom_in);
     read_word(
-        values, key::view_past_map_edge, view_past_map_edge_words, settings.view_past_map_edge
+        values, own(key::view_past_map_edge), view_past_map_edge_words, settings.view_past_map_edge
     );
-    read_word(values, key::window_edge, window_edge_words, settings.window_edge);
+    read_word(values, own(key::window_edge), window_edge_words, settings.window_edge);
     if (const auto found = values.find(std::string{key::edge_stickiness}); found != values.end())
         settings.edge_stickiness =
             edge_stickiness_from_text(found->second).value_or(settings.edge_stickiness);
@@ -816,11 +943,13 @@ EngineSettings read_settings(
         settings.escape_opens_menu = *number > 0;
     if (const auto number = stored_number(values, key::play_any_game))
         settings.play_any_game = *number > 0;
-    read_word(values, key::group_keys_centre, group_keys_centre_words, settings.group_keys_centre);
+    read_word(
+        values, own(key::group_keys_centre), group_keys_centre_words, settings.group_keys_centre
+    );
     read_word(
         values, key::double_click_selects, double_click_selects_words, settings.double_click_selects
     );
-    read_word(values, key::focus_lost, focus_lost_words, settings.focus_lost);
+    read_word(values, own(key::focus_lost), focus_lost_words, settings.focus_lost);
     settings.unit_limit = clamped(
         settings.unit_limit,
         inputs.units_per_player.minimum,
@@ -836,9 +965,9 @@ EngineSettings read_settings(
         settings.max_frame_rate = clamped(*number, lowest_frame_rate, highest_frame_rate);
     if (const auto number = stored_number(values, key::anti_aliasing))
         settings.anti_aliasing = anti_aliasing_from_number(*number);
-    if (const auto number = stored_number(values, key::frame_stats))
+    if (const auto number = stored_number(values, own(key::frame_stats)))
         settings.frame_stats = *number > 0;
-    if (const auto number = stored_number(values, key::frame_graph))
+    if (const auto number = stored_number(values, own(key::frame_graph)))
         settings.frame_graph = frame_graph_from_number(*number);
     if (const auto found = values.find(std::string{key::screen_size}); found != values.end())
         settings.screen_size = screen_size_from_text(found->second).value_or(settings.screen_size);
@@ -850,66 +979,90 @@ EngineSettings read_settings(
         settings.allow_full_3d = *number > 0;
     if (const auto number = stored_number(values, key::unlocked_camera))
         settings.unlocked_camera = *number > 0;
-    if (const auto number = stored_number(values, key::smooth_motion))
+    if (const auto number = stored_number(values, own(key::smooth_motion)))
         settings.smooth_motion = *number > 0;
-    if (const auto number = stored_number(values, key::lighter_far_units))
+    if (const auto number = stored_number(values, own(key::lighter_far_units)))
         settings.lighter_far_units = *number > 0;
-    if (const auto number = stored_number(values, key::new_unit_shadows))
+    if (const auto number = stored_number(values, own(key::new_unit_shadows)))
         settings.new_unit_shadows = *number > 0;
+    if (const auto number = stored_number(values, key::sun_shadows))
+        settings.sun_shadows = *number > 0;
+    if (const auto number = stored_number(values, key::shader_packages))
+        settings.shader_packages = *number > 0;
     // An effect with no stored percent follows the stored acceleration.
     const auto unset_effect = [&](uint32_t EngineSettings::* percent) {
         return default_effect_intensity(percent, settings.hardware_acceleration);
     };
-    settings.weapon_lighting =
-        stored_intensity(values, key::weapon_lighting_intensity, key::weapon_lighting)
-            .value_or(unset_effect(&EngineSettings::weapon_lighting));
+    if (const auto stored = stored_intensity(
+            values, own(key::weapon_lighting_intensity), own(key::weapon_lighting)
+        ))
+        settings.weapon_lighting = *stored;
+    else if (inputs.own_keys.empty())
+        settings.weapon_lighting = unset_effect(&EngineSettings::weapon_lighting);
+    else
+        settings.weapon_lighting = 0;
     settings.nanolathe_lighting =
         stored_intensity(values, key::nanolathe_lighting_intensity, key::nanolathe_lighting)
             .value_or(unset_effect(&EngineSettings::nanolathe_lighting));
     settings.wreck_glow = stored_intensity(values, key::wreck_glow_intensity, key::wreck_glow)
                               .value_or(unset_effect(&EngineSettings::wreck_glow));
-    settings.water_ripples =
-        stored_intensity(values, key::water_ripples_intensity).value_or(settings.water_ripples);
-    settings.coastal_waves =
-        stored_intensity(values, key::coastal_waves_intensity).value_or(settings.coastal_waves);
-    settings.underwater_shimmer = stored_intensity(values, key::underwater_shimmer_intensity)
+    settings.water_ripples = stored_intensity(values, own(key::water_ripples_intensity))
+                                 .value_or(settings.water_ripples);
+    settings.coastal_waves = stored_intensity(values, own(key::coastal_waves_intensity))
+                                 .value_or(settings.coastal_waves);
+    settings.underwater_shimmer = stored_intensity(values, own(key::underwater_shimmer_intensity))
                                       .value_or(settings.underwater_shimmer);
-    settings.naval_reflections = stored_intensity(values, key::naval_reflections_intensity)
+    settings.naval_reflections = stored_intensity(values, own(key::naval_reflections_intensity))
                                      .value_or(settings.naval_reflections);
-    settings.heat_distortion =
-        stored_intensity(values, key::heat_distortion_intensity, key::heat_distortion)
-            .value_or(unset_effect(&EngineSettings::heat_distortion));
+    if (const auto stored = stored_intensity(
+            values, own(key::heat_distortion_intensity), own(key::heat_distortion)
+        ))
+        settings.heat_distortion = *stored;
+    else if (inputs.own_keys.empty())
+        settings.heat_distortion = unset_effect(&EngineSettings::heat_distortion);
+    else
+        settings.heat_distortion = 0;
 
     if (const auto found = values.find(std::string{key::menu_scaling}); found != values.end())
         settings.menu_scaling =
             menu_scaling_from_text(found->second).value_or(settings.menu_scaling);
     if (const auto number = stored_number(values, key::native_density))
         settings.native_density = inputs.native_density_windows || *number > 0;
-    read_word(values, key::explosion_flash, explosion_flash_words, settings.explosion_flash);
-    read_word(values, key::fog_of_war, fog_of_war_words, settings.fog_of_war);
-    read_word(values, key::zoomed_out_units, zoomed_out_units_words, settings.zoomed_out_units);
-    read_word(values, key::zoomed_out_after, zoomed_out_after_words, settings.zoomed_out_after);
+    read_word(values, own(key::explosion_flash), explosion_flash_words, settings.explosion_flash);
+    read_word(values, own(key::fog_of_war), fog_of_war_words, settings.fog_of_war);
+    read_word(
+        values, own(key::zoomed_out_units), zoomed_out_units_words, settings.zoomed_out_units
+    );
+    read_word(
+        values, own(key::zoomed_out_after), zoomed_out_after_words, settings.zoomed_out_after
+    );
     read_word(values, key::window_frame, window_frame_words, settings.window_frame);
     read_word(values, key::window_size, window_size_words, settings.window_size);
     read_word(values, key::look, look_words, settings.look);
-    if (const auto number = stored_number(values, key::hud_scaling))
+    if (const auto number = stored_number(values, own(key::hud_scaling)))
         settings.hud_scaling = *number > 0;
     if (const auto found = values.find(std::string{key::interface_size}); found != values.end())
         settings.interface_size =
             interface_size_from_text(found->second).value_or(settings.interface_size);
     if (const auto found = values.find(std::string{key::cursor_size}); found != values.end())
         settings.cursor_size = cursor_size_from_text(found->second).value_or(settings.cursor_size);
+    if (const auto number = stored_number(values, own(key::hardware_cursor)))
+        settings.hardware_cursor = *number > 0;
     for (const TextSwitch& entry : text_switches)
-        if (const auto number = stored_number(values, entry.key))
+        if (const auto number = stored_number(values, own(entry.key)))
             settings.*entry.member = *number > 0;
     // 150% is drawn in the modern fonts: read with them off, it is 100%.
-    settings.interface_size =
-        interface_size_with_fonts(settings.interface_size, settings.modern_fonts);
-    if (const auto number = stored_number(values, key::text_size))
+    // A game that keeps its own text rows still offers 150% with them off.
+    if (inputs.own_keys.empty())
+        settings.interface_size =
+            interface_size_with_fonts(settings.interface_size, settings.modern_fonts);
+    if (const auto number = stored_number(values, own(key::text_size)))
         settings.text_size = clamped(*number, lowest_text_size, highest_text_size);
     settings.language = stored_language(values, inputs.players_own_profile);
-    settings.picked_mod_folder = remembered_picked_folder(values);
-    if (const auto found = values.find(std::string{key::mod_directory}); found != values.end()) {
+    if (inputs.own_keys.empty())
+        settings.picked_mod_folder = remembered_picked_folder(values);
+    if (const auto found = values.find(std::string{key::mod_directory});
+        inputs.own_keys.empty() && found != values.end()) {
         settings.mod_folder = found->second;
         // A folder the game folder does not offer was picked: it is kept as
         // the picked one, which the Library lists.
@@ -918,7 +1071,7 @@ EngineSettings read_settings(
                 inputs.mod_folders.end())
             settings.picked_mod_folder = settings.mod_folder;
     }
-    if (const auto number = stored_number(values, key::developer_mode))
+    if (const auto number = stored_number(values, own(key::developer_mode)))
         settings.developer_mode = *number > 0;
     if (const auto found = values.find(std::string{key::touch_drag}); found != values.end())
         settings.touch_drag = touch_drag_from_text(found->second).value_or(settings.touch_drag);
@@ -974,6 +1127,7 @@ EngineSettings read_settings(
     settings.file_type_oakeys = file_type_on(values, key::file_type_oakeys);
     settings.file_type_oalaunch = file_type_on(values, key::file_type_oalaunch);
     read_replays_settings(values, settings);
+    restore_own_replay_keep(values, settings, inputs.own_keys);
     settings.slow_keys_ms = access_number(values, key::access_slow_keys, 0, 0, 1000, false);
     settings.bounce_keys_ms = access_number(values, key::access_bounce_keys, 0, 0, 1000, false);
     settings.double_press_ms = access_number(values, key::access_double_press, 0, 200, 1000, true);
@@ -981,7 +1135,57 @@ EngineSettings read_settings(
     settings.repeat_delay_ms = access_number(values, key::access_repeat_delay, 0, 150, 1000, true);
     settings.repeat_rate = access_number(values, key::access_repeat_rate, 0, 2, 30, true);
     settings.drag_threshold = access_number(values, key::access_drag_threshold, 32, 32, 96, false);
+    // A pack is off only for a stored 0, or a number below it. The keys come
+    // in order, so the ids do.
+    for (auto pack = values.lower_bound(std::string{key::graphics_pack_prefix});
+         pack != values.end() && pack->first.starts_with(key::graphics_pack_prefix);
+         ++pack) {
+        const std::string_view id =
+            std::string_view{pack->first}.substr(key::graphics_pack_prefix.size());
+        const auto number = stored_number(values, pack->first);
+        if (!id.empty() && number && *number <= 0)
+            settings.graphics_packs_off.emplace_back(id);
+    }
     return settings;
+}
+
+const RetiredRenderer* move_retired_renderer(oa::platform::preferences::Values& values) {
+    const auto found = values.find(std::string{key::renderer});
+    if (found == values.end())
+        return nullptr;
+    const RetiredRenderer* const retired = retired_renderer(found->second);
+    if (retired == nullptr)
+        return nullptr;
+    found->second = std::string{renderer_text(retired->now)};
+    values[std::string{key::renderer_note}] = std::string{retired->word};
+    return retired;
+}
+
+const RetiredRenderer* noted_retired_renderer(const oa::platform::preferences::Values& values) {
+    const auto found = values.find(std::string{key::renderer_note});
+    return found == values.end() ? nullptr : retired_renderer(found->second);
+}
+
+bool forget_renderer_note(oa::platform::preferences::Values& values) {
+    return values.erase(std::string{key::renderer_note}) != 0;
+}
+
+bool graphics_pack_on(const EngineSettings& settings, std::string_view id) noexcept {
+    return !std::binary_search(
+        settings.graphics_packs_off.begin(), settings.graphics_packs_off.end(), id, std::less<>{}
+    );
+}
+
+void set_graphics_pack(EngineSettings& settings, std::string_view id, bool on) {
+    if (id.empty())
+        return;
+    auto& off = settings.graphics_packs_off;
+    const auto place = std::lower_bound(off.begin(), off.end(), id, std::less<>{});
+    const bool listed = place != off.end() && *place == id;
+    if (on && listed)
+        off.erase(place);
+    else if (!on && !listed)
+        off.emplace(place, id);
 }
 
 void write_settings(
@@ -990,8 +1194,10 @@ void write_settings(
     const EngineSettings& chosen,
     const EngineSettings& defaults,
     bool restored,
-    std::string_view profile_id
+    std::string_view profile_id,
+    std::string_view own_keys
 ) {
+    const auto own = [own_keys](std::string_view name) { return kept_key(name, own_keys); };
     // No mod, and no picked folder, is stored as no key, never as an empty
     // path.
     const auto store_folder = [&values](std::string_view key, const std::string& folder) {
@@ -1000,17 +1206,19 @@ void write_settings(
         else
             values[std::string{key}] = folder;
     };
-    if ((restored && chosen.mod_folder == defaults.mod_folder) ||
-        chosen.mod_folder != opened.mod_folder)
-        store_folder(key::mod_directory, chosen.mod_folder);
-    if (chosen.picked_mod_folder != opened.picked_mod_folder)
-        store_folder(key::picked_mod_directory, chosen.picked_mod_folder);
-    // A picked folder is forgotten once it is no longer the mod stored.
-    if (remembered_picked_folder(values).empty())
-        values.erase(std::string{key::picked_mod_directory});
+    if (own_keys.empty()) {
+        if ((restored && chosen.mod_folder == defaults.mod_folder) ||
+            chosen.mod_folder != opened.mod_folder)
+            store_folder(key::mod_directory, chosen.mod_folder);
+        if (chosen.picked_mod_folder != opened.picked_mod_folder)
+            store_folder(key::picked_mod_directory, chosen.picked_mod_folder);
+        // A picked folder is forgotten once it is no longer the mod stored.
+        if (remembered_picked_folder(values).empty())
+            values.erase(std::string{key::picked_mod_directory});
+    }
     store(
         values,
-        key::enhanced_mode,
+        own(key::enhanced_mode),
         switch_text(chosen.enhanced_mode),
         chosen.enhanced_mode != opened.enhanced_mode,
         chosen.enhanced_mode == defaults.enhanced_mode,
@@ -1018,7 +1226,7 @@ void write_settings(
     );
     store(
         values,
-        key::path_search_nodes,
+        own(key::path_search_nodes),
         std::to_string(chosen.path_search_nodes),
         chosen.path_search_nodes != opened.path_search_nodes,
         chosen.path_search_nodes == defaults.path_search_nodes,
@@ -1193,7 +1401,7 @@ void write_settings(
     );
     store_word(
         values,
-        key::view_past_map_edge,
+        own(key::view_past_map_edge),
         view_past_map_edge_words,
         opened.view_past_map_edge,
         chosen.view_past_map_edge,
@@ -1250,7 +1458,7 @@ void write_settings(
     );
     store_word(
         values,
-        key::group_keys_centre,
+        own(key::group_keys_centre),
         group_keys_centre_words,
         opened.group_keys_centre,
         chosen.group_keys_centre,
@@ -1268,7 +1476,7 @@ void write_settings(
     );
     store_word(
         values,
-        key::focus_lost,
+        own(key::focus_lost),
         focus_lost_words,
         opened.focus_lost,
         chosen.focus_lost,
@@ -1301,7 +1509,7 @@ void write_settings(
     );
     store(
         values,
-        key::frame_stats,
+        own(key::frame_stats),
         switch_text(chosen.frame_stats),
         chosen.frame_stats != opened.frame_stats,
         chosen.frame_stats == defaults.frame_stats,
@@ -1309,7 +1517,7 @@ void write_settings(
     );
     store(
         values,
-        key::frame_graph,
+        own(key::frame_graph),
         std::to_string(static_cast<int>(chosen.frame_graph)),
         chosen.frame_graph != opened.frame_graph,
         chosen.frame_graph == defaults.frame_graph,
@@ -1373,7 +1581,7 @@ void write_settings(
     );
     store(
         values,
-        key::smooth_motion,
+        own(key::smooth_motion),
         switch_text(chosen.smooth_motion),
         chosen.smooth_motion != opened.smooth_motion,
         chosen.smooth_motion == defaults.smooth_motion,
@@ -1381,7 +1589,7 @@ void write_settings(
     );
     store(
         values,
-        key::lighter_far_units,
+        own(key::lighter_far_units),
         switch_text(chosen.lighter_far_units),
         chosen.lighter_far_units != opened.lighter_far_units,
         chosen.lighter_far_units == defaults.lighter_far_units,
@@ -1389,10 +1597,26 @@ void write_settings(
     );
     store(
         values,
-        key::new_unit_shadows,
+        own(key::new_unit_shadows),
         switch_text(chosen.new_unit_shadows),
         chosen.new_unit_shadows != opened.new_unit_shadows,
         chosen.new_unit_shadows == defaults.new_unit_shadows,
+        restored
+    );
+    store(
+        values,
+        key::sun_shadows,
+        switch_text(chosen.sun_shadows),
+        chosen.sun_shadows != opened.sun_shadows,
+        chosen.sun_shadows == defaults.sun_shadows,
+        restored
+    );
+    store(
+        values,
+        key::shader_packages,
+        switch_text(chosen.shader_packages),
+        chosen.shader_packages != opened.shader_packages,
+        chosen.shader_packages == defaults.shader_packages,
         restored
     );
     // Coloured weapon lighting, Nanolathe glow, Wreck glow and Heat
@@ -1411,11 +1635,11 @@ void write_settings(
         const bool unset = percent == default_effect_intensity(field, chosen.hardware_acceleration);
         if (!changed && !(restored && unset))
             return;
-        values.erase(std::string{switch_key});
+        values.erase(std::string{own(switch_key)});
         if (unset)
-            values.erase(std::string{intensity_key});
+            values.erase(std::string{own(intensity_key)});
         else
-            values[std::string{intensity_key}] = std::to_string(percent);
+            values[std::string{own(intensity_key)}] = std::to_string(percent);
     };
     store_effect(
         key::weapon_lighting, key::weapon_lighting_intensity, &EngineSettings::weapon_lighting
@@ -1431,7 +1655,7 @@ void write_settings(
     );
     store(
         values,
-        key::water_ripples_intensity,
+        own(key::water_ripples_intensity),
         std::to_string(chosen.water_ripples),
         chosen.water_ripples != opened.water_ripples,
         chosen.water_ripples == defaults.water_ripples,
@@ -1439,7 +1663,7 @@ void write_settings(
     );
     store(
         values,
-        key::coastal_waves_intensity,
+        own(key::coastal_waves_intensity),
         std::to_string(chosen.coastal_waves),
         chosen.coastal_waves != opened.coastal_waves,
         chosen.coastal_waves == defaults.coastal_waves,
@@ -1447,7 +1671,7 @@ void write_settings(
     );
     store(
         values,
-        key::underwater_shimmer_intensity,
+        own(key::underwater_shimmer_intensity),
         std::to_string(chosen.underwater_shimmer),
         chosen.underwater_shimmer != opened.underwater_shimmer,
         chosen.underwater_shimmer == defaults.underwater_shimmer,
@@ -1455,7 +1679,7 @@ void write_settings(
     );
     store(
         values,
-        key::naval_reflections_intensity,
+        own(key::naval_reflections_intensity),
         std::to_string(chosen.naval_reflections),
         chosen.naval_reflections != opened.naval_reflections,
         chosen.naval_reflections == defaults.naval_reflections,
@@ -1479,7 +1703,7 @@ void write_settings(
     );
     store_word(
         values,
-        key::explosion_flash,
+        own(key::explosion_flash),
         explosion_flash_words,
         opened.explosion_flash,
         chosen.explosion_flash,
@@ -1488,7 +1712,7 @@ void write_settings(
     );
     store_word(
         values,
-        key::fog_of_war,
+        own(key::fog_of_war),
         fog_of_war_words,
         opened.fog_of_war,
         chosen.fog_of_war,
@@ -1497,7 +1721,7 @@ void write_settings(
     );
     store_word(
         values,
-        key::zoomed_out_units,
+        own(key::zoomed_out_units),
         zoomed_out_units_words,
         opened.zoomed_out_units,
         chosen.zoomed_out_units,
@@ -1506,7 +1730,7 @@ void write_settings(
     );
     store_word(
         values,
-        key::zoomed_out_after,
+        own(key::zoomed_out_after),
         zoomed_out_after_words,
         opened.zoomed_out_after,
         chosen.zoomed_out_after,
@@ -1515,7 +1739,7 @@ void write_settings(
     );
     store_word(
         values,
-        key::window_edge,
+        own(key::window_edge),
         window_edge_words,
         opened.window_edge,
         chosen.window_edge,
@@ -1541,7 +1765,7 @@ void write_settings(
     );
     store(
         values,
-        key::hud_scaling,
+        own(key::hud_scaling),
         switch_text(chosen.hud_scaling),
         chosen.hud_scaling != opened.hud_scaling,
         chosen.hud_scaling == defaults.hud_scaling,
@@ -1563,6 +1787,14 @@ void write_settings(
         chosen.cursor_size == defaults.cursor_size,
         restored
     );
+    store(
+        values,
+        own(key::hardware_cursor),
+        switch_text(chosen.hardware_cursor),
+        chosen.hardware_cursor != opened.hardware_cursor,
+        chosen.hardware_cursor == defaults.hardware_cursor,
+        restored
+    );
     store_word(
         values,
         key::window_size,
@@ -1576,7 +1808,7 @@ void write_settings(
     for (const TextSwitch& entry : text_switches)
         store(
             values,
-            entry.key,
+            own(entry.key),
             switch_text(chosen.*entry.member),
             chosen.*entry.member != opened.*entry.member,
             chosen.*entry.member == defaults.*entry.member,
@@ -1584,7 +1816,7 @@ void write_settings(
         );
     store(
         values,
-        key::text_size,
+        own(key::text_size),
         std::to_string(chosen.text_size),
         chosen.text_size != opened.text_size,
         chosen.text_size == defaults.text_size,
@@ -1600,7 +1832,7 @@ void write_settings(
     );
     store(
         values,
-        key::developer_mode,
+        own(key::developer_mode),
         switch_text(chosen.developer_mode),
         chosen.developer_mode != opened.developer_mode,
         chosen.developer_mode == defaults.developer_mode,
@@ -1848,13 +2080,36 @@ void write_settings(
     store_file_type(key::replays_open_files, &EngineSettings::replays_open_files);
     store_word(
         values,
-        key::replays_keep,
+        own(key::replays_keep),
         replay_keep_words,
         opened.replays_keep,
         chosen.replays_keep,
         defaults.replays_keep,
         restored
     );
+    // Each graphics pack whose switch moved, in either list. A pack is on by
+    // default, so Restore defaults erases the key of every pack that is on.
+    {
+        std::vector<std::string> packs;
+        std::set_union(
+            opened.graphics_packs_off.begin(),
+            opened.graphics_packs_off.end(),
+            chosen.graphics_packs_off.begin(),
+            chosen.graphics_packs_off.end(),
+            std::back_inserter(packs)
+        );
+        for (const std::string& id : packs) {
+            const bool on = graphics_pack_on(chosen, id);
+            store(
+                values,
+                std::string{key::graphics_pack_prefix} + id,
+                switch_text(on),
+                on != graphics_pack_on(opened, id),
+                on == graphics_pack_on(defaults, id),
+                restored
+            );
+        }
+    }
     // Restore defaults keeps the overrides: Restore profile values clears them.
     if (!profile_id.empty() && chosen.hack_overrides != opened.hack_overrides) {
         if (chosen.hack_overrides.empty())
@@ -2008,9 +2263,9 @@ installation_unit_limit(std::string_view ini_text, const oa::data::limits::Units
             !same_name(trimmed(line.substr(0, equals)), installation_unit_limit_key))
             continue;
         const auto number = leading_number(trimmed(line.substr(equals + 1)));
-        const int64_t limit = number ? std::max(number->value, int64_t{0}) : 0;
+        const auto limit = static_cast<int32_t>(number ? std::max(number->value, int64_t{0}) : 0);
         return static_cast<uint16_t>(
-            oa::sim::session::clamp_unit_limit(static_cast<int32_t>(limit), units)
+            limit > units.maximum ? units.maximum : std::max<int32_t>(limit, units.minimum)
         );
     }
     return std::nullopt;

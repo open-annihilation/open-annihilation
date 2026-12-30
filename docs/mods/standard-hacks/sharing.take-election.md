@@ -56,7 +56,7 @@ It is a 65-byte private chat record: `05 00 30`, the 16-bit word 0x41, the byte 
 
 ### Implementation notes
 
-- `claim_take`, `handle_take_claim` and `take_elections_step` in `src/netgame/match/src/net_match.cpp`.
+- `claim_take`, `handle_take_claim` and `take_elections_step` in `src/totala/netgame/match/src/net_match.cpp`.
 - Test: `net-match` (`the_earliest_claim_takes_a_silent_players_units`).
 
 ## Full configuration schema

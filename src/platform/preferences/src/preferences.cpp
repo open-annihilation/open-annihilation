@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/platform/preferences.hpp"
+#include "oa/base/threads.hpp"
+#include "oa/platform/files.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -10,11 +12,14 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -68,9 +73,9 @@ std::runtime_error io_error(const char* operation, const std::filesystem::path& 
 }
 
 /// The engine's folder in Application Support, named after the project's domain.
-constexpr std::string_view apple_folder_name = "net.coreprime.open-annihilation";
+constexpr std::string_view apple_folder_name = application().bundle_id;
 /// The name earlier versions gave that folder.
-constexpr std::string_view earlier_apple_folder_name = "com.coreprime.open-annihilation";
+constexpr std::string_view earlier_apple_folder_name = application().earlier_bundle_id;
 } // namespace
 
 std::filesystem::path apple_data_directory(const std::filesystem::path& application_support) {
@@ -93,34 +98,99 @@ std::filesystem::path apple_data_directory(const std::filesystem::path& applicat
     return earlier;
 }
 
-#ifndef __APPLE__
-#ifdef _WIN32
+std::filesystem::path windows_data_directory(const std::filesystem::path& local_appdata) {
+    return local_appdata / std::string(application().windows_publisher) /
+           std::string(user_folder_name);
+}
+
+std::filesystem::path windows_preferences_file(const std::filesystem::path& local_appdata) {
+    return windows_data_directory(local_appdata) / std::string(application().preferences_file);
+}
+
+std::filesystem::path xdg_data_directory(const std::filesystem::path& data_home) {
+    return data_home / std::string(application().xdg_folder);
+}
+
+std::filesystem::path xdg_preferences_file(const std::filesystem::path& config_home) {
+    return config_home / std::string(application().xdg_folder) /
+           std::string(application().preferences_file);
+}
+
 namespace {
-/// Returns Local AppData/CorePrime/Open Annihilation, which holds the
-/// preferences file and the data the engine keeps.
-std::filesystem::path application_folder() {
-    // The folder lookup every Windows release since XP has; on Vista and
-    // later it names the same folder as the Local AppData known folder.
+/// The most bytes of user-dirs.dirs read; the file the system writes holds a
+/// few hundred.
+constexpr std::size_t maximum_user_dirs_bytes = 64U * 1024U;
+
+struct LocationOverride {
+    bool active = false;
+    LocationLayout layout = LocationLayout::host;
+    LocationRoots roots{};
+};
+
+LocationOverride& location_override() {
+    static LocationOverride value;
+    return value;
+}
+
+/// The roots while a copied home is in use; null on this machine's own folders.
+const LocationRoots* overridden_roots() {
+    const LocationOverride& value = location_override();
+    if (!value.active || value.layout == LocationLayout::host)
+        return nullptr;
+    return &value.roots;
+}
+
+/// The Documents folder named in `config_home`/user-dirs.dirs, else `home`/Documents.
+std::filesystem::path
+documents_from_config(const std::filesystem::path& home, const std::filesystem::path& config_home) {
+    const auto user_dirs = config_home / "user-dirs.dirs";
+    std::ifstream input(user_dirs, std::ios::binary);
+    if (input) {
+        std::string text(maximum_user_dirs_bytes, '\0');
+        input.read(text.data(), static_cast<std::streamsize>(text.size()));
+        text.resize(static_cast<std::size_t>(std::max<std::streamsize>(input.gcount(), 0)));
+        if (auto documents = xdg_documents_directory(text, home))
+            return *documents;
+    }
+    return home / "Documents";
+}
+} // namespace
+
+void use_location_roots(LocationLayout layout, const LocationRoots& roots) {
+    LocationOverride& value = location_override();
+    if (layout == LocationLayout::host) {
+        value.active = false;
+        value.layout = LocationLayout::host;
+        value.roots = {};
+        return;
+    }
+    value.active = true;
+    value.layout = layout;
+    value.roots = roots;
+}
+
+#if defined(__APPLE__)
+std::filesystem::path host_data_directory();
+std::filesystem::path host_documents_directory();
+#elif defined(_WIN32)
+namespace {
+/// Returns Local AppData, the folder lookup every Windows release since XP has.
+std::filesystem::path local_appdata_folder() {
     std::array<wchar_t, MAX_PATH> directory{};
     const HRESULT result = SHGetFolderPathW(
         nullptr, CSIDL_LOCAL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, directory.data()
     );
     if (FAILED(result))
         throw std::runtime_error("Local AppData directory unavailable");
-    const std::filesystem::path root(directory.data());
-    return root / "CorePrime" / "Open Annihilation";
+    return std::filesystem::path(directory.data());
 }
 } // namespace
 
-std::filesystem::path default_file() {
-    return application_folder() / "preferences.conf";
+std::filesystem::path host_data_directory() {
+    return windows_data_directory(local_appdata_folder());
 }
 
-std::filesystem::path data_directory() {
-    return application_folder();
-}
-
-std::filesystem::path documents_directory() {
+std::filesystem::path host_documents_directory() {
     // The Documents folder, My Documents on Windows XP, where the player or
     // an administrator has redirected it; the lookup every release since XP
     // has.
@@ -133,10 +203,6 @@ std::filesystem::path documents_directory() {
 }
 #else
 namespace {
-/// The most bytes of user-dirs.dirs read; the file the system writes holds a
-/// few hundred.
-constexpr std::size_t maximum_user_dirs_bytes = 64U * 1024U;
-
 /// Returns the folder an XDG base directory variable names, or `fallback`
 /// under the home directory when the variable is unset or relative.
 std::filesystem::path xdg_folder(const char* variable, const char* fallback, const char* purpose) {
@@ -151,33 +217,74 @@ std::filesystem::path xdg_folder(const char* variable, const char* fallback, con
 }
 } // namespace
 
-std::filesystem::path default_file() {
-    return xdg_folder("XDG_CONFIG_HOME", ".config", "preferences") / "open-annihilation" /
-           "preferences.conf";
+std::filesystem::path host_data_directory() {
+    return xdg_data_directory(xdg_folder("XDG_DATA_HOME", ".local/share", "game data"));
 }
 
-std::filesystem::path data_directory() {
-    return xdg_folder("XDG_DATA_HOME", ".local/share", "game data") / "open-annihilation";
-}
-
-std::filesystem::path documents_directory() {
+std::filesystem::path host_documents_directory() {
     const char* home = std::getenv("HOME");
     if (home == nullptr || !std::filesystem::path(home).is_absolute())
         throw std::runtime_error("user home directory unavailable for the Documents folder");
-    const auto user_dirs =
-        xdg_folder("XDG_CONFIG_HOME", ".config", "the Documents folder") / "user-dirs.dirs";
-    std::ifstream input(user_dirs, std::ios::binary);
-    if (input) {
-        std::string text(maximum_user_dirs_bytes, '\0');
-        input.read(text.data(), static_cast<std::streamsize>(text.size()));
-        text.resize(static_cast<std::size_t>(std::max<std::streamsize>(input.gcount(), 0)));
-        if (auto documents = xdg_documents_directory(text, home))
-            return *documents;
-    }
-    return std::filesystem::path(home) / "Documents";
+    return documents_from_config(
+        home, xdg_folder("XDG_CONFIG_HOME", ".config", "the Documents folder")
+    );
 }
 #endif
+
+namespace {
+std::filesystem::path host_default_file() {
+#if defined(__APPLE__)
+    return host_data_directory() / std::string(application().preferences_file);
+#elif defined(_WIN32)
+    return windows_preferences_file(local_appdata_folder());
+#else
+    return xdg_preferences_file(xdg_folder("XDG_CONFIG_HOME", ".config", "preferences"));
 #endif
+}
+} // namespace
+
+std::filesystem::path data_directory() {
+    if (const LocationRoots* roots = overridden_roots()) {
+        switch (location_override().layout) {
+        case LocationLayout::apple:
+            return apple_data_directory(roots->application_support);
+        case LocationLayout::windows:
+            return windows_data_directory(roots->local_appdata);
+        case LocationLayout::linux:
+            return xdg_data_directory(roots->data_home);
+        case LocationLayout::host:
+            break;
+        }
+    }
+    return host_data_directory();
+}
+
+std::filesystem::path default_file() {
+    if (const LocationRoots* roots = overridden_roots()) {
+        switch (location_override().layout) {
+        case LocationLayout::apple:
+            return apple_data_directory(roots->application_support) /
+                   std::string(application().preferences_file);
+        case LocationLayout::windows:
+            return windows_preferences_file(roots->local_appdata);
+        case LocationLayout::linux:
+            return xdg_preferences_file(roots->config_home);
+        case LocationLayout::host:
+            break;
+        }
+    }
+    return host_default_file();
+}
+
+std::filesystem::path documents_directory() {
+    if (const LocationRoots* roots = overridden_roots()) {
+        if (location_override().layout == LocationLayout::linux)
+            return documents_from_config(roots->home, roots->config_home);
+        if (location_override().layout != LocationLayout::host)
+            return roots->home / "Documents";
+    }
+    return host_documents_directory();
+}
 
 std::optional<std::filesystem::path>
 xdg_documents_directory(std::string_view text, const std::filesystem::path& home) {
@@ -239,14 +346,64 @@ std::filesystem::path default_user_folder() {
     return documents_directory() / std::string(user_folder_name);
 }
 
-Values load(const std::filesystem::path& file) {
+namespace {
+/// Opens a preferences file for reading.
+///
+/// Windows refuses to open a file in the moment another copy of the game
+/// replaces it, so there the function tries again for up to half a second.
+///
+/// @param file the file
+/// @param[out] input the open file; it is not open when the file cannot be read
+/// @return false when there is no such file
+bool open_to_read(const std::filesystem::path& file, std::ifstream& input) {
+#ifdef _WIN32
+    constexpr uint32_t wait_ms = 10;
+    constexpr uint32_t most_wait_ms = 500;
+    for (uint32_t waited = 0; waited < most_wait_ms; waited += wait_ms) {
+        std::error_code refused;
+        const auto status = std::filesystem::status(file, refused);
+        if (status.type() == std::filesystem::file_type::not_found)
+            return false;
+        input.open(file, std::ios::binary);
+        if (input)
+            return true;
+        input.clear();
+        Sleep(wait_ms);
+    }
+#endif
     if (!std::filesystem::exists(file))
+        return false;
+    input.open(file, std::ios::binary);
+    return true;
+}
+
+/// The choices hold() keeps, by file: each key's value, or nothing for a key
+/// that was taken out.
+struct HeldChoices {
+    base::threads::Mutex mutex{};
+    std::map<std::filesystem::path, std::map<std::string, std::optional<std::string>>> files{};
+};
+
+/// Returns the run's held choices.
+///
+/// @return the choices, for every thread that takes the mutex
+HeldChoices& held_choices() {
+    static HeldChoices held;
+    return held;
+}
+
+/// Reads a preferences file as it is on the disk, as load() describes.
+///
+/// @param file the file
+/// @return the key/value map; empty when the file is missing
+Values read_stored(const std::filesystem::path& file) {
+    std::ifstream input;
+    if (!open_to_read(file, input))
         return {};
-    if (std::filesystem::file_size(file) > maximum_file_bytes)
-        throw std::runtime_error("game preferences file exceeds size limit");
-    std::ifstream input(file, std::ios::binary);
     if (!input)
         throw io_error("cannot read preferences", file);
+    if (std::filesystem::file_size(file) > maximum_file_bytes)
+        throw std::runtime_error("game preferences file exceeds size limit");
     std::string data;
     data.resize(maximum_file_bytes + 1);
     input.read(data.data(), static_cast<std::streamsize>(data.size()));
@@ -275,6 +432,35 @@ Values load(const std::filesystem::path& file) {
         validate(result);
     }
     return result;
+}
+} // namespace
+
+Values load(const std::filesystem::path& file) {
+    auto values = read_stored(file);
+    auto& held = held_choices();
+    const base::threads::LockGuard guard(held.mutex);
+    if (const auto kept = held.files.find(file); kept != held.files.end())
+        for (const auto& [key, value] : kept->second) {
+            if (value)
+                values[key] = *value;
+            else
+                values.erase(key);
+        }
+    return values;
+}
+
+void hold(const std::filesystem::path& file, const Values& values) {
+    const auto stored = read_stored(file);
+    std::map<std::string, std::optional<std::string>> kept;
+    for (const auto& [key, value] : values)
+        if (const auto was = stored.find(key); was == stored.end() || was->second != value)
+            kept.emplace(key, value);
+    for (const auto& [key, value] : stored)
+        if (!values.contains(key))
+            kept.emplace(key, std::nullopt);
+    auto& held = held_choices();
+    const base::threads::LockGuard guard(held.mutex);
+    held.files[file] = std::move(kept);
 }
 
 namespace {
@@ -360,13 +546,6 @@ void save(const std::filesystem::path& file, const Values& values, SyncFolder sy
     const bool closed = CloseHandle(handle);
     if (!complete || !closed)
         throw io_error("cannot write preferences", temporary);
-    // The replace is written through to the disk, so the folder needs no
-    // sync of its own whatever `sync` asks.
-    (void)sync;
-    if (!MoveFileExW(
-            temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
-        ))
-        throw io_error("cannot replace preferences", file);
 #else
     const int descriptor = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (descriptor < 0)
@@ -389,7 +568,14 @@ void save(const std::filesystem::path& file, const Values& values, SyncFolder sy
     const bool closed = ::close(descriptor) == 0;
     if (!complete || !closed)
         throw io_error("cannot write preferences", temporary);
-    std::filesystem::rename(temporary, file);
+#endif
+    if (rename_over(temporary, file))
+        throw io_error("cannot replace preferences", file);
+#ifdef _WIN32
+    // The replace is written through to the disk, so the folder needs no
+    // sync of its own whatever `sync` asks.
+    (void)sync;
+#else
     if (sync == SyncFolder::yes) {
         // The rename is a change to the folder, which reaches the disk only
         // when the folder is synced. A folder that cannot be opened or synced
@@ -404,6 +590,9 @@ void save(const std::filesystem::path& file, const Values& values, SyncFolder sy
     }
 #endif
     cleanup.owned = false;
+    auto& held = held_choices();
+    const base::threads::LockGuard guard(held.mutex);
+    held.files.erase(file);
 }
 
 void overwrite(const std::filesystem::path& file, const Values& values) {
@@ -419,4 +608,34 @@ void overwrite(const std::filesystem::path& file, const Values& values) {
     if (!output)
         throw io_error("cannot rewrite preferences", file);
 }
+
+namespace {
+
+/// Tells whether a word is the id of a known game or of its demo.
+bool names_a_game(std::string_view word) {
+    return std::ranges::any_of(known_games(), [word](const GameIdentity* game) {
+        return word == game->id || word == game->demo_bundle_id;
+    });
+}
+
+} // namespace
+
+void remember_last_game(Values& values, std::string_view game_id) {
+    if (!names_a_game(game_id))
+        return;
+    values[std::string(last_game_key)] = std::string(game_id);
+}
+
+std::optional<std::string> last_game(const Values& values) {
+    const auto found = values.find(std::string(last_game_key));
+    if (found == values.end() || !names_a_game(found->second))
+        return std::nullopt;
+    return found->second;
+}
+
+std::filesystem::path game_files_folder(const std::filesystem::path& root, GameId game) {
+    const std::string_view folder = game_identity(game).files_folder;
+    return folder.empty() ? root : root / folder;
+}
+
 } // namespace oa::platform::preferences

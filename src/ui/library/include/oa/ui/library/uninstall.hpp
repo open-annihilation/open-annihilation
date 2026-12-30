@@ -52,7 +52,7 @@ enum class UninstallProblem : uint8_t {
 [[nodiscard]] std::string uninstall_off_reason(const Library& library, const Entry& entry);
 
 /// Tells what pressing an entry's UNINSTALL leads to: nothing while it is
-/// off, a notice for the mod being played (Installed::playing) and for a
+/// off or another package is being changed (Inputs::changing), a notice for the mod being played (Installed::playing) and for a
 /// language pack in use (Installed::in_use), which are never removed, and
 /// the question for every other installed package.
 ///

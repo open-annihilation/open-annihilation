@@ -3,8 +3,13 @@
 In a battle room, each player on Open Annihilation carries the base game
 they are playing and the expansions that change the rules. The tip beside
 that player's badge names the base game, those expansions, the mod and the
-language. Music is left out: it changes no rules, and two players are not
-compared by it.
+language. Music and the tilesets a map editor builds from are left out: they
+change no rules, and two players are not compared by them.
+
+A player whose mod, or whose version of it, is not the host's carries the
+rules dot too, and the tip shows the mod in amber. A mod made only of units
+and maps keeps Total Annihilation's own rules, so the **Rules** line can say
+they are the same while the mods differ.
 
 When a player's base game or expansions differ from the host's, the badge
 carries the rules dot and the tip names the difference on its own line. The
@@ -34,6 +39,12 @@ host and on every player on Open Annihilation:
 
 ```text
 *** Metal Extractor (ARMMEX) and Phalanx (ARMYORK) differ on Kestrel's machine and can't be built in this battle.
+```
+
+When the players do not share a mod, that is why, and the room says so first:
+
+```text
+*** Wren plays TAUCP 2.3, but the host, Kestrel, plays Total Annihilation without a mod. Choose the same mod on both machines.
 ```
 
 Each unit is named by its name in the game and its FBI UnitName. A line names

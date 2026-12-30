@@ -84,7 +84,15 @@ else
 fi
 cmake "${configure_args[@]}"
 project="$build_dir/open_annihilation_ios.xcodeproj"
+# shellcheck source=../../package-identity.sh
+source "$repo_dir/platforms/package-identity.sh"
+project_version="$(sed -n 's/^project(open_annihilation VERSION \([0-9.]*\).*/\1/p' "$repo_dir/CMakeLists.txt")"
+# One project and one bundle for iPhone and iPad. The bundle identifier and
+# the numeric bundle version stay the ones the project already writes.
 printf 'Xcode project: %s\n' "$project"
+printf 'package name: %s\n' "$(oa_package_folder_name "$repo_dir" "$project_version" ios)"
+printf 'iOS and iPadOS: one bundle. A headless start is platforms/ios/run.sh --headless --game totala or --game kingdoms\n'
+printf 'the suite case ios-sim-start starts Total Annihilation only and is not run here\n'
 if [[ "$open_project" == 1 ]]; then
     open "$project"
 fi

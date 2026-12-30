@@ -581,6 +581,8 @@ void rover_dispatch_message(RoverHandlerSet& handlers, const RoverEntry& entry) 
         return;
     if (rover_quickplay_offer(*command, entry))
         return;
+    if (rover_house_offer(*command, entry))
+        return;
     for (int32_t id = 0; id < kRoverHandlerCount; ++id) {
         if (handlers.active[id] &&
             offer(handlers, static_cast<RoverHandlerId>(id), *command, entry))

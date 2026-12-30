@@ -78,6 +78,37 @@ inline constexpr const char* speak_ticker_key = "open-annihilation.access.speak-
 /// @return true when the ticker is spoken
 [[nodiscard]] bool speak_ticker_of(std::string_view text);
 
+/// Which kind of line `offer_spoken` is being given.
+///
+/// Named apart from the voice's `SpokenLine`, which says how a line is handed
+/// to the speaker.
+enum class SpokenKind : uint8_t {
+    chat,    ///< a chat line; spoken when speak-chat is all
+    page,    ///< a page; spoken when speak-chat is pages or all
+    whisper, ///< a whisper; spoken when speak-chat is all
+    lobby,   ///< a battle-room change; spoken when speak-lobby is on
+    ticker,  ///< the news line; spoken when speak-ticker is on
+};
+
+/// Sets which lines `offer_spoken` keeps. The default is all chat, lobby on, ticker off.
+///
+/// @param chat which chat lines are spoken
+/// @param lobby true when battle-room changes are spoken
+/// @param ticker true when the news line is spoken
+void set_spoken(SpeakChat chat, bool lobby, bool ticker) noexcept;
+
+/// Queues one line when the current choice speaks that kind, then speaks what the hold allows.
+///
+/// A kind the choice leaves quiet is dropped. So is a line while no screen
+/// reader is running and the preference is not on. A muted speaker is dropped
+/// by the same queue as a line pushed straight in. The caller passes the clock
+/// `LineQueue` uses to hold a burst.
+///
+/// @param kind which row the line belongs to
+/// @param offer the line
+/// @param now_ms the clock, in milliseconds
+void offer_spoken(SpokenKind kind, SpokenOffer offer, uint64_t now_ms);
+
 /// How long a polite chat line waits, in milliseconds, before it is spoken.
 ///
 /// @return the hold

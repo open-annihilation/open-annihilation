@@ -6,6 +6,7 @@
 #include "test_data.hpp"
 #include "check.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/platform/files.hpp"
 
 #include <cstddef>
@@ -13,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace oa::boneyards;
@@ -473,6 +475,95 @@ void test_player_row(Toolkit* tk) {
     CHECK(list->selected_item == &roe->row.base && list->list.selected == 1);
     CHECK_STR(by_list_selected_text(list), "");
 
+    window_destroy(parent);
+    fonts.release();
+}
+
+/// Checks that all of a player's name shows in the row, clear of the latency icon.
+///
+/// @return the lines the name takes
+int32_t check_name_shown(const ByPlayerRow* player) {
+    const Window* self = &player->row.base;
+    const Window* label = player->name_label;
+    const Window* latency = player->icons.latency_icon;
+    std::string whole;
+    std::string line;
+    int32_t lines = 1;
+    int32_t height{};
+    const auto end_line = [&] {
+        int32_t width{};
+        text_measure_string(player->row.fonts->small, line.c_str(), &width, &height);
+        CHECK(width > 0 && width <= label->width);
+        whole += line;
+        line.clear();
+    };
+    for (const char* at = text_get(label->states.texts[1]); *at != '\0'; ++at) {
+        if (*at != '\n') {
+            line += *at;
+            continue;
+        }
+        end_line();
+        ++lines;
+    }
+    end_line();
+    CHECK_STR(whole.c_str(), player->name);
+    CHECK(lines * height <= label->height && label->height == self->height);
+    CHECK(latency->x >= label->x + label->width);
+    CHECK(latency->x + latency->width <= self->x + self->width);
+    return lines;
+}
+
+// A name of the most characters the service allows shows whole: beside the
+// latency icon when the room lets it, else in more lines of a taller row.
+void test_long_player_names(Toolkit* tk) {
+    Window* parent = window_create_plain();
+    window_create(parent, "Chat", 0, 0, 0x140, 0x140, nullptr, true);
+    RowFonts fonts{};
+    fonts.create(tk);
+    ByListBox* list = row_list(parent, 0x110);
+    const char* const names[] = {
+        "Roe", "Ghost_Commander", "WWWWWWWWWWWWWWW", "WWWWWWW_MMMMMMM", "MMMMMMMMMMMMMMM", "Doe"
+    };
+    std::vector<ByPlayerRow*> rows;
+    uint32_t id = 0;
+    for (const char* name : names)
+        rows.push_back(by_player_row_create(list, name, ++id, &fonts.fonts));
+    // The rows stand one under the other, whatever their height.
+    const auto check_rows = [&] {
+        int32_t y = list->list.base.y;
+        for (const ByPlayerRow* row : rows) {
+            CHECK(row->row.base.y == y && row->row.base.visible == 1);
+            CHECK(row->name_label->y == y && row->icons.latency_icon->y == y + 4);
+            CHECK(row->name_label->x == row->row.base.x + 0x11);
+            y += row->row.base.height;
+        }
+    };
+    check_rows();
+    CHECK(check_name_shown(rows.front()) == 1 && rows.front()->row.base.height == 0x11);
+    CHECK(check_name_shown(rows.back()) == 1 && rows.back()->row.base.height == 0x11);
+    CHECK(check_name_shown(rows[2]) > 1 && rows[2]->row.base.height > 0x11);
+    for (const ByPlayerRow* row : rows)
+        (void)check_name_shown(row);
+    // A line ends after a mark between the words.
+    CHECK(
+        std::string_view(text_get(rows[3]->name_label->states.texts[1])).starts_with("WWWWWWW_\n")
+    );
+
+    // A lock's mark takes room before the name, which still shows whole, and gives it back.
+    namespace colour_vision = oa::present::colour_vision;
+    colour_vision::set_active(colour_vision::Mode::achromatopsia, false);
+    const int32_t usual = rows[2]->row.base.height;
+    for (ByPlayerRow* row : rows)
+        row->whisper_locked = true;
+    list->list.base.ops->draw(&list->list.base);
+    for (const ByPlayerRow* row : rows) {
+        CHECK(row->name_label->x == row->row.base.x + 0x11 + kNameMarkRoom);
+        (void)check_name_shown(row);
+    }
+    colour_vision::set_active(colour_vision::Mode::off, false);
+    list->list.base.ops->draw(&list->list.base);
+    check_rows();
+    CHECK(rows[2]->row.base.height == usual);
     window_destroy(parent);
     fonts.release();
 }
@@ -990,6 +1081,7 @@ int main() {
     test_lobby_controls(tk);
     test_lobby_field(tk);
     test_player_row(tk);
+    test_long_player_names(tk);
     test_chat_room_rows(tk);
     test_chat_room_row_word_sort(tk);
     test_circle_rows(tk);

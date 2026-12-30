@@ -12,7 +12,7 @@ While a client is connected the window shows a badge at the top right,
 not drawn, and a game that was not started with either option is unchanged.
 
 The field-by-field limits of each tool are in
-[src/app/mcp](../src/app/mcp/README.md). The command line is also listed in
+[src/totala/app/mcp](../src/totala/app/mcp/README.md). The command line is also listed in
 [command-line.md](command-line.md#status). An engine that does not yet
 speak the protocol is driven through
 [tools/mcp](../tools/mcp/README.md) and the

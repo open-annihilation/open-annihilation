@@ -1,0 +1,123 @@
+open-annihilation reference cases, format 1
+checksum 1f25721a8045c5d5
+What the game does in fixed cases, for software_backend_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+set_state cases 13
+backend	state	first_change	change_count
+0:0	-2147483648	0	0
+0:0	-1	0	0
+0:0	0	0	0
+0:0	3	0	0
+0:0	4	0	8
+0:0	5	8	8
+0:0	6	16	8
+0:0	7	24	1
+0:0	8	25	1
+0:0	9	26	0
+0:0	260	26	0
+0:0	65544	26	0
+0:0	2147483647	26	0
+
+set_state changes 26
+buffer	offset	value
+0	292	0x00
+0	293	0x00
+0	294	0x00
+0	295	0x00
+0	296	0x00
+0	297	0x00
+0	298	0x00
+0	299	0x00
+0	292	0x01
+0	293	0x00
+0	294	0x00
+0	295	0x00
+0	296	0x00
+0	297	0x00
+0	298	0x00
+0	299	0x00
+0	292	0x01
+0	293	0x00
+0	294	0x00
+0	295	0x00
+0	296	0x01
+0	297	0x00
+0	298	0x00
+0	299	0x00
+0	300	0x00
+0	300	0x01
+
+set_color16 cases 15
+backend	rgb	first_change	change_count
+0:0	0	0	2
+0:0	4294967295	2	2
+0:0	16711680	4	2
+0:0	65280	6	2
+0:0	255	8	2
+0:0	460551	10	2
+0:0	526344	12	2
+0:0	1024	14	2
+0:0	16254200	16	2
+0:0	2870097135	18	2
+0:0	1193199	20	2
+0:0	1056832	22	2
+0:0	4294902015	24	2
+0:0	986895	26	2
+0:0	2147483648	28	2
+
+set_color16 changes 30
+buffer	offset	value
+0	302	0x00
+0	303	0x00
+0	302	0xff
+0	303	0x7f
+0	302	0x00
+0	303	0x7c
+0	302	0xe0
+0	303	0x03
+0	302	0x1f
+0	303	0x00
+0	302	0x00
+0	303	0x00
+0	302	0x21
+0	303	0x04
+0	302	0x00
+0	303	0x00
+0	302	0x1f
+0	303	0x7c
+0	302	0xdd
+0	303	0x08
+0	302	0xdd
+0	303	0x08
+0	302	0x88
+0	303	0x08
+0	302	0x1f
+0	303	0x7c
+0	302	0x21
+0	303	0x04
+0	302	0x00
+0	303	0x00
+
+set_color8 cases 9
+backend	index	first_change	change_count
+0:0	0	0	1
+0:0	1	1	1
+0:0	127	2	1
+0:0	128	3	1
+0:0	255	4	1
+0:0	256	5	1
+0:0	2882400069	6	1
+0:0	4294967295	7	1
+0:0	165	8	0
+
+set_color8 changes 8
+buffer	offset	value
+0	301	0x00
+0	301	0x01
+0	301	0x7f
+0	301	0x80
+0	301	0xff
+0	301	0x00
+0	301	0x45
+0	301	0xff

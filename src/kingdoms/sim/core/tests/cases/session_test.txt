@@ -1,0 +1,203 @@
+open-annihilation reference cases, format 1
+checksum f9f5c0ee94ef7ddd
+What the game does in fixed cases, for session_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+enemy cases 4
+game_placed	game_limit	game_last	game_allied	game_extra	match_ref	result
+0	0	0	0	1	0:0	0
+1	8	0	0	1	0:0	1
+1	0	2	0	1	0:0	0
+1	0	2	1	1	0:0	1
+
+empty_seat cases 3
+game_placed	game_limit	match_ref	result
+0	0	0:0	0
+1	0	0:0	1
+1	5	0:0	0
+
+warm cases 5
+game_tick	game_placed	game_limit	match_ref	result
+899	1	0	0:0	0
+900	1	0	0:0	1
+900	1	4	0:0	0
+900	0	0	0:0	0
+4294967295	1	0	0:0	1
+
+active cases 9
+game_tick	game_occupied	game_status	game_index	game_info	game_allied	game_placed	game_limit	block_flags	match_ref	result
+899	0	0	0	1:0	0	0	0	0	0:0	0
+900	0	1	9	1:0	0	0	1	0	0:0	1
+900	1	1	9	1:0	1	0	0	0	0:0	0
+900	1	2	9	1:0	0	1	1	0	0:0	0
+900	1	3	9	1:0	1	1	1	0	0:0	1
+900	1	1	10	1:0	0	0	0	0	0:0	1
+900	1	2	9	1:0	0	0	1	1	0:0	1
+900	1	1	9	1:0	0	1	0	0	0:0	1
+900	1	4	9	1:0	0	1	1	0	0:0	1
+
+apply cases 5
+stream	target	game_width	unit_flags	cursor_data	words_first	match_ref	first_change	change_count	first_call	call_count
+2:0	1:0	16	0	3:0	0	0:0	0	1	0	0
+2:0	1:0	16	16777216	3:0	0	0:0	1	1	0	1
+2:0	1:0	16	16777216	3:0	98304	0:0	2	1	1	0
+2:0	1:0	31	16777216	3:0	2147483649	0:0	3	1	1	0
+2:0	1:0	32	16777216	3:0	65536	0:0	4	1	1	1
+
+apply changes 5
+buffer	offset	value
+2	8	0x10
+2	8	0x10
+2	8	0x11
+2	4	0x01
+2	4	0x01
+
+apply calls 2
+called	argument_count	result	arguments
+0	2	0	1:0	0
+0	2	0	1:0	0
+
+moving cases 2
+stream	target	game_width	game_types	unit_type	unit_slot	unit_flags	unit_script	unit_motion	unit_seat	motion_flags	script_word	cursor_data	words_data[9]	match_ref	level_bits	level_bits_written	level_bits_after	first_change	change_count	first_call	call_count
+5:0	1:0	16	4:0	1	2	16777219	3:0	2:0	2	6145	7	6:0	22413313	2359706	1180712992	599787811	2147483649	572662306	858993459	1145324612	0	0:0	4	0	0	0	23	0	4
+5:0	1:0	16	4:0	1	2	16777219	3:0	2:0	2	6145	7	6:0	22413314	2359706	1180712992	599787811	2147483649	572662306	858993459	1145324612	3	0:0	4	0	0	23	2	4	1
+
+moving changes 25
+buffer	offset	value
+1	125	0x30
+1	127	0x10
+1	129	0x20
+1	268	0x34
+1	269	0x92
+2	8	0x22
+2	9	0x22
+2	10	0x22
+2	11	0x22
+2	12	0x33
+2	13	0x33
+2	14	0x33
+2	15	0x33
+2	16	0x44
+2	17	0x44
+2	18	0x44
+2	19	0x44
+2	32	0x01
+2	35	0x80
+2	55	0x00
+3	4	0x00
+5	4	0x08
+5	8	0x02
+5	4	0x02
+5	8	0x1c
+
+moving calls 5
+called	argument_count	result	arguments
+0	5	0	1:0	11206656	13434880	1179648	3
+1	3	0	1:0	60	1
+1	3	0	1:0	195	0
+2	2	0	1:0	2
+3	2	0	2	-2:0
+
+phase cases 2
+game_mission	scenario_kind	match_ref	first_call	call_count
+1:0	1	0:0	0	1
+1:0	2	0:0	1	4
+
+phase calls 5
+called	argument_count	result	arguments
+3	1	0	3
+0	2	0	-2:0	0
+1	1	0	-2:0
+2	1	0	-2:0
+3	1	0	3
+
+pump cases 7
+game_marks	game_flags	game_local_info	game_mission	game_last_taken	game_last_status	game_last_index	game_other	other_info_flags	match_ref	frames	frames_written	frames_after	first_change	change_count	first_call	call_count
+1	0	1:0	2:0	0	0	0	3:0	1	0:0	41	1	42	0	0	0	6
+1	2	1:0	2:0	0	0	0	3:0	1	0:0	41	1	42	0	0	6	8
+1	18	1:0	2:0	0	0	0	3:0	1	0:0	41	1	42	0	0	14	11
+1	18	1:0	2:0	0	0	0	3:0	1	0:0	41	1	42	0	0	25	10
+1	2	1:0	2:0	1	2	8	3:0	1	0:0	41	1	42	0	2	35	11
+1	18	1:0	2:0	1	2	8	3:0	1	0:0	41	1	42	2	0	46	13
+1	2	1:0	2:0	1	2	8	3:0	1	0:0	41	1	42	2	2	59	12
+
+pump changes 4
+buffer	offset	value
+0	106388	0x12
+1	155	0x01
+0	106388	0x12
+1	155	0x01
+
+pump calls 71
+called	argument_count	result	arguments
+0	0	0
+1	2	0	0:97824	21
+2	0	0
+3	0	0
+4	0	0
+1	2	0	0:97824	21
+0	0	0
+1	2	0	0:97824	21
+2	0	0
+3	0	0
+4	0	0
+5	1	4	2:0
+6	0	0
+7	1	0	159
+0	0	0
+1	2	0	0:97824	21
+2	0	0
+3	0	0
+4	0	0
+5	1	3	2:0
+8	0	1
+5	1	3	2:0
+9	2	0	7	3
+6	0	0
+7	1	0	159
+0	0	0
+1	2	0	0:97824	21
+2	0	0
+3	0	0
+4	0	0
+5	1	3	2:0
+8	0	1
+5	1	4	2:0
+6	0	0
+7	1	0	159
+0	0	0
+1	2	0	0:97824	21
+2	0	0
+3	0	0
+4	0	0
+5	1	3	2:0
+8	0	1
+10	0	0
+11	0	1
+12	0	1
+7	1	0	171
+0	0	0
+1	2	0	0:97824	21
+2	0	0
+3	0	0
+4	0	0
+5	1	3	2:0
+8	0	1
+13	1	72	8
+14	2	0	72	12
+5	1	3	2:0
+9	2	0	7	3
+6	0	0
+7	1	0	159
+0	0	0
+1	2	0	0:97824	21
+2	0	0
+3	0	0
+4	0	0
+5	1	3	2:0
+8	0	1
+10	0	0
+11	0	1
+12	0	0
+15	0	257
+7	1	0	171

@@ -38,6 +38,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/platform/fonts.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;

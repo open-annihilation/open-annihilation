@@ -1,0 +1,11 @@
+open-annihilation reference cases, format 1
+checksum 947237eb354313e9
+What the game does in fixed cases, for music_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+section_cursor cases 4
+name	doc	document_root	document_cursor	result
+root scope	0:0	1:0	0	0
+selected side	0:0	1:0	2:0	2:0
+nested panel	0:0	1:0	3:0	3:0
+explicit root	0:0	1:0	1:0	1:0

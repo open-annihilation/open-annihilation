@@ -16,10 +16,8 @@
 
 namespace oa::boneyards::screens {
 
-// A typed user name is rejected past this many characters. The field holds them.
+// A typed user name is rejected past this many characters.
 inline constexpr int32_t kUserNameCharacters = kPlayerNameCharacters;
-inline constexpr std::size_t kUserNameCapacity =
-    oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kUserNameCharacters));
 inline constexpr std::size_t kRoomNameMax = static_cast<std::size_t>(kRoomNameCharacters);
 inline constexpr std::size_t kRoomPasswordMax = 0x0f;
 inline constexpr std::size_t kRoomDescriptionMax =
@@ -117,7 +115,7 @@ struct FrequencyDialog {
     bool visible;
     bool submitting;                            // request sent, waiting for the reply
     char name[kRoomNameCapacity];               // Frequency Name entry
-    char password[kUserNameCapacity];           // Password entry
+    char password[kRoomNameCapacity];           // Password entry
     char description[kRoomDescriptionCapacity]; // Description entry
     int32_t create_value;                       // CREATE: widget_value enabled or disabled
     int32_t entry_value;                        // the three entries: 1 takes input, 0 disabled
@@ -210,8 +208,33 @@ struct ChatUi {
 };
 
 struct GalaxyView;
+struct ChatConsole;
+
+// Where another game's chat differs from the Chat Frequencies console.
+struct ChatRules {
+    const char* whisper_prefix{}; // marks a whisper's text for its target
+    int32_t whisper_color{};      // the line echoing a whisper
+    // The whisper lock changes without a notice, and a page is sent without
+    // an echo and from any account.
+    bool quiet{};
+    bool any_member_icon{}; // a member is listed whatever its icon
+    // Runs the game's own commands in place of every one but +whisper and
+    // +page; false sends the line as chat.
+    bool (*command)(ChatConsole* console, const char* word){};
+    // Area a room the player makes goes in. 0 makes it in the current area.
+    uint32_t create_area{};
+    // Most characters kept of a room's name, password and description. 0
+    // keeps kRoomNameMax, kRoomPasswordMax or kRoomDescriptionMax.
+    int32_t name_max{};
+    int32_t password_max{};
+    int32_t description_max{};
+    // What a refused creation says. Null says the Chat Frequencies console's.
+    const char* create_failed{};
+};
 
 struct ChatConsole {
+    // Null for the Chat Frequencies console. chat_console_init clears it.
+    const ChatRules* rules{};
     ChatSession* session;
     // The war map the player is looking at. Null when this console was built
     // on its own, with no map. chat_console_init clears it.
@@ -331,6 +354,24 @@ bool chat_toggle_silence(ChatConsole* console, uint32_t user_id);
 /// @param lock true to lock, false to clear
 void chat_set_whisper_lock(ChatConsole* console, uint32_t user_id, bool lock);
 
+enum class ChatSource { console, battle_room };
+
+/// Runs only a whisper or page, leaving other lines for the caller.
+/// @quirk In the Kingdoms battle room, +whisper matches a prefix and a page
+/// needs only a recipient.
+///
+/// @param[in,out] console chat console
+/// @param text line starting at its first non-space character
+/// @param source where the player typed the line
+/// @param whisper_disabled local notice when whispering is unavailable, otherwise null
+/// @return true for a directed command, including one with invalid arguments
+[[nodiscard]] bool chat_submit_directed(
+    ChatConsole* console,
+    const char* text,
+    ChatSource source,
+    const char* whisper_disabled = nullptr
+);
+
 /// Runs the input line: plain chat, a '+'/'-' command, or a whisper to the locked user.
 ///
 /// The input line is emptied first. A whisper to a locked user who has left
@@ -411,6 +452,12 @@ enum class JoinResult : int32_t {
     entered = 0,
     failed = 1, // any non-zero reply
 };
+
+/// Takes the frequency being entered as the current one: its member list starts empty and the
+/// planet remembers it. Nothing is being entered afterwards.
+///
+/// @param[in,out] console chat console
+void chat_enter_pending_room(ChatConsole* console);
 
 /// Handles the reply to a frequency entry.
 ///
@@ -581,6 +628,11 @@ bool chat_create_room(
 void chat_on_room_created(
     ChatConsole* console, uint32_t area_id, uint32_t room_id, const char* name
 );
+
+/// Empties the list of people in the room.
+///
+/// @param[in,out] console chat console
+void chat_clear_players(ChatConsole* console);
 
 /// Clears the current room id and the player population count.
 ///

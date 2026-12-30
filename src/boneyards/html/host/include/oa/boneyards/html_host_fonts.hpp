@@ -19,9 +19,14 @@ namespace oa::boneyards::html {
 /// Each face keeps its own glyphs. A character the face does not have is
 /// drawn from DejaVu Sans, then the engine's text faces for Chinese,
 /// Japanese and Korean, then Noto Emoji, the chain page_script_fonts opens.
+/// A word of a script whose letters are shaped together, such as Bengali, is
+/// drawn whole from a language pack's face (fallback_word).
 /// No missing-glyph box is drawn: a character no face has, and a control
 /// character such as a carriage return or a tab, draws nothing and takes no
 /// room.
+///
+/// The service keeps to the library it was made for. Pages with libraries of
+/// their own can be open together and closed in any order.
 ///
 /// @param library font library to open faces from; must outlive every font
 ///     the service opens; null gives no service (every slot null)

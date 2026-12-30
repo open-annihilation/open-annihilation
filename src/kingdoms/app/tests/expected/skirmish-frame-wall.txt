@@ -1,0 +1,22 @@
+@circle-setup@
+Setup SHA-256: 3067d01560e7d15115045ac3041dbbc45187b1e64cc7953e8a7ea20f8c44e3eb
+@circle-ground@
+Play area: 512x432 pixels.
+@circle-loading@
+LIVE slot 54 ARAKING #14 XYZ 29360128,4128768,171966464 facing 32768 health 16000
+LIVE slot 277 TARNECRO #59 XYZ 166723584,4128768,36700160 facing 32768 health 16000
+Requested match seed: 7
+Order after tick 1: BUILD ARAWALL slot 54 MobileBuild target XYZ 35651584,4128768,171966464
+Tick 100: state ba2c0ddf, units 3, players 2, projectiles 0
+Tick 200: state 0917c2c8, units 3, players 2, projectiles 0
+Viewing seat 0, slot 54, build remaining 0.
+Feature model 4 at 295,216 layers 276,168..313,234 empty shadow projected
+Model slot 54 at 256,217 layers 231,170..279,237 empty shadow projected
+FINAL slot 54 ARAKING #14 XYZ 33117816,4128768,172041504 facing 49461 health 16000
+FINAL slot 277 TARNECRO #59 XYZ 145507340,4128768,36716202 facing 16352 health 16000
+SEARCH worked 3 seeds 0 expansions 0
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 249,2377 pixels, visible units: 1.
+Mixed shroud cells: 60.
+Ticks run: 240 of 240.

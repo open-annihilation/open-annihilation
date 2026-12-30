@@ -1,0 +1,148 @@
+Kingdoms photo mode. Each row is a fault 10 control from the controls audit.
+The verdict is what this game does now.
+
+control	screen	verdict
+select.clear	key commands	unchanged: Kingdoms still does not list or answer it
+chat.open-allies	key commands	unchanged: Kingdoms still does not list or answer it
+game.photo-mode	key commands	answered: opens the visit
+photo.leave	key commands	answered: closes the visit
+photo.capture	key commands	answered: writes the picture
+photo.copy	key commands	answered: copies the last picture, or says why it cannot
+photo.freeze	key commands	answered: holds the clock, or lets it run; in a shared match it holds the picture
+photo.step	key commands	answered: advances one tick, then holds the clock
+photo.shutter-back	key commands	answered: draws the moment between ticks while frozen, or says to freeze
+photo.shutter-on	key commands	answered: draws the moment between ticks while frozen, or says to freeze
+photo.pan	key commands	answered: a drag moves the view; the arrow keys do until a mark is open
+photo.zoom-in	key commands	answered: zooms in
+photo.zoom-out	key commands	answered: zooms out
+photo.turn-left	key commands	answered: offered, and refused without Full acceleration
+photo.turn-right	key commands	answered: offered, and refused without Full acceleration
+photo.tilt-up	key commands	answered: offered, and refused without Full acceleration
+photo.tilt-down	key commands	answered: offered, and refused without Full acceleration
+photo.panel	key commands	answered: hides and shows the panel
+photo.guides	key commands	answered: cycles the guides
+photo.step-back	key commands	answered: steps a recording back one tick, or says why it cannot
+photo.scrub-back	key commands	answered: jumps a recording back ten seconds, or says why it cannot
+photo.scrub-forward	key commands	answered: jumps a recording on ten seconds, or says why it cannot
+photo.scrub-back-long	key commands	answered: jumps a recording back a minute, or says why it cannot
+photo.scrub-forward-long	key commands	answered: jumps a recording on a minute, or says why it cannot
+photo.mark	key commands	answered: starts a poster mark
+photo.mark-left	key commands	answered: grows the mark
+photo.mark-right	key commands	answered: grows the mark
+photo.mark-up	key commands	answered: grows the mark
+photo.mark-down	key commands	answered: grows the mark
+watch.player-view	key commands	unchanged: the replay viewer is a separate piece of work
+watch.lock-view	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-pause	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-back	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-forward	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-back-long	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-forward-long	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-previous-marker	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-next-marker	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-start	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-end	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-bar	key commands	unchanged: the replay viewer is a separate piece of work
+watch.replay-keys	key commands	unchanged: the replay viewer is a separate piece of work
+watch.next-player-view	key commands	unchanged: the replay viewer is a separate piece of work
+watch.previous-player-view	key commands	unchanged: the replay viewer is a separate piece of work
+watch.whole-view	key commands	unchanged: the replay viewer is a separate piece of work
+watch.camera-mode	key commands	unchanged: the replay viewer is a separate piece of work
+watch.lab-pause	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-step	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-run-to	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-panels	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-next-seat	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-previous-seat	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-whole-map	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-drawing	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-editor	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-reload	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-fold	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-unfold	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-unfold-all	key commands	unchanged: Kingdoms has no Brain Lab
+ui.hud-focus	key commands	unchanged: Kingdoms still does not list or answer it
+photo_mode	touch: MENU sheet	a phone and a tablet MENU open the same sheet, and Photo mode is on it
+(screen)	box: Quit, in photo mode	left out: quitting asks the battle's own question
+photo-close.body	box: Quit, in photo mode	left out: quitting asks the battle's own question
+photo-close.yes	box: Quit, in photo mode	left out: quitting asks the battle's own question
+photo-close.no	box: Quit, in photo mode	left out: quitting asks the battle's own question
+key-editor.nav.<group>	key-editor	unchanged: the key editor's groups stay as they were; photo keys answer in a battle
+(screen)	photo-mode	the visit opens, and Escape leaves it
+photo.band-centre	photo-mode	shown, and it acts: sets the tilt-shift band
+photo.band-width	photo-mode	shown, and it acts: sets the tilt-shift band's width
+photo.between	photo-mode	shown, and it acts: the shutter draws that moment while frozen
+photo.between.reason	photo-mode	shown, and it acts: says when the moment cannot be drawn
+photo.blur	photo-mode	shown, and it acts: sets how far the tilt-shift blur reaches
+photo.classic	photo-mode	shown, and it acts: straightens the view
+photo.clock	photo-mode	shown, and it acts: reads the clock
+photo.copy	photo-mode	shown, and it acts: copies the last picture, or says why it cannot
+photo.copy-to-clipboard	photo-mode	shown, and it acts: chooses whether a new picture is copied
+photo.depth	photo-mode	shown, and it acts: opens the depth page
+photo.depth-of-field	photo-mode	shown, and it says why the blur is not drawn
+photo.depth-of-field.reason	photo-mode	shown, and it acts: Needs Full 3D Mode from above; turned, the card keeps no depth
+photo.file	photo-mode	shown, and it acts: reads the file's name
+photo.follow	photo-mode	shown, and it acts: follows a unit for the visit
+photo.frame	photo-mode	shown, and it acts: cycles the frame
+photo.grain	photo-mode	shown, and it acts: changes the grain
+photo.grain-size	photo-mode	shown, and it acts: changes the grain's size
+photo.guides	photo-mode	shown, and it acts: cycles the guides
+photo.haze	photo-mode	shown, and it acts: hazes the picture from above; turned, it says the card keeps no depth
+photo.haze.note	photo-mode	shown, and it acts: says the haze follows the ground
+photo.health	photo-mode	shown, and it acts: draws or hides health bars
+photo.hint	photo-mode	shown, and it acts: brings the panel back
+photo.leave	photo-mode	shown, and it acts: closes the visit
+photo.look	photo-mode	shown, and it acts: changes the grade
+photo.look.rate	photo-mode	shown, and it acts: reads how fast the preview follows
+photo.player-names	photo-mode	shown, and it acts: puts the players' names on the picture or leaves them off
+photo.poster	photo-mode	shown, and it acts: turns the poster on and off
+photo.poster.extent	photo-mode	shown, and it acts: chooses the view, the mark or the map while a poster is on
+photo.roundness	photo-mode	shown, and it acts: changes the vignette's roundness
+photo.saved	photo-mode	shown, and it acts: says the picture was written
+photo.section.camera	photo-mode	shown, and it acts: folds the camera rows
+photo.section.capture	photo-mode	shown, and it acts: folds the capture rows
+photo.section.look	photo-mode	shown, and it acts: folds the look rows
+photo.section.time	photo-mode	shown, and it acts: folds the time rows
+photo.selection	photo-mode	shown, and it acts: draws or hides selection
+photo.size.reason	photo-mode	shown, and it acts: says when a size does not fit in one draw
+photo.smooth	photo-mode	shown, and it acts: sets smooth edges when one draw can hold them
+photo.speed	photo-mode	shown, and it acts: sets the slow speed
+photo.speed.reason	photo-mode	shown, and it acts: says when the speed cannot change
+photo.step	photo-mode	shown, and it acts: steps one tick when it is the panel's button
+photo.step.reason	photo-mode	shown, and it acts: says when a step cannot be taken
+photo.take	photo-mode	shown, and it acts: writes the picture
+photo.tilt	photo-mode	shown, and it acts: offered, and shows why it cannot tilt
+photo.tilt-shift.note	photo-mode	shown, and it acts: says the blur follows the screen row
+photo.tilt.reason	photo-mode	shown, and it acts: says why the view cannot tilt
+photo.time-mode	photo-mode	shown, and it acts: runs, slows or freezes
+photo.time.reason	photo-mode	shown, and it acts: says when the clock cannot change
+photo.turn	photo-mode	shown, and it acts: offered, and shows why it cannot turn
+photo.turn.reason	photo-mode	shown, and it acts: says why the view cannot turn
+photo.vignette	photo-mode	shown, and it acts: changes the vignette
+photo.zoom	photo-mode	shown, and it acts: changes the zoom
+photo.zoom.note	photo-mode	shown, and it acts: reads the zoom
+(screen)	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.back	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.camera	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.camera-item.<n>	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.chat	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.end-card	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.export	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.forward	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.keys	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.keys-card	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.leave	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.library	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.photo	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.play	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.speed	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.speed-1000	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.speed-16000	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.speed-2000	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.speed-4000	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.speed-500	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.speed-8000	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.timeline	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.view	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.view-item.<n>	replay-viewer	unchanged: the replay viewer is a separate piece of work
+replay-viewer.watch-again	replay-viewer	unchanged: the replay viewer is a separate piece of work

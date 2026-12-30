@@ -1,12 +1,92 @@
 # Entering the Boneyards
 
+Total Annihilation's **ENTER** and Kingdoms' **War Room** check the online
+features, game files, Open Annihilation release, mod and Boneyards package
+in that order. The games share the decisions and the update service.
+
+## Kingdoms
+
+Choose multiplayer, then the War Room. The connection question still
+comes first. Cancel a check or decline a question to stay at the connection
+list. **Turn on** enables the disabled update and content checks. Kingdoms
+then checks the archives in the selected game folder against the known
+game files. The game goes on while it reads them, and **Cancel** stops the
+check. The Iron Plague counts when present. Music does not. A missing,
+changed or extra archive stops entry before the release check. The message
+names the file and folder. **Repair…** opens Settings at Game Content.
+Copy the game again from your installation or CD to replace changed files.
+
+If the release check fails or takes half a minute, **Try again** asks
+again. A newer release offers **Update** or **Cancel**. The game stays
+out until it is up to date. A release installed by the updater resumes
+entry on the next start. A release offered on its web page needs a manual
+install. A mod selected in Settings offers **Switch off and enter**.
+The game remembers the mod, restarts without it and resumes entry once.
+On leaving, **Switch on** restarts with that mod and **Not now** leaves it
+off. Either answer clears the reminder. A mod specified at launch requires
+starting again without the mod option.
+
+The last check asks the catalogues for the War Room's own package, id
+`kingdoms-boneyards`. With none listed the entry goes on, as the console is
+part of the game. A listed one is downloaded and installed once, under
+`Expansions/kingdoms/kingdoms-boneyards/`, and again when the catalogue
+lists another. It brings the list of servers offered at login. Files the game wrote there are kept. A download that fails
+or is cancelled leaves the player at the connection list and the installed
+copy as it was. A registry that needs an install ID asks first. Total
+Annihilation's package is a different one, and neither game downloads the
+other's. Settings › Game Content does not list the War Room's package.
+
+The update console lists the game's archives as the bar fills, then gives
+way to login. Headless and unattended runs, game checks and Boneyards
+recordings skip the questions and leave the player's settings and pending
+visit alone. An unattended run still fetches a listed package. Headless
+runs, checks and recordings ask only the registries the player added, never
+one that ships with the game.
+
+### Battles that count
+
+The War Room launches and reports battles only on plain Kingdoms, with or
+without The Iron Plague. A battle hosted or joined there is refused, with
+the reason in the War Room, when:
+
+- a mod is on: "Switch your mod off. The War Room launches and reports
+  battles only on Kingdoms and The Iron Plague.";
+- a mutator is on: "The Boneyards launches and reports games only without
+  mutators. Turn the mutators off to play in the Boneyards.";
+- Developer Mode changes the simulation: "Developer Mode changes the rules
+  of this battle. Turn Developer Mode off in Settings › Developer." Developer
+  Mode with no such change is allowed;
+- Enhanced Mode is on: "Turn Enhanced Mode off to play in the War Room.";
+- an archive is missing, changed or not the game's own: "Ridge.ufo in … is
+  not one of Kingdoms' own files. Leave the War Room and repair it in
+  Settings › Game Content."
+
+When the files or the rules cannot be read, it says "The War Room could not
+check the game files and rules."
+
+The same rules are checked again as the battle begins, on each player's
+machine. The reports of its scores are judged on the rules the battle began
+with, so a setting changed while it is played counts from the next battle.
+The files are checked again before each report. After a refusal the service
+is told that the player has left the battle and nothing more is reported,
+also when the cause is mended. A battle already being played goes on.
+
+In the online battle room the host's Play is refused while any player's
+files differ, the host's own included. The chat names that player once:
+"Kestrel's game files differ from Kingdoms'; they must repair them before
+this battle can start." That player reads "Your game files differ from
+Kingdoms', so this battle cannot start. Leave it and repair them in
+Settings." Once the files match, Play works again.
+
+## Total Annihilation
+
 The main menu always shows a way into the Boneyards. It looks the same
 whether or not the Boneyards expansion is installed. While `by.ccx` is not
 mounted, the Boneyards' art is drawn from the graphic embedded in the game.
 Once that archive is mounted, it is drawn from the archive, and the picture
 is the same.
 
-## The strip and the ENTER plate
+### The strip and the ENTER plate
 
 The way in takes one of two forms, chosen once a run, as the main menu's
 picture is first loaded:
@@ -124,13 +204,24 @@ the plate's ENTER at the default place; and the same with the place
 40,200 in its profile. Its lines are `boneyards menu modes check: strip:
 ...` and `boneyards menu modes check: button: ...`.
 
-## What ENTER does
+### What ENTER does
 
 ENTER, on the strip or the plate, the B key and starting with `-y` do not
 open the Boneyards at once. The game first makes sure of five things, in
 this order, and only then shows the update screen and opens the
 Boneyards. A player never lands in a half-installed or out-of-date
 Boneyards.
+
+Whenever it asks nothing, a line says what it does, from the press to the
+update screen: "Checking Total Annihilation's files…", "Checking for a
+newer Open Annihilation…", "Checking for a newer Boneyards…", "Fetching
+the Boneyards… {percent}%", and "Starting again to enter the Boneyards…"
+when the package it installed is put in use by a restart. The run after
+that restart shows the lines from its first picture. **Cancel** on a check's
+line stays on the main menu. The check of the files can hold the picture
+for some seconds, so it starts only once the frame with its line is shown.
+The questions and the lines are written in the size and the type of the
+Library's questions. A run nobody watches shows none of the lines.
 
 1. **The online features.** The Boneyards needs the check for updates, the
    check for content updates, and, when the registry the package will come
@@ -401,3 +492,12 @@ shown. Guest Login is drawn grey and cannot be chosen. LOGIN stays grey
 until a name and a password are filled. Clicking LOGIN, once it is lit, or
 pressing Enter in the password field, starts the login. A click while
 LOGIN is grey does nothing.
+
+A grey control says why. Pointing at Guest Login, or pressing it, adds "No
+guests. REGISTER makes an account." to the Status list; LOGIN, and Enter in
+a field while the other is empty, add "Type a username and a password to log
+in." One such line ends the list at a time, and what the session reports
+stays above it. In TA: Kingdoms the console's help line says the same for
+Guest Login, its words and the grey sword: "No guests. Register makes an
+account.", "Type your username and password", and "Signing in..." while a
+login is on its way.

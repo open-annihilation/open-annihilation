@@ -47,4 +47,15 @@ struct Slot {
 /// @return the height, in points
 [[nodiscard]] int32_t list_row_height(kit::SizeClass size_class) noexcept;
 
+/// The first entry Large's nav shows. Until the player scrolls the nav it is
+/// the first from which the chosen category is in view.
+///
+/// @param state the chosen category and the nav's scroll
+/// @param categories the nav's entries
+/// @param shown how many entries it shows at once
+/// @return the entry's place, from 0
+[[nodiscard]] int32_t nav_first_shown(
+    const ScreenState& state, const std::vector<CategoryEntry>& categories, int32_t shown
+) noexcept;
+
 } // namespace oa::ui::key_editor

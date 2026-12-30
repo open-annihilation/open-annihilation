@@ -20,14 +20,13 @@ same match export with a picture every 500 ticks as without them. A folder
 that cannot be made stops the run.
 """
 
-import argparse
 import json
 from pathlib import Path
-import struct
 import tempfile
-import zlib
 
 import check_native_brain_match as brain_match
+import native_check
+from native_pictures import png_pixels, png_size
 
 TICKS = 900
 SPACING = 400
@@ -53,77 +52,9 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 INDEX_NAME = "world-shots.jsonl"
 
 
-def read_png(path):
-    """Reads an 8-bit RGB PNG without interlacing. Returns width, height and the pixels."""
-    data = path.read_bytes()
-    if not data.startswith(PNG_SIGNATURE):
-        raise brain_match.ScriptFailure(f"{path.name} is not a PNG")
-    header = None
-    image_data = b""
-    at = len(PNG_SIGNATURE)
-    while at + 12 <= len(data):
-        length = int.from_bytes(data[at:at + 4], "big")
-        kind, body = data[at + 4:at + 8], data[at + 8:at + 8 + length]
-        if zlib.crc32(kind + body) != int.from_bytes(data[at + 8 + length:at + 12 + length], "big"):
-            raise brain_match.ScriptFailure(f"{path.name}: the {kind!r} chunk fails its CRC")
-        if kind == b"IHDR":
-            header = struct.unpack(">IIBBBBB", body)
-        elif kind == b"IDAT":
-            image_data += body
-        at += 12 + length
-    if header is None or header[2:4] != (8, 2) or header[6] != 0:
-        raise brain_match.ScriptFailure(f"{path.name}: the header is {header}, not 8-bit RGB")
-    width, height = header[0], header[1]
-    stride = width * 3
-    rows = zlib.decompress(image_data)
-    if len(rows) != (stride + 1) * height:
-        raise brain_match.ScriptFailure(f"{path.name}: the rows do not fill the picture")
-    pixels = bytearray()
-    above = bytes(stride)
-    for row in range(height):
-        start = row * (stride + 1)
-        kind = rows[start]
-        line = bytearray(rows[start + 1:start + 1 + stride])
-        if kind == 1:
-            for i in range(3, stride):
-                line[i] = (line[i] + line[i - 3]) & 0xFF
-        elif kind == 2:
-            for i in range(stride):
-                line[i] = (line[i] + above[i]) & 0xFF
-        elif kind == 3:
-            for i in range(stride):
-                left = line[i - 3] if i >= 3 else 0
-                line[i] = (line[i] + ((left + above[i]) >> 1)) & 0xFF
-        elif kind == 4:
-            for i in range(stride):
-                left = line[i - 3] if i >= 3 else 0
-                up = above[i]
-                corner = above[i - 3] if i >= 3 else 0
-                estimate = left + up - corner
-                near_left = abs(estimate - left)
-                near_up = abs(estimate - up)
-                near_corner = abs(estimate - corner)
-                if near_left <= near_up and near_left <= near_corner:
-                    chosen = left
-                elif near_up <= near_corner:
-                    chosen = up
-                else:
-                    chosen = corner
-                line[i] = (line[i] + chosen) & 0xFF
-        elif kind != 0:
-            raise brain_match.ScriptFailure(f"{path.name}: row {row} has filter {kind}")
-        pixels += line
-        above = bytes(line)
-    return width, height, bytes(pixels)
-
-
-def png_size(path):
-    """Reads the width and height a PNG's header gives, without its pixels."""
-    data = path.read_bytes()
-    at = len(PNG_SIGNATURE)
-    if not data.startswith(PNG_SIGNATURE) or data[at + 4:at + 8] != b"IHDR":
-        raise brain_match.ScriptFailure(f"{path.name} is not a PNG")
-    return struct.unpack(">II", data[at + 8:at + 16])
+def read_picture(path):
+    """Returns the width, height and RGB bytes of a picture the game wrote."""
+    return png_pixels(path.read_bytes(), path.name, filtered=True)
 
 
 def changed_near(first, second, width, height, scale, x, z):
@@ -159,7 +90,7 @@ def shot_command(extra, ticks=TICKS):
 
 def checked_index(folder, output, ticks, scale):
     """Checks the index and its pictures. Returns the index's records."""
-    require = brain_match.require
+    require = native_check.require
     index = folder / INDEX_NAME
     require(index.is_file(), output, f"{index} was not written")
     text = index.read_text(encoding="utf-8")
@@ -198,7 +129,7 @@ def checked_index(folder, output, ticks, scale):
             output,
             f"{record['width']} by {record['height']} pixels do not cover {world} at scale {scale}",
         )
-        width, height = png_size(folder / record["file"])
+        width, height = png_size((folder / record["file"]).read_bytes(), record["file"])
         require(
             (width, height) == (record["width"], record["height"]),
             output,
@@ -209,16 +140,10 @@ def checked_index(folder, output, ticks, scale):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    native = arguments.native.resolve()
-    game_dir = arguments.game_dir.resolve()
-    require = brain_match.require
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__)
+    native = arguments.native
+    game_dir = arguments.game_dir
+    require = native_check.require
     with tempfile.TemporaryDirectory(prefix="world-shots-", dir=arguments.scratch_root) as scratch:
         work = Path(scratch)
         user = work / "user"
@@ -283,7 +208,7 @@ def main():
             eighth_out,
             "the two scales cover different world rectangles",
         )
-        width, height, pixels = read_png(eighth_folder / eighth[0]["file"])
+        width, height, pixels = read_picture(eighth_folder / eighth[0]["file"])
         black = sum(pixels[at:at + 3] == b"\x00\x00\x00" for at in range(0, len(pixels), 3))
         require(
             black <= MOST_BLACK_SHARE * width * height,
@@ -308,7 +233,7 @@ def main():
         )
         require(status == 0, start_out, f"the play of one tick exited with {status}")
         start = checked_index(start_folder, start_out, [1], 8)
-        start_width, start_height, start_pixels = read_png(start_folder / start[0]["file"])
+        start_width, start_height, start_pixels = read_picture(start_folder / start[0]["file"])
         require(
             (start_width, start_height) == (width, height),
             start_out,
@@ -415,4 +340,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "world shots")

@@ -46,7 +46,7 @@ std::string download_size_text(uint64_t bytes) {
     constexpr uint64_t kB = 1000;
     constexpr uint64_t one_mb = 1000 * 1000;
     if (bytes < one_mb)
-        return std::to_string(bytes / kB) + " " + std::string(geometry::shown_text("kB"));
+        return std::to_string(bytes / kB) + " " + std::string(geometry::shown_text("KB"));
     if (bytes < 100 * one_mb) {
         const uint64_t tenths = bytes * 10 / one_mb;
         return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " " +
@@ -264,6 +264,15 @@ std::string language_hint(const SettingsModel& model, std::size_t line) {
         }
     if (line != 0)
         return {};
+    // The game's data holds the words of the languages the game came in, but
+    // hardly any of its pictures again: the main menu's buttons and the
+    // battle's METAL and ORDERS are drawn with English words. A language
+    // package may bring its own words for them.
+    const languages::Language& chosen =
+        languages::chosen_language(model.settings->language, system_language(model));
+    if (chosen.source == languages::Source::built_in && chosen.tag != languages::english().tag)
+        return "The game's own text and unit names, where its data has them in the language. "
+               "Most words in its pictures stay English.";
     return "The game's own text and unit names, where its data has them in the language.";
 }
 

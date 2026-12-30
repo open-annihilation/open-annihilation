@@ -8,8 +8,9 @@
 // Without --data the scenes are block/…, drawn with a synthetic font. With
 // --data they are game/…, drawn with the installed game's fonts. Both are
 // pictures of drawings without the modern fonts: the program stops when those
-// fonts are beside it. --record writes this run's scenes to the table; without
-// it, the program checks the table.
+// fonts are beside it. --parchment draws them in the other game's colours, as
+// block-parchment/… and game-parchment/…. --record puts this run's scenes in
+// the table and leaves the other groups; without it, the program checks the table.
 
 #include "oa/base/sha256.hpp"
 #include "oa/data/languages.hpp"
@@ -18,6 +19,7 @@
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/notice.hpp"
 #include "oa/ui/engine_settings/prompt.hpp"
+#include "oa/ui/kit/theme.hpp"
 
 #include <algorithm>
 #include <array>
@@ -34,6 +36,7 @@
 
 namespace {
 
+namespace kit = oa::ui::kit;
 namespace settings = oa::ui::engine_settings;
 namespace renderer = oa::ui::frontend_renderer;
 namespace sha256 = oa::base::sha256;
@@ -42,6 +45,9 @@ using settings::Dialog;
 using settings::DialogFonts;
 using settings::DialogKey;
 using settings::Page;
+
+/// The colours every scene is drawn in.
+const kit::Tones* drawn_tones = &kit::olive_tones;
 
 std::vector<std::string> problems;
 
@@ -157,6 +163,8 @@ std::string_view page_slug(Page page) {
         return "accessibility";
     case Page::replays:
         return "replays";
+    case Page::sound:
+        return "sound";
     case Page::mod_keys:
         return "mod-keys";
     case Page::mod_patrol:
@@ -216,7 +224,7 @@ void fill_updates(Dialog& dialog, bool offered) {
 renderer::Surface drawn_class_dialog(const Dialog& dialog, const DialogFonts& fonts) {
     const oa::ui::kit::Metrics& metrics = oa::ui::kit::metrics_of(dialog.size_class);
     renderer::Surface surface = black(metrics.dialog_width, metrics.dialog_height);
-    settings::draw_dialog(surface, {0, 0, 1}, dialog, fonts, {});
+    settings::draw_dialog({&surface, {0, 0, 1}, &fonts, {}, drawn_tones}, dialog);
     return surface;
 }
 
@@ -239,7 +247,7 @@ renderer::Surface drawn_dialog(
 ) {
     renderer::Surface surface =
         black(settings::dialog_width * scale, settings::dialog_height * scale);
-    settings::draw_dialog(surface, {0, 0, scale}, dialog, fonts, icon);
+    settings::draw_dialog({&surface, {0, 0, scale}, &fonts, icon, drawn_tones}, dialog);
     return surface;
 }
 
@@ -298,20 +306,20 @@ settings::Prompt prompt_with(std::vector<settings::PromptButton> buttons, int32_
 renderer::Surface drawn_notice(const settings::Notice& notice, const DialogFonts& fonts) {
     const int32_t height = settings::notice_height(notice, &fonts);
     renderer::Surface surface = black(settings::notice_width, height);
-    settings::draw_notice(surface, {0, 0, 1}, notice, fonts, {});
+    settings::draw_notice({&surface, {0, 0, 1}, &fonts, {}, drawn_tones}, notice);
     return surface;
 }
 
 renderer::Surface drawn_prompt(const settings::Prompt& prompt, const DialogFonts& fonts) {
     const int32_t height = settings::prompt_height(prompt, &fonts);
     renderer::Surface surface = black(settings::notice_width, height);
-    settings::draw_prompt(surface, {0, 0, 1}, prompt, fonts, {});
+    settings::draw_prompt({&surface, {0, 0, 1}, &fonts, {}, drawn_tones}, prompt);
     return surface;
 }
 
 struct Picture {
     std::string name;
-    renderer::Surface surface;
+    renderer::Surface surface{};
 };
 
 void add(std::vector<Picture>& pictures, std::string name, renderer::Surface surface) {
@@ -551,8 +559,14 @@ std::vector<Picture> scenes(const DialogFonts& fonts, const Icon& icon) {
                     look_name = "pressed";
                 for (const bool with_icon : {false, true}) {
                     renderer::Surface surface = black(side, side);
-                    settings::draw_oa_button(
-                        surface, {0, 0, 1}, side, look, fonts, with_icon ? icon.picture() : no_icon
+                    kit::draw_oa_button(
+                        {&surface,
+                         {0, 0, 1},
+                         &fonts,
+                         with_icon ? icon.picture() : no_icon,
+                         drawn_tones},
+                        side,
+                        static_cast<kit::OaButtonState>(look)
                     );
                     std::string name = "button/" + std::to_string(side) + "-" + look_name;
                     if (with_icon)
@@ -564,7 +578,7 @@ std::vector<Picture> scenes(const DialogFonts& fonts, const Icon& icon) {
 
         for (const int32_t side : {20, 32}) {
             renderer::Surface surface = black(side, side);
-            settings::draw_oa_mark(surface, {0, 0, 1}, side, no_icon);
+            kit::draw_oa_mark({&surface, {0, 0, 1}, nullptr, no_icon, drawn_tones}, side);
             add(pictures, "mark/" + std::to_string(side), std::move(surface));
         }
     }
@@ -653,6 +667,7 @@ std::map<std::string, std::string> read_table(const std::filesystem::path& path,
 int main(int argc, char** argv) {
     bool record = false;
     bool data = false;
+    bool parchment = false;
     std::string table;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
@@ -660,6 +675,8 @@ int main(int argc, char** argv) {
             record = true;
         else if (argument == "--data")
             data = true;
+        else if (argument == "--parchment")
+            parchment = true;
         else if (table.empty())
             table = std::string(argument);
         else {
@@ -686,18 +703,25 @@ int main(int argc, char** argv) {
         fonts = settings::load_dialog_fonts(assets);
     }
     const Icon icon = solid_icon();
-    const std::string group = data ? "game" : "block";
+    const std::string group =
+        std::string(data ? "game" : "block") + (parchment ? "-parchment" : "");
+    if (parchment)
+        drawn_tones = &oa::ui::kit::parchment_tones;
     const std::map<std::string, std::string> digests = digests_of(scenes(fonts, icon), group);
     if (!problems.empty()) {
         for (const std::string& text : problems)
             std::cerr << "pixels: " << text << '\n';
         return 1;
     }
-    if (record)
-        return write_table(table, digests) ? 0 : 1;
-
     bool ok = true;
-    const std::map<std::string, std::string> expected = read_table(table, ok);
+    std::map<std::string, std::string> expected = read_table(table, ok);
+    if (record) {
+        std::erase_if(expected, [&](const auto& row) {
+            return row.first.starts_with(group + "/");
+        });
+        expected.insert(digests.begin(), digests.end());
+        return ok && write_table(table, expected) ? 0 : 1;
+    }
     for (const auto& [name, digest] : digests) {
         const auto found = expected.find(name);
         if (found == expected.end()) {

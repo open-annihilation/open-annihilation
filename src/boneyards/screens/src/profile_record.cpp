@@ -6,6 +6,7 @@
 // pages built from them and Profile.def's templates.
 #include "oa/boneyards/screens/profile.hpp"
 
+#include "oa/boneyards/html.hpp"
 #include "text.hpp"
 
 #include <cstdio>
@@ -330,7 +331,7 @@ void read_awards(AwardList* list, const ProfileFields* f) {
         text[0] = '\0';
         if (!read_text(f, key, text))
             return;
-        if (!add_award(list, text))
+        if (!add_award(list, html::field_markup(text).c_str()))
             return;
     }
 }

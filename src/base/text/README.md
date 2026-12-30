@@ -15,6 +15,19 @@ buffers. Target `oa-base-text`, header `oa/base/text.hpp`, namespace
 - `append_terminated` adds as much of a text as fits to the end of the text
   a field holds, again with a terminating zero after it.
 
+- `cut_at_last_dot` writes a terminating zero over the last '.' of a path,
+  even when that dot is in a directory name, and returns the path. A path
+  with no '.' is left as it is.
+
+- `iequals` returns whether two texts are the same apart from ASCII letter
+  case. Only `A` to `Z` fold; every other byte must match exactly, so texts
+  of different lengths are never equal and two empty texts are.
+
+- `convert_escaped_newlines` rewrites, in place, every backslash followed
+  by `n` as a carriage return and a line feed, the line break the games'
+  message texts write that way. The online client's message boxes and the
+  Kingdoms message box call it.
+
 None of them writes outside the field it is given, and `copy_padded` reads
 no further into its text than the field is long. Every compiler the engine
 supports accepts them as they are written: Visual Studio's C library marks
@@ -39,6 +52,10 @@ for a float is missing: macOS before 13.3 and iOS before 16.3, while the
 engine runs on macOS 11 and iOS 15. Its test, `base-text-float`, checks a
 table of floats against `std::to_chars`'s text.
 
-The module is in the base layer and is only headers: they allocate nothing
-and throw nothing. Its test, `base-text`, covers text shorter than, as long
-as and longer than each field.
+`oa/base/text/encoding.hpp` maps Windows-1252 bytes to Unicode and back,
+reads multibyte UTF-8 sequences and appends Unicode characters to a string.
+The five unassigned bytes keep their control characters.
+
+The module is header-only. Only appending to a string can allocate.
+`base-text` checks all 256 code-page bytes in both directions, text shorter
+than, as long as and longer than each field, and a written line break.

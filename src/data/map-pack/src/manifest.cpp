@@ -7,6 +7,7 @@
 #include "oa/formats/oamod.hpp"
 #include "oa/data/content_bundles/content_needs.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <array>
 #include <string>
@@ -82,9 +83,6 @@ constexpr int32_t least_players = 2;
 
 /// The fewest paths a packed map lists: its own OTA and its own TNT.
 constexpr std::size_t least_files_per_map = 2;
-
-/// The game data every pack builds on, when it names a base.
-constexpr std::string_view base_game = "ta-3.1c";
 
 /// The first code point that is not a C0 control character.
 constexpr char32_t first_printable = 0x20;
@@ -447,24 +445,84 @@ void path_shape(
         );
 }
 
-/// Tells whether a path is one a map may list.
+/// Tells whether a byte is a hexadecimal digit, ignoring ASCII case.
 ///
-/// Its own `maps/<stem>.ota` or `maps/<stem>.tnt`, a feature TDF, a feature
-/// animation or a 3DO model. Extensions are compared without regard to case.
+/// @param character the byte
+/// @return true when it is 0-9 or a-f
+bool hex_digit(unsigned char character) {
+    const unsigned char folded = ascii_lower(character);
+    return (folded >= '0' && folded <= '9') || (folded >= 'a' && folded <= 'f');
+}
+
+/// Tells whether a path is one terrain picture, terrain/<8 hex digits>.jpg.
+///
+/// @param path the path
+/// @return true when it has that shape
+bool terrain_picture(std::string_view path) {
+    constexpr std::string_view folder = "terrain/";
+    if (path.size() != folder.size() + 8 + 4 || !under_folder(path, "terrain") ||
+        !ends_ascii(path, ".jpg"))
+        return false;
+    if (path.find('/', folder.size()) != std::string_view::npos)
+        return false;
+    for (std::size_t index = 0; index < 8; ++index)
+        if (!hex_digit(static_cast<unsigned char>(path[folder.size() + index])))
+            return false;
+    return true;
+}
+
+/// Tells whether a path is this map's own file of one extension.
 ///
 /// @param path the path
 /// @param stem the map's stem
-/// @return true when the path is one of those
-bool allowed_map_file(std::string_view path, std::string_view stem) {
-    const std::string ota = std::string{"maps/"} + std::string{stem} + ".ota";
-    const std::string tnt = std::string{"maps/"} + std::string{stem} + ".tnt";
-    if (same_ascii(path, ota) || same_ascii(path, tnt))
-        return true;
+/// @param extension the extension, including the dot
+/// @return true when the path is maps/<stem><extension>
+bool own_map_file(std::string_view path, std::string_view stem, std::string_view extension) {
+    return same_ascii(path, std::string("maps/") + std::string(stem) + std::string(extension));
+}
+
+/// Tells whether a path is a feature TDF, a feature animation or a 3DO model.
+///
+/// @param path the path
+/// @return true when it is one of those
+bool feature_or_model(std::string_view path) {
     if (under_folder(path, "features") && ends_ascii(path, ".tdf"))
         return true;
     if (under_folder(path, "anims") && ends_ascii(path, ".gaf"))
         return true;
     return under_folder(path, "objects3d") && ends_ascii(path, ".3do");
+}
+
+/// Tells whether a path is a map file whose stem is not known yet.
+///
+/// @param path the path
+/// @return true for maps/<name>.ota, .tnt, .crt, .txt or .tdf
+bool maps_companion(std::string_view path) {
+    if (!under_folder(path, "maps") || path.find('/', 5) != std::string_view::npos)
+        return false;
+    return ends_ascii(path, ".ota") || ends_ascii(path, ".tnt") || ends_ascii(path, ".crt") ||
+           ends_ascii(path, ".txt") || ends_ascii(path, ".tdf");
+}
+
+/// Tells whether a path is one a map may list.
+///
+/// Its own `maps/<stem>.ota` or `maps/<stem>.tnt`, a feature TDF, a feature
+/// animation or a 3DO model. A Kingdoms map may also list its own scenario
+/// `maps/<stem>.crt`, its description `maps/<stem>.txt`, its per-map override
+/// `maps/<stem>.tdf`, and terrain pictures `terrain/<8 hex digits>.jpg`.
+/// Extensions are compared without regard to case.
+///
+/// @param path the path
+/// @param stem the map's stem
+/// @param kingdoms whether the pack's games are Kingdoms
+/// @return true when the path is one of those
+bool allowed_map_file(std::string_view path, std::string_view stem, bool kingdoms) {
+    if (own_map_file(path, stem, ".ota") || own_map_file(path, stem, ".tnt"))
+        return true;
+    if (kingdoms && (own_map_file(path, stem, ".crt") || own_map_file(path, stem, ".txt") ||
+                     own_map_file(path, stem, ".tdf") || terrain_picture(path)))
+        return true;
+    return feature_or_model(path);
 }
 
 /// Reads a map's files, reporting every broken rule of every path.
@@ -473,6 +531,7 @@ bool allowed_map_file(std::string_view path, std::string_view stem) {
 /// @param index the map's index
 /// @param stem the map's stem, when it is valid
 /// @param stem_known whether `stem` passed its rule
+/// @param kingdoms whether the pack's games are Kingdoms
 /// @param[out] files the paths, including those that broke a rule
 /// @param[in,out] problems the problems
 void read_files(
@@ -480,6 +539,7 @@ void read_files(
     std::size_t index,
     std::string_view stem,
     bool stem_known,
+    bool kingdoms,
     std::vector<std::string>& files,
     std::vector<Problem>& problems
 ) {
@@ -512,18 +572,21 @@ void read_files(
         }
         files.push_back(item.text);
         path_shape(item.text, file_key, item.position, problems);
-        const bool features = under_folder(item.text, "features") && ends_ascii(item.text, ".tdf");
-        const bool anims = under_folder(item.text, "anims") && ends_ascii(item.text, ".gaf");
-        const bool models = under_folder(item.text, "objects3d") && ends_ascii(item.text, ".3do");
-        const bool allowed = (stem_known && allowed_map_file(item.text, stem)) ||
-                             (!stem_known && (features || anims || models));
+        const bool allowed =
+            stem_known ? allowed_map_file(item.text, stem, kingdoms)
+                       : (feature_or_model(item.text) ||
+                          (kingdoms && (terrain_picture(item.text) || maps_companion(item.text))));
         if (!allowed) {
             add_problem(
                 problems,
                 item.position,
                 file_key,
-                item.text + " is not this map's own OTA or TNT, a feature TDF, a feature animation "
-                            "or a 3DO model"
+                item.text +
+                    (kingdoms ? " is not this map's own OTA, TNT, scenario, description or "
+                                "override, a terrain picture, a feature TDF, a feature animation "
+                                "or a 3DO model"
+                              : " is not this map's own OTA or TNT, a feature TDF, a feature "
+                                "animation or a 3DO model")
             );
         }
         if (stem_known && same_ascii(item.text, ota))
@@ -586,6 +649,7 @@ void read_preview(
 /// @param use whether the entry must be complete
 /// @param id the pack's id, when it is a valid pack id
 /// @param id_known whether `id` passed its rule
+/// @param kingdoms whether the pack's games are Kingdoms
 /// @param[in,out] manifest the manifest being filled
 /// @param[in,out] stems the folded stems already accepted, so a repeat is reported
 /// @param[in,out] problems the problems
@@ -595,6 +659,7 @@ void read_map(
     ManifestUse use,
     std::string_view id,
     bool id_known,
+    bool kingdoms,
     Manifest& manifest,
     std::vector<std::string>& stems,
     std::vector<Problem>& problems
@@ -720,7 +785,7 @@ void read_map(
     if (const oamod::Node* preview = oamod::find_entry(entry, "preview"))
         read_preview(*preview, prefix + ".preview", map.preview, problems);
     if (const oamod::Node* files = require_or_read("files", package))
-        read_files(*files, index, map.stem, stem_known, map.files, problems);
+        read_files(*files, index, map.stem, stem_known, kingdoms, map.files, problems);
     manifest.maps.push_back(std::move(map));
 }
 
@@ -846,12 +911,10 @@ read_requires(const oamod::Node& node, std::string& base, std::vector<Problem>& 
     const oamod::Node* base_node = oamod::find_entry(node, "base");
     if (base_node == nullptr)
         return &node;
-    if (base_node->kind != oamod::NodeKind::string || base_node->text != base_game) {
+    if (base_node->kind != oamod::NodeKind::string ||
+        !oa::data::content_bundles::known_requires_base(base_node->text)) {
         add_problem(
-            problems,
-            base_node->position,
-            "requires.base",
-            "requires.base must be " + std::string{base_game}
+            problems, base_node->position, "requires.base", "requires.base must name a base game"
         );
     } else {
         base = base_node->text;
@@ -963,13 +1026,16 @@ void read_document_manifest(
     oa::data::content_bundles::read_content_needs(
         root,
         requires_block,
-        oa::data::content_bundles::GamesWhenOmitted::totala,
+        oa::data::content_bundles::GamesWhenOmitted::default_game,
         needs,
         need_problems
     );
     for (const oamod::KeyProblem& problem : need_problems)
         add_problem(problems, problem.position, problem.path, problem.message);
+    // A pack for the other title is still a valid manifest. The map lists
+    // grey it while this game is the other one; reading the file does not.
     manifest.supported_games = std::move(needs.supported_games);
+    manifest.supported_games_written = needs.games_written;
     manifest.required_expansions = std::move(needs.required_expansions);
 
     const oamod::Node* maps = oamod::find_entry(root, "maps");
@@ -995,14 +1061,37 @@ void read_document_manifest(
         );
     }
     std::vector<std::string> stems;
+    const bool kingdoms = kingdoms_pack(manifest.supported_games);
     for (std::size_t index = 0; index < maps->children.size(); ++index) {
         read_map(
-            maps->children[index], index, use, manifest.id, id_known, manifest, stems, problems
+            maps->children[index],
+            index,
+            use,
+            manifest.id,
+            id_known,
+            kingdoms,
+            manifest,
+            stems,
+            problems
         );
     }
 }
 
 } // namespace
+
+bool kingdoms_pack(std::span<const std::string> games) {
+    if (games.empty())
+        return false;
+    const oa::platform::GameIdentity& kingdoms = oa::platform::kingdoms();
+    for (const std::string& id : games) {
+        const oa::platform::GameIdentity* game = oa::platform::find_game(id);
+        if (game != &kingdoms)
+            return false;
+        if (id != kingdoms.id && id != kingdoms.demo_bundle_id)
+            return false;
+    }
+    return true;
+}
 
 bool read_manifest(
     std::span<const uint8_t> bytes,

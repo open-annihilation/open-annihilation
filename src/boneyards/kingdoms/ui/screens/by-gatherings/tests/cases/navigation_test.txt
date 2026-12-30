@@ -1,0 +1,40 @@
+open-annihilation reference cases, format 1
+checksum ec859076c59643f0
+What the game does in fixed cases, for navigation_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+create_ready cases 8
+name	shown	dialogue_edit	dialogue_button	edit_letters	edit_length	edit_room	button_state	text_first	first_call	call_count
+empty, state 0	0:0	1:0	2:0	0	0	0	0	0	0	0
+empty, state 2	0:0	1:0	2:0	0	0	0	2	0	0	1
+one letter, state 0	0:0	1:0	2:0	3:1	1	63	0	104	1	1
+one letter, state 2	0:0	1:0	2:0	3:1	1	63	2	104	2	0
+a name, state 0	0:0	1:0	2:0	3:1	9	63	0	104	2	1
+a name, state 2	0:0	1:0	2:0	3:1	9	63	2	104	3	0
+longest, state 0	0:0	1:0	2:0	3:1	63	63	0	104	3	1
+longest, state 2	0:0	1:0	2:0	3:1	63	63	2	104	4	0
+
+create_ready calls 4
+called	argument_count	result	arguments
+0	2	0	2:0	0
+0	2	0	2:0	2
+0	2	0	2:0	2
+0	2	0	2:0	2
+
+password_ready cases 8
+name	shown	dialogue_edit	dialogue_button	edit_letters	edit_length	edit_room	button_state	text_first	first_call	call_count
+empty, state 0	0:0	1:0	2:0	0	0	0	0	0	0	0
+empty, state 2	0:0	1:0	2:0	0	0	0	2	0	0	1
+one letter, state 0	0:0	1:0	2:0	3:1	1	63	0	104	1	1
+one letter, state 2	0:0	1:0	2:0	3:1	1	63	2	104	2	0
+a name, state 0	0:0	1:0	2:0	3:1	9	63	0	104	2	1
+a name, state 2	0:0	1:0	2:0	3:1	9	63	2	104	3	0
+longest, state 0	0:0	1:0	2:0	3:1	63	63	0	104	3	1
+longest, state 2	0:0	1:0	2:0	3:1	63	63	2	104	4	0
+
+password_ready calls 4
+called	argument_count	result	arguments
+0	2	0	2:0	0
+0	2	0	2:0	2
+0	2	0	2:0	2
+0	2	0	2:0	2

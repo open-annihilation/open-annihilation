@@ -33,7 +33,7 @@ inline constexpr int32_t kLocatorPlanetCapacity = 128;
 inline constexpr std::size_t kLocatorNameCapacity = 64;
 inline constexpr std::size_t kLocatorWhereCapacity = 80;
 inline constexpr std::size_t kLocatorStatusCapacity = 32;
-inline constexpr std::size_t kLocatorDetailCapacity = 180;
+inline constexpr std::size_t kLocatorDetailCapacity = 384;
 inline constexpr std::size_t kLocatorQueryCapacity = 64;
 inline constexpr std::size_t kLocatorGameCapacity = 40;
 // The chat entry line. A page prefills "+page Name " into it.
@@ -89,6 +89,14 @@ struct Locator {
     // opens Battle Intelligence so the password can be entered there; the
     // join itself waits for that pane.
     void (*open_join)(void* user, uint32_t area_id, const char* game_id, bool needs_password){};
+
+    // Adds the rows an answer shows, with locator_add_row, for a game whose
+    // answers read differently. The rows of an earlier search are already
+    // cleared, no row is selected, and no battle's intel is asked for. Null
+    // adds the locator's own row. battle_rows also takes the closing answer
+    // of a search that matched nothing, which has no game id.
+    void (*player_rows)(Locator* locator, const LocateReport* report){};
+    void (*battle_rows)(Locator* locator, const GameLocateReport* report){};
 
     int32_t kind{};
     char query[kLocatorQueryCapacity]{};
@@ -170,6 +178,14 @@ void locator_set_query(Locator* locator, const char* query);
 ///
 /// @param[in,out] locator locator; null is ignored
 void locator_search(Locator* locator);
+
+/// Adds an empty result row after the others.
+///
+/// For the player_rows and battle_rows hooks.
+///
+/// @param[in,out] locator locator; null has no rows
+/// @return the row, or null when the list is full
+LocatorResult* locator_add_row(Locator* locator);
 
 /// Selects a result row.
 ///

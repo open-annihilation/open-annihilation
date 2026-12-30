@@ -1,0 +1,30 @@
+open-annihilation reference cases, format 1
+checksum 235aaf17dc4a7ace
+What the game does in fixed cases, for crusades_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+crusades_rect_x_or_width cases 7
+name	self	mode	rect_left	rect_right	rect_top	rect_bottom	result
+mode 0	0:0	0	30	130	40	90	30
+mode 1	0:0	1	30	130	40	90	100
+mode 2	0:0	2	30	130	40	90	30
+mode 3	0:0	3	30	130	40	90	100
+mode 4	0:0	4	30	130	40	90	0
+negative mode	0:0	-1	-5	7	3	4	0
+empty	0:0	1	12	12	9	9	0
+
+crusades_rect_y_or_height cases 6
+name	self	mode	rect_left	rect_right	rect_top	rect_bottom	result
+mode 0	0:0	0	30	130	40	90	40
+mode 1	0:0	1	30	130	40	90	40
+mode 2	0:0	2	30	130	40	90	50
+mode 3	0:0	3	30	130	40	90	50
+mode 4	0:0	4	30	130	40	90	0
+negative mode	0:0	-2	-5	7	3	4	0
+
+crusades_territory_id_less cases 4
+name	first	second	a_terr_id	b_terr_id	result
+less	0:0	1:0	8195	8197	1
+greater	0:0	1:0	9000	8197	0
+equal	0:0	1:0	8197	8197	0
+zero and negative	0:0	1:0	0	-1	1

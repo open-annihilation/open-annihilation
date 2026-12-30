@@ -273,4 +273,39 @@ std::string summary_text(const std::array<bool, 11>& parts, uint32_t mods, bool 
     return text;
 }
 
+std::string kingdoms_ready_text(const std::array<bool, kingdoms_part_count>& present) {
+    const auto on = [&present](std::size_t index) { return present[index]; };
+    std::vector<std::string> expansions;
+    if (on(1))
+        expansions.push_back(detail::tr("Iron Plague"));
+    if (on(2))
+        expansions.push_back(detail::tr("the Boneyards and the Darien Crusades"));
+    std::vector<std::string> others;
+    if (on(3))
+        others.push_back(detail::tr("movies"));
+    if (on(4))
+        others.push_back(detail::tr("music"));
+    if (on(5))
+        others.push_back(detail::tr("extra maps"));
+    if (on(6))
+        others.push_back(detail::tr("the Atlas of Darien"));
+    const std::string game = detail::tr("Total Annihilation: Kingdoms");
+    if (!expansions.empty() && !others.empty())
+        return detail::fill(
+            "{game} with {expansions}, {others}.",
+            {{"game", game},
+             {"expansions", detail::join_and(expansions)},
+             {"others", detail::join_and(others)}}
+        );
+    if (!expansions.empty())
+        return detail::fill(
+            "{game} with {list}.", {{"game", game}, {"list", detail::join_and(expansions)}}
+        );
+    if (!others.empty())
+        return detail::fill(
+            "{game} with {list}.", {{"game", game}, {"list", detail::join_and(others)}}
+        );
+    return detail::fill("{game}.", {{"game", game}});
+}
+
 } // namespace oa::ui::game_files

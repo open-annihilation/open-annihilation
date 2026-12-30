@@ -8,7 +8,7 @@
 // here looks a word up: a caller passes the caption it wants shown.
 #pragma once
 
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/tag_icon.hpp"
 #include "oa/ui/kit/chrome.hpp"
 #include "oa/ui/kit/text.hpp"
@@ -26,7 +26,7 @@ namespace oa::ui::kit {
 
 /// A rectangle in points. One point is one pixel of the 640 by 480 picture.
 /// The same rectangle the settings geometry uses, so it passes straight through.
-using Rect = oa::ui::frontend_renderer::SourceRect;
+using Rect = artless::SourceRect;
 
 /// A one-bit mark the kit draws.
 enum class Mark : uint8_t {
@@ -36,8 +36,6 @@ enum class Mark : uint8_t {
     arrow_closed, ///< an arrow pointing right, 5 by 5
     arrow_open,   ///< an arrow pointing down, 5 by 5
     choice_arrow, ///< a drop-down's arrow, 7 by 4
-    magnifier,    ///< a search field's magnifier, 7 by 7
-    key,          ///< a signing key, 7 by 7
 };
 
 /// Which of the button looks a button is drawn in. Every look has rounded
@@ -270,20 +268,6 @@ enum class ChipState : uint8_t {
     tag,
 };
 
-/// A state icon: a shape the kit draws at the canvas's own pixels, never
-/// from a picture or a one-bit mark, so that it is as crisp at 2x, 3x and
-/// 150% as at 1x (draw_state_icon). The four action icons are rings and
-/// strokes in one colour. The OA badge and the bone are filled shapes in
-/// their own colours.
-enum class StateIcon : uint8_t {
-    circled_check,    ///< a check in a ring: installed and up to date
-    circled_up_arrow, ///< an arrow pointing up in a ring: installed, with an update
-    download_arrow,   ///< an arrow pointing down into a tray: not installed, to get
-    key,              ///< a key, bow and shaft and teeth, with no ring: a registry's signing key
-    oa,               ///< the OA badge: a rounded plate and the letters, in their own colours
-    bone,             ///< a dog bone: off-white with a dark outline, in its own colours
-};
-
 /// A maker's mark drawn under a list row's state icon, or on a registry card.
 enum class MakerMark : uint8_t {
     open_annihilation, ///< the OA badge
@@ -361,7 +345,7 @@ struct ListRowLook {
     Colour badge_colour{}; ///< the badge's face behind its letters
     /// The badge's picture. It refers to pixels the screen keeps, which must
     /// outlive the display list. Empty, the letters or a blank badge show.
-    oa::ui::frontend_renderer::RgbaPicture badge{};
+    artless::RgbaPicture badge{};
     /// A tag icon drawn on badge_colour when the picture is not drawable.
     /// It takes the place of the letters. None leaves the letters, or the
     /// dashed square when there are none.
@@ -378,7 +362,17 @@ struct ListRowLook {
     /// the row has one. None when unset. The row's height does not grow.
     std::optional<MakerMark> maker{};
     std::vector<ChipLook> tags{}; ///< chips on the line after the last line
-    bool selected{};              ///< the row is the chosen one: the accent tint and outline
+    /// The side of the square button the chip's state icon stands in, in
+    /// points. The button has a face while the icon says get or update and
+    /// can act; any other icon stands in the same square without one, so a
+    /// list's icons line up. A maker's mark then stands left of the square.
+    /// 0 draws the icon alone.
+    int32_t icon_button{0};
+    /// The most lines the title takes, in a row with a spacing. A title too
+    /// wide for one line wraps, leaves its byline out, and takes the room of
+    /// the lines under it where the row cannot hold them all.
+    int32_t title_lines{1};
+    bool selected{}; ///< the row is the chosen one: the accent tint and outline
     /// The chosen row drawn as a nav entry: the list's selected fill and the
     /// lime bar, and no accent outline. The keyboard focus keeps its own ring.
     bool selection_bar{false};
@@ -447,7 +441,7 @@ struct TabsLook {
 struct CardLook {
     /// The preview's picture. It refers to pixels the screen keeps, which
     /// must outlive the display list. Empty, the placeholder shows.
-    oa::ui::frontend_renderer::RgbaPicture picture{};
+    artless::RgbaPicture picture{};
     std::string placeholder{};     ///< the words on the empty preview, already looked up
     std::string title{};           ///< the title, already looked up
     std::string subtitle{};        ///< the line under it, already looked up
@@ -456,6 +450,42 @@ struct CardLook {
     bool hovered{};                ///< the pointer is over it: a lighter outline
     /// Faded into the panel, as a locked row is. It still takes a press.
     bool greyed{};
+};
+
+/// A card with a wide art banner at the top, a heading, a wrapped detail
+/// line and room underneath for the caller's own controls (such as action
+/// buttons). Empty picture draws a neutral framed well holding the
+/// placeholder message.
+struct ArtCardLook {
+    /// The banner's art. Refers to pixels the caller keeps. Empty draws the
+    /// neutral well.
+    artless::RgbaPicture picture{};
+    /// A message centred inside the empty well when picture is empty, such
+    /// as what the player can do to fill it, already looked up: body text in
+    /// colour::text_secondary, wrapped to up to three lines no wider than two
+    /// thirds of the well and centred in it, so it fills the space instead of
+    /// leaving an empty block. Empty
+    /// draws the framed well alone.
+    std::string placeholder{};
+    std::string title{}; ///< heading, in TextLevel::label, already looked up
+    /// State or guidance, in TextLevel::small, already looked up: two lines at
+    /// most, a new line in it starting the second.
+    std::string detail{};
+    /// Detail line's colour; unset uses colour::text_tertiary.
+    std::optional<Colour> detail_colour{};
+    bool show_detail_dot{false};   ///< draws a small round status mark before the detail line
+    bool detail_dot_filled{false}; ///< true fills the mark, false outlines it
+    /// Colour of the status mark; unset uses colour::accent when filled and
+    /// colour::text_tertiary when outlined.
+    std::optional<Colour> detail_dot_colour{};
+    /// Art banner height, in points; 0 picks a default share of the card.
+    int32_t art_height{};
+    /// Inner body padding, in points; 0 uses metrics_of(size_class).padding.
+    int32_t padding{};
+    /// Where a vertical cover crop sits, 0 (top) to 100 (bottom).
+    int32_t picture_bias_percent{20};
+    /// Size class whose card radius, spacing and type steps are used.
+    SizeClass size_class{SizeClass::compact};
 };
 
 /// An edge of a rectangle.
@@ -471,8 +501,8 @@ enum class Side : uint8_t {
 struct HoverCardRow {
     /// The label, already looked up. Empty, the value is drawn from the left.
     std::string label{};
-    std::string value{};               ///< the value, already looked up
-    Colour value_colour{colour::text}; ///< the value's colour
+    std::string value{};                ///< the value, already looked up
+    Colour value_colour = colour::text; ///< the value's colour
 };
 
 /// A hover card: a header, label and value rows, a block of lines and an
@@ -510,7 +540,7 @@ struct ProgressLook {
 struct PictureLook {
     /// The picture. It refers to pixels the screen keeps, which must outlive
     /// the display list.
-    oa::ui::frontend_renderer::RgbaPicture picture{};
+    artless::RgbaPicture picture{};
 };
 
 /// What a language card's pill says. The words are the caller's; the state
@@ -532,7 +562,7 @@ struct LanguageCardLook {
     std::string letters{};
     /// The pack's badge. It refers to pixels the screen keeps. Empty, the
     /// letters are drawn on a grey ground, accent while the card is active.
-    oa::ui::frontend_renderer::RgbaPicture badge{};
+    artless::RgbaPicture badge{};
     std::string own_name{};     ///< the language's own name, in the regular font
     std::string english_name{}; ///< its English name, in the small font
     std::string facts{};        ///< the facts line, in the small font
@@ -571,6 +601,12 @@ struct CarouselLook {
     /// The chosen card, from 0: the one the ring marks once it faces the
     /// player. -1 marks the card nearest the centre.
     int32_t chosen{-1};
+    /// Every card but the centre one shows its badge and its own name alone.
+    /// On a small window the small words of a turned card cannot be read.
+    bool side_names_only{false};
+    /// The cards two steps from the centre show their pill, as the others do.
+    /// Off, they leave it out.
+    bool far_pills{false};
 };
 
 /// A step indicator: a letter-spaced line, and one segment a step.
@@ -596,10 +632,10 @@ struct SetupChromeLook {
     /// `{step} · {index} OF {count}`.
     std::string step_pattern{};
     int32_t step_index{1};          ///< the current step, from 1
-    int32_t step_count{1};          ///< how many steps
+    int32_t step_count{1};          ///< how many steps; 0 leaves the indicator out
     std::string skip{"Skip setup"}; ///< the quiet button on the left
-    std::string back{"Back"};       ///< the plain button
-    std::string next{"Next"};       ///< the right-hand button
+    std::string back{"Back"};       ///< the plain button; empty leaves it out
+    std::string next{"Next"};       ///< the right-hand button; empty leaves it out
     /// Pause is plain. Continue, Next and Copy the game are the accent.
     ButtonStyle next_style{ButtonStyle::accent};
     bool skip_hovered{};
@@ -617,14 +653,17 @@ struct SetupChromeLook {
     bool brand{true};
 };
 
-/// A choice card: a radio row with a title and a hint.
+/// A choice card: a row with a mark, a title and a hint.
 struct ChoiceCardLook {
     std::string title{}; ///< the title, in the regular font
     std::string hint{};  ///< the line under it, in the small font
-    bool chosen{};       ///< the radio is filled and the border is the accent
+    bool chosen{};       ///< the mark is filled and the border is the accent
     bool hovered{};      ///< the pointer is over it
     bool held{};         ///< a press is held on it
     bool disabled{};     ///< it takes nothing, and shows no accent
+    /// The mark is a square box with a tick, for a card ticked by itself.
+    /// Off, it is a radio, for one card of several.
+    bool box{false};
 };
 
 /// A coach mark: a numbered card with an accent border. Its rectangle is the
@@ -669,10 +708,10 @@ struct CallToActionLook {
 /// are drawn on face, cut to the whole letters that fit, as a list row cuts
 /// them, with no ellipsis. Otherwise the badge is a dashed blank square.
 struct BadgeLook {
-    oa::ui::frontend_renderer::RgbaPicture picture{}; ///< the picture; empty draws none
-    std::optional<TagIcon> tag{};                     ///< the tag's icon, when there is no picture
-    std::string letters{};     ///< the letters, when there is no picture or tag
-    Colour face{colour::hint}; ///< the ground behind a tag icon or the letters
+    artless::RgbaPicture picture{}; ///< the picture; empty draws none
+    std::optional<TagIcon> tag{};   ///< the tag's icon, when there is no picture
+    std::string letters{};          ///< the letters, when there is no picture or tag
+    Colour face = colour::hint;     ///< the ground behind a tag icon or the letters
 };
 
 /// A drag handle: two columns of four dots. The rectangle it is drawn in

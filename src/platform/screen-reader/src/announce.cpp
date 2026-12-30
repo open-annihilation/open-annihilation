@@ -263,10 +263,27 @@ std::vector<LiveLine> live_lines() {
     return lines;
 }
 
+namespace {
+
+struct SpokenChoice {
+    SpeakChat chat{SpeakChat::all};
+    bool lobby{true};
+    bool ticker{false};
+    LineQueue queue{};
+};
+
+SpokenChoice& spoken_choice() {
+    static SpokenChoice choice;
+    return choice;
+}
+
+} // namespace
+
 void testing_reset_announcements() {
     shown.clear();
     recorded.clear();
     next_live_id = live_region_node;
+    spoken_choice().queue = LineQueue{};
 }
 
 void announce(std::string text, Politeness politeness) {
@@ -295,6 +312,42 @@ std::vector<Announcement> take_announcements() {
     std::vector<Announcement> taken = std::move(recorded);
     recorded.clear();
     return taken;
+}
+
+void set_spoken(SpeakChat chat, bool lobby, bool ticker) noexcept {
+    SpokenChoice& choice = spoken_choice();
+    choice.chat = chat;
+    choice.lobby = lobby;
+    choice.ticker = ticker;
+}
+
+void offer_spoken(SpokenKind kind, SpokenOffer offer, uint64_t now_ms) {
+    if (offer.text.empty() || !announcements_open())
+        return;
+    const SpokenChoice& choice = spoken_choice();
+    bool heard = false;
+    switch (kind) {
+    case SpokenKind::chat:
+    case SpokenKind::whisper:
+        heard = choice.chat == SpeakChat::all;
+        break;
+    case SpokenKind::page:
+        heard = choice.chat == SpeakChat::pages || choice.chat == SpeakChat::all;
+        break;
+    case SpokenKind::lobby:
+        heard = choice.lobby;
+        break;
+    case SpokenKind::ticker:
+        heard = choice.ticker;
+        break;
+    }
+    if (!heard)
+        return;
+    LineQueue& queue = spoken_choice().queue;
+    queue.set_now(now_ms);
+    queue.push(std::move(offer));
+    for (Announcement& line : queue.flush())
+        announce(std::move(line.text), line.politeness);
 }
 
 } // namespace oa::platform::screen_reader

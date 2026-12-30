@@ -41,10 +41,11 @@ constexpr std::size_t kQueueCapacity = 512;
 constexpr int32_t kMaxDelay = 10000;
 constexpr int32_t kDefaultDelay = 1;
 constexpr std::size_t kCensusValues = 6;
-constexpr std::size_t kMaxLocated = 8;
+constexpr std::size_t kMaxLocated = 16;
 constexpr std::size_t kMaxLocatedFields = 12;
 constexpr std::size_t kLocatedTextCapacity = 0x100;
 constexpr const char* kLocatedCommand = "user_located";
+constexpr std::size_t kMaxAreas = 16;
 constexpr std::size_t kMaxRooms = 64;
 constexpr std::size_t kMaxEntries = 32;
 constexpr std::size_t kMaxMembers = 64;
@@ -63,6 +64,9 @@ constexpr int32_t kEnteredOk = 0;
 // The login progress report that confirms the login carries the user id.
 constexpr int32_t kLoginResultStage = 8;
 constexpr int32_t kLoginAccepted = 0;
+// The progress report of a server that was not reached.
+constexpr int32_t kLoginContactStage = 4;
+constexpr int32_t kLoginNotReached = 1;
 constexpr int32_t kAlertPage = 2;
 constexpr const char* kAlertCommand = "system_alert";
 constexpr const char* kUserIdKey = "user_id";
@@ -83,7 +87,8 @@ constexpr std::size_t kNoHttp = SIZE_MAX;
 constexpr int32_t kFetchDone = 0;
 constexpr std::size_t kMaxLaunches = 4;
 constexpr std::size_t kMaxInbound = 16;
-constexpr std::size_t kMaxMatchReplies = 16;
+constexpr std::size_t kMaxMatchReplies = 64;
+constexpr std::size_t kCommandCapacity = 0x20;
 constexpr std::size_t kMaxBattles = 64;
 constexpr int32_t kBattleAdded = 0;
 // battle_info's host side: Arm, Core, or unknown.
@@ -103,12 +108,15 @@ struct Progress {
     bool has_message;
     char message[kMessageCapacity];
     int32_t delay;
+    int32_t login{}; // which login of the session it answers, from 0
 };
+
+enum class FieldType : uint8_t { int32, uint32, text };
 
 // A dossier, profile or ladder field.
 struct TypedField {
     char key[kKeyCapacity];
-    bool is_int;
+    FieldType type;
     int32_t number;
     char text[kTextCapacity];
 };
@@ -145,8 +153,6 @@ struct Feed {
     int32_t delay;
 };
 
-enum class FieldType : uint8_t { int32, uint32, text };
-
 struct LocatedField {
     char key[kKeyCapacity];
     FieldType type;
@@ -178,6 +184,13 @@ struct RoomFields {
     char tag[kTagCapacity];
 };
 
+struct Area {
+    uint32_t area_id{};
+    int32_t activity{};
+    char name[kNameCapacity]{};
+    int32_t delay{};
+};
+
 struct Room {
     RoomFields fields;
     int32_t delay;
@@ -199,8 +212,13 @@ struct Member {
     int32_t rank;
     char allegiance[kAllegianceCapacity];
     char name[kNameCapacity];
+    bool house_known{};
+    uint32_t house_id{};
     int32_t delay;
 };
+
+constexpr char kMemberForm[] =
+    "member takes AREA ROOM USER_ID LATENCY ICON RANK ALLEGIANCE NAME [house HOUSE]";
 
 struct Said {
     uint32_t area_id;
@@ -287,13 +305,21 @@ struct InboundRecord {
     int32_t delay;
 };
 
-// A matchmaking or QuickPlay reply that answers the next outbound record whose text contains
-// command=matchmaking_ or command=quickplay_. A chained line was written with `then` and is
-// delivered in the same answer as the reply it follows.
+// Which outbound records a reply line that names no command answers.
+enum class ReplyTo : uint8_t {
+    lobby,    // matchmaking, QuickPlay and profile changes (reply)
+    crusades, // the requests to the Crusades service (crusades_reply)
+};
+
+// A reply that answers the next outbound record of one command or, when it names none, the next of
+// its kind. A chained line was written with `then` and is delivered in the same answer as the reply
+// it follows, whatever its own kind.
 struct MatchReply {
     char text[kRecordCapacity]{};
     int32_t delay{};
+    ReplyTo to{};
     bool chained{};
+    char command[kCommandCapacity]{}; // the outbound command it answers, or empty
 };
 
 // One battle_info row of an area's list.
@@ -314,6 +340,7 @@ struct Battle {
 struct Script {
     Progress progress[kMaxProgress];
     std::size_t progress_count;
+    int32_t last_login{}; // the last login the progress lines answer, from 0
     TypedField dossier[kMaxDossierFields];
     std::size_t dossier_count;
     int32_t dossier_delay;
@@ -325,9 +352,11 @@ struct Script {
     Feed activity;
     Located located[kMaxLocated];
     std::size_t located_count;
+    Area areas[kMaxAreas];
+    std::size_t area_count{};
     Room rooms[kMaxRooms];
     std::size_t room_count;
-    Entry entries[kMaxEntries];
+    Entry entries[kMaxEntries]{};
     std::size_t entry_count;
     Member members[kMaxMembers];
     std::size_t member_count;
@@ -365,11 +394,13 @@ struct Script {
 
 enum class ReplyKind : uint8_t {
     progress,
+    unlisted_server,
     dossier,
     allegiances,
     census,
     activity,
     located,
+    area,
     room,
     entered,
     member,
@@ -434,6 +465,13 @@ ReplaySent g_sent[kMaxSent];
 std::size_t g_sent_count = 0;
 uint32_t g_user_id = 0; // from the replayed login confirmation
 
+// The login start_login answers next, from 0.
+int32_t g_next_login{};
+
+// The last login asked for, once there is one.
+ReplayLogin g_login{};
+bool g_login_asked{};
+
 RoverLoginProgressFn g_progress = nullptr;
 RoverSystemAlertFn g_alert = nullptr;
 RoverProfileFn g_profile = nullptr;
@@ -443,6 +481,9 @@ RoverCensusFn g_census = nullptr;
 RoverActivityFn g_activity = nullptr;
 RoverLogoutFn g_logout = nullptr;
 RoverLocateFn g_locate = nullptr;
+RoverAreaListFn g_area_list = nullptr;
+// The last area line the areas request matched; it ends the list.
+std::size_t g_last_area{};
 RoverRoomListFn g_room_list = nullptr;
 RoverRoomCreatedFn g_created = nullptr;
 RoomFeeds g_room{};
@@ -454,8 +495,8 @@ Fetch g_fetches[kMaxFetches];
 std::size_t g_fetch_count = 0;
 // The launch line the next host or join request brings.
 std::size_t g_next_launch = 0;
-// The reply line the next matchmaking outbound brings, together with the `then` lines after it.
-std::size_t g_next_match_reply = 0;
+// The reply lines an outbound has already taken.
+bool g_match_reply_taken[kMaxMatchReplies] = {};
 // The battle list enter_battles opened, and the get_battle it may follow.
 uint32_t g_battles_area = 0;
 RoverBattlesDoneFn g_battles_entered = nullptr;
@@ -646,37 +687,39 @@ struct FieldProblems {
 };
 
 constexpr FieldProblems kDossierProblems{
-    "dossier takes KEY int VALUE or KEY string TEXT",
+    "dossier takes KEY int|uint VALUE or KEY string TEXT",
     "a dossier int takes one number",
     "dossier text too long",
-    "a dossier field is int or string"
+    "a dossier field is int, uint or string"
 };
 constexpr FieldProblems kProfileProblems{
-    "profile takes USER_ID KEY int VALUE or USER_ID KEY string TEXT",
+    "profile takes USER_ID KEY int|uint VALUE or USER_ID KEY string TEXT",
     "a profile int takes one number",
     "profile text too long",
-    "a profile field is int or string"
+    "a profile field is int, uint or string"
 };
 constexpr FieldProblems kLadderProblems{
-    "ladder_profile takes USER_ID LADDER_ID SUBID KEY int VALUE or ... KEY string TEXT",
+    "ladder_profile takes USER_ID LADDER_ID SUBID KEY int|uint VALUE or ... KEY string TEXT",
     "a ladder_profile int takes one number",
     "ladder_profile text too long",
-    "a ladder_profile field is int or string"
+    "a ladder_profile field is int, uint or string"
 };
 
-// KEY int VALUE or KEY string TEXT; null when read, otherwise the problem.
+// KEY int|uint VALUE or KEY string TEXT; null when read, otherwise the problem.
 const char* parse_field(Line* line, TypedField* f, const FieldProblems& problems) {
     char type[0x10];
     if (!next_word(line, f->key, sizeof f->key) || !next_word(line, type, sizeof type))
         return problems.shape;
-    if (std::strcmp(type, "int") == 0) {
-        f->is_int = true;
+    if (std::strcmp(type, "int") == 0 || std::strcmp(type, "uint") == 0) {
+        f->type = type[0] == 'i' ? FieldType::int32 : FieldType::uint32;
         if (!next_int(line, &f->number) || !at_end(line))
             return problems.number;
         return nullptr;
     }
-    if (std::strcmp(type, "string") == 0)
+    if (std::strcmp(type, "string") == 0) {
+        f->type = FieldType::text;
         return rest_of_line(line, f->text, sizeof f->text) ? nullptr : problems.text;
+    }
     return problems.type;
 }
 
@@ -823,7 +866,14 @@ const char* parse_entry(Script* s, Line* line, ParseState* state) {
             return "progress takes STAGE RESULT DETAIL_A DETAIL_B [MESSAGE]";
         p.has_message = p.message[0] != '\0';
         p.delay = delay;
+        p.login = s->last_login;
         ++s->progress_count;
+        return nullptr;
+    }
+    if (std::strcmp(command, "next_login") == 0) {
+        if (!at_end(line))
+            return "next_login takes nothing";
+        ++s->last_login;
         return nullptr;
     }
     if (std::strcmp(command, "dossier") == 0) {
@@ -900,6 +950,17 @@ const char* parse_entry(Script* s, Line* line, ParseState* state) {
         ++l.field_count;
         return nullptr;
     }
+    if (std::strcmp(command, "area") == 0) {
+        if (s->area_count == kMaxAreas)
+            return "too many areas";
+        Area& a = s->areas[s->area_count];
+        if (!next_id(line, &a.area_id) || !next_int(line, &a.activity) ||
+            !rest_of_line(line, a.name, sizeof a.name) || a.name[0] == '\0')
+            return "area takes AREA ACTIVITY NAME";
+        a.delay = delay;
+        ++s->area_count;
+        return nullptr;
+    }
     if (std::strcmp(command, "room") == 0) {
         if (s->room_count == kMaxRooms)
             return "too many rooms";
@@ -931,8 +992,17 @@ const char* parse_entry(Script* s, Line* line, ParseState* state) {
         if (!next_id(line, &m.area_id) || !next_id(line, &m.room_id) ||
             !next_id(line, &m.user_id) || !next_int(line, &m.latency) || !next_int(line, &m.icon) ||
             !next_int(line, &m.rank) || !next_word(line, m.allegiance, sizeof m.allegiance) ||
-            !next_word(line, m.name, sizeof m.name) || !at_end(line))
-            return "member takes AREA ROOM USER_ID LATENCY ICON RANK ALLEGIANCE NAME";
+            !next_word(line, m.name, sizeof m.name))
+            return kMemberForm;
+        m.house_known = false;
+        m.house_id = 0;
+        if (!at_end(line)) {
+            char word[sizeof "house"];
+            if (!next_word(line, word, sizeof word) || std::strcmp(word, "house") != 0 ||
+                !next_id(line, &m.house_id) || !at_end(line))
+                return kMemberForm;
+            m.house_known = true;
+        }
         m.delay = delay;
         ++s->member_count;
         return nullptr;
@@ -1081,17 +1151,26 @@ const char* parse_entry(Script* s, Line* line, ParseState* state) {
         ++s->inbound_count;
         return nullptr;
     }
-    if (std::strcmp(command, "reply") == 0 || std::strcmp(command, "then") == 0) {
+    const bool named = std::strcmp(command, "answer") == 0;
+    const bool to_crusades = std::strcmp(command, "crusades_reply") == 0;
+    if (named || to_crusades || std::strcmp(command, "reply") == 0 ||
+        std::strcmp(command, "then") == 0) {
         const bool chained = std::strcmp(command, "then") == 0;
         if (chained && !state->has_match_reply)
             return "then follows a reply";
         if (s->match_count == kMaxMatchReplies)
             return "too many reply entries";
         MatchReply& match = s->match_replies[s->match_count];
+        if (named && !next_word(line, match.command, sizeof match.command))
+            return "answer takes a command and a record";
         if (!rest_of_line(line, match.text, sizeof match.text) || match.text[0] != '{')
-            return chained ? "then takes a record" : "reply takes a record";
+            return chained       ? "then takes a record"
+                   : named       ? "answer takes a command and a record"
+                   : to_crusades ? "crusades_reply takes a record"
+                                 : "reply takes a record";
         match.delay = delay;
         match.chained = chained;
+        match.to = to_crusades ? ReplyTo::crusades : ReplyTo::lobby;
         state->has_match_reply = true;
         ++s->match_count;
         return nullptr;
@@ -1168,12 +1247,15 @@ void set_uint(RoverPropertyBag* bag, const char* key, uint32_t value) {
 }
 
 void set_field(RoverPropertyBag* bag, const TypedField& f) {
-    if (!f.is_int) {
+    if (f.type == FieldType::text) {
         set_text(bag, f.key, f.text);
         return;
     }
     RoverString key = rover_text(f.key);
-    g_real->set_field_int(bag, &key, f.number);
+    if (f.type == FieldType::int32)
+        g_real->set_field_int(bag, &key, f.number);
+    else
+        g_real->set_field_uint(bag, &key, static_cast<uint32_t>(f.number));
     rover_string_release(&key, true);
 }
 
@@ -1258,6 +1340,13 @@ void deliver_alert(const Alert& a) {
     if (g_alert != nullptr)
         g_alert(a.kind, a.text, bag);
     g_real->destroy_property_bag(bag);
+}
+
+void deliver_area(std::size_t index) {
+    const Area& a = g_script.areas[index];
+    uint32_t area_id = a.area_id;
+    if (g_area_list != nullptr)
+        g_area_list(&area_id, a.name, a.activity, index == g_last_area ? 1 : 0);
 }
 
 // A room-list row; the last recorded row of its area ends the listing.
@@ -1497,11 +1586,11 @@ void deliver_launch(std::size_t index) {
             queue(ReplyKind::inbound, i, g_script.inbound[i].delay);
 }
 
-void answer_matchmaking();
+void answer_outbound(const char* text);
 
 /// Records, with its text, every record Rover queued for the Boneyards since
-/// the last pump, taking each as the Boneyards would. A matchmaking or QuickPlay
-/// command takes the next reply line, and the then lines chained to it.
+/// the last pump, taking each as the Boneyards would. Each takes the first reply
+/// line left that answers it, and the then lines chained to it.
 void record_outbound() {
     if (g_rover_state == nullptr)
         return;
@@ -1513,9 +1602,7 @@ void record_outbound() {
             if (rover_record_format(*record, sent.text, sizeof sent.text - 1, &length) ==
                 RoverRecordStatus::Ok) {
                 sent.text[length] = '\0';
-                if (std::strstr(sent.text, "command=matchmaking_") != nullptr ||
-                    std::strstr(sent.text, "command=quickplay_") != nullptr)
-                    answer_matchmaking();
+                answer_outbound(sent.text);
             }
             rover_record_destroy(&record);
             record_send(sent);
@@ -1535,6 +1622,10 @@ void deliver(const Reply& reply) {
             );
         break;
     }
+    case ReplyKind::unlisted_server:
+        if (g_progress != nullptr)
+            g_progress(kLoginContactStage, kLoginNotReached, 0, 0, nullptr);
+        break;
     case ReplyKind::dossier:
         deliver_dossier();
         break;
@@ -1563,6 +1654,9 @@ void deliver(const Reply& reply) {
     case ReplyKind::located:
         deliver_located(g_script.located[reply.index]);
         break;
+    case ReplyKind::area:
+        deliver_area(reply.index);
+        break;
     case ReplyKind::room:
         deliver_room(reply.index);
         break;
@@ -1571,7 +1665,8 @@ void deliver(const Reply& reply) {
         break;
     case ReplyKind::member: {
         const Member& m = g_script.members[reply.index];
-        if (in_room(m.area_id, m.room_id) && g_room.room_info != nullptr)
+        if (in_room(m.area_id, m.room_id) && g_room.room_info != nullptr) {
+            rover_note_member_house(m.house_known, m.house_id);
             g_room.room_info(
                 kRoomAdded,
                 static_cast<int32_t>(m.user_id),
@@ -1581,6 +1676,9 @@ void deliver(const Reply& reply) {
                 m.rank,
                 m.allegiance
             );
+            uint32_t dropped_house = 0;
+            (void)rover_take_member_house(&dropped_house);
+        }
         break;
     }
     case ReplyKind::said: {
@@ -1673,20 +1771,51 @@ bool ROVER_CALL replay_reset_session() {
     return true;
 }
 
+// The server a login names, and whether Rover's list holds it.
+const char* g_named_server{};
+bool g_server_listed{};
+
+void ROVER_CALL note_listed_server(const char* location) {
+    if (location != nullptr && g_named_server != nullptr &&
+        std::strcmp(location, g_named_server) == 0)
+        g_server_listed = true;
+}
+
+bool server_listed(const char* server_name) {
+    g_named_server = server_name;
+    g_server_listed = false;
+    g_real->enumerate_areas(note_listed_server);
+    g_named_server = nullptr;
+    return g_server_listed;
+}
+
 // The login's progress reports, then the alerts no answer brings, each
-// after its delay.
+// after its delay. As with Rover, a login that names no server of the list
+// reaches none; the replay answers the next login in its place.
 bool ROVER_CALL replay_start_login(
-    const char*,
-    const char*,
-    const char*,
+    const char* server_name,
+    const char* username,
+    const char* password,
     RoverLoginProgressFn progress,
     RoverSystemAlertFn system_alert,
     RoverDisconnectFn
 ) {
     g_progress = progress;
     g_alert = system_alert;
+    copy_bounded(g_login.server, sizeof g_login.server, server_name);
+    copy_bounded(g_login.name, sizeof g_login.name, username);
+    copy_bounded(g_login.password, sizeof g_login.password, password);
+    g_login_asked = true;
+    if (!server_listed(server_name)) {
+        queue(ReplyKind::unlisted_server, 0, kDefaultDelay);
+        return true;
+    }
+    const int32_t login = g_next_login;
+    if (g_next_login < g_script.last_login)
+        ++g_next_login;
     for (std::size_t i = 0; i < g_script.progress_count; ++i)
-        queue(ReplyKind::progress, i, g_script.progress[i].delay);
+        if (g_script.progress[i].login == login)
+            queue(ReplyKind::progress, i, g_script.progress[i].delay);
     for (std::size_t i = 0; i < g_script.alert_count; ++i)
         if (!g_script.alerts[i].follows_answer)
             queue(ReplyKind::alert, i, g_script.alerts[i].delay);
@@ -1739,7 +1868,11 @@ bool ROVER_CALL replay_fetch_http_file(
     return true;
 }
 
-bool ROVER_CALL replay_send_logout(int32_t, RoverLogoutFn logged_out) {
+bool ROVER_CALL replay_send_logout(int32_t user_id, RoverLogoutFn logged_out) {
+    ReplaySent sent{};
+    sent.request = ReplayRequest::logout;
+    sent.target_user_id = static_cast<uint32_t>(user_id);
+    record_send(sent);
     g_logout = logged_out;
     queue(ReplyKind::logout, 0, kDefaultDelay);
     return true;
@@ -1844,6 +1977,16 @@ void ROVER_CALL replay_locate_target(const char* name, RoverGameLocatedFn locate
         queue(ReplyKind::game_located, i, delay);
 }
 
+void ROVER_CALL replay_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas) {
+    g_area_list = areas;
+    for (std::size_t i = 0; i < g_script.area_count; ++i) {
+        if ((g_script.areas[i].area_id & area_mask) != area_id)
+            continue;
+        g_last_area = i;
+        queue(ReplyKind::area, i, g_script.areas[i].delay);
+    }
+}
+
 bool ROVER_CALL replay_get_rooms(int32_t area_id, RoverRoomListFn room_list) {
     g_room_list = room_list;
     for (std::size_t i = 0; i < g_script.room_count; ++i)
@@ -1869,7 +2012,7 @@ void answer_entry(const Entering& entering) {
 bool ROVER_CALL replay_enter_room(
     int32_t room_id,
     int32_t area_id,
-    const char*,
+    const char* password,
     RoverRoomEnteredFn entered,
     RoverRoomInfoFn room_info,
     RoverRoomUpdateFn room_update,
@@ -1882,6 +2025,12 @@ bool ROVER_CALL replay_enter_room(
         room_update,
         chat_msg
     };
+    ReplaySent sent{};
+    sent.request = ReplayRequest::enter_room;
+    sent.area_id = feeds.area_id;
+    sent.room_id = feeds.room_id;
+    copy_bounded(sent.password, sizeof sent.password, password);
+    record_send(sent);
     g_room = feeds;
     answer_entry(Entering{false, entered, feeds});
     return true;
@@ -1961,6 +2110,14 @@ void ROVER_CALL replay_send_page_by_name(const char* user_name, const char* mess
     record_send(sent);
 }
 
+void ROVER_CALL replay_send_page_by_id(int32_t user_id, const char* message) {
+    ReplaySent sent{};
+    sent.request = ReplayRequest::page;
+    sent.target_user_id = static_cast<uint32_t>(user_id);
+    copy_bounded(sent.text, sizeof sent.text, message);
+    record_send(sent);
+}
+
 // A creation still awaited is dropped; the answer recorded for the name, in
 // any case, follows.
 void ROVER_CALL replay_create_room(
@@ -2022,7 +2179,11 @@ bool ROVER_CALL replay_enter_battles(
 
 /// Leaves an area's battle list. Rows and an entered answer still queued are dropped, and the
 /// left answer follows.
-bool ROVER_CALL replay_leave_battles(uint32_t, RoverBattlesDoneFn left) {
+bool ROVER_CALL replay_leave_battles(uint32_t area_id, RoverBattlesDoneFn left) {
+    ReplaySent sent{};
+    sent.request = ReplayRequest::leave_battles;
+    sent.area_id = area_id;
+    record_send(sent);
     drop_battle_replies();
     g_battle_info = nullptr;
     g_battles_entered = nullptr;
@@ -2044,24 +2205,39 @@ bool ROVER_CALL replay_get_battle(
     return true;
 }
 
-/// Queues the next reply, and every then line chained to it, for the matchmaking command just sent.
-void answer_matchmaking() {
-    if (g_next_match_reply >= g_script.match_count)
+/// Tells whether a reply line answers an outbound record.
+///
+/// @param match the reply line
+/// @param text the outbound record's text
+/// @return true when the record has the line's command or, for a line naming none, is of its kind:
+///     a request to the Crusades service, or a matchmaking, QuickPlay or profile change record
+bool answers(const MatchReply& match, const char* text) {
+    if (match.command[0] == '\0' && match.to == ReplyTo::crusades)
+        return std::strstr(text, "[Crusades<") != nullptr;
+    if (match.command[0] == '\0')
+        return std::strstr(text, "command=matchmaking_") != nullptr ||
+               std::strstr(text, "command=quickplay_") != nullptr ||
+               std::strstr(text, "command=set_profile>") != nullptr;
+    char field[sizeof "command=>" + kCommandCapacity];
+    std::snprintf(field, sizeof field, "command=%s>", match.command);
+    return std::strstr(text, field) != nullptr;
+}
+
+/// Queues the first reply left that answers a record just sent, and every then line chained to it.
+///
+/// @param text the outbound record's text
+void answer_outbound(const char* text) {
+    for (std::size_t i = 0; i < g_script.match_count; ++i) {
+        const MatchReply& match = g_script.match_replies[i];
+        if (g_match_reply_taken[i] || match.chained || !answers(match, text))
+            continue;
+        g_match_reply_taken[i] = true;
+        queue(ReplyKind::match_reply, i, match.delay);
+        for (std::size_t next = i + 1;
+             next < g_script.match_count && g_script.match_replies[next].chained;
+             ++next)
+            queue(ReplyKind::match_reply, next, g_script.match_replies[next].delay);
         return;
-    if (g_script.match_replies[g_next_match_reply].chained)
-        return;
-    queue(
-        ReplyKind::match_reply, g_next_match_reply, g_script.match_replies[g_next_match_reply].delay
-    );
-    ++g_next_match_reply;
-    while (g_next_match_reply < g_script.match_count &&
-           g_script.match_replies[g_next_match_reply].chained) {
-        queue(
-            ReplyKind::match_reply,
-            g_next_match_reply,
-            g_script.match_replies[g_next_match_reply].delay
-        );
-        ++g_next_match_reply;
     }
 }
 
@@ -2130,6 +2306,9 @@ void ROVER_CALL replay_get_interface(const RoverInterface** out) {
 
 void reset_replies() {
     g_queue_count = 0;
+    g_next_login = 0;
+    g_login = {};
+    g_login_asked = false;
     g_pumps = 0;
     g_sent_count = 0;
     g_user_id = 0;
@@ -2144,6 +2323,7 @@ void reset_replies() {
     g_locate = nullptr;
     g_game_located = nullptr;
     g_game_hit_count = 0;
+    g_area_list = nullptr;
     g_room_list = nullptr;
     g_created = nullptr;
     g_room = RoomFeeds{};
@@ -2156,7 +2336,7 @@ void reset_replies() {
     g_http_complete = nullptr;
     g_fetch_count = 0;
     g_next_launch = 0;
-    g_next_match_reply = 0;
+    std::memset(g_match_reply_taken, 0, sizeof g_match_reply_taken);
     g_battles_area = 0;
     g_battles_entered = nullptr;
     g_battle_info = nullptr;
@@ -2188,12 +2368,14 @@ bool rover_replay_install(const char* path, char* error, std::size_t error_capac
     g_table.request_census = replay_request_census;
     g_table.locate_player = replay_locate_player;
     g_table.locate_target = replay_locate_target;
+    g_table.request_areas = replay_request_areas;
     g_table.get_rooms = replay_get_rooms;
     g_table.enter_room = replay_enter_room;
     g_table.switch_room = replay_switch_room;
     g_table.leave_room = replay_leave_room;
     g_table.send_chat = replay_send_chat;
     g_table.send_page_by_name = replay_send_page_by_name;
+    g_table.send_page_by_id = replay_send_page_by_id;
     g_table.create_room = replay_create_room;
     g_table.match_area_name = replay_match_area_name;
     g_table.get_file_server = replay_get_file_server;
@@ -2250,6 +2432,13 @@ bool rover_replay_sent(std::size_t index, ReplaySent* out) {
     return true;
 }
 
+bool rover_replay_login(ReplayLogin* out) {
+    if (!g_login_asked)
+        return false;
+    *out = g_login;
+    return true;
+}
+
 bool rover_replay_profile(uint32_t user_id, ReplayProfile* out) {
     for (std::size_t a = 0; a < g_script.profile_count; ++a) {
         if (g_script.profiles[a].user_id != user_id)
@@ -2257,7 +2446,7 @@ bool rover_replay_profile(uint32_t user_id, ReplayProfile* out) {
         *out = ReplayProfile{};
         for (std::size_t i = 0; i < g_script.profile_line_count; ++i) {
             const ProfileLine& p = g_script.profile_lines[i];
-            if (p.ladder || p.answer != a || p.field.is_int)
+            if (p.ladder || p.answer != a || p.field.type != FieldType::text)
                 continue;
             if (std::strcmp(p.field.key, "LOGINNAME") == 0)
                 copy_bounded(out->name, sizeof out->name, p.field.text);

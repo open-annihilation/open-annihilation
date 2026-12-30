@@ -9,10 +9,10 @@
 // A reduced-motion ring snaps to quarters. At 2, 3 and 4 points a quarter
 // no two keys touch, and every label that is drawn fits its key.
 
+#include "ink.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/keys.hpp"
@@ -34,10 +34,11 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace paint = oa::ui::paint;
 namespace renderer = oa::ui::frontend_renderer;
 
-constexpr kit::Colour kBlack{0, 0, 0};
+constexpr Ink kBlack{0, 0, 0};
 
 kit::Fonts block_fonts() {
     renderer::TextFont font;
@@ -76,10 +77,10 @@ renderer::Surface black(int32_t width, int32_t height) {
 }
 
 kit::Canvas canvas_on(renderer::Surface& surface, int32_t scale = 1) {
-    return {&surface, {0, 0, scale, {}}, &fonts(), {}};
+    return {&surface, {0, 0, scale, {}}, &fonts(), {}, &kit::olive_tones};
 }
 
-kit::Colour pixel_of(const renderer::Surface& surface, int32_t x, int32_t y) {
+Ink pixel_of(const renderer::Surface& surface, int32_t x, int32_t y) {
     const std::size_t at =
         (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3;
     return {surface.rgb[at], surface.rgb[at + 1], surface.rgb[at + 2]};
@@ -92,7 +93,7 @@ bool inside(int32_t x, int32_t y, const kit::Rect& rect) {
 struct Smooth {
     paint::Canvas pixels;
     paint::Painter painter;
-    kit::Canvas canvas{};
+    kit::Canvas canvas{.tones = &kit::olive_tones};
 
     Smooth(int width, int height, int32_t scale_percent)
         : pixels(paint::make_canvas(width, height)), painter(pixels) {
@@ -139,7 +140,7 @@ void crisp_inside(Draw&& draw, int32_t part_w, int32_t part_h, int32_t scale) {
     bool covered = false;
     for (int32_t y = 0; y < height; ++y) {
         for (int32_t x = 0; x < width; ++x) {
-            const kit::Colour got = pixel_of(first, x, y);
+            const Ink got = pixel_of(first, x, y);
             if (!inside(x, y, pixels))
                 OA_CHECK(got == kBlack);
             covered = covered || got != kBlack;
@@ -157,7 +158,7 @@ void not_doubled(Draw&& draw, int32_t part_w, int32_t part_h) {
     bool doubled = true;
     for (int32_t y = 0; y < part_h && doubled; ++y) {
         for (int32_t x = 0; x < part_w && doubled; ++x) {
-            const kit::Colour source = pixel_of(one, x, y);
+            const Ink source = pixel_of(one, x, y);
             doubled = pixel_of(two, x * 2, y * 2) == source &&
                       pixel_of(two, x * 2 + 1, y * 2) == source &&
                       pixel_of(two, x * 2, y * 2 + 1) == source &&
@@ -312,6 +313,32 @@ void mouse_names_its_buttons() {
     OA_CHECK(fewer.controls.size() == 6);
 }
 
+/// The picture is a mouse's shape: the left and the right button are the
+/// front of one rounded body, so their outer corners stay clear of it, and a
+/// button's category colours the button and not the ground behind it.
+void mouse_buttons_follow_the_body() {
+    kit::MouseLook look;
+    for (const kit::MouseButton button : {kit::MouseButton::left, kit::MouseButton::right})
+        look.buttons[static_cast<std::size_t>(button)].tint = kit::KeyTint::pointer;
+    renderer::Surface surface = black(160, 256);
+    const kit::Rect picture{0, 0, 160, 256};
+    kit::draw_mouse(canvas_on(surface), picture, look);
+    kit::DisplayList list;
+    kit::add_mouse(list, picture, look, 1, "pointer");
+    const kit::Rect& left = list.controls[0].rect;
+    const kit::Rect& right = list.controls[1].rect;
+    const Ink ground{};
+    const auto is_ground = [&](int32_t x, int32_t y) { return pixel_of(surface, x, y) == ground; };
+    // Two points of the design in from each outer corner.
+    OA_CHECK(is_ground(left.x + 8, left.y + 8));
+    OA_CHECK(is_ground(right.x + right.width - 9, right.y + 8));
+    // One face at the inner corners and in the middle of both.
+    const Ink face = pixel_of(surface, left.x + left.width / 2, left.y + left.height / 2);
+    OA_CHECK(!(face == ground));
+    OA_CHECK(pixel_of(surface, left.x + left.width - 3, left.y + 12) == face);
+    OA_CHECK(pixel_of(surface, right.x + 3, right.y + 12) == face);
+}
+
 renderer::Surface draw_mark(kit::KeyMark mark) {
     kit::KeycapLook look;
     look.label = "A";
@@ -321,7 +348,7 @@ renderer::Surface draw_mark(kit::KeyMark mark) {
     return surface;
 }
 
-int grey_of(kit::Colour ink) {
+int grey_of(Ink ink) {
     return (static_cast<int>(ink.r) * 30 + static_cast<int>(ink.g) * 59 +
             static_cast<int>(ink.b) * 11) /
            100;
@@ -364,10 +391,9 @@ void clash_mark_paints_danger() {
     int painted = 0;
     for (uint32_t y = 0; y < surface.height; ++y) {
         for (uint32_t x = 0; x < surface.width; ++x) {
-            const kit::Colour pixel =
-                pixel_of(surface, static_cast<int32_t>(x), static_cast<int32_t>(y));
-            if (pixel.r == kit::colour::danger.r && pixel.g == kit::colour::danger.g &&
-                pixel.b == kit::colour::danger.b)
+            const Ink pixel = pixel_of(surface, static_cast<int32_t>(x), static_cast<int32_t>(y));
+            if (pixel.r == Ink{kit::colour::danger}.r && pixel.g == Ink{kit::colour::danger}.g &&
+                pixel.b == Ink{kit::colour::danger}.b)
                 ++painted;
         }
     }
@@ -381,11 +407,11 @@ double channel(uint8_t value) {
     return std::pow((unit + 0.055) / 1.055, 2.4);
 }
 
-double luminance(kit::Colour ink) {
+double luminance(Ink ink) {
     return 0.2126 * channel(ink.r) + 0.7152 * channel(ink.g) + 0.0722 * channel(ink.b);
 }
 
-double contrast(kit::Colour a, kit::Colour b) {
+double contrast(Ink a, Ink b) {
     double lighter = luminance(a);
     double darker = luminance(b);
     if (lighter < darker)
@@ -493,11 +519,11 @@ bool kept_apart(const kit::Rect& left, const kit::Rect& right) noexcept {
     return apart_x || apart_y;
 }
 
-bool same_ink(kit::Colour pixel, kit::Colour ink) noexcept {
+bool same_ink(Ink pixel, Ink ink) noexcept {
     return pixel.r == ink.r && pixel.g == ink.g && pixel.b == ink.b;
 }
 
-int count_colour(const renderer::Surface& surface, kit::Colour ink) {
+int count_colour(const renderer::Surface& surface, Ink ink) {
     int count = 0;
     for (uint32_t y = 0; y < surface.height; ++y) {
         for (uint32_t x = 0; x < surface.width; ++x) {
@@ -508,7 +534,7 @@ int count_colour(const renderer::Surface& surface, kit::Colour ink) {
     return count;
 }
 
-int count_in(const renderer::Surface& surface, const kit::Rect& rect, kit::Colour ink) {
+int count_in(const renderer::Surface& surface, const kit::Rect& rect, Ink ink) {
     int count = 0;
     for (int32_t y = rect.y; y < rect.y + rect.height; ++y) {
         for (int32_t x = rect.x; x < rect.x + rect.width; ++x) {
@@ -646,7 +672,7 @@ void small_keyboard_keys_stay_apart() {
     const kit::Control* key_a = key_named(fours, "board.key-a");
     OA_CHECK(key_a != nullptr);
     if (key_a != nullptr) {
-        const kit::Colour middle = pixel_of(
+        const Ink middle = pixel_of(
             four, key_a->rect.x + key_a->rect.width / 2, key_a->rect.y + key_a->rect.height / 2
         );
         OA_CHECK(middle == kit::colour::list);
@@ -819,13 +845,13 @@ void main_block_keeps_every_legend() {
     // points, its legend box 10, and a regular glyph 12.
     const kit::Rect picture{0, 0, 240, 48};
     renderer::Surface surface = black(picture.width, picture.height);
-    const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &wide_regular_fonts(), {}};
+    const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &wide_regular_fonts(), {}, &kit::olive_tones};
     kit::draw_keyboard(canvas, picture, look);
     kit::DisplayList list;
     kit::add_keyboard(list, picture, look, 1, "board");
     // A key's legend is ink of its own colour inside it: the text colour on a
     // free key, the ink for the accent on a changed one.
-    const auto inked = [](const renderer::Surface& drawn, const kit::Rect& key, kit::Colour ink) {
+    const auto inked = [](const renderer::Surface& drawn, const kit::Rect& key, Ink ink) {
         for (int32_t y = key.y; y < key.y + key.height; ++y)
             for (int32_t x = key.x; x < key.x + key.width; ++x)
                 if (pixel_of(drawn, x, y) == ink)
@@ -848,7 +874,9 @@ void main_block_keeps_every_legend() {
     whole.main_block = false;
     const kit::Rect board{0, 0, 91 * 4, 25 * 4};
     renderer::Surface whole_surface = black(board.width, board.height);
-    const kit::Canvas whole_canvas{&whole_surface, {0, 0, 1, {}}, &wide_regular_fonts(), {}};
+    const kit::Canvas whole_canvas{
+        &whole_surface, {0, 0, 1, {}}, &wide_regular_fonts(), {}, &kit::olive_tones
+    };
     kit::draw_keyboard(whole_canvas, board, whole);
     kit::DisplayList whole_list;
     kit::add_keyboard(whole_list, board, whole, 1, "board");
@@ -862,7 +890,7 @@ void main_block_keeps_every_legend() {
 /// @param rect where to look
 /// @param ink the colour
 /// @return the columns from the leftmost inked one to the rightmost; 0 for none
-int32_t ink_span(const renderer::Surface& drawn, const kit::Rect& rect, kit::Colour ink) {
+int32_t ink_span(const renderer::Surface& drawn, const kit::Rect& rect, Ink ink) {
     int32_t left = rect.x + rect.width;
     int32_t right = rect.x - 1;
     for (int32_t y = rect.y; y < rect.y + rect.height; ++y)
@@ -893,7 +921,8 @@ void whole_keyboard_keeps_named_legends() {
     // quarter a one-unit key's box is 10, or 12. A small glyph is 5 points
     // and a regular one 12.
     const Expected expected[] = {
-        {5, "ControlLeft", "Ctl"},
+        {5, "ControlLeft", "Ctrl"},
+        {5, "ShiftRight", "Shift"},
         {5, "MetaLeft", "Win"},
         {5, "AltLeft", "Alt"},
         {5, "CapsLock", "Caps"},
@@ -902,13 +931,16 @@ void whole_keyboard_keeps_named_legends() {
         {5, "PageUp", "PU"},
         {5, "Home", "Hm"},
         {4, "F10", ""},
-        {4, "Escape", "Es"},
+        {4, "Escape", "Esc"},
+        {5, "Escape", "Esc"},
+        {5, "Pause", "Pause"},
+        {7, "Pause", "Pause"},
     };
     for (const Expected& want : expected) {
         kit::KeyboardLook look;
         const kit::Rect board{0, 0, 91 * want.quarter, 25 * want.quarter};
         renderer::Surface surface = black(board.width, board.height);
-        const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &wide, {}};
+        const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &wide, {}, &kit::olive_tones};
         kit::draw_keyboard(canvas, board, look);
         kit::DisplayList list;
         kit::add_keyboard(list, board, look, 1, "board");
@@ -944,7 +976,7 @@ void mac_modifiers_keep_their_names() {
     look.keys.push_back(right_option);
     const kit::Rect board{0, 0, 91 * 5, 25 * 5};
     renderer::Surface surface = black(board.width, board.height);
-    const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &wide, {}};
+    const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &wide, {}, &kit::olive_tones};
     kit::draw_keyboard(canvas, board, look);
     kit::DisplayList list;
     kit::add_keyboard(list, board, look, 1, "board");
@@ -983,6 +1015,7 @@ int main() {
     words_match_the_examples();
     keyboard_names_one_control_per_key();
     mouse_names_its_buttons();
+    mouse_buttons_follow_the_body();
     marks_differ_in_shape();
     clash_mark_paints_danger();
     tints_reach_contrast();

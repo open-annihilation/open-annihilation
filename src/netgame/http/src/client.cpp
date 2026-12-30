@@ -6,13 +6,13 @@
 #include "oa/netgame/http/client.hpp"
 
 #include "gzip.hpp"
-#include "lookup.hpp"
+#include "oa/netgame/http/lookup.hpp"
 #include "response_reader.hpp"
 #include "tls.hpp"
 #include "url_request.hpp"
 
 #include "oa/formats/url.hpp"
-#include "oa/netgame/stream_socket.hpp"
+#include "oa/netgame/socket/stream_socket.hpp"
 
 #include <chrono>
 #include <cstring>

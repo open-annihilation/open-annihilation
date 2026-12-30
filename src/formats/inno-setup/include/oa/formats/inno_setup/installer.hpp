@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Reads a Windows installer made by Inno Setup 5.5.7 (Unicode), the kind
-// published as one file. It finds the setup loader's offsets, reads the
-// setup header and the file list, and streams one installed file out of
-// its pieces. Lengths and offsets are checked against the file. A malformed
-// file fails without reading past its end. Nothing in the installer is run.
+// Reads a Windows installer made by Inno Setup 5.5.0 or 5.5.7 (Unicode).
+// It finds the setup loader's offsets, reads the setup header and the file
+// list, and streams one installed file out of its pieces. A slice that is
+// not in the installer file is a companion beside it. Lengths and offsets
+// are checked against the file. A malformed file fails without reading past
+// its end. Nothing in the installer is run.
 #pragma once
 
 #include <atomic>
@@ -88,8 +89,10 @@ class Reader {
     /// Streams one listed file.
     ///
     /// The installer's checksum is checked before any byte of a piece is
-    /// handed to `write`. A piece that is encrypted, split across several
-    /// files, or stored in a form this reader does not undo, fails.
+    /// handed to `write`. Some pieces are the file itself after that check;
+    /// others are still wrapped and are undone after it. A piece that is
+    /// encrypted, split across several files, or stored in a form this reader
+    /// does not undo, fails.
     ///
     /// @param request which file, and where its bytes go
     /// @param[out] result how far the read got

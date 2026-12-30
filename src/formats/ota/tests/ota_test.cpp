@@ -109,6 +109,8 @@ void test_valid() {
     CHECK(map.memory_requirement == "32");
     CHECK(map.map_size == "10 x 10");
     CHECK(map.permitted_player_counts == "2, 3");
+    CHECK(map.kingdom.empty());
+    CHECK(!map.kingdoms_map);
     CHECK(map.schemas.size() == 2);
     if (map.schemas.size() != 2)
         return;
@@ -176,6 +178,60 @@ void test_limits() {
     CHECK(fails_with(schema_with_starts(1, 0, -32769), ErrorCode::number_out_of_range, 0));
 }
 
+void test_kingdoms_map_data() {
+    const auto result = oa::formats::ota::parse(
+        "[GlobalHeader]{\n"
+        "  kingdom=Taros;\n"
+        "  missionname=Gate;\n"
+        "  size=10 x 10;\n"
+        "  memory=32;\n"
+        "  minwindspeed=5;\n"
+        "  maxwindspeed=9;\n"
+        "  tidalstrength=1;\n"
+        "  lavaworld=0;\n"
+        "  hasscenario=1;\n"
+        "  nosealeveltrigger=1;\n"
+        "  waterdoesdamage=1;\n"
+        "  waterdamage=3;\n"
+        "  [Map Data]{\n"
+        "    type=skirmish;\n"
+        "    aiprofile=default;\n"
+        "    [specials]{[special0]{specialwhat=StartPos1;XPos=1;YPos=2;ZPos=3;}}\n"
+        "    [units]{[unit0]{unitname=FOOT;XPos=4;YPos=5;ZPos=6;}}\n"
+        "  }\n"
+        "}\n"
+    );
+    CHECK(result.ok() && !result.error);
+    if (!result.ok())
+        return;
+    const auto& map = *result.metadata;
+    CHECK(map.mission_name == "Gate");
+    CHECK(map.kingdom == "Taros");
+    CHECK(map.has_scenario == "1");
+    CHECK(map.min_wind_speed == "5" && map.max_wind_speed == "9");
+    CHECK(map.tidal_strength == "1" && map.lava_world == "0");
+    CHECK(map.no_sea_level_trigger == "1");
+    CHECK(map.water_does_damage == "1" && map.water_damage == "3");
+    CHECK(map.schemas.empty());
+    CHECK(map.kingdoms_map.has_value());
+    if (!map.kingdoms_map)
+        return;
+    CHECK(map.kingdoms_map->type == "skirmish");
+    CHECK(map.kingdoms_map->ai_profile == "default");
+    CHECK(map.kingdoms_map->specials.size() == 1);
+    CHECK(map.kingdoms_map->units.size() == 1);
+    if (map.kingdoms_map->specials.size() == 1) {
+        const auto& special = map.kingdoms_map->specials[0];
+        CHECK(special.section == "special0" && special.special_what == "StartPos1");
+        CHECK(special.x == 1 && special.y == 2 && special.z == 3);
+    }
+    if (map.kingdoms_map->units.size() == 1) {
+        const auto& unit = map.kingdoms_map->units[0];
+        CHECK(unit.section == "unit0" && unit.unit_name == "FOOT");
+        CHECK(unit.x == 4 && unit.y == 5 && unit.z == 6);
+    }
+}
+
 void test_malformed() {
     // An unterminated comment, at the comment's start.
     CHECK(fails_with("[GlobalHeader]{} /* open", ErrorCode::malformed, 17));
@@ -200,6 +256,7 @@ void test_malformed() {
 
 int main() {
     test_valid();
+    test_kingdoms_map_data();
     test_limits();
     test_malformed();
     if (failures != 0) {

@@ -1,0 +1,51 @@
+open-annihilation reference cases, format 1
+checksum e90a09c5f4f2247e
+What the game does in fixed cases, for room_lists_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+add_slider_child cases 4
+name	label	list	parent_calls	parent_left	parent_top	parent_width	parent_limit	parent_count	parent_calls_range	slider_calls	slider_calls_bind	first_change	change_count	first_call	call_count
+room to grow	7	0:0	1:0	11	22	33	10	3	12194064	3:0	15642640	0	1	0	7
+already full	7	0:0	1:0	11	22	33	3	3	12194064	3:0	15642640	1	0	7	7
+empty list	9	0:0	1:0	-4	0	100	5	0	12194064	3:0	15642640	1	1	14	7
+negative count	1	0:0	1:0	1	2	3	8	-1	12194064	3:0	15642640	2	4	21	7
+
+add_slider_child changes 6
+buffer	offset	value
+0	125	0x04
+0	125	0x01
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+
+add_slider_child calls 28
+called	argument_count	result	arguments
+0	1	2:0	121
+1	1	2:0	2:0
+2	7	0	2:0	11	22	33	20	0	0
+3	3	0	2:0	7	1
+4	2	0	0:0	2:0
+5	2	0	0:0	3
+6	1	0	0:0
+0	1	2:0	121
+1	1	2:0	2:0
+2	7	0	2:0	11	22	33	20	0	0
+3	3	0	2:0	7	1
+4	2	0	0:0	2:0
+5	2	0	0:0	2
+6	1	0	0:0
+0	1	2:0	121
+1	1	2:0	2:0
+2	7	0	2:0	4294967292	0	100	20	0	0
+3	3	0	2:0	9	1
+4	2	0	0:0	2:0
+5	2	0	0:0	0
+6	1	0	0:0
+0	1	2:0	121
+1	1	2:0	2:0
+2	7	0	2:0	1	2	3	20	0	0
+3	3	0	2:0	1	1
+4	2	0	0:0	2:0
+5	2	0	0:0	4294967295
+6	1	0	0:0

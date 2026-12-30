@@ -1,0 +1,20 @@
+@abnar-setup@
+Setup SHA-256: df4b71d10d0db7157c4a24e3c6c70ef93012178690422fdfa7ce8c35c6a56107
+@abnar-ground@
+Play area: 512x432 pixels.
+@abnar-loading@
+LIVE slot 127 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000
+LIVE slot 244 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000
+Requested match seed: 7
+MOVE slot 127 Move_Ground target XYZ 42991616,4063232,199229440
+Model slot 127 at 283,191 layers 260,146..323,213 empty shadow projected
+FINAL slot 127 ARAKING #14 XYZ 40595387,4063232,199636747 facing 50904 health 16000
+FINAL slot 244 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000
+MOVE slot 127 final XYZ 40595387,4063232,199636747 has not reached the goal
+SEARCH worked 1 seeds 0 expansions 0
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 336,2824 pixels, visible units: 1.
+Mixed shroud cells: 63.
+@renderer-ladder@
+Ticks run: 21 of 21.

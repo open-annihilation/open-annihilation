@@ -20,7 +20,7 @@
 #include "oa/boneyards_test/installs.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
 #include "oa/boneyards/screens/contents.hpp"
-#include "oa/boneyards/screens/rand15.hpp"
+#include "oa/base/rand15.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -368,7 +368,7 @@ void test_recon(Data* data) {
     // again as the console opens.
     g_log.census.clear();
     const uint32_t requests = frame->census_requests;
-    screens::rand15_seed(1);
+    oa::base::rand15::rand15_seed(1);
     ReconConsole* console = open_recon(frame, 1);
     if (console == nullptr)
         return;
@@ -498,7 +498,7 @@ void test_recon(Data* data) {
     const int32_t before = state.static_frame;
     console->state.wind_countdown = 1;
     console->state.wind = 1000;
-    screens::rand15_seed(7);
+    oa::base::rand15::rand15_seed(7);
     tick(1);
     CHECK(state.pan_scroll == (scroll + 1) % 2440);
     CHECK(state.pan_end == (scroll + 1 + screens::kReconPanWidth) % 2440);

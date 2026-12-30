@@ -17,7 +17,7 @@ namespace words {
 
 /// The amber line on a mutator an On mutator needs.
 inline constexpr std::string_view line_needed_by = "Needed by {name}";
-/// An Off mutator that is not installed. Switching it on downloads it.
+/// An Off mutator that is not installed and says neither what it does nor who made it.
 inline constexpr std::string_view line_not_installed =
     "Not installed: switching it on downloads it";
 /// Why a mutator cannot be switched on here, or an incompatible verdict.
@@ -38,10 +38,10 @@ inline constexpr std::string_view blocked_prerequisite_any =
     oa::ui::library::words::blocked_prerequisite_any;
 /// One option on a row, the Library's Options fact form.
 inline constexpr std::string_view option_line = "{label}: {value}";
-/// The clash choice on a row that brings units or weapons.
-inline constexpr std::string_view clash_label = "Units and weapons";
+/// The clash choice on a row that brings units or weapons: what becomes of those the game has.
+inline constexpr std::string_view clash_label = "Units already in the game";
 /// The clash choice's Add value.
-inline constexpr std::string_view clash_add = "Add";
+inline constexpr std::string_view clash_add = "Keep both";
 /// The clash choice's Replace value.
 inline constexpr std::string_view clash_replace = "Replace";
 /// The footer's count of mutators that are on.
@@ -140,7 +140,7 @@ inline constexpr std::string_view switch_off = "Off";
 /// A switch's On half. The catalogue's shared On.
 inline constexpr std::string_view switch_on = "On";
 /// The clash strip's Add caption, on a mutator that brings units or weapons.
-inline constexpr std::string_view clash_mode_add = "Add";
+inline constexpr std::string_view clash_mode_add = "Keep both";
 /// The clash strip's Replace caption.
 inline constexpr std::string_view clash_mode_replace = "Replace";
 /// The details' order label.

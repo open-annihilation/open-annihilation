@@ -3,20 +3,16 @@
 
 // The brain's units, weapons and features. Names are a registry table built
 // once here, so a later lookup does not walk the match's records.
-#include "definitions.hpp"
+#include "oa/sim/brains/detail/definitions.hpp"
 
-#include "handles_internal.hpp"
-#include "internal.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
 
-#include "oa/core/unit.h"
-#include "oa/core/world.h"
 #include "oa/data/field_schema.hpp"
 #include "oa/data/script_host/f32.hpp"
 #include "oa/data/script_host/fixed.hpp"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/sim/brains/handles.hpp"
-#include "oa/sim/combat_state.hpp"
-#include "oa/sim/match_runtime.hpp"
 
 #include "lua.hpp"
 
@@ -40,15 +36,7 @@ constexpr const char* unit_names = "oa.brain.unit_names";
 constexpr const char* weapon_names = "oa.brain.weapon_names";
 constexpr const char* feature_names = "oa.brain.feature_names";
 
-// The weapon record at a slot, including one past the first 256. Null when
-// the slot is past the table.
-const oa::WeaponDef* weapon_slot(const oa::World& world, uint32_t slot) noexcept {
-    if (slot >= oa::world_weapon_def_count(&world))
-        return nullptr;
-    return oa::world_weapon_def(&world, oa::oa_ref_from_index(slot));
-}
-
-enum class Kind : uint8_t { unit = 1, weapon = 2, feature = 3 };
+using Kind = DefinitionKind;
 
 struct CollectionBox {
     uint8_t kind{};
@@ -96,30 +84,6 @@ const char* name_registry(uint8_t kind) noexcept {
     return unit_names;
 }
 
-const oa::World* world_of(lua_State* lua) noexcept {
-    Seat* seat = seat_of(lua);
-    if (seat == nullptr)
-        return nullptr;
-    if (seat->match == nullptr)
-        return seat->calls.host.world;
-    return &seat->match->state();
-}
-
-std::string_view chars_of(const char* text, std::size_t room) noexcept {
-    std::size_t length = 0;
-    if (text != nullptr) {
-        while (length < room && text[length] != '\0')
-            ++length;
-    }
-    return std::string_view(text == nullptr ? "" : text, length);
-}
-
-std::span<const oa::FeatureDef> feature_table(const oa::World& world) noexcept {
-    if (world.feature_defs == nullptr || world.feature_def_count == 0)
-        return {};
-    return std::span<const oa::FeatureDef>(world.feature_defs, world.feature_def_count);
-}
-
 RecordBox* test_record(lua_State* lua, int index) {
     return record_of(lua, index);
 }
@@ -154,40 +118,20 @@ bool read_box(
     lua_State* lua, const RecordBox& box, std::string_view key, FieldValue& out
 ) noexcept {
     Seat* seat = seat_of(lua);
-    const oa::World* world = world_of(lua);
-    if (seat == nullptr || world == nullptr)
+    if (!seat)
         return false;
-    if (box.kind == static_cast<uint8_t>(Kind::unit)) {
-        if (world->unit_defs == nullptr || box.index >= world->unit_def_count)
-            return false;
-        const data::unit_definitions::UnitDefinition* definition = nullptr;
-        if (seat->match == nullptr) {
-            if (seat->plain_definitions != nullptr &&
-                static_cast<std::size_t>(box.index) < seat->plain_definition_count)
-                definition = &seat->plain_definitions[box.index];
-        } else {
-            definition = seat->match->unit_definition(box.index);
-        }
-        return read_unit_field(world->unit_defs[box.index], definition, key, out);
-    }
-    if (box.kind == static_cast<uint8_t>(Kind::weapon)) {
-        const oa::WeaponDef* weapon = weapon_slot(*world, box.index);
-        if (weapon == nullptr)
-            return false;
-        return read_weapon_field(*weapon, key, out);
-    }
-    if (world->feature_defs == nullptr || box.index >= world->feature_def_count)
-        return false;
-    return read_feature_field(world->feature_defs[box.index], feature_table(*world), key, out);
+    const auto& hooks = seat->hooks;
+    const auto kind = static_cast<Kind>(box.kind);
+    if (hooks.live_tables)
+        return hooks.definition_field(hooks.context, kind, box.index, key, out);
+    return kind == Kind::unit && box.index < hooks.types.size() &&
+           read_plain_field(hooks.types[box.index], key, out);
 }
 
 void push_categories(lua_State* lua, const FieldValue& value) {
     lua_newtable(lua);
-    if (value.listed == nullptr)
-        return;
-    const auto& categories = value.listed->categories;
-    for (std::size_t row = 0; row < categories.size(); ++row) {
-        const auto& item = categories[row];
+    for (std::size_t row = 0; row < value.category_count; ++row) {
+        const auto item = value.category(value.categories, row);
         script_host::charge_work(
             lua, script_host::element_charge + script_host::units_for_bytes(item.size())
         );
@@ -339,24 +283,9 @@ int method_damage(lua_State* lua) {
             return 0;
     }
     Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr)
+    int32_t amount{};
+    if (!seat || !seat->hooks.weapon_damage(seat->hooks.context, box->index, type, amount))
         return 0;
-    const auto* weapon = seat->match->weapon_definition(static_cast<uint8_t>(box->index));
-    if (weapon == nullptr)
-        return 0;
-    int32_t amount = static_cast<int32_t>(weapon->default_damage);
-    if (!none) {
-        const auto* definition = seat->match->unit_definition(type);
-        std::string_view name{};
-        const oa::World& world = seat->match->state();
-        if (definition != nullptr) {
-            name = std::string_view(definition->unit_name.data(), definition->unit_name.size());
-        } else if (world.unit_defs != nullptr && type < world.unit_def_count) {
-            name =
-                chars_of(world.unit_defs[type].unit_name, sizeof world.unit_defs[type].unit_name);
-        }
-        amount = sim::combat_state::damage_against(*weapon, name);
-    }
     lua_pushinteger(lua, static_cast<lua_Integer>(amount));
     return 1;
 }
@@ -423,85 +352,80 @@ bool lookup_name(
     return found;
 }
 
-bool record_at(lua_State* lua, uint8_t kind, lua_Integer number, uint16_t* index) noexcept {
-    const oa::World* world = world_of(lua);
-    if (world == nullptr || index == nullptr)
+uint32_t slots(const SeatHooks& hooks, Kind kind) noexcept {
+    if (hooks.live_tables)
+        return hooks.definition_count(hooks.context, kind);
+    return kind == Kind::unit ? static_cast<uint32_t>(hooks.types.size()) : 0;
+}
+
+bool record_at(lua_State* lua, uint8_t tag, lua_Integer number, uint16_t* index) noexcept {
+    const Seat* seat = seat_of(lua);
+    if (!seat || !index)
         return false;
-    if (kind == static_cast<uint8_t>(Kind::unit)) {
-        if (world->unit_defs == nullptr || number < 1 ||
-            static_cast<uint32_t>(number) >= world->unit_def_count)
+    const auto& hooks = seat->hooks;
+    const auto kind = static_cast<Kind>(tag);
+    const uint32_t count = slots(hooks, kind);
+    if (kind == Kind::weapon) {
+        if (number < 0 || number > 0xffff || number >= count ||
+            hooks.definition_name(hooks.context, kind, static_cast<uint32_t>(number)).empty())
             return false;
-        *index = static_cast<uint16_t>(number);
-        return true;
-    }
-    if (kind == static_cast<uint8_t>(Kind::feature)) {
-        if (world->feature_defs == nullptr || number < 1 ||
-            static_cast<uint32_t>(number) > world->feature_def_count)
+    } else {
+        if (number < 1)
             return false;
-        *index = static_cast<uint16_t>(number - 1);
-        return true;
+        if (kind == Kind::feature)
+            --number;
+        if (hooks.live_tables ? static_cast<uint32_t>(number) >= count
+                              : static_cast<std::size_t>(number) >= count)
+            return false;
     }
-    if (number < 0 || number > static_cast<lua_Integer>(0xffff))
-        return false;
-    const auto slot = static_cast<uint32_t>(number);
-    const oa::WeaponDef* weapon = weapon_slot(*world, slot);
-    if (weapon == nullptr || weapon->key[0] == '\0')
-        return false;
-    *index = static_cast<uint16_t>(slot);
+    *index = static_cast<uint16_t>(number);
     return true;
 }
 
 bool next_record(
-    lua_State* lua, uint8_t kind, lua_Integer cursor, lua_Integer* key, uint16_t* index
+    lua_State* lua, uint8_t tag, lua_Integer cursor, lua_Integer* key, uint16_t* index
 ) {
-    const oa::World* world = world_of(lua);
-    if (world == nullptr || key == nullptr || index == nullptr)
+    const auto* seat = seat_of(lua);
+    if (!seat || !seat->hooks.live_tables || !key || !index)
         return false;
-    if (kind == static_cast<uint8_t>(Kind::weapon)) {
-        const uint32_t count = oa::world_weapon_def_count(world);
-        if (cursor >= static_cast<lua_Integer>(count))
+    const auto& hooks = seat->hooks;
+    if (tag == static_cast<uint8_t>(Kind::weapon)) {
+        const auto count = slots(hooks, Kind::weapon);
+        if (cursor >= count)
             return false;
-        const lua_Integer start = cursor < 0 ? lua_Integer{0} : cursor + 1;
-        for (lua_Integer slot = start; slot < static_cast<lua_Integer>(count); ++slot) {
-            const oa::WeaponDef* weapon = weapon_slot(*world, static_cast<uint32_t>(slot));
-            if (weapon == nullptr || weapon->key[0] == '\0')
+        for (lua_Integer i = cursor < 0 ? 0 : cursor + 1; i < count; ++i) {
+            if (hooks.definition_name(hooks.context, Kind::weapon, static_cast<uint32_t>(i))
+                    .empty())
                 continue;
-            *key = slot;
-            *index = static_cast<uint16_t>(slot);
+            *key = i;
+            *index = static_cast<uint16_t>(i);
             return true;
         }
         return false;
     }
-    const lua_Integer next = cursor + 1;
-    if (!record_at(lua, kind, next, index))
+    if (!record_at(lua, tag, cursor + 1, index))
         return false;
-    *key = next;
+    *key = cursor + 1;
     return true;
 }
 
 int collection_each(lua_State* lua);
 
-lua_Integer collection_length(lua_State* lua, uint8_t kind) noexcept {
-    const oa::World* world = world_of(lua);
-    if (world == nullptr)
+lua_Integer collection_length(lua_State* lua, uint8_t tag) noexcept {
+    const auto* seat = seat_of(lua);
+    if (!seat)
         return 0;
-    if (kind == static_cast<uint8_t>(Kind::unit)) {
-        if (world->unit_defs == nullptr || world->unit_def_count == 0)
-            return 0;
-        return static_cast<lua_Integer>(world->unit_def_count - 1);
-    }
-    if (kind == static_cast<uint8_t>(Kind::feature)) {
-        if (world->feature_defs == nullptr)
-            return 0;
-        return static_cast<lua_Integer>(world->feature_def_count);
-    }
+    const auto kind = static_cast<Kind>(tag);
+    const auto& hooks = seat->hooks;
+    const auto count = slots(hooks, kind);
+    if (kind == Kind::unit)
+        return count ? count - 1 : 0;
+    if (kind == Kind::feature)
+        return count;
     lua_Integer used = 0;
-    const uint32_t count = oa::world_weapon_def_count(world);
-    for (uint32_t slot = 0; slot < count; ++slot) {
-        const oa::WeaponDef* weapon = weapon_slot(*world, slot);
-        if (weapon != nullptr && weapon->key[0] != '\0')
+    for (uint32_t i = 0; i < count; ++i)
+        if (!hooks.definition_name(hooks.context, kind, i).empty())
             ++used;
-    }
     return used;
 }
 
@@ -647,34 +571,19 @@ void build_names(lua_State* lua, Seat& seat) {
     lua_newtable(lua);
     lua_newtable(lua);
     lua_newtable(lua);
-    const oa::World* world = seat.match == nullptr ? nullptr : &seat.match->state();
-    if (world != nullptr && world->unit_defs != nullptr) {
-        for (uint32_t type = 1; type < world->unit_def_count; ++type) {
-            remember_name(
-                lua,
-                -3,
-                chars_of(world->unit_defs[type].unit_name, sizeof world->unit_defs[type].unit_name),
-                static_cast<lua_Integer>(type)
-            );
-        }
-    }
-    if (world != nullptr) {
-        const uint32_t count = oa::world_weapon_def_count(world);
-        for (uint32_t slot = 0; slot < count; ++slot) {
-            const oa::WeaponDef* weapon = weapon_slot(*world, slot);
-            if (weapon == nullptr || weapon->key[0] == '\0')
-                continue;
-            remember_name(lua, -2, chars_of(weapon->key, sizeof weapon->key), slot);
-        }
-    }
-    if (world != nullptr && world->feature_defs != nullptr) {
-        for (uint32_t row = 0; row < world->feature_def_count; ++row) {
-            remember_name(
-                lua,
-                -1,
-                chars_of(world->feature_defs[row].name, sizeof world->feature_defs[row].name),
-                static_cast<lua_Integer>(row)
-            );
+    const auto& hooks = seat.hooks;
+    if (!seat.match) {
+        for (std::size_t type = 1; type < hooks.types.size(); ++type)
+            remember_name(lua, -3, hooks.types[type].unit_name, static_cast<lua_Integer>(type));
+    } else {
+        for (auto kind : {Kind::unit, Kind::weapon, Kind::feature}) {
+            const uint32_t count = slots(hooks, kind);
+            const int table = static_cast<int>(kind) - 4;
+            for (uint32_t i = kind == Kind::unit ? 1u : 0u; i < count; ++i) {
+                const auto name = hooks.definition_name(hooks.context, kind, i);
+                if (kind != Kind::weapon || !name.empty())
+                    remember_name(lua, table, name, i);
+            }
         }
     }
     lua_setfield(lua, LUA_REGISTRYINDEX, feature_names);
@@ -698,9 +607,8 @@ bool unit_record(lua_State* lua, int index, uint16_t* type) noexcept {
 }
 
 bool type_in_table(lua_State* lua, uint16_t type) noexcept {
-    const oa::World* world = world_of(lua);
-    return world != nullptr && world->unit_defs != nullptr && type >= 1 &&
-           type < world->unit_def_count;
+    const auto* seat = seat_of(lua);
+    return seat && type >= 1 && type < slots(seat->hooks, Kind::unit);
 }
 
 int getter_type(lua_State* lua) {
@@ -708,12 +616,15 @@ int getter_type(lua_State* lua) {
     if (check_unit(lua, 1, "type", &ref) != 0)
         return 0;
     Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr || !unit_current(*seat->match, ref))
+    if (seat == nullptr)
         return 0;
-    const oa::Unit* unit = oa::world_unit_at(&seat->match->state(), ref.slot);
-    if (unit == nullptr || unit->type_index == 0)
+    UnitValue type;
+    if (unit_current_for_seat(*seat, ref))
+        seat->hooks.unit_field(seat->hooks.context, ref.slot, UnitField::type_index, &type);
+    const auto index = static_cast<uint16_t>(type.whole);
+    if (index == 0 || !type_in_table(lua, index))
         return 0;
-    push_record(lua, static_cast<uint8_t>(Kind::unit), unit->type_index);
+    push_record(lua, static_cast<uint8_t>(Kind::unit), index);
     return 1;
 }
 

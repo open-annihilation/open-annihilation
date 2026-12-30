@@ -11,7 +11,8 @@
 #include "oa/data/limits.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
 #include "oa/platform/preferences.hpp"
-#include "oa/present/text_style.hpp"
+#include "oa/present/game_text/text_style.hpp"
+#include "oa/present/renderer.hpp"
 #include "oa/ui/pad_controls.hpp"
 
 #include <array>
@@ -126,9 +127,15 @@ inline constexpr std::string_view expansions_prefix = "open-annihilation.expansi
 /// went off (the content choice). Absent, no such note is waiting. The
 /// sentence is chosen from this token.
 inline constexpr std::string_view content_note = "open-annihilation.content-note";
-/// "software", "hardware-2d", "legacy-3d" or "full-3d"
-/// (EngineSettings::renderer). Absent, hardware_acceleration decides.
+/// "software", "hardware-2d" or "full-3d" (EngineSettings::renderer).
+/// Absent, hardware_acceleration decides. A file an earlier version wrote
+/// may hold "legacy-3d", which reads as "full-3d" (retired_renderer) and is
+/// rewritten (move_retired_renderer).
 inline constexpr std::string_view renderer = "open-annihilation.renderer";
+/// "legacy-3d" when the renderer stored under that word became Full 3D and
+/// the main menu has not said so yet (move_retired_renderer). Absent, no
+/// such note is waiting. The sentence is chosen from this word.
+inline constexpr std::string_view renderer_note = "open-annihilation.renderer-note";
 /// The setting before the renderer: "off", "basic" or "full". A whole
 /// number reads as the On and Off switch it was before that: 1 or any
 /// number above 0 is "full", 0 or below "off". Read only where renderer is
@@ -179,6 +186,11 @@ inline constexpr std::string_view underwater_shimmer_intensity =
 inline constexpr std::string_view naval_reflections_intensity =
     "open-annihilation.naval-reflections.intensity";
 
+/// 1 or 0: an installed graphics pack is drawn, or left out. The pack's id
+/// completes it, as "open-annihilation.graphics-pack.example-units". Absent,
+/// the pack is on (EngineSettings::graphics_packs_off).
+inline constexpr std::string_view graphics_pack_prefix = "open-annihilation.graphics-pack.";
+
 /// "sharp", "whole-steps" or "unfiltered" (EngineSettings::menu_scaling).
 inline constexpr std::string_view menu_scaling = "open-annihilation.menu-scaling";
 /// 1 or 0 (EngineSettings::native_density).
@@ -191,6 +203,10 @@ inline constexpr std::string_view fog_of_war = "open-annihilation.fog-of-war";
 inline constexpr std::string_view lighter_far_units = "open-annihilation.lighter-far-units";
 /// 1 or 0 (EngineSettings::new_unit_shadows).
 inline constexpr std::string_view new_unit_shadows = "open-annihilation.new-unit-shadows";
+/// 1 or 0 (EngineSettings::sun_shadows). Absent keeps the picture's default.
+inline constexpr std::string_view sun_shadows = "open-annihilation.sun-shadows";
+/// 1 or 0 (EngineSettings::shader_packages). Absent stays on.
+inline constexpr std::string_view shader_packages = "open-annihilation.shader-packages";
 /// "rendered" or "dots" (EngineSettings::zoomed_out_units).
 inline constexpr std::string_view zoomed_out_units = "open-annihilation.zoomed-out-units";
 /// Where Zoomed out units applies: "unit-size", or a share of normal size:
@@ -207,6 +223,8 @@ inline constexpr std::string_view interface_size = "open-annihilation.interface-
 /// The percent "100", "150", "200", "300" or "400" (EngineSettings::cursor_size).
 /// Absent, or any other text, is 100.
 inline constexpr std::string_view cursor_size = "open-annihilation.cursor-size";
+/// 1 or 0 (EngineSettings::hardware_cursor). Absent means off.
+inline constexpr std::string_view hardware_cursor = "open-annihilation.hardware-cursor";
 /// "auto", "compact", "regular" or "large" (EngineSettings::window_size);
 /// absent, or any other word, is Auto.
 inline constexpr std::string_view window_size = "open-annihilation.ui.window-size";
@@ -805,24 +823,16 @@ inline constexpr std::array<HardwareAcceleration, 3> hardware_acceleration_level
 enum class Renderer : uint8_t {
     software,    ///< the processor draws and scales every frame (Off)
     hardware_2d, ///< the graphics card scales and composes the frames (Basic)
-    /// The graphics card draws the battlefield, and the turned 3D view as
-    /// 0.9.3 drew it: the processor places its pieces.
-    legacy_3d,
     /// The graphics card draws the battlefield, and the turned 3D view
     /// placed on the graphics card.
     full_3d,
 };
 
-/// What a renderer can do.
-struct RendererCapabilities {
-    bool uses_card{};      ///< the graphics card presents the frames
-    bool draws_on_card{};  ///< the graphics card draws the battlefield
-    bool turned_view{};    ///< the turned 3D view (3D camera, Unlocked camera)
-    bool turned_on_card{}; ///< the turned view is placed on the graphics card
-    /// Coloured weapon lighting, Nanolathe glow, Wreck glow, Heat
-    /// distortion and the water's effects.
-    bool effects{};
-};
+/// What a renderer can do. One claim for each field, written once as the
+/// seam's capabilities: the card, the battlefield on the card, the turned
+/// view, that view placed on the card, the effects, and, on their own,
+/// depth, programmable materials and heat distortion.
+using RendererCapabilities = oa::present::renderer::Capabilities;
 
 /// A renderer as the preferences, the command line and the Graphics page
 /// name it, what it can do, and what takes over when it cannot start.
@@ -842,20 +852,19 @@ struct RendererInfo {
 };
 
 /// Every renderer, in the order of Renderer and of the Graphics page.
-inline constexpr std::array<RendererInfo, 4> renderer_table{{
-    {Renderer::software, "software", "Software", HardwareAcceleration::off, {}, std::nullopt},
+inline constexpr std::array<RendererInfo, 3> renderer_table{{
+    {Renderer::software,
+     "software",
+     "Software",
+     HardwareAcceleration::off,
+     {.replacement_models = true},
+     std::nullopt},
     {Renderer::hardware_2d,
      "hardware-2d",
      "Hardware 2D",
      HardwareAcceleration::basic,
-     {.uses_card = true},
+     {.uses_card = true, .replacement_models = true},
      Renderer::software},
-    {Renderer::legacy_3d,
-     "legacy-3d",
-     "Legacy 3D",
-     HardwareAcceleration::full,
-     {.uses_card = true, .draws_on_card = true, .turned_view = true, .effects = true},
-     Renderer::hardware_2d},
     {Renderer::full_3d,
      "full-3d",
      "Full 3D",
@@ -864,8 +873,12 @@ inline constexpr std::array<RendererInfo, 4> renderer_table{{
       .draws_on_card = true,
       .turned_view = true,
       .turned_on_card = true,
-      .effects = true},
-     Renderer::legacy_3d},
+      .effects = true,
+      .depth_buffers = true,
+      .programmable_materials = true,
+      .heat_distortion = true,
+      .replacement_models = true},
+     Renderer::hardware_2d},
 }};
 
 // renderer_info finds an entry by its renderer's number, and each fallback
@@ -882,10 +895,9 @@ static_assert([] {
 }());
 
 /// The renderers, in the order the Graphics page offers them.
-inline constexpr std::array<Renderer, 4> renderers{
+inline constexpr std::array<Renderer, 3> renderers{
     Renderer::software,
     Renderer::hardware_2d,
-    Renderer::legacy_3d,
     Renderer::full_3d,
 };
 
@@ -895,6 +907,19 @@ inline constexpr std::array<Renderer, 4> renderers{
 /// @return its entry in renderer_table
 [[nodiscard]] constexpr const RendererInfo& renderer_info(Renderer renderer) noexcept {
     return renderer_table[static_cast<std::size_t>(renderer)];
+}
+
+/// Returns the renderer a game shows and draws with for a stored choice.
+///
+/// @param renderer the renderer stored
+/// @param offered the renderers the game offers
+/// @return the renderer where the game offers it, else Full 3D
+[[nodiscard]] constexpr Renderer
+shown_renderer(Renderer renderer, std::span<const Renderer> offered) noexcept {
+    for (const Renderer candidate : offered)
+        if (candidate == renderer)
+            return renderer;
+    return Renderer::full_3d;
 }
 
 /// Returns the renderer a level of hardware acceleration stood for before
@@ -918,7 +943,7 @@ inline constexpr std::array<Renderer, 4> renderers{
 /// Returns the word the preferences and --renderer keep a renderer as.
 ///
 /// @param renderer the renderer
-/// @return "software", "hardware-2d", "legacy-3d" or "full-3d"
+/// @return "software", "hardware-2d" or "full-3d"
 [[nodiscard]] constexpr std::string_view renderer_text(Renderer renderer) noexcept {
     return renderer_info(renderer).word;
 }
@@ -932,6 +957,34 @@ inline constexpr std::array<Renderer, 4> renderers{
         if (info.word == text)
             return info.renderer;
     return std::nullopt;
+}
+
+/// A renderer the game had and has no more: the word the preferences and
+/// --renderer kept it as, and the renderer that draws in its place.
+struct RetiredRenderer {
+    std::string_view word; ///< as renderer_text gave it
+    Renderer now{};        ///< the renderer its word reads as
+    /// What a player who had chosen it is told once, in English (the
+    /// interface words translate it).
+    std::string_view notice;
+};
+
+/// Legacy 3D, which drew the turned view with its models placed by the
+/// processor. Full 3D draws everything it drew.
+inline constexpr RetiredRenderer legacy_3d_retired{
+    "legacy-3d",
+    Renderer::full_3d,
+    "Legacy 3D is now Full 3D, which draws everything Legacy 3D drew. You can choose another "
+    "renderer under Graphics in the OA settings."
+};
+
+/// Returns the retired renderer a word names.
+///
+/// @param text the word, in lower case as the preferences keep it
+/// @return the retired renderer; null for any other text, the words of
+///     renderer_table among them
+[[nodiscard]] constexpr const RetiredRenderer* retired_renderer(std::string_view text) noexcept {
+    return text == legacy_3d_retired.word ? &legacy_3d_retired : nullptr;
 }
 
 /// Which graphics card the game asks the system for, from the next start.
@@ -1731,6 +1784,13 @@ struct EngineSettings {
     /// turns it on: the badges are drawn on the 3.1c game's own panel.
     /// Absent in the preferences is off.
     bool show_keys_on_buttons{false};
+    /// Volume levels and switches for games with sound controls on this page.
+    uint32_t effects_volume{32};
+    uint32_t music_volume{64};
+    bool music_enabled{true};
+    bool unit_speech{true};
+    /// Whether a plain left click gives the selection an order.
+    bool left_click_orders{true};
     /// Whether a window keeps the pointer while a match's battlefield
     /// shows. Full screen holds the pointer either way.
     WindowEdge window_edge{WindowEdge::capture};
@@ -1796,7 +1856,9 @@ struct EngineSettings {
     /// are drawn part of the way between the game's ticks, so they move
     /// smoothly at every frame rate. Off, every frame draws them where the
     /// latest tick left them, as the game drew them 30 times a second. It
-    /// changes only what the frames show, never the game.
+    /// changes only what the frames show, never the game. A game that keeps
+    /// its own keys starts Off (default_settings) and stores the choice
+    /// under that key, so the shared choice stays On.
     bool smooth_motion{true};
     /// Allows rotating and tilting the battlefield with Full acceleration.
     bool allow_full_3d{true};
@@ -1822,6 +1884,10 @@ struct EngineSettings {
     uint32_t underwater_shimmer{default_underwater_shimmer};
     /// Naval reflections intensity, in percent.
     uint32_t naval_reflections{default_naval_reflections};
+    /// The ids of the graphics packs the player turned off, in ascending
+    /// order, each once. A pack it does not name is on. It may name a pack
+    /// that is no longer installed. Applies at once.
+    std::vector<std::string> graphics_packs_off{};
 
     /// How the menus are enlarged to the window.
     MenuScaling menu_scaling{MenuScaling::sharp};
@@ -1846,6 +1912,15 @@ struct EngineSettings {
     /// Off draws each as the game does, with its unit, as the processor
     /// always draws them. It changes only what the frames show.
     bool new_unit_shadows{true};
+    /// Shadows from the map's sun on the ground and across other units and
+    /// features, where the picture draws the battlefield on the card and
+    /// keeps a depth buffer. Off on a light machine, and off when the
+    /// picture does not. A stored 0 or 1 wins. It changes only the frame.
+    bool sun_shadows{false};
+    /// The shader packages of the player's Shaders folder shade units where
+    /// the picture runs a pack's shaders (Full 3D). Off opens none of them;
+    /// a graphics pack's own shaders come and go with the pack.
+    bool shader_packages{true};
     /// How units are drawn farther out than zoomed_out_after: as at any
     /// zoom, or as dots. Never icons, which the dialog shows but does not
     /// offer yet.
@@ -1872,11 +1947,21 @@ struct EngineSettings {
     /// takes effect when the dialog's OK is pressed, and changes no game
     /// text, HUD or menu.
     InterfaceSize interface_size{InterfaceSize::automatic};
+    /// 150% is drawn and offered with Use modern fonts for game text Off.
+    /// Kingdoms sets this (default_settings, when it keeps its own keys).
+    /// It is not stored: the other game still needs the modern fonts for 150%.
+    bool interface_half_step{};
     /// How large the game's cursor is drawn, in a match and on every
     /// screen. 100% draws it as the original game does and changes no
     /// screen of it. It applies as it is chosen, the open dialog among
     /// them.
     CursorSize cursor_size{CursorSize::size_100};
+    /// The system draws the game's cursor as its own pointer, at the
+    /// sprite's own size whatever cursor_size says, rather than the game
+    /// drawing it into each frame. Off by default: the game draws it, as the
+    /// original game does. It applies as it is switched, the open dialog
+    /// among them.
+    bool hardware_cursor{false};
     /// Game text is drawn in the modern fonts, which hold the letters of
     /// many languages, rather than the game's own 8-bit fonts. On by default
     /// with the player's own preferences file (default_settings).
@@ -1984,9 +2069,9 @@ struct EngineSettings {
     /// How long a hold waits, in milliseconds.
     uint32_t long_press_ms{500};
     /// How long a repeating key waits before its first repeat, in milliseconds.
-    /// 0, or a repeat rate of 0, leaves the system's repeat in place.
+    /// 0 means 500 ms with a chosen rate. Two zeros use the system's repeat.
     uint32_t repeat_delay_ms{0};
-    /// How many times a second a repeating key repeats. 0 uses the system's repeat.
+    /// Repeats per second. 0 means 10 with a chosen delay.
     uint32_t repeat_rate{0};
     /// How far a drag may travel and still be a click, in pixels of the 640×480 game.
     /// The tick limit widens in proportion with it.
@@ -2069,6 +2154,12 @@ struct Inputs {
     /// display's own pixel density, so that Native pixel density is always
     /// on.
     bool native_density_windows{};
+    /// The start of the names under which a game that shares its preferences
+    /// with another keeps its own settings (kept_key), such as
+    /// "open-annihilation.kingdoms.". Its settings read no mod folder and
+    /// take the modern fonts as on: those entries are the other game's.
+    /// Empty reads every setting under its own key.
+    std::string_view own_keys{};
 };
 
 /// Returns the highest unit limit the setting offers and keeps.
@@ -2099,7 +2190,7 @@ void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ce
 
 /// Returns the settings a player has before changing any.
 ///
-/// Escape opens the game menu by default on macOS with the player's own
+/// Escape opens the game menu by default with the player's own
 /// preferences file; the unit limit is the installation's
 /// (installation_unit_limit) with the player's own file, else
 /// the limits' default_limit (default_unit_limit for 3.1c). On a Raspberry Pi with the player's own file the
@@ -2108,6 +2199,9 @@ void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ce
 /// maximum frame rate is light_machine_frame_rate, enhanced anti-aliasing is
 /// off and the screen size is light_machine_screen_size, or
 /// small_desktop_screen_size on a known desktop narrower or shorter than it.
+/// Sun shadows start on only when the machine is not a light machine and the
+/// picture draws the battlefield on the card and keeps a depth buffer.
+/// A named file starts on Software, so they start off.
 /// The renderer is Full 3D with the player's own file, on every machine,
 /// and Software with a named one; whether the graphics card is used is
 /// decided apart from the setting. The graphics card is Automatic. Look is Modern with the player's own
@@ -2119,8 +2213,8 @@ void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ce
 /// Off, but On where the platform opens every window at native density.
 /// Explosion flash is Full everywhere, as 3.1c draws it. Zoomed out units
 /// are Rendered and After zoom 1/6 everywhere. Window frame is Hidden in
-/// play, HUD scaling On, Interface size Auto and Cursor size 100%
-/// everywhere. Modern
+/// play, HUD scaling On, Interface size Auto, Cursor size 100% and Hardware
+/// cursor Off everywhere. Modern
 /// fonts for game text are On with the player's own file and Off with a
 /// named one; their outline and shadow are On, their background Off and
 /// their size default_text_size everywhere. The language is the operating
@@ -2140,11 +2234,36 @@ void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ce
 /// Automatic and Left-handed Off (oa/ui/pad_controls.hpp). Slow keys and
 /// bounce keys are off, a double press and key repeat use the system's, a
 /// long press waits 500 ms and a drag of 32 pixels of the 640×480 game is
-/// still a click. The order wheel is off.
+/// still a click. The order wheel is off. A game that keeps its own keys
+/// (Inputs::own_keys) starts Water ripples, Coastal waves, Underwater
+/// shimmer and Naval reflections at 0%. One that does not starts them at
+/// default_water_ripples, default_coastal_waves, default_underwater_shimmer
+/// and default_naval_reflections. A game that keeps its own keys also
+/// starts Use modern fonts for game text Off, Text size at 100, and Font
+/// outline, Font shadow and Game text background Off, so a language pack
+/// that forces the modern letters is drawn as it is with those rows left
+/// unset. One that does not keeps the modern-font, outline, shadow,
+/// background and text-size defaults above. Cursor size stays the shared
+/// 100%: that size is the one already drawn in the approved pictures.
 ///
 /// @param inputs the platform, the preferences file and the installation
 /// @return the defaults
 [[nodiscard]] EngineSettings default_settings(const Inputs& inputs);
+
+/// Tells whether a graphics pack is on: the settings do not name it off.
+///
+/// @param settings the settings
+/// @param id the pack's id
+/// @return true for On
+[[nodiscard]] bool graphics_pack_on(const EngineSettings& settings, std::string_view id) noexcept;
+
+/// Turns a graphics pack on or off, keeping EngineSettings::graphics_packs_off
+/// in order with each id once.
+///
+/// @param[in,out] settings the settings
+/// @param id the pack's id; an empty one changes nothing
+/// @param on true for On
+void set_graphics_pack(EngineSettings& settings, std::string_view id, bool on);
 
 /// A Graphics effect drawn at a percent, from 0% to 200% in steps of 10%.
 struct EffectSlider {
@@ -2287,8 +2406,11 @@ void follow_acceleration_with_unset_effects(
 /// any other value, "0" and an empty one among them, gives Auto; "150" read
 /// while Use modern fonts for game text reads Off gives 100%
 /// (interface_size_with_fonts). Cursor size reads the words cursor_size_text
-/// writes, and any other value gives 100%. A stored value always wins over a
-/// Steam Deck's defaults.
+/// writes, and any other value gives 100%. Hardware cursor is on for a
+/// number above zero. A stored value always wins over a Steam Deck's
+/// defaults. A graphics pack is off for a number of zero or less under its
+/// own key, key::graphics_pack_prefix and then its id; with any other text,
+/// or no key, it is on.
 ///
 /// @param values the preferences
 /// @param inputs the platform, the preferences file and the installation
@@ -2311,6 +2433,22 @@ void follow_acceleration_with_unset_effects(
 /// @param[in,out] settings the settings; only the three Replays fields change
 void read_replays_settings(
     const oa::platform::preferences::Values& values, EngineSettings& settings
+);
+
+/// Puts back a game's own Keep replays for after read_replays_settings.
+///
+/// read_replays_settings always reads the shared key, and a missing word is
+/// 30 days. A game that keeps its own span (`own_keys` not empty) starts again
+/// from default_settings for that game, then reads the prefixed key. An empty
+/// `own_keys` changes nothing. The shared key is not read and not written.
+///
+/// @param values the preferences
+/// @param[in,out] settings the settings; only replays_keep may change
+/// @param own_keys where the game keeps its own settings (Inputs::own_keys)
+void restore_own_replay_keep(
+    const oa::platform::preferences::Values& values,
+    EngineSettings& settings,
+    std::string_view own_keys
 );
 
 /// Writes the settings a player chose into the preferences.
@@ -2340,6 +2478,10 @@ void read_replays_settings(
 /// While `profile_id` names a mod, not the base game, Key layout with that
 /// mod is written under open-annihilation.keys.layout.<id> (`same` or a
 /// layout id), or erased when Restore defaults puts it back to `same`.
+/// A graphics pack that `opened` or `chosen` has off is written under its
+/// own key as every switch is: 1 or 0 when it differs from `opened`, and
+/// erased after Restore defaults when it is on. The key of a pack neither
+/// has off is left as it is.
 /// Every other key is left as it is. switch_alt is never written here:
 /// 3.1c's SwitchAlt key goes with the frontend's own preferences.
 ///
@@ -2350,14 +2492,52 @@ void read_replays_settings(
 /// @param restored Restore defaults was pressed while the dialog was open
 /// @param profile_id the id the overrides are kept under (Inputs::profile_id);
 ///     empty writes no overrides
+/// @param own_keys where the game keeps its own settings (Inputs::own_keys);
+///     unless empty, the mod's keys and the modern fonts' stay as they are
 void write_settings(
     oa::platform::preferences::Values& values,
     const EngineSettings& opened,
     const EngineSettings& chosen,
     const EngineSettings& defaults,
     bool restored,
-    std::string_view profile_id = {}
+    std::string_view profile_id = {},
+    std::string_view own_keys = {}
 );
+
+/// Returns the preferences key a game keeps a setting under. The search
+/// limit, Enhanced Mode, Hardware cursor, Developer Mode, Smooth motion, the
+/// performance statistics with their graph, the four water intensities,
+/// Group keys centre the view and Keep replays for are each game's own;
+/// every other setting has one key for both games.
+///
+/// @param name the setting's key
+/// @param own_keys where the game keeps its own settings (Inputs::own_keys)
+/// @return the key in the preferences
+[[nodiscard]] std::string kept_key(std::string_view name, std::string_view own_keys);
+
+/// Moves a stored renderer the game has no more to the renderer that draws
+/// in its place: "legacy-3d" under key::renderer becomes "full-3d", and
+/// key::renderer_note takes the old word until the player has been told
+/// (noted_retired_renderer, forget_renderer_note). A later call finds
+/// nothing to move.
+///
+/// @param[in,out] values the preferences
+/// @return the retired renderer moved; null where the renderer key holds
+///     no retired word
+const RetiredRenderer* move_retired_renderer(oa::platform::preferences::Values& values);
+
+/// Returns the retired renderer whose move the player has not been told of.
+///
+/// @param values the preferences
+/// @return the renderer key::renderer_note names; null without a note
+[[nodiscard]] const RetiredRenderer*
+noted_retired_renderer(const oa::platform::preferences::Values& values);
+
+/// Erases the note of a retired renderer, once the player has been told.
+///
+/// @param[in,out] values the preferences
+/// @return true when a note was erased
+bool forget_renderer_note(oa::platform::preferences::Values& values);
 
 /// One access preference as the file held it when Settings opened.
 struct AccessPreference {
@@ -2494,6 +2674,16 @@ hardware_acceleration_from_text(std::string_view text) noexcept;
 /// @return "automatic", "100", "150", "200", "300" or "400"
 [[nodiscard]] std::string_view interface_size_text(InterfaceSize size) noexcept;
 
+/// Returns an Interface size as oa::ui::kit::layer_viewport takes it, for
+/// Open Annihilation's own screens over either game.
+///
+/// @param size the Interface size chosen
+/// @param modern_fonts the modern fonts are on and open: 150% is drawn in
+///     them alone, so without them it is 100% and Auto takes whole steps
+/// @return the scale in percent; 0 for Auto on whole steps;
+///     kit::auto_with_fraction_percent for Auto with 150% among its steps
+[[nodiscard]] int32_t layer_interface_percent(InterfaceSize size, bool modern_fonts) noexcept;
+
 /// Returns the Interface size a word names.
 ///
 /// @param text the word, as interface_size_text gives it
@@ -2606,10 +2796,12 @@ enum class Lock : uint8_t {
     needs_dots,
     /// Window edge is Capture or Free: only a sticky edge has a firmness.
     needs_sticky,
+    /// Move overlays is off: the overlays lie where the game puts them.
+    needs_move_overlays,
     /// The welcome setup is walked through again only from the main menu.
     main_menu,
-    /// The renderer chosen cannot use it: only those that draw the
-    /// battlefield on the graphics card, Legacy 3D and Full 3D, can
+    /// The renderer chosen cannot use it: only one that draws the
+    /// battlefield on the graphics card, Full 3D, can
     /// (RendererCapabilities).
     needs_3d_renderer,
     needs_full_3d, ///< 3D camera is off.
@@ -2617,6 +2809,8 @@ enum class Lock : uint8_t {
     one_graphics_card,
     /// Colour vision is Achromatopsia: shape cues stay on.
     keeps_shapes,
+    /// Check for updates is Never: no release is found to download or install.
+    needs_update_checks,
 };
 
 /// The game the dialog opens over.
@@ -2648,8 +2842,13 @@ struct GameState {
 
 /// What the dialog cannot change, and what its header says of the game.
 struct Locks {
-    Lock enhanced_mode{};    ///< Enhanced Mode
-    Lock water_effects{};    ///< the water's effects: needs_3d_renderer
+    Lock enhanced_mode{}; ///< Enhanced Mode
+    Lock water_effects{}; ///< the water's effects: needs_3d_renderer
+    /// Explosion flash, weapon lighting, heat distortion and the far units'
+    /// rows: needs_3d_renderer where card_draws_effects.
+    Lock card_effects{};
+    /// The game draws those effects in Full 3D alone.
+    bool card_draws_effects{};
     Lock unlocked_camera{};  ///< Unlocked camera: needs_3d_renderer, needs_full_3d
     Lock path_search{};      ///< Pathfinding cycles
     Lock unit_limit{};       ///< Unit limit
@@ -2685,6 +2884,9 @@ struct Locks {
     /// Edge stickiness: the dialog itself locks it needs_sticky while it
     /// shows Window edge Capture or Free.
     Lock edge_stickiness{};
+    /// Overlay places: the dialog itself locks it needs_move_overlays while
+    /// it shows Move overlays Off.
+    Lock arrange_overlays{};
     /// Welcome setup: locked while a game is running. SHOW AGAIN is chosen
     /// from the main menu.
     Lock welcome_setup{};

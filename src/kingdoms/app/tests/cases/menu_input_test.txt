@@ -1,0 +1,50 @@
+open-annihilation reference cases, format 1
+checksum 83d6109bde9fdb00
+What the game does in fixed cases, for menu_input_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+start_rule cases 2
+name	self	panel	notification	box_face	rules_random	options	match	locked	first_change	change_count
+choose fixed	0:0	0	3:0	3	1	1:0	2:0	0	0	1
+choose random	0:0	0	3:0	4	0	1:0	2:0	0	1	1
+
+start_rule changes 2
+buffer	offset	value
+5	20	0x00
+5	20	0x01
+
+visibility_rule cases 4
+name	self	panel	notification	box_face	rules_sight	rules_mapping	options	match	locked	first_change	change_count
+LineOfSight	0:0	0	3:0	3	1	1	1:0	2:0	0	0	1
+Mapping	0:0	0	3:0	4	0	1	1:0	2:0	0	1	1
+LineOfSight	0:0	0	3:0	4	0	0	1:0	2:0	0	2	1
+Mapping	0:0	0	3:0	3	1	0	1:0	2:0	0	3	1
+
+visibility_rule changes 4
+buffer	offset	value
+5	21	0x00
+5	22	0x00
+5	21	0x01
+5	22	0x01
+
+monarch_rule cases 2
+name	self	panel	notification	box_face	rules_death	options	match	locked	first_change	change_count
+Monarch Expendable	0:0	0	3:0	4	1	1:0	2:0	0	0	1
+Monarch required	0:0	0	3:0	3	0	1:0	2:0	0	1	1
+
+monarch_rule changes 2
+buffer	offset	value
+5	8	0x00
+5	8	0x01
+
+balance_rule cases 2
+name	self	panel	notification	box_face	rules_balance	info_flags	options	match	locked	first_change	change_count
+Crusades Balance	0:0	0	3:0	4	0	130	1:0	2:0	0	0	2
+Standard balance	0:0	0	3:0	3	1	146	1:0	2:0	0	2	2
+
+balance_rule changes 4
+buffer	offset	value
+5	28	0x01
+6	155	0x92
+5	28	0x00
+6	155	0x82

@@ -8,11 +8,20 @@
 // looked up through the same hook.
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 
 namespace oa::ui::key_editor {
+
+/// The words a game has of its own for one action, in English. They stand in
+/// place of the registry's, and are looked up as those are.
+struct ActionWords {
+    std::string_view action{};      ///< the action's id
+    std::string_view name{};        ///< its name
+    std::string_view description{}; ///< what it does; empty keeps the usual words
+};
 
 /// How the screen looks a word up. `shown` null returns the English.
 struct TextHooks {
@@ -20,6 +29,8 @@ struct TextHooks {
     /// until the next lookup.
     std::string (*shown)(void* user, std::string_view english) = nullptr;
     void* user = nullptr; ///< passed to shown
+    /// The actions the game names in its own words. They outlive the hooks.
+    std::span<const ActionWords> actions{};
 };
 
 /// Looks a word up. A null hook returns the English.
@@ -28,6 +39,22 @@ struct TextHooks {
 /// @param english the English word, as written in this file
 /// @return the text to show
 [[nodiscard]] std::string show(const TextHooks& hooks, std::string_view english);
+
+/// Returns the game's own words for an action.
+///
+/// @param hooks the lookup
+/// @param action the action's id
+/// @return the words, or null where the game uses the usual ones
+[[nodiscard]] const ActionWords* game_words(const TextHooks& hooks, std::string_view action);
+
+/// Returns an action's name: the game's own, or else the usual one.
+///
+/// @param hooks the lookup
+/// @param action the action's id
+/// @param english the registry's name for it
+/// @return the name, looked up
+[[nodiscard]] std::string
+action_name(const TextHooks& hooks, std::string_view action, std::string_view english);
 
 /// Fills the places of a pattern that has already been looked up.
 ///
@@ -81,8 +108,6 @@ inline constexpr std::string_view not_in_loaded_units = "not in the loaded units
 inline constexpr std::string_view menus = "Menu buttons";
 /// Developer keys. Listed only in Developer Mode.
 inline constexpr std::string_view developer = "Developer";
-/// The kit's keys on Open Annihilation's screens.
-inline constexpr std::string_view oa_screens = "Open Annihilation's screens";
 /// Actions this version does not know. Read only, and written back.
 inline constexpr std::string_view not_in_version = "Not in this version";
 /// The built-in layout's name.
@@ -116,6 +141,16 @@ inline constexpr std::string_view letter_watching = "A";
 inline constexpr std::string_view letter_hacks = "L";
 inline constexpr std::string_view letter_mod = "D";
 inline constexpr std::string_view letter_developer = "V";
+inline constexpr std::string_view letter_photo = "F";
+/// The marks of the categories that are no area: Common commands, Tags, Open
+/// Annihilation's screens, the game's own key table, the actions this version
+/// does not know, and All actions. They are signs, the same in every language.
+inline constexpr std::string_view sign_common = "*";
+inline constexpr std::string_view sign_tags = "#";
+inline constexpr std::string_view sign_oa = "OA";
+inline constexpr std::string_view sign_table = "+";
+inline constexpr std::string_view sign_unknown = "?";
+inline constexpr std::string_view sign_all = "=";
 
 /// Area titles, in the registry's order. Mouse is shown as Pointer.
 inline constexpr std::string_view area_orders = "Orders";
@@ -274,6 +309,10 @@ inline constexpr std::string_view clash_line =
 /// A fixed chord. `{description}` is that action's description, with a small first letter.
 inline constexpr std::string_view always_fixed =
     "Always {description} in Open Annihilation. Choose another key.";
+/// A chord a mouse action cannot take. `{name}` is the action.
+inline constexpr std::string_view button_only = "{name} takes only a mouse button.";
+/// A chord a wheel action cannot take. `{name}` is the action.
+inline constexpr std::string_view wheel_only = "{name} takes only a turn of the wheel.";
 /// A letter no key on this keyboard types.
 inline constexpr std::string_view not_on_keyboard = "Not on this keyboard";
 /// The capture prompt's footer.
@@ -297,8 +336,8 @@ inline constexpr std::string_view shape_iso = "ISO";
 inline constexpr std::string_view shape_jis = "JIS";
 /// The legend. Game and window share the game letter. The dashed sentence is gone.
 inline constexpr std::string_view legend_game_window = "Game and window";
-inline constexpr std::string_view legend_hacks = "The mod's hacks";
-inline constexpr std::string_view legend_data = "The mod's data";
+/// The keys of the two hacks that have areas of their own.
+inline constexpr std::string_view legend_hacks = "Megamap and whiteboard";
 /// Card contexts. These start with a capital, unlike "while playing".
 inline constexpr std::string_view card_while_playing = "While playing";
 inline constexpr std::string_view card_while_watching = "While watching";
@@ -326,9 +365,16 @@ inline constexpr std::string_view button_right = "Right";
 inline constexpr std::string_view button_middle = "Middle";
 inline constexpr std::string_view button_wheel = "Wheel";
 inline constexpr std::string_view button_forward = "Forward";
+/// A role of the mouse table that takes a double click, and one that takes a
+/// button held down. `{role}` is what it does.
+inline constexpr std::string_view role_double_click = "Double-click: {role}";
+inline constexpr std::string_view role_hold = "Hold: {role}";
+/// What the double click that selects a type does, after "Double-click:".
+inline constexpr std::string_view role_select_type = "select all of that type";
 /// Free is the catalogue's word.
 inline constexpr std::string_view free_role = "Free";
 inline constexpr std::string_view place_minimap = "On the minimap";
+inline constexpr std::string_view place_megamap = "On the megamap";
 inline constexpr std::string_view place_build = "On a build button";
 inline constexpr std::string_view place_whiteboard = "Whiteboard held";
 inline constexpr std::string_view mouse_note =
@@ -635,9 +681,6 @@ inline constexpr std::string_view change_action_key = "Change {action}'s key…"
 inline constexpr std::string_view use_key_for = "Use {key} for {action}…";
 /// The inspector while no key is chosen.
 inline constexpr std::string_view select_a_key = "Select a key to see everything on it.";
-/// Under the keyboard.
-inline constexpr std::string_view grey_keys_free =
-    "Grey keys are free while playing. Select a key to see what it does in each place.";
 /// A keycap's mark for the player's own change, in the legend.
 inline constexpr std::string_view your_change_mark = "Your change";
 /// The details' button, under More options, that outlines the action's keys.
@@ -681,6 +724,24 @@ inline constexpr std::string_view rotate_key = "Press {key} to rotate";
 inline constexpr std::string_view rotate_wheel = "{wheel} rotates";
 /// The wheel, in a composed chord such as Alt and this word.
 inline constexpr std::string_view wheel_word = "wheel";
+
+/// Kingdoms' name for the command that readies a unit's third weapon.
+inline constexpr std::string_view special_weapon = "Special weapon";
+/// What that command does; an attack order then uses the weapon.
+inline constexpr std::string_view special_weapon_does =
+    "The selected units switch to their special weapon";
+/// Kingdoms' names for the units its key table selects by a tag.
+inline constexpr std::string_view select_attackers = "Select attackers";
+inline constexpr std::string_view select_ballistic = "Select ballistic units";   ///< BALLISTIC
+inline constexpr std::string_view select_boats = "Select boats";                 ///< BOAT
+inline constexpr std::string_view select_builder_units = "Select builder units"; ///< BUILDER
+inline constexpr std::string_view select_factory_units = "Select factory units"; ///< FACTORY
+inline constexpr std::string_view select_flying = "Select flying units";         ///< FLY
+inline constexpr std::string_view select_magic = "Select magic units";           ///< MAGIC
+inline constexpr std::string_view select_melee = "Select melee units";           ///< MELEE
+inline constexpr std::string_view select_monarch = "Select monarch";             ///< Monarch
+inline constexpr std::string_view select_naval = "Select naval units";           ///< NAVAL
+inline constexpr std::string_view select_troops = "Select troops";               ///< TROOPS
 
 } // namespace words
 

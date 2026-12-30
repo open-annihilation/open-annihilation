@@ -22,6 +22,9 @@ finger rests.
   finger that lands.
 - `Recogniser::reset` drops every finger without a gesture, for a screen
   change.
+- `Coast` is the map's motion after `pan_ended`: `step` gives how far it goes
+  in a frame and slows it, by a time constant of a quarter of a second, until
+  it is under 20 points a second. Both games move their map with it.
 - `fingers_down` and `dragging` say what the recogniser is tracking.
 
 ## Rules
@@ -83,7 +86,7 @@ it, two-finger taps, pans with their velocity, pinches whose scales multiply
 to the spread's ratio, a pan and a pinch together, a fast pan that is no
 pinch, a twist past `twist_degrees` (and none from a slide, a spread, or
 while twist is off), a second finger during a drag, a third finger, cancels
-and reset.
+and reset, and how a coast slows down and stops.
 
 ## Limitations
 

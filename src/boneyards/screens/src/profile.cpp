@@ -101,14 +101,6 @@ constexpr const char* kEditFavoriteMap = "FAVORITEMAP";
 constexpr const char* kEditBlank = " ";
 constexpr const char* kDoesntMatter = "Doesn't Matter";
 
-void add_edit(ProfileEdits* edits, const char* key, const char* value) {
-    if (edits->count >= kProfileEditCapacity)
-        return;
-    ProfileEditField& field = edits->fields[edits->count++];
-    field.key = key;
-    copy_bounded(field.value, sizeof field.value, value);
-}
-
 /// Adds a text field that differs from the record's; an emptied one goes as a single space.
 ///
 /// @param[in,out] edits the bag
@@ -118,7 +110,7 @@ void add_edit(ProfileEdits* edits, const char* key, const char* value) {
 void add_changed_text(ProfileEdits* edits, const char* key, const char* text, const char* record) {
     if (same_text(text, record))
         return;
-    add_edit(edits, key, text[0] != '\0' ? text : kEditBlank);
+    add_profile_edit(edits, key, text[0] != '\0' ? text : kEditBlank);
 }
 
 /// Adds an expansion check ("Yes" or "No") that differs from the record's, or whatever it is when
@@ -134,7 +126,7 @@ void add_expansion(
 ) {
     if (checked == record_yes && record_set)
         return;
-    add_edit(edits, key, checked ? "Yes" : "No");
+    add_profile_edit(edits, key, checked ? "Yes" : "No");
 }
 
 /// Adds EMAIL_ALIAS when the Display Email Alias check differs from whether the record has an
@@ -148,7 +140,7 @@ void add_email_alias(ProfileEdits* edits, bool checked, const ProfileRecord* r) 
     if (checked == has_alias)
         return;
     const bool has_email = r->email != nullptr && r->email[0] != '\0';
-    add_edit(edits, kEditEmailAlias, checked && has_email ? r->email : kEditBlank);
+    add_profile_edit(edits, kEditEmailAlias, checked && has_email ? r->email : kEditBlank);
 }
 
 /// Adds ALLEGIANCE while the side can still change: 'U' with neither radio, 'ARM' or 'CORE'
@@ -173,7 +165,7 @@ void add_allegiance(ProfileEdits* edits, bool arm, bool core, const ProfileRecor
         return;
     if (std::strcmp(value, "U") == 0 && r->allegiance != 'U')
         return;
-    add_edit(edits, kEditAllegiance, value);
+    add_profile_edit(edits, kEditAllegiance, value);
 }
 
 /// Adds NUMPLAYERS unless the choice is the record's and the reply gave it; "Doesn't Matter" goes
@@ -185,7 +177,7 @@ void add_allegiance(ProfileEdits* edits, bool arm, bool core, const ProfileRecor
 void add_players(ProfileEdits* edits, const char* name, const ProfileRecord* r) {
     if (same_text(name, r->preferred_players) && r->players_given)
         return;
-    add_edit(edits, kEditPlayers, std::strcmp(name, kDoesntMatter) == 0 ? "1" : name);
+    add_profile_edit(edits, kEditPlayers, std::strcmp(name, kDoesntMatter) == 0 ? "1" : name);
 }
 
 /// Adds PLAYERSKILL unless the choice is the record's and the reply gave it: Novice "1", Seasoned
@@ -204,7 +196,7 @@ void add_skill(ProfileEdits* edits, const char* name, const ProfileRecord* r) {
         value = "2";
     else if (std::strcmp(name, "Expert") == 0)
         value = "3";
-    add_edit(edits, kEditSkill, value);
+    add_profile_edit(edits, kEditSkill, value);
 }
 
 /// Adds ONCOMDEATH unless the choice is the record's and the reply gave it: Continues "0", Ends
@@ -223,7 +215,7 @@ void add_death(ProfileEdits* edits, const char* name, const ProfileRecord* r) {
         value = "1";
     else if (std::strcmp(name, "Deathmatch") == 0)
         value = "2";
-    add_edit(edits, kEditDeath, value);
+    add_profile_edit(edits, kEditDeath, value);
 }
 
 // The answer to the console's profile change.
@@ -232,6 +224,14 @@ void profile_updated(void* console, bool ok) {
 }
 
 } // namespace
+
+void add_profile_edit(ProfileEdits* edits, const char* key, const char* value) {
+    if (edits->count >= kProfileEditCapacity)
+        return;
+    ProfileEditField& field = edits->fields[edits->count++];
+    field.key = key;
+    copy_bounded(field.value, sizeof field.value, value);
+}
 
 void profile_console_init(
     ProfileConsole* c,
@@ -435,7 +435,7 @@ void profile_apply(ProfileConsole* c) {
             );
             return;
         }
-        add_edit(edits, kEditPassword, password);
+        add_profile_edit(edits, kEditPassword, password);
     }
     if (c->tab_dirty[static_cast<int>(ProfileTab::personal)]) {
         add_changed_text(edits, kEditTag, t->tag_line.text, r->tag_line);
@@ -645,7 +645,7 @@ void game_setup_init(
     void* ui_user,
     void (*message_box)(void* user, const char* text)
 ) {
-    std::memset(p, 0, sizeof *p);
+    *p = GameSetupPanel{};
     p->service = service;
     p->ui_user = ui_user;
     p->message_box = message_box;
@@ -662,8 +662,21 @@ void game_setup_init(
     game_setup_update_types(p);
 }
 
+void game_setup_use_rules(GameSetupPanel* p, const GameSetupRules* rules) {
+    p->rules = rules;
+    game_setup_update_types(p);
+}
+
 void game_setup_update_types(GameSetupPanel* p) {
     p->type_count = 0;
+    if (p->rules != nullptr) {
+        for (std::size_t i = 0; i < p->rules->type_count && i < kGameModeCount; ++i)
+            p->types[p->type_count++] = p->rules->types[i].mode;
+        p->selected_type = 0;
+        radio_refresh(&p->players);
+        radio_refresh(&p->commander_death);
+        return;
+    }
     p->types[p->type_count++] = {"For Fun", GameMode::for_fun};
     p->types[p->type_count++] = {"Duel", GameMode::duel};
     p->types[p->type_count++] = {"Winner Takes All", GameMode::winner_takes_all};
@@ -693,6 +706,25 @@ void game_setup_update_types(GameSetupPanel* p) {
     radio_refresh(&p->commander_death);
 }
 
+namespace {
+
+/// Returns the request's number-of-players selector for the chosen member,
+/// which a group without every number has at another place.
+int32_t players_choice(const RadioGroup& players) {
+    if (players.selected < 0)
+        return players.selected;
+    const char* const chosen = players.members[players.selected].name;
+    int32_t selector = 0;
+    for (const char* name : {kPlayers2, kPlayers3, kPlayers4}) {
+        if (std::strcmp(chosen, name) == 0)
+            return selector;
+        ++selector;
+    }
+    return -1;
+}
+
+} // namespace
+
 void game_setup_select_type(GameSetupPanel* p, std::int32_t index) {
     if (index < 0 || index >= static_cast<std::int32_t>(p->type_count))
         return;
@@ -700,6 +732,18 @@ void game_setup_select_type(GameSetupPanel* p, std::int32_t index) {
     const GameMode mode = p->types[index].mode;
     radio_refresh(&p->players);
     radio_refresh(&p->commander_death);
+    if (p->rules != nullptr) {
+        const PlayersRule players = p->rules->types[index].players;
+        const bool more = players == PlayersRule::three_or_more;
+        if (players == PlayersRule::two_or_four)
+            radio_remove_by_name(&p->players, kPlayers3);
+        radio_select_by_name(&p->players, more ? kPlayers3 : kPlayers2);
+        if (more)
+            radio_disable_by_name(&p->players, kPlayers2);
+        else if (players == PlayersRule::two_only)
+            radio_disable_others(&p->players);
+        return;
+    }
     switch (mode) {
     case GameMode::duel:
         radio_select_by_name(&p->players, kPlayers2);
@@ -750,16 +794,19 @@ bool game_setup_start(GameSetupPanel* p) {
     if (p->type_count == 0 || p->selected_type < 0)
         return false;
     static constexpr std::int32_t kDeathCodes[] = {2, 1, 3}; // Ends, Continues, Deathmatch
+    const int32_t* death_codes = p->rules != nullptr ? p->rules->death_codes : kDeathCodes;
     HostGameRequest request{};
     request.area_id = p->area_id;
     request.game_mode = static_cast<std::int32_t>(p->types[p->selected_type].mode);
     request.name = p->game_name;
     request.password = p->password[0] != '\0' ? p->password : nullptr;
     request.skill = p->skill.selected;
-    request.players = p->players.selected;
+    request.players = players_choice(p->players);
     request.commander_death = p->commander_death.selected >= 0 && p->commander_death.selected < 3
-                                  ? kDeathCodes[p->commander_death.selected]
+                                  ? death_codes[p->commander_death.selected]
                                   : 0;
+    request.fifth_race = p->fifth_race;
+    request.players_only = p->rules != nullptr && p->rules->players_only;
     arm_after_battle(request.game_mode);
     p->service->host_game(p->service->user, &request);
     p->visible = false;

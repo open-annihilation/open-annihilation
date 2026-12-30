@@ -617,10 +617,9 @@ void collect(
             const Chord& chord = bound.chords[chord_index].chord;
             if (chord.gesture != gesture)
                 continue;
-            const Match quality = match(chord, event, state.keyboard, state.platform);
-            if (quality == Match::none)
-                continue;
-            if (exact_only && quality != Match::exact)
+            const Match quality =
+                match_bound(bound.chords[chord_index], event, state.keyboard, state.platform);
+            if (quality == Match::none || (exact_only && quality != Match::exact))
                 continue;
             Candidate item;
             item.action_index = action_index;
@@ -635,6 +634,15 @@ void collect(
             found.push_back(item);
         }
     }
+}
+
+/// Tells whether a candidate's action is read in a context that is open.
+///
+/// @param state the bindings and the open contexts
+/// @param item the candidate
+/// @return true when one of the action's contexts is open
+bool action_open(const DispatcherState& state, const Candidate& item) {
+    return (state.resolved.actions[item.action_index].contexts & state.contexts.active) != 0;
 }
 
 /// One winner for each pointer target. The same target keeps one binding.
@@ -668,12 +676,14 @@ std::vector<Candidate> pick(DispatcherState& state, const std::vector<Candidate>
                 kept[at] = item;
             continue;
         }
-        log_tie(
-            state,
-            item.action_index < kept[at].action_index ? item.id : kept[at].id,
-            item.action_index < kept[at].action_index ? kept[at].id : item.id
-        );
-        if (item.action_index < kept[at].action_index)
+        const bool earlier = item.action_index < kept[at].action_index;
+        const Candidate& winner = earlier ? item : kept[at];
+        const Candidate& other = earlier ? kept[at] : item;
+        // While text is typed every fixed chord is searched, open or not. One
+        // that is not open does not contest the one that is.
+        if (!action_open(state, winner) || action_open(state, other))
+            log_tie(state, winner.id, other.id);
+        if (earlier)
             kept[at] = item;
     }
     std::vector<Candidate> both = kept;
@@ -695,10 +705,40 @@ std::vector<Candidate> pick(DispatcherState& state, const std::vector<Candidate>
     return both;
 }
 
+/// Tells whether the event is, exactly, a key the game's own table holds
+/// where the player is: a chord the table keeps for the game, or one it
+/// bound to an action.
+///
+/// @param state the bindings and the contexts
+/// @param event the event
+/// @param gesture the gesture
+/// @return true when no looser match may take the key
+bool game_table_key(const DispatcherState& state, const InputEvent& event, Gesture gesture) {
+    const auto exact = [&](const Chord& chord) {
+        return chord.gesture == gesture &&
+               match(chord, event, state.keyboard, state.platform) == Match::exact;
+    };
+    for (const ReservedChord& reserved : state.resolved.reserved) {
+        if ((reserved.contexts & state.contexts.active) != 0 && exact(reserved.chord))
+            return true;
+    }
+    for (const Bound& bound : state.resolved.actions) {
+        if ((bound.contexts & state.contexts.active) == 0)
+            continue;
+        for (const BoundChord& held : bound.chords) {
+            if (held.step == Step::game && exact(held.chord))
+                return true;
+        }
+    }
+    return false;
+}
+
 /// The winning bindings for one gesture, or none.
 ///
 /// Exact matches are searched first, from the top of the stack. When no
-/// context has one, the first context with any match is used.
+/// context has one, the first context with any match is used, unless the
+/// key is exactly one of the game's own table: that key is the table's, and
+/// a binding that would match it with a modifier to spare does not take it.
 ///
 /// @param state the bindings
 /// @param event the event
@@ -707,6 +747,8 @@ std::vector<Candidate> pick(DispatcherState& state, const std::vector<Candidate>
 std::vector<Candidate> choose(DispatcherState& state, const InputEvent& event, Gesture gesture) {
     const std::vector<Group> groups = groups_for(state.contexts, context_names());
     for (const bool exact_only : {true, false}) {
+        if (!exact_only && game_table_key(state, event, gesture))
+            return {};
         for (const Group& group : groups) {
             std::vector<Candidate> found;
             collect(state, event, group, gesture, exact_only, found);
@@ -1450,9 +1492,6 @@ void accept_control(
 void emit_custom_repeats(DispatcherState& state, Fed& fed, uint64_t now_ms) {
     if (!custom_repeat(state.timings))
         return;
-    const uint32_t interval = repeat_interval_ms(state.timings);
-    if (interval == 0)
-        return;
     for (HeldKey& held : state.keys) {
         if (!held.slot.down)
             continue;
@@ -1479,13 +1518,20 @@ void emit_custom_repeats(DispatcherState& state, Fed& fed, uint64_t now_ms) {
                     started.context
                 );
             }
-            clock.next_repeat_ms += interval;
+            step_repeat(clock, state.timings);
             ++guard;
         }
     }
 }
 
 } // namespace
+
+Match match_bound(
+    const BoundChord& bound, const InputEvent& event, const KeyboardMap& keyboard, Platform platform
+) {
+    const Match quality = match(bound.chord, event, keyboard, platform);
+    return bound.step == Step::game && quality != Match::exact ? Match::none : quality;
+}
 
 Dispatcher::Dispatcher() : state_(std::make_unique<DispatcherState>()) {
 }
@@ -1771,6 +1817,17 @@ bool Dispatcher::chord_key_held(
             return true;
     }
     return false;
+}
+
+const ActionEvent*
+fired_action(std::span<const ActionEvent> events, std::string_view action) noexcept {
+    for (const ActionEvent& fed : events) {
+        if (fed.action != action)
+            continue;
+        if (fed.phase == Phase::pressed || fed.phase == Phase::repeated)
+            return &fed;
+    }
+    return nullptr;
 }
 
 } // namespace oa::ui::key_bindings

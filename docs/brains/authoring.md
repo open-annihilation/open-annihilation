@@ -14,6 +14,7 @@ that computer player. It is not a replacement.
 ## Contents
 
 - [1. A first brain](#1-a-first-brain)
+- [A Kingdoms brain](#a-kingdoms-brain)
 - [2. Reading the game](#2-reading-the-game)
 - [3. Giving orders](#3-giving-orders)
 - [4. Events and timers](#4-events-and-timers)
@@ -502,6 +503,138 @@ Each combat unit that finishes joins the squad. Eight make a squad on
 `queue` is `unit:queue`. How to read a report is
 [11. Testing](#11-testing). The words on each line are
 [the command line](../command-line.md#--brain-match).
+
+## A Kingdoms brain
+
+Home Levy, in `brains/examples/home-levy/`, is the Kingdoms example. The
+package id is `home-levy`, the level is `levy`, and `works-with` is
+`"*"`. `fits` returns true. The script names no side and stores no
+start. On the first tick it reads the monarch's build menu and picks a
+land income building, the one whose `metalmake` is highest, and a land
+yard. The yard's soldier is its cheapest land fighter, and on a tie the
+one with the longest `range`. The monarch stays home and builds two of
+those yards, then the income building. An order the game accepts but
+never turns into a building is stopped, and the next offset is tried. A
+finished yard keeps replacing that soldier as they die. A fighter walks
+toward a monarch in `me.seen`, or else the nearest other enemy there, and
+fires on that ground inside its own weapon range. With nothing in sight
+the fighters scout a three-by-three grid around the point opposite
+their monarch. Each fighter's slot picks a post. Every 600 ticks the
+spacing switches between one and two times the distance the fighters
+keep from a target. The posts stay inside the map.
+
+`game.build_menu` is the menu. `metalmake`, `buildcostmetal` and `range`
+are the fields the choice uses. `game.map.world_width` and
+`game.map.world_height` place the opposite point: the map's width minus
+the monarch's x, and its height minus the monarch's z. `me.seen` is the
+enemies in this seat's sight. `unit:build`, `unit:queue`, `unit:move`,
+`unit:attack`, `unit:attack_ground` and `unit:stop` are the orders.
+
+The package is a starting point for those calls. On Alkhest Quadrille,
+seeds 1 to 4, it does not beat the built-in player. It loses all eight
+matches. The two pairings below are seed 2.
+Each was run twice, and the digest was the same both times.
+
+This match puts the example on seat 1, side 0, against the built-in
+player on side 1. Alkhest Quadrille, seed 2:
+
+```sh
+open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
+  --skip-intro --mute --headless-check \
+  --brain-match brains/examples/home-levy,builtin \
+  --brain-sides 0,1 \
+  --brain-map "Alkhest Quadrille" --seed 2 --match-ticks 54000
+```
+
+It exits 0. The built-in player is last standing:
+
+```text
+brain match: map Alkhest Quadrille seed 2 ticks 54000
+brain match: seat 1 home-levy 1.0 level levy side 0
+brain match: seat 2 built-in level hard side 1
+brain match: end tick 44954 winner seat 2 reason last-standing
+brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 metal-produced 0 energy-produced 0 instructions 4125933 status playing
+brain match: seat 2 units 54 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
+brain match: digest e69efb9ad78ce199
+```
+
+The same folder on seat 2, side 2, against the built-in player on side
+1. Seed 2:
+
+```sh
+open-annihilation --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" \
+  --skip-intro --mute --headless-check \
+  --brain-match builtin,brains/examples/home-levy \
+  --brain-sides 1,2 \
+  --brain-map "Alkhest Quadrille" --seed 2 --match-ticks 54000
+```
+
+It exits 0. The built-in player is last standing:
+
+```text
+brain match: map Alkhest Quadrille seed 2 ticks 54000
+brain match: seat 1 built-in level hard side 1
+brain match: seat 2 home-levy 1.0 level levy side 2
+brain match: end tick 34188 winner seat 1 reason last-standing
+brain match: seat 1 units 43 built 0 lost 0 kills 0 metal 0 energy 0 metal-produced 0 energy-produced 0 instructions - status built-in
+brain match: seat 2 units 0 built 0 lost 0 kills 0 metal 1 energy 0 metal-produced 0 energy-produced 0 instructions 3449322 status playing
+brain match: digest a5bc8536a78613c3
+```
+
+`status playing` means the script stayed inside its budget
+([5.2 Budgets](oabrain-standard.md#52-budgets)). The built-in seat's
+instructions are `-`. A monarch's death is that seat's loss. The level
+word on the built-in line is `hard`, and Kingdoms' built-in player has
+one profile, so the word does not change how it plays. How to read a
+report is [11. Testing](#11-testing).
+
+### The kingdoms library
+
+`me` and `unit` are the calls both games share. Beside them a Kingdoms brain
+has the global `kingdoms`: what the game's own computer player reads and
+writes, by unit slot and by type number. A brain can mix the two. This turn
+puts every finished unit that moves and has a weapon into squad 60, and sends
+the squad to the middle of the map:
+
+```lua
+brain.interface(2)
+local unit, squad, order = kingdoms.unit, kingdoms.squad, kingdoms.order
+local move = 2
+local hooks = {}
+function hooks.onTick(tick)
+  if tick % 300 ~= 0 then
+    return
+  end
+  local units = me:units()
+  for i = 1, #units do
+    local slot = units[i].slot
+    if unit.finished(slot) and unit.mobile(slot) and unit.weapon(slot, 0) then
+      squad.assign(slot, 60)
+    end
+  end
+  local width, height = kingdoms.map.size()
+  order.squad(60, move, width << 15, 0, height << 15, 0, -1)
+end
+return hooks
+```
+
+Coordinates are 16.16, so half the width in pixels is `width << 15`. The
+squads are the seat's own, and a saved game keeps them. While a brain plays,
+the game still chooses targets for its units, until the brain takes that
+over with `kingdoms.duty.take("retarget")`. All calls are listed in
+[8.5 The kingdoms library](oabrain-standard.md#85-the-kingdoms-library).
+
+### Classic Kingdoms
+
+Classic Kingdoms is `brains/classic-kingdoms/`: Kingdoms' own computer
+player, written with those calls. Read it as
+[Classic](#13-classic-a-walkthrough) is read for Total Annihilation. Its
+[README](../../brains/classic-kingdoms/README.md) names each file and the
+engine source with the same behaviour, and how the two are compared. Its
+`brain.shared_random` and `brain.setup_random` are its alone. A copy you
+change draws `brain.random` instead: both are read in `lua/numbers.lua` and
+`brain.lua`. In a shadow a changed copy keeps them, so
+`--brain-shadow ./my-copy` shows from which tick it plays otherwise.
 
 ## 2. Reading the game
 
@@ -1125,7 +1258,7 @@ does not quote a launch: the runs above seat the folder through
 
 `--stage` sets up a headless skirmish from a file of lines
 ([Tools](../command-line.md#tools), and
-[the stage's lines](../../src/app/README.md)), and a brain can play its
+[the stage's lines](../../src/totala/app/README.md)), and a brain can play its
 computer seat. The stage runs after every seat's `start`, so `start`
 sees none of the units it places. Each unit a `unit`, `place` or
 `formation` line places reaches its owner's brain at the next turn as a

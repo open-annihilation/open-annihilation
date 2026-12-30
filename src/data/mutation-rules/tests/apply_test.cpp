@@ -91,5 +91,5 @@ void leading_point_is_a_number() {
 
 int main() {
     leading_point_is_a_number();
-    return 0;
+    return oa::test::check_exit_status();
 }

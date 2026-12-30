@@ -19,15 +19,17 @@
 // index), the texture frame of each animated texture, the owner's team
 // colour, the light, and whether the unit draws with a depth plane. The
 // sprite pages map a texture's frames to rectangles of an atlas; a mesh
-// names each texture by its sequence, as the texture library holds it.
+// names each texture by its frames, as the texture library holds them.
 
 #include "oa/formats/objects3d.hpp"
-#include "oa/present/model/model_library.hpp"
+#include "oa/present/scene/frame.hpp"
+#include "oa/present/scene/render_profile.hpp"
 #include "oa/present/surface.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -37,6 +39,9 @@ namespace oa::present::gpu_world {
 /// One world unit, one map pixel at zoom 1, in the 16.16 fixed point of a
 /// model's coordinates.
 inline constexpr float fixed_units_per_world_unit = 65536.0F;
+/// What begins the name of a texture a pack's model brings
+/// (MeshTexture::name), which no sequence's name holds.
+inline constexpr char pack_texture_mark = '\x01';
 /// Marks a primitive that addresses no texture, and a piece with no parent.
 inline constexpr uint32_t no_texture = 0xffff'ffffU;
 inline constexpr uint32_t no_piece = 0xffff'ffffU;
@@ -52,6 +57,9 @@ inline constexpr std::size_t max_mesh_pieces = 65536; ///< MeshVertex::piece is 
 inline constexpr uint8_t primitive_flag_textured = 0x1; ///< colour comes from the texture
 inline constexpr uint8_t primitive_flag_animated = 0x2; ///< the frame is the running one
 inline constexpr uint8_t primitive_flag_team = 0x4;     ///< the frame is the owner's team colour
+/// Its corners lie on its picture where the face's own coordinates put them
+/// (scene::MeshFace::corners), not at the picture's corners.
+inline constexpr uint8_t primitive_flag_own_corners = 0x8;
 
 /// The battlefield projection of a model point (x, y, z), in world units of
 /// the loaded orientation, to the screen: row-major 3x4, applied to
@@ -165,7 +173,10 @@ struct MeshVertex {
     /// (width - 1, 0), (width - 1, height - 1) and (0, height - 1) of the
     /// frame shown, whatever its size; today's raster interpolates the
     /// texel coordinates u * (width - 1) and v * (height - 1) and fetches
-    /// the texel at their floor. Zero for a colour primitive.
+    /// the texel at their floor. Zero for a colour primitive. A corner of a
+    /// primitive with primitive_flag_own_corners holds the face's own
+    /// coordinate instead, 1 the picture's far edge, which
+    /// scene::texel_place turns into a texel.
     float u{};
     float v{};
     /// The colour: the palette entry of a colour primitive with the gamma
@@ -190,20 +201,24 @@ enum class TextureKind : uint8_t {
     team,     ///< the frame numbered by the owner's team colour, 0 to 9
 };
 
-/// One texture a mesh addresses: a sequence of the texture library.
+/// One texture a mesh addresses: the frames the texture library holds
+/// of it, or the one picture a graphics pack gives in colours of its own.
 ///
-/// The frame a primitive shows is `sequence->frames[index]`, whose GAF
-/// frame is `sequence->sequence->frames[index]`, the index by `kind`: 0 for
-/// a fixed texture, the running frame of the prepared primitive's cursor
-/// (MeshPrimitive::prepared_index; primitive_texture gives the frame) for
-/// an animated one, the owner's team colour for a team one. The pair of
-/// the sequence and the index names a frame of the library for as long as
-/// the library lives: a consumer that numbers frames for the sprite pages
-/// numbers these pairs.
+/// The frame a primitive shows is `frames[index]`, the index by `kind`: 0
+/// for a fixed texture, the running frame of the face's cursor
+/// (MeshPrimitive::prepared_index) for an animated one, the owner's team
+/// colour for a team one. A frame's address names it for as long as the
+/// library lives: a consumer that numbers frames for the sprite pages
+/// numbers these addresses.
 struct MeshTexture {
-    std::string name; ///< the sequence name, case-folded, as the texture library keys it
-    const model::TextureSequence*
-        sequence{}; ///< the library's entry, which the mesh was built from
+    /// The sequence name, case-folded, as the texture library keys it. A
+    /// picture of a pack's model has a name no sequence has: pack_texture_mark
+    /// and the address of its picture or of its pictures' first.
+    std::string name;
+    std::span<const scene::FacePicture> frames{}; ///< the library's, which the model's faces name
+    /// The pack's picture in colours of its own, with no frames; null for a
+    /// texture of frames.
+    const scene::ColourPicture* colours{};
     uint16_t frame_count{};
     uint16_t width{};  ///< of the first frame, in texels
     uint16_t height{}; ///< of the first frame
@@ -242,7 +257,7 @@ struct MeshPrimitive {
     uint32_t first_vertex{};      ///< its corners in ModelMesh::vertices
     uint32_t texture{no_texture}; ///< index into ModelMesh::textures; no_texture for a colour
     uint32_t source_index{};      ///< index into the 3DO object's primitives
-    uint32_t prepared_index{};    ///< index into the prepared object's primitives
+    uint32_t prepared_index{};    ///< index into the prepared object's faces
     uint16_t corner_count{};
     uint8_t palette_index{}; ///< the palette entry of a colour primitive
     uint8_t flags{};         ///< primitive_flag_* bits
@@ -304,14 +319,19 @@ struct MeshBuildError {
     uint32_t primitive{};  ///< the object's primitive concerned, or 0
 };
 
-/// Builds a model's mesh from its loaded model and the primitives prepared
-/// for drawing it.
+/// Builds a model's mesh from its loaded model and the faces prepared for
+/// drawing it.
 ///
 /// The piece order, the primitive order and the texture of each primitive
 /// are the prepared model's, so the mesh draws what today's raster draws:
 /// a primitive whose texture is missing is a colour primitive of
 /// missing_texture_color, and a textured primitive of other than four
-/// corners adds nothing. Positions are the 3DO's 16.16 coordinates in world
+/// corners adds nothing, unless it has three and the game's policy draws
+/// those (ModelPolicy::textured_triangles). A face with corners of its own
+/// (scene::MeshFace::corners) is drawn whatever those rules say: as that many
+/// of its primitive's first corners, each holding its own coordinate, in the
+/// face's picture, which need not be a sequence the primitive names.
+/// Positions are the 3DO's 16.16 coordinates in world
 /// units, negated in x and z as the game loads them. Colours are the
 /// palette's entries with `gamma` applied as the display applies it (each
 /// channel truncated and clamped at 255).
@@ -324,19 +344,19 @@ struct MeshBuildError {
 /// bound.
 ///
 /// @param model loaded 3DO model
-/// @param prepared the model's primitives prepared for drawing (prepare_model)
-/// @param textures the texture library the primitives were prepared from
+/// @param prepared the model's faces prepared for drawing
 /// @param palette game palette
 /// @param gamma display gamma; 1 applies the palette unchanged
 /// @param[out] mesh the mesh; emptied first
+/// @param policy the rules the game draws its models by
 /// @return a null message, or why the model was refused
 MeshBuildError build_model_mesh(
     const formats::objects3d::Model& model,
-    const model::PreparedModel& prepared,
-    const model::TextureLibrary& textures,
+    const scene::MeshModel& prepared,
     const Palette& palette,
     float gamma,
-    ModelMesh& mesh
+    ModelMesh& mesh,
+    const ModelPolicy& policy = {}
 );
 
 /// Returns the bytes a mesh holds in its arrays.
@@ -369,36 +389,40 @@ struct VertexNormal {
 /// normals today's builder shades a turned piece with.
 ///
 /// @param object 3DO object
-/// @param prepared the object's primitives prepared for drawing
+/// @param prepared the object's faces prepared for drawing
 /// @param points the object's vertices, one per 3DO vertex, in signed 16.16
 /// @param[out] normals one per point
 void vertex_normals(
     const formats::objects3d::Object& object,
-    const model::PreparedObject& prepared,
+    const scene::MeshObject& prepared,
     std::span<const formats::objects3d::FixedVector3> points,
     std::vector<VertexNormal>& normals
 );
 
-/// Returns the shade row of a vertex, as the building builder takes it.
-///
-/// The dot product of the light and the normal is summed as z, y then x
-/// products in double precision, scaled, truncated toward zero and masked
-/// to the 32 rows, so a negative product wraps to the top rows.
+/// Returns the shade row of a vertex under a game's model policy, as the
+/// building builder takes it.
 ///
 /// @param normal_x vertex normal, as MeshVertex holds it
 /// @param normal_y vertex normal
 /// @param normal_z vertex normal
-/// @param light light direction, x, y and z
-/// @param light_scale scale of the dot product (default_light_scale)
-/// @param zero_row the row a dot product of 0 takes (ui.shading-floor); 0 in 3.1c
-/// @return the row, 0 to 31
+/// @param policy the game's light, scale and shading rule
+/// @return the row
 [[nodiscard]] int32_t shade_row(
-    float normal_x,
-    float normal_y,
-    float normal_z,
-    const float light[3],
-    float light_scale,
-    int32_t zero_row = 0
+    float normal_x, float normal_y, float normal_z, const present::ModelPolicy& policy
+) noexcept;
+
+/// Returns the shade row of a face under a policy that lights each face by its
+/// own normal (ModelShading::face_ambient).
+///
+/// @param points the piece's posed points
+/// @param corners the face's first three corners among them; one named twice
+///     faces the face straight up
+/// @param policy the game's light, scale and shading rule
+/// @return the row, or none for a corner past the points
+[[nodiscard]] std::optional<int32_t> face_shade_row(
+    std::span<const formats::objects3d::FixedVector3> points,
+    const std::array<uint16_t, 3>& corners,
+    const present::ModelPolicy& policy
 ) noexcept;
 
 } // namespace oa::present::gpu_world

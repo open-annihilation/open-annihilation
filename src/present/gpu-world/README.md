@@ -3,16 +3,23 @@
 Groundwork for the tier in which the graphics card draws the battlefield
 itself: the card-ready forms of the game's assets, built on the processor
 from the same decoded data the processor draws from today, in pure C++20
-with no window, renderer or platform interface. The module is one library,
+with no window and no graphics API. A model's faces can also be drawn here
+into one frame, a truecolour picture standing in for a palette frame, a
+feature, an explosion or another sprite animation can be drawn from a
+truecolour frame whose alpha is its own, and a map's terrain can be drawn
+from a truecolour picture at a higher resolution than its tiles. The module
+is one library,
 `oa-present-gpu-world` (`oa::present::gpu_world`), whose main header
 `include/oa/present/gpu_world.hpp` includes every part; each part has its
 own header under `include/oa/present/gpu_world/`, its own source and its
 own test, so that the parts land separately, and `texel.hpp` holds what
 they share: `texel_bytes`, the four bytes of an RGBA8 texel. Nothing in
-this module touches SDL or a graphics API. The Full tier
-(`src/app/runtime_full.cpp`) draws from the terrain atlas, the sprite pages
-and the model meshes; the standard tier is unchanged, and no part of this
-module runs unless that tier does.
+this module touches SDL or a graphics API. The Full tier's stages
+([`src/present/card-scene`](../card-scene/README.md)) draw from the terrain
+atlas, the sprite pages and the model meshes; the standard tier is unchanged. The face frame is for
+a picture that takes a replacement. Full 3D, when it claims programmable
+materials, packs an installed picture into the card's model pages. The
+classic model image does not call it.
 
 ## The terrain atlas
 
@@ -23,6 +30,10 @@ the map's cells show. The whole map is resident: every distinct tile the
 grid names has its slot before the first frame, so nothing is placed or
 evicted while a match runs.
 
+- **Source.** The atlas is built from a `scene::TerrainSource`
+  (`oa/present/scene/terrain_source.hpp`), whose cells each lie anywhere in
+  a picture of the source's own size. `bind_tile_source` makes a tile map
+  one: each tile is a picture of one cell.
 - **Slots.** `build_terrain_atlas` walks the grid asked of it, the map's
   first columns of its first rows (the whole mosaic, or the map the view
   shows: the game never shows a map's last tile column and last four rows,
@@ -107,21 +118,59 @@ applies, and those bytes are the card's, not today's.
 - **The greyed variant is the Full tier's.** The fog's mapped-but-unseen
   cells show the terrain through the gray table: the same build with a
   palette whose entries are the gray table's, a second atlas the Full
-  tier builds beside this one (`greyed_palette`,
-  `src/app/runtime_full.cpp`), sharing its slots and grid, and uploads as
+  tier builds beside this one (`present::write_gray_palette`, called from
+  `src/totala/app/runtime_full.cpp`), sharing its slots and grid, and uploads as
   its greyed pages.
-- **No eviction and no budget.** The atlas is the whole map, and
-  `terrain_atlas_footprint` is what a tier's memory figure costs it with.
+- **One budget, and no eviction here.** `terrain_budget`
+  (`terrain_pictures.hpp`) is the most bytes of terrain pictures a map keeps
+  on a machine: `terrain_picture_budget`, or a sixty-fourth of a small
+  machine's memory. Kingdoms keeps the sections it reads from files within
+  it. The atlas is the whole map, and `terrain_atlas_footprint` is what a
+  tier's memory figure costs it with.
   There is no smaller form: dropping the chain beyond the tile levels saves
   under two per cent, so a machine that cannot afford a map's atlas within
   the card's page edge is a tier choice, not this module's.
 - **Uploaded by the Full tier.** The pages are processor memory until the
-  Full tier (`src/app/runtime_full.cpp`) uploads levels 0 and 1 of each
+  Full tier (`src/totala/app/runtime_full.cpp`) uploads levels 0 and 1 of each
   page as the match loads, with a greyed variant built with a palette of
   the gray table's entries for the fog's greyed pass; it then lets each
   page's texels go and keeps the grid, the slots and the pages' sizes and
   levels, which its builder reads through `tile_rect`, choosing the level
   per draw by its zoom.
+
+## Truecolour terrain
+
+`include/oa/present/gpu_world/terrain_pictures.hpp` draws a map from
+truecolour pictures in place of its 32×32 palette tiles. A picture has a
+whole number of texels per map pixel, from 1 up to 4. More than 1 is a
+higher resolution than the palette tiles. The picture is matched by the
+map's terrain name. It is read only when the picture that is drawing
+claims programmable materials; otherwise the caller draws the palette
+atlas, which does not consult the lookup.
+
+One picture may cover the whole grid, or each distinct tile may have a
+picture of its own. A texel outside the map is opaque black. The picture's
+bytes are copied into the frame as they are.
+
+**Memory.** A map keeps at most 192 MiB of truecolour terrain.
+`terrain_picture_bytes` costs one picture per distinct tile, packed, with
+no gutter and no mip chain. The largest atlas a shipped map builds is
+Crystal Maze's, 11444 slots: at two texels per map pixel that is 178.8 MiB,
+inside the budget, and at four texels it is not.
+`fit_terrain_picture_scale` returns 2 for that map. Seven Islands, the
+largest map shipped with the game, is 640 tiles on a side. One picture of
+the whole of it at two texels per map pixel is past the budget, so the plan
+of that picture is empty and the draw is not made; the map keeps one
+picture per distinct tile at the scale that fits. A 1,020-tile side, the
+largest map, is larger still: `kept_covering_scale` of it is 0 at every
+allowed scale, so that path keeps no whole-ground picture. A set whose
+bytes at the scale it asks for are past the budget is not drawn. The
+palette atlas is unchanged, and it remains what is drawn when no picture
+applies.
+
+`present-gpu-world-terrain-pictures` draws a one-tile map from a 64×64
+picture and compares the window with bytes stored in the check, checks a
+two-tile boundary, and checks the shipped sizes against the budget.
 
 ### Tests
 
@@ -186,8 +235,15 @@ one-minus-source-alpha blend and may filter the texels without dark fringes.
 What is drawn follows the frame's coverage exactly as today's drawers do: a
 raw frame's pixels equal to the transparent index are not drawn, while a
 row-RLE literal or run equal to it is drawn in that colour. A changed palette
-or gamma means new texels: `set_palette` with a value that differs empties
-the pages and starts a new `palette_generation()`.
+or gamma means new texels: `set_palette` with a value that differs drops the
+frames decoded through it and starts a new `palette_generation()`.
+
+**Colour sets.** A game that draws its pictures in several palettes gives each
+a number (`ColourSet`), with a palette and a gray table of its own. The set is
+part of what a frame is found by, so one frame shown in two palettes is on the
+pages twice and changing one palette leaves the other's frames alone. Set 0 is
+the only one of a game with one palette. `texels` places a picture whose texels
+are ready, for a file that holds colours instead of palette indices.
 
 **Draw modes.** The mode is part of the frame's identity on the pages, since
 it decides the texels:
@@ -196,16 +252,16 @@ it decides the texels:
 | --- | --- | --- |
 | `opaque` | the keyed copy: a covered pixel replaces the pixel beneath | alpha 255 |
 | `greyed` | the fog's gray: the colour's index through the gray table | the gray table's entry for each covered pixel, alpha 255; needs `set_gray_table` |
-| `lit` | an explosion's flash: the pixel under it through the light table's row the pixel names | for each covered pixel of the light ramp, row r's share of white (r / 30, held to white) in each colour and alpha 0, which the card's lighten blend multiplies what is under it by one more than; nothing elsewhere; the same in every palette |
+| `lit` | an explosion's flash: the pixel under it through the light table's row the pixel names | for each covered pixel of the light ramp, row r's share of white (r / 30, held to white) in each colour and the alpha, white of that strength under the premultiplied blend; with a vertex alpha of 0 the card's lighten blend multiplies what is under it by one more than the colour; nothing elsewhere; the same in every palette |
 
 A `lit` frame lights within a level or so of the light table where one
-flash reaches a pixel. Where flashes stack it does not: the light table goes
-back to the palette after each flash, and the palette's nearest colours to a
-lit one are paler, so a few flashes take a pixel to white, while the lighten
-blend multiplies flash after flash and keeps the colour's hue (grass under
-three flashes of row 31 is white in the standard tier and 152, 255, 255 on
-the card). The render tiers check holds single flashes to the standard
-tier's and reports stacked ones.
+flash reaches a pixel. Where flashes stack the light table goes back to the
+palette after each flash, and the palette's nearest colours to a lit one are
+paler, so a few flashes take a pixel to white. The lighten blend alone would
+multiply flash after flash and take one channel to its limit before the
+others, a green and yellow rim round a white disc, so the card draws the share
+of a flash that falls on another's light as white over it. The render tiers
+check holds single flashes to the standard tier's and reports stacked ones.
 
 Translucency is not a mode: a translucent feature or shadow (`ANIM_TRANS`,
 `SHAD_TRANS`, the feature shadow sprites) is the opaque cell drawn with a
@@ -295,11 +351,67 @@ it; until then the Full tier's sprite stage samples level 0 linear when
 zoomed out. The gray table is the caller's, as the palette is; the pages
 build neither.
 
+## Truecolour sprites
+
+`draw_sprite_frame` (`include/oa/present/gpu_world/sprite_pictures.hpp`)
+draws one frame of a feature, an explosion or another sprite animation into
+a canvas the caller already holds. It writes only that sprite's pixels and
+does not copy the canvas. The name it asks the lookup for is the sequence
+name. The frame is the one the original animation is showing, so the
+picture changes when that animation's duration runs out and not before. The
+palette frame still gives the size and the hotspot. No built-in
+renderer calls this: Full 3D takes the picture itself from
+`sprite_picture` and draws it on the card over the sprite's own box.
+
+A truecolour picture may be any size. A whole scale is canvas pixels per
+original pixel, from 1 to 4, the range truecolour terrain uses for texels
+per map pixel. A scale of 0 or more than 4 draws nothing. The sprite's box
+on the canvas is the palette frame's width and height times the scale. The
+place is the hotspot in canvas pixels, and the box's top-left is that place
+minus the origin times the scale, so the hotspot stays on the same point of
+the picture at every scale. Canvas pixel `x` of the box reads texel
+`x * (source width - 1) / (frame width * scale - 1)`, truncating, and the
+same down. A one-pixel edge reads texel 0, and the last pixel reads the
+last texel. A picture exactly the frame's size times the scale is drawn
+texel for pixel, and at scale 1 nothing changes. The useful sizes are the
+frame's size times 1, 2, 3 or 4. The palette fall-back draws each palette
+pixel as a scale by scale block. Its alpha is its own. There is no gamma
+on a replacement. Alpha 0 is left unwritten.
+Otherwise one denominator,
+`den = source alpha * 255 + canvas alpha * (255 - source alpha)`, gives the
+result alpha as `den / 255` and each colour as
+`(source * source alpha * 255 + canvas * canvas alpha * (255 - source alpha)) / den`,
+every division truncating.
+
+When the picture that is drawing does not claim programmable materials, the
+lookup is null, or it has no usable rgba8 picture for that frame, the
+palette frame is drawn: a covered pixel is the palette entry with the
+display gamma applied, opaque, and an uncovered pixel is left. A frame of
+16-bit samples has no palette indices. The caller passes its size and its
+hotspot and leaves the samples empty. The fall-back does not draw that
+frame, so with no picture the canvas is left unwritten. A replacement still
+uses the size and the hotspot. An exact frame beats an unframed picture. An
+unframed picture still stands in for a frame that has none of its own,
+including a frame past 255, which a pack cannot name. The query asks for no
+team, so a team picture does not match.
+
+A canvas is at most 4096 pixels on an edge and at most 4,194,304 pixels.
+Past either limit it is left unwritten. A replacement picture is a lookup
+picture, so one picture is at most 256 MiB and the lookup at most 512 MiB,
+or the lower cap its host passed (`oa::app::graphics_pack_budget`).
+
+`present-gpu-world-sprite-pictures` draws a replaced feature and a replaced
+explosion and compares each with a stored frame, and advances a two-frame
+animation by its own durations. It also holds the blend over a canvas that
+is not opaque, a frame with no samples, and a picture at a whole scale
+of 1 to 4, including one twice the frame drawn at scale 2.
+
 ## Model meshes
 
 `build_model_mesh` (`include/oa/present/gpu_world/model_meshes.hpp`) turns
-a loaded 3DO model and the primitives prepared for drawing it
-(`prepare_model` in `src/present/model`) into a `ModelMesh`:
+a loaded 3DO model and the faces prepared for drawing it
+(`scene::MeshModel`, which a game fills when it readies a model;
+`prepare_model` in `src/totala/present/model` for TA) into a `ModelMesh`:
 
 - **Triangles.** Every primitive today's raster draws becomes a fan of
   triangles, in the prepared order: the selection primitive left out, the
@@ -309,7 +421,7 @@ a loaded 3DO model and the primitives prepared for drawing it
   than three corners. The mesh counts each. Each run (`MeshPrimitive`) names
   its corners, consecutive vertices in the 3DO's corner order, so that a
   consumer can still walk a whole primitive as today's fills do, and names
-  its 3DO and prepared primitives.
+  its 3DO primitive and its prepared face.
 - **The quad split.** Today's whole walk interpolates a quad's texels along
   its edges and then along each row, which two triangles follow exactly only
   where the quad projects to a parallelogram. The build places each
@@ -341,17 +453,15 @@ a loaded 3DO model and the primitives prepared for drawing it
   indexed like the objects) carry their parent and their offset from it, for
   what wants the rest shape.
 - **Textures** (`MeshTexture`): each texture a mesh addresses, by its
-  sequence name as the texture library keys it and the library's own
-  `TextureSequence`, with its frame count, the size of its first frame and
+  sequence name as the texture library keys it and the library's own frames
+  (`scene::FacePicture`), with its frame count, the size of its first frame and
   whether the others differ from it, how its frame is chosen (fixed,
   animated by the processor's cursor, or the owner's team colour) and
   whether today's samplers can read it. The frame a primitive shows is the
-  sequence's frame at an index the kind gives: 0, the running frame of the
-  prepared primitive's cursor (`MeshPrimitive::prepared_index`;
-  `primitive_texture` gives the frame), or the owner's team colour. The
-  pair of the sequence and the index names a frame of the library for as
-  long as the library lives; a consumer that numbers frames for the sprite
-  pages numbers these pairs.
+  one at an index the kind gives: 0, the running frame of the face's cursor
+  (`MeshPrimitive::prepared_index`), or the owner's team colour. A frame's
+  address names it for as long as the library lives; a consumer that
+  numbers frames for the sprite pages numbers these addresses.
 - **Shade rows.** `vertex_normals` averages the unit normals of an object's
   drawn primitives into its vertices as the building builder does, over any
   points: the loaded vertices give the mesh's normals, which are today's for
@@ -437,3 +547,67 @@ follows today's quad walk texel for texel: the data test states how far the
 triangles stray. The mesh's normals are today's for a piece the script has
 not turned; a turned piece's rows need `vertex_normals` over its transformed
 vertices.
+
+## Truecolour faces
+
+`include/oa/present/gpu_world/face_textures.hpp` draws one posed unit into
+an RGBA frame. A face takes a truecolour picture, of any size the materials
+lookup stores, in place of its palette frame when the picture that is
+drawing claims programmable materials. The picture is matched by the
+texture's name. One picture stands in for every frame of a texture that is
+not a team texture. A team texture keeps the frame numbered by the owner's
+team colour, including when a picture is installed under that texture's own
+name, so the owner's colour still shows on a unit whose other faces are
+replaced.
+
+The frame walks each face whole, as the classic model image walks a
+primitive, and places each corner from the piece's transformed vertex. It
+does not follow the mesh's triangle split. A texel is the one at the floor
+of the 0-to-1 coordinate times the edge minus one, so a picture that is not
+a power of two, or that is larger than a palette sampler's window, is read
+at its own size. A truecolour texel of alpha 0 is left unwritten. A palette
+texel is the palette entry with the display gamma applied, and one past the
+sampler's window is palette index 0. Nothing is lit. The last row and the
+last column stay unfilled. The classic model image does not read the
+lookup, so installing a picture leaves that image as it was.
+
+`present-gpu-world-face-textures` draws a unit with a replacement and
+compares the frame with bytes stored in the check, checks the two team
+colours still differ on the team texture, and checks the classic image is
+unchanged.
+
+## Sun shadows
+
+`include/oa/present/gpu_world/sun_shadows.hpp` fits one orthographic view
+of the map's sun. The sun's bytes are signed around 128. The view covers
+the ground in the picture and the volumes that can throw a shadow into
+it, and its centre moves in whole texels. Total Annihilation and Kingdoms
+both call `lay_sun_shadows`. The card draws the frame's posed geometry
+once into a picture of 2048 by 2048, depth only. A painted picture leaves
+out its transparent texels.
+The ground and map scenery compare that picture with a small bias and a
+block of three by three texels. A whole unit takes one brightness, judged
+at one place low on the unit, and does not shadow itself. A flat picture
+does the same. Fully shadowed brightness keeps 128/255. A second shadow
+on the same place does not darken it again.
+
+The kept ground and the ground sent ahead are left as the frame built
+them. While the view is published, units do not also draw their original
+shadow quads: those quads, their types, depths, groups and corners are
+cleared, and the frame is built with drawn shadows off. With the setting
+off, or no sun for the map, the frame is byte for byte as it was built.
+A light computer, or a picture that does not draw on a card with a depth
+buffer, does not draw them. Software and Hardware 2D never draw them.
+
+The processor's part is the fit. It is timed in the running game. The
+window is 1920 by 1080 and that frame poses a skirmish army. The figure
+is the `lay` time on the `sun shadow full` line that also says
+`window 1920x1080`, from `games-sun-shadow-frame`. The card's part is the
+one depth draw and the three by three sample, which that line does not
+time.
+
+`present-gpu-world-sun-shadows` draws an L and finds light in the hole of
+its box, moves the crop by less than a texel and finds the same edge,
+shares one sample across a unit's parts, leaves a caster whose shadow
+misses the picture out of the fit, and drops the original shadow quads
+only while the view is published.

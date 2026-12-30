@@ -8,18 +8,11 @@ Two headless skirmishes of one seed, over the mod directory, must each exit
 0 and print the weapon-fire lines for the named type and weapon. The two
 runs print the same lines and write byte-identical trace files.
 """
-import argparse
-import os
 from pathlib import Path
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+
 
 TICKS = 600
 SEED = 4242
@@ -30,39 +23,10 @@ def fire_lines(text):
 
 
 def skirmish(native, game_dir, workdir, mod_dir, unit_type, trace):
-    preferences = workdir / "preferences.conf"
-    preferences.write_text("open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n")
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--mod-dir",
-        str(mod_dir),
-        "--skip-intro",
-        "--mute",
-        "--headless-check",
-        "--preferences-file",
-        str(preferences),
-        "--match-ticks",
-        str(TICKS),
-        "--seed",
-        str(SEED),
-        "--weapon-fire-check",
-        unit_type,
-        "--trace-digest",
-        str(trace),
-    ]
-    return subprocess.run(
-        command,
-        cwd=workdir,
-        env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=600,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
+    return native_check.play(
+        native, game_dir, workdir, "preferences", "--headless-check", "--match-ticks", TICKS,
+        "--seed", SEED, "--weapon-fire-check", unit_type, "--trace-digest", trace,
+        rows=(), mod_dir=mod_dir, status=None, timeout=600)
 
 
 def require_ok(result, name):
@@ -89,22 +53,18 @@ def require_weapon(lines, unit_type, weapon):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--mod-dir", type=Path, required=True)
-    parser.add_argument("--type", required=True)
-    parser.add_argument("--weapon", required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    mod_dir = args.mod_dir.resolve()
+    args = native_check.arguments(
+        __doc__,
+        mod_dir={"type": Path, "required": True},
+        type={"required": True},
+        weapon={"required": True})
+    native = args.native
+    game_dir = args.game_dir
+    mod_dir = args.mod_dir
     if not mod_dir.is_dir():
         raise SystemExit(f"{mod_dir} is not a directory")
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(
-        prefix="native-weapon-fire-", dir=args.scratch_root.resolve()
+        prefix="native-weapon-fire-", dir=args.scratch_root
     ) as temporary:
         root = Path(temporary)
         lines = []
@@ -134,4 +94,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "weapon fire")

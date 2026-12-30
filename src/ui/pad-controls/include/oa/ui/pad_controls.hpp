@@ -331,6 +331,15 @@ enum class Action : uint8_t {
     photo_mark,
 };
 
+/// A move between menu controls or a press on the focused control.
+enum class FocusStep : uint8_t { none, up, down, left, right, previous, next, press };
+
+/// Returns the focus step shared by menus in both games.
+///
+/// @param action the gamepad action
+/// @return the step, or none for actions the screen handles separately
+[[nodiscard]] FocusStep focus_step(Action action) noexcept;
+
 /// One button's meaning in a layer.
 struct Binding {
     Action action{Action::none}; ///< what it does
@@ -521,12 +530,56 @@ class MenuRepeat {
     uint32_t advance(uint64_t now_ms) noexcept;
     /// Ends the held direction.
     void release() noexcept;
+    /// Sets how long a hold waits and how often it then steps. A zero keeps that menu default.
+    /// It does not start or end a hold.
+    ///
+    /// @param delay_ms the wait before the second step, milliseconds; 0 keeps menu_repeat_delay_ms
+    /// @param interval_ms the later steps' interval, milliseconds; 0 keeps menu_repeat_interval_ms
+    void use(uint32_t delay_ms, uint32_t interval_ms) noexcept;
 
   private:
 
-    bool down_{};        ///< a direction is held
-    uint64_t next_ms_{}; ///< when the next step is due, milliseconds
+    bool down_{};                                   ///< a direction is held
+    uint64_t next_ms_{};                            ///< when the next step is due, milliseconds
+    uint32_t delay_ms_{menu_repeat_delay_ms};       ///< the wait before the second step
+    uint32_t interval_ms_{menu_repeat_interval_ms}; ///< the later steps' interval
 };
+
+/// The stick deflection past which a menu step takes the axis the stick leans along most.
+inline constexpr float menu_step_deflection = 0.5f;
+
+/// A menu direction. Each axis is -1, 0 or 1.
+struct MenuWay {
+    int8_t x{}; ///< across: -1 left, 1 right
+    int8_t y{}; ///< down: -1 up, 1 down
+};
+
+/// Returns the direction a stick steps a menu: none inside menu_step_deflection, else the
+/// dominant axis, with the stick's sign. Y is down.
+///
+/// @param stick the stick, -1..1 each way, y down
+/// @return the direction
+[[nodiscard]] MenuWay menu_way(Vec2 stick) noexcept;
+
+/// Returns the focus action of a menu direction. A zero direction is down, and a caller steps
+/// only when menu_way returned a direction.
+///
+/// @param way the direction
+/// @return the focus action
+[[nodiscard]] Action menu_focus_action(MenuWay way) noexcept;
+
+/// Runs a held menu direction: the first step at once, then by the repeat. A zero direction
+/// ends the hold. A new direction starts again.
+///
+/// @param[in,out] way_x the direction held across, -1, 0 or 1
+/// @param[in,out] way_y the direction held down, -1, 0 or 1
+/// @param[in,out] repeat the hold's timing
+/// @param way the direction now
+/// @param now_ms the time, milliseconds on the caller's clock
+/// @return the steps due now
+uint32_t menu_repeat_steps(
+    int8_t& way_x, int8_t& way_y, MenuRepeat& repeat, MenuWay way, uint64_t now_ms
+) noexcept;
 
 /// The longest time between the presses of a double click, in milliseconds.
 inline constexpr uint32_t double_click_ms = 300;
@@ -1041,5 +1094,57 @@ struct GlyphSpec {
 /// @param style the glyph set
 /// @return how its glyph is drawn
 [[nodiscard]] GlyphSpec glyph_spec(PadButton button, GlyphStyle style) noexcept;
+
+// ---- SDL's gamepad button numbers, without including SDL --------------------------
+
+/// SDL_GAMEPAD_BUTTON_SOUTH. The numbers below are SDL's, checked against SDL where it is used.
+inline constexpr uint8_t gamepad_south = 0;
+inline constexpr uint8_t gamepad_east = 1;
+inline constexpr uint8_t gamepad_west = 2;
+inline constexpr uint8_t gamepad_north = 3;
+inline constexpr uint8_t gamepad_back = 4;
+inline constexpr uint8_t gamepad_guide = 5;
+inline constexpr uint8_t gamepad_start = 6;
+inline constexpr uint8_t gamepad_left_stick = 7;
+inline constexpr uint8_t gamepad_right_stick = 8;
+inline constexpr uint8_t gamepad_left_shoulder = 9;
+inline constexpr uint8_t gamepad_right_shoulder = 10;
+inline constexpr uint8_t gamepad_dpad_up = 11;
+inline constexpr uint8_t gamepad_dpad_down = 12;
+inline constexpr uint8_t gamepad_dpad_left = 13;
+inline constexpr uint8_t gamepad_dpad_right = 14;
+inline constexpr uint8_t gamepad_misc1 = 15;
+inline constexpr uint8_t gamepad_right_paddle1 = 16;
+inline constexpr uint8_t gamepad_left_paddle1 = 17;
+inline constexpr uint8_t gamepad_right_paddle2 = 18;
+inline constexpr uint8_t gamepad_left_paddle2 = 19;
+inline constexpr uint8_t gamepad_touchpad = 20;
+inline constexpr uint8_t gamepad_misc2 = 21;
+inline constexpr uint8_t gamepad_misc3 = 22;
+inline constexpr uint8_t gamepad_misc4 = 23;
+/// The key Open Annihilation's Steam Input layout sends for R4 (SDLK_F13).
+inline constexpr int32_t grip_key_r4 = 0x40000068;
+/// The key the layout sends for R5 (SDLK_F14).
+inline constexpr int32_t grip_key_r5 = 0x40000069;
+/// The key the layout sends for L4 (SDLK_F15).
+inline constexpr int32_t grip_key_l4 = 0x4000006a;
+/// The key the layout sends for L5 (SDLK_F16).
+inline constexpr int32_t grip_key_l5 = 0x4000006b;
+
+/// Returns the physical button a gamepad button is. The Steam Deck's own controls report the
+/// left trackpad's press as the touchpad button, the right one's as MISC2 and the sticks'
+/// touches as MISC3 (left) and MISC4 (right). On other pads those buttons are left alone, as
+/// are Guide and MISC1.
+///
+/// @param button SDL's gamepad button number
+/// @param type the pad's type
+/// @return the physical button, or none for a button the controls do not read
+[[nodiscard]] std::optional<PadButton> button_of(uint8_t button, PadType type) noexcept;
+
+/// Returns the grip a key of Open Annihilation's Steam Input layout stands for.
+///
+/// @param key the key code (SDLK_F13 through SDLK_F16)
+/// @return R4 for F13, R5 for F14, L4 for F15, L5 for F16; none for another key
+[[nodiscard]] std::optional<PadButton> grip_of_key(int32_t key) noexcept;
 
 } // namespace oa::ui::pad_controls

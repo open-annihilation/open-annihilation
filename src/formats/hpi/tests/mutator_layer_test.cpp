@@ -7,6 +7,7 @@
 
 #include "oa/base/threads.hpp"
 #include "oa/formats/hpi.hpp"
+#include "base_discovery_plan.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
@@ -1062,7 +1063,7 @@ void discover_keeps_layer() {
     store.mark_loose_shadows();
     check(store.mutator_layer_mounted(), "mark_loose_shadows leaves the layer mounted");
     check(store.read(kWeapon).bytes == kBytesWeapon, "mark_loose_shadows leaves the served bytes");
-    (void)store.discover(oa::DiscoveryPlan{});
+    (void)store.discover(oa::hpi_tests::base_discovery_plan());
     check(store.mutator_layer_mounted(), "discover leaves the layer mounted");
     check(
         store.mutator_layer_label() == std::optional<std::string>{"ridge layer"},

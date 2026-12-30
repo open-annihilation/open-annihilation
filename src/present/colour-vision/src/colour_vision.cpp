@@ -101,9 +101,6 @@ constexpr Anchor kAchromatopsiaLevel[4] = {
     anchor_of(232, 0x7B, 0xFF, 0x77)
 };
 
-// The game's own ten dot indices. A team map sends each one to that colour's anchor.
-constexpr int kStockDotIndex[kPlayerCount] = {227, 212, 80, 235, 108, 219, 208, 93, 130, 67};
-
 // Those indices in the stock palette, as sRGB. The Settings preview draws
 // them while the mode is off. `anchor_srgb` has no colour for off.
 constexpr Rgb kStockPlayerRgb[kPlayerCount] = {
@@ -199,6 +196,8 @@ struct Hs {
 struct Presentation {
     Mode mode = Mode::off;
     bool shape_preference = false;
+    bool ramps_follow = false;
+    uint64_t stamp = 1;
     std::array<uint8_t, kPlayerCount> dots{};
     uint8_t resource_produced = 0;
     uint8_t resource_consumed = 0;
@@ -515,12 +514,26 @@ bool shape_cues_active() noexcept {
 
 void set_active(Mode mode, bool shape_cues_on) noexcept {
     Presentation& state = presentation();
+    if (state.mode != mode || state.shape_preference != shape_cues_on)
+        ++state.stamp;
     state.mode = mode;
     state.shape_preference = shape_cues_on;
     for (int player = 0; player < kPlayerCount; ++player) {
         const int index = mode == Mode::off ? 0 : stock_anchor_index(mode, player);
         state.dots[static_cast<std::size_t>(player)] = static_cast<uint8_t>(index);
     }
+}
+
+uint64_t mode_stamp() noexcept {
+    return presentation().stamp;
+}
+
+void follow_mode_on_ramps(bool on) noexcept {
+    presentation().ramps_follow = on;
+}
+
+bool mode_on_ramps() noexcept {
+    return presentation().ramps_follow;
 }
 
 Rgb anchor_srgb(Mode mode, int player) noexcept {
@@ -849,8 +862,12 @@ std::array<std::vector<uint8_t>, kPlayerCount> team_shades(std::span<const RawSe
     return shades;
 }
 
-TeamMaps
-team_maps(Mode mode, std::span<const uint8_t> palette, std::span<const RawSequence> sequences) {
+TeamMaps team_maps(
+    Mode mode,
+    std::span<const uint8_t> palette,
+    std::span<const RawSequence> sequences,
+    const std::array<int, kPlayerCount>& dots
+) {
     TeamMaps maps;
     for (IndexMap& map : maps)
         map = identity_map();
@@ -880,7 +897,7 @@ team_maps(Mode mode, std::span<const uint8_t> palette, std::span<const RawSequen
                ))
             ++right;
         IndexMap& map = maps[static_cast<std::size_t>(player)];
-        const int old_dot = kStockDotIndex[player];
+        const int old_dot = dots[static_cast<std::size_t>(player)];
         const double shift = lightness[static_cast<std::size_t>(anchor)] -
                              lightness[static_cast<std::size_t>(old_dot)];
         map[static_cast<std::size_t>(old_dot)] = static_cast<uint8_t>(anchor);

@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The oamut kind: a mutator's manifest, what a folder of Mutators holds,
-// where a mutator installs, and the words the player is shown.
+// where a mutator installs.
 #pragma once
 
 #include "oa/app/package_install.hpp"
-#include "oa/app/package_install/prompts.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -86,90 +85,5 @@ inline constexpr uint64_t most_script_bytes = uint64_t{1} << 20;
 /// @param hooks what the folder holds
 /// @return the plan
 [[nodiscard]] InstallPlan plan_install(const Incoming& incoming, const FolderHooks& hooks);
-
-/// Returns the prompt shown while a mutator is checked, unpacked or put in
-/// place (INSTALLING MUTATOR).
-///
-/// @param incoming the mutator
-/// @param done_bytes the bytes hashed or unpacked so far
-/// @param total_bytes the package file's size, or the bytes it unpacks to
-/// @param phase what the prompt says
-/// @param file_name the package's name, which the checking phase names
-/// @return the prompt: CANCEL
-[[nodiscard]] PackagePrompt installing_prompt(
-    const Incoming& incoming,
-    uint64_t done_bytes,
-    uint64_t total_bytes,
-    InstallingPhase phase,
-    std::string_view file_name
-);
-
-/// Returns the question a plan asks.
-///
-/// A new mutator the player opened asks "Install the mutator {name}
-/// {version}?" with Install and Cancel. An update and a reinstall name the
-/// versions, and a replace across registries names both. Nothing offers
-/// Install alongside.
-///
-/// @param plan the plan, one of the ask kinds
-/// @param incoming the mutator
-/// @param file_name the package's name
-/// @param root the Mutators folder
-/// @param played unused; a mutator is never what the game plays
-/// @return the prompt
-[[nodiscard]] PackagePrompt question_prompt(
-    const InstallPlan& plan,
-    const Incoming& incoming,
-    std::string_view file_name,
-    const std::filesystem::path& root,
-    bool played
-);
-
-/// Returns the prompt that says a mutator was installed (MUTATOR INSTALLED).
-///
-/// It tells the player to turn the mutator on with the Mutators button when setting up
-/// a game. PLAY NOW is not offered: installing never switches a mutator on.
-///
-/// @param incoming the mutator
-/// @param folder its folder
-/// @param play_now unused; PLAY NOW is not offered
-/// @return the prompt: OPEN FOLDER, OK
-[[nodiscard]] PackagePrompt
-installed_prompt(const Incoming& incoming, const std::filesystem::path& folder, bool play_now);
-
-/// Returns the prompt that says a mutator's folder was updated or installed
-/// again (MUTATOR UPDATED).
-///
-/// @param change what was done
-/// @param now what the folder holds now
-/// @param before what it held before
-/// @param folder the folder
-/// @param result what the change did
-/// @param play_now unused; PLAY NOW is not offered
-/// @return the prompt: OPEN FOLDER, OK
-[[nodiscard]] PackagePrompt updated_prompt(
-    Change change,
-    const Incoming& now,
-    const InstalledPackage& before,
-    const std::filesystem::path& folder,
-    const ChangeResult& result,
-    bool play_now
-);
-
-/// Returns the sentence that says why a mutator was not installed.
-///
-/// @param problem the problem
-/// @return the sentence
-[[nodiscard]] std::string refusal_text(const Problem& problem);
-
-/// Returns the prompt that says a mutator was not installed (MUTATOR NOT
-/// INSTALLED): the reason, and at most three of its manifest's diagnostics.
-///
-/// @param file_name the package's name
-/// @param problem why
-/// @param change_failed a change was tried and undone
-/// @return the prompt: OK
-[[nodiscard]] PackagePrompt
-refused_prompt(std::string_view file_name, const Problem& problem, bool change_failed);
 
 } // namespace oa::app::package_install::oamut

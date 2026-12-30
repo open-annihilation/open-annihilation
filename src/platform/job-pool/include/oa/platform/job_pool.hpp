@@ -21,7 +21,7 @@
 namespace oa::platform::job_pool {
 
 /// Most threads the default policy gives a pool, the calling thread included.
-inline constexpr uint32_t default_thread_limit = 4;
+inline constexpr uint32_t default_thread_limit = 16;
 
 /// Most threads a pool runs a job on, the calling thread included.
 inline constexpr uint32_t max_threads = 32;

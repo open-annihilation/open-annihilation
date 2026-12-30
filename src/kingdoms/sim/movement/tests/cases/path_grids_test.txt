@@ -1,0 +1,12 @@
+open-annihilation reference cases, format 1
+checksum e7806dd1c286dcc1
+What the game does in fixed cases, for path_grids_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+sample_heads cases 5
+starts	starts_end	sites	sites_end	starts_written	starts_after	starts_end_written	starts_end_after	sites_written	sites_after	sites_end_written	sites_end_after
+0	0	0	0	0	0	0	0	0	0	0	0
+4096	5106	8192	8596	0	0	1	4096	0	0	1	8192
+1000	1303	0	0	0	0	1	1000	0	0	0	0
+0	0	65536	65637	0	0	0	0	0	0	1	65536
+3000	3000	6000	6000	0	0	0	0	0	0	0	0

@@ -8,10 +8,13 @@
 
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
+#include "oa/formats/content_needs.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/library/text.hpp"
 #include "screen_controls.hpp"
+#include "visible.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -297,7 +300,7 @@ struct FitLists {
 /// Returns the lists the package is fitted against.
 ///
 /// Installed lists win when they name a game or an expansion. A package that
-/// names expansions and no games takes both base games for a language pack,
+/// names expansions and no games takes every base game for a language pack,
 /// and totala otherwise.
 ///
 /// @param entry the entry
@@ -321,12 +324,12 @@ FitLists fit_lists(const Entry& entry) {
     }
     if (!fit.declared || !fit.games.empty() || fit.expansions.empty())
         return fit;
-    if (entry.id.kind == Kind::language) {
-        fit.games.emplace_back(bundles::default_base_game_id);
-        fit.games.emplace_back("totala-demo");
-    } else {
-        fit.games.emplace_back(bundles::default_base_game_id);
-    }
+    namespace needs = formats::content_needs;
+    fit.games = needs::games_when_omitted(
+        entry.id.kind == Kind::language ? needs::GamesWhenOmitted::every_game
+                                        : needs::GamesWhenOmitted::default_game,
+        {}
+    );
     return fit;
 }
 
@@ -533,6 +536,8 @@ std::string expansion_download_hint(const Library& library) {
 /// @param base the pending base game
 /// @return the words; empty when every offered arrow can be pressed
 std::string expansion_blocked_hint(const Library& library, std::string_view base) {
+    if (library.inputs.content.fixed)
+        return {};
     for (const bundles::Bundle* bundle : expansions_of(base)) {
         if (holds(library.inputs.content.copied, bundle->id))
             continue;
@@ -710,6 +715,15 @@ bool locked_by_command_line(
 
 } // namespace
 
+std::string base_game_words(const Inputs& inputs, const TextHooks& text) {
+    if (inputs.base_game == supported_base)
+        return std::string(shown(text, words::base_supported));
+    if (const oa::platform::GameIdentity* game = oa::platform::find_game(inputs.base_game);
+        game != nullptr && !game->profile_name.empty())
+        return std::string(game->profile_name);
+    return inputs.base_game;
+}
+
 BrainWorksWith
 brain_works_with(const Inputs& inputs, const BrainFacts& facts, const TextHooks& text) {
     BrainWorksWith read;
@@ -725,8 +739,8 @@ brain_works_with(const Inputs& inputs, const BrainFacts& facts, const TextHooks&
             break;
         }
         std::string label;
-        if (item.id == supported_base) {
-            label = std::string(shown(text, words::base_supported));
+        if (item.id == inputs.base_game) {
+            label = base_game_words(inputs, text);
             if (inputs.played.id.empty())
                 read.fits = true;
         } else {
@@ -812,12 +826,26 @@ ActiveContent active_content(const Library& library) {
     } else {
         const bundles::Bundle* game = bundles::find_bundle(pending.base);
         face.name = game != nullptr ? bundle_name(text, game->id) : pending.base;
+        if (const oa::platform::GameIdentity* identity = oa::platform::find_game(pending.base)) {
+            const bool demo_bundle =
+                !identity->demo_bundle_id.empty() && pending.base == identity->demo_bundle_id;
+            face.letters = std::string(demo_bundle ? identity->demo_letters : identity->letters);
+        }
     }
     std::string version;
     if (retail)
         version = std::string(shown(text, words::active_version));
     else if (demo)
         version = std::string(shown(text, words::active_version_demo));
+    else {
+        for (std::size_t index = 0; index < library.inputs.games.rows.size(); ++index) {
+            const GameRow& row = library.inputs.games.rows[index];
+            if (row.playing && slot_game_id(index) == pending.base && !row.version.empty()) {
+                version = row.version;
+                break;
+            }
+        }
+    }
     if (!version.empty() && !stored.source.empty())
         face.version_line = filled(
             text, words::active_version_source, {{"version", version}, {"source", stored.source}}
@@ -841,9 +869,18 @@ ActiveContent active_content(const Library& library) {
     }
     face.read = version.empty() ? face.name : face.name + " · " + version;
 
-    const std::vector<const bundles::Bundle*> expansions = expansions_of(pending.base);
-    const bool pills_on = !stored.locked && !library.inputs.in_match;
-    face.change_enabled = pills_on && !library.inputs.mod_from_command_line;
+    std::vector<const bundles::Bundle*> expansions = expansions_of(pending.base);
+    const bool has_expansions = !expansions.empty();
+    if (stored.fixed)
+        std::erase_if(expansions, [&](const bundles::Bundle* bundle) {
+            return !holds(pending.choice.expansions, bundle->id);
+        });
+    const bool pills_on = !stored.locked && !library.inputs.in_match && !stored.fixed;
+    face.change_offered = !stored.fixed || !library.inputs.games.command_line_chose;
+    face.change_enabled =
+        face.change_offered && !stored.locked && !library.inputs.in_match &&
+        !library.inputs.mod_from_command_line &&
+        (!stored.fixed || !std::ranges::any_of(library.inputs.games.rows, &GameRow::installing));
     int32_t on_count = 0;
     std::vector<std::string> locked_names;
     face.pills.reserve(expansions.size());
@@ -876,6 +913,7 @@ ActiveContent active_content(const Library& library) {
         else
             pill.text = bundle_name(text, bundle->id);
         pill.enabled = pills_on;
+        pill.fixed = stored.fixed;
         if (!copied && !on)
             set_download_arrow(pill, library, offer, pills_on);
         if (locked_by_command_line(library, pending, bundle->id)) {
@@ -892,7 +930,9 @@ ActiveContent active_content(const Library& library) {
 
     if (expansions.empty()) {
         face.expansions_heading = std::string(shown(text, words::active_heading_expansions));
-        face.hint = std::string(shown(text, words::active_no_expansions));
+        face.hint = std::string(
+            shown(text, has_expansions ? words::active_none_installed : words::active_no_expansions)
+        );
     } else {
         const std::string on_text = std::to_string(on_count);
         const std::string count_text = std::to_string(static_cast<int32_t>(expansions.size()));
@@ -927,6 +967,8 @@ ActiveContent active_content(const Library& library) {
         const std::string blocked = expansion_blocked_hint(library, pending.base); !blocked.empty()
     ) {
         face.hint = blocked;
+    } else if (stored.fixed && !expansions.empty()) {
+        face.hint = std::string(shown(text, words::active_expansions_fixed));
     } else if (!expansions.empty()) {
         for (const bundles::Bundle* bundle : expansions) {
             if (holds(pending.choice.expansions, bundle->id) || bundle->needs.empty())
@@ -954,6 +996,8 @@ ContentPress press_expansion(Library& library, std::string_view id) {
         !extends_game(*bundle, pending.base))
         return result;
 
+    if (library.inputs.content.fixed)
+        return result;
     const bool copied = holds(library.inputs.content.copied, id);
     const bool on_now = holds(pending.choice.expansions, id);
     if (!copied && !on_now)
@@ -1052,13 +1096,14 @@ void cancel_expansion_off(Library& library) {
 
 namespace {
 
-/// Returns the base games, in the built-in order.
+/// Returns the editions of one title, the full game and its demo, in the built-in order.
 ///
+/// @param title the title
 /// @return those bundles
-std::vector<const bundles::Bundle*> base_games() {
+std::vector<const bundles::Bundle*> editions_of(const oa::platform::GameIdentity& title) {
     std::vector<const bundles::Bundle*> found;
     for (const bundles::Bundle& bundle : bundles::bundles()) {
-        if (bundle.kind == bundles::Kind::base_game)
+        if (bundle.kind == bundles::Kind::base_game && oa::platform::find_game(bundle.id) == &title)
             found.push_back(&bundle);
     }
     return found;
@@ -1082,12 +1127,22 @@ void fill_chooser(Library& library, std::string_view marked) {
     chooser.problem = problem;
     chooser.marked = marked_id;
     const std::string mounted = resolved_base(stored.base_id);
-    for (const bundles::Bundle* game : base_games()) {
+    // The title of a game with fixed expansions. Total Annihilation's are choices.
+    const auto* playing = stored.fixed ? oa::platform::find_game(mounted) : nullptr;
+    const auto& first = oa::platform::first_game();
+    const auto& title = playing ? *playing : first;
+    for (const bundles::Bundle* game : editions_of(title)) {
         BaseGameRow row;
         row.id = std::string(game->id);
-        const bool demo = game->id == "totala-demo";
+        const bool demo = game->id == first.demo_bundle_id;
         const bool retail = game->id == bundles::default_base_game_id;
-        row.letters = demo ? "DEMO" : "TA";
+        const oa::platform::GameIdentity* record = oa::platform::find_game(game->id);
+        if (record != nullptr && game->id == record->demo_bundle_id)
+            row.letters = std::string(record->demo_letters);
+        else if (record != nullptr)
+            row.letters = std::string(record->letters);
+        else
+            row.letters = "TA";
         if ((retail || demo) && library.inputs.base_game_badge)
             row.badge = &*library.inputs.base_game_badge;
         if (retail)
@@ -1100,7 +1155,17 @@ void fill_chooser(Library& library, std::string_view marked) {
             row.version = std::string(shown(text, words::active_version));
         else if (demo)
             row.version = std::string(shown(text, words::base_demo_version));
-        const bool copied = holds(stored.copied, game->id);
+        bool copied = holds(stored.copied, game->id);
+        if (playing) {
+            const auto& rows = library.inputs.games.rows;
+            for (std::size_t index = 0; index < rows.size(); ++index) {
+                if (slot_game_id(index) != game->id)
+                    continue;
+                copied = rows[index].installed;
+                row.version = rows[index].version;
+                break;
+            }
+        }
         if (game->id == pending.base)
             row.state = BaseGameState::in_use;
         else if (copied)
@@ -1113,7 +1178,11 @@ void fill_chooser(Library& library, std::string_view marked) {
             row.state_text = std::string(shown(text, words::base_copied));
         else
             row.state_text = std::string(shown(text, words::base_not_added));
-        if (row.state == BaseGameState::not_added) {
+        if (playing && row.state == BaseGameState::not_added) {
+            row.detail = std::string(shown(
+                text, row.id == playing->demo_bundle_id ? words::game_install : words::game_locate
+            ));
+        } else if (row.state == BaseGameState::not_added) {
             row.detail =
                 std::string(shown(text, demo ? words::base_demo_detail : words::base_ask_game));
         } else if (game->id == mounted && !stored.source.empty()) {
@@ -1152,7 +1221,7 @@ void fill_chooser(Library& library, std::string_view marked) {
         row.marked = row.id == chooser.marked;
         chooser.rows.push_back(std::move(row));
     }
-    if (chooser.marked != pending.base) {
+    if (!playing && chooser.marked != pending.base) {
         const std::string mod = played_mod_name(library);
         if (mod.empty())
             chooser.note = std::string(shown(text, words::base_note_plain));
@@ -1236,6 +1305,20 @@ BaseUse use_marked_base_game(Library& library) {
         used.kind = BaseUseKind::none;
         return used;
     }
+    if (library.inputs.content.fixed) {
+        if (!active_content(library).change_enabled) {
+            used.kind = BaseUseKind::refused;
+            return used;
+        }
+        for (std::size_t index = 0; index < library.inputs.games.rows.size(); ++index) {
+            if (slot_game_id(index) != marked)
+                continue;
+            used.game = static_cast<GameSlot>(index);
+            close_base_chooser(library);
+            break;
+        }
+        return used;
+    }
     if (!holds(library.inputs.content.copied, marked)) {
         used.kind = BaseUseKind::needs_source;
         used.id = marked;
@@ -1308,6 +1391,8 @@ ContentLines content_lines(const Library& library, const Entry& entry) {
         lines.games_mark = game_ok ? Mark::none : Mark::warn;
     }
 
+    // Where no expansion can be turned on, one that is off is not installed.
+    const bool fixed = library.inputs.content.fixed;
     std::vector<std::string> off_names;
     bool any_off = false;
     if (!fit.expansions.empty()) {
@@ -1320,7 +1405,11 @@ ContentLines content_lines(const Library& library, const Entry& entry) {
             } else {
                 any_off = true;
                 off_names.push_back(name);
-                parts.push_back(filled(text, words::name_off, {{"name", name}}));
+                parts.push_back(filled(
+                    text,
+                    fixed ? words::needs_mutator_missing_name : words::name_off,
+                    {{"name", name}}
+                ));
             }
         }
         lines.expansions = join_dot(text, parts);
@@ -1359,6 +1448,10 @@ ContentLines content_lines(const Library& library, const Entry& entry) {
 
     lines.blocks_play = true;
     const std::string joined = join_and(text, off_names);
+    if (fixed) {
+        lines.row = filled(text, words::needs_not_installed, {{"names", joined}});
+        return lines;
+    }
     if (off_names.size() == 1)
         lines.row = filled(text, words::needs_which_off, {{"name", joined}});
     else

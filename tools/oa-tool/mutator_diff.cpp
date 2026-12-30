@@ -10,8 +10,9 @@
 #include "arguments.hpp"
 #include "mutator_report.hpp"
 
-#include "oa/app/game_directory.hpp"
-#include "oa/app/mod_profile_loader.hpp"
+#include "oa/app/game_files/game_directory.hpp"
+#include "oa/app/mod_profile.hpp"
+#include "oa/app/profile_data_layout.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
 #include "oa/data/mutators/choice.hpp"

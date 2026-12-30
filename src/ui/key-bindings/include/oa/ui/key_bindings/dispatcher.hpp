@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -50,8 +51,8 @@ struct Contexts {
 /// presses, long presses and repeating keys are timed. The caller counts the time.
 ///
 /// A zero `double_press_ms`, `repeat_delay_ms` or `repeat_rate` is kept by
-/// `clamped`: the caller decides what zero means. The app uses the system's
-/// double-click time and the system's key repeat.
+/// `clamped`. Two zero repeat settings use platform repeats. One zero
+/// uses 500 ms for the delay or 10 repeats per second for the rate.
 struct Timings {
     uint32_t slow_keys_ms{
         0
@@ -64,8 +65,8 @@ struct Timings {
     uint32_t long_press_ms = 500; ///< how long a `:hold` chord waits
     uint32_t repeat_delay_ms{
         0
-    }; ///< a repeating key waits this long before its first repeat; 0 uses the system's
-    uint32_t repeat_rate{0}; ///< repeats per second after that delay; 0 uses the system's
+    }; ///< milliseconds before the first repeat; 0 with a chosen rate means 500 ms
+    uint32_t repeat_rate{0}; ///< repeats per second; 0 with a chosen delay means 10
 };
 
 /// The shortest slow-keys wait, in milliseconds.
@@ -138,6 +139,47 @@ bounded_timing(uint32_t value, uint32_t least, uint32_t most, bool keep_zero) no
         bounded_timing(timings.repeat_delay_ms, repeat_delay_least, repeat_delay_most, true);
     timings.repeat_rate =
         bounded_timing(timings.repeat_rate, repeat_rate_least, repeat_rate_most, true);
+    return timings;
+}
+
+/// The double-press window the dispatcher and the pointer keys use.
+///
+/// Zero is the system's own time. Callers that cannot ask the system take
+/// that as 500 ms, which is also the dispatcher's own default.
+///
+/// @param double_press_ms the player's setting, in milliseconds
+/// @return `double_press_ms`, or 500 when it is zero
+[[nodiscard]] constexpr uint32_t system_double_press_ms(uint32_t double_press_ms) noexcept {
+    return double_press_ms == 0 ? 500U : double_press_ms;
+}
+
+/// The timings the dispatcher applies for one player's settings.
+///
+/// A double press of zero becomes 500 ms. The other fields pass through;
+/// `set_timings` holds each one to its range.
+///
+/// @param slow_keys_ms how long a key is held before it counts
+/// @param bounce_keys_ms how soon a second press of the same key is ignored
+/// @param double_press_ms how close two presses must be; zero is the system's time
+/// @param long_press_ms how long a hold waits
+/// @param repeat_delay_ms how long a repeating key waits; zero keeps the system's delay
+/// @param repeat_rate repeats per second; zero keeps the system's rate
+/// @return the timings
+[[nodiscard]] constexpr Timings timings_from_player(
+    uint32_t slow_keys_ms,
+    uint32_t bounce_keys_ms,
+    uint32_t double_press_ms,
+    uint32_t long_press_ms,
+    uint32_t repeat_delay_ms,
+    uint32_t repeat_rate
+) noexcept {
+    Timings timings;
+    timings.slow_keys_ms = slow_keys_ms;
+    timings.bounce_keys_ms = bounce_keys_ms;
+    timings.double_press_ms = system_double_press_ms(double_press_ms);
+    timings.long_press_ms = long_press_ms;
+    timings.repeat_delay_ms = repeat_delay_ms;
+    timings.repeat_rate = repeat_rate;
     return timings;
 }
 
@@ -293,7 +335,7 @@ class Dispatcher {
     /// bounce keys, a down of the same key within `bounce_keys_ms` of its last
     /// accepted release is dropped, and so is that down's release. Mouse
     /// buttons, the wheel and keys fed while text is being typed are never
-    /// held back or dropped. When a repeat delay and a repeat rate are both
+    /// held back or dropped. When a repeat delay or a repeat rate is
     /// set, a platform repeat is not turned into `repeated`.
     ///
     /// @param event the key, button or wheel
@@ -391,5 +433,13 @@ class Dispatcher {
 
     std::unique_ptr<DispatcherState> state_;
 };
+
+/// Returns the press of an action among the events a key fed.
+///
+/// @param events the events, in the order they were fed
+/// @param action the action id
+/// @return the first press or repeat of it, in `events`; null when there is none
+[[nodiscard]] const ActionEvent*
+fired_action(std::span<const ActionEvent> events, std::string_view action) noexcept;
 
 } // namespace oa::ui::key_bindings

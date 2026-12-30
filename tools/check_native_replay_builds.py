@@ -15,40 +15,20 @@ The builds are read again with HOME pointing at an empty folder, so the
 user folder holds no copy of the map. The two readings are the same bytes.
 """
 
-import argparse
 import json
 import os
 from pathlib import Path
-import shlex
 import shutil
 import subprocess
 import sys
 
-import native_offline
+import native_check
+from native_offline import Failure, RUNNER
+from native_recording import fixture_folder, run, SHOW_DOWN
 
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
 RUN_TIMEOUT = 900
 SHOWDOWN_TICKS = 50000
 RIM_TICKS = 100000
-
-
-class BuildFailure(Exception):
-    """A build list disagreed with the export, or a run failed."""
-
-
-def fixture_folder(argument):
-    """The folder that holds the archive recordings, or None."""
-    candidates = []
-    if argument:
-        candidates.append(Path(argument))
-    if os.environ.get("OA_REPLAY_FIXTURES"):
-        candidates.append(Path(os.environ["OA_REPLAY_FIXTURES"]))
-    if os.environ.get("OA_SUITE"):
-        candidates.append(Path(os.environ["OA_SUITE"]) / "fixtures" / "recordings")
-    for folder in candidates:
-        if folder.is_dir() and any(folder.glob("720 - Show Down*.tad")):
-            return folder
-    return None
 
 
 def find_named(folder, pattern):
@@ -61,46 +41,11 @@ def find_named(folder, pattern):
 
 def play(native, game_dir, work, name, recording, ticks):
     """Plays the recording to an export file and returns that path."""
-    prefs = (work / f"{name}.conf").resolve()
-    user = (work / f"{name}-user").resolve()
-    data = (work / f"{name}-data").resolve()
-    export = (work / f"{name}.jsonl").resolve()
-    user.mkdir(parents=True, exist_ok=True)
-    native_offline.ensure(prefs)
-    arguments = [
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--headless-check",
-        "--preferences-file",
-        str(prefs),
-        "--user-folder",
-        str(user),
-        "--data-dir",
-        str(data),
-        "--play-demo",
-        str(recording),
-        "--match-ticks",
-        str(ticks),
-        "--demo-export",
-        str(export),
-    ]
-    try:
-        result = subprocess.run(
-            [*RUNNER, str(native), *arguments],
-            cwd=work,
-            timeout=RUN_TIMEOUT,
-            check=False,
-            capture_output=True,
-            text=True,
-            errors="replace",
-        )
-    except subprocess.TimeoutExpired as error:
-        raise BuildFailure(f"{name} timed out after {RUN_TIMEOUT}s") from error
-    (work / f"{name}.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
+    export = work / f"{name}.jsonl"
+    result = run(native, game_dir, work, name, "--headless-check", "--play-demo", recording,
+                 "--match-ticks", ticks, "--demo-export", export, timeout=RUN_TIMEOUT)
     if result.returncode != 0 or not export.is_file():
-        raise BuildFailure(f"{name} playback exited {result.returncode}; see {name}.txt")
+        raise Failure(f"{name} playback exited {result.returncode}; see {name}.txt")
     return export
 
 
@@ -125,10 +70,10 @@ def read_builds(tool, game_dir, recording, work, name, home):
             errors="replace",
         )
     except subprocess.TimeoutExpired as error:
-        raise BuildFailure(f"{name} builds timed out after {RUN_TIMEOUT}s") from error
+        raise Failure(f"{name} builds timed out after {RUN_TIMEOUT}s") from error
     (work / f"{name}-builds.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
     if result.returncode != 0:
-        raise BuildFailure(f"{name} builds exited {result.returncode}; see {name}-builds.txt")
+        raise Failure(f"{name} builds exited {result.returncode}; see {name}-builds.txt")
     objects = []
     for number, line in enumerate(result.stdout.splitlines(), start=1):
         if line.strip() == "":
@@ -136,16 +81,16 @@ def read_builds(tool, game_dir, recording, work, name, home):
         try:
             row = json.loads(line)
         except json.JSONDecodeError as error:
-            raise BuildFailure(f"{name} builds line {number} is not JSON ({error})") from error
+            raise Failure(f"{name} builds line {number} is not JSON ({error})") from error
         if not isinstance(row, dict) or "kind" not in row:
-            raise BuildFailure(f"{name} builds line {number} has no kind")
+            raise Failure(f"{name} builds line {number} has no kind")
         objects.append(row)
     headers = [row for row in objects if row.get("kind") == "header"]
     builds = [row for row in objects if row.get("kind") == "build"]
     if len(headers) != 1:
-        raise BuildFailure(f"{name} builds have {len(headers)} header lines")
+        raise Failure(f"{name} builds have {len(headers)} header lines")
     if any(row.get("kind") == "truncated" for row in objects):
-        raise BuildFailure(f"{name} builds are truncated")
+        raise Failure(f"{name} builds are truncated")
     report = dict(headers[0])
     report["builds"] = builds
     return result.stdout, report
@@ -158,7 +103,7 @@ def load_export(path):
         try:
             row = json.loads(line)
         except json.JSONDecodeError as error:
-            raise BuildFailure(f"{path.name}:{number} is not JSON ({error})") from error
+            raise Failure(f"{path.name}:{number} is not JSON ({error})") from error
         rows.append(row)
     return rows
 
@@ -233,11 +178,11 @@ def compare(name, report, rows):
                     and instance["z"] == build["z"]
                 )
                 if same_unit and instance["tick"] != build["start"]:
-                    raise BuildFailure(
+                    raise Failure(
                         f"{name} unit {build['unit']} starts at {build['start']}, "
                         f"export {instance['tick']}"
                     )
-            raise BuildFailure(
+            raise Failure(
                 f"{name} build unit {build.get('unit')} at {build.get('start')} "
                 f"({build.get('type')}) has no created line"
             )
@@ -245,11 +190,11 @@ def compare(name, report, rows):
         instance = instances[found]
         builder = instance["builders"][0] if instance["builders"] else None
         if build["builder"] != builder:
-            raise BuildFailure(
+            raise Failure(
                 f"{name} unit {build['unit']} builder {build['builder']}, export {builder}"
             )
         if build["finish"] != instance["finished"]:
-            raise BuildFailure(
+            raise Failure(
                 f"{name} unit {build['unit']} finish {build['finish']}, "
                 f"export {instance['finished']}"
             )
@@ -260,7 +205,7 @@ def compare(name, report, rows):
     ]
     if missing:
         first = missing[0]
-        raise BuildFailure(
+        raise Failure(
             f"{name} has no build for unit {first['id']} {first['type']} at {first['tick']}"
         )
     return len(report["builds"])
@@ -276,47 +221,37 @@ def check_recording(native, tool, game_dir, work, name, recording, ticks):
     first_text, first = read_builds(tool, game_dir, recording, work, name, home)
     second_text, second = read_builds(tool, game_dir, recording, work, f"{name}-hidden", hidden)
     if first_text != second_text:
-        raise BuildFailure(f"{name} differs when the user folder has no map")
+        raise Failure(f"{name} differs when the user folder has no map")
     if second["builds"] != first["builds"]:
-        raise BuildFailure(f"{name} build list differs when the user folder has no map")
+        raise Failure(f"{name} build list differs when the user folder has no map")
     count = compare(name, first, load_export(export))
     print(f"native-replay-builds: {name} {count} builds")
     return count
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", required=True, type=Path)
-    parser.add_argument("--tool", required=True, type=Path)
-    parser.add_argument("--game-dir", required=True, type=Path)
-    parser.add_argument("--scratch-root", required=True, type=Path)
-    parser.add_argument("--fixtures", default="")
-    args = parser.parse_args()
+    args = native_check.arguments(__doc__, tool={"required": True, "type": Path}, fixtures={"default": ""})
 
     if not args.game_dir.is_dir() or not args.native.is_file() or not args.tool.is_file():
         print("native-replay-builds: no game data", file=sys.stderr)
         return 77
     folder = fixture_folder(args.fixtures)
-    showdown = find_named(folder, "720 - Show Down*.tad") if folder else None
+    showdown = find_named(folder, SHOW_DOWN) if folder else None
     rim = find_named(folder, "884*.tad") if folder else None
     if showdown is None or rim is None:
         print("native-replay-builds: fixture recordings 720 and 884 are not present", file=sys.stderr)
         return 77
 
-    work = args.scratch_root / "D06-replay-builds"
+    work = args.scratch_root / "replay-builds"
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
-    try:
-        check_recording(args.native, args.tool, args.game_dir, work, "720", showdown, SHOWDOWN_TICKS)
-        check_recording(args.native, args.tool, args.game_dir, work, "884", rim, RIM_TICKS)
-    except BuildFailure as error:
-        print(f"native-replay-builds: {error}", file=sys.stderr)
-        return 1
+    check_recording(args.native, args.tool, args.game_dir, work, "720", showdown, SHOWDOWN_TICKS)
+    check_recording(args.native, args.tool, args.game_dir, work, "884", rim, RIM_TICKS)
     shutil.rmtree(work)
     print("native-replay-builds: the builds match the export")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-replay-builds")

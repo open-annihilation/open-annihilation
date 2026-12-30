@@ -18,13 +18,31 @@ that:
              in -selftest;
   native     starts with native- but is not a native check, or is one and
              does not start with native-: a native check's command is the
-             game (the open-annihilation executable) or a
-             tools/check_native_*.py script, which runs it (a test that
-             hands the game to another script, such as the extension
-             boundary's, is named after what it checks);
+             game (the open-annihilation executable, which plays both
+             games) or a tools/check_native_*.py script, which runs it (a
+             test that hands the game to another script, such as the
+             extension boundary's, is named after what it checks). A
+             native check that passes --game kingdoms starts with
+             native-kingdoms-, and a native-kingdoms- check whose command
+             is the game executable passes --game kingdoms;
+  game       reads both games but is not named games- or native-games-,
+             reads only Kingdoms but is not named kingdoms- or
+             native-kingdoms-, or is named kingdoms- or native-kingdoms-
+             while it reads only Total Annihilation. A non-empty
+             OA_KINGDOMS_GAME_DIR or OA_KINGDOMS_CORPUS_DIR reads Kingdoms,
+             as does a command that passes --game kingdoms. A non-empty
+             OA_GAME_DIR reads Total Annihilation. The game executable does
+             not by itself read either game. A native check's --game
+             kingdoms prefix is the native rule, so this rule does not
+             report that command again. A kingdoms- name with neither
+             variable set (a unit test) stays valid;
   data       ends in -data but does not read the installed game: it is not
              registered as a game-data test, whose skip return code is
              --skip-code (cmake/OaGameData.cmake).
+
+ctest lists no command for a test whose program is not built. What such a
+test runs is unknown, so its name is not checked against its command; the
+check says how many there were, and a complete build checks every name.
 
 What a name starts with is otherwise left to review. Exit status is 1 when a
 name breaks the rule and 2 when the tests cannot be read. --self-test checks
@@ -32,6 +50,7 @@ a built-in list of tests.
 """
 import argparse
 import json
+import os
 import posixpath
 import re
 import subprocess
@@ -44,6 +63,10 @@ NATIVE_PREFIX = "native-"
 DATA_SUFFIX = "-data"
 GAME_EXECUTABLES = frozenset({"open-annihilation", "open-annihilation.exe"})
 NATIVE_SCRIPT_RE = re.compile(r"check_native_\w+\.py")
+KINGDOMS_PREFIXES = ("kingdoms-", "native-kingdoms-")
+GAMES_PREFIXES = ("games-", "native-games-")
+KINGDOMS_ENV = frozenset({"OA_KINGDOMS_GAME_DIR", "OA_KINGDOMS_CORPUS_DIR"})
+TOTALA_ENV = "OA_GAME_DIR"
 # Bound on the test listing read.
 MAX_LISTING_BYTES = 64 << 20
 
@@ -52,10 +75,35 @@ class ListingError(Exception):
     """A test listing that cannot be read."""
 
 
+class SkipListing(Exception):
+    """ctest could not be started, so the check cannot run."""
+
+
+def command_names(command):
+    """Returns each argument's file name, with Windows separators folded."""
+    return [posixpath.basename(argument.replace("\\", "/")) for argument in command]
+
+
 def native_check(command):
     """Tells whether a test is a native check: its command is the game, or runs a native check script."""
-    names = [posixpath.basename(argument.replace("\\", "/")) for argument in command]
+    names = command_names(command)
     return bool(names) and (names[0] in GAME_EXECUTABLES or any(NATIVE_SCRIPT_RE.fullmatch(name) for name in names))
+
+
+def game_executable(command):
+    """Tells whether a command starts the game executable."""
+    names = command_names(command)
+    return bool(names) and names[0] in GAME_EXECUTABLES
+
+
+def selects_kingdoms(command):
+    """Tells whether a command asks the game to play Kingdoms."""
+    for index, argument in enumerate(command):
+        if argument == "--game=kingdoms":
+            return True
+        if argument == "--game" and index + 1 < len(command) and command[index + 1] == "kingdoms":
+            return True
+    return False
 
 
 def skip_code(test):
@@ -64,6 +112,42 @@ def skip_code(test):
         if prop.get("name") == "SKIP_RETURN_CODE":
             return prop.get("value")
     return None
+
+
+def environment(test):
+    """Returns the non-empty environment variables a test's ENVIRONMENT property sets.
+
+    The value is a list or one string. Entries are separated by ';' and each
+    is KEY=VALUE. An empty value sets nothing.
+    """
+    values = {}
+    for prop in test.get("properties", []):
+        if prop.get("name") != "ENVIRONMENT":
+            continue
+        raw = prop.get("value")
+        items = raw if isinstance(raw, list) else [raw]
+        for item in items:
+            if not isinstance(item, str):
+                continue
+            for piece in item.split(";"):
+                if "=" not in piece:
+                    continue
+                key, value = piece.split("=", 1)
+                if value != "":
+                    values[key] = value
+    return values
+
+
+def reads_games(test, command):
+    """Returns whether a test reads Kingdoms and whether it reads Total Annihilation.
+
+    The game executable is not itself a read of either game: a native check
+    names its game with --game and with the install variable.
+    """
+    env = environment(test)
+    reads_kingdoms = any(name in env for name in KINGDOMS_ENV) or selects_kingdoms(command)
+    reads_totala = TOTALA_ENV in env
+    return reads_kingdoms, reads_totala
 
 
 def findings_of(tests, data_skip_code):
@@ -88,11 +172,30 @@ def findings_of(tests, data_skip_code):
             findings.append((name, "test-word", "holds the word test; a check's test of itself ends in -selftest"))
         elif SELF_TEST_WORD in words[:-1]:
             findings.append((name, "test-word", "holds selftest before its end"))
-        native = native_check(test.get("command", []))
-        if name.startswith(NATIVE_PREFIX) and not native:
+        # ctest leaves the command out until the test's program is built.
+        listed = "command" in test
+        command = test.get("command", [])
+        native = native_check(command)
+        if listed and name.startswith(NATIVE_PREFIX) and not native:
             findings.append((name, "native", "starts with native- but is not a native check"))
         elif native and not name.startswith(NATIVE_PREFIX):
             findings.append((name, "native", "is a native check but does not start with native-"))
+        elif native and selects_kingdoms(command) and not name.startswith("native-kingdoms-"):
+            findings.append((name, "native", "passes --game kingdoms but does not start with native-kingdoms-"))
+        elif name.startswith("native-kingdoms-") and game_executable(command) and not selects_kingdoms(command):
+            findings.append((name, "native", "starts with native-kingdoms- but does not pass --game kingdoms"))
+        reads_kingdoms, reads_totala = reads_games(test, command)
+        kingdoms_name = name.startswith(KINGDOMS_PREFIXES)
+        games_name = name.startswith(GAMES_PREFIXES)
+        # A native check's --game kingdoms is already the native rule.
+        command_only = (native and selects_kingdoms(command)
+                        and not any(key in environment(test) for key in KINGDOMS_ENV))
+        if reads_kingdoms and reads_totala and not games_name:
+            findings.append((name, "game", "reads both games but is not named games- or native-games-"))
+        elif reads_kingdoms and not reads_totala and not kingdoms_name and not command_only:
+            findings.append((name, "game", "reads only Kingdoms but is not named kingdoms- or native-kingdoms-"))
+        elif listed and kingdoms_name and reads_totala and not reads_kingdoms:
+            findings.append((name, "game", "is named for Kingdoms but only reads Total Annihilation"))
         if name.endswith(DATA_SUFFIX) and skip_code(test) != data_skip_code:
             findings.append((name, "data", "ends in -data but is not registered as a game-data test"))
     return findings
@@ -116,8 +219,25 @@ def list_tests(ctest, build, config):
     if config:
         command += ["-C", config]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
-    except (OSError, subprocess.SubprocessError) as error:
+        # The child reads nothing, so it gets no standard input.
+        result = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except OSError as error:
+        # A Windows build driven from another system lists its tests with that
+        # system's ctest, which a Windows program cannot start. Elsewhere a ctest
+        # that does not start is a failure.
+        if os.name == "nt":
+            raise SkipListing(
+                f"cannot run {ctest}, which is not a program this system starts: {error}"
+            ) from error
+        raise ListingError(f"cannot run {ctest}: {error}") from error
+    except subprocess.SubprocessError as error:
         raise ListingError(f"cannot run {ctest}: {error}") from error
     if result.returncode != 0 or len(result.stdout) > MAX_LISTING_BYTES:
         raise ListingError(f"{' '.join(command)} failed: {result.stderr.strip()}")
@@ -144,6 +264,38 @@ SELF_TEST_TESTS = [
     {"name": "extension-hooks-game", "command": ["python3", "/s/check_hooks.py", "/b/open-annihilation"]},
     {"name": "frontend-dialogs-data", "command": ["/b/x"], "properties": [
         {"name": "SKIP_RETURN_CODE", "value": 3}]},
+    {"name": "native-kingdoms-menu", "command": [
+        "/b/open-annihilation", "--skip-intro", "--game", "kingdoms"]},
+    {"name": "native-kingdoms-menu-windows", "command": [
+        "C:\\b\\open-annihilation.exe", "--game", "kingdoms"]},
+    {"name": "native-menus", "command": ["/b/open-annihilation", "--game", "kingdoms"]},
+    {"name": "native-kingdoms-install", "command": ["/b/open-annihilation", "--mute"]},
+    {"name": "kingdoms-transport", "command": ["/b/oa-netgame-transport-parameters-test"]},
+    {"name": "kingdoms-install-detect-data", "command": ["/b/oa-kingdoms-install-test"], "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_KINGDOMS_GAME_DIR=/k"]},
+        {"name": "SKIP_RETURN_CODE", "value": 77}]},
+    {"name": "native-kingdoms-menu-installed", "command": ["/b/open-annihilation", "--game", "kingdoms"],
+     "properties": [{"name": "ENVIRONMENT", "value": "OA_KINGDOMS_GAME_DIR=/k"}]},
+    {"name": "games-records", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t", "OA_KINGDOMS_CORPUS_DIR=/c"]}]},
+    {"name": "native-games-menu", "command": ["/b/open-annihilation", "--mute"], "properties": [
+        {"name": "ENVIRONMENT", "value": "OA_GAME_DIR=/t;OA_KINGDOMS_GAME_DIR=/k"}]},
+    {"name": "sim-both-games", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": "OA_GAME_DIR=/t;OA_KINGDOMS_GAME_DIR=/k"}]},
+    {"name": "kingdoms-shared", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t", "OA_KINGDOMS_GAME_DIR=/k"]}]},
+    {"name": "kingdoms-only-ta", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t"]}]},
+    {"name": "menu-kingdoms", "command": ["/b/oa-menu-test", "--game", "kingdoms"]},
+    {"name": "native-games-unbuilt", "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t", "OA_KINGDOMS_GAME_DIR=/k"]}]},
+    {"name": "native-kingdoms-unbuilt", "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t"]}]},
+    {"name": "native-unbuilt-both", "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t", "OA_KINGDOMS_GAME_DIR=/k"]}]},
+    {"name": "native-unbuilt-data"},
+    {"name": "sim-empty-env", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": "OA_KINGDOMS_GAME_DIR="}]},
 ]
 
 SELF_TEST_EXPECTED = [
@@ -157,6 +309,14 @@ SELF_TEST_EXPECTED = [
     ("frontend-menus", "native"),
     ("frontend-art-data", "data"),
     ("frontend-dialogs-data", "data"),
+    ("native-menus", "native"),
+    ("native-kingdoms-install", "native"),
+    ("sim-both-games", "game"),
+    ("kingdoms-shared", "game"),
+    ("kingdoms-only-ta", "game"),
+    ("menu-kingdoms", "game"),
+    ("native-unbuilt-both", "game"),
+    ("native-unbuilt-data", "data"),
 ]
 
 
@@ -195,12 +355,19 @@ def main(argv=None):
         parser.error("--build is required")
     try:
         tests = list_tests(args.ctest, args.build, args.config)
+    except SkipListing as error:
+        print(f"check_ctest_names: skipped: {error}", file=sys.stderr)
+        return 77
     except ListingError as error:
         print(f"check_ctest_names: {error}", file=sys.stderr)
         return 2
     findings = findings_of(tests, args.skip_code)
     for name, rule, message in findings:
         print(f"{name}: {rule}: {message}")
+    unbuilt = sum("command" not in test for test in tests)
+    if unbuilt:
+        print(f"check_ctest_names: {unbuilt} tests are not built, so their names were not checked "
+              "against their commands")
     if findings:
         print(f"check_ctest_names: {len(findings)} of {len(tests)} test names break the naming rule "
               "(docs/development/conventions.md, Naming)", file=sys.stderr)

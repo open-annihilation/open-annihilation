@@ -1,0 +1,712 @@
+open-annihilation reference cases, format 1
+checksum d9333c8d7430dce1
+What the game does in fixed cases, for room_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+room_click cases 5
+name	self	click	preferences	locked	locked_written	locked_after	first_change	change_count	first_call	call_count
+Options	0:0	1:0	2:0	0	0	0	0	0	0	3
+LoadSkirmish	0:0	1:0	2:0	0	0	0	0	0	3	2
+Previous	0:0	1:0	2:0	0	0	0	0	5	5	8
+Play	0:0	1:0	2:0	0	0	0	5	0	13	3
+MapDescription	0:0	1:0	2:0	0	0	0	5	0	16	3
+
+room_click changes 5
+buffer	offset	value
+0	23	0x01
+3	29	0x01
+4	0	0x10
+4	1	0xd4
+4	2	0x9e
+
+room_click calls 19
+called	argument_count	result	arguments
+0	3	0	0:157	0:0	1:0
+1	1	4:0	193
+2	1	0	4:0
+0	3	0	0:157	0:0	1:0
+3	2	0	5:0	1
+0	3	0	0:157	0:0	1:0
+6	2	0	0	0
+7	2	1	0	1
+6	2	1	0	1
+8	2	0	0	0
+1	1	4:0	153
+9	3	0	4:0	-3:0	1
+10	1	0	4:0
+0	3	0	0:157	0:0	1:0
+4	1	0	0
+5	2	0	0	0
+0	3	0	0:157	0:0	1:0
+11	4	0	0:189	0:0	0	1:0
+12	3	0	0:190	0:0	1:0
+
+room_colour cases 10
+name	panel	slot	local_seat_colour	computer_seat_colour	owner	result
+colour	0:0	0	255	1	1:0	0
+colour	0:0	0	0	1	1:0	2
+colour	0:0	0	2	1	1:0	3
+colour	0:0	0	3	1	1:0	4
+colour	0:0	0	4	1	1:0	5
+colour	0:0	0	5	1	1:0	6
+colour	0:0	0	6	1	1:0	7
+colour	0:0	0	7	1	1:0	8
+colour	0:0	0	8	1	1:0	9
+colour	0:0	0	9	1	1:0	0
+
+room_play cases 3
+name	panel	slot	game_human_taken	game_computer_taken	owner	first_change	change_count	first_call	call_count
+no_opponent	0:0	0	1	0	1:0	0	0	0	8
+same_team	0:0	0	1	1	1:0	0	0	8	11
+ready	0:0	0	1	1	1:0	0	2	19	10
+
+room_play changes 2
+buffer	offset	value
+2	153	0x20
+3	153	0x20
+
+room_play calls 29
+called	argument_count	result	arguments
+0	1	0	0:0
+1	0	0
+2	1	0	0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	1	1	0:0
+7	1	0	171
+0	1	0	0:0
+1	0	0
+2	1	0	0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	1	2	0:0
+5	2	0	-2:0	0
+6	1	1	-2:0
+7	1	0	171
+8	1	0	-2:0
+0	1	0	0:0
+1	0	0
+2	1	0	0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	1	2	0:0
+5	2	0	-2:0	0
+6	1	0	-2:0
+8	1	0	-2:0
+
+room_player cases 10
+name	owner	panel	strings	click	locked	network	locked_written	locked_after	network_written	network_after	first_call	call_count
+PlayerName	0:0	0:0	1:0	2:0	0	0	0	0	0	0	0	5
+PlayerName	0:0	0:0	1:0	2:0	0	0	0	0	0	0	5	3
+PlayerName	0:0	0:0	1:0	2:0	0	0	0	0	0	0	8	3
+PlayerTeam	0:0	0:0	1:0	2:0	0	0	0	0	0	0	11	2
+PlayerTeam	0:0	0:0	1:0	2:0	0	0	0	0	0	0	13	2
+PlayerTeam	0:0	0:0	1:0	2:0	0	0	0	0	0	0	15	2
+PlayerTeam	0:0	0:0	1:0	2:0	0	0	0	0	0	0	17	2
+PlayerTeam	0:0	0:0	1:0	2:0	0	0	0	0	0	0	19	2
+PlayerColor	0:0	0:0	1:0	2:0	0	0	0	0	0	0	21	1
+PlayerSide	0:0	0:0	1:0	2:0	0	0	0	0	0	0	22	1
+
+room_player calls 23
+called	argument_count	result	arguments
+0	2	0	1:0	0
+0	2	0	1:0	0
+0	2	0	1:0	0
+0	2	0	1:0	0
+2	3	0	1:0	0	1
+0	2	1	1:0	0
+1	1	2	1:0
+2	3	0	1:0	0	2
+0	2	2	1:0	0
+0	2	2	1:0	0
+2	3	0	1:0	0	4
+5	2	0	1:0	0
+6	3	0	1:0	0	1
+5	2	1	1:0	0
+6	3	0	1:0	0	2
+5	2	2	1:0	0
+6	3	0	1:0	0	3
+5	2	3	1:0	0
+6	3	0	1:0	0	4
+5	2	4	1:0	0
+6	3	0	1:0	0	0
+4	2	0	1:0	0
+3	2	0	1:0	0
+
+room_rule cases 18
+name	self	menu	click	settings_limit	settings_monarch	settings_los	settings_random	settings_mapping	control_state	preferences	locked	owner	locked_written	locked_after	first_change	change_count	first_call	call_count
+MonarchDeath	0:0	2:0	1:0	150	1	1	1	1	3	3:0	0	4:0	0	0	0	0	0	0
+MonarchDeath	0:0	2:0	1:0	150	1	1	1	1	4	3:0	0	4:0	0	0	0	1	0	0
+StartLocations	0:0	2:0	1:0	150	1	1	1	1	3	3:0	0	4:0	0	0	1	1	0	0
+StartLocations	0:0	2:0	1:0	150	1	1	1	1	4	3:0	0	4:0	0	0	2	0	0	0
+Mapping	0:0	2:0	1:0	150	1	1	1	1	3	3:0	0	4:0	0	0	2	0	0	0
+Mapping	0:0	2:0	1:0	150	1	1	1	1	4	3:0	0	4:0	0	0	2	1	0	0
+LineOfSight	0:0	2:0	1:0	150	1	1	1	1	3	3:0	0	4:0	0	0	3	1	0	0
+LineOfSight	0:0	2:0	1:0	150	1	1	1	1	4	3:0	0	4:0	0	0	4	0	0	0
+CheatCodes	0:0	2:0	1:0	150	1	1	1	1	3	3:0	0	4:0	0	0	4	0	0	2
+CheatCodes	0:0	2:0	1:0	150	1	1	1	1	4	3:0	0	4:0	0	0	4	1	2	2
+SlowGame	0:0	2:0	1:0	500	1	1	1	1	3	3:0	0	4:0	0	0	5	2	4	1
+SlowGame	0:0	2:0	1:0	500	1	1	1	1	4	3:0	0	4:0	0	0	7	1	5	1
+CrusadesBalance	0:0	2:0	1:0	150	1	1	1	1	3	3:0	0	4:0	0	0	8	0	6	1
+CrusadesBalance	0:0	2:0	1:0	150	1	1	1	1	4	3:0	0	4:0	0	0	8	2	7	1
+MaxUnits	0:0	2:0	1:0	150	1	1	1	1	0	3:0	0	4:0	0	0	10	1	8	2
+MaxUnits	0:0	2:0	1:0	150	1	1	1	1	130	3:0	0	4:0	0	0	11	0	10	2
+MaxUnits	0:0	2:0	1:0	150	1	1	1	1	480	3:0	0	4:0	0	0	11	2	12	2
+MaxUnits	0:0	2:0	1:0	150	1	1	1	1	780	3:0	0	4:0	0	0	13	2	14	2
+
+room_rule changes 15
+buffer	offset	value
+5	8	0x00
+5	20	0x00
+5	22	0x00
+5	21	0x00
+5	24	0x01
+5	12	0xc8
+5	13	0x00
+5	27	0x01
+5	28	0x01
+7	155	0x10
+5	12	0x14
+5	12	0xf4
+5	13	0x01
+5	12	0xf4
+5	13	0x01
+
+room_rule calls 16
+called	argument_count	result	arguments
+1	1	0	5:0
+2	1	0	8:0
+1	1	0	5:0
+2	1	0	8:0
+3	3	0	0:0	2:0	1
+3	3	0	0:0	2:0	1
+0	1	0	4:0
+0	1	0	4:0
+4	1	0	6:0
+3	3	0	0:0	2:0	1
+4	1	130	6:0
+3	3	0	0:0	2:0	1
+4	1	480	6:0
+3	3	0	0:0	2:0	1
+4	1	780	6:0
+3	3	0	0:0	2:0	1
+
+room_side cases 5
+name	panel	slot	owner	first_call	call_count
+select	0:0	0	1:0	0	3
+select	0:0	0	1:0	3	3
+select	0:0	0	1:0	6	3
+select	0:0	0	1:0	9	3
+select	0:0	0	1:0	12	3
+
+room_side calls 15
+called	argument_count	result	arguments
+0	2	0	0:0	0
+1	1	0	1
+2	3	0	0:0	0	1
+0	2	1	0:0	0
+1	1	0	1
+2	3	0	0:0	0	2
+0	2	2	0:0	0
+1	1	0	1
+2	3	0	0:0	0	3
+0	2	3	0:0	0
+1	1	0	1
+2	3	0	0:0	0	7
+0	2	7	0:0	0
+1	1	0	1
+2	3	0	0:0	0	0
+
+room_capacity cases 6
+name	panel	slot	game_human_status	game_computer_status	game_human_taken	game_computer_taken	local_seat_flags	computer_seat_flags	owner	first_change	change_count	first_call	call_count
+too_many	0:0	0	1	2	1	1	164	165	1:0	0	0	0	10
+not_human	0:0	0	2	2	1	1	164	165	1:0	0	0	10	9
+absent	0:0	0	1	2	0	1	164	165	1:0	0	0	19	9
+observer	0:0	0	1	3	1	1	132	133	1:0	0	1	28	12
+eligible	0:0	0	1	2	1	1	132	133	1:0	1	2	40	12
+empty	0:0	0	1	4	1	1	132	133	1:0	3	0	52	10
+
+room_capacity changes 3
+buffer	offset	value
+2	153	0xa4
+2	153	0xa4
+3	153	0xa5
+
+room_capacity calls 62
+called	argument_count	result	arguments
+0	1	0	0:0
+1	0	0
+2	1	1	0
+4	1	2	0:0
+9	1	1	0:0
+9	1	1	0:0
+10	1	0	-3:0
+11	3	0	-2:0	0	1
+7	1	0	171
+12	1	0	0:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+4	1	2	0:0
+9	1	2	0:0
+3	1	2	0:0
+0	1	0	0:0
+7	1	0	171
+12	1	0	0:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+4	1	1	0:0
+9	1	2	0:0
+3	1	2	0:0
+0	1	0	0:0
+7	1	0	171
+12	1	0	0:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+4	1	2	0:0
+9	1	2	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	1	2	0:0
+5	2	0	-2:0	0
+6	1	0	-2:0
+8	1	0	-2:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+4	1	2	0:0
+9	1	2	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	1	2	0:0
+5	2	0	-2:0	0
+6	1	0	-2:0
+8	1	0	-2:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+4	1	1	0:0
+9	1	2	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	1	1	0:0
+7	1	0	171
+
+room_census cases 9
+name	panel	slot	game_human_status	game_computer_status	game_human_taken	game_computer_taken	game_index	game_human_index	game_count	local_seat_flags	computer_seat_flags	computer_seat_hi	owner	first_change	change_count	first_call	call_count
+too_many	0:0	0	1	2	1	1	1	0	65535	164	165	0	1:0	0	4	0	9
+not_human	0:0	0	2	2	1	1	1	0	65535	164	165	0	1:0	4	4	9	8
+absent	0:0	0	1	2	0	1	1	0	65535	164	165	0	1:0	8	3	17	8
+watching	0:0	0	1	2	1	1	1	0	65535	132	133	1	1:0	11	2	25	8
+unassigned	0:0	0	1	2	1	1	10	0	65535	132	133	0	1:0	13	2	33	8
+no_start_positions	0:0	0	1	2	1	1	1	0	65535	164	165	0	1:0	15	4	41	9
+local_and_computer	0:0	0	1	2	1	1	1	0	0	0	0	0	1:0	19	3	50	10
+watching_computer	0:0	0	1	2	1	1	1	0	0	0	0	1	1:0	22	1	60	8
+watching_with_one_start	0:0	0	1	2	1	1	1	0	0	0	0	1	1:0	23	1	68	8
+
+room_census changes 24
+buffer	offset	value
+1	12392	0x02
+1	12393	0x00
+2	153	0x84
+3	153	0x85
+1	12392	0x02
+1	12393	0x00
+2	153	0x84
+3	153	0x85
+1	12392	0x01
+1	12393	0x00
+3	153	0x85
+1	12392	0x02
+1	12393	0x00
+1	12392	0x01
+1	12393	0x00
+1	12392	0x02
+1	12393	0x00
+2	153	0x84
+3	153	0x85
+1	12392	0x02
+2	153	0x20
+3	153	0x20
+1	12392	0x02
+1	12392	0x02
+
+room_census calls 76
+called	argument_count	result	arguments
+0	1	0	0:0
+1	0	0
+2	1	1	0
+8	1	1	0:0
+8	1	1	0:0
+9	1	0	-3:0
+10	3	0	-2:0	0	1
+6	1	0	171
+3	1	2	0:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+8	1	2	0:0
+3	1	2	0:0
+0	1	0	0:0
+6	1	0	171
+3	1	2	0:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+8	1	2	0:0
+3	1	2	0:0
+0	1	0	0:0
+6	1	0	171
+3	1	2	0:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+8	1	2	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+6	1	0	171
+0	1	0	0:0
+1	0	0
+2	1	1	0
+8	1	2	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+6	1	0	171
+0	1	0	0:0
+1	0	0
+2	1	1	0
+8	1	0	0:0
+8	1	0	0:0
+9	1	0	-3:0
+10	3	0	-2:0	0	0
+6	1	0	171
+3	1	2	0:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+8	1	4	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	2	0	-2:0	0
+5	1	0	-2:0
+7	1	0	-2:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+8	1	4	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+6	1	0	171
+0	1	0	0:0
+1	0	0
+2	1	1	0
+8	1	1	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+6	1	0	171
+
+room_reset cases 3
+name	panel	slot	controller	game_human_status	game_computer_status	game_human_taken	game_computer_taken	game_third_taken	game_third_status	local_seat_flags	computer_seat_flags	owner	result	first_change	change_count	first_call	call_count
+add	0:0	2	1	1	2	1	1	0	0	164	165	1:0	1	0	2	0	5
+remove	0:0	2	4	1	2	1	1	1	2	164	165	1:0	1	2	2	5	3
+human	0:0	0	2	1	2	1	1	0	0	164	165	1:0	1	4	2	8	2
+
+room_reset changes 6
+buffer	offset	value
+2	153	0x84
+3	153	0x85
+2	153	0x84
+3	153	0x85
+2	153	0x84
+3	153	0x85
+
+room_reset calls 10
+called	argument_count	result	arguments
+0	1	2	0:0
+2	1	0	0:0
+3	4	0	2	2	4294967295	0
+4	2	0	0:0	2
+0	1	2	0:0
+0	1	2	0:0
+1	2	0	0:0	2
+0	1	2	0:0
+0	1	2	0:0
+0	1	2	0:0
+
+room_shuffle cases 2
+name	owner	stream_seed	first_change	change_count	first_call	call_count
+first	0:0	1	0	4	0	53
+reopen	0:0	2652862833	4	4	53	53
+
+room_shuffle changes 8
+buffer	offset	value
+2	20	0x71
+2	21	0x79
+2	22	0x1f
+2	23	0x9e
+2	20	0xe1
+2	21	0x36
+2	22	0x22
+2	23	0x54
+
+room_shuffle calls 106
+called	argument_count	result	arguments
+0	0	0
+1	3	1	-2:0	-2:0	0
+2	2	1	-2:0	-3:0
+3	2	0	0	-2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+5	1	0	-2:0
+0	0	0
+1	3	1	-2:0	-2:0	0
+2	2	1	-2:0	-3:0
+3	2	0	0	-2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+4	0	2:0
+5	1	0	-2:0
+
+play_teams cases 2
+name	panel	slot	game_status2	game_index2	p2_mark	owner	first_change	change_count	first_call	call_count
+watcher	0:0	0	2	2	4	1:0	0	4	0	9
+together	0:0	0	2	2	0	1:0	4	1	9	10
+
+play_teams changes 5
+buffer	offset	value
+1	12392	0x03
+2	153	0x20
+3	153	0x20
+4	153	0x20
+1	12392	0x03
+
+play_teams calls 19
+called	argument_count	result	arguments
+0	1	0	0:0
+1	0	0
+2	1	1	0
+7	1	4	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	2	0	-2:0	0
+6	1	0	-2:0
+0	1	0	0:0
+1	0	0
+2	1	1	0
+7	1	4	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	2	0	-2:0	0
+5	1	0	171
+6	1	0	-2:0
+
+side_choice cases 3
+name	panel	slot	value	game_status2	game_index2	p2_mark	owner	checked	available	checked_written	checked_after	available_written	available_after	first_change	change_count	first_call	call_count
+both	0:0	1	7	2	2	4	1:0	0	0	1	1	1	1	0	1	0	9
+missing	0:0	1	7	2	2	4	1:0	0	0	1	1	0	0	1	1	9	8
+hidden	0:0	1	7	2	2	4	1:0	0	0	1	1	0	0	2	1	17	3
+
+side_choice changes 3
+buffer	offset	value
+3	133	0x07
+3	133	0x00
+3	133	0x00
+
+side_choice calls 20
+called	argument_count	result	arguments
+0	1	2	0:0
+1	0	0
+2	5	0	0	-2:0	-3:0	-3:0	-3:0
+2	5	0	0	-2:0	-3:0	-3:0	-3:0
+3	1	1	-2:0
+4	1	0	1
+3	1	2	-2:0
+4	1	0	2
+0	1	2	0:0
+0	1	2	0:0
+1	0	0
+2	5	0	0	-2:0	-3:0	-3:0	-3:0
+2	5	0	0	-2:0	-3:0	-3:0	-3:0
+3	1	1	-2:0
+4	1	0	1
+3	1	0	-2:0
+0	1	2	0:0
+0	1	2	0:0
+1	0	1
+0	1	2	0:0
+
+taken_colour cases 5
+name	panel	slot	game_status2	game_index2	p2_mark	owner	result
+inactive	0:0	0	4	2	4	1:0	2
+assigned	0:0	0	2	2	4	1:0	3
+remote	0:0	0	3	2	4	1:0	3
+absent	0:0	0	1	10	4	1:0	2
+local	0:0	0	1	2	4	1:0	3
+
+team_choice cases 2
+name	panel	slot	value	game_status2	game_index2	p2_mark	owner	first_change	change_count	first_call	call_count
+join	0:0	1	0	2	2	4	1:0	0	11	0	3
+leave	0:0	1	1	2	2	4	1:0	11	8	3	3
+
+team_choice changes 19
+buffer	offset	value
+1	9392	0x01
+1	9393	0x01
+1	9403	0x01
+1	9404	0x01
+1	9664	0x01
+1	9665	0x01
+1	9675	0x01
+1	9676	0x01
+1	9938	0x01
+1	9949	0x01
+3	138	0x00
+1	9392	0x01
+1	9393	0x00
+1	9403	0x01
+1	9665	0x01
+1	9676	0x01
+1	9938	0x01
+1	9949	0x01
+3	138	0x01
+
+team_choice calls 6
+called	argument_count	result	arguments
+0	1	2	0:0
+1	1	0	3:0
+0	1	2	0:0
+0	1	2	0:0
+1	1	0	3:0
+0	1	2	0:0
+
+remote_team cases 1
+name	panel	slot	game_status2	game_index2	p2_mark	owner	first_change	change_count	first_call	call_count
+remote_team	0:0	0	3	2	4	1:0	0	3	0	9
+
+remote_team changes 3
+buffer	offset	value
+1	12392	0x03
+2	153	0x20
+3	153	0x20
+
+remote_team calls 9
+called	argument_count	result	arguments
+0	1	0	0:0
+1	0	0
+2	1	1	0
+7	1	4	0:0
+3	1	2	0:0
+0	1	0	0:0
+3	1	2	0:0
+4	2	0	-2:0	0
+6	1	0	-2:0
+
+spare_colour cases 1
+name	panel	slot	game_status2	game_index2	p2_mark	spare_colour	owner	result
+spare_colour	0:0	0	2	2	4	3	1:0	3

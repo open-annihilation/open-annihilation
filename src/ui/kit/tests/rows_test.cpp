@@ -13,10 +13,10 @@
 // The synthetic font's glyph for byte b is 2 + b % 4 columns by 8 rows, set
 // where (x + y + b) % 3 is not 0, as in the other kit tests.
 
+#include "ink.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/rows.hpp"
@@ -36,6 +36,7 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace renderer = oa::ui::frontend_renderer;
 
 // ---- The test model ----
@@ -839,6 +840,39 @@ void every_kind_lies_by_the_rows_rules() {
         OA_CHECK(look->style == kit::ButtonStyle::plain);
     }
     OA_CHECK(saw_button);
+}
+
+/// With text_beside every hint stands hint_gap under its label, whatever
+/// control the row has, and a control on a line of its own control_gap under
+/// the hint; a button is as tall as the column's other controls.
+void hints_stand_one_gap_from_their_label_and_control() {
+    kit::RowPlacement column = dialog_column(false);
+    column.control_height = 28;
+    column.text_beside = true;
+    const kit::PlacedRows placed = kit::place_rows(views_of(kEveryKind, Sample{}), column);
+    int beside = 0;
+    int under = 0;
+    for (const kit::PlacedRow& row : placed.rows) {
+        if (row.hints.empty() || row.label.width <= 0)
+            continue;
+        const kit::Rect& last = row.hints.back();
+        const bool one_gap =
+            row.hints.front().y == row.label.y + row.label.height + kit::compact_metrics.hint_gap;
+        OA_CHECK(one_gap);
+        if (!one_gap)
+            std::fprintf(stderr, "row %s: its hint is not under its label\n", row.view.id.c_str());
+        if (row.control_area.width <= 0)
+            continue;
+        if (row.control_area.y >= last.y + last.height) {
+            ++under;
+            OA_CHECK(row.control_area.y - (last.y + last.height) == kit::control_gap);
+        } else {
+            ++beside;
+            OA_CHECK(row.control_area.height == 28);
+        }
+        OA_CHECK(row.control_area.y + row.control_area.height <= row.top + row.height);
+    }
+    OA_CHECK(beside > 0 && under > 0);
 }
 
 // ---- Scroll ----
@@ -1649,15 +1683,15 @@ kit::Fonts block_fonts() {
 }
 
 /// Returns the colour a surface holds at a pixel.
-kit::Colour pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
+Ink pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
     const std::size_t at =
         (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3;
     return {surface.rgb[at], surface.rgb[at + 1], surface.rgb[at + 2]};
 }
 
 /// Checks that a pixel holds a colour, and says which when it does not.
-void expect(const renderer::Surface& surface, int32_t x, int32_t y, kit::Colour colour) {
-    const kit::Colour got = pixel(surface, x, y);
+void expect(const renderer::Surface& surface, int32_t x, int32_t y, Ink colour) {
+    const Ink got = pixel(surface, x, y);
     if (got != colour) {
         std::fprintf(
             stderr,
@@ -1683,7 +1717,7 @@ renderer::Surface painted_page(const Sample& sample) {
     kit::RowsState state;
     state.name_prefix = "settings";
     kit::add_rows(list, place_every_kind(sample), state);
-    kit::paint({&surface, {0, 0, 1, {}}, &fonts, {}}, list);
+    kit::paint({&surface, {0, 0, 1, {}}, &fonts, {}, &kit::olive_tones}, list);
     return surface;
 }
 
@@ -1712,7 +1746,7 @@ void a_page_painted_draws_its_switch_as_the_model_has_it() {
     sample.vertical_sync = true;
     sample.in_game = true;
     const renderer::Surface locked = painted_page(sample);
-    OA_CHECK(pixel(locked, 441, 64) != (kit::Colour{0x9c, 0xcc, 0x3c}));
+    OA_CHECK(pixel(locked, 441, 64) != (Ink{0x9c, 0xcc, 0x3c}));
 }
 
 } // namespace
@@ -1919,6 +1953,7 @@ void a_heading_names_the_rows_under_it() {
 
 int main() {
     every_kind_lies_by_the_rows_rules();
+    hints_stand_one_gap_from_their_label_and_control();
     a_heading_names_the_rows_under_it();
     rows_shaped_as_controls_lie_where_the_dialog_places_them();
     rows_shaped_as_graphics_lie_where_the_dialog_places_them();

@@ -67,9 +67,9 @@ updates.
 
 ### Implementation notes
 
-- `heal_per_second_due` in `src/sim/simulation-state/src/simulation.cpp` decides the tick, and
-  `self_heal_step` in `src/sim/unit-health/src/unit_health.cpp` the amount;
-  `TickHost::regenerate_health` in `src/sim/match-runtime/src/tick_host_health.cpp` applies it.
+- `heal_per_second_due` in `src/totala/sim/simulation-state/src/simulation.cpp` decides the tick, and
+  `self_heal_step` in `src/totala/sim/unit-health/src/unit_health.cpp` the amount;
+  `TickHost::regenerate_health` in `src/totala/sim/match-runtime/src/tick_host_health.cpp` applies it.
 - What each unit carries is the rule-state table `self-heal-remainders`: it is part of the match-state digest,
   and a saved game keeps it.
 - Tests: `simulation-state-self-heal`, `unit-health-repair-rate` and `match-mod-rules`.

@@ -4,7 +4,7 @@
 // This build's version, release number and package id.
 #include "oa/app/update/build.hpp"
 
-#include "oa/app/version_line.hpp"
+#include "oa/app/shell/version_line.hpp"
 #include "oa/data/engine_feed/feed.hpp"
 
 #include <filesystem>

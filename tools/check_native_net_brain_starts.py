@@ -22,24 +22,16 @@ same start for every player: 1 to 4, each once. The script exits 77 when no
 game data is installed.
 """
 
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import run_game, show
+from native_offline import Failure, preferences_text
+
 
 RUN_TIMEOUT_SECONDS = 900
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-)
 PLAYS = "plays start-reader 1.0"
 BUILT = "net loopback check: the computer player built"
 STARTS = re.compile(r"^tick \d+: starts (\w+): (.*)$", re.M)
@@ -161,15 +153,6 @@ return hooks
 """
 
 
-class ScriptFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-def quote_preference(text):
-    """One preferences token, quoted as the file stores it."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def write_brain(user):
     """Writes Start Reader: a manifest and its script."""
     folder = user / "Brains" / "start-reader"
@@ -180,43 +163,9 @@ def write_brain(user):
 
 def write_preferences(path):
     """A preferences file whose default brain is Start Reader."""
-    lines = [
-        PREFERENCES_HEADER,
-        quote_preference("open-annihilation.content-updates") + " " + quote_preference("never"),
-        quote_preference("open-annihilation.first-run") + " " + quote_preference("done"),
-        quote_preference("open-annihilation.brain.default") + " " + quote_preference("start-reader"),
-    ]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def run_game(native, game_dir, work, arguments):
-    """Runs one headless game. Returns its status and combined output."""
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        *arguments,
-    ]
-    result = subprocess.run(
-        command,
-        cwd=work,
-        env=environment,
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
+    path.write_text(
+        preferences_text(("open-annihilation.first-run", "done"), ("open-annihilation.brain.default", "start-reader")),
+        encoding="utf-8")
 
 
 def start_lines(data):
@@ -236,7 +185,7 @@ def rows_of(text):
     for part in text.split(", "):
         found = ROW.match(part)
         if found is None:
-            raise ScriptFailure(f"the starts line holds {part!r}")
+            raise Failure(f"the starts line holds {part!r}")
         rows[found.group(1)] = found.group(2)
     return rows
 
@@ -244,41 +193,36 @@ def rows_of(text):
 def require_same_starts(lines):
     """Both seats wrote one fixed line, and they name the same starts."""
     if len(lines) != 2:
-        raise ScriptFailure(f"{len(lines)} seat logs of Start Reader, not two")
+        raise Failure(f"{len(lines)} seat logs of Start Reader, not two")
     seen = []
     for name, found in lines.items():
         if len(found) != 1:
-            raise ScriptFailure(f"{name} holds {len(found)} starts lines, not one")
+            raise Failure(f"{name} holds {len(found)} starts lines, not one")
         rule, text = found[0]
         if rule != "fixed":
-            raise ScriptFailure(f"{name} says the starts are {rule}, not fixed")
+            raise Failure(f"{name} says the starts are {rule}, not fixed")
         seen.append((name, text))
     (first_name, first), (second_name, second) = seen
     if first != second:
-        raise ScriptFailure(
+        raise Failure(
             f"the machines give different starts: {first_name} {first!r}, "
             f"{second_name} {second!r}"
         )
     rows = rows_of(first)
     starts = sorted(rows.values())
     if len(rows) != 4 or starts != ["1", "2", "3", "4"]:
-        raise ScriptFailure(f"the starts {first!r} are not 1 to 4, one for each player")
+        raise Failure(f"the starts {first!r} are not 1 to 4, one for each player")
     return first
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    game_dir = args.game_dir.resolve()
+    args = native_check.arguments(__doc__)
+    game_dir = args.game_dir
     if not game_dir.is_dir():
         print("net brain starts: skipped, no installed game")
         return 77
-    native = args.native.resolve()
-    scratch_root = args.scratch_root.resolve()
-    scratch_root.mkdir(parents=True, exist_ok=True)
+    native = args.native
+    scratch_root = args.scratch_root
     with tempfile.TemporaryDirectory(prefix="native-net-brain-starts-", dir=scratch_root) as temporary:
         work = Path(temporary)
         user = work / "user"
@@ -286,30 +230,21 @@ def main():
         preferences = work / "preferences.conf"
         write_preferences(preferences)
         data = work / "data"
-        status, output = run_game(native, game_dir, work, [
-            "--headless-check",
-            "--net-loopback-check",
-            "600",
-            "--net-loopback-each-ai",
-            "--net-loopback-fixed-starts",
-            "--user-folder",
-            str(user),
-            "--data-dir",
-            str(data),
-            "--preferences-file",
-            str(preferences),
-        ])
+        status, output = run_game(
+            native, game_dir, work, "--headless-check", "--net-loopback-check", 600,
+            "--net-loopback-each-ai", "--net-loopback-fixed-starts", "--user-folder", user,
+            "--data-dir", data, "--preferences-file", preferences, timeout=RUN_TIMEOUT_SECONDS)
         try:
             played = [line for line in output.splitlines() if PLAYS in line]
             if len(played) != 2:
-                raise ScriptFailure(f"{len(played)} seats played Start Reader, not two")
+                raise Failure(f"{len(played)} seats played Start Reader, not two")
             if BUILT not in output:
-                raise ScriptFailure("the loopback did not report that the computer player built")
+                raise Failure("the loopback did not report that the computer player built")
             if status != 0:
-                raise ScriptFailure(f"open-annihilation exited with {status}")
+                raise Failure(f"open-annihilation exited with {status}")
             starts = require_same_starts(start_lines(data))
-        except ScriptFailure as failure:
-            print(output, end="" if output.endswith("\n") or output == "" else "\n")
+        except Failure as failure:
+            show(output)
             for name, found in start_lines(data).items():
                 print(f"net brain starts: {name}: {found}")
             print(f"net brain starts: {failure}", flush=True)
@@ -319,4 +254,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    native_check.run(main, "net brain starts")

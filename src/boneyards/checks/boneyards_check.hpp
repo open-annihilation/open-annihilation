@@ -234,6 +234,8 @@ inline constexpr int kEntryProfileViewWrong = 33;
 // A request to close the window over the Boneyards ended the run, opened no
 // "Exit to the system?" box, or NO left the box open.
 inline constexpr int kEntryCloseNotAsked = 34;
+// The pages have no face for a letter of the shown language's own name.
+inline constexpr int kEntryLettersMissing = 35;
 
 inline constexpr int kSlideOut = 1;
 inline constexpr const char* kGreenSlideSound = "GREEN_SLIDE";

@@ -51,7 +51,7 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `grid_build_slots` in `src/app/view_rules.cpp`, laid by `Runtime::lay_build_tool`. Each site is given as a queued build click.
+- `grid_build_slots` in `src/totala/app/view_rules.cpp`, laid by `Runtime::lay_build_tool`. Each site is given as a queued build click.
 - Test: `app-view-rules` (`build_tool_layouts`).
 
 ## Full configuration schema

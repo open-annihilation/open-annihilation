@@ -20,17 +20,32 @@ namespace oa::ui::library::controls {
 /// The first tab's control; the others follow in Tab's order.
 inline constexpr kit::ControlId first_tab = 1;
 /// The tab strip's arrow toward the earlier tabs. It is not a tab.
-/// The tabs occupy 1 through tab_total, below the search (11). These sit
+/// The tabs occupy 1 through tab_total, below the tags menu (13). These sit
 /// after MORE ▾ (14) and before the filters (20), so no tab shares a number
 /// with them.
 inline constexpr kit::ControlId tab_scroll_left = 15;
 /// The tab strip's arrow toward the later tabs. It is not a tab.
 inline constexpr kit::ControlId tab_scroll_right = 16;
+
+/// A populated tab keeps its search even when no row matches the query.
+///
+/// @param library the model
+/// @return whether the catalogue or replay page has a search field
+[[nodiscard]] inline bool has_search(const Library& library) {
+    if (library.tab == Tab::games || library.tab == Tab::registries || library.tab == Tab::active)
+        return false;
+    if (library.tab == Tab::replays)
+        return library.replays.source != ReplaySource::computer ||
+               !library.inputs.replays.rows.empty();
+    // Blocked updates are searchable even when Update all cannot run.
+    if (library.tab == Tab::updates)
+        return filter_count(library, shown_filter(library)) > 0;
+    return tab_count(library, library.tab) > 0;
+}
+
 /// The search field.
-inline constexpr kit::ControlId search = 11;
-/// Compact's filter drop-down (library.filter).
-inline constexpr kit::ControlId filter_menu = 12;
-/// The drop-down of the tags that do not fit (library.tags).
+inline constexpr kit::ControlId search = 29;
+/// The drop-down of the tab's tags (library.tags).
 inline constexpr kit::ControlId tags_menu = 13;
 /// The Compact details page's MORE ▾ (library.action).
 inline constexpr kit::ControlId more_menu = 14;
@@ -47,6 +62,8 @@ inline constexpr kit::ControlId replay_source_core = 20000002;
 /// The line under the source switch when this system cannot sign in.
 /// It takes no press.
 inline constexpr kit::ControlId replay_sign_in_secure = 20000003;
+/// The signed-in account or the result of signing out.
+inline constexpr kit::ControlId replay_account_note = 20000004;
 /// Core Prime's Latest filter; Longest, Most downloaded and By planet follow.
 inline constexpr kit::ControlId first_core_filter = 21000000;
 /// The All chip or nav entry; New, Installed and Updates follow in Filter's order.
@@ -56,6 +73,11 @@ inline constexpr kit::ControlId first_filter = 20;
 inline constexpr kit::ControlId first_replay_filter = 24;
 /// UPDATE ALL.
 inline constexpr kit::ControlId update_all = 30;
+/// Try again, over a list no registry could be reached for.
+inline constexpr kit::ControlId try_again = 31;
+/// Change on the language and empty mod tiles opens the matching catalogue.
+inline constexpr kit::ControlId active_language_change = 32;
+inline constexpr kit::ControlId active_mod_change = 33;
 /// The list pane.
 inline constexpr kit::ControlId list = 40;
 /// Compact's DETAILS.
@@ -78,9 +100,6 @@ inline constexpr kit::ControlId tabs = -8001;
 /// The open tab's filters, one stop. The catalogue's four, or the Replays
 /// section's four, or Core Prime's four. Not a control of its own.
 inline constexpr kit::ControlId filters = -8002;
-/// The open tab's tags, one stop. Not a control of its own. Named apart
-/// from the tag lists the controls namespace already holds.
-inline constexpr kit::ControlId tags_stop = -8003;
 /// The Active tab's expansion pills, one stop. A locked pill is not a part.
 /// Not a control of its own.
 inline constexpr kit::ControlId expansions = -8004;
@@ -110,6 +129,8 @@ inline constexpr kit::ControlId active_unload = 67;
 /// The Replays section's line in the footer: what the list shows, or how
 /// far the folder has been read.
 inline constexpr kit::ControlId replays_status = 68;
+/// The result of checking a package with the played mod.
+inline constexpr kit::ControlId checked = 69;
 /// ADD REGISTRY… on the Registries tab. 70–73 sit between UNLOAD MOD (67)
 /// and the action buttons (100); 73 is the Active tab's maps search.
 inline constexpr kit::ControlId add_registry = 70;
@@ -156,10 +177,23 @@ inline constexpr kit::ControlId active_keys_change = 79;
 /// The line under a replay card's buttons: where a Watch was left.
 /// It takes no press.
 inline constexpr kit::ControlId replays_watched = 80;
+/// The name and the status of a running game that has no row of its own.
+inline constexpr kit::ControlId running_game_name = 56;
+inline constexpr kit::ControlId running_game_state = 57;
+/// The first game name, status and action. Each set follows GameSlot order.
+inline constexpr kit::ControlId first_game_name = 81;
+inline constexpr kit::ControlId first_game_state = 85;
+inline constexpr kit::ControlId first_game_action = 89;
+/// The explanation when game switching is locked.
+inline constexpr kit::ControlId game_lock = 93;
+/// Keep a held Cancel distinct from Play when a download completes.
+inline constexpr kit::ControlId first_game_cancel = 94;
+/// The address and code the download asks the player to enter.
+inline constexpr kit::ControlId game_verification = 98;
 /// An entry's action button: this and the Action's value.
 inline constexpr kit::ControlId first_action = 100;
-/// A tag's chip or nav entry: this and the tag's place in tags_in_tab.
-inline constexpr kit::ControlId first_tag = 1000;
+/// The end of the actions' controls: every action's is below it.
+inline constexpr kit::ControlId end_of_actions = 1000;
 /// An open drop-down's item: this and the item's place among its items,
 /// below first_active_map.
 inline constexpr kit::ControlId first_menu_item = 3000;
@@ -173,8 +207,7 @@ inline constexpr std::size_t most_active_maps = 4000;
 /// from 0. Past the Registries-tab controls, so a link is never a row.
 inline constexpr kit::ControlId first_active_from = 9000000;
 /// A package's tag in the details: this and the tag's place in that
-/// package's tags. Past the Active tab's From links, and not a filter-row
-/// tag, which stays in [first_tag, first_menu_item).
+/// package's tags. Past the Active tab's From links.
 inline constexpr kit::ControlId first_detail_tag = 11000000;
 /// The most tags one package's details name.
 inline constexpr std::size_t most_detail_tags = 256;
@@ -340,6 +373,8 @@ inline constexpr kit::ControlId share_submit = 23000005;
 inline constexpr kit::ControlId share_cancel = 23000006;
 /// The sentence under the fields.
 inline constexpr kit::ControlId share_note = 23000007;
+/// What is kept in the recording and what is removed.
+inline constexpr kit::ControlId share_privacy = 23000008;
 
 /// Tells whether a control is one of the sign-in question's.
 ///
@@ -354,7 +389,7 @@ inline constexpr kit::ControlId share_note = 23000007;
 /// @param id the control
 /// @return true for the question or the shade behind it
 [[nodiscard]] inline bool share_control(kit::ControlId id) noexcept {
-    return id >= share_blocker && id <= share_note;
+    return id >= share_blocker && id <= share_privacy;
 }
 
 /// Tells whether a control is one of Export's.
@@ -451,6 +486,11 @@ inline constexpr kit::ControlId first_registry_refreshed = 8000000;
 /// The first number after the Registries-tab controls.
 inline constexpr kit::ControlId registry_controls_end = 9000000;
 
+/// REMOVE beside one mirror, numbered across the cards in display order.
+inline constexpr kit::ControlId first_mirror_remove = 24000000;
+/// The first number after the individual mirror buttons.
+inline constexpr kit::ControlId mirror_remove_end = 25000000;
+
 /// The list's scroll area, the group of its rows.
 inline constexpr int32_t list_group = 0;
 /// The details' scroll area, the group of the controls in them.
@@ -459,10 +499,8 @@ inline constexpr int32_t details_group = 1;
 /// search are not in it: they stay put while the maps scroll.
 inline constexpr int32_t maps_group = 2;
 
-/// Large's filter pane: its filters, tags and worlds, which scroll under its
-/// headings. The filters are one stop and the tags another; the arrows move
-/// inside each.
-inline constexpr int32_t filters_group = 3;
+/// The section list's tabs while the window cannot hold them all: they scroll.
+inline constexpr int32_t sections_group = 3;
 
 /// Returns an action's button's control.
 ///
@@ -480,6 +518,17 @@ inline constexpr int32_t filters_group = 3;
 /// @return the step from one row's top to the next's, in points
 [[nodiscard]] constexpr int32_t list_row_step(int32_t row_height) noexcept {
     return row_height + row_height / 8;
+}
+
+/// Returns the height of a list's rows together: a step for each, less the
+/// gap under the last, so that the last row ends at the pane's foot.
+///
+/// @param rows how many rows
+/// @param row_height the rows' height, in points
+/// @return the height, in points; 0 for no row
+[[nodiscard]] constexpr int32_t list_content_height(int32_t rows, int32_t row_height) noexcept {
+    return rows <= 0 ? 0
+                     : rows * list_row_step(row_height) - (list_row_step(row_height) - row_height);
 }
 
 /// Tells whether a control is a row's.
@@ -579,8 +628,8 @@ inline constexpr int32_t filters_group = 3;
 struct MenuItem {
     std::string caption{};                      ///< the words shown, looked up
     std::string word{};                         ///< the word automation names it by
-    std::optional<Filter> filter{};             ///< the filter it shows, with every tag
     std::optional<std::size_t> tag{};           ///< the tag it shows, its place in tags_in_tab
+    bool every_tag{};                           ///< it lets the chosen tag go
     std::optional<Action> action{};             ///< the selected entry's action it asks for
     std::optional<std::string> replay_kind{};   ///< the kind of replay it shows; empty for all
     std::optional<ReplaySort> replay_sort{};    ///< the order of the replays it chooses
@@ -592,18 +641,14 @@ struct MenuItem {
 
 /// Lists a drop-down's items.
 ///
-/// Compact's filter holds All, New, Installed and Updates with their counts,
-/// then every tag of the tab, a world tag as its world; the tags drop-down
-/// the tags without a chip or nav entry of their own, the world tags under
-/// the heading WORLD; MORE the selected entry's actions after its first
-/// three.
+/// The tags drop-down holds All, then every tag of the tab, the world tags
+/// under the heading WORLD; MORE the selected entry's actions after its
+/// first three.
 ///
 /// @param library the model
 /// @param menu the drop-down
-/// @param tag_shown for each tag of tags_in_tab, whether it has its own chip or nav entry
 /// @return the items, top to bottom
-[[nodiscard]] std::vector<MenuItem>
-menu_items(const Library& library, MenuKind menu, const std::vector<bool>& tag_shown);
+[[nodiscard]] std::vector<MenuItem> menu_items(const Library& library, MenuKind menu);
 
 /// Returns what a row's state icon is pressed as: GET, GET WITH or UPDATE,
 /// as the entry's first button asks for it, and only while that button is
@@ -640,13 +685,5 @@ struct Extent {
 /// @return the rows; none when no item from there is clipped by the view
 [[nodiscard]] std::optional<Extent>
 clipped_extent(const kit::DisplayList& display, const kit::Rect& view, std::size_t first_item);
-
-/// Tells, for each tag of the tab, whether a display list holds its own chip
-/// or nav entry.
-///
-/// @param display the display list
-/// @param tags how many tags the tab has
-/// @return one flag per tag
-[[nodiscard]] std::vector<bool> tags_shown(const kit::DisplayList& display, std::size_t tags);
 
 } // namespace oa::ui::library::controls

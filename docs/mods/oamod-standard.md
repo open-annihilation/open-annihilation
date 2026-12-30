@@ -1,7 +1,7 @@
 # The OAMOD standard
 
 A mod profile, `oamod.yaml`, describes how one version of a mod differs from
-Total Annihilation 3.1c. It is a YAML file written for people to read and
+Total Annihilation 3.1c or [Kingdoms](#38-kingdoms-profiles). It is a YAML file written for people to read and
 edit. It names the mod's archives and directories, its engine limits, the
 unit-script values its scripts read, the extra keys in its data files, and
 the **standard hacks** it turns on, each with its parameters. Open
@@ -9,7 +9,7 @@ Annihilation reads the file and plays the mod by those rules, with no code
 of its own for any particular mod.
 
 This document is the format and its rules as the engine implements them.
-The standard hacks themselves are listed in the
+Total Annihilation's standard hacks are listed in the
 [mod support overview](README.md), and each has a page of its own under
 [standard-hacks/](standard-hacks/).
 
@@ -23,7 +23,9 @@ The standard hacks themselves are listed in the
     [3.3 Strict YAML rules](#33-strict-yaml-rules) ·
     [3.4 One file per mod](#34-one-file-per-mod) ·
     [3.5 Versioning](#35-versioning) ·
-    [3.6 Validation and diagnostics](#36-validation-and-diagnostics)
+    [3.6 Validation and diagnostics](#36-validation-and-diagnostics) ·
+    [3.7 Two base games](#37-two-base-games) ·
+    [3.8 Kingdoms profiles](#38-kingdoms-profiles)
 - [4. Where the file lives](#4-where-the-file-lives)
   - [4.1 Copied install and mod folder](#41-copied-install-and-mod-folder) ·
     [4.2 Choosing a mod](#42-choosing-a-mod) ·
@@ -31,7 +33,8 @@ The standard hacks themselves are listed in the
     [4.4 Saves and settings](#44-saves-and-settings) ·
     [4.5 The badge](#45-the-badge) ·
     [4.6 The .oamod package](#46-the-oamod-package) ·
-    [4.7 Catalogue releases](#47-catalogue-releases)
+    [4.7 Catalogue releases](#47-catalogue-releases) ·
+    [4.8 Packages a mod carries](#48-packages-a-mod-carries)
 - [5. Parameters, defaults and presets](#5-parameters-defaults-and-presets)
   - [5.1 What the registry declares](#51-what-the-registry-declares) ·
     [5.2 Ways to write a limit or hack](#52-ways-to-write-a-limit-or-hack) ·
@@ -128,11 +131,13 @@ flowchart LR
 | Strings | Replacement engine texts | The interface ([10](#10-strings-and-media)) | `status: {nanolathing: Building}` |
 | Media | Front-end movie names, and how the main menu shows the strip drawn over its bottom rows | The front end ([10](#10-strings-and-media)) | `movies: {intro: ""}` |
 
-The **hack registry**,
+The **hack registry** is per game ([3.7](#37-two-base-games)). Total
+Annihilation's,
 [`src/data/mod-profile/registry/hack-registry.yaml`](../../src/data/mod-profile/registry/hack-registry.yaml),
-is the single source of truth for every name a profile may use: each entry,
-its parameters, their types and bounds, their 3.1c baselines and their
-defaults. The engine's tables and records are generated from it.
+is the source of truth for every name one of its profiles may use: each
+entry, its parameters, their types and bounds, their 3.1c baselines and
+their defaults. The engine's tables and records are generated from it.
+[Kingdoms](#38-kingdoms-profiles) has its own registry.
 
 ## 3. The file
 
@@ -156,9 +161,10 @@ optional.
 | `description` | One line about the mod, a string of at most 120 characters with no line break or other control character. | `description: "Larger armies and renamed data directories."` |
 | `homepage` | The mod's site: an `http` or `https` address of 1 to 256 bytes, the scheme in either case, with no space or control character. The Library links to it. | `homepage: "https://example.org/example-mod"` |
 | `tags` | One to eight tags the Library files the mod under. Each is 1 to 32 bytes of lower-case words of `a`-`z` and `0`-`9` joined by single hyphens, and none is repeated. An empty list is refused: leave the key out instead. | `tags: [balance, ai]` |
-| `supportedGames` | The base games the mod runs with, `totala` and `totala-demo`, in the order written. Leaving the key out means `[totala]`. An empty list is refused. At most 16 ids, none repeated. | `supportedGames: [totala, totala-demo]` |
+| `supportedGames` | The base games the mod runs with: `totala`, `totala-demo`, `kingdoms` and `kingdoms-demo`, in the order written. Leaving the key out means `[totala]`, or `[kingdoms]` when `requires.base` is `tak-30bb`. An empty list is refused. At most 16 ids, none repeated. A list that is only the other title is refused, and the message names both. | `supportedGames: [totala, totala-demo]` |
 | `requiredExpansions` | Expansions that must be on, such as `core-contingency`, in the order written. Leaving the key out, or writing `[]`, means none. Each one must extend a game in `supportedGames`. At most 16 ids, none repeated. | `requiredExpansions: [core-contingency]` |
-| `requires` | The base game, the registry catalogue and the Open Annihilation the profile runs on. `base` must be `ta-3.1c` and `catalogue` must be `1`. `engine` is a requirement such as `">= 0.8.0"`, quoted. | `requires: {base: ta-3.1c, catalogue: 1, engine: ">= 0.8.0"}` |
+| `bundledPackages` | One to 16 folders inside the mod's folder, each holding one package the mod carries, as package paths in the order written ([4.8](#48-packages-a-mod-carries)). An empty list is refused: leave the key out instead. | `bundledPackages: [graphics/units]` |
+| `requires` | The base game, the registry catalogue and the Open Annihilation the profile runs on. `base` is `ta-3.1c` or `tak-30bb` ([3.7](#37-two-base-games)); leaving it out means `ta-3.1c`. `catalogue` must be `1`. `engine` is a requirement such as `">= 0.8.0"`, quoted. | `requires: {base: ta-3.1c, catalogue: 1, engine: ">= 0.8.0"}` |
 | `author` | Who made the mod: `name`, and optionally `email` | `author: {name: A. Modder}` |
 | `packaging` | Who packaged the profile and the mod's files, when, and how often since: `revision`, `date` and `packager` | `packaging: {revision: 1, date: 2026-10-04, packager: P. Packer}` |
 | `identity` | Display version, network version bytes, settings file, registry root, side names | `network-version: [20, 1]` |
@@ -173,10 +179,12 @@ optional.
 
 `supportedGames` and `requiredExpansions` name built-in bundles, compared
 exactly. A required expansion must extend at least one supported game.
-`requires.base: ta-3.1c` still reads. When `supportedGames` is omitted, that
-old key means `[totala]`; when both are written, `supportedGames` is the
-list and `requires.base` stays `ta-3.1c`. `oa-tool check` suggests writing
-`supportedGames` instead of `requires.base`.
+`requires.base: ta-3.1c` still reads. When `supportedGames` is omitted and
+`requires.base` is `ta-3.1c` or left out, that old key means `[totala]`;
+when both are written, `supportedGames` is the list. `oa-tool check`
+suggests writing `supportedGames` instead of that key. A profile for
+Kingdoms names `requires.base: tak-30bb` and is checked against that game's
+registry ([3.7](#37-two-base-games)).
 
 `identity`, `layout`, `limits`, `hacks`, `data-keys`, `strings`, `media` and
 `settings` must each be a mapping when present.
@@ -320,6 +328,10 @@ on:
   ids, is empty when it is `supportedGames`, holds more than 16 ids, repeats
   an id, names an id that is not a base game or an expansion, or names an
   expansion that extends none of the supported games;
+- a `bundledPackages` value that is not a list, is empty, holds more than
+  16 paths, holds a path that is not a package path of 1 to 256 bytes or
+  that contains a colon, or names one folder twice, compared without case
+  ([4.8](#48-packages-a-mod-carries));
 - a missing `author` or `packaging` block, a missing `author.name`,
   `packaging.revision`, `packaging.date` or `packaging.packager`, a
   malformed e-mail address, or a date that is not a calendar day;
@@ -373,6 +385,124 @@ A hack the registry marks `retired` is one the engine no longer offers. A
 profile that names it still loads, with the same hashes, so a mod made for
 an earlier build keeps playing, and with the same machines, but the hack
 changes nothing; its page says what the game does instead.
+
+### 3.7 Two base games
+
+A profile names one base game in `requires.base`. It is resolved for one
+game, and a profile that names the other game is refused. The message names
+both: `this profile is for Kingdoms (tak-30bb); this game is Total
+Annihilation (ta-3.1c)`, or the same sentence with the names swapped.
+Leaving `requires.base` out means Total Annihilation, so that profile is
+refused when the game is Kingdoms, with a message that says the base was
+omitted. A base that is neither id, or a catalogue other than `1`, is
+refused as not matching the game's base and catalogue. `oa-tool pack` and
+`oa-tool check` play no game, so they resolve a profile for the game it
+names.
+
+| Base | Game | Hack registry | Settings key, no mod selected |
+| --- | --- | --- | --- |
+| `ta-3.1c` | Total Annihilation | [`hack-registry.yaml`](../../src/data/mod-profile/registry/hack-registry.yaml), catalogue 1 | `open-annihilation.hack-overrides.ta-3.1c` |
+| `tak-30bb` | Kingdoms | Kingdoms' own registry, catalogue 1 | `open-annihilation.hack-overrides.tak-30bb` |
+
+The two registries share two hacks,
+[`ui.select-commander-at-start`](standard-hacks/ui.select-commander-at-start.md)
+and [`ui.self-destruct-countdown`](standard-hacks/ui.self-destruct-countdown.md).
+Any other Total Annihilation hack written in a Kingdoms profile is refused
+even when set to `false`. For example, the error for `repair.rate` names
+`hacks.repair.rate` and both games.
+
+The settings keep a player's hack overrides of the plain game, with no mod
+selected, under that game's key in the table. A mod's overrides are kept
+under `open-annihilation.hack-overrides.` followed by the mod's id. The two
+plain games therefore never share a key. A mod's own INI and registry
+bindings stay the `settings` block, read against the game's registry.
+
+### 3.8 Kingdoms profiles
+
+For Kingdoms, use `requires.base: tak-30bb`. The example below resolves
+through the profile reader. The Library installs such a mod, and
+[Settings](kingdoms.md) lists it.
+Sections 6 to 10 describe Total Annihilation's catalogue.
+
+```yaml
+oamod: 1
+id: darien
+name: Darien
+version: "1"
+requires: {base: tak-30bb, catalogue: 1}
+supportedGames: [kingdoms]
+author: {name: unknown}
+packaging: {revision: 1, date: 2026-12-16, packager: Darien}
+layout:
+  directories: {units: regular, unitscb: alternate, canbuild: menus}
+limits:
+  units-per-player: {min: 40, default: 200, max: 300}
+  build-list-entries: 24
+data-keys:
+  unit: {Reserve: units.max-mana, Recover: units.mana-recharge-rate}
+  weapon: {Cost: weapons.mana-per-shot}
+hacks: {setup.unit-set: false}
+```
+
+#### Layout and standard hacks
+
+Under `layout.directories`, each value is one folder name of 1 to 32
+characters. A slash, backslash, colon or the names `.` and `..` are
+invalid. The defaults are the keys themselves.
+
+| Key | Contents |
+| --- | --- |
+| `units` | Standard unit definitions, one FBI file per unit |
+| `unitscb` | Crusades Balance unit definitions |
+| `canbuild` | Build menus for either set, one TDF file per product under the builder's folder |
+
+Omit `setup.unit-set` or write `false` to select the standard folder
+(`regular` above). The game does not yet use the resolved directory.
+The reader refuses a profile that enables this hack and ignores an
+override that enables it, with a warning.
+
+For development, setting `ResolveOptions::accept_unimplemented_hacks` to
+`true` lets the reader resolve an enabled hack with a warning. Replacing
+`false` above with `crusades` selects `alternate` and changes the sim hash.
+The parameter `set` accepts `standard` or `crusades` as a scalar or in a
+mapping. Writing `true` selects Crusades Balance.
+
+`ui.select-commander-at-start` and `ui.self-destruct-countdown` work in
+Kingdoms as in Total Annihilation. Both are off unless the profile turns
+them on, take no parameters and leave the sim hash as it is.
+
+#### Limits
+
+| Key under `limits` | Baseline | Rule |
+| --- | --- | --- |
+| `units-per-player` | `{min: 20, default: 150, max: 500}` | Each value is an integer from 20 to 500. Keep `min <= default <= max`. A single number sets `default`. The preset `baseline` restores all three. |
+| `build-list-entries` | `{count: 32}` | Each builder's menu holds 1 to 32 entries. A single number sets `count`. |
+| `map-side` | `{cells: 1280}` | Attribute cells on a side, from 1,280 to 2,040. A single number sets `cells`. The preset `baseline` restores 1,280. At 1,280 the canonical form leaves the key out. Raised, a larger map plays only between Open Annihilation machines. |
+
+Only `units-per-player.default` is adjustable among these limits. A profile
+can bind it to `{registry: FavoriteUnitsPerPlayer}` under `settings`.
+The host's choice takes precedence. The resolved value stays within the
+profile's minimum and maximum.
+
+#### Data keys
+
+A binding gives the spelling in the file on the left and its meaning on
+the right. Both maps refer to the unit's FBI file. The `weapon` map applies
+to a weapon section inside that file.
+
+Each meaning accepts one active spelling. For example, binding both
+`Alpha` and `Beta` to `units.max-mana` is an error in either order.
+A spelling set to `false` is disabled. It leaves the active binding and
+both hashes unchanged.
+
+| Map | Meaning | Usual spelling |
+| --- | --- | --- |
+| `unit` | `units.max-mana` | `MaxMana` |
+| `unit` | `units.mana-recharge-rate` | `ManaRechargeRate` |
+| `weapon` | `weapons.mana-per-shot` | `ManaPerShot` |
+
+All three folders, both limits, the active hack and these bindings enter
+the [sim hash](#11-the-resolved-profile-and-its-hashes).
 
 ## 4. Where the file lives
 
@@ -484,6 +614,11 @@ Game folders are never written to.
   profile's registry root, unless that root is 3.1c's own. On a mod's first
   run, the profile's registry seeds are written there wherever no value of
   that name, matched without case, exists yet.
+- **Hack overrides** of a game played with no mod are kept per base game:
+  `open-annihilation.hack-overrides.ta-3.1c` for Total Annihilation and
+  `open-annihilation.hack-overrides.tak-30bb` for Kingdoms
+  ([3.7](#37-two-base-games)). A mod's overrides use the mod's id in place
+  of the base id.
 
 ### 4.5 The badge
 
@@ -583,6 +718,50 @@ with different bytes: the content-library publish script refuses it.
 A mod whose engine requirement is not met, or whose hacks this Open
 Annihilation does not implement, is listed and cannot be installed. The
 Library shows the mod's homepage and files the mod under its tags.
+
+### 4.8 Packages a mod carries
+
+A mod can carry graphics packs in sub-folders of its own folder.
+`bundledPackages` names each sub-folder by its package path from the mod's
+folder: the folder that holds `oamod.yaml`, which with `--mod FILE` is the
+folder `--mod-dir` names, or else the file's own folder.
+
+```yaml
+bundledPackages: [graphics/units, graphics/terrain]
+```
+
+A package path uses `/` between parts, has no empty, `.` or `..` part, no
+leading slash, no backslash and no colon, and is at most 256 bytes, so a
+path never leaves the mod's folder. The same rules apply to a graphics
+pack's own `file` paths and the folders its `shaders` lists. Two paths
+that differ only in the case of their ASCII letters name the same folder
+and are refused.
+
+Each sub-folder is a graphics pack as the
+[graphics pack standard](graphics-pack-standard.md) describes it, with its
+own `oagfx.yaml`, files and shader folders. A pack's shaders are read
+from their folders in its sub-folder, by the same reader as the shaders of
+a pack in the player's Graphics folder. Nothing is downloaded or installed
+for it.
+
+- **While the mod plays.** The game reads the mod's packs with the packs of
+  the player's Graphics folder. Another mod, or no mod, reads none of them.
+- **Which pack wins a name.** The mod's packs keep their own `priority`. A
+  higher priority wins. At equal priority a pack in the player's Graphics
+  folder wins over the mod's, and a pack the list names later wins over one
+  it names earlier. A player can always override a mod's picture by
+  installing a pack at the same or a higher priority.
+- **A pack that cannot be used.** A folder that holds no readable
+  `oagfx.yaml`, a pack for another game, and a picture, model or shader that
+  cannot be read are passed over alone, with the line the graphics pack
+  standard gives. The mod still plays.
+- **Hashes.** `bundledPackages` is not part of the effective profile. It
+  changes neither the sim hash nor the full hash, so a save, a recording and
+  a network game compare the same with a mod's packs or without them.
+- **Installing and removing.** The packs are files of the mod's folder. A
+  `.oamod` package, or a folder, brings them with the mod, and removing the
+  mod removes them. The Library's details of a mod that carries packs show
+  how many under **Graphics**.
 
 ## 5. Parameters, defaults and presets
 
@@ -788,7 +967,7 @@ Identity keys are written directly under `identity`.
 | `replay-network-version` | The version bytes a replay presents | `[3, 1]` | two integers, 0 to 255 | sim |
 | `settings-file` | The name of the INI file the game reads its settings from | `totala.ini` | string, at most 64 | view |
 | `registry-root` | The registry key the game keeps its settings under | 3.1c's own key | string, at most 128 | view |
-| `side-names` | The side names the game itself uses: computer players' names, elimination messages and the side buttons, one name a side in SIDEDATA's order. A side past the last name takes the last, so with two names every side but the first takes the second, as in 3.1c; a mod with more sides names each, and the skirmish Side button then offers every side, with art or without ([8.2](#82-behaviour-mods-rely-on-without-a-profile-entry)). SIDEDATA keeps its own names for everything else. There can be no more names than `limits.sides`; more is refused once the limits have resolved. | `[Arm, Core]` | two to 32 strings, at most 16 each | sim |
+| `side-names` | The names the game uses for computer players, elimination messages and the side buttons, one name a side in the game's side-data order. A side past the last name takes the last, so with two names every side but the first takes the second, as in 3.1c; a mod with more sides names each, and the skirmish Side button then offers every side, with art or without ([8.2](#82-behaviour-mods-rely-on-without-a-profile-entry)). The campaign list's side key, and the campaign it opens on (`<name> Campaign`), stay the names in the game's side data. When no side count has been loaded from that data, the lobby's side count is the number of these names. There can be no more names than `limits.sides`; more is refused once the limits have resolved. | `[Arm, Core]` | two to 32 strings, at most 16 each | sim |
 | `watcher-side-frame` | The frame of the battle room's `SIDEx` art that a watching player's side button shows. 3.1c shows frame 2, the art after Arm and Core; a mod whose SIDEDATA adds sides, and whose art puts its watcher picture further on, names that frame. The frame is not compared with `limits.sides`. | `2` | integer, 0 to 63 | view |
 | `skirmish-hidden-sides` | The SIDEDATA sides, by number from 0, that the skirmish Side button never offers, such as a spare side a mod keeps only so that its `SIDEx` art lines up. The button steps past them, and a skirmish saved on one opens on the next side offered. The battle room still offers them, and the sides keep their data. Each number must be below `limits.sides`, and at least one side stays offered; a list that fails either is refused once the limits have resolved. | `[]` | up to 31 distinct integers, 0 to 31 | view |
 | `battle-room-hidden-sides` | The SIDEDATA sides, by number from 0, that the battle room's SIDE button never offers, such as a spare side a mod keeps only so that its `SIDEx` art lines up. The button steps past them as it cycles, and leaving watch lands on the first side offered. The skirmish has its own key; a launch file can still name such a side, and the sides keep their data. Each number must be below `limits.sides`, and at least one side stays offered; a list that fails either is refused once the limits have resolved. | `[]` | up to 31 distinct integers, 0 to 31 | view |
@@ -876,6 +1055,7 @@ limit holds; this section states the format.
 | | `clamp-oversize` | `false` | `true` | boolean | fixed | |
 | [`weapon-types`](standard-hacks/limits.weapon-types.md) | `types` (shorthand) | 256 | 4,096 | 256 to 65,536 | fixed | |
 | [`sides`](standard-hacks/limits.sides.md) | `count` (shorthand) | 5 | 10 | 5 to 32 | fixed | |
+| [`map-side`](standard-hacks/limits.map-side.md) | `cells` (shorthand) | 1,280 | 2,040 | 1,280 to 2,040 | fixed | |
 
 What each limit holds:
 
@@ -926,15 +1106,25 @@ What each limit holds:
   with this load's numbers. The identity keys that name sides follow
   `count` ([6.1](#61-identity)). Raising it makes the profile OA-only.
   Campaigns stay Arm and Core.
+- **`map-side`**: attribute cells on a side a map may have. A map whose
+  width or height is past `cells` does not load. The original games ship
+  nothing past 1,280, which is Seven Islands. A profile may raise it as
+  far as 2,040, the largest side a game finishes building. Raising it
+  makes the profile OA-only
+  ([12.3](#123-wire-behaviour-a-profile-selects)). A battle room that
+  already has a player on Total Annihilation 3.1c refuses a map past
+  1,280 even when this limit stays at 1,280.
 
 ```yaml
 limits:
   weapon-types: 1024   # weapon IDs 0 to 1,023
   sides: 7             # SIDE0 to SIDE6
+  map-side: 2040       # attribute cells on a side
 ```
 
-Writing `true` for either gives its default, 4,096 weapon types or 10
-sides ([5.2](#52-ways-to-write-a-limit-or-hack)).
+Writing `true` for one of these gives its default: 4,096 weapon types,
+10 sides, or 2,040 attribute cells
+([5.2](#52-ways-to-write-a-limit-or-hack)).
 
 ## 7. Script extensions
 
@@ -1240,7 +1430,15 @@ change it, so two profiles that mean the same thing hash the same.
   strings, media, the visual
   hacks and every view value.
 
-Eight keys were added after grammar 1's first release. The canonical form
+`bundledPackages` is in neither form, so neither hash reads it.
+
+The sim hash identifies the base game separately from the catalogue.
+Kingdoms includes `"base":"tak-30bb"` at the top level of the sim input.
+An absent `base` there means Total Annihilation, preserving its existing
+network and save hashes even when the profile spells out `ta-3.1c`.
+The full hash covers `requires.base` as written.
+
+Nine Total Annihilation keys were added after grammar 1's first release. The canonical form
 leaves each out while it stays at its baseline, so every profile that
 leaves them there keeps the sim hash and the full hash it had:
 
@@ -1251,7 +1449,11 @@ leaves them there keeps the sim hash and the full hash it had:
 - `identity.computer-player-sides`, an empty list;
 - `limits.weapon-types`, 256;
 - `limits.sides`, 5;
+- `limits.map-side`, 1,280;
 - `media.boneyards-entry`, mode `auto`, x 497 and y 8.
+
+A Kingdoms profile leaves `limits.map-side` out of the canonical form at
+1,280 the same way, and includes it when the side is raised.
 
 Any other value is included. A named installation archive stays sim scope,
 because the mounted data changes the game. `--print-profile` still prints
@@ -1329,16 +1531,19 @@ Network play is part of the engine, and reads its rules from the profile:
   same map. While the match holds a mutator digest, that digest is folded
   into the hash the match plays. Without one, the bytes stay that hash
   and the map.
-- **OA-only profiles.** A profile whose `weapon-types` is above 256, or
-  whose `sides` is above 5, plays only between Open Annihilation builds
-  that know these limits, whatever its data uses, so raise a limit only
-  when the mod needs it. The host refuses a player on Total Annihilation
-  3.1c who tries to join, and posts one line. The line stays in the room
-  and is not sent as chat. When weapon types are raised it is
+- **OA-only profiles.** A profile whose `weapon-types` is above 256, whose
+  `sides` is above 5, or whose `map-side` is above 1,280, plays only
+  between Open Annihilation builds that know these limits, whatever its
+  data uses, so raise a limit only when the mod needs it. The host refuses
+  a player on Total Annihilation 3.1c who tries to join, and posts one
+  line. The line stays in the room and is not sent as chat. When weapon
+  types are raised it is
   `*** {player} plays Total Annihilation 3.1c, which cannot play a mod with more than 256 weapon types.`
-  When only the sides are raised it is
+  When the sides are raised and weapon types are not, it is
   `*** {player} plays Total Annihilation 3.1c, which cannot play a mod with more than five sides.`
-  When both are raised, the weapon-types line is the one shown. When the
+  When only the map side is raised it is
+  `*** {player} plays Total Annihilation 3.1c, which cannot play a map larger than 1280 cells.`
+  Weapon types win over sides, and sides win over the map. When the
   room also has mutators, the mutator line is the one shown. An Open
   Annihilation player is seated until that player's presence record
   arrives. A record that does not cover the mod refuses them once, with
@@ -1358,7 +1563,9 @@ Network play is part of the engine, and reads its rules from the profile:
 - **The `limits` presence tag.** Open Annihilation's presence record,
   which only Open Annihilation players receive, carries the most weapon
   types and the most sides this build plays. The room seats the player
-  when those cover the profile. An older build skips a tag it does not
+  when those cover the profile. A raised map side is not a further word
+  in that tag: a build that does not know `map-side` fails the profile's
+  sim-hash check. An older build skips a tag it does not
   know, so stock games between versions are unchanged.
 - **Wide weapon records.** Under `weapon-types` above 256 the weapon
   fire, interception and feature records are sent only in Open
@@ -1392,7 +1599,7 @@ describe each in more detail:
 [src/data/mod-profile](../../src/data/mod-profile/README.md) (the registry
 and the resolver), [src/data/match-rules](../../src/data/match-rules/README.md)
 (the rule records), [src/data/limits](../../src/data/limits/README.md) (the
-limits) and [src/app](../../src/app/README.md#mod-profile-and-mod-folders)
+limits) and [src/totala/app](../../src/totala/app/README.md#mod-profile-and-mod-folders)
 (files, folders and the runtime).
 
 1. **Finding.** While it inspects the game folder, before it mounts any

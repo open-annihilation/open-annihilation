@@ -1,0 +1,8 @@
+open-annihilation reference cases, format 1
+checksum da53f17ec29bb766
+What the game does in fixed cases, for launch_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+net_get_online_launch_block cases 1
+name	result
+live block	-3:0

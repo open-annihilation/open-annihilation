@@ -2,8 +2,18 @@
 
 Registry descriptors, the player's registry list and the rules for adding a
 registry. A descriptor says where a catalogue lives, which keys sign it and
-how its packages are downloaded. The same text is an `.oareg` file. The
-player's list is `Registries.yaml` in the player's Open Annihilation folder.
+how its packages are downloaded. The same text is an `.oareg` file. A
+descriptor does not say which game a package is for. That is
+`supportedGames` on the catalogue entry. What an entry that omits it is for
+depends on its `kind`:
+
+- `oalang`, a language pack: every base game, as its manifest means. A known
+  `requires.base` still names the one game.
+- `oamod`, `oamap`, `oamut`, `oabrain`, `oakeys`, `oagfx` and `expansion`:
+  Total Annihilation.
+
+The player's list is `Registries.yaml` in the player's Open Annihilation
+folder.
 
 Nothing here fetches a descriptor or a catalogue. [descriptor.hpp](include/oa/data/registry/descriptor.hpp),
 [player_registries.hpp](include/oa/data/registry/player_registries.hpp) and

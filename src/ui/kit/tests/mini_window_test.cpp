@@ -6,10 +6,10 @@
 // chips, field and switch at a tool's size, the scroll bar and a hover tip,
 // each in the kit's colours, drawn on a black picture in a synthetic font.
 
+#include "ink.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/mini_window.hpp"
 
 #include <algorithm>
@@ -24,6 +24,7 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace renderer = oa::ui::frontend_renderer;
 
 renderer::Surface black(int32_t width, int32_t height) {
@@ -58,7 +59,7 @@ const kit::Fonts& fonts() {
 }
 
 kit::Canvas canvas_on(renderer::Surface& surface) {
-    return {&surface, {0, 0, 1, {}}, &fonts(), {}};
+    return {&surface, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones};
 }
 
 /// Returns a pixel's colour.
@@ -69,7 +70,7 @@ std::array<uint8_t, 3> pixel(const renderer::Surface& surface, int32_t x, int32_
 }
 
 /// Tells whether a pixel is a colour, each channel within one.
-bool near(const renderer::Surface& surface, int32_t x, int32_t y, kit::Colour colour) {
+bool near(const renderer::Surface& surface, int32_t x, int32_t y, Ink colour) {
     const std::array<uint8_t, 3> got = pixel(surface, x, y);
     const auto close = [](uint8_t one, uint8_t other) {
         return one + 1 >= other && other + 1 >= one;
@@ -98,7 +99,7 @@ bool untouched(const renderer::Surface& surface, int32_t x, int32_t y) {
 }
 
 /// Tells whether a pixel is a colour, each channel within one, without a word.
-bool near_quietly(const renderer::Surface& surface, int32_t x, int32_t y, kit::Colour colour) {
+bool near_quietly(const renderer::Surface& surface, int32_t x, int32_t y, Ink colour) {
     const std::array<uint8_t, 3> got = pixel(surface, x, y);
     const auto close = [](uint8_t one, uint8_t other) {
         return one + 1 >= other && other + 1 >= one;
@@ -155,7 +156,7 @@ void a_window_lays_its_parts_out() {
 }
 
 /// Tells whether a pixel is brighter than a colour in every channel.
-bool brighter(const renderer::Surface& surface, int32_t x, int32_t y, kit::Colour than) {
+bool brighter(const renderer::Surface& surface, int32_t x, int32_t y, Ink than) {
     const std::array<uint8_t, 3> got = pixel(surface, x, y);
     return got[0] > than.r && got[1] > than.g && got[2] > than.b;
 }
@@ -170,7 +171,7 @@ void a_window_is_drawn() {
     look.floating = true;
     kit::draw_mini_window(canvas, parts, look);
     // The dialog's face over black, at the face's opacity.
-    const kit::Colour face = kit::mixed(kit::colour::panel, {0, 0, 0}, kit::mini_face_opacity);
+    const Ink face = kit::mixed(kit::colour::panel, {0, 0, 0}, kit::mini_face_opacity);
     OA_CHECK(near(surface, 100, 70, face));
     // The strong edge along the top, its corner rounded, the rule under the title band.
     OA_CHECK(near(surface, 60, 20, kit::colour::strong_edge));
@@ -307,10 +308,10 @@ void buttons_filters_fields_switches_and_the_scroll_bar() {
     OA_CHECK(near(surface, 30, 40, kit::colour::accent));
     OA_CHECK(near(surface, 55, 48, kit::colour::well));
     const std::array<uint8_t, 3> under_text = pixel(surface, 5, 45);
-    const kit::Colour tinted_well = kit::mixed(kit::colour::accent, kit::colour::well, 64);
-    const kit::Colour tinted_text = kit::mixed(kit::colour::accent, kit::colour::text, 64);
+    const Ink tinted_well = kit::mixed(kit::colour::accent, kit::colour::well, 64);
+    const Ink tinted_text = kit::mixed(kit::colour::accent, kit::colour::text, 64);
     OA_CHECK(under_text[1] + 1 >= tinted_well.g || under_text[1] + 1 >= tinted_text.g);
-    OA_CHECK(under_text[1] != kit::colour::well.g);
+    OA_CHECK(under_text[1] != Ink{kit::colour::well}.g);
     // A focused field: the accent's edge.
     kit::draw_mini_field(canvas, {70, 40, 60, 16}, "", true, false);
     OA_CHECK(near(surface, 100, 40, kit::colour::accent));

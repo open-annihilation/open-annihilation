@@ -1,0 +1,503 @@
+open-annihilation reference cases, format 1
+checksum c9eda3c6eefc78b8
+What the game does in fixed cases, for terrain_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+keep_passed_value cases 2
+name	value	result
+high	2147483649	2147483649
+zero	0	0
+
+map_plot_cell cases 3
+name	x	z	game_tiles_x	game_tiles_y	game_plots	plots_metal0	game_ptr	result
+inside	1	0	4	4	1:0	9	0:0	1:14
+row_past	0	4	4	4	1:0	0	0:0	0
+negative	-1	0	4	4	1:0	0	0:0	0
+
+map_plot_cell_at_world cases 2
+name	pos_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_lo0	plots_m0	plots_h1	plots_m1	plots_h2	plots_h3	plots_feat5	plots_bz5	plots_bx5	plots_h11	plots_h12	pos_x	pos_y	pos_z	game_ptr	result
+inside	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1048576	0	0	0:0	1:14
+negative	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	0	0	0:0	0
+
+map_plot_cell_follow_feature cases 2
+name	pos_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_lo0	plots_m0	plots_h1	plots_m1	plots_h2	plots_h3	plots_feat5	plots_bz5	plots_bx5	plots_h11	plots_h12	pos_x	pos_y	pos_z	game_ptr	result
+step_back	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	0	65534	1	0	0	0	1048576	0	1048576	0:0	1:14
+stay	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1048576	0	1048576	0:0	1:70
+
+map_cell_height_byte cases 3
+name	cell_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_lo0	plots_m0	plots_h1	plots_m1	plots_h2	plots_h3	plots_feat5	plots_bz5	plots_bx5	plots_h11	plots_h12	cell_x	cell_z	game_ptr	result
+on	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	0	0	0	0	0	0	0	0	1	0	0:0	9
+row_eq	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4	0:0	0
+row_last	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6	0	3	0:0	6
+
+map_ground_height cases 4
+name	pos_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_lo0	plots_m0	plots_h1	plots_m1	plots_h2	plots_h3	plots_feat5	plots_bz5	plots_bx5	plots_h11	plots_h12	pos_x	pos_y	pos_z	game_ptr	result
+blend	2:0	2	2	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	524288	0	524288	0:0	4
+east	2:0	2	2	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1048576	0	0	0:0	-1
+south	2:0	2	2	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1048576	0:0	-1
+neg_z	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	3	0	0	0	3	0	3	3	0	0	0	0	0	0	0	-1	0:0	-1
+
+map_average_cell_bytes cases 3
+name	pos_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_lo0	plots_m0	plots_h1	plots_hi1	plots_lo1	plots_m1	plots_h2	plots_h3	plots_feat5	plots_bz5	plots_bx5	plots_h11	plots_h12	pos_x	pos_y	pos_z	game_ptr	result
+neg_z	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4	14	0	0	0	0	0	0	0	0	1048576	0	-1	0:0	9
+off	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6553600	0	0	0:0	-1
+odd	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	0
+
+map_pick_point_on_height cases 1
+name	pixel_x	pixel_z	pos_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_h1	plots_m0	plots_m1	plots_h11	pos_x	pos_y	pos_z	game_ptr	first_change	change_count
+nonsquare	0	10	2:0	0	0	5	30	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	0	1
+
+map_pick_point_on_height changes 1
+buffer	offset	value
+2	10	0x0a
+
+map_set_hover_or_ground_height cases 1
+name	unit_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_h1	plots_m0	plots_m1	unit_type_index	unit_motion	unit_pos_x	unit_pos_y	unit_pos_z	unit_def	unit_seat	unit_attack	unit_armor	unit_seat_byte	unit_flags	defn_cruise_alt	defn_waterline	defn_traits	game_ptr	first_change	change_count
+ground	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	5	0	5	0	0	0	0	1048576	1	0	3:0	0	0x00000000	0x00000000	0	0	0	0	0	0:0	0	2
+
+map_set_hover_or_ground_height changes 2
+buffer	offset	value
+2	108	0x00
+2	110	0x05
+
+map_settle_placed_height cases 2
+name	unit_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_h1	plots_m0	plots_m1	unit_type_index	unit_motion	unit_pos_x	unit_pos_y	unit_pos_z	unit_def	unit_seat	unit_attack	unit_armor	unit_seat_byte	unit_flags	defn_cruise_alt	defn_waterline	defn_traits	game_ptr	first_change	change_count
+leave	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	0	123	0	3:0	0	0x00000000	0x00000000	0	1	0	0	0	0:0	0	0
+floater	2:0	4	4	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	0	50	0	3:0	0	0x00000000	0x00000000	0	16385	0	1	524288	0:0	0	4
+
+map_settle_placed_height changes 4
+buffer	offset	value
+2	108	0x00
+2	110	0xff
+2	111	0xff
+2	305	0x00
+
+sim_scale_armor_work_by_distance cases 1
+name	holder_arg	target_arg	holder_source	holder_adjust	source_type_index	source_motion	source_pos_x	source_pos_y	source_pos_z	source_def	source_seat	source_attack	source_armor	source_seat_byte	source_flags	target_type_index	target_motion	target_pos_x	target_pos_y	target_pos_z	target_def	target_seat	target_attack	target_armor	target_seat_byte	target_flags	adjust_adjustment	adjust_radius	adjust_edge	adjust_affects	adjust_kind	source_seat_allied1	source_seat_index	target_seat_allied1	target_seat_index	first_change	change_count
+gap	0:0	2:0	1:0	3:0	1	0	0	0	0	0	4:0	0x00000000	0x00000000	0	2	2	0	0	0	131072	0	5:0	0x3f800000	0x3f800000	0	16777216	0x40800000	2	0x00000000	1	0	0	0	0	1	0	1
+
+sim_scale_armor_work_by_distance changes 1
+buffer	offset	value
+2	231	0x40
+
+sim_scale_attack_work_by_distance cases 1
+name	holder_arg	target_arg	holder_source	holder_adjust	source_type_index	source_motion	source_pos_x	source_pos_y	source_pos_z	source_def	source_seat	source_attack	source_armor	source_seat_byte	source_flags	target_type_index	target_motion	target_pos_x	target_pos_y	target_pos_z	target_def	target_seat	target_attack	target_armor	target_seat_byte	target_flags	adjust_adjustment	adjust_radius	adjust_edge	adjust_affects	adjust_kind	source_seat_allied1	source_seat_index	target_seat_allied1	target_seat_index	first_change	change_count
+gap	0:0	2:0	1:0	3:0	1	0	0	0	0	0	4:0	0x00000000	0x00000000	0	2	2	0	0	0	131072	0	5:0	0x3f800000	0x3f800000	0	16777216	0x40800000	2	0x00000000	1	0	0	0	0	1	0	1
+
+sim_scale_attack_work_by_distance changes 1
+buffer	offset	value
+2	227	0x40
+
+sim_refresh_tracked_point cases 1
+name	tracker_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	tracker_object	tracker_point_x	tracker_point_y	tracker_point_z	tracker_heading	unit_type_index	unit_motion	unit_pos_x	unit_pos_y	unit_pos_z	unit_def	unit_seat	unit_attack	unit_armor	unit_seat_byte	unit_flags	defn_cruise_alt	defn_waterline	defn_traits	game_ptr
+absent	1:0	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	77	0	0	0	0	0	12345	0	3:0	0	0x00000000	0x00000000	0	0	0	0	0	0:0
+
+map_save_plot_nibbles cases 2
+name	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_h1	plots_m0	plots_m1	packed_b0	game_ptr	first_change	change_count	first_call	call_count
+high_first	2	1	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	31	1	0	0:0	0	1	0	5
+spill	2	1	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0:0	1	1	5	5
+
+map_save_plot_nibbles changes 2
+buffer	offset	value
+2	0	0xf1
+2	0	0x10
+
+map_save_plot_nibbles calls 10
+called	argument_count	result	arguments
+0	2	0	0	-3:0
+1	1	2:0	1
+2	2	0	0	-3:0
+3	3	0	0	2:0	1
+4	1	0	2:0
+0	2	0	0	-3:0
+1	1	2:0	1
+2	2	0	0	-3:0
+3	3	0	0	2:0	1
+4	1	0	2:0
+
+map_load_plot_nibbles cases 3
+name	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_h1	plots_m0	plots_m1	packed_b0	game_ptr	first_change	change_count	first_call	call_count
+round	2	1	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	3	0	0:0	0	3	0	6
+size_miss	2	1	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	3	0	0:0	3	0	6	3
+closed	2	1	0	0	0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	3	0	0:0	3	0	9	2
+
+map_load_plot_nibbles changes 3
+buffer	offset	value
+1	7	0x0f
+1	21	0x01
+2	0	0xf1
+
+map_load_plot_nibbles calls 11
+called	argument_count	result	arguments
+0	2	1	0	-3:0
+1	2	1	0	-3:0
+2	2	1	0	0
+3	1	2:0	1
+4	3	1	0	2:0	1
+5	1	0	2:0
+0	2	1	0	-3:0
+1	2	1	0	-3:0
+2	2	4	0	0
+0	2	1	0	-3:0
+1	2	0	0	-3:0
+
+sim_attribute_impact_value cases 1
+name	shot_arg	unit_arg	score	shot_owner	shot_owner_byte	unit_type_index	unit_motion	unit_pos_x	unit_pos_y	unit_pos_z	unit_def	unit_seat	unit_attack	unit_armor	unit_seat_byte	unit_flags	first_call	call_count
+scatter_only	0:0	1:0	0	0	1	0	0	0	0	0	0	0	0x00000000	0x00000000	1	0	0	1
+
+sim_attribute_impact_value calls 1
+called	argument_count	result	arguments
+0	3	4660	0:0	1:0	1065353216
+
+sim_resolve_area_impact cases 1
+name	shot_arg	unit	prepare	spawn	score	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	plots_h0	plots_hi0	plots_h1	plots_m0	plots_m1	shot_weapon	shot_live_x	shot_live_y	shot_live_z	shot_owner_byte	weapon_effect	weapon_shake	weapon_hit_class	weapon_flags	mission_suppress	game_ptr	first_call	call_count
+dry	2:0	0	256	257	0	0	0	0	0	0	1:0	0	0	0	0	0	0	0	4:0	0	0	0	0	0	0	0	0	3:0	0	0	0	10	-1	0	-1	0	0	0:0	0	1
+
+sim_resolve_area_impact calls 1
+called	argument_count	result	arguments
+0	3	0	0	4	2:4
+
+map_draw_terrain cases 1
+name	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	device_table	words_idle	words_entry	game_ptr	detail	detail_written	detail_after	first_call	call_count
+empty	2	2	0	0	0	0	0	0	-100	-100	100	100	0	0	0	0	0	2:0	0	12366352	0:0	0	0	0	0	5
+
+map_draw_terrain calls 5
+called	argument_count	result	arguments
+0	0	0
+1	2	1:0	0	31
+3	2	0	1:0	7
+0	0	0
+2	2	0	0	2:0
+
+map_draw_segment_if_visible cases 1
+name	segment_arg	game_tiles_x	game_tiles_y	game_pixels_x	game_pixels_y	game_sea	game_plots	game_view_x	game_view_y	game_map_x	game_map_y	game_screen_w	game_screen_h	game_periodic	game_mission	game_seat_bytes	game_seat_pitch	game_seat_rows	segment_end0_x	segment_end0_y	segment_end0_z	segment_end1_x	sight_b0	settings_los_on	game_ptr	settings_ptr	first_call	call_count
+both_hidden	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	3:0	0	2
+
+map_draw_segment_if_visible calls 2
+called	argument_count	result	arguments
+0	1	0	1:16
+0	1	0	1:40
+
+settle_pieces cases 42
+actor	game_width	game_height	game_sea	game_plots	game_tick	unit_motion	unit_x	unit_y	unit_z	unit_bank	unit_heading	unit_pitch	unit_drawn	unit_type	unit_limit	unit_flags	kind_water	kind_road	kind_bank	kind_pitch	kind_traits	kind_model	motion_speed	motion_moved	motion_flags	node_face	node_vertices	node_faces	faces_indices	indices_i0	indices_i1	indices_i2	indices_i3	vertices_x0	vertices_z0	vertices_x1	vertices_z1	vertices_x2	vertices_z2	vertices_x3	vertices_z3	plots_h0	plots_h1	plots_h2	plots_h3	plots_h4	plots_h5	plots_h6	plots_h7	plots_h8	match	first_change	change_count	first_call	call_count
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	0	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	-1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	6	0	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	1	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	6	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	8192	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	12	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	16384	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	18	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	32768	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	24	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	49152	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	30	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	65535	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	36	6	0	0
+1:0	3	3	81	8:0	150	3:0	458753	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	42	0	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	393218	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	42	0	0	0
+1:0	3	3	81	8:0	150	3:0	1572865	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	42	0	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1638402	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	42	0	0	0
+1:0	3	3	81	8:0	150	3:0	524289	305419896	458754	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	42	6	0	0
+1:0	3	3	81	8:0	150	3:0	1507329	305419896	1572866	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	48	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	40001	100001	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	54	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	0	0	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	60	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	0	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	255	255	255	255	255	255	255	255	255	0:0	66	4	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	1	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	70	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16781313	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	76	6	0	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	82	6	0	4
+1:0	3	3	32	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	88	6	4	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	18432	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	94	6	8	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	34816	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	100	6	12	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	1000	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	106	6	16	4
+1:0	3	3	81	8:0	150	3:0	1638401	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	112	0	20	1
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	393218	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	112	0	21	2
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1638402	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	112	0	23	0
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	149	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	112	6	23	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	120	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	118	6	27	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	91	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	124	6	31	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	90	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	130	4	35	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	89	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	134	4	39	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	0	151	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	138	4	43	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	131071	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	142	6	47	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	131072	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	148	6	51	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	262144	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	154	4	55	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	312345	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	158	4	59	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	150000	150	2048	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	162	6	63	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	150000	150	4096	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	168	4	67	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	150000	150	6144	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	172	6	71	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	0	16777217	32768	131072	65536	65536	4096	4:0	0	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	178	6	75	4
+1:0	3	3	81	8:0	150	3:0	1048577	305419896	1048578	113	0	112	2048	2:0	524288	16777217	32768	131072	65536	65536	4096	4:0	-32768	150	0	1	7:0	5:0	6:0	2	1	3	0	-524288	458752	524288	-458752	-524288	-458752	524288	458752	6	50	140	30	41	80	29	15	60	0:0	184	6	79	4
+
+settle_pieces changes 190
+buffer	offset	value
+1	110	0x2e
+1	111	0x00
+1	124	0x7e
+1	125	0xdb
+1	128	0x7e
+1	129	0x1e
+1	110	0x2e
+1	111	0x00
+1	124	0x9f
+1	125	0xd9
+1	128	0x22
+1	129	0x1b
+1	110	0x2b
+1	111	0x00
+1	124	0x84
+1	125	0xce
+1	128	0x81
+1	129	0xef
+1	110	0x2d
+1	111	0x00
+1	124	0x27
+1	125	0xd5
+1	128	0x53
+1	129	0xd2
+1	110	0x2e
+1	111	0x00
+1	124	0x15
+1	125	0x32
+1	128	0x82
+1	129	0xe1
+1	110	0x2d
+1	111	0x00
+1	124	0xfb
+1	125	0x09
+1	128	0xad
+1	129	0x2d
+1	110	0x2e
+1	111	0x00
+1	124	0x9b
+1	125	0xdd
+1	128	0x00
+1	129	0x20
+1	110	0x1f
+1	111	0x00
+1	124	0x00
+1	125	0xe0
+1	128	0x1c
+1	129	0xed
+1	110	0x2f
+1	111	0x00
+1	124	0x29
+1	125	0xcf
+1	128	0x20
+1	129	0x26
+1	110	0x2e
+1	111	0x00
+1	124	0x3b
+1	125	0xd1
+1	128	0x96
+1	129	0x16
+1	110	0x2e
+1	111	0x00
+1	124	0x00
+1	125	0xc0
+1	128	0x00
+1	129	0x40
+1	110	0xff
+1	111	0x00
+1	124	0x00
+1	128	0x00
+1	110	0x2e
+1	111	0x00
+1	124	0x7e
+1	125	0xdb
+1	128	0x7e
+1	129	0x1e
+1	110	0x2e
+1	111	0x00
+1	124	0x7e
+1	125	0xdb
+1	128	0x7e
+1	129	0x1e
+1	110	0x51
+1	111	0x00
+1	124	0x11
+1	125	0x05
+1	128	0x38
+1	129	0xfa
+1	110	0x2f
+1	111	0x00
+1	124	0x00
+1	125	0xe0
+1	128	0x22
+1	129	0x1b
+1	110	0x51
+1	111	0x00
+1	124	0x11
+1	125	0x05
+1	128	0xc8
+1	129	0x05
+1	110	0x51
+1	111	0x00
+1	124	0xef
+1	125	0xfa
+1	128	0xc8
+1	129	0x05
+1	110	0x51
+1	111	0x00
+1	124	0x11
+1	125	0x05
+1	128	0x38
+1	129	0xfa
+1	110	0x51
+1	111	0x00
+1	124	0x11
+1	125	0x05
+1	128	0x38
+1	129	0xfa
+1	110	0x50
+1	111	0x00
+1	124	0x8b
+1	125	0x02
+1	128	0x18
+1	129	0xfd
+1	110	0x50
+1	111	0x00
+1	124	0x8b
+1	125	0x02
+1	128	0x18
+1	129	0xfd
+1	110	0x51
+1	111	0x00
+1	124	0x00
+1	128	0x00
+1	110	0x51
+1	111	0x00
+1	124	0x00
+1	128	0x00
+1	110	0x51
+1	111	0x00
+1	124	0x00
+1	128	0x00
+1	110	0x51
+1	111	0x00
+1	124	0x11
+1	125	0x05
+1	128	0x38
+1	129	0xfa
+1	110	0x50
+1	111	0x00
+1	124	0x8b
+1	125	0x02
+1	128	0x18
+1	129	0xfd
+1	110	0x51
+1	111	0x00
+1	124	0x00
+1	128	0x00
+1	110	0x51
+1	111	0x00
+1	124	0x00
+1	128	0x00
+1	110	0x51
+1	111	0x00
+1	124	0x11
+1	125	0x05
+1	128	0x38
+1	129	0xfa
+1	110	0x51
+1	111	0x00
+1	124	0x00
+1	128	0x00
+1	110	0x51
+1	111	0x00
+1	124	0x11
+1	125	0x05
+1	128	0x38
+1	129	0xfa
+1	110	0x51
+1	111	0x00
+1	124	0x11
+1	125	0x05
+1	128	0x38
+1	129	0xfa
+1	110	0x50
+1	111	0x00
+1	124	0x8d
+1	125	0x07
+1	128	0x66
+1	129	0xf7
+
+settle_pieces calls 83
+called	argument_count	result	arguments
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31
+0	0	31

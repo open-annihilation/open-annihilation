@@ -95,6 +95,9 @@ context_word_offset(std::size_t index, ContextWord word) noexcept {
 // Safety limits of the codec.
 inline constexpr std::size_t max_static_count = 65'536;
 inline constexpr std::size_t max_piece_count = 4'096;
+// Most thread records one saved state holds. A machine accepts no more
+// threads than this.
+inline constexpr std::size_t context_limit = 16;
 
 struct ContextRecord {
     // Raw execution-state word. Known VM state values are interpreted
@@ -138,11 +141,126 @@ struct PieceRecord {
     bool operator==(const PieceRecord&) const = default;
 };
 
+/// Byte positions of one piece inside a script-state payload.
+///
+/// The default is the packed 27-word piece: six motion groups, the live
+/// position and angle, then the three flags, with no gaps. A caller passes
+/// another stride and other offsets. Each motion field is three words, one
+/// per axis, and each flag is one word. Words are little-endian.
+struct PieceLayout {
+    std::size_t stride = layout::piece_bytes;
+    std::size_t move_target =
+        static_cast<std::size_t>(layout::PieceWord::move_target_x) * layout::dword_bytes;
+    std::size_t move_speed =
+        static_cast<std::size_t>(layout::PieceWord::move_speed_x) * layout::dword_bytes;
+    std::size_t turn_target =
+        static_cast<std::size_t>(layout::PieceWord::turn_target_x) * layout::dword_bytes;
+    std::size_t turn_speed =
+        static_cast<std::size_t>(layout::PieceWord::turn_speed_x) * layout::dword_bytes;
+    std::size_t spin_target_speed =
+        static_cast<std::size_t>(layout::PieceWord::spin_target_speed_x) * layout::dword_bytes;
+    std::size_t spin_acceleration =
+        static_cast<std::size_t>(layout::PieceWord::spin_acceleration_x) * layout::dword_bytes;
+    std::size_t position =
+        static_cast<std::size_t>(layout::PieceWord::position_x) * layout::dword_bytes;
+    std::size_t angle = static_cast<std::size_t>(layout::PieceWord::angle_x) * layout::dword_bytes;
+    std::size_t visible =
+        static_cast<std::size_t>(layout::PieceWord::visible) * layout::dword_bytes;
+    std::size_t cached = static_cast<std::size_t>(layout::PieceWord::cached) * layout::dword_bytes;
+    std::size_t shaded = static_cast<std::size_t>(layout::PieceWord::shaded) * layout::dword_bytes;
+};
+
+/// How many thread records a payload holds, and where each piece's fields sit.
+///
+/// The context record itself stays nine header words and 32 stack slots.
+/// Only the number of those records, and the piece stride and field
+/// positions, change with the layout.
+struct MachineLayout {
+    std::size_t thread_count = layout::context_count;
+    PieceLayout piece{};
+};
+
+/// Returns the eight-thread packed payload layout.
+[[nodiscard]] constexpr MachineLayout total_annihilation_layout() noexcept {
+    return {};
+}
+
+/// Returns the bytes of the identity word, the thread records and the active count.
+///
+/// @param thread_count number of context records in the payload
+/// @return the core size in bytes
+[[nodiscard]] constexpr std::size_t core_size(std::size_t thread_count) noexcept {
+    return layout::dword_bytes + thread_count * layout::context_bytes + layout::dword_bytes;
+}
+
+static_assert(core_size(layout::context_count) == layout::core_bytes);
+
+/// Thread records of one saved state.
+///
+/// The store holds context_limit records, the most threads a machine accepts.
+/// count is how many of those records are in use. A new state uses the eight
+/// of the packed payload; a machine with another count sets count to that.
+struct ContextRecords {
+    std::array<ContextRecord, context_limit> records{};
+    std::size_t count = layout::context_count;
+
+    /// Returns how many records are in use.
+    ///
+    /// @return the count, from zero through context_limit
+    [[nodiscard]] std::size_t size() const noexcept { return count; }
+
+    /// Returns the record at one index.
+    ///
+    /// @param index record index, below context_limit
+    /// @return that record
+    [[nodiscard]] ContextRecord& operator[](std::size_t index) noexcept { return records[index]; }
+
+    /// Returns the record at one index.
+    ///
+    /// @param index record index, below context_limit
+    /// @return that record
+    [[nodiscard]] const ContextRecord& operator[](std::size_t index) const noexcept {
+        return records[index];
+    }
+
+    /// Sets how many records are in use.
+    ///
+    /// A count above context_limit leaves the store unchanged. Records that
+    /// enter or leave the count are cleared.
+    ///
+    /// @param next the count to keep
+    void resize(std::size_t next) noexcept {
+        if (next > records.size())
+            return;
+        const std::size_t from = next < count ? next : count;
+        const std::size_t until = next < count ? count : next;
+        for (std::size_t index = from; index < until; ++index)
+            records[index] = ContextRecord{};
+        count = next;
+    }
+
+    /// The records in use.
+    ///
+    /// @return a span of the first count records
+    [[nodiscard]] operator std::span<ContextRecord>() noexcept { return {records.data(), count}; }
+
+    /// The records in use.
+    ///
+    /// @return a span of the first count records
+    [[nodiscard]] operator std::span<const ContextRecord>() const noexcept {
+        return {records.data(), count};
+    }
+
+    bool operator==(const ContextRecords&) const = default;
+};
+
 struct State {
     // The script's identity (the loaded COB file's hash); a restore requires
     // it to match the loaded script's.
     uint32_t script_identity_token = 0;
-    std::array<ContextRecord, layout::context_count> contexts{};
+    // One record per thread in use. A new state uses the eight of the packed
+    // payload; a machine with another count sets the count to that.
+    ContextRecords contexts{};
     uint32_t active_context_count = 0;
     std::vector<int32_t> statics;
     std::vector<PieceRecord> pieces;
@@ -180,13 +298,85 @@ struct DecodeResult {
 [[nodiscard]] std::optional<std::size_t>
 encoded_size(std::size_t static_count, std::size_t piece_count) noexcept;
 
-/// Serializes one payload in the 3.1c save layout.
+/// Returns the payload size for one layout, or nullopt when a count, the
+/// layout or the size arithmetic is out of bounds.
+///
+/// @param static_count number of script statics
+/// @param piece_count number of model pieces
+/// @param layout thread count and piece field positions
+/// @return the size in bytes
+[[nodiscard]] std::optional<std::size_t> encoded_size(
+    std::size_t static_count, std::size_t piece_count, const MachineLayout& layout
+) noexcept;
+
+enum class LayoutStatus : uint8_t {
+    ok,
+    count_limit,
+    size_overflow,
+    size_mismatch,
+    identity_mismatch,
+    bad_layout,
+};
+
+/// Writes one payload into a caller buffer.
+///
+/// The buffer must be exactly encoded_size for the same counts and layout.
+/// Each piece's stride is cleared, then its fields are written at the
+/// layout's offsets. The callback word of every context is written as zero.
+/// The context record order does not change with the layout.
+///
+/// @param bytes buffer that receives the payload
+/// @param script_identity_token identity word stored at the start
+/// @param contexts one record per layout thread
+/// @param active_context_count active-thread word stored after the records
+/// @param statics script statics
+/// @param pieces piece records
+/// @param layout thread count and piece field positions
+/// @return ok, or why the buffer was left untouched
+[[nodiscard]] LayoutStatus encode_layout(
+    std::span<uint8_t> bytes,
+    uint32_t script_identity_token,
+    std::span<const ContextRecord> contexts,
+    uint32_t active_context_count,
+    std::span<const int32_t> statics,
+    std::span<const PieceRecord> pieces,
+    const MachineLayout& layout
+) noexcept;
+
+/// Reads one payload from a caller buffer into caller records.
+///
+/// On identity_mismatch the records are left unchanged. The saved callback
+/// word is discarded.
+///
+/// @param bytes payload bytes
+/// @param expected_script_identity_token identity the payload must hold
+/// @param[out] script_identity_token identity word, set when it was read
+/// @param contexts one record per layout thread
+/// @param[out] active_context_count active-thread word
+/// @param statics script statics; its length is the static count
+/// @param pieces piece records; its length is the piece count
+/// @param layout thread count and piece field positions
+/// @return ok, or why the records were left unchanged
+[[nodiscard]] LayoutStatus decode_layout(
+    std::span<const uint8_t> bytes,
+    uint32_t expected_script_identity_token,
+    uint32_t& script_identity_token,
+    std::span<ContextRecord> contexts,
+    uint32_t& active_context_count,
+    std::span<int32_t> statics,
+    std::span<PieceRecord> pieces,
+    const MachineLayout& layout
+) noexcept;
+
+/// Serializes one payload in the selected game's save layout.
 ///
 /// The callback word of every context is written as zero.
 ///
 /// @param state state to serialize
+/// @param layout number of threads and positions of piece fields
 /// @return the payload bytes, or no bytes when a vector count exceeds the codec bounds
-[[nodiscard]] std::vector<uint8_t> encode(const State& state);
+[[nodiscard]] std::vector<uint8_t>
+encode(const State& state, const MachineLayout& layout = total_annihilation_layout());
 
 /// Parses one payload.
 ///
@@ -197,12 +387,14 @@ encoded_size(std::size_t static_count, std::size_t piece_count) noexcept;
 ///        enclosing unit save state
 /// @param static_count number of statics of the loaded script
 /// @param piece_count number of pieces of the loaded model
+/// @param layout number of threads and positions of piece fields
 /// @return the state, or the reason it was refused
 [[nodiscard]] DecodeResult decode(
     std::span<const uint8_t> bytes,
     uint32_t expected_script_identity_token,
     std::size_t static_count,
-    std::size_t piece_count
+    std::size_t piece_count,
+    const MachineLayout& layout = total_annihilation_layout()
 );
 
 // Execution-state word written by claim_context. script-vm treats it as running;
@@ -212,7 +404,27 @@ inline constexpr uint32_t active_execution_state = 0x01000000U;
 inline constexpr int32_t claimed_stack_pointer = -1;
 inline constexpr uint32_t claimed_signal_mask = 1U;
 
-/// Claims the first of the eight contexts whose execution-state word is zero.
+/// Claims the first context in the span whose execution-state word is zero.
+///
+/// A successful claim copies the entry word into the program counter without
+/// checking it against code, sets the execution state, stack pointer and
+/// signal mask to the constants above, and increments active_context_count
+/// with 32-bit wrap. Sleep, wait, child and stack slots are left as they were.
+///
+/// @param[in,out] contexts context records to search
+/// @param[in,out] active_context_count incremented when a context is claimed
+/// @param script_index script whose entry point is used
+/// @param script_entry_points the loaded script's entry-point table
+/// @return the claimed index, or -1 with no change when the index is outside
+///         the table or every context is occupied
+[[nodiscard]] int32_t claim_context(
+    std::span<ContextRecord> contexts,
+    uint32_t& active_context_count,
+    int32_t script_index,
+    std::span<const uint32_t> script_entry_points
+) noexcept;
+
+/// Claims the first context the state holds whose execution-state word is zero.
 ///
 /// A successful claim copies the entry word into the program counter without
 /// checking it against code, sets the execution state, stack pointer and

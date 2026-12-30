@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "oa/netgame/overlay_route.hpp"
+#include "oa/netgame/socket/overlay_route.hpp"
 
 namespace oa::netgame::sock {
 namespace {

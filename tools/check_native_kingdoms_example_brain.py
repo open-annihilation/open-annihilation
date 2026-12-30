@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Check Home Levy against an idle brain and the built-in player.
+
+On Alkhest Quadrille, seed 1, Home Levy wins from either seat on side 0
+against the idle brain. Repeat both wins in fresh folders. The example
+loses to the built-in player on side 0 and on side 2.
+"""
+
+# Importing wraps subprocess.run and adds an offline preferences file.
+import argparse
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+from check_native_brain_match import IDLE_MANIFEST, IDLE_SCRIPT, plant
+import native_check
+from native_check import show
+
+MAP = "Alkhest Quadrille"
+MATCH_TICKS = "54000"
+RUN_TIMEOUT_SECONDS = 240
+
+# Measured on the running game. A second run of each pairing prints the same
+# lines, including the digest.
+IDLE_SEAT_ONE = (
+    "brain match: map Alkhest Quadrille seed 2 ticks 54000",
+    "brain match: seat 1 home-levy 1.0 level levy side 0",
+    "brain match: seat 2 idle-brain 1.0 level idle side 1",
+    "brain match: end tick 14368 winner seat 1 reason last-standing",
+    "brain match: seat 1 units 12 built 0 lost 0 kills 0 metal 0 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 1263495 status playing",
+    "brain match: seat 2 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 0 status playing",
+    "brain match: digest 5c4164d2b618f09c",
+)
+IDLE_SEAT_TWO = (
+    "brain match: map Alkhest Quadrille seed 2 ticks 54000",
+    "brain match: seat 1 idle-brain 1.0 level idle side 1",
+    "brain match: seat 2 home-levy 1.0 level levy side 0",
+    "brain match: end tick 11204 winner seat 2 reason last-standing",
+    "brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 0 status playing",
+    "brain match: seat 2 units 10 built 0 lost 0 kills 0 metal 2610 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 635028 status playing",
+    "brain match: digest 45e05c747a109486",
+)
+SEAT_ONE = (
+    "brain match: map Alkhest Quadrille seed 2 ticks 54000",
+    "brain match: seat 1 home-levy 1.0 level levy side 0",
+    "brain match: seat 2 built-in level hard side 1",
+    "brain match: end tick 44954 winner seat 2 reason last-standing",
+    "brain match: seat 1 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 4125933 status playing",
+    "brain match: seat 2 units 54 built 0 lost 0 kills 0 metal 0 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions - status built-in",
+    "brain match: digest e69efb9ad78ce199",
+)
+SEAT_TWO = (
+    "brain match: map Alkhest Quadrille seed 2 ticks 54000",
+    "brain match: seat 1 built-in level hard side 1",
+    "brain match: seat 2 home-levy 1.0 level levy side 2",
+    "brain match: end tick 34188 winner seat 1 reason last-standing",
+    "brain match: seat 1 units 43 built 0 lost 0 kills 0 metal 0 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions - status built-in",
+    "brain match: seat 2 units 0 built 0 lost 0 kills 0 metal 1 energy 0 "
+    "metal-produced 0 energy-produced 0 instructions 3449322 status playing",
+    "brain match: digest a5bc8536a78613c3",
+)
+
+
+def launch(native, game_dir, work, seats, sides, seed):
+    """Runs one headless Kingdoms brain match. Returns status and output."""
+    work.mkdir(parents=True, exist_ok=True)
+    return native_check.launch(
+        native, game_dir, work, "match", "--game", "kingdoms", "--headless-check",
+        "--brain-match", seats, "--brain-sides", sides, "--brain-map", MAP, "--seed", seed,
+        "--match-ticks", MATCH_TICKS, timeout=RUN_TIMEOUT_SECONDS)
+
+
+def require_lines(output, expected, label):
+    """Exits when any measured report line is missing."""
+    lines = output.splitlines()
+    for expected_line in expected:
+        if expected_line not in lines:
+            sys.exit(f"{label} did not print: {expected_line}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--native", required=True, type=Path)
+    parser.add_argument("--brain", required=True, type=Path)
+    parser.add_argument("--game", required=True)
+    args = parser.parse_args()
+    if args.game != "kingdoms":
+        sys.exit(f"--game must be kingdoms, not {args.game}")
+    game_dir = os.environ.get("OA_KINGDOMS_GAME_DIR")
+    if not game_dir:
+        sys.exit("OA_KINGDOMS_GAME_DIR is not set")
+    if not args.brain.is_dir():
+        sys.exit(f"brain package is missing: {args.brain}")
+    builtin_cases = (
+        ("seat 1 side 0", f"{args.brain},builtin", "0,1", "2", SEAT_ONE),
+        ("seat 2 side 2", f"builtin,{args.brain}", "1,2", "2", SEAT_TWO),
+    )
+    with tempfile.TemporaryDirectory() as scratch:
+        root = Path(scratch)
+        idle = root / "idle-brain"
+        plant(idle, IDLE_MANIFEST, IDLE_SCRIPT)
+        idle_cases = (
+            ("seat 1 vs idle", f"{args.brain},{idle}", "0,1", "2", IDLE_SEAT_ONE),
+            ("seat 2 vs idle", f"{idle},{args.brain}", "1,0", "2", IDLE_SEAT_TWO),
+        )
+        cases = idle_cases * 2 + builtin_cases
+        for index, (label, seats, sides, seed, expected) in enumerate(cases, start=1):
+            status, output = launch(
+                args.native, game_dir, root / f"run-{index}", seats, sides, seed
+            )
+            show(output)
+            if status != 0:
+                sys.exit(f"{label} exited {status}")
+            report = [
+                line for line in output.splitlines() if line.startswith("brain match:")
+            ]
+            if any("stopped" in line for line in report):
+                sys.exit(f"{label} stopped a script")
+            require_lines(output, expected, label)
+        print("home levy: repeated wins against idle, losses against built-in")
+
+
+if __name__ == "__main__":
+    main()

@@ -5,16 +5,20 @@
 // that seats a brain. Text and lists live here, not under the simulation.
 #pragma once
 
-#include "oa/core/game_state.h"
 #include "oa/data/mod_profile.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace oa::data::brain_facts {
+
+/// The most players a match has.
+inline constexpr std::size_t most_players = 10;
 
 /// Whether the session is a skirmish, a campaign mission or a network game.
 enum class GameMode : uint8_t {
@@ -98,7 +102,7 @@ struct MapStart {
 /// nothing switched on.
 struct GameFacts {
     /// The content bundle id: `totala` or `totala-demo`.
-    std::string base{"totala"};
+    std::string base{oa::platform::first_game().id};
     /// Expansion ids that are on, in the built-in order. The base game is
     /// not among them.
     std::vector<std::string> expansions{};
@@ -106,8 +110,8 @@ struct GameFacts {
     std::string engine{};
     /// Skirmish, campaign or network.
     GameMode mode{};
-    /// OA_DIFFICULTY_EASY, MEDIUM or HARD.
-    int32_t difficulty{OA_DIFFICULTY_MEDIUM};
+    /// 0 easy, 1 medium, 2 hard.
+    int32_t difficulty{1};
     /// The mod, or the base game.
     ModFacts mod{};
     /// The mutators in apply order. Empty when the match applied none.
@@ -132,7 +136,7 @@ struct GameFacts {
     /// Each player's zero-based start index, or -1 when that player was not
     /// given one. A brain still hides another player's index while the rule
     /// is random.
-    std::array<int16_t, OA_PLAYER_COUNT> player_start{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    std::array<int16_t, most_players> player_start{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 };
 
 /// Names the mod a profile plays, and keeps a copy of that profile.

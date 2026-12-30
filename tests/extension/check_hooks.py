@@ -20,6 +20,12 @@ when it did not, which fails the run. --runs picks the runs:
            (whose refusal is network play's), an unknown option, a game
            directory that does not exist and a follower that fills
            frontend_game beside network play, which stops the start;
+  both     the order of both games' calls, over the installations OA_GAME_DIR
+           and OA_KINGDOMS_GAME_DIR name: Kingdoms' menu, a battle of it, and
+           a process that plays a match, visits Kingdoms and plays again. The
+           recorder's Kingdoms half counts its calls as "kingdoms.<hook>".
+           Total Annihilation's extensions get no session hook while
+           Kingdoms plays;
   game     the rest, over the installation OA_GAME_DIR names: a headless
            skirmish, the headless --check-navigation run (whose speed keys
            reach speed_changed and whose menus app_mode_set), a headless run
@@ -39,15 +45,20 @@ when it did not, which fails the run. --runs picks the runs:
            (OA_GAME_DATA_SKIP_CODE), which ctest reports as skipped, or fails
            when OA_REQUIRE_GAME_DATA=1.
 
-HOOKS must name the hooks src/app/include/oa/app/extension.hpp declares, in its order.
-With every run of both sets, each of them is reached except those UNREACHED
-lists, which only a shared match or a run these sets do not make reaches,
-and those NETWORK_PLAY_ONLY lists, which one extension at most may fill and
-network play fills, so neither test extension does; so are match_event's
-left, results_reported and watching_kept, which these runs do not ask for.
-A new hook must be added to the recorder and the follower (or, when one
-extension at most may fill it and network play does, to
-NETWORK_PLAY_ONLY), to HOOKS and to a run here or to UNREACHED.
+HOOKS must name the hooks src/totala/app/include/oa/app/extension.hpp declares on
+Extension, in its order. SHELL_HOOKS must name the hooks
+src/app/shell/include/oa/app/shell/extension.hpp declares on ShellExtension,
+in its order. The two lists share no name. With every run of both sets,
+each hook of HOOKS is reached except those UNREACHED lists, which only a
+shared match or a run these sets do not make reaches, and those
+NETWORK_PLAY_ONLY lists, which one extension at most may fill and network
+play fills, so neither test extension does; so are match_event's left,
+results_reported and watching_kept, which these runs do not ask for. A run
+that records a shell hook under its own name must also record it as
+"shell.<hook>", which the shell probe writes. A new hook must be added to
+the recorder and the follower (or, when one extension at most may fill it
+and network play does, to NETWORK_PLAY_ONLY), to HOOKS or SHELL_HOOKS and
+to a run here or to UNREACHED.
 """
 import argparse
 import os
@@ -66,22 +77,31 @@ RUN_TIMEOUT_SECONDS = 900
 # SDL's drivers for runs that open the game's window without a display.
 DUMMY_DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
 
-EXTENSION_HEADER = Path(__file__).resolve().parents[2] / "src" / "app" / "include" / "oa" / "app" / "extension.hpp"
+EXTENSION_HEADER = Path(__file__).resolve().parents[2] / "src" / "totala" / "app" / "include" / "oa" / "app" / "extension.hpp"
+SHELL_HEADER = (
+    Path(__file__).resolve().parents[2] / "src" / "app" / "shell" / "include" / "oa" / "app" / "shell"
+    / "extension.hpp"
+)
 # A hook's declaration in the table: a named pointer to a function whose
 # parameters may hold one more (check_console's), default-initialised.
 HOOK_RE = re.compile(r"\(\*(\w+)\)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\{\}\s*;")
 
-# Every hook of src/app/include/oa/app/extension.hpp, as the recorder names them.
+# Every hook of Extension, in declaration order, as the recorder names them.
 HOOKS = [
-    "take_option", "check_options", "switch_handler", "text", "startup", "register_screens",
-    "register_settings_pages", "ready", "frontend_entry", "frontend_states", "run_mode", "start_scene", "shutdown", "select_multiplayer",
-    "frontend_game", "keep_stored_password", "check_multiplayer_menu", "state", "frame",
-    "simulation_step", "outcome_ready", "match_game", "match_event", "disconnect_text",
-    "give_resources", "message_hooks", "player_gone", "console_host", "check_console", "draw_loading",
-    "draw_match_hud", "draw_match_overlay", "pause_changed", "load_progress", "team_panel_host",
-    "close_requested", "return_label", "speed_changed", "app_mode_set", "open_recording", "release_runtime",
-    "replay_frame", "replay_hold", "replay_play", "replay_pause", "replay_set_speed", "replay_step_speed",
-    "replay_seek", "replay_state",
+    "register_screens", "register_settings_pages", "frontend_entry", "frontend_states", "run_mode",
+    "start_scene", "select_multiplayer", "frontend_game", "keep_stored_password",
+    "check_multiplayer_menu", "state", "simulation_step", "outcome_ready", "match_game", "match_event",
+    "disconnect_text", "give_resources", "message_hooks", "player_gone", "console_host", "check_console",
+    "draw_loading", "draw_match_hud", "draw_match_overlay", "pause_changed", "load_progress",
+    "team_panel_host", "close_requested", "return_label", "speed_changed", "app_mode_set",
+    "open_recording", "replay_frame", "replay_hold", "replay_play", "replay_pause", "replay_set_speed",
+    "replay_step_speed", "replay_seek", "replay_state",
+]
+# Every hook of ShellExtension, in declaration order. The shell probe records
+# each as "shell.<hook>". No name here is also in HOOKS.
+SHELL_HOOKS = [
+    "take_option", "check_options", "switch_handler", "text", "startup", "ready", "shutdown", "frame",
+    "release_runtime",
 ]
 # The hooks one extension at most may fill, which network play fills and
 # neither test extension does.
@@ -106,11 +126,11 @@ UNREACHED = {
     "replay_frame": "these runs do not watch a recording; a windowed --play-demo reaches it",
     "replay_hold": "these runs do not watch a recording; a frame that does not step during one reaches it",
     "replay_step_speed": "these runs do not watch a recording; the speed keys during one reach it",
-    "replay_play": "no engine code calls them until the playback bar",
-    "replay_pause": "no engine code calls them until the playback bar",
-    "replay_set_speed": "no engine code calls them until the playback bar",
-    "replay_seek": "no engine code calls them until the playback bar",
-    "replay_state": "no engine code calls them until the playback bar",
+    "replay_play": "these runs do not watch a recording; the playback bar calls it",
+    "replay_pause": "these runs do not watch a recording; the playback bar calls it",
+    "replay_set_speed": "these runs do not watch a recording; the playback bar calls it",
+    "replay_seek": "these runs do not watch a recording; the playback bar calls it",
+    "replay_state": "these runs do not watch a recording; the playback bar calls it",
 }
 
 
@@ -122,11 +142,13 @@ class Run:
     once through --record-hooks itself. output is a text, or a list of
     texts, the run's output must hold; environment adds variables to the
     run's environment; files maps the names of files the run reads to the
-    text written into them in the scratch directory first.
+    text written into them in the scratch directory first. order names
+    calls that must come one after the other, whatever comes between them;
+    absent names hooks that must not be called.
     """
 
     def __init__(self, name, arguments, expected, *, at_least=None, game=False, status=0, output="",
-                 dummy=False, environment=None, files=None):
+                 dummy=False, environment=None, files=None, order=None, absent=None):
         self.name = name
         self.arguments = arguments
         self.expected = expected
@@ -137,12 +159,35 @@ class Run:
         self.dummy = dummy
         self.environment = environment or {}
         self.files = files or {}
+        self.order = order or []
+        self.absent = absent or []
 
 
 # Every run passes --record-hooks first, which take_option takes, asking
 # the follower first; a run that checks take_option passes another option
 # the engine does not know.
+KINGDOMS = ["--game", "kingdoms", "--game-dir", "{kingdoms}", "--skip-intro", "--mute", "--headless-check"]
 RUNS = {
+    "both": [
+        Run("kingdoms-menu", [*KINGDOMS, "--frames", "3"], [], game=True,
+            order=["take_option", "check_options", "kingdoms.honours_option", "kingdoms.startup",
+                   "kingdoms.ready", "kingdoms.frame pump", "kingdoms.frame after_pump",
+                   "kingdoms.pump", "kingdoms.frame presented", "kingdoms.shutdown",
+                   "kingdoms.release_runtime"],
+            absent=["startup", "ready", "register_screens", "frame"]),
+        Run("kingdoms-battle",
+            [*KINGDOMS, "--terrain", "Abnar's Terrace", "--match-ticks", "60", "--seed", "7"], [],
+            game=True, order=["kingdoms.startup", "kingdoms.shutdown", "kingdoms.release_runtime"],
+            absent=["startup", "ready", "register_screens", "frame", "match_game"]),
+        Run("switch",
+            ["--game-dir", "{game}", "--skip-intro", "--mute", "--headless-check",
+             "--check-game-switch", "--match-ticks", "30", "--seed", "1"], [], game=True,
+            order=["startup", "ready", "match_game", "release_runtime",
+                   "kingdoms.startup", "kingdoms.pump", "kingdoms.shutdown",
+                   "kingdoms.release_runtime",
+                   "startup", "ready", "match_game", "release_runtime"],
+            output="game-switch: same process"),
+    ],
     "options": [
         # The follower's usage note is asked for first and answers, so the
         # recorder is not asked for one.
@@ -218,11 +263,21 @@ RUNS = {
 }
 
 
-def declared_hooks():
-    """The hooks struct Extension declares in src/app/include/oa/app/extension.hpp, in order."""
-    text = EXTENSION_HEADER.read_text(encoding="utf-8")
-    start = text.index("struct Extension {")
+def struct_hooks(path, struct_name):
+    """The hooks `struct <struct_name>` declares in path, in order."""
+    text = path.read_text(encoding="utf-8")
+    start = text.index(f"struct {struct_name} {{")
     return HOOK_RE.findall(text[start:text.index("\n};", start)])
+
+
+def declared_hooks():
+    """The hooks struct Extension declares, in order."""
+    return struct_hooks(EXTENSION_HEADER, "Extension")
+
+
+def declared_shell_hooks():
+    """The hooks struct ShellExtension declares, in order."""
+    return struct_hooks(SHELL_HEADER, "ShellExtension")
 
 
 def read_record(path):
@@ -242,13 +297,28 @@ def recorded(counts, expected):
     return sum(count for key, count in counts.items() if key == expected or key.startswith(expected + " "))
 
 
+def missing_in_order(path, expected):
+    """The first call of expected that does not follow the ones before it, or None.
+
+    The file holds the calls of the run and of any copy of the game it starts
+    and waits for, in the order they were made.
+    """
+    calls = iter(path.read_text(encoding="utf-8").splitlines() if path.is_file() else [])
+    for name in expected:
+        if not any(call == name or call.startswith(name + " ") for call in calls):
+            return name
+    return None
+
+
 def run_game(game, run, scratch, game_dir):
     """Starts open-annihilation for a run; returns the failures it found and the hooks it recorded."""
     record = scratch / f"{run.name}.hooks"
     preferences = scratch / f"{run.name}.conf"
     for name, text in run.files.items():
         (scratch / name).write_text(text, encoding="utf-8")
-    arguments = [argument.format(game=game_dir, scratch=scratch) for argument in run.arguments]
+    order = scratch / f"{run.name}.order"
+    arguments = [argument.format(game=game_dir, kingdoms=os.environ.get("OA_KINGDOMS_GAME_DIR", ""),
+                                 scratch=scratch) for argument in run.arguments]
     command = [*RUNNER, str(game), "--record-hooks", str(record), *arguments]
     if run.game:
         preferences.write_text(PREFERENCES, encoding="utf-8")
@@ -257,6 +327,8 @@ def run_game(game, run, scratch, game_dir):
     if run.dummy:
         environment.update(DUMMY_DRIVERS)
     environment.update(run.environment)
+    if run.order:
+        environment["OA_RECORD_HOOK_ORDER"] = str(order)
     result = subprocess.run(command, cwd=scratch, env=environment, capture_output=True, text=True,
                             errors="replace", timeout=RUN_TIMEOUT_SECONDS, check=False)
     output = result.stdout + result.stderr
@@ -274,9 +346,17 @@ def run_game(game, run, scratch, game_dir):
         calls = recorded(counts, expected)
         if calls < fewest:
             failures.append(f"'{expected}' was recorded {calls} times, expected at least {fewest}")
+    if run.order and (late := missing_in_order(order, run.order)):
+        failures.append(f"'{late}' does not follow the calls before it in {run.order}")
+    for hook in run.absent:
+        if recorded(counts, hook) > 0:
+            failures.append(f"'{hook}' was called")
     for key in sorted(counts):
         if key.startswith("follower.misordered"):
             failures.append(f"the follower was called out of order: '{key}'")
+    for hook in SHELL_HOOKS:
+        if recorded(counts, hook) > 0 and recorded(counts, "shell." + hook) == 0:
+            failures.append(f"'{hook}' was recorded but 'shell.{hook}' was not")
     if failures:
         tail = "\n".join(output.splitlines()[-20:])
         failures.append(f"its output ended:\n{tail}")
@@ -290,13 +370,13 @@ def main():
     parser.add_argument("--runs", choices=sorted(RUNS), required=True)
     parser.add_argument("--scratch-root", type=Path, required=True)
     parser.add_argument("--skip-code", type=int,
-                        help="exit status of a skipped game run (OA_GAME_DATA_SKIP_CODE); needed by --runs game")
+                        help="exit status of a skipped game run (OA_GAME_DATA_SKIP_CODE); needed by all but --runs options")
     args = parser.parse_args()
-    if args.runs == "game" and args.skip_code is None:
-        parser.error("--runs game needs --skip-code")
+    if args.runs != "options" and args.skip_code is None:
+        parser.error(f"--runs {args.runs} needs --skip-code")
     # Path("") is the current directory, so an empty OA_GAME_DIR is checked first.
     game_dir = os.environ.get("OA_GAME_DIR", "")
-    if args.runs == "game" and (not game_dir or not Path(game_dir).is_dir()):
+    if args.runs != "options" and (not game_dir or not Path(game_dir).is_dir()):
         if os.environ.get("OA_REQUIRE_GAME_DATA") == "1":
             print("check_hooks: OA_REQUIRE_GAME_DATA is set but OA_GAME_DIR names no installation")
             return 1
@@ -304,6 +384,13 @@ def main():
         return args.skip_code
     if declared_hooks() != HOOKS:
         print(f"check_hooks: extension.hpp declares {declared_hooks()}; HOOKS and the recorder must follow it")
+        return 1
+    if declared_shell_hooks() != SHELL_HOOKS:
+        print(f"check_hooks: shell/extension.hpp declares {declared_shell_hooks()}; "
+              "SHELL_HOOKS and the shell probe must follow it")
+        return 1
+    if set(HOOKS) & set(SHELL_HOOKS):
+        print(f"check_hooks: a hook is in both tables: {sorted(set(HOOKS) & set(SHELL_HOOKS))}")
         return 1
     args.scratch_root.mkdir(parents=True, exist_ok=True)
     failed = False
@@ -322,7 +409,9 @@ def main():
     # The follower is called wherever the recorder is, for every hook it fills.
     prefix = "follower."
     followed = {key[len(prefix):] for key in reached if key.startswith(prefix)}
-    recorder_reached = {key for key in reached if not key.startswith(prefix)}
+    recorder_reached = {
+        key for key in reached if not key.startswith((prefix, "shell.", "kingdoms."))
+    }
     for hook in sorted(recorder_reached - followed - FOLLOWER_UNFILLED):
         print(f"check_hooks: the runs reached the recorder's {hook} but not the follower's")
         failed = True

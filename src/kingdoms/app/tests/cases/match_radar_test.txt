@@ -1,0 +1,88 @@
+open-annihilation reference cases, format 1
+checksum aceca9f2b7b66a05
+What the game does in fixed cases, for match_radar_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+software_render_property cases 2
+name	self	selector	value	backend_blend	backend_weighted	backend_key
+ground upload	0:0	41	0	1	1	1
+source blend	0:0	19	5	0	1	0
+
+radar_scale cases 3
+target	picture	x	y	sx_low	sx_high	sy_low	sy_high	surface_pitch	surface_data	surface_clip[4]	pic_width	pic_height	pic_ox	pic_oy	pic_children	pic_data	samples_values[12]	first_change	change_count
+0:0	1:0	1	0	0	1073217536	0	1073741824	7	2:0	0	0	6	5	4	3	0	0	0	3:0	31	48	68	82	99	103	0	114	122	130	147	159	0	36
+0:0	1:0	2	3	0	1071644672	0	1072693248	7	2:0	0	0	6	5	4	3	0	0	0	3:0	31	48	68	82	99	103	0	114	122	130	147	159	36	6
+0:0	1:0	-1	1	0	1073741824	0	1073217536	7	2:0	0	0	6	5	4	3	0	0	0	3:0	31	48	68	82	99	103	0	114	122	130	147	159	42	28
+
+radar_scale changes 70
+buffer	offset	value
+2	1	0x1f
+2	2	0x1f
+2	3	0x30
+2	4	0x30
+2	5	0x44
+2	6	0x52
+2	8	0x1f
+2	9	0x1f
+2	10	0x30
+2	11	0x30
+2	12	0x44
+2	13	0x52
+2	15	0x63
+2	16	0x63
+2	17	0x67
+2	18	0x67
+2	19	0x00
+2	20	0x72
+2	22	0x63
+2	23	0x63
+2	24	0x67
+2	25	0x67
+2	26	0x00
+2	27	0x72
+2	29	0x7a
+2	30	0x7a
+2	31	0x82
+2	32	0x82
+2	33	0x93
+2	34	0x9f
+2	36	0x7a
+2	37	0x7a
+2	38	0x82
+2	39	0x82
+2	40	0x93
+2	41	0x9f
+2	23	0x1f
+2	24	0x44
+2	30	0x63
+2	31	0x00
+2	37	0x7a
+2	38	0x93
+2	7	0x1f
+2	8	0x1f
+2	9	0x30
+2	10	0x30
+2	11	0x44
+2	12	0x44
+2	13	0x52
+2	14	0x1f
+2	15	0x1f
+2	16	0x30
+2	17	0x30
+2	18	0x44
+2	19	0x44
+2	20	0x52
+2	21	0x63
+2	22	0x63
+2	23	0x67
+2	24	0x67
+2	25	0x00
+2	26	0x00
+2	27	0x72
+2	28	0x7a
+2	29	0x7a
+2	30	0x82
+2	31	0x82
+2	32	0x93
+2	33	0x93
+2	34	0x9f

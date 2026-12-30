@@ -19,7 +19,7 @@
 // and 4 are one handler for yard 1 and yard 2. AdServer is armed with the
 // file server after a redirect and keeps the banner host on the session.
 // AreaList and UserCreated are never armed. GameLocated is armed by slot 66.
-// The other handlers from 42 up but RoomCreated are armed only by interface
+// The other handlers from 42 up but ChatArea and RoomCreated are armed only by interface
 // slots the app never calls (see interface.cpp), so none of them has state
 // or an acceptor here.
 enum class RoverHandlerId : uint8_t {
@@ -97,9 +97,26 @@ using RoverServerEntryFn = void (*)(
 );
 using RoverFileServerFn = void (*)(const char* host, int32_t port, int32_t type_index);
 
+/// One command handler registered through slot 80.
+struct RoverRegisteredCommand {
+    char command[32]{};
+    RoverCommandHandlerFn handler{};
+};
+
+/// How many command handlers slot 80 holds at once.
+inline constexpr int32_t kRoverRegisteredCommandLimit = 16;
+
 // Which handlers are armed, and what each armed handler calls.
 struct RoverHandlerSet {
     bool active[kRoverHandlerCount]{};
+    RoverMetagameEnterConfFn metagame_enter_conf{};
+    RoverAllegianceFn metagame_allegiance{};
+    RoverTerritoryActivityFn metagame_activity{};
+    RoverTerritoryCrestsFn metagame_crests{};
+    RoverMetaEventFn metagame_event{};
+    RoverMetagameLeaveConfFn metagame_left{};
+    RoverRegisteredCommand registered[kRoverRegisteredCommandLimit]{};
+    int32_t registered_count{};
     RoverConnectResultFn yardmaster_connect{};
     RoverConnectResultFn boneyard_connect{};
     RoverNoticeFn yardmaster_closed{};

@@ -7,7 +7,7 @@
 #include "files.hpp"
 #include "package_file.hpp"
 
-#include "oa/app/game_directory.hpp"
+#include "oa/app/game_files/game_directory.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/platform/files.hpp"

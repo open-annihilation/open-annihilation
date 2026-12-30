@@ -11,17 +11,19 @@
 #include "oa/formats/fnt.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/first_run.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/paint/painter.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -75,13 +77,13 @@ const kit::Fonts& fonts() {
 }
 
 kit::Canvas canvas_on(renderer::Surface& surface) {
-    return {&surface, {0, 0, 1, {}}, &fonts(), {}};
+    return {&surface, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones};
 }
 
 struct Smooth {
     paint::Canvas pixels;
     paint::Painter painter;
-    kit::Canvas canvas{};
+    kit::Canvas canvas{.tones = &kit::olive_tones};
 
     Smooth(int width, int height, text_font::FontStack* modern)
         : pixels(paint::make_canvas(width, height)), painter(pixels) {
@@ -1114,11 +1116,293 @@ void smooth_pill_keeps_its_words(text_font::FontStack* modern) {
     expect(built_in > active, "Built in is not wider than Active");
 }
 
+/// A font whose capitals are eight rows, one row under the pen as a game
+/// font's are, and whose small "p" hangs two more.
+kit::Fonts tailed_fonts() {
+    renderer::TextFont font;
+    font.font.nominal_height = 8;
+    constexpr uint8_t ink_index = 1;
+    for (int byte = 0; byte < 256; ++byte) {
+        const uint16_t height = byte == 'p' ? 10 : 8;
+        const auto count = static_cast<std::size_t>(4) * height;
+        std::vector<uint8_t> coverage(count, 1);
+        for (std::size_t y = 0; y < height; ++y)
+            coverage[y * 4 + 3] = 0;
+        font.font.glyphs[static_cast<std::size_t>(byte)] = oa::formats::fnt::Glyph{
+            4, height, 0, -1, std::vector<uint8_t>(count, ink_index), std::move(coverage)
+        };
+    }
+    font.ink[ink_index] = static_cast<uint16_t>(renderer::blend_opaque);
+    return {font, font, {}, {}};
+}
+
+/// Returns the lowest row with ink, or -1.
+int32_t lowest_ink(const renderer::Surface& surface) {
+    for (auto y = static_cast<int32_t>(surface.height) - 1; y >= 0; --y)
+        for (int32_t x = 0; x < static_cast<int32_t>(surface.width); ++x)
+            if (!pixel_is(surface, x, y, 0, 0, 0))
+                return y;
+    return -1;
+}
+
+/// Returns the highest row with ink, or -1.
+int32_t highest_ink(const renderer::Surface& surface) {
+    for (int32_t y = 0; y < static_cast<int32_t>(surface.height); ++y)
+        for (int32_t x = 0; x < static_cast<int32_t>(surface.width); ++x)
+            if (!pixel_is(surface, x, y, 0, 0, 0))
+                return y;
+    return -1;
+}
+
+/// Counts the pixels that differ from the ones on both their sides. A letter
+/// enlarged from a smaller drawing has none: each of its pixels is a block.
+int single_pixels(const renderer::Surface& surface) {
+    const auto shade = [&](uint32_t x, uint32_t y) {
+        return surface.rgb[(static_cast<std::size_t>(y) * surface.width + x) * 3];
+    };
+    int singles = 0;
+    for (uint32_t y = 0; y < surface.height; ++y)
+        for (uint32_t x = 1; x + 1 < surface.width; ++x)
+            if (shade(x, y) != shade(x - 1, y) && shade(x, y) != shade(x + 1, y))
+                ++singles;
+    return singles;
+}
+
+/// Checks that a large line on a whole-number scale, as at 1920x1080, is
+/// drawn at its own size in the modern look, and keeps its letters' tails in
+/// both looks.
+void large_lines_are_whole_on_a_crisp_canvas(text_font::FontStack* modern) {
+    const kit::Fonts tailed = tailed_fonts();
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    for (const int32_t scale : {1, 2, 3}) {
+        for (const kit::Fonts* look : {&tailed, static_cast<const kit::Fonts*>(&barlow)}) {
+            const auto drawn = [&](std::string_view words) {
+                auto surface = black(500 * scale, 60 * scale);
+                kit::Canvas canvas{&surface, {0, 0, scale, {}}, look, {}, &kit::olive_tones};
+                kit::draw_prominent_line(canvas, words, {10, 10, 480, 36}, kWhite);
+                return surface;
+            };
+            const auto capitals = drawn("WELCOME");
+            const auto tails = drawn("WELCOpE");
+            expect(ink_of(capitals) > 0, "a large line drew nothing");
+            expect(
+                lowest_ink(tails) >= lowest_ink(capitals) + 4 * scale,
+                "a large line's tails are cut off"
+            );
+            if (look == &barlow)
+                expect(single_pixels(capitals) > 40, "a large line is a small one enlarged");
+        }
+    }
+}
+
+/// Checks that a large line's capitals sit in the middle of its box in both
+/// looks, whatever room is kept under them for tails.
+void large_capitals_are_centred(text_font::FontStack* modern) {
+    const kit::Fonts tailed = tailed_fonts();
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    for (const int32_t scale : {1, 2, 3}) {
+        for (const kit::Fonts* look : {&tailed, static_cast<const kit::Fonts*>(&barlow)}) {
+            if (look == &barlow && modern == nullptr)
+                continue;
+            auto surface = black(500 * scale, 60 * scale);
+            kit::Canvas canvas{&surface, {0, 0, scale, {}}, look, {}, &kit::olive_tones};
+            kit::draw_prominent_line(canvas, "HIM", {10, 10, 480, 36}, kWhite);
+            const int32_t above = highest_ink(surface) - 10 * scale;
+            const int32_t below = (10 + 36) * scale - 1 - lowest_ink(surface);
+            expect(above >= 0 && below >= 0, "a large line's capitals leave their box");
+            expect(
+                above - below <= 2 * scale && below - above <= 2 * scale,
+                "a large line's capitals are not in the middle of their box"
+            );
+        }
+    }
+}
+
+/// Checks that a flat copy of the same size takes every pixel as it is in
+/// the modern look, and that a smaller one keeps thin strokes.
+void a_crisp_copy_keeps_modern_letters(text_font::FontStack* modern) {
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    const auto stripes = [](const kit::Canvas& off) {
+        for (int32_t x = 0; x < 40; x += 4)
+            kit::fill_rect(off, {x, 0, 1, 20}, kWhite);
+    };
+    auto direct = black(40, 20);
+    stripes(kit::Canvas{&direct, {0, 0, 1, {}}, &barlow, {}, &kit::olive_tones});
+    auto same = black(40, 20);
+    kit::Canvas flat{&same, {0, 0, 1, {}}, &barlow, {}, &kit::olive_tones};
+    kit::perspective_blit(flat, {0, 0, 40, 20}, {0, 0, 40, 20}, {}, stripes);
+    expect(same.rgb == direct.rgb, "a flat copy of the same size changed a pixel");
+    auto narrow = black(20, 20);
+    kit::Canvas half{&narrow, {0, 0, 1, {}}, &barlow, {}, &kit::olive_tones};
+    kit::perspective_blit(half, {0, 0, 40, 20}, {0, 0, 20, 20}, {}, stripes);
+    int kept = 0;
+    for (int32_t x = 0; x < 20; ++x)
+        if (column_ink(narrow, x) > 0)
+            ++kept;
+    expect(kept >= 10, "a smaller copy lost a stroke");
+}
+
+/// Checks that a card's badge letters can be read in every game's colours,
+/// on the chosen card and on the others.
+void badge_letters_stand_out_in_every_table(text_font::FontStack* modern) {
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    const int32_t card_w = kit::large_metrics.language_card_width;
+    const int32_t card_h = kit::large_metrics.language_card_height;
+    const int32_t badge = 88 * card_w / 232;
+    const auto brightness = [](const renderer::Surface& surface, int32_t x, int32_t y) {
+        const std::size_t at =
+            (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3;
+        return (299 * surface.rgb[at] + 587 * surface.rgb[at + 1] + 114 * surface.rgb[at + 2]) /
+               1000;
+    };
+    for (const auto* tones : {&kit::olive_tones, &kit::parchment_tones, &kit::grey_tones}) {
+        for (const auto availability :
+             {kit::LanguageAvailability::built_in, kit::LanguageAvailability::active}) {
+            auto surface = black(card_w, card_h);
+            kit::Canvas canvas{&surface, {0, 0, 1, {}}, &barlow, {}, tones};
+            const auto look = language_look(availability, false, false, false);
+            kit::draw_language_card(canvas, {0, 0, card_w, card_h}, look);
+            const int32_t left = (card_w - badge) / 2 + 2;
+            const int32_t top = 30 * card_h / 304 + 2;
+            const int32_t ground = brightness(surface, left, top);
+            int32_t apart = 0;
+            for (int32_t y = top; y < top + badge - 4; ++y)
+                for (int32_t x = left; x < left + badge - 4; ++x)
+                    apart = std::max(apart, std::abs(brightness(surface, x, y) - ground));
+            expect(apart >= 100, "a badge's letters are lost on their ground");
+        }
+    }
+}
+
+/// An English name may take more of a card than its other lines, up to six
+/// points from each edge, as "Chinese (Traditional)" does on a carousel's
+/// narrowest cards.
+void an_english_name_takes_nearly_the_whole_card(text_font::FontStack* modern) {
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    auto look = language_look(kit::LanguageAvailability::built_in, false, false, false);
+    look.english_name = "Chinese (Traditional)";
+    const int32_t name = kit::text_width(barlow, kit::FontRole::small, look.english_name);
+    const int32_t card_h = kit::compact_metrics.language_card_height;
+    const auto too_wide = [&](int32_t card_w) {
+        auto surface = black(card_w, card_h);
+        const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &barlow, {}, &kit::olive_tones};
+        kit::begin_text_fit_frame();
+        kit::draw_language_card(canvas, {0, 0, card_w, card_h}, look);
+        return std::ranges::any_of(kit::text_fit_records(), [&](const kit::TextFitRecord& record) {
+            return record.wider && record.text == look.english_name;
+        });
+    };
+    expect(!too_wide(name + 12), "an English name is wider than its place on the card");
+#if !defined(NDEBUG)
+    expect(too_wide(name + 11), "an English name comes too near the card's edge");
+#endif
+}
+
+/// Checks that the setup header shows its step on a crisp canvas whose game
+/// font has no letters, as Kingdoms draws it.
+void the_step_counter_needs_no_game_font(text_font::FontStack* modern) {
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    const auto header_ink = [&](int32_t count) {
+        auto surface = black(960, 540);
+        kit::Canvas canvas{&surface, {0, 0, 1, {}}, &barlow, {}, &kit::olive_tones};
+        kit::SetupChromeLook look;
+        look.width = 960;
+        look.height = 540;
+        look.step_name = "LANGUAGE";
+        look.step_index = 1;
+        look.step_count = count;
+        kit::draw_setup_chrome(canvas, look);
+        // The header's right end, under its edge.
+        std::vector<uint8_t> end;
+        for (std::size_t y = 4; y < 36; ++y)
+            for (std::size_t x = 780; x < 956; ++x)
+                end.push_back(surface.rgb[(y * 960 + x) * 3]);
+        return end;
+    };
+    const auto distinct = [](const std::vector<uint8_t>& shades) {
+        std::array<bool, 256> seen{};
+        for (const uint8_t shade : shades)
+            seen[shade] = true;
+        int count = 0;
+        for (const bool found : seen)
+            count += found ? 1 : 0;
+        return count;
+    };
+    expect(distinct(header_ink(3)) > 8, "the setup header has no step counter");
+    expect(header_ink(3) != header_ink(2), "the step counter does not show how many steps");
+}
+
+/// Checks that a chosen card stands out from the others in every table by
+/// its ground, and that the marks of the steps to come are not those of the
+/// steps done.
+void chosen_cards_and_coming_steps_stand_out() {
+    const auto apart = [](const renderer::Surface& a, const renderer::Surface& b, std::size_t at) {
+        int most = 0;
+        for (std::size_t part = 0; part < 3; ++part)
+            most = std::max(most, std::abs(int{a.rgb[at * 3 + part]} - int{b.rgb[at * 3 + part]}));
+        return most;
+    };
+    for (const auto* tones : {&kit::parchment_tones, &kit::grey_tones}) {
+        const auto card = [tones](bool chosen) {
+            auto surface = black(200, 80);
+            kit::Canvas canvas{&surface, {0, 0, 1, {}}, nullptr, {}, tones};
+            kit::ChoiceCardLook look;
+            look.chosen = chosen;
+            kit::draw_choice_card(canvas, {0, 0, 200, 80}, look);
+            return surface;
+        };
+        if (tones == &kit::parchment_tones)
+            expect(
+                apart(card(true), card(false), 70 * 200 + 190) >= 32,
+                "a chosen card has the ground of the others"
+            );
+        const auto marks = [tones](int32_t at) {
+            auto surface = black(200, 40);
+            kit::Canvas canvas{&surface, {0, 0, 1, {}}, nullptr, {}, tones};
+            kit::StepLook look;
+            look.index = at;
+            look.count = 3;
+            kit::draw_step_indicator(canvas, {0, 0, 200, 40}, look);
+            return surface;
+        };
+        const renderer::Surface first = marks(1);
+        const renderer::Surface last = marks(3);
+        int most = 0;
+        for (std::size_t at = 0; at < first.rgb.size() / 3; ++at)
+            most = std::max(most, apart(first, last, at));
+        expect(most >= 32, "a step to come looks like a step done");
+    }
+}
+
+/// Checks that the corners outside a rounded button darken and nothing else.
+void only_the_corners_outside_a_button_darken() {
+    auto surface = black(48, 48);
+    std::ranges::fill(surface.rgb, uint8_t{200});
+    kit::Canvas canvas{&surface, {0, 0, 1, {}}, nullptr, {}, &kit::olive_tones};
+    kit::blend_outside_corners(canvas, {4, 4, 40, 40}, 10, {0, 0, 0}, 256);
+    const auto shade = [&](std::size_t x, std::size_t y) { return surface.rgb[(y * 48 + x) * 3]; };
+    for (const auto& [x, y] :
+         std::array<std::pair<std::size_t, std::size_t>, 4>{{{4, 4}, {43, 4}, {4, 43}, {43, 43}}})
+        expect(shade(x, y) == 0, "a corner outside the button is still lit");
+    for (const auto& [x, y] : std::array<std::pair<std::size_t, std::size_t>, 5>{
+             {{24, 4}, {4, 24}, {24, 24}, {43, 24}, {3, 3}}
+         })
+        expect(shade(x, y) == 200, "a part that is not a corner is dark");
+}
+
 int main() {
     perspective_keeps_edges_opacity_and_clip();
     carousel_place_is_a_function_of_time();
     carousel_wraps_one_step_and_a_double_click_picks();
     choice_and_coach_place_as_they_are_told();
+    chosen_cards_and_coming_steps_stand_out();
+    only_the_corners_outside_a_button_darken();
     own_name_shrinks_to_fit_and_the_active_card_has_a_ring();
     auto modern = text_font::FontStack::open(text_font::bundled_font_directory());
     expect(modern != nullptr, "the bundled fonts are not beside the test");
@@ -1126,6 +1410,14 @@ int main() {
     // exercise a smooth canvas, or the filter is never checked.
     smooth_copy_is_filtered(modern.get());
     smooth_pill_keeps_its_words(modern.get());
+    if (modern) {
+        large_lines_are_whole_on_a_crisp_canvas(modern.get());
+        a_crisp_copy_keeps_modern_letters(modern.get());
+        badge_letters_stand_out_in_every_table(modern.get());
+        the_step_counter_needs_no_game_font(modern.get());
+        an_english_name_takes_nearly_the_whole_card(modern.get());
+    }
+    large_capitals_are_centred(modern.get());
     outer_cards_leave_the_pill_off();
     every_component_at_every_class_and_scale(modern.get());
     return oa::test::check_exit_status();

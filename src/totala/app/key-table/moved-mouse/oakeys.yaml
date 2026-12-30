@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Every mouse and wheel command on a button, or with a modifier, that the
+# default gives another. No command shares the button of Select or Command,
+# so one that only followed those would do nothing here. The layout replaces
+# each action's chords, so both interface modes use these buttons.
+oakeys: 1
+id: moved-mouse
+name: "Moved mouse commands"
+version: "1.0"
+author: {name: "Open Annihilation"}
+description: "Every mouse and wheel command away from its default button."
+tags: [mouse]
+base: oa-default
+bindings:
+  pointer.select: ["MouseForward"]
+  pointer.command: ["MouseMiddle"]
+  pointer.select-type: ["MouseBack:double"]
+  pointer.select-type-on-screen: ["MouseBack:double"]
+  pointer.pan: ["MouseRight"]
+  pointer.mouse-look: ["Ctrl+MouseBack"]
+  pointer.camera-orbit: ["Alt+MouseBack"]
+  pointer.camera-pan: ["Alt+Shift+MouseBack"]
+  pointer.minimap-jump: ["MouseBack"]
+  pointer.minimap-scroll: ["Mouse6"]
+  build.add: ["MouseBack"]
+  build.remove: ["Mouse6"]
+  build.move-queued-site: ["Shift+MouseBack"]
+  build.rotate-wheel: ["Shift+WheelUp", "Shift+WheelDown"]
+  camera.zoom-in: ["Ctrl+WheelUp"]
+  camera.zoom-out: ["Ctrl+WheelDown"]
+  megamap.jump: ["MouseBack:double"]
+  megamap.open-wheel: ["Alt+WheelDown"]
+  megamap.close-wheel: ["Alt+WheelUp"]
+  whiteboard.line: ["MouseBack"]
+  whiteboard.move: ["MouseBack"]
+  whiteboard.dot: ["Mouse6"]
+  whiteboard.text: ["MouseBack:double"]
+  whiteboard.wipe: ["Mouse7"]
+  whiteboard.erase: ["Mouse7:double"]
+  photo.pan: ["MouseBack"]
+  watch.player-view: ["MouseBack:double"]
+  watch.lock-view: ["MouseBack:double"]

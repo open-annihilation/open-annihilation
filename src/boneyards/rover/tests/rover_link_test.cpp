@@ -6,17 +6,15 @@
 // request the game queues must reach the socket on the link thread's first
 // wake-up, woken by the queue's event and by nothing else.
 
+#include "../src/sockets.h"
 #include "../src/state.h"
-#include "oa/rover/cipher.h"
+#include "oa/platform/files.hpp"
+#include "oa/platform/system.hpp"
 #include "oa/rover/interface.h"
 #include "oa/rover/platform.h"
-#include "oa/platform/system.hpp"
-#include "oa/platform/files.hpp"
+#include "scripted_server.hpp"
 
 #include <atomic>
-#include <chrono>
-#include <condition_variable>
-#include <mutex>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,6 +42,7 @@ int failures = 0;
 void check(bool condition, const char* what) {
     if (!condition) {
         fprintf(stderr, "FAIL: %s\n", what);
+        fflush(stderr);
         ++failures;
     }
 }
@@ -59,35 +58,6 @@ constexpr int kIdleMs = 100;
 
 // ---- the scripted server behind the fake sockets ------------------------------
 
-constexpr RoverSocket kFirstSocket = 0x7000;
-constexpr int kStreamCount = 4;
-constexpr int kBufferSize = 4096;
-
-enum class Role { None, YardMaster, Boneyard };
-
-// One connection: what the server has sent and the client not yet read,
-// enciphered, and the client's text not yet answered, deciphered.
-struct Stream {
-    bool open = false;
-    Role role = Role::None;
-    bool ended = false; // the server closed its side
-    uint32_t to_client = OA_ROVER_CIPHER_FIRST_COUNTER;
-    uint32_t from_client = OA_ROVER_CIPHER_FIRST_COUNTER;
-    char unread[kBufferSize] = {};
-    int unread_length = 0;
-    char text[kBufferSize] = {};
-    int text_length = 0;
-};
-
-struct Network {
-    std::mutex mutex;
-    std::condition_variable changed;
-    Stream streams[kStreamCount];
-};
-
-Network g_net;
-std::atomic<bool> g_yard_master_closed{false};
-
 // What the link thread's waits returned, counted in the fake event_wait_any.
 std::atomic<int> g_link_wakes{0};
 std::atomic<RoverEvent*> g_last_wake{nullptr};
@@ -95,10 +65,10 @@ std::atomic<RoverEvent*> g_last_wake{nullptr};
 // The first time the server saw each request: the wake count and the event
 // of the wake that sent it.
 struct Sighting {
-    const char* command;
-    std::atomic<bool> seen;
-    int wakes;
-    RoverEvent* woken_by;
+    const char* command{};
+    std::atomic<bool> seen{};
+    int wakes{};
+    RoverEvent* woken_by{};
 };
 
 Sighting g_sightings[] = {
@@ -117,39 +87,16 @@ Sighting& sighting(const char* command) {
 }
 
 const RoverPlatform* g_native = nullptr;
-RoverPlatform g_fake;
-
-Stream* stream_for(RoverSocket socket) {
-    int32_t index = static_cast<int32_t>(socket - kFirstSocket);
-    if (index < 0 || index >= kStreamCount || !g_net.streams[index].open)
-        return nullptr;
-    return &g_net.streams[index];
-}
-
-/// Enciphers or deciphers a stream's bytes in place, as the link does.
-///
-/// @param[in,out] counter the stream direction's cipher counter; advances by length
-/// @param[in,out] bytes bytes transformed in place
-/// @param length number of bytes
-void transform(uint32_t& counter, char* bytes, int length) {
-    rover_cipher_apply(&counter, reinterpret_cast<uint8_t*>(bytes), length);
-}
-
-// Queues a server record for the client. Network lock held.
-void reply(Stream& stream, const char* record) {
-    int length = static_cast<int>(strlen(record));
-    if (stream.unread_length + length > kBufferSize)
-        return;
-    char* at = stream.unread + stream.unread_length;
-    memcpy(at, record, static_cast<size_t>(length));
-    transform(stream.to_client, at, length);
-    stream.unread_length += length;
-    g_net.changed.notify_all();
-}
+RoverPlatform g_fake{};
 
 // Answers one complete client record as the yard master or the boneyard.
 // Network lock held; runs on the link thread, inside its send.
-void answer(Stream& stream, const char* record) {
+void answer(
+    oa::rover::test::ScriptedRole role,
+    oa::rover::test::ScriptedStream& stream,
+    const char* record,
+    void*
+) {
     for (Sighting& candidate : g_sightings) {
         if (strstr(record, candidate.command) && !candidate.seen) {
             candidate.wakes = g_link_wakes;
@@ -157,156 +104,39 @@ void answer(Stream& stream, const char* record) {
             candidate.seen = true;
         }
     }
-    if (stream.role == Role::YardMaster) {
+    if (role == oa::rover::test::ScriptedRole::YardMaster) {
         if (strstr(record, "<S:command=get_servers>"))
-            reply(
+            oa::rover::test::scripted_server_reply(
                 stream,
                 "{[Rover<S:command=server_list><S:cluster_name=127.0.0.1><S:domain= >"
                 "<I:cluster_size=0><S:name=Scripted Server><I:last=1>]}"
             );
         else if (strstr(record, "<S:command=connect>"))
-            reply(
+            oa::rover::test::scripted_server_reply(
                 stream, "{[Rover<S:command=connect_to><S:ip=127.0.0.1><I:port=9111><I:result=0>]}"
             );
         return;
     }
     if (strstr(record, "<S:command=connect_type>"))
-        reply(
+        oa::rover::test::scripted_server_reply(
             stream,
             "{[Rover<S:command=connect_info><S:seed=scripted><S:type=server>"
             "<S:compression=text>]}"
         );
     else if (strstr(record, "<S:command=login>"))
-        reply(
+        oa::rover::test::scripted_server_reply(
             stream, "{[Rover<S:command=login_confirmed><U:user_id=2a><U:area_id=1><I:result=0>]}"
         );
     else if (strstr(record, "<S:command=get_profile>"))
-        reply(stream, "{[Rover<S:command=profile_info><U:user_id=2a><S:name=tester><I:last=1>]}");
-    else if (strstr(record, "<S:command=get_allegiance>"))
-        reply(stream, "{[Rover<S:command=allegiances><S:array=CCAAI>]}");
-    else if (strstr(record, "<S:command=logout>"))
-        reply(stream, "{[Rover<S:command=logout_confirmed>]}");
-}
-
-RoverSocket fake_create() {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
-    for (int i = 0; i < kStreamCount; ++i) {
-        if (!g_net.streams[i].open) {
-            g_net.streams[i] = Stream{};
-            g_net.streams[i].open = true;
-            return kFirstSocket + i;
-        }
-    }
-    return OA_ROVER_SOCKET_INVALID;
-}
-
-bool fake_connect_start(RoverSocket socket, uint32_t, uint16_t port) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
-    Stream* stream = stream_for(socket);
-    if (!stream)
-        return false;
-    stream->role = port == kYardMasterPort ? Role::YardMaster
-                   : port == kBoneyardPort ? Role::Boneyard
-                                           : Role::None;
-    g_net.changed.notify_all();
-    return stream->role != Role::None;
-}
-
-// Winsock's select over the streams: a connected stream is always writable,
-// readable while the server has unread bytes or has closed, never failed.
-int32_t fake_select(
-    const RoverSocket* sockets,
-    const uint8_t* interest,
-    uint8_t* ready,
-    int32_t count,
-    uint32_t timeout_ms
-) {
-    std::unique_lock<std::mutex> hold(g_net.mutex);
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-    for (;;) {
-        int32_t found = 0;
-        for (int32_t i = 0; i < count; ++i) {
-            ready[i] = 0;
-            const Stream* stream = stream_for(sockets[i]);
-            if (!stream || stream->role == Role::None)
-                continue;
-            if (interest[i] & OA_ROVER_SOCKET_WRITABLE)
-                ready[i] |= OA_ROVER_SOCKET_WRITABLE;
-            if ((interest[i] & OA_ROVER_SOCKET_READABLE) &&
-                (stream->unread_length > 0 || stream->ended))
-                ready[i] |= OA_ROVER_SOCKET_READABLE;
-            if (ready[i])
-                ++found;
-        }
-        if (found)
-            return found;
-        if (g_net.changed.wait_until(hold, deadline) == std::cv_status::timeout)
-            return 0;
-    }
-}
-
-int32_t fake_recv(RoverSocket socket, void* buffer, int32_t capacity) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
-    Stream* stream = stream_for(socket);
-    if (!stream)
-        return -1;
-    if (stream->unread_length == 0)
-        return stream->ended ? 0 : OA_ROVER_IO_WOULD_BLOCK;
-    int32_t length = stream->unread_length < capacity ? stream->unread_length : capacity;
-    memcpy(buffer, stream->unread, static_cast<size_t>(length));
-    memmove(
-        stream->unread, stream->unread + length, static_cast<size_t>(stream->unread_length - length)
-    );
-    stream->unread_length -= length;
-    return length;
-}
-
-int32_t fake_send(RoverSocket socket, const void* data, int32_t length) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
-    Stream* stream = stream_for(socket);
-    if (!stream || stream->text_length + length >= kBufferSize)
-        return -1;
-    char* at = stream->text + stream->text_length;
-    memcpy(at, data, static_cast<size_t>(length));
-    transform(stream->from_client, at, length);
-    stream->text_length += length;
-    while (char* end = static_cast<char*>(memchr(stream->text, '}', stream->text_length))) {
-        int record_length = static_cast<int>(end - stream->text) + 1;
-        char record[kBufferSize];
-        memcpy(record, stream->text, static_cast<size_t>(record_length));
-        record[record_length] = '\0';
-        memmove(
-            stream->text,
-            stream->text + record_length,
-            static_cast<size_t>(stream->text_length - record_length)
+        oa::rover::test::scripted_server_reply(
+            stream, "{[Rover<S:command=profile_info><U:user_id=2a><S:name=tester><I:last=1>]}"
         );
-        stream->text_length -= record_length;
-        answer(*stream, record);
-    }
-    return length;
-}
-
-// The server answers the client's half close by closing too.
-void fake_shutdown_send(RoverSocket socket) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
-    if (Stream* stream = stream_for(socket)) {
-        stream->ended = true;
-        g_net.changed.notify_all();
-    }
-}
-
-void fake_close(RoverSocket socket) {
-    std::lock_guard<std::mutex> hold(g_net.mutex);
-    if (Stream* stream = stream_for(socket)) {
-        if (stream->role == Role::YardMaster)
-            g_yard_master_closed = true;
-        stream->open = false;
-        g_net.changed.notify_all();
-    }
-}
-
-int32_t fake_pending_error(RoverSocket) {
-    return 0;
+    else if (strstr(record, "<S:command=get_allegiance>"))
+        oa::rover::test::scripted_server_reply(
+            stream, "{[Rover<S:command=allegiances><S:array=CCAAI>]}"
+        );
+    else if (strstr(record, "<S:command=logout>"))
+        oa::rover::test::scripted_server_reply(stream, "{[Rover<S:command=logout_confirmed>]}");
 }
 
 bool is_link_wait(RoverEvent* const* events, int32_t count) {
@@ -369,12 +199,22 @@ void ROVER_CALL on_logged_out() {
     ++g_logouts;
 }
 
+// A sleep of one millisecond can take much longer, so the waits are bounded by
+// the clock. A clock that does not move stops after this many looks, which is
+// a couple of seconds when each look sleeps, not several minutes.
+constexpr int kWaitSpinCap = 2000;
+
+bool clock_ran_out(uint32_t start) {
+    return g_native->clock_ms() - start >= static_cast<uint32_t>(kWaitLimitMs);
+}
+
 // Pumps slot 5 until done() holds or the wait runs out.
 bool pump_until(bool (*done)()) {
-    for (int waited = 0; waited < kWaitLimitMs; ++waited) {
+    const uint32_t start = g_native->clock_ms();
+    for (int spins = 0; spins < kWaitSpinCap; ++spins) {
         g_rover->pump_events();
-        if (done())
-            return true;
+        if (done() || clock_ran_out(start))
+            break;
         g_native->sleep_ms(1);
     }
     return done();
@@ -382,14 +222,16 @@ bool pump_until(bool (*done)()) {
 
 // Waits, without pumping, until the link thread has slept for kIdleMs.
 bool wait_until_idle() {
+    const uint32_t start = g_native->clock_ms();
     int wakes = g_link_wakes;
-    int quiet = 0;
-    for (int waited = 0; waited < kWaitLimitMs; ++waited) {
+    uint32_t quiet_from = g_native->clock_ms();
+    for (int spins = 0; spins < kWaitSpinCap && !clock_ran_out(start); ++spins) {
         g_native->sleep_ms(1);
+        const uint32_t now = g_native->clock_ms();
         if (g_link_wakes != wakes) {
             wakes = g_link_wakes;
-            quiet = 0;
-        } else if (++quiet >= kIdleMs) {
+            quiet_from = now;
+        } else if (now - quiet_from >= static_cast<uint32_t>(kIdleMs)) {
             return true;
         }
     }
@@ -397,8 +239,12 @@ bool wait_until_idle() {
 }
 
 bool wait_until_seen(const char* command) {
-    for (int waited = 0; waited < kWaitLimitMs && !sighting(command).seen; ++waited)
+    const uint32_t start = g_native->clock_ms();
+    for (int spins = 0; spins < kWaitSpinCap && !sighting(command).seen; ++spins) {
+        if (clock_ran_out(start))
+            break;
         g_native->sleep_ms(1);
+    }
     return sighting(command).seen;
 }
 
@@ -431,7 +277,7 @@ void run_session() {
         "the login runs through the yard master and the boneyard"
     );
     check(
-        pump_until([] { return g_yard_master_closed.load(); }),
+        pump_until([] { return oa::rover::test::scripted_server_yard_master_closed(); }),
         "the yard master link closes after the redirect"
     );
     check(wait_until_idle(), "the link goes idle after the login");
@@ -463,6 +309,26 @@ void run_session() {
     g_rover->deactivate();
 }
 
+// The fake network answers numeric hosts only, so a link never waits on a
+// name lookup that nothing answers.
+bool lookup_numeric_only(const char* host, uint32_t* out_address) {
+    return g_native != nullptr && g_native->ipv4_parse != nullptr &&
+           g_native->ipv4_parse(host, out_address);
+}
+
+bool saved_server_is_numeric() {
+    if (g_rover_state == nullptr || g_rover_state->servers.entries == nullptr)
+        return false;
+    const RoverServerEntry* saved = nullptr;
+    for (int32_t i = 0; i < g_rover_state->servers.count; ++i) {
+        if (strcmp(g_rover_state->servers.entries[i].location, kServerLocation) == 0)
+            saved = &g_rover_state->servers.entries[i];
+    }
+    uint32_t address = 0;
+    return saved != nullptr && saved->cluster_size == 0 && saved->domain[0] == ' ' &&
+           g_native->ipv4_parse(saved->name, &address);
+}
+
 } // namespace
 
 int main() {
@@ -491,25 +357,36 @@ int main() {
     fclose(servers);
 
     g_native = rover_native_platform();
-    g_fake = *g_native;
-    g_fake.tcp_create = fake_create;
-    g_fake.tcp_connect_start = fake_connect_start;
-    g_fake.tcp_select = fake_select;
-    g_fake.tcp_recv = fake_recv;
-    g_fake.tcp_send = fake_send;
-    g_fake.tcp_shutdown_send = fake_shutdown_send;
-    g_fake.tcp_close = fake_close;
-    g_fake.tcp_pending_error = fake_pending_error;
+    oa::rover::test::scripted_server_install(
+        g_fake, g_native, {kYardMasterPort, kBoneyardPort, answer, nullptr}
+    );
+    // A poll before connect can report a hang-up on a newly created socket.
+    // Check the table at that instant for both legs of the login.
+    static const auto connect_start = g_fake.tcp_connect_start;
+    static std::atomic<bool> watched_before_connect{false};
+    g_fake.tcp_connect_start = [](RoverSocket socket, uint32_t address, uint16_t port) {
+        RoverNetEvents events{};
+        if (rover_sockets_collect(socket, &events) == 0)
+            watched_before_connect = true;
+        return connect_start(socket, address, port);
+    };
     g_fake.event_wait_any = counting_wait_any;
+    g_fake.ipv4_lookup = lookup_numeric_only;
     rover_use_platform(&g_fake);
 
     rover_get_interface(&g_rover);
     check(g_rover->attach(), "attach");
     if (g_rover_state) {
-        run_session();
+        // The test saved a numeric server above. Reading back anything else is
+        // a fault of the server list, and the session would need a name lookup.
+        const bool numeric = saved_server_is_numeric();
+        check(numeric, "the saved server reads back as the numeric address written");
+        if (numeric)
+            run_session();
         g_rover->detach();
     }
     rover_use_platform(nullptr);
+    check(!watched_before_connect, "only watch sockets once their connect has started");
 
     remove("http.log");
     remove("boneyards/serv_sav.byd");

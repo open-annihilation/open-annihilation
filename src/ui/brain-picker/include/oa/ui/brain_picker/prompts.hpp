@@ -20,15 +20,16 @@ inline constexpr std::string_view back_id = "back";
 /// LOAD WITH THE BUILT-IN PLAYER. The primary button, and the one marked.
 inline constexpr std::string_view load_built_in_id = "load-built-in";
 
-/// One brain a saved game names that is not installed here.
+/// One brain a saved game names that cannot play here.
 struct MissingBrain {
     std::string name{};    ///< the name players see, or the id when it has none
     std::string version{}; ///< the version the save recorded
     int32_t player{};      ///< the player, 0 to 9; the question counts seats from 1
+    bool failed_to_open{}; ///< the package is present but could not start
 };
 
 /// Makes "Load with the built-in player?" for the brains a save names that
-/// are not installed.
+/// cannot play here.
 ///
 /// One paragraph names each missing brain and the seat it played, counted
 /// from 1. The next says the built-in player takes those seats from the
@@ -36,7 +37,7 @@ struct MissingBrain {
 /// was saved. BACK is the cancel button. LOAD WITH THE BUILT-IN PLAYER is
 /// the primary button and the one marked.
 ///
-/// @param missing the brains that are not installed, in seat order
+/// @param missing the unavailable brains, in seat order
 /// @param hooks how texts are looked up
 /// @return the question
 [[nodiscard]] kit::Question

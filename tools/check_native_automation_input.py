@@ -31,7 +31,6 @@ endpoint's input, which reaches it through SDL's event queue:
 - quit there leaves the match with no question and ends the game with
   status 0, as the main menu's Exit does.
 """
-import argparse
 import os
 from pathlib import Path
 import shutil
@@ -40,7 +39,8 @@ import subprocess
 import sys
 import tempfile
 import time
-import native_offline
+
+import native_check
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_native_automation as automation  # noqa: E402
@@ -332,25 +332,15 @@ def check(native, game_dir, workdir, sanitized=False):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", required=True, type=Path, help="the game's executable")
-    parser.add_argument("--game-dir", required=True, type=Path, help="the installed game")
-    parser.add_argument("--scratch-root", type=Path, help="where the check's own folder is made")
-    parser.add_argument("--sanitized", action="store_true",
-                        help="the game is built with the address sanitizer, whose quarantine keeps the memory it "
-                             "frees, so the game's memory is not judged while input waits")
-    args = parser.parse_args(argv)
-    if args.scratch_root:
-        args.scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(
+        __doc__,
+        sanitized={"action": "store_true",
+                   "help": "the game is built with the address sanitizer, whose quarantine keeps the "
+                   "memory it frees, so the game's memory is not judged while input waits"})
     with tempfile.TemporaryDirectory(dir=args.scratch_root) as scratch:
-        try:
-            check(args.native.resolve(), args.game_dir, Path(scratch), args.sanitized)
-        except AutomationFailure as failure:
-            print(f"native-automation-input: {failure}", file=sys.stderr)
-            return 1
+        check(args.native, args.game_dir, Path(scratch), args.sanitized)
     print("native-automation-input: the game took the endpoint's input as a device's")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-automation-input")

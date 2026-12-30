@@ -167,36 +167,36 @@ agree between machines.
 - `Runtime::build_tool_click`, `Runtime::build_tool_motion`,
   `Runtime::lay_build_tool`, `Runtime::give_build_tool_orders` and
   `Runtime::handle_build_tool_key` in
-  [src/app/runtime_view_rules.cpp](../../../src/app/runtime_view_rules.cpp)
+  [src/totala/app/runtime_view_rules.cpp](../../../src/totala/app/runtime_view_rules.cpp)
   run the tools; `Runtime::pending_build_footprint` in the same file gives
   the turned footprint. The layouts are `line_build_slots`,
   `ring_build_slots` and `optimize_dt_rows` in
-  [src/app/view_rules.cpp](../../../src/app/view_rules.cpp).
+  [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp).
 - `Match::building_site` in
-  [src/sim/match-runtime/src/tick_construction.cpp](../../../src/sim/match-runtime/src/tick_construction.cpp)
+  [src/totala/sim/match-runtime/src/tick_construction.cpp](../../../src/totala/sim/match-runtime/src/tick_construction.cpp)
   reports a site it lets through over the player's own units
   (`BuildSiteOptions::over_own_units`). `Runtime::pending_build_site` and
   `Runtime::draw_build_site` in
-  [src/app/runtime_world_draw.cpp](../../../src/app/runtime_world_draw.cpp)
+  [src/totala/app/runtime_world_draw.cpp](../../../src/totala/app/runtime_world_draw.cpp)
   test the site and outline it in colour 14 for it.
 - `Runtime::order_drag_pointer` in `runtime_view_rules.cpp` picks up and
   drops the dragged unit, and is called from `Runtime::handle_sdl_event`
-  ([src/app/runtime_events.cpp](../../../src/app/runtime_events.cpp)).
+  ([src/totala/app/runtime_events.cpp](../../../src/totala/app/runtime_events.cpp)).
   `Match::send_ahead_of_orders` in
-  [src/sim/match-runtime/src/tick_missions_kickout.cpp](../../../src/sim/match-runtime/src/tick_missions_kickout.cpp)
+  [src/totala/sim/match-runtime/src/tick_missions_kickout.cpp](../../../src/totala/sim/match-runtime/src/tick_missions_kickout.cpp)
   sends the unit through the kickout's own path
   (`GroundMissions::send_off_site`).
 - Tests:
-  - `app-view-rules` (`build_tool_layouts` in `src/app/view_rules_test.cpp`,
+  - `app-view-rules` (`build_tool_layouts` in `src/totala/app/view_rules_test.cpp`,
     and `view_settings_round_trip` for the settings).
   - `match-build-cursor` (`own_units_pass_with_the_rule` and
     `outline_over_each_unit` in
-    `src/sim/match-runtime/tests/build_cursor_test.cpp`): the site test
+    `src/totala/sim/match-runtime/tests/build_cursor_test.cpp`): the site test
     reports a site let through over the placing player's own unit, in
     unit slot 1 or any other, and leaves the report alone for an empty
     site and for another player's unit in slot 1.
   - `match-order-rules` (`drag_sends_units_ahead` in
-    `src/sim/match-runtime/tests/order_rules_test.cpp`): an idle unit gets
+    `src/totala/sim/match-runtime/tests/order_rules_test.cpp`): an idle unit gets
     a move, a walking unit walks to its old point again after the move,
     another player's unit is not sent, and the kickout's table keeps the
     point under its rule.

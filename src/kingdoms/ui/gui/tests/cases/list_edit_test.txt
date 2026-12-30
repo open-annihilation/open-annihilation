@@ -1,0 +1,508 @@
+open-annihilation reference cases, format 1
+checksum 6f71118395e76dc0
+What the game does in fixed cases, for list_edit_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+caret_colour cases 3
+name	self	edit_colour	result
+zero	0:0	0	0
+all bits	0:0	4294967295	4294967295
+mixed	0:0	16909060	16909060
+
+select_row cases 17
+name	self	index	list_count	list_top	list_selection	list_page	first_change	change_count	first_call	call_count
+clamp low	0:0	-1	5	1	3	4	0	2	0	2
+clamp high	0:0	10	5	0	0	2	2	2	2	2
+same row	0:0	2	5	0	2	1	4	0	4	0
+empty	0:0	0	0	0	1	0	4	8	4	2
+clamp to current	0:0	-5	3	0	0	0	12	0	6	0
+keep span	0:0	1	4	3	0	3	12	2	6	2
+page zero	0:0	1	4	0	0	0	14	2	8	2
+past window	0:0	3	5	0	0	2	16	2	10	2
+negative page	0:0	1	10	5	0	0	18	2	12	2
+high is current	0:0	100	3	1	2	1	20	0	14	0
+negative count	0:0	0	-1	0	5	0	20	8	14	2
+window exact	0:0	2	5	0	0	2	28	2	16	2
+exact count	0:0	5	5	0	0	1	30	2	18	2
+one past page	0:0	2	4	0	3	2	32	2	20	2
+wrapped span	0:0	6	10	-2147483648	1	6	34	3	22	2
+wrapped end	0:0	4	10	0	3	2147483645	37	2	24	2
+minimum count	0:0	0	-2147483648	0	1	3	39	8	26	2
+
+select_row changes 47
+buffer	offset	value
+0	129	0x00
+0	133	0x00
+0	129	0x02
+0	133	0x04
+0	129	0xff
+0	130	0xff
+0	131	0xff
+0	132	0xff
+0	133	0xff
+0	134	0xff
+0	135	0xff
+0	136	0xff
+0	129	0x01
+0	133	0x01
+0	129	0x01
+0	133	0x01
+0	129	0x02
+0	133	0x03
+0	129	0x01
+0	133	0x01
+0	129	0xfe
+0	130	0xff
+0	131	0xff
+0	132	0xff
+0	133	0xfe
+0	134	0xff
+0	135	0xff
+0	136	0xff
+0	129	0x02
+0	133	0x02
+0	129	0x03
+0	133	0x04
+0	129	0x01
+0	133	0x02
+0	129	0x06
+0	132	0x00
+0	133	0x06
+0	129	0x04
+0	133	0x04
+0	129	0xfc
+0	130	0xff
+0	131	0xff
+0	132	0x7f
+0	133	0xff
+0	134	0xff
+0	135	0xff
+0	136	0x7f
+
+select_row calls 28
+called	argument_count	result	arguments
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+0	1	0	0:0
+1	1	0	0:0
+
+first_child_hit cases 15
+name	self	x	y	list_calls	list_begin	list_end	list_enabled	list_parent	list_vt_accept	kids_first	kids_second	child0_calls	child1_calls	child_vt_hit	parent_enabled	result	first_change	change_count	first_call	call_count
+list refuses	0:0	3	9	1:0	0	0	1	0	12852496	0	0	0	0	0	0	0	0	0	0	1
+parent hidden	0:0	3	9	1:0	0	0	1	7:0	12852496	0	0	0	0	0	0	0	0	0	1	1
+no children	0:0	3	9	1:0	0	0	1	0	12852496	0	0	0	0	0	0	0:0	0	0	2	1
+empty span	0:0	3	9	1:0	2:0	2:0	1	0	12852496	0	0	0	0	0	0	0:0	0	0	3	1
+short span	0:0	3	9	1:0	2:0	2:2	1	0	12852496	0	0	0	0	0	0	0:0	0	0	4	1
+one byte	0:0	3	9	1:0	2:0	2:1	1	0	12852496	3:0	0	5:0	0	15656976	0	0:0	0	0	5	1
+null child	0:0	3	9	1:0	2:0	2:4	1	0	12852496	0	0	0	0	0	0	0:0	0	0	6	1
+child hit	0:0	-1	1000	1:0	2:0	2:4	1	0	12852496	3:0	0	5:0	0	15656976	0	6:0	0	0	7	2
+second child	0:0	3	9	1:0	2:0	2:8	1	0	12852496	3:0	4:0	5:0	5:0	15656976	0	6:0	0	0	9	3
+accept high byte	0:0	3	9	1:0	0	0	1	0	12852496	0	0	0	0	0	0	0	0	0	12	1
+list disabled	0:0	3	9	1:0	0	0	0	0	12852496	0	0	0	0	0	0	0	0	0	13	1
+child misses	0:0	8	2	1:0	2:0	2:4	1	0	12852496	3:0	0	5:0	0	15656976	0	0:0	0	0	14	2
+first wins	0:0	3	9	1:0	2:0	2:8	1	7:0	12852496	3:0	4:0	5:0	5:0	15656976	1	4:0	0	0	16	2
+empty slot before hit	0:0	3	9	1:0	2:0	2:8	1	7:0	12852496	0	4:0	5:0	5:0	15656976	1	4:0	0	0	18	2
+first child shortens the list	0:0	3	9	1:0	2:0	2:8	1	0	12852496	3:0	4:0	5:0	5:0	15656976	0	0:0	0	1	20	2
+
+first_child_hit changes 1
+buffer	offset	value
+0	52	0x04
+
+first_child_hit calls 22
+called	argument_count	result	arguments
+0	3	0	0:0	3	9
+0	3	1	0:0	3	9
+0	3	1	0:0	3	9
+0	3	1	0:0	3	9
+0	3	1	0:0	3	9
+0	3	1	0:0	3	9
+0	3	1	0:0	3	9
+0	3	1	0:0	4294967295	1000
+1	3	6:0	3:0	4294967295	1000
+0	3	1	0:0	3	9
+1	3	0	3:0	3	9
+1	3	6:0	4:0	3	9
+0	3	256	0:0	3	9
+0	3	1	0:0	3	9
+0	3	1	0:0	8	2
+1	3	0	3:0	8	2
+0	3	1	0:0	3	9
+1	3	4:0	3:0	3	9
+0	3	1	0:0	3	9
+1	3	4:0	4:0	3	9
+0	3	1	0:0	3	9
+1	3	0	3:0	3	9
+
+list_key cases 24
+name	self	note	list_calls	list_count	list_top	list_selection	list_page	list_parent	list_vt_choose	message_kind	message_key	parent_calls	parent_vt_handle	result	first_change	change_count	first_call	call_count
+null message	0:0	0	1:0	5	0	1	2	3:0	12851984	0	0	4:0	9860624	0	0	0	0	0
+home	0:0	2:0	1:0	5	1	2	3	3:0	12851984	6	399	4:0	9860624	513	0	0	0	1
+end	0:0	2:0	1:0	5	0	0	0	3:0	12851984	6	400	4:0	9860624	1	0	0	1	1
+end empty	0:0	2:0	1:0	0	0	0	0	3:0	12851984	6	400	4:0	9860624	1	0	0	2	1
+page up	0:0	2:0	1:0	9	1	5	4	3:0	12851984	6	401	4:0	9860624	1	0	1	3	2
+page down	0:0	2:0	1:0	12	1	5	4	3:0	12851984	6	402	4:0	9860624	1	1	2	5	2
+key 403	0:0	2:0	1:0	5	0	1	2	3:0	12851984	6	403	4:0	9860624	127	3	0	7	1
+up at zero	0:0	2:0	1:0	5	0	0	2	3:0	12851984	6	404	4:0	9860624	1	3	0	8	0
+up below	0:0	2:0	1:0	5	0	-1	2	3:0	12851984	6	404	4:0	9860624	4294967041	3	0	8	0
+up moves	0:0	2:0	1:0	5	0	3	2	3:0	12851984	6	404	4:0	9860624	1	3	0	8	1
+key 405	0:0	2:0	1:0	5	0	1	2	3:0	12851984	6	405	4:0	9860624	255	3	0	9	1
+down at end	0:0	2:0	1:0	6	0	5	2	3:0	12851984	6	406	4:0	9860624	1	3	0	10	0
+down high	0:0	2:0	1:0	257	0	256	2	3:0	12851984	6	406	4:0	9860624	257	3	0	10	0
+down moves	0:0	2:0	1:0	6	0	4	2	3:0	12851984	6	406	4:0	9860624	1	3	0	10	1
+other type	0:0	2:0	1:0	5	0	1	2	3:0	12851984	5	399	4:0	9860624	127	3	0	11	1
+key below	0:0	2:0	1:0	5	0	1	2	3:0	12851984	6	398	4:0	9860624	127	3	0	12	1
+key above	0:0	2:0	1:0	5	0	1	2	3:0	12851984	6	407	4:0	9860624	127	3	0	13	1
+r695	0:0	2:0	1:0	4	2	0	3	3:0	12851984	6	401	4:0	9860624	4294967041	3	0	14	0
+r910	0:0	2:0	1:0	1	5	0	28	3:0	12851984	6	401	4:0	9860624	4294967041	3	0	14	0
+up from one	0:0	2:0	1:0	7	0	1	4	3:0	12851984	6	404	4:0	9860624	1	3	0	14	1
+page down wraps	0:0	2:0	1:0	12	2	7	2147483647	3:0	12851984	6	402	4:0	9860624	1	3	3	15	2
+page up wraps	0:0	2:0	1:0	8	0	-4	2147483647	3:0	12851984	6	401	4:0	9860624	1	6	5	17	2
+parent declines	0:0	2:0	1:0	5	1	2	4	3:0	12851984	6	405	4:0	9860624	256	11	0	19	1
+no parent	0:0	2:0	1:0	5	1	2	4	0	12851984	6	403	0	0	939528704	11	0	20	0
+
+list_key changes 11
+buffer	offset	value
+0	133	0x01
+0	129	0x08
+0	133	0x09
+0	129	0x0e
+0	132	0x80
+0	133	0x00
+0	129	0x07
+0	133	0x07
+0	134	0x00
+0	135	0x00
+0	136	0x00
+
+list_key calls 20
+called	argument_count	result	arguments
+0	2	512	0:0	0
+0	2	0	0:0	4
+0	2	0	0:0	4294967295
+2	1	0	0:0
+3	1	0	0:0
+2	1	0	0:0
+3	1	0	0:0
+1	2	127	3:0	2:0
+0	2	0	0:0	2
+1	2	255	3:0	2:0
+0	2	0	0:0	5
+1	2	127	3:0	2:0
+1	2	127	3:0	2:0
+1	2	127	3:0	2:0
+0	2	0	0:0	0
+2	1	0	0:0
+3	1	0	0:0
+2	1	0	0:0
+3	1	0	0:0
+1	2	256	3:0	2:0
+
+edit_key cases 17
+name	self	msg_ref	edit_calls	edit_selection_start	edit_selection_end	edit_notifies_typing	edit_enabled	edit_state	table_changed	table_takes	msg_code	msg_key	result	first_call	call_count
+letter over a selection, typing noticed	0:0	2:0	1:0	1	3	1	1	1	15416336	8900624	6	65	1	0	4
+letter, nothing selected	0:0	2:0	1:0	2	2	0	1	1	15416336	8900624	6	66	1	4	2
+end with shift	0:0	2:0	1:0	0	0	0	1	1	15416336	8900624	6	400	1	6	3
+left with control	0:0	2:0	1:0	0	0	0	1	1	15416336	8900624	6	403	1	9	4
+right without control	0:0	2:0	1:0	0	0	0	1	1	15416336	8900624	6	405	1	13	4
+backspace, nothing selected	0:0	2:0	1:0	2	2	0	1	1	15416336	8900624	6	8	1	17	2
+delete over a selection	0:0	2:0	1:0	0	2	0	1	1	15416336	8900624	6	398	1	19	2
+home without shift	0:0	2:0	1:0	0	0	0	1	1	15416336	8900624	6	399	1	21	3
+a key the edit leaves	0:0	2:0	1:0	0	0	0	1	1	15416336	8900624	6	31	939528704	24	1
+left without control	0:0	2:0	1:0	0	0	0	1	1	15416336	8900624	6	403	1	25	4
+right with control	0:0	2:0	1:0	0	0	0	1	1	15416336	8900624	6	405	1	29	4
+no message	0:0	0	1:0	0	0	0	1	1	15416336	8900624	6	65	2863267840	33	0
+left without shift	0:0	2:0	1:0	2	2	0	1	1	15416336	8900624	6	403	1	33	4
+delete forward	0:0	2:0	1:0	2	2	0	1	1	15416336	8900624	6	398	1	37	2
+disabled edit	0:0	2:0	1:0	2	2	0	0	0	15416336	8900624	6	88	1	39	2
+last typed byte	0:0	2:0	1:0	2	2	0	1	1	15416336	8900624	6	255	1	41	2
+above typed range	0:0	2:0	1:0	2	2	0	1	1	15416336	8900624	6	256	939528704	43	1
+
+edit_key calls 44
+called	argument_count	result	arguments
+0	2	1	0:0	65
+2	1	0	0:0
+3	2	0	0:0	65
+1	1	0	0:0
+0	2	1	0:0	66
+3	2	0	0:0	66
+0	2	0	0:0	400
+4	1	1	408
+5	2	0	0:0	1
+0	2	0	0:0	403
+4	1	1	409
+4	1	0	408
+9	2	0	0:0	0
+0	2	0	0:0	405
+4	1	0	409
+4	1	1	408
+10	2	0	0:0	1
+0	2	0	0:0	8
+6	2	0	0:0	0
+0	2	0	0:0	398
+2	1	0	0:0
+0	2	0	0:0	399
+4	1	0	408
+7	2	0	0:0	0
+0	2	0	0:0	31
+0	2	0	0:0	403
+4	1	0	409
+4	1	1	408
+8	2	0	0:0	1
+0	2	0	0:0	405
+4	1	1	409
+4	1	0	408
+11	2	0	0:0	0
+0	2	0	0:0	403
+4	1	0	409
+4	1	0	408
+8	2	0	0:0	0
+0	2	0	0:0	398
+6	2	0	0:0	1
+0	2	1	0:0	88
+3	2	0	0:0	88
+0	2	1	0:0	255
+3	2	0	0:0	255
+0	2	0	0:0	256
+
+draw_band cases 12
+name	self	edit_left	edit_top	edit_width	edit_content	edit_font	edit_colour	edit_band	edit_inset	first_call	call_count
+fits	0:0	4	8	100	30	7	16909060	10	6	0	2
+font height	0:0	4	8	100	30	7	16909060	-1	6	2	3
+font too wide	0:0	4	8	100	30	7	16909060	-1	6	5	2
+exact fit	0:0	4	8	100	30	7	16909060	10	6	7	2
+toward zero	0:0	8	5	80	0	7	16909060	1	0	9	2
+inset shift	0:0	0	0	10	10	1	1	10	1	11	1
+negative run	0:0	0	0	10	10	1	255	4	0	12	2
+font minus two	0:0	0	0	40	11	9	3	-1	0	14	3
+low run	0:0	1	2	100	8	1	4	2	0	17	2
+wrapped centre	0:0	2147483647	2147483647	100	20	7	16909060	10	6	19	2
+wrapped height	0:0	4	8	100	-2147483648	7	16909060	10	6	21	2
+wrapped width	0:0	4	8	-2147483648	30	7	16909060	10	2	23	2
+
+draw_band calls 25
+called	argument_count	result	arguments
+0	1	20	0:0
+2	5	0	28	18	2	10	16909060
+0	1	20	0:0
+1	1	12	7
+2	5	0	28	18	2	10	16909060
+0	1	89	0:0
+1	1	12	7
+0	1	88	0:0
+2	5	0	96	18	2	10	16909060
+0	1	0	0:0
+2	5	0	6	5	2	1	16909060
+0	1	9	0:0
+0	1	4294967295	0:0
+2	5	0	4294967293	3	2	4	255
+0	1	1	0:0
+1	1	5	9
+2	5	0	4294967295	4	2	3	3
+0	1	2147483648	0:0
+2	5	0	2147483647	5	2	2	4
+0	1	20	0:0
+2	5	0	2147483671	2147483652	2	10	16909060
+0	1	20	0:0
+2	5	0	28	1073741827	2	10	16909060
+0	1	20	0:0
+2	5	0	24	18	2	10	16909060
+
+edit_class cases 5
+name	self	query	edit_count	word_chars[12]	result
+null	0:0	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0
+empty2	0:0	1:0	2	0	0	0	0	0	0	0	0	0	0	0	0	0
+SingleEdit2	0:0	1:0	2	83	105	110	103	108	101	69	100	105	116	0	0	1
+singleedit2	0:0	1:0	2	115	105	110	103	108	101	101	100	105	116	0	0	0
+SingleEditX2	0:0	1:0	2	83	105	110	103	108	101	69	100	105	116	88	0	0
+
+edit_left cases 20
+name	self	extend	line_length	line_start	line_end	line_caret	first_change	change_count
+line 0 plain	0:0	0	6	0	0	0	0	0
+line 0 extend	0:0	1	6	0	0	0	0	0
+line 1 plain	0:0	0	6	0	0	1	0	1
+line 1 extend	0:0	1	6	0	0	1	1	2
+line 2 plain	0:0	0	6	0	0	3	3	1
+line 2 extend	0:0	1	6	0	0	3	4	3
+line 3 plain	0:0	0	6	0	0	5	7	1
+line 3 extend	0:0	1	6	0	0	5	8	3
+line 4 plain	0:0	0	6	0	0	6	11	1
+line 4 extend	0:0	1	6	0	0	6	12	3
+line 5 plain	0:0	0	6	1	3	1	15	3
+line 5 extend	0:0	1	6	1	3	1	18	2
+line 6 plain	0:0	0	6	1	3	3	20	3
+line 6 extend	0:0	1	6	1	3	3	23	2
+line 7 plain	0:0	0	6	0	3	0	25	1
+line 7 extend	0:0	1	6	0	3	0	26	0
+line 8 plain	0:0	0	6	3	6	6	26	3
+line 8 extend	0:0	1	6	3	6	6	29	2
+line 9 plain	0:0	0	6	3	3	3	31	3
+line 9 extend	0:0	1	6	3	3	3	34	2
+
+edit_left changes 36
+buffer	offset	value
+0	149	0x00
+0	145	0x01
+0	149	0x00
+0	149	0x02
+0	141	0x02
+0	145	0x03
+0	149	0x02
+0	149	0x04
+0	141	0x04
+0	145	0x05
+0	149	0x04
+0	149	0x05
+0	141	0x05
+0	145	0x06
+0	149	0x05
+0	141	0x00
+0	145	0x00
+0	149	0x00
+0	141	0x00
+0	149	0x00
+0	141	0x00
+0	145	0x00
+0	149	0x02
+0	145	0x02
+0	149	0x02
+0	145	0x00
+0	141	0x00
+0	145	0x00
+0	149	0x05
+0	145	0x05
+0	149	0x05
+0	141	0x00
+0	145	0x00
+0	149	0x02
+0	141	0x02
+0	149	0x02
+
+edit_right cases 20
+name	self	extend	line_length	line_start	line_end	line_caret	first_change	change_count
+line 0 plain	0:0	0	6	0	0	0	0	1
+line 0 extend	0:0	1	6	0	0	0	1	2
+line 1 plain	0:0	0	6	0	0	1	3	1
+line 1 extend	0:0	1	6	0	0	1	4	3
+line 2 plain	0:0	0	6	0	0	3	7	1
+line 2 extend	0:0	1	6	0	0	3	8	3
+line 3 plain	0:0	0	6	0	0	5	11	1
+line 3 extend	0:0	1	6	0	0	5	12	3
+line 4 plain	0:0	0	6	0	0	6	15	0
+line 4 extend	0:0	1	6	0	0	6	15	0
+line 5 plain	0:0	0	6	1	3	1	15	3
+line 5 extend	0:0	1	6	1	3	1	18	2
+line 6 plain	0:0	0	6	1	3	3	20	3
+line 6 extend	0:0	1	6	1	3	3	23	2
+line 7 plain	0:0	0	6	0	3	0	25	2
+line 7 extend	0:0	1	6	0	3	0	27	2
+line 8 plain	0:0	0	6	3	6	6	29	2
+line 8 extend	0:0	1	6	3	6	6	31	0
+line 9 plain	0:0	0	6	3	3	3	31	3
+line 9 extend	0:0	1	6	3	3	3	34	2
+
+edit_right changes 36
+buffer	offset	value
+0	149	0x01
+0	145	0x01
+0	149	0x01
+0	149	0x02
+0	141	0x01
+0	145	0x02
+0	149	0x02
+0	149	0x04
+0	141	0x03
+0	145	0x04
+0	149	0x04
+0	149	0x06
+0	141	0x05
+0	145	0x06
+0	149	0x06
+0	141	0x00
+0	145	0x00
+0	149	0x02
+0	141	0x02
+0	149	0x02
+0	141	0x00
+0	145	0x00
+0	149	0x04
+0	145	0x04
+0	149	0x04
+0	145	0x00
+0	149	0x01
+0	141	0x01
+0	149	0x01
+0	141	0x00
+0	145	0x00
+0	141	0x00
+0	145	0x00
+0	149	0x04
+0	145	0x04
+0	149	0x04
+
+edit_span cases 10
+name	self	line_length	line_start	line_end	line_caret	first_change	change_count	first_call	call_count
+line 0 plain	0:0	6	0	0	0	0	0	0	0
+line 1 plain	0:0	6	0	0	1	0	1	0	0
+line 2 plain	0:0	6	0	0	3	1	1	0	0
+line 3 plain	0:0	6	0	0	5	2	1	0	0
+line 4 plain	0:0	6	0	0	6	3	1	0	0
+line 5 plain	0:0	6	1	3	1	4	2	0	2
+line 6 plain	0:0	6	1	3	3	6	3	2	2
+line 7 plain	0:0	6	0	3	0	9	1	4	3
+line 8 plain	0:0	6	3	6	6	10	3	7	3
+line 9 plain	0:0	6	3	3	3	13	2	10	0
+
+edit_span changes 15
+buffer	offset	value
+0	149	0x00
+0	149	0x00
+0	149	0x00
+0	149	0x00
+0	141	0x00
+0	145	0x00
+0	141	0x00
+0	145	0x00
+0	149	0x01
+0	145	0x00
+0	141	0x00
+0	145	0x00
+0	149	0x03
+0	141	0x00
+0	145	0x00
+
+edit_span calls 10
+called	argument_count	result	arguments
+0	2	0	0:0	1
+0	2	0	0:0	1
+0	2	0	0:0	1
+0	2	0	0:0	1
+0	2	0	0:0	1
+0	2	0	0:0	1
+0	2	0	0:0	1
+0	2	0	0:0	1
+0	2	0	0:0	1
+0	2	0	0:0	1

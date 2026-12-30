@@ -47,7 +47,7 @@ The sharing player's machine does the sums and sends each gift as an ordinary on
 
 ### Implementation notes
 
-- `share_evenly` and `divide_evenly` in `src/netgame/match/src/net_match.cpp`.
+- `share_evenly` and `divide_evenly` in `src/totala/netgame/match/src/net_match.cpp`.
 - Tests: `net-match` (`automatic_sharing_divides_evenly`).
 
 ## Full configuration schema

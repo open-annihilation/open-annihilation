@@ -1,0 +1,79 @@
+open-annihilation reference cases, format 1
+checksum 92de05f107f5de2d
+What the game does in fixed cases, for wind_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+wind_start cases 6
+name	self	unit_heading	definition_traits	game_speed	game_direction	game_changed	machine_active	program_count	world	first_change	change_count
+unchanged	0:0	7	2147483648	1	21	65534	0	2	2:0	0	0
+no wind trait	0:0	0	2147483647	2	-1	1	0	2	2:0	0	0
+positive difference	0:0	0	2147483648	123456	-1	1	0	2	2:0	0	21
+negative difference	0:0	65535	4294967295	-37	0	65535	0	2	2:0	21	21
+equal headings	0:0	32768	2147483648	0	-32768	1	0	2	2:0	42	21
+missing name	0:0	36	2147483648	20	55	1	0	1	2:0	63	0
+
+wind_start changes 63
+buffer	offset	value
+3	35	0x01
+3	36	0x01
+3	40	0x01
+3	60	0x01
+3	68	0x40
+3	69	0xe2
+3	70	0x01
+3	71	0x00
+3	72	0xff
+3	73	0xff
+3	74	0x00
+3	75	0x00
+3	76	0x00
+3	77	0x00
+3	78	0x00
+3	79	0x00
+3	80	0x00
+3	81	0x00
+3	82	0x00
+3	83	0x00
+3	2656	0x01
+3	35	0x01
+3	36	0x01
+3	40	0x01
+3	60	0x01
+3	68	0xdb
+3	69	0xff
+3	70	0xff
+3	71	0xff
+3	72	0x01
+3	73	0x00
+3	74	0xff
+3	75	0xff
+3	76	0x00
+3	77	0x00
+3	78	0x00
+3	79	0x00
+3	80	0x00
+3	81	0x00
+3	82	0x00
+3	83	0x00
+3	2656	0x01
+3	35	0x01
+3	36	0x01
+3	40	0x01
+3	60	0x01
+3	68	0x00
+3	69	0x00
+3	70	0x00
+3	71	0x00
+3	72	0x00
+3	73	0x00
+3	74	0x00
+3	75	0x00
+3	76	0x00
+3	77	0x00
+3	78	0x00
+3	79	0x00
+3	80	0x00
+3	81	0x00
+3	82	0x00
+3	83	0x00
+3	2656	0x01

@@ -23,11 +23,14 @@ include Rover's sources by a relative path.
 
 A relative path is read from the player's folder when a copy is there, then
 from the game's files, then from the expansion, then from the game folder.
-`boneyards/server.byd` (any spelling) is read only from the player's folder.
-The expansion's copy and the game folder's copy are the 1998 list, so they
-are absent and Rover uses the list baked into the build. The player's own
-`server.byd` and the saved `serv_sav.byd` still come first. What the session
-writes still goes under the player's folder.
+`boneyards/server.byd` (any spelling) is read only from the player's folder
+and then from the expansion, so an expansion can name the servers.
+A list, saved or not, that names a server of the closed original service
+(the domain `boneyards.net`) is absent wherever it lies: a player who keeps
+the game in the engine's own folder for it has the original's list there.
+With no list left, Rover uses the one baked into the build. Any other
+`server.byd` of the player's and the saved `serv_sav.byd` still come first.
+What the session writes still goes under the player's folder.
 
 ## Tests
 
@@ -42,9 +45,18 @@ player's language from `languages/boneyards.tdf`. Any other result shows
 "Unable to login to Boneyards, try again later.", which 3.1c also shows for
 result 9.
 
+## War Room houses
+
+Each house reply raises the `house_answer` event during the pump, with its
+command and all its fields as texts, in the order the replies arrive. A pump
+can deliver many pages of members and history. The War Room keeps the answers
+of a pump until the pump's other events are handled, and drops them when the
+session ends.
+
 ## War map
 
 When the dossier arrives the client asks for the current sector and returns.
+A game without sector maps (`GameProfile::has_sectors`) asks for none.
 The session stays logged in. Its idle tick, the one that already pumps
 Rover, checks the reply each pass and gives it a few seconds: three seconds
 of real time, or ninety steps of the frontend clock when the overlay has

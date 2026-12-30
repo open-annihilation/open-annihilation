@@ -12,7 +12,7 @@ starts the game in that launch's battle room, as `-c FILE` does
 (`Opening::launch`). On Windows and Linux the game does this at run time,
 writing only what differs from what is there. macOS and iOS declare the
 types in the bundle's `Info.plist`
-([src/app/Info.plist.in](../../app/Info.plist.in),
+([src/totala/app/Info.plist.in](../../totala/app/Info.plist.in),
 [platforms/ios/Info.plist.in](../../../platforms/ios/Info.plist.in)). On
 macOS a switch in Settings chooses whether this copy is the default opener
 of each of the eight; a start never replaces a choice made in Finder. On
@@ -388,8 +388,9 @@ with the game installed does not change what they see.
 `test_user_override_step` checks the override's decision on every system.
 `app-bundle-file-types` (`tools/check_bundle_file_types.py`) checks the two
 `Info.plist` templates, the launch file's type and the macOS bundle's plain
-text among them, and the replay: `.oademo` exported and owned, conforming to
-`public.data`, and `.tad` imported with `LSHandlerRank` Alternate.
+text among them, and the replay: `.oademo` exported and owned, with `.tkd`
+named on that same type, conforming to `public.data`, and `.tad` imported
+with `LSHandlerRank` Alternate.
 `platform-file-types` also writes `.oademo` and the `.tad` offer into the
 test's own Windows key and XDG folder, and a withdrawal of the replay type
 leaves the eight.

@@ -41,7 +41,9 @@ game id, planet and sector reach a replay's `meta.json`), `boneyards-exit-prompt
 `boneyards-entry-flow` (the entry's decisions before the package), and the
 `native-boneyards-*` checks. `native-boneyards-launch` records each
 side's battle and requires that replay to name the battle's game id, planet and
-sector. Launch checks read `OA_LAUNCHER_GAME_DIR`.
+sector. `native-boneyards-launch-names` and `-names-turned` play it over the
+relay for players whose names have sixteen and fifteen letters. Launch checks read
+`OA_LAUNCHER_GAME_DIR`.
 
 ## Limitations
 

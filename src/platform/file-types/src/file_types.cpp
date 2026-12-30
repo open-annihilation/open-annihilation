@@ -251,6 +251,7 @@ std::string replay_mime_package() {
     package += "    <comment>" + std::string(replay_type_name) + "</comment>\n";
     package += "    <sub-class-of type=\"application/zip\"/>\n";
     package += "    <glob pattern=\"*." + std::string(replay_extension) + "\"/>\n";
+    package += "    <glob pattern=\"*." + std::string(replay_extension_tkd) + "\"/>\n";
     package += "  </mime-type>\n";
     package += "  <mime-type type=\"" + std::string(tad_mime_type) + "\">\n";
     package += "    <comment>" + std::string(tad_type_name) + "</comment>\n";

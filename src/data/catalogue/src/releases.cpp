@@ -65,6 +65,10 @@ bool parse_kind(std::string_view text, Kind& kind) noexcept {
         kind = Kind::oakeys;
         return true;
     }
+    if (text == "oagfx") {
+        kind = Kind::oagfx;
+        return true;
+    }
     return false;
 }
 
@@ -153,7 +157,7 @@ bool read_entry(const json::Json& value, ReleaseEntry& entry, std::string& reaso
     const std::string* version_text = version_value ? version_value->string() : nullptr;
     const bool version_needed = kind == Kind::oamod || kind == Kind::expansion ||
                                 kind == Kind::oamut || kind == Kind::oabrain ||
-                                kind == Kind::oakeys;
+                                kind == Kind::oakeys || kind == Kind::oagfx;
     if (version_needed) {
         if (!version_text || version_text->empty() || version_text->size() > 32) {
             reason = "version is not 1 to 32 bytes";

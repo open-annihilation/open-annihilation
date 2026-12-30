@@ -169,13 +169,13 @@ those machines report; a game played alone reports nothing.
 ### Implementation notes
 
 - The engine reads `UiRules::resource_panel` (field `enabled`).
-- `src/ui/hud/include/oa/ui/hud/resource_panel.hpp` and
-  `src/ui/hud/src/resource_panel.cpp` hold the rows, number formats, bars,
+- `src/totala/ui/hud/include/oa/ui/hud/resource_panel.hpp` and
+  `src/totala/ui/hud/src/resource_panel.cpp` hold the rows, number formats, bars,
   drawing, hits, F4 cycle, view switch decision and clock line formats.
-- `src/app/runtime_view_panels.cpp` draws the panel and the clock line,
+- `src/totala/app/runtime_view_panels.cpp` draws the panel and the clock line,
   takes the pointer and F4, follows a locked camera and switches the
   watcher's view.
-- Test: `ui-hud-resource-panel` (`src/ui/hud/tests/resource_panel_test.cpp`:
+- Test: `ui-hud-resource-panel` (`src/totala/ui/hud/tests/resource_panel_test.cpp`:
   rows, formats, drawing, hits and switches, the F4 cycle, the clock line).
 - A seated player's panel lists the players sharing their map position
   with this machine (`SharedPlayerViews::shares_position`, read by

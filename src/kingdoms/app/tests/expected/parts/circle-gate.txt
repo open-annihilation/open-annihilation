@@ -1,0 +1,37 @@
+Tick 2900: state 2faf07b1, units 4, players 2, projectiles 0
+Tick 3000: state 5fad8ec5, units 3, players 2, projectiles 0
+Tick 3100: state fa5af428, units 3, players 2, projectiles 0
+Tick 3200: state 46e0e6ab, units 3, players 2, projectiles 0
+Order after tick 3200: BUILD ARANGATE slot 54 MobileBuild target XYZ 168820736,4063232,57671680
+Tick 3300: state fa267ba8, units 3, players 2, projectiles 0
+Tick 3400: state b03e212d, units 4, players 2, projectiles 0
+Tick 3500: state 23774d25, units 4, players 2, projectiles 1
+Tick 3600: state d2ae6c8c, units 4, players 2, projectiles 0
+Tick 3700: state 6d4a9dde, units 4, players 2, projectiles 1
+Tick 3800: state 20c0eefc, units 4, players 2, projectiles 1
+Tick 3900: state 85e22007, units 4, players 2, projectiles 0
+Tick 4000: state 12fd2663, units 4, players 2, projectiles 0
+Tick 4100: state 4ea14531, units 4, players 2, projectiles 1
+Tick 4200: state e09ef4e7, units 4, players 2, projectiles 0
+Order after tick 4200: MOVE slot 54 Move_Ground target XYZ 161480704,4128768,137363456
+Tick 4300: state dd3e853e, units 4, players 2, projectiles 0
+Tick 4400: state b5a870f7, units 4, players 2, projectiles 0
+Tick 4500: state 8a148ba8, units 4, players 2, projectiles 0
+Tick 4600: state 7e681870, units 4, players 2, projectiles 0
+Tick 4700: state 26a7d120, units 4, players 2, projectiles 0
+Tick 4800: state 46abb8b7, units 4, players 2, projectiles 1
+Tick 4900: state 9908e720, units 4, players 2, projectiles 0
+Tick 5000: state 57725138, units 4, players 2, projectiles 0
+Tick 5100: state 76a086a5, units 4, players 2, projectiles 0
+Tick 5200: state 37fe1208, units 4, players 2, projectiles 0
+Tick 5300: state cf33f4bd, units 4, players 2, projectiles 0
+Tick 5400: state 537972d1, units 4, players 2, projectiles 0
+Tick 5500: state 332ee223, units 4, players 2, projectiles 0
+Tick 5600: state 90b945a2, units 4, players 2, projectiles 1
+Tick 5700: state f4e5ee6b, units 4, players 2, projectiles 0
+Tick 5800: state 559685f8, units 4, players 2, projectiles 0
+Tick 5900: state b9e43c74, units 4, players 2, projectiles 0
+Tick 6000: state a2d19896, units 4, players 2, projectiles 0
+Tick 6100: state 5ade510a, units 4, players 2, projectiles 0
+Tick 6200: state 010f58b7, units 4, players 2, projectiles 0
+Tick 6300: state b0a6a910, units 4, players 2, projectiles 0

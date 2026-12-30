@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <span>
 #include <stdint.h>
 #include <string>
 #include <string_view>
@@ -26,6 +27,12 @@ using oa::ui::display_layout::Insets;
 using oa::ui::display_layout::MatchLayout;
 using oa::ui::display_layout::Point;
 using oa::ui::display_layout::Rect;
+
+struct HudProfile;
+/// The profile a viewport and a state have until the caller gives its own: the default ring,
+/// the usual labels, the rail's own orders, the ring on the battlefield and the computed
+/// layouts. Defined after HudProfile.
+extern const HudProfile default_profile;
 
 /// Window classes the controls are laid out for.
 enum class DeviceClass : uint8_t {
@@ -57,10 +64,35 @@ struct Viewport {
     Insets safe{};                           ///< canvas pixels to keep clear on each side
     DeviceClass device{DeviceClass::tablet}; ///< the layout to use
     bool left_handed{};                      ///< mirror the controls left to right
+    /// What the caller's game changes: the ring's slots and area, and a table of fixed places.
+    /// Never null; it must outlive the viewport.
+    const HudProfile* profile{&default_profile};
+    /// The canvas row a design screen's lower controls stay above (DesignScreen::lifted_row):
+    /// the top of what the match draws along its bottom. 0 leaves them where the table has them.
+    int design_floor{};
+    /// The match has its side panel and minimap at the window's left. A design table is drawn
+    /// with them at the right; its controls and regions change sides with them.
+    bool design_panel_left{};
     /// The match layout the overlays go beside: on a tablet its chrome (left, top, bottom,
     /// hud_width, bottom_bar_y()); on a phone its battlefield is the whole canvas.
     MatchLayout chrome{};
 };
+
+/// Returns whether the controls are mirrored for a left hand: the touch preference while the
+/// touch controls show, else the gamepad's.
+///
+/// @param touch whether the touch controls show
+/// @param touch_left the touch controls' left-handed preference
+/// @param pad_left the gamepad's left-handed preference
+/// @return the value for Viewport::left_handed
+[[nodiscard]] bool layout_left_handed(bool touch, bool touch_left, bool pad_left) noexcept;
+
+/// Returns how much the viewport's design table grows its places, in thousandths: the window
+/// over the table's canvas, the smaller of across and down, at most the table's largest scale.
+///
+/// @param viewport the window, in canvas pixels, and its profile
+/// @return the scale, at least 1; 1000 when the profile has no table or its canvas is empty
+[[nodiscard]] int design_scale(const Viewport& viewport) noexcept;
 
 /// The latching modifiers.
 enum class Latch : uint8_t {
@@ -157,11 +189,12 @@ enum class Order : uint8_t {
     capture, ///< CAPTURE
     load,    ///< LOAD
     unload,  ///< UNLOAD
+    heal,    ///< HEAL (in no default rail or ring; a profile's list or ring may hold it)
 };
 /// The number of orders.
-inline constexpr std::size_t order_count = 11;
+inline constexpr std::size_t order_count = 12;
 /// Returns the order panel name the engine's arm_match_command and order_command_available take:
-/// MOVE, ATTACK, PATROL, DEFEND, STOP, BLAST, RECLAIM, REPAIR, CAPTURE, LOAD, UNLOAD.
+/// MOVE, ATTACK, PATROL, DEFEND, STOP, BLAST, RECLAIM, REPAIR, CAPTURE, LOAD, UNLOAD, HEAL.
 ///
 /// @param order the order
 /// @return its order panel name
@@ -196,7 +229,8 @@ enum class TapAction : uint8_t {
 /// @return its class
 [[nodiscard]] ActionClass action_class(TapAction action) noexcept;
 
-/// The radial menu's items, in slot order (blast and load share slot 3).
+/// The radial menu's items. The slots named are the default ring's (blast and load share its
+/// slot 3); HudProfile::ring_slots says which item each slot of a ring holds.
 enum class RadialItem : uint8_t {
     move,    ///< slot 0, at the top
     patrol,  ///< slot 1
@@ -211,8 +245,11 @@ enum class RadialItem : uint8_t {
     repair,  ///< slot 9 (assist)
     unload,  ///< slot 10
     guard,   ///< slot 11
+    special, ///< in no default slot: the selection's special weapon or spell
+    heal,    ///< in no default slot
+    cloak,   ///< in no default slot
 };
-/// The number of wedges the radial has.
+/// The number of wedges the radial has, whatever its profile puts in them.
 inline constexpr std::size_t radial_slot_count = 12;
 /// Returns the order a radial item arms; none for info and type.
 ///
@@ -246,10 +283,24 @@ struct RadialAvailability {
     bool info{};                              ///< Info: a unit under the point or one selected
     bool type{};                              ///< Type: an own unit under the point
     bool blast_slot_shows_blast{};            ///< else the shared slot shows Load
+    bool special{};                           ///< the special wedge, on a ring that has one
+    bool cloak{};                             ///< the cloak wedge, on a ring that has one
     std::optional<RadialItem> default_item{}; ///< what a plain tap would give, ringed
 };
 
-/// Lays out the radial at a point, keeping the ring inside the safe area.
+/// Fills the orders a selection can take, and which item the slot D-GUN and Load share shows.
+/// The caller sets the other items.
+///
+/// @param selected whether any unit is selected; without one no order is available
+/// @param context handed to `can` unchanged
+/// @param can returns whether the selection can take an order; asked once an order, and never
+/// without a selection
+/// @return the availability of the orders
+[[nodiscard]] RadialAvailability
+radial_availability(bool selected, void* context, bool (*can)(void* context, Order order));
+
+/// Lays out the radial at a point, keeping the ring inside the safe area. The slots hold the
+/// items of the viewport's profile; a blast slot shows load when the selection has no D-gun.
 ///
 /// @param anchor the held point, canvas pixels
 /// @param availability which items the selection can take
@@ -258,6 +309,13 @@ struct RadialAvailability {
 [[nodiscard]] Radial make_radial(
     Point anchor, const RadialAvailability& availability, const Viewport& viewport
 ) noexcept;
+/// Returns the slot of the wedge that holds an item.
+///
+/// @param radial the radial
+/// @param item the item
+/// @return its slot clockwise from the top, or none when no wedge holds it
+[[nodiscard]] std::optional<std::size_t>
+radial_slot(const Radial& radial, RadialItem item) noexcept;
 /// Returns the wedge under a point (nearest within gadget_pick_points), if any.
 ///
 /// @param radial the open radial
@@ -311,6 +369,8 @@ enum class PhoneMenuItem : uint8_t {
     chat,       ///< the chat line
     photo_mode, ///< photo mode
 };
+/// The number of phone menu items.
+inline constexpr uint8_t phone_menu_item_count = 5;
 /// MORE sheet touch items, in its last row (the order-page gadgets above are placed regions).
 enum class MoreItem : uint8_t {
     info, ///< the unit info panel for the primary selected unit (as the tablet layout's INFO)
@@ -361,6 +421,11 @@ enum class Control : uint8_t {
     build_wedge,       ///< a wedge of the build ring; index: its slot 0..7
     group_wedge,       ///< a wedge of the left pad's group ring; index: the group 1..9
 };
+/// Returns the latch a control is, if it is QUEUE, ADD or x5.
+///
+/// @param control the control
+/// @return the latch, or none
+[[nodiscard]] std::optional<Latch> control_latch(Control control) noexcept;
 
 /// One laid-out control.
 struct ControlRect {
@@ -368,6 +433,93 @@ struct ControlRect {
     uint8_t index{};                ///< group number 1..9, rail slot, menu item, radial item
     Rect rect{};                    ///< canvas pixels
 };
+
+/// Where the order ring may open.
+enum class RingArea : uint8_t {
+    battlefield, ///< the battlefield beside the chrome, clear of the phone's placed regions
+    safe_area,   ///< anywhere inside the safe area
+};
+
+/// A label a profile draws on a control in place of the usual one.
+struct LabelOverride {
+    Control control{Control::none}; ///< the control, whatever its index
+    std::string_view label{};       ///< its text, untranslated; empty for the usual one
+    std::string_view help{};        ///< its help line, untranslated; empty for the usual one
+};
+
+/// One control of a design screen.
+struct DesignPlace {
+    Control control{Control::none}; ///< the control
+    uint8_t index{};                ///< as ControlRect::index
+    Rect at{};                      ///< design pixels
+};
+
+/// Where a design screen has the stored groups' chips, in design pixels: a row from the first
+/// chip, narrowed before any is left out, with STORE after the last.
+struct DesignGroups {
+    Rect chip{};       ///< the first chip; empty for no chips
+    int gap{};         ///< between two of them
+    int least_width{}; ///< the narrowest a chip gets
+    int right{};       ///< the column the row ends before
+    int store_width{}; ///< STORE's width; 0 for none
+};
+
+/// One screen of a design table. A left hand mirrors the controls in the columns beside the side
+/// panel, and leaves the regions.
+struct DesignScreen {
+    std::span<const DesignPlace> controls{}; ///< laid out, and so hit, in this order
+    Rect minimap{};                          ///< Frame::minimap in design pixels; empty for none
+    Rect status{};                           ///< Frame::status in design pixels; empty for none
+    Rect side_panel{};                       ///< Frame::side_panel in design pixels; empty for none
+    Rect bottom_bar{};                       ///< Frame::bottom_bar in design pixels; empty for none
+    /// The controls placed at this design row or lower move up together, as far as the lowest
+    /// needs to stay above Viewport::design_floor; 0 moves none.
+    int lifted_row{};
+    DesignGroups groups{}; ///< laid out after the controls
+};
+
+/// Fixed places for the controls, measured on a design canvas, in place of the computed
+/// layouts. A place grows with the window by design_scale, each length truncated.
+struct DesignTable {
+    int canvas_width{};  ///< design pixels, above 0
+    int canvas_height{}; ///< design pixels, above 0
+    /// A rectangle whose design column is this or more keeps its distance from the right edge.
+    int anchored_column{};
+    int largest_scale_milli{}; ///< the most the places grow, in thousandths
+    DesignScreen tablet{};     ///< a finger on a tablet
+    DesignScreen phone{};      ///< a finger on a phone
+    DesignScreen pad{};        ///< the pad HUD (HudState::pad.hud), on either device
+};
+
+/// What one game changes of the controls. The caller owns it and gives it to Viewport::profile
+/// and HudState::profile; the default values are default_profile's.
+struct HudProfile {
+    /// The item each ring slot holds, clockwise from the top.
+    std::array<RadialItem, radial_slot_count> ring_slots{
+        RadialItem::move,
+        RadialItem::patrol,
+        RadialItem::attack,
+        RadialItem::blast,
+        RadialItem::capture,
+        RadialItem::stop,
+        RadialItem::info,
+        RadialItem::type,
+        RadialItem::reclaim,
+        RadialItem::repair,
+        RadialItem::unload,
+        RadialItem::guard,
+    };
+    std::span<const LabelOverride> labels{}; ///< the first row naming a control gives its label
+    /// The orders the first rail slots are labelled with, by slot; a slot past the list shows
+    /// HudState::rail's.
+    std::span<const Order> phone_orders{};
+    RingArea ring_area{RingArea::battlefield}; ///< where the order ring may open
+    const DesignTable* design{};               ///< fixed places; null for the computed layouts
+    /// How many of the phone menu's items the game has, in PhoneMenuItem's order.
+    uint8_t phone_menu_items{phone_menu_item_count};
+};
+
+inline constexpr HudProfile default_profile{};
 
 /// The most controls a frame lays out: the tablet's with FORCE, a sheet, the radial, the build
 /// ring and the group ring at once.
@@ -422,6 +574,8 @@ struct Placement {
 /// The build ring's wedges, clockwise from the top: six build buttons at N, NE, SE, S, SW, NW,
 /// PREV at W and NEXT at E.
 inline constexpr std::size_t build_ring_slot_count = 8;
+/// The slots of the six build buttons, in the order the build page has them.
+inline constexpr std::array<uint8_t, 6> build_ring_button_slots{0, 1, 3, 4, 5, 7};
 /// The build ring's NEXT wedge (E).
 inline constexpr uint8_t build_ring_next_slot = 2;
 /// The build ring's PREV wedge (W).
@@ -507,10 +661,12 @@ struct PadLook {
 /// the drawing reads it and redraws its layer when `revision` or the frame changes. lay_out
 /// reads only the fields marked (layout); every other field changes looks, not rectangles.
 struct HudState {
-    uint32_t revision{};      ///< bumped on every change
-    bool in_match{};          ///< (layout) the match screen shows
-    bool paused{};            ///< the console pause bit is set (Pause key, PAUSE): PAUSE lit
-    bool menu_open{};         ///< the in-game menu or another match panel holds the match
+    uint32_t revision{}; ///< bumped on every change
+    bool in_match{};     ///< (layout) the match screen shows
+    bool paused{};       ///< the console pause bit is set (Pause key, PAUSE): PAUSE lit
+    /// (layout) the in-game menu or another match panel holds the match: a phone's status pill
+    /// and banner, which it opens over, are left out.
+    bool menu_open{};
     bool watching{};          ///< (layout) a watcher: no speed control
     bool shared_game{};       ///< (layout) multiplayer: CHAT shown
     bool following{};         ///< the camera follows a unit: FOLLOW lit
@@ -548,7 +704,33 @@ struct HudState {
     /// An order is armed or a building waits to be placed: the pad's right button takes it back.
     bool armed_or_placing{};
     bool right_click_interface{}; ///< the 3.1c right-click interface is chosen
+    /// The labels the caller's game changes. Never null; it must outlive the state.
+    const HudProfile* profile{&default_profile};
 };
+
+/// Counts the player's units for the group chips.
+struct GroupTally {
+    std::array<uint16_t, 10> counts{};   ///< units by group 1..9
+    std::array<uint16_t, 10> selected{}; ///< the selected ones among them
+    uint32_t selection{};                ///< every selected unit, in a group or not
+
+    /// Counts one unit.
+    ///
+    /// @param group its group, 1..9; any other number is none
+    /// @param chosen whether it is selected
+    void add(std::size_t group, bool chosen) noexcept;
+    /// Writes HudState's has_selection, group_counts and selected_group: the group whose units
+    /// are the selection.
+    ///
+    /// @param[in,out] state what the controls show
+    void put(HudState& state) const noexcept;
+};
+
+/// Returns the group STORE stores the selection in.
+///
+/// @param state what the controls show
+/// @return the lowest free group, 1..9; 0 with no selection or no free group
+[[nodiscard]] uint8_t group_to_store(const HudState& state) noexcept;
 
 /// What the controls cover, and where the placed regions go on a phone.
 struct Frame {
@@ -557,7 +739,7 @@ struct Frame {
     Rect minimap{};   ///< phone: where the minimap region goes (104 pt square)
     Rect resources{}; ///< phone: the resource strip
     /// The status pill: the phone's, or the pad HUD's at the battlefield's top; empty on a tablet
-    /// with touch controls (the 3.1c bottom bar says it).
+    /// with touch controls (the 3.1c bottom bar says it), and on a phone with the menu open.
     Rect status{};
     Rect banner{};                                     ///< empty when no banner
     Rect tip{};                                        ///< empty when no tip
@@ -573,6 +755,10 @@ struct Frame {
     /// The battlefield less the controls: where the message log, the chat line, the kill board
     /// and the other battlefield overlays go while touch controls are on.
     Rect clear{};
+    /// A design table's side panel, grown, where the screen gives it. Empty without one.
+    Rect side_panel{};
+    /// A design table's bottom bar, grown. Empty without one. Not a control.
+    Rect bottom_bar{};
 };
 
 /// Returns how many phone rail slots fit the viewport, MORE included (at most
@@ -581,7 +767,8 @@ struct Frame {
 /// @param viewport the canvas
 /// @return the slots that fit
 [[nodiscard]] uint8_t rail_capacity(const Viewport& viewport) noexcept;
-/// Lays out every control the state shows, for the device class and handedness.
+/// Lays out every control the state shows, for the device class and handedness: from the
+/// profile's design table when the viewport's profile has one, else the computed layouts.
 ///
 /// @param viewport the canvas
 /// @param state what the controls show (only the fields marked (layout) are read)
@@ -623,8 +810,10 @@ nearest_rect(const Rect* rects, std::size_t count, Point point, int radius_px) n
 ///
 /// @param control the control
 /// @param index as ControlRect::index
+/// @param profile whose LabelOverride may give the line
 /// @return the help line, untranslated
-[[nodiscard]] std::string_view control_help(Control control, uint8_t index) noexcept;
+[[nodiscard]] std::string_view
+control_help(Control control, uint8_t index, const HudProfile& profile = default_profile) noexcept;
 /// Returns the help line a long press on a 3.1c order panel gadget shows when the gadget
 /// carries no help text of its own (the game's GUI files give the in-game panels none): the
 /// order buttons, the standing-order toggles, ORDERS and BUILD, and PREV and NEXT. The name
@@ -805,12 +994,14 @@ control_badge(Control control, uint8_t index, const oa::ui::pad_controls::MapCon
 /// @param index as ControlRect::index
 /// @param map which buttons give which roles
 /// @param glyphs the glyph set the words name the buttons by
+/// @param profile whose LabelOverride may give the line
 /// @return the help line, untranslated
 [[nodiscard]] std::string control_help_with_pad(
     Control control,
     uint8_t index,
     const oa::ui::pad_controls::MapContext& map,
-    oa::ui::pad_controls::GlyphStyle glyphs
+    oa::ui::pad_controls::GlyphStyle glyphs,
+    const HudProfile& profile = default_profile
 );
 /// Returns the words a button is called by in a glyph set, for help lines and for hints shown
 /// without glyphs: "R4", "View", "LB", "Cross", "ZR", "D-pad left", "right trackpad".

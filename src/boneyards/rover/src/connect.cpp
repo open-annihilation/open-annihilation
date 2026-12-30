@@ -5,14 +5,19 @@
 
 #include "connect.h"
 
+#include "bags.h"
 #include "lobby.h"
 #include "link.h"
-#include "md5.h"
+#include "oa/rover/profile.hpp"
+#include "oa/rover/strings.h"
 #include "protocol.h"
 #include "requests.h"
 #include "servers.h"
+#include "slots.h"
 #include "state.h"
 #include "wire_text.h"
+
+#include "oa/base/md5.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -234,7 +239,7 @@ void send_login(int32_t /*role*/, int32_t /*compression*/, const char* seed) {
     rover_handler_arm(state.handlers, RoverHandlerId::LoginConfirmed);
 
     RoverLoginKind kind = RoverLoginKind::Anonymous;
-    char digest[kRoverMd5DigestSize + 1] = {};
+    char digest[oa::base::md5::digest_size + 1] = {};
     if (state.password[0] != '\0') {
         char text[kDigestPartLimit * 3 + 3] = {};
         rover_copy_bounded(text, state.password, kDigestPartLimit + 1);
@@ -256,13 +261,10 @@ void send_login(int32_t /*role*/, int32_t /*compression*/, const char* seed) {
             seed
         );
         text[kDigestPartLimit * 3] = '\0';
-        RoverMd5 md5;
-        rover_md5_init(md5);
-        rover_md5_update(md5, text, static_cast<uint32_t>(strlen(text)));
-        uint8_t hash[kRoverMd5DigestSize];
-        rover_md5_final(md5, hash);
-        for (int32_t i = 0; i < kRoverMd5DigestSize; ++i)
-            digest[i] = static_cast<char>(hash[i] ? hash[i] : kDigestZeroStandIn);
+        const oa::base::md5::Digest hash =
+            oa::base::md5::digest_of({reinterpret_cast<const uint8_t*>(text), strlen(text)});
+        for (size_t i = 0; i < hash.size(); ++i)
+            digest[i] = static_cast<char>(hash[i] != 0 ? hash[i] : kDigestZeroStandIn);
         kind = RoverLoginKind::Registered;
     }
     RoverRecord* login = rover_request_login(kind, state.username, digest, nullptr);
@@ -617,11 +619,35 @@ void rover_connect_yard_master() {
         state.servers, host, sizeof host, state.server_name, kYardMasterClusterIndex
     );
     char address[kAddressCapacity] = {};
-    if (host[0] == '\0' || !format_host_address(address, sizeof address, host))
+    const oa::rover::GameProfile& profile = oa::rover::active_profile();
+    if (host[0] == '\0' || !format_host_address(address, sizeof address, host)) {
         address[0] = '\0';
+        if (state.settings) {
+            for (const char* fallback_key : profile.settings_keys.default_server_host) {
+                if (!fallback_key)
+                    continue;
+                RoverScopedText key(fallback_key);
+                RoverScopedText value;
+                bool found = rover_get_field_string(state.settings, &key.string, &value.string);
+                const char* fallback_host = found ? rover_string_text(&value.string) : "";
+                if (fallback_host[0] != '\0' &&
+                    format_host_address(address, sizeof address, fallback_host))
+                    break;
+            }
+        }
+    }
+    uint16_t port = profile.default_yard_port;
+    if (state.settings && profile.settings_keys.yard_port) {
+        RoverScopedText key(profile.settings_keys.yard_port);
+        uint32_t configured_port = 0;
+        if (rover_get_field_uint(state.settings, &key.string, &configured_port) &&
+            configured_port > 0 && configured_port <= 0xffffu) {
+            port = static_cast<uint16_t>(configured_port);
+        }
+    }
     RoverConnection& link = rover_link(state, RoverLinkId::YardMaster);
     rover_copy_bounded(link.address, address, sizeof link.address);
-    link.port = kRoverYardMasterPort;
+    link.port = port;
     // A name that does not resolve never opens a socket. The close notice is what the login
     // console turns into the message box, and the progress message is the host it names.
     if (host[0] != '\0' && address[0] == '\0') {

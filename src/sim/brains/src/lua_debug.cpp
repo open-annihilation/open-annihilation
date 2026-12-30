@@ -10,9 +10,9 @@
 // each turn's log holds and pauses for it, and nothing in the match reads
 // it.
 
-#include "internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
 
-#include "handles_internal.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
 
 #include "oa/data/script_host/fixed.hpp"
 #include "oa/data/script_host/script_host.hpp"
@@ -150,7 +150,7 @@ long whole(int32_t count) noexcept {
 void keep_line(Seat& seat, const char* line, int wrote) noexcept {
     if (wrote <= 0 || static_cast<std::size_t>(wrote) >= line_room)
         return;
-    log_debug(seat, line, static_cast<uint32_t>(wrote));
+    seat.hooks.debug(seat, line, static_cast<uint32_t>(wrote));
 }
 
 Seat* debug_seat(lua_State* state) noexcept {
@@ -369,7 +369,7 @@ static int brain_debug_pause(lua_State* state) {
                   message
               );
     if (wrote > 0 && static_cast<std::size_t>(wrote) < sizeof line)
-        log_pause(*seat, line, static_cast<uint32_t>(wrote));
+        seat->hooks.pause(*seat, line, static_cast<uint32_t>(wrote));
     return 0;
 }
 

@@ -5,8 +5,8 @@
 // and the installed units compared with the values the match loaded.
 #include "match_fixture.hpp"
 
-#include "definitions.hpp"
-#include "internal.hpp"
+#include "oa/sim/match_brains/detail/match_definitions.hpp"
+#include "oa/sim/match_brains/detail/match_internal.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/core/feature_def.h"
@@ -592,10 +592,8 @@ void compare_unit(
         if (spec.key == "category") {
             auto from_file = category_tokens(oa::formats::tdf::find_value(block, "category"));
             std::vector<std::string> from_record;
-            if (value.listed != nullptr) {
-                for (const auto& item : value.listed->categories)
-                    from_record.push_back(lower_copy(item));
-            }
+            for (std::size_t row = 0; row < value.category_count; ++row)
+                from_record.push_back(lower_copy(value.category(value.categories, row)));
             std::sort(from_record.begin(), from_record.end());
             check(
                 value.kind == brains::FieldValue::Kind::list && from_file == from_record,

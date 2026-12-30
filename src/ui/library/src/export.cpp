@@ -11,6 +11,21 @@
 #include <utility>
 
 namespace oa::ui::library {
+namespace {
+
+/// Finds the kind a dialog offers for a format.
+///
+/// @param dialog the dialog
+/// @param format the format
+/// @return the kind, or null when the game does not offer it
+const ExportKind* offered(const ExportDialog& dialog, ExportFormat format) {
+    for (const ExportKind& kind : dialog.kinds)
+        if (kind.format == format)
+            return &kind;
+    return nullptr;
+}
+
+} // namespace
 
 void open_export(Library& library, ExportOffer offer) {
     ExportDialog dialog;
@@ -20,6 +35,7 @@ void open_export(Library& library, ExportOffer offer) {
     dialog.folder_label = std::move(offer.folder_label);
     dialog.folder_is_downloads = offer.folder_is_downloads;
     dialog.problem = std::move(offer.problem);
+    dialog.kinds = offer.kinds;
     library.export_dialog = std::move(dialog);
 }
 
@@ -28,6 +44,8 @@ void close_export(Library& library) {
 }
 
 void set_export_format(Library& library, ExportFormat format) {
+    if (offered(library.export_dialog, format) == nullptr)
+        return;
     library.export_dialog.format = format;
     library.export_dialog.warning_first = 0;
     library.export_dialog.warning_span = 0;
@@ -126,6 +144,11 @@ void scroll_export_warnings(ExportDialog& dialog, int delta) {
     constexpr int most = 64;
     const int next = std::clamp(static_cast<int>(dialog.warning_first) + delta, 0, most);
     dialog.warning_first = static_cast<std::size_t>(next);
+}
+
+std::string_view export_ending(const ExportDialog& dialog) {
+    const ExportKind* kind = offered(dialog, dialog.format);
+    return kind != nullptr ? kind->ending : std::string_view{};
 }
 
 bool export_can_run(const ExportDialog& dialog) {

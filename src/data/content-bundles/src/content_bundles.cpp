@@ -8,63 +8,14 @@
 // unpacked archive uses the size and SHA-256 that demo_1997 already checks;
 // the installer's own size, hash and resource stay in demo_installer.hpp.
 #include "oa/data/content_bundles.hpp"
+#include "oa/data/content_bundles/file_names.hpp"
+#include "oa/formats/content_needs.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <stddef.h>
 
 namespace oa::data::content_bundles {
 namespace {
-
-/// Folds a path byte: ASCII capitals to lower case, and `\` to `/`.
-///
-/// @param byte a byte of a path
-/// @return the folded byte
-[[nodiscard]] constexpr char fold_byte(char byte) noexcept {
-    if (byte == '\\')
-        return '/';
-    if (byte >= 'A' && byte <= 'Z')
-        return static_cast<char>(byte - 'A' + 'a');
-    return byte;
-}
-
-/// Reports whether two paths are the same without regard to ASCII case or slash direction.
-///
-/// @param left a path
-/// @param right another path
-/// @return true when they fold to the same bytes
-[[nodiscard]] constexpr bool same_path(std::string_view left, std::string_view right) noexcept {
-    if (left.size() != right.size())
-        return false;
-    for (size_t index = 0; index < left.size(); ++index) {
-        if (fold_byte(left[index]) != fold_byte(right[index]))
-            return false;
-    }
-    return true;
-}
-
-/// Returns the last name of a path.
-///
-/// @param path a path, with `/` or `\`
-/// @return the part after the last separator, or the whole path
-[[nodiscard]] constexpr std::string_view last_name(std::string_view path) noexcept {
-    size_t start = 0;
-    for (size_t index = 0; index < path.size(); ++index) {
-        if (path[index] == '/' || path[index] == '\\')
-            start = index + 1;
-    }
-    return path.substr(start);
-}
-
-/// Reports whether a path names a directory.
-///
-/// @param path a path
-/// @return true when it holds `/` or `\`
-[[nodiscard]] constexpr bool has_directory(std::string_view path) noexcept {
-    for (char byte : path) {
-        if (byte == '/' || byte == '\\')
-            return true;
-    }
-    return false;
-}
 
 #include "bundle_table.inc"
 
@@ -177,8 +128,8 @@ files_collide(const ContentFile& left, const ContentFile& right) noexcept {
 /// @return empty, or the first fault
 [[nodiscard]] constexpr std::string_view
 file_names_fault(const ContentFile& file, size_t earlier_bundles, size_t earlier_files) noexcept {
-    if (file.copy_name.empty() || file.source_names.empty() || file.sha256.empty() ||
-        file.size == 0)
+    if (file.copy_name.empty() || file.source_names.empty() ||
+        file.sha256.empty() != file.package_chooses || file.size == 0)
         return "a file is missing its name, size or hash";
     if (left_out_name(file.copy_name))
         return "a bundle holds a file that is not copied";
@@ -225,7 +176,8 @@ file_names_fault(const ContentFile& file, size_t earlier_bundles, size_t earlier
                 return "an expansion extends an unknown bundle";
             if (k_bundles[static_cast<size_t>(found)].kind != Kind::base_game)
                 return "an expansion extends something other than a base game";
-            if (extended == "totala-demo")
+            // A demo is its own base game. Nothing adds to it.
+            if (extended.size() >= 5 && extended.substr(extended.size() - 5) == "-demo")
                 return "an expansion extends the demo";
         }
         for (std::string_view required : bundle.needs) {
@@ -251,7 +203,11 @@ file_names_fault(const ContentFile& file, size_t earlier_bundles, size_t earlier
         if (needs_cycle(static_cast<int>(index), colour, 0))
             return "a bundle's needs form a cycle";
     }
-    if (bundle_index("totala") < 0 || bundle_index("totala-demo") < 0)
+    if (bundle_index(::oa::platform::total_annihilation().id) < 0 ||
+        bundle_index(::oa::platform::total_annihilation().demo_bundle_id) < 0 ||
+        bundle_index(::oa::platform::kingdoms().id) < 0 ||
+        bundle_index(::oa::platform::kingdoms().demo_bundle_id) < 0 ||
+        bundle_index(::oa::platform::kingdoms().expansions[0].id) < 0)
         return "a base game is missing";
     if (k_installer_count == 0)
         return "no installer is known";
@@ -403,31 +359,22 @@ after_turning_off(std::span<const std::string_view> enabled, std::string_view id
 }
 
 FileMatch match_file(std::string_view source_name, uint64_t size) noexcept {
-    const bool bare = !has_directory(source_name);
     for (const Bundle& bundle : k_bundles) {
         for (const ContentFile& file : bundle.files) {
-            if (file.size != size)
-                continue;
-            if (same_path(file.copy_name, source_name))
+            if (!file.package_chooses && file.size == size && names_match(source_name, file))
                 return {&bundle, &file};
-            for (std::string_view source : file.source_names) {
-                if (same_path(source, source_name))
-                    return {&bundle, &file};
-            }
-            if (!bare)
-                continue;
-            if (same_path(last_name(file.copy_name), source_name))
-                return {&bundle, &file};
-            for (std::string_view source : file.source_names) {
-                if (same_path(last_name(source), source_name))
-                    return {&bundle, &file};
-            }
         }
     }
     return {};
 }
 
+bool size_allowed(const ContentFile& file, uint64_t size) noexcept {
+    return file.package_chooses ? size != 0 && size <= file.size : size == file.size;
+}
+
 bool known_hash(const ContentFile& file, const base::sha256::Digest& digest) noexcept {
+    if (file.package_chooses)
+        return true;
     for (const base::sha256::Digest& known : file.sha256) {
         if (known == digest)
             return true;

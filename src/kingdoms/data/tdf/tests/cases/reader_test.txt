@@ -1,0 +1,9 @@
+open-annihilation reference cases, format 1
+checksum cdf33f78bb0b95df
+What the game does in fixed cases, for reader_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+file_archived cases 2
+name	file	opened_archive	result
+loose file	0:0	1	0
+archived file	0:0	1	1

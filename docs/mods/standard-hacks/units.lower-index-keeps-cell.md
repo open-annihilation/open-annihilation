@@ -43,7 +43,7 @@ machine it can change which of two overlapping units holds a cell.
 
 ### Implementation notes
 
-- `occupy` in `src/sim/spatial-state/src/spatial.cpp`, by `World::lower_index_keeps_cell`.
+- `occupy` in `src/totala/sim/spatial-state/src/spatial.cpp`, by `World::lower_index_keeps_cell`.
 - Tests: `spatial-state` (`lower_index_keeps_a_cell`).
 
 ## Full configuration schema

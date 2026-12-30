@@ -1,0 +1,24 @@
+open-annihilation reference cases, format 1
+checksum 15a118e646c531ed
+What the game does in fixed cases, for panel_parts_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+crest_arrow cases 6
+track	event	slider_state	slider_maximum	slider_value	notice_button	first_call	call_count
+0:0	1:0	2	14	0	2:0	0	2
+0:0	1:0	2	14	14	3:0	2	2
+0:0	1:0	2	14	14	2:0	4	2
+0:0	1:0	2	14	0	3:0	6	2
+0:0	1:0	0	14	0	2:0	8	0
+0:0	1:0	0	14	14	3:0	8	0
+
+crest_arrow calls 8
+called	argument_count	result	arguments
+0	2	0	0:0	14
+1	2	0	4:0	1:0
+0	2	0	0:0	0
+1	2	0	4:0	1:0
+0	2	0	0:0	13
+1	2	0	4:0	1:0
+0	2	0	0:0	1
+1	2	0	4:0	1:0

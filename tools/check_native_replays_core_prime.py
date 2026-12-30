@@ -14,9 +14,10 @@
 
 import argparse
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
-import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -24,13 +25,12 @@ import sys
 import tempfile
 import threading
 import time
-import zipfile
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+import zipfile
 
 import check_native_replays_content as ridge_registry
-import native_offline
+from native_offline import preferences_text, quiet_environment
+from native_recording import recording_sectors
 
 PAGE_SIZE = 48
 ITEM_COUNT = 50
@@ -61,11 +61,7 @@ def fail(message):
 def preferences(path):
     """A finished welcome, in English, that checks for no catalogue or update."""
     path.write_text(
-        "open-annihilation-preferences 1\n"
-        '"open-annihilation.language" "en"\n'
-        '"open-annihilation.first-run" "done"\n'
-        '"open-annihilation.content-updates" "never"\n'
-        '"open-annihilation.update-check" "never"\n',
+        preferences_text(("open-annihilation.language", "en"), ("open-annihilation.first-run", "done")),
         encoding="utf-8",
     )
 
@@ -607,15 +603,6 @@ def write_facts(path, values):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def game_env():
-    """The environment one start uses. SDL stays headless."""
-    env = os.environ.copy()
-    env["SDL_VIDEO_DRIVER"] = "dummy"
-    env["SDL_AUDIO_DRIVER"] = "dummy"
-    env["SDL_RENDER_DRIVER"] = "software"
-    return env
-
-
 def run_game(native, game_dir, work, case_dir, extra, keep_user=False):
     """Runs one start. Its output is printed. The status is returned."""
     user = case_dir / "user"
@@ -650,7 +637,7 @@ def run_game(native, game_dir, work, case_dir, extra, keep_user=False):
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        env=game_env(),
+        env=quiet_environment(),
     )
     sys.stdout.write(completed.stdout)
     sys.stdout.flush()
@@ -702,23 +689,7 @@ def unpacked_recording(tool, blob):
 
 def tad_sector_types(data):
     """The sector types of a TA Demo recording, in order."""
-    chunks = []
-    position = 0
-    while position + 2 <= len(data):
-        length = int.from_bytes(data[position:position + 2], "little")
-        if length < 2 or position + length > len(data):
-            break
-        chunks.append(data[position:position + length])
-        position += length
-    if len(chunks) < 2 or len(chunks[1]) < 6:
-        raise RuntimeError("the recording has no sector count")
-    count = int.from_bytes(chunks[1][2:6], "little")
-    types = []
-    for body in chunks[2:2 + count]:
-        if len(body) < 6:
-            raise RuntimeError("the recording has a short sector")
-        types.append(int.from_bytes(body[2:6], "little"))
-    return types
+    return [kind for kind, _ in recording_sectors(data)]
 
 
 def multipart_replay(raw):

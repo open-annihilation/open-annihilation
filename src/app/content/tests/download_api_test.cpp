@@ -470,7 +470,7 @@ void test_failure_messages() {
 
     // The installer's reason stands alone.
     view.failure = content::DownloadFailure::install_refused;
-    view.detail = "The folder cavedog-evad-river-delta does not hold this map pack.";
+    view.detail = "The folder ridge-evad-river-delta does not hold this map pack.";
     OA_CHECK(content::failure_message(view, bracketed) == view.detail);
     OA_CHECK(content::failure_reason(view, bracketed) == view.detail);
     // A reason the installer wrote with a small letter keeps it after a colon.

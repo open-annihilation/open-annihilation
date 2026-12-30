@@ -7,7 +7,7 @@
 
 #include "classic_harness.hpp"
 
-#include "internal.hpp"
+#include "oa/sim/match_brains/detail/match_internal.hpp"
 
 #include "oa/data/match_rules/difficulty_names.hpp"
 #include "oa/platform/files.hpp"

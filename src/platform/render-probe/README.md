@@ -57,7 +57,7 @@ only declares `SDL_Renderer`.
   for which SDL reports a fixed 16384 rather than the device's own limit.
   The probe keeps both limits as reported and read; the app's render policy
   corrects them (`texture_limit` in
-  [render_policy.hpp](../../app/include/oa/app/render_policy.hpp)): a
+  [render_policy.hpp](../../app/shell/include/oa/app/shell/render_policy.hpp)): a
   report of 0 means no limit (SDL's software renderer sets none), and on
   these two drivers the device's own limit is taken where it was read, and
   otherwise the report at most 8192.
@@ -175,7 +175,7 @@ and libraries through `EnvironmentHooks` (`is_set`, `set`, `can_load`).
 
 The cards must be listed before any variable is set: NVIDIA's Vulkan layer
 lists only its own card once `__VK_LAYER_NV_optimus` is set, which would lock
-the row on one card. The app lists them first ([src/app](../../app/README.md),
+the row on one card. The app lists them first ([src/totala/app](../../totala/app/README.md),
 `ask_for_graphics_card`).
 
 ## How each interface is read
@@ -207,7 +207,7 @@ Start-up describes the renderer it made and logs one line, with the
 texture limit the render policy corrects and the tier the first frame is
 drawn in, and the +stats overlay names the driver and adapter of the
 window's renderer and, while the 3D view's graphics device is open, that
-device's adapter ([src/app](../../app/README.md)). The walk of the render drivers that makes
+device's adapter ([src/totala/app](../../totala/app/README.md)). The walk of the render drivers that makes
 it asks `native_window_framebuffer` what to set the framebuffer hint to
 before SDL's software renderer. The render policy reads what the probe
 found (`adapter_needed`, `capable_before_vista`, the classification, the

@@ -35,7 +35,7 @@ modes.
   then at the desktop's refresh rate, then the highest rate.
 - `nearest_offered(sizes, size)` finds a size in a list, or the last one
   listed before it.
-- `listed_size_text(size)` is a size as the screen-size controls show it,
+- `listed_size_text(size)` is a size as the settings' Screen size shows it,
   "1920 x 1080". `size_text` is the form a setting stores, "1920x1080".
 - `report_from_text(text)` reads a made-up monitor, as the game's
   `--display-modes` names one for its checks: modes separated by commas,

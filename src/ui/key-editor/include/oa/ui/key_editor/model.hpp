@@ -40,11 +40,51 @@ struct LayoutSummary {
     oa::formats::oakeys::Helpers helpers{}; ///< the helpers it sets
 };
 
+/// The category that lists the commands only the game's own key table has.
+inline constexpr std::string_view table_category = "game-table";
+
+/// One key of the game's own key table, and what it does.
+struct TableKey {
+    oa::ui::key_bindings::Chord chord{}; ///< the key, as the table numbers it
+    /// The action the key's command is, or the command itself where only the
+    /// table has it.
+    std::string action{};
+    std::string command{}; ///< the command, as the table writes it
+
+    /// @return true when both are the same key with the same command
+    friend bool operator==(const TableKey&, const TableKey&) = default;
+};
+
+/// The game's own key table, for a game whose table the editor changes. A
+/// command only the table has is then an action of the list, and its keys are
+/// saved in the table. An action of the registry goes on being saved in the
+/// layout, whatever the table gives it.
+struct GameTable {
+    std::string title{}; ///< what the table is called, already looked up
+    /// The commands only the table has, whether a key runs them or not.
+    std::vector<oa::ui::key_bindings::GameCommand> commands{};
+    std::vector<oa::ui::key_bindings::Chord> keys{}; ///< every key the table has a row for
+    std::vector<TableKey> installed{};               ///< as the game came, for Reset
+    std::vector<TableKey> now{};                     ///< as it is; the draft starts as this
+};
+
 /// Everything the editor is allowed to read. The draft starts as `own`.
 struct EditorInputs {
     oa::ui::key_bindings::Base base{oa::ui::key_bindings::Base::oa_default}; ///< the base
-    bool has_chosen{false};              ///< a layout other than OA default is in use
-    LayoutSummary chosen{};              ///< that layout, when has_chosen
+    bool has_chosen{false}; ///< a layout other than OA default is in use
+    LayoutSummary chosen{}; ///< that layout, when has_chosen
+    /// The game's own key table, which every resolution of the editor takes
+    /// as `ResolveInput::game`. An empty one is a game without a table.
+    oa::ui::key_bindings::Layout game{};
+    /// The same table for a game whose table the editor changes. `game` is
+    /// then made from it. Without commands the editor changes no table.
+    GameTable table{};
+    /// What the game does with each action, which every resolution of the
+    /// editor takes as `ResolveInput::action_use`. An action the game does not
+    /// have is not listed, and one whose keys it reads itself is read only.
+    /// Null is a game that answers every action.
+    oa::ui::key_bindings::ActionUseHook action_use{};
+    void* action_context{};              ///< passed to `action_use`; outlives the editor
     oa::ui::key_bindings::ModData mod{}; ///< the played mod's letters
     std::vector<std::string> hacks_on{}; ///< the hacks that are on
     oa::ui::key_bindings::PointerScheme scheme{
@@ -104,8 +144,9 @@ struct Row {
     std::string where{};                   ///< the area and where it works, for a group heading
     kit::KeyMark mark{kit::KeyMark::none}; ///< clash, unbound, changed, fixed, or none
     std::vector<oa::ui::key_bindings::Chord> chords{}; ///< the chords in use, at most four
-    bool read_only{false};                             ///< an action this version does not know
-    std::string category{};                            ///< the category id the row belongs to
+    /// An action this version does not know, or one whose keys the game reads itself.
+    bool read_only{false};
+    std::string category{}; ///< the category id the row belongs to
     /// The category's title, for a row listed outside its own category, as
     /// Common commands lists it; empty in the row's own category.
     std::string area{};
@@ -140,6 +181,7 @@ struct Details {
     bool confirm_on{false};                ///< Hold to confirm is on
     bool confirm_setting_off{false};       ///< Accessibility's hold is off: the line shows
     std::string reset{};                   ///< RESET TO <layout>, already looked up
+    std::string from{};                    ///< the layout or the table its keys come from
     bool read_only{false};                 ///< nothing here can be changed
     kit::KeyTint tint{kit::KeyTint::none}; ///< the category tint
     std::string letter{};                  ///< the category letter
@@ -171,6 +213,9 @@ struct SaveResult {
     /// Installed layouts the editor created or renamed. The host writes each
     /// beside the own manifest.
     std::vector<oa::formats::oakeys::Manifest> layouts{};
+    /// The keys of the game's own table that changed, each with its new
+    /// command. An empty command leaves the key without one.
+    std::vector<TableKey> table{};
 };
 
 /// Which picture the editor is showing.
@@ -343,12 +388,14 @@ class Editor {
 
     /// The rows of one category, after a filter and a search.
     ///
-    /// An empty category, or "all", is every category. The search is folded
-    /// as the Library folds text: ASCII letters to lower case, other bytes
-    /// unchanged. A row matches when every word of the search occurs in its
-    /// name, its description, its id or its category's title.
+    /// An empty category is every action. "all" is the All actions list: the
+    /// mod's menu buttons are in it only for a search, the changes or the
+    /// clashes, and are otherwise left to their own category. The search is
+    /// folded as the Library folds text: ASCII letters to lower case, other
+    /// bytes unchanged. A row matches when every word of the search occurs in
+    /// its name, its description, its id or its category's title.
     ///
-    /// @param category the category id
+    /// @param category the category id; empty for every action
     /// @param filter which rows to keep
     /// @param query the search; empty keeps every row the filter keeps
     /// @return the rows, in list order
@@ -570,15 +617,61 @@ class Editor {
     /// @return the played mod's name; empty with no mod
     [[nodiscard]] const std::string& mod_name() const noexcept;
 
+    /// Whether a layout can change this command in the current game.
+    ///
+    /// @param id the action id
+    /// @return false for fixed keys and commands that do not answer a key
+    [[nodiscard]] bool accepts_binding(std::string_view id) const;
+
+    /// True for a command only the game's own key table has. Its keys are saved
+    /// in that table and not in the layout.
+    ///
+    /// @param id the action id
+    /// @return true for a command of `GameTable::commands`
+    [[nodiscard]] bool of_table(std::string_view id) const;
+
+    /// The key of the game's own table that a chord presses. Shift with a key
+    /// that types a symbol is the symbol's key there.
+    ///
+    /// @param chord the chord
+    /// @return the key, or nothing when the table has none, as for a button,
+    ///         a hold or a modifier the table does not look at
+    [[nodiscard]] std::optional<oa::ui::key_bindings::Chord>
+    table_key(const oa::ui::key_bindings::Chord& chord) const;
+
+    /// True when a key of the game's own table does something else than it
+    /// did as the game came.
+    ///
+    /// @param key the key, as the table numbers it
+    /// @return true for such a key
+    [[nodiscard]] bool table_key_changed(const oa::ui::key_bindings::Chord& key) const;
+
+    /// Whether an action may be given a chord. A mouse action takes a button
+    /// and a wheel action a turn (`takes_chord`), and a command of the game's
+    /// table a key the table has (`table_key`). A chord the action already has
+    /// from a saved layout may stay.
+    ///
+    /// @param id the action id
+    /// @param chord the chord
+    /// @return false for a chord the game would not answer
+    [[nodiscard]] bool takes(std::string_view id, const oa::ui::key_bindings::Chord& chord) const;
+
     /// Replaces the chords an action uses. An empty list writes an unbound
     /// draft, which overrides the layout under it. More than four chords are
-    /// refused, and so is dropping Escape from a fixed action, or any change
-    /// to an action this version does not know.
+    /// refused, and so is a chord the action does not take (`takes`), dropping
+    /// Escape from a fixed action, or any change to an action this version
+    /// does not know.
     ///
     /// @param id the action id
     /// @param chords the chords that remain, in list order
+    /// @param given_up a chord a settled clash takes from the action. A command
+    ///        of the game's table loses it even while another action has it
     /// @return true when the draft changed
-    bool set_chords(std::string_view id, std::vector<oa::ui::key_bindings::Chord> chords);
+    bool set_chords(
+        std::string_view id,
+        std::vector<oa::ui::key_bindings::Chord> chords,
+        const std::optional<oa::ui::key_bindings::Chord>& given_up = std::nullopt
+    );
 
     /// Drops the action's draft binding, so the layout under it returns.
     /// Escape on a fixed action returns with that layout. An action this
@@ -619,6 +712,15 @@ class Editor {
     /// @return one entry per chord the draft took
     [[nodiscard]] std::vector<DraftTake> draft_takes() const;
 
+    /// The other action whose key this is because the game reads it itself, in
+    /// a layer the action asked about meets. No layout can take such a key.
+    ///
+    /// @param id the action the chord would be bound to
+    /// @param chord the chord
+    /// @return that action's id, or empty when a layout may bind the chord
+    [[nodiscard]] std::string
+    game_reads(std::string_view id, const oa::ui::key_bindings::Chord& chord) const;
+
     /// The name SHARE… is packing. An empty name keeps SAVE FILE… disabled.
     ///
     /// @param name the name the player typed
@@ -656,6 +758,7 @@ class Editor {
     /// Everything one step of Undo puts back.
     struct Draft {
         oa::ui::key_bindings::Layout own{};
+        std::vector<TableKey> table{};
         oa::formats::oakeys::Helpers helpers{};
         bool number_keys{false};
         bool has_chosen{false};
@@ -676,6 +779,7 @@ class Editor {
             oa::ui::key_bindings::PointerScheme::right_click
         };
         oa::ui::key_bindings::Layout own{};
+        std::vector<TableKey> table{};
         oa::formats::oakeys::Helpers helpers{};
         std::vector<std::string> names{}; ///< each installed id, a tab, and its name
     };
@@ -735,6 +839,24 @@ class Editor {
 
     /// Forgets the kept bindings, rows and categories: the draft is changing.
     void forget_kept() noexcept;
+
+    /// Puts a table in the draft, and in the step of resolution it is.
+    ///
+    /// @param table the table's keys
+    void use_table(std::vector<TableKey> table);
+
+    /// Gives a command of the table these keys, and takes its others off it.
+    /// A key the list does not show stays: one past the fourth, or one that
+    /// another action has.
+    ///
+    /// @param id the command
+    /// @param chords the keys, each one the command takes
+    /// @param given_up a key the command loses even when it is not shown
+    void set_table_keys(
+        std::string_view id,
+        const std::vector<oa::ui::key_bindings::Chord>& chords,
+        const std::optional<oa::ui::key_bindings::Chord>& given_up
+    );
 
     /// The draft as it is now.
     ///
@@ -915,8 +1037,9 @@ mouse_look(const Editor& editor, oa::ui::key_bindings::PointerScheme scheme);
 
 /// The mouse table for one pointer scheme, by place.
 ///
-/// The places are while playing, the minimap, a build button and the
-/// whiteboard. A place with no role has one Free row. The scheme is the one
+/// The places are while playing, the minimap, the megamap, a build button and
+/// the whiteboard. A place with no role has one Free row, but the megamap,
+/// which is an option of the game, has none. The scheme is the one
 /// passed in. The layout's bindings are not changed.
 ///
 /// @param editor the bindings and the words
@@ -1045,6 +1168,14 @@ paired_chord(const oa::ui::key_bindings::Chord& chord, oa::ui::key_bindings::Pla
 /// @param action the action id
 /// @return the phrase
 [[nodiscard]] std::string context_phrase(const Editor& editor, std::string_view action);
+
+/// What a player reads when an action cannot take a chord (`Editor::takes`).
+///
+/// @param editor the editor
+/// @param action the id of a mouse or wheel action, or of a command of the
+///        game's own table
+/// @return the sentence, already looked up
+[[nodiscard]] std::string refused_trigger(const Editor& editor, std::string_view action);
 
 /// Takes a key while the prompt is waiting.
 ///

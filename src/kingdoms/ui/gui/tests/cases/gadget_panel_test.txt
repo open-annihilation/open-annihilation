@@ -1,0 +1,83 @@
+open-annihilation reference cases, format 1
+checksum 735f68696c401992
+What the game does in fixed cases, for gadget_panel_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+load_font_stream cases 3
+name	stream	handler_calls	table_load	result	first_call	call_count
+missing	305419896	0	0	4294967295	0	0
+installed	2271560481	1:0	8900624	42	0	1
+zero_stream	0	1:0	8900624	4294967295	1	1
+
+load_font_stream calls 2
+called	argument_count	result	arguments
+0	2	42	0:0	2271560481
+0	2	4294967295	0:0	0
+
+load_color_stream cases 3
+name	stream	handler_calls	table_load	result	first_call	call_count
+missing	305419896	0	0	4294967295	0	0
+installed	2271560481	1:0	15416336	99	0	1
+zero_stream	0	1:0	15416336	7	1	1
+
+load_color_stream calls 2
+called	argument_count	result	arguments
+0	2	99	0:0	2271560481
+0	2	7	0:0	0
+
+load_cursor_by_name cases 3
+name	cursor_name	handler_calls	table_load	result	first_call	call_count
+missing	305419896	0	0	4294967295	0	0
+installed	2271560481	1:0	10615824	64	0	1
+zero_name	0	1:0	10615824	1	1	1
+
+load_cursor_by_name calls 2
+called	argument_count	result	arguments
+0	2	64	0:0	2271560481
+0	2	1	0:0	0
+
+load_cursor_stream cases 3
+name	stream	handler_calls	table_load	result	first_call	call_count
+missing	305419896	0	0	4294967295	0	0
+installed	2271560481	1:0	9348112	23	0	1
+zero_stream	0	1:0	9348112	8	1	1
+
+load_cursor_stream calls 2
+called	argument_count	result	arguments
+0	2	23	0:0	2271560481
+0	2	8	0:0	0
+
+panel_load_from_stream cases 2
+name	panel	stream	result	first_call	call_count
+empty_stream	0:0	0	0:0	0	2
+live_stream	0:0	3735928559	0:0	2	2
+
+panel_load_from_stream calls 4
+called	argument_count	result	arguments
+0	2	0	0	-2:0
+1	2	0	0:0	0
+0	2	0	3735928559	-2:0
+1	2	0	0:0	3735928559
+
+slider_construct cases 1
+name	slider	store_maximum	store_value	store_step	store_track_start	store_track_end	store_repeat_count	store_repeat_delay	result	first_change	change_count	first_call	call_count
+fresh	0:0	9	9	9	9	9	9	9	939528192	0	10	0	3
+
+slider_construct changes 10
+buffer	offset	value
+0	0	0x10
+0	1	0xf7
+0	2	0xc2
+0	121	0x64
+0	125	0x32
+0	129	0x01
+0	133	0x00
+0	137	0x00
+0	141	0x00
+0	145	0x1e
+
+slider_construct calls 3
+called	argument_count	result	arguments
+0	1	0	0:0
+1	2	0	0:0	3
+2	2	0	0:0	2

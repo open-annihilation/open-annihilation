@@ -60,6 +60,10 @@ default. With On the map the hack leaves the double-click to the game: a
 left double-click selects the clicked unit's type on the whole map, as
 3.1c's does, and a right double-click is two of the game's right presses.
 
+A player can give **Select type on screen** another button in the key
+editor. Its double-click then takes the shortcut, choosing the unit under
+it first when it is not selected, and the left and right ones no longer do.
+
 #### Ctrl+S, Ctrl+B, Ctrl+F
 
 - Ctrl+S replaces the selection with the local player's finished mobile
@@ -115,15 +119,15 @@ This is a view rule: it changes only what this machine shows and how its own inp
 ### Implementation notes
 
 - The engine reads `UiRules::selection_shortcuts` (fields `enabled` and
-  `same_type_bitset_fix`); `src/app/runtime_hotkeys.cpp` reads the latter
+  `same_type_bitset_fix`); `src/totala/app/runtime_hotkeys.cpp` reads the latter
   for Ctrl+Z.
-- `src/sim/selection/include/oa/sim/selection/shortcuts.hpp` holds the
+- `src/totala/sim/selection/include/oa/sim/selection/shortcuts.hpp` holds the
   sets, the selections, the idle cycles, the drag filters and the queue
   step.
-- `src/app/runtime_selection_shortcuts.cpp` takes the double-click, the
-  Ctrl keys and the drag filters; `src/app/runtime_events.cpp` routes the
-  right double-click; `src/app/runtime_order_panel.cpp` sets the queue step.
-- Tests: `sim-selection-shortcuts` (`src/sim/selection/tests/shortcuts_test.cpp`)
+- `src/totala/app/runtime_selection_shortcuts.cpp` takes the double-click, the
+  Ctrl keys and the drag filters; `src/totala/app/runtime_events.cpp` routes the
+  right double-click; `src/totala/app/runtime_order_panel.cpp` sets the queue step.
+- Tests: `sim-selection-shortcuts` (`src/totala/sim/selection/tests/shortcuts_test.cpp`)
   and `ui-hud-order-panel` (the Ctrl queue step).
 
 ## Full configuration schema

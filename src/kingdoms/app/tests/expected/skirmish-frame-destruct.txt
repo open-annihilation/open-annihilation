@@ -1,0 +1,37 @@
+@circle-setup@
+Setup SHA-256: 3067d01560e7d15115045ac3041dbbc45187b1e64cc7953e8a7ea20f8c44e3eb
+@circle-ground@
+Play area: 512x432 pixels.
+@circle-loading@
+LIVE slot 54 ARAKING #14 XYZ 29360128,4128768,171966464 facing 32768 health 16000
+LIVE slot 277 TARNECRO #59 XYZ 166723584,4128768,36700160 facing 32768 health 16000
+Requested match seed: 7
+Order after tick 1: BUILD ARAAT slot 54 MobileBuild target XYZ 35651584,4128768,171966464
+Tick 100: state 1fd99f0a, units 3, players 2, projectiles 0
+Tick 200: state 091062a7, units 3, players 2, projectiles 0
+Tick 300: state 7a6c302f, units 3, players 2, projectiles 0
+Tick 400: state 0656dec2, units 4, players 2, projectiles 0
+Tick 500: state 4f34b9b7, units 4, players 2, projectiles 0
+Tick 600: state ad5a6763, units 4, players 2, projectiles 0
+Tick 700: state 2ead3285, units 4, players 2, projectiles 0
+Tick 800: state 05ab8a9a, units 4, players 2, projectiles 0
+Tick 900: state 4db6c49c, units 5, players 2, projectiles 0
+Tick 1000: state 099c1dfc, units 5, players 2, projectiles 0
+Tick 1100: state e6fac07b, units 5, players 2, projectiles 0
+Tick 1200: state f04eb9a5, units 5, players 2, projectiles 0
+Order after tick 1200: SelfDestruct slot 22
+Tick 1300: state 1144c2fb, units 4, players 2, projectiles 0
+Tick 1400: state 8c47c54e, units 4, players 2, projectiles 0
+Viewing seat 0, slot 54, build remaining 0.
+Model slot 54 at 256,217 layers 234,172..295,238 empty shadow projected
+FINAL slot 54 ARAKING #14 XYZ 33117816,4128768,172041504 facing 47631 health 16000
+FINAL slot 264 TARHELL #50 XYZ 171966464,4128768,41943040 facing 33386 health 3090
+FINAL slot 277 TARNECRO #59 XYZ 165202117,4128768,36705107 facing 42279 health 16000
+FINAL slot 299 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 5680
+SEARCH worked 6 seeds 2 expansions 34
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 249,2377 pixels, visible units: 1.
+Mixed shroud cells: 74.
+@renderer-ladder@
+Ticks run: 1470 of 1470.

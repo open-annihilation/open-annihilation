@@ -33,20 +33,16 @@ ARMCOM unit file, taken from the installation, carries the same values: there
 a commander must step past its point by more than a cell, as 3.1c's steering
 makes it.
 """
-import argparse
 import math
-import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+from native_offline import RUNNER
+
 
 PACKAGE = "ridge-racing-commander"
 MAP = "Over Crude Water"
@@ -145,24 +141,11 @@ def make_racing_mod(oa_tool, game_dir, workdir):
 
 
 def run(native, game_dir, package, workdir, name, stage, mod=None):
-    (workdir / f"{name}.stage").write_text(stage)
-    (workdir / f"{name}.conf").write_text(
-        "open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n"
-        f"\"Total Annihilation|SkirmishMap\" \"{MAP}\"\n")
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--preferences-file", str(workdir / f"{name}.conf"),
-         "--match-ticks", str(TICKS), "--seed", "1",
-         *(["--mutator", str(package)] if mod is None else ["--mod-dir", str(mod)]),
-         "--stage", str(workdir / f"{name}.stage"),
-         "--trace-digest", str(workdir / f"{name}.trace"),
-         "--trace-units", str(workdir / f"{name}.units")],
-        cwd=workdir, env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=600, check=False, capture_output=True, text=True, errors="replace")
-    output = result.stdout + result.stderr
-    if result.returncode != 0:
-        print(output, end="")
-        raise SystemExit(f"{name}: the staged run exited with {result.returncode}")
+    result, units = play_stage(
+        native, game_dir, workdir, name, stage, TICKS, "--seed", 1,
+        *(["--mutator", package] if mod is None else []), mod_dir=mod,
+        rows=[("Total Annihilation|SkirmishMap", MAP)], timeout=600)
+    output = native_check.printed(result)
     if (mod is None) != (f"mutators in play: {PACKAGE} 1.0" in output) or (
             mod is not None and "mutators in play" in output):
         print(output, end="")
@@ -170,7 +153,7 @@ def run(native, game_dir, package, workdir, name, stage, mod=None):
                          + (PACKAGE if mod is None else "none"))
     placed = [(int(slot), kind) for slot, kind, _, _ in PLACED.findall(result.stdout)]
     tracks = {}
-    for line in (workdir / f"{name}.units").read_text().splitlines():
+    for line in units.read_text().splitlines():
         fields = dict(FIELD.findall(line))
         if fields.get("owner") != "0":
             continue
@@ -238,19 +221,13 @@ def check_moves(name, commanders, moves, tracks, queued=()):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--packages", type=Path, required=True,
-                        help="tests/data/mutators/packages")
-    parser.add_argument("--oa-tool", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    native = arguments.native.absolute()
-    game_dir = arguments.game_dir.absolute()
+    arguments = native_check.arguments(
+        __doc__,
+        packages={"type": Path, "required": True, "help": "tests/data/mutators/packages"},
+        oa_tool={"type": Path, "required": True})
+    native = arguments.native
+    game_dir = arguments.game_dir
     package = (arguments.packages / PACKAGE).absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
 
@@ -293,7 +270,7 @@ def main():
                             "finished")
         # The same values with no mutator: the rows steer as 3.1c steers
         # them, so a commander steps past its point.
-        mod = make_racing_mod(arguments.oa_tool.absolute(), game_dir, workdir)
+        mod = make_racing_mod(arguments.oa_tool, game_dir, workdir)
         output, placed, tracks = run(native, game_dir, package, workdir, "unheld",
                                      stage_text(rows), mod)
         outputs["unheld"] = output
@@ -326,4 +303,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "fast commanders")

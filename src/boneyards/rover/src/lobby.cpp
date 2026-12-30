@@ -9,11 +9,17 @@
 
 #include "bags.h"
 #include "lobby_handlers.h"
+#include "oa/rover/profile.hpp"
 #include "wire_text.h"
 #include "protocol.h"
 #include "requests.h"
 #include "slots.h"
 #include "state.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <iterator>
+#include <utility>
 
 #include <string.h>
 
@@ -36,6 +42,15 @@ struct RoomGlobalNote {
 };
 
 static RoomGlobalNote g_room_global{};
+
+// The house of a room_info entry, noted before the member callback and taken by it.
+struct MemberHouseNote {
+    bool pending{};
+    bool known{};
+    uint32_t house_id{};
+};
+
+static MemberHouseNote g_member_house{};
 
 namespace {
 
@@ -246,7 +261,7 @@ bool same_name(const char* a, const char* b, int32_t limit) {
 /// Takes user_located, the locator's answer about the name slot 65 asked for, and hands it to the
 /// game.
 ///
-/// The name is matched on its first 15 characters whatever their case. Every field but loc_code,
+/// The name is matched on its first 16 characters whatever their case. Every field but loc_code,
 /// user_id, name and user_icon, command included, reaches the game in a bag, and the handler
 /// disarms. An answer missing one of those four is taken and ignored.
 ///
@@ -266,7 +281,7 @@ bool accept_user_located(
     if (!loc_code || !user_id || !name || !user_icon)
         return true;
     RoverUserLocatedHandler& located = handlers.lobby.user_located;
-    if (!same_name(located.name, rover_field_text(*name), kRoverLocateNameLimit))
+    if (!same_name(located.name, rover_field_text(*name), kRoverUserNameLimit))
         return false;
     static const char* const kPassedAlone[] = {
         kKeyLocCode, kRoverKeyUserId, kRoverKeyName, kKeyUserIcon
@@ -490,13 +505,15 @@ bool rover_offer_lobby_message(
         return accept_user_located(handlers, command, entry);
     case RoverHandlerId::GameLocated:
         return accept_game_located(handlers, command, entry);
+    case RoverHandlerId::Metagame:
+        return rover_accept_metagame(handlers, command, entry);
     default:
         break;
     }
     if (id == RoverHandlerId::ProfileInfo || id == RoverHandlerId::ProfileUpdated)
         return rover_offer_profile_message(handlers, id, command, entry);
     if ((id >= RoverHandlerId::RoomListFinal && id <= RoverHandlerId::ChatMessage) ||
-        id == RoverHandlerId::RoomCreated)
+        id == RoverHandlerId::ChatArea || id == RoverHandlerId::RoomCreated)
         return rover_offer_room_message(handlers, id, command, entry);
     if (id >= RoverHandlerId::BattlesEntered && id <= RoverHandlerId::BattlesLeft)
         return rover_offer_battle_message(handlers, id, command, entry);
@@ -564,9 +581,7 @@ void ROVER_CALL rover_locate_player(const char* username, RoverLocateFn located)
     RoverHandlerSet& handlers = g_rover_state->handlers;
     RoverUserLocatedHandler& pending = handlers.lobby.user_located;
     pending.callback = located;
-    rover_copy_bounded(
-        pending.name, name_text ? name_text : kRoverNoText, kRoverLocateNameLimit + 1
-    );
+    rover_copy_bounded(pending.name, name_text ? name_text : kRoverNoText, kRoverUserNameLimit + 1);
     rover_handler_rearm(handlers, RoverHandlerId::UserLocated);
     rover_send_to_boneyard(request_locate_user(name_text));
 }
@@ -605,6 +620,23 @@ bool rover_take_room_global(int32_t* global) {
         return false;
     if (global != nullptr)
         *global = g_room_global.global;
+    return true;
+}
+
+void rover_note_member_house(bool known, uint32_t house_id) {
+    g_member_house.pending = true;
+    g_member_house.known = known;
+    g_member_house.house_id = house_id;
+}
+
+bool rover_take_member_house(uint32_t* house_id) {
+    if (!g_member_house.pending)
+        return false;
+    g_member_house.pending = false;
+    if (!g_member_house.known)
+        return false;
+    if (house_id != nullptr)
+        *house_id = g_member_house.house_id;
     return true;
 }
 
@@ -674,6 +706,20 @@ void copy_match_field(
         *known = destination[0] != '\0';
 }
 
+/// Reads an optional id whole. A prefix could identify a different battle or offer.
+bool read_match_id(char (&id)[kRoverMatchmakingIdBytes], const RoverEntry& entry, const char* key) {
+    const RoverField* field = rover_entry_find(entry, key);
+    if (!field) {
+        id[0] = '\0';
+        return true;
+    }
+    const auto length = static_cast<size_t>(field->value_length);
+    if (length >= sizeof id || memchr(field->value, '\0', length))
+        return false;
+    memcpy(id, field->value, length + 1);
+    return true;
+}
+
 bool begin_match_request(const char* command, RoverRecord** record, RoverEntry** entry) {
     if (!g_rover_state || record == nullptr || entry == nullptr)
         return false;
@@ -694,6 +740,23 @@ void write_match_filters(RoverEntry& entry, const RoverMatchmakingQuery& query) 
     // Any planet, and a this-planet search with no known area, omit area_id.
     if (query.area_known && query.planets == 0)
         rover_entry_set_uint(entry, kRoverKeyAreaId, query.area_id);
+}
+
+/// Sends a QuickPlay or matchmaking decision only when the whole offer id fits.
+bool send_match_answer(const char* command, const char* offer_id, int32_t accept) {
+    char id_in[kRoverInterfaceTextBytes];
+    const char* id_text = rover_take_text(id_in, kRoverInterfaceTextBytes, offer_id);
+    if (id_text && strlen(id_text) > kRoverGameIdLimit)
+        return false;
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = nullptr;
+    if (!begin_match_request(command, &record, &entry))
+        return false;
+    rover_entry_set_int(*entry, kKeyAccept, accept);
+    if (id_text && id_text[0] != '\0')
+        rover_entry_set_string(*entry, kKeyOfferId, id_text);
+    rover_send_to_boneyard(record);
+    return true;
 }
 
 bool send_match_filters(const char* command, const RoverMatchmakingQuery* query) {
@@ -736,18 +799,7 @@ bool rover_matchmaking_cancel() {
 }
 
 bool rover_matchmaking_answer(const char* offer_id, int32_t accept) {
-    RoverRecord* record = nullptr;
-    RoverEntry* entry = nullptr;
-    if (!begin_match_request(kCommandMatchmakingAnswer, &record, &entry))
-        return false;
-    rover_entry_set_int(*entry, kKeyAccept, accept);
-    char id_in[kRoverMatchmakingIdBytes];
-    id_in[0] = '\0';
-    const char* id_text = rover_take_text(id_in, kRoverMatchmakingIdBytes, offer_id);
-    if (id_text != nullptr && id_text[0] != '\0')
-        rover_entry_set_string(*entry, kKeyOfferId, id_text);
-    rover_send_to_boneyard(record);
-    return true;
+    return send_match_answer(kCommandMatchmakingAnswer, offer_id, accept);
 }
 
 bool rover_matchmaking_offer(const RoverField& command, const RoverEntry& entry) {
@@ -763,7 +815,8 @@ bool rover_matchmaking_offer(const RoverField& command, const RoverEntry& entry)
     }
     if (rover_command_is(command, kCommandMatchmakingFound)) {
         RoverMatchmakingFound found{};
-        copy_match_field(found.offer_id, kRoverMatchmakingIdBytes, entry, kKeyOfferId, nullptr);
+        if (!read_match_id(found.offer_id, entry, kKeyOfferId))
+            return true;
         copy_match_field(found.name, kRoverMatchmakingNameBytes, entry, kRoverKeyName, nullptr);
         rover_entry_get_int(entry, kKeySkill, &found.skill, 0);
         rover_entry_get_int(entry, kKeyGameType, &found.game_type, 0);
@@ -776,13 +829,13 @@ bool rover_matchmaking_offer(const RoverField& command, const RoverEntry& entry)
     }
     if (rover_command_is(command, kCommandMatchmakingGo)) {
         RoverMatchmakingGo go{};
-        copy_match_field(go.offer_id, kRoverMatchmakingIdBytes, entry, kKeyOfferId, nullptr);
+        if (!read_match_id(go.offer_id, entry, kKeyOfferId) ||
+            !read_match_id(go.game_id, entry, kRoverKeyGameId))
+            return true;
+        go.game_known = go.game_id[0] != '\0';
         rover_entry_get_int(entry, kKeyResult, &go.result, 0);
         rover_entry_get_int(entry, kKeyRole, &go.role, 0);
         rover_entry_get_uint(entry, kRoverKeyAreaId, &go.area_id, 0);
-        copy_match_field(
-            go.game_id, kRoverMatchmakingIdBytes, entry, kRoverKeyGameId, &go.game_known
-        );
         copy_match_field(go.name, kRoverMatchmakingNameBytes, entry, kRoverKeyName, &go.name_known);
         rover_entry_get_int(entry, kKeyGameType, &go.game_type, 0);
         rover_entry_get_int(entry, kKeySkill, &go.skill, 0);
@@ -853,6 +906,10 @@ bool rover_quickplay_join(const RoverQuickPlayQuery* query) {
     rover_entry_set_int(*entry, kKeyPreferFavorite, query->prefer_favorite);
     if (query->prefer_favorite != 0 && query->favorite[0] != '\0')
         rover_entry_set_string(*entry, kKeyFavorite, query->favorite);
+    if (query->players != 0)
+        rover_entry_set_int(*entry, kKeyPlayers, query->players);
+    if (query->on_death != 0)
+        rover_entry_set_int(*entry, kKeyOnDeath, query->on_death);
     if (query->area_known)
         rover_entry_set_uint(*entry, kRoverKeyAreaId, query->area_id);
     rover_send_to_boneyard(record);
@@ -869,18 +926,7 @@ bool rover_quickplay_cancel() {
 }
 
 bool rover_quickplay_answer(const char* offer_id, int32_t accept) {
-    RoverRecord* record = nullptr;
-    RoverEntry* entry = nullptr;
-    if (!begin_match_request(kCommandQuickPlayAnswer, &record, &entry))
-        return false;
-    rover_entry_set_int(*entry, kKeyAccept, accept);
-    char id_in[kRoverMatchmakingIdBytes];
-    id_in[0] = '\0';
-    const char* id_text = rover_take_text(id_in, kRoverMatchmakingIdBytes, offer_id);
-    if (id_text != nullptr && id_text[0] != '\0')
-        rover_entry_set_string(*entry, kKeyOfferId, id_text);
-    rover_send_to_boneyard(record);
-    return true;
+    return send_match_answer(kCommandQuickPlayAnswer, offer_id, accept);
 }
 
 bool rover_quickplay_offer(const RoverField& command, const RoverEntry& entry) {
@@ -912,12 +958,12 @@ bool rover_quickplay_offer(const RoverField& command, const RoverEntry& entry) {
     }
     if (rover_command_is(command, kCommandQuickPlayFound)) {
         RoverQuickPlayFound found{};
-        copy_match_field(found.offer_id, kRoverMatchmakingIdBytes, entry, kKeyOfferId, nullptr);
+        if (!read_match_id(found.offer_id, entry, kKeyOfferId) ||
+            !read_match_id(found.game_id, entry, kRoverKeyGameId))
+            return true;
+        found.game_known = found.game_id[0] != '\0';
         rover_entry_get_int(entry, kKeyRole, &found.role, 0);
         rover_entry_get_uint(entry, kRoverKeyAreaId, &found.area_id, 0);
-        copy_match_field(
-            found.game_id, kRoverMatchmakingIdBytes, entry, kRoverKeyGameId, &found.game_known
-        );
         copy_match_field(found.name, kRoverQuickPlayBattleBytes, entry, kRoverKeyName, nullptr);
         copy_match_field(found.planet, kRoverQuickPlayPlanetBytes, entry, kKeyPlanet, nullptr);
         rover_entry_get_int(entry, kKeyGameType, &found.game_type, 0);
@@ -931,18 +977,196 @@ bool rover_quickplay_offer(const RoverField& command, const RoverEntry& entry) {
     }
     if (rover_command_is(command, kCommandQuickPlayWithdrawn)) {
         RoverQuickPlayWithdrawn withdrawn{};
-        copy_match_field(withdrawn.offer_id, kRoverMatchmakingIdBytes, entry, kKeyOfferId, nullptr);
-        copy_match_field(
-            withdrawn.game_id,
-            kRoverMatchmakingIdBytes,
-            entry,
-            kRoverKeyGameId,
-            &withdrawn.game_known
-        );
+        if (!read_match_id(withdrawn.offer_id, entry, kKeyOfferId) ||
+            !read_match_id(withdrawn.game_id, entry, kRoverKeyGameId))
+            return true;
+        withdrawn.game_known = withdrawn.game_id[0] != '\0';
         rover_entry_get_int(entry, kKeyReason, &withdrawn.reason, 0);
         if (g_quick_withdrawn != nullptr)
             g_quick_withdrawn(&withdrawn);
         return true;
     }
     return false;
+}
+
+// Houses are not an interface slot. The house consoles build their requests here and queue
+// them the same way as the other lobby requests, addressed to the houses service the active
+// profile names. Replies are offered from dispatch, before the armed handlers.
+namespace {
+
+constexpr char kCommandHouseInfoReq[] = "house_info_req";
+constexpr char kCommandSetHouseMemberInfo[] = "set_house_member_info";
+constexpr char kCommandSetHouseInfo[] = "set_house_info";
+constexpr char kCommandFindHouse[] = "find_house";
+constexpr char kCommandCreateHouse[] = "create_house";
+constexpr char kCommandHouseCore[] = "house_core";
+constexpr char kCommandHouseOverview[] = "house_overview";
+constexpr char kCommandHouseMembers[] = "house_members";
+constexpr char kCommandHouseHistory[] = "house_history";
+constexpr char kCommandHouseMemberInfoSetConf[] = "house_member_info_set_conf";
+constexpr char kCommandHouseInfoSetConf[] = "house_info_set_conf";
+constexpr char kCommandHouseCreatedConf[] = "house_created_conf";
+constexpr char kCommandHouseFound[] = "house_found";
+constexpr char kCommandSetAffiliation[] = "set_affiliation";
+constexpr char kCommandSetAffiliationConf[] = "set_affiliation_conf";
+
+constexpr char kKeyHouseId[] = "house_id";
+constexpr char kKeyMemberHouse[] = "houseid";
+constexpr char kKeyMember[] = "uid";
+constexpr char kKeyAffiliation[] = "affiliation";
+constexpr char kKeyHouseName[] = "house_name";
+constexpr char kKeyCrest[] = "crest";
+constexpr char kKeyCrestCode[] = "crest_code";
+constexpr char kKeyAllegiance[] = "allegiance";
+
+constexpr char kTypeDefaultCrest[] = "default_crest";
+
+constexpr int32_t kAffiliationHonour = 1;
+constexpr int32_t kAffiliationTerror = 2;
+
+RoverCommandHandlerFn g_house_reply = nullptr;
+
+/// Starts a request to the houses service that has no type, or returns null.
+RoverEntry* begin_house_request(const char* command, RoverRecord** record) {
+    if (g_rover_state == nullptr || !oa::rover::active_profile().has_metagame)
+        return nullptr;
+    return rover_add_request(record, RoverService::HouseManager, command);
+}
+
+/// Starts a request to the houses service with its type, or returns null.
+RoverEntry* begin_house_request(const char* command, const char* type, RoverRecord** record) {
+    if (type == nullptr || type[0] == '\0')
+        return nullptr;
+    RoverEntry* entry = begin_house_request(command, record);
+    if (entry != nullptr)
+        rover_entry_set_string(*entry, kRoverKeyType, type);
+    return entry;
+}
+
+} // namespace
+
+void rover_house_set_handler(RoverCommandHandlerFn reply) {
+    g_house_reply = reply;
+}
+
+bool rover_house_info_req(const char* type, uint32_t house_id) {
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandHouseInfoReq, type, &record);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_uint(*entry, kKeyHouseId, house_id);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_set_house_member_info(const char* type, uint32_t user_id, uint32_t house_id) {
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandSetHouseMemberInfo, type, &record);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_uint(*entry, kKeyMember, user_id);
+    rover_entry_set_uint(*entry, kKeyMemberHouse, house_id);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_find_house_default_crest(uint32_t crest) {
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandFindHouse, kTypeDefaultCrest, &record);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_uint(*entry, kKeyCrestCode, crest);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_create_house(const char* name, uint32_t crest, int32_t side) {
+    if (name == nullptr || name[0] == '\0' ||
+        (side != kAffiliationHonour && side != kAffiliationTerror))
+        return false;
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandCreateHouse, &record);
+    if (entry == nullptr)
+        return false;
+    char digits[9]{};
+    snprintf(digits, sizeof digits, "%x", static_cast<unsigned int>(crest));
+    rover_entry_set_string(*entry, kKeyHouseName, name);
+    rover_entry_set_string(*entry, kKeyCrest, digits);
+    rover_entry_set_string(*entry, kKeyAllegiance, side == kAffiliationTerror ? "T" : "H");
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_set_house_info(
+    uint32_t house_id,
+    const char* orders,
+    const char* creed,
+    const char* contact_info,
+    const char* house_desc
+) {
+    const std::pair<const char*, const char*> texts[] = {
+        {"orders", orders},
+        {"creed", creed},
+        {"contact_info", contact_info},
+        {"house_desc", house_desc},
+    };
+    const auto written = [](const auto& text) {
+        return text.second != nullptr && text.second[0] != '\0';
+    };
+    if (std::none_of(std::begin(texts), std::end(texts), written))
+        return false;
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = begin_house_request(kCommandSetHouseInfo, &record);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_uint(*entry, kKeyHouseId, house_id);
+    for (const auto& text : texts)
+        if (written(text))
+            rover_entry_set_string(*entry, text.first, text.second);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_set_affiliation(int32_t side) {
+    if (g_rover_state == nullptr || !oa::rover::active_profile().has_metagame ||
+        (side != kAffiliationHonour && side != kAffiliationTerror))
+        return false;
+    RoverRecord* record = nullptr;
+    RoverEntry* entry =
+        rover_add_request(&record, RoverService::UserManager, kCommandSetAffiliation);
+    if (entry == nullptr)
+        return false;
+    rover_entry_set_int(*entry, kKeyAffiliation, side);
+    rover_send_to_boneyard(record);
+    return true;
+}
+
+bool rover_house_offer(const RoverField& command, const RoverEntry& entry) {
+    const bool house_reply = rover_command_is(command, kCommandHouseCore) ||
+                             rover_command_is(command, kCommandHouseOverview) ||
+                             rover_command_is(command, kCommandHouseMembers) ||
+                             rover_command_is(command, kCommandHouseHistory) ||
+                             rover_command_is(command, kCommandHouseMemberInfoSetConf) ||
+                             rover_command_is(command, kCommandHouseInfoSetConf) ||
+                             rover_command_is(command, kCommandHouseCreatedConf) ||
+                             rover_command_is(command, kCommandHouseFound) ||
+                             rover_command_is(command, kCommandSetAffiliationConf);
+    if (!house_reply || !oa::rover::active_profile().has_metagame)
+        return false;
+    if (g_house_reply != nullptr) {
+        RoverPropertyBag* fields = rover_create_property_bag();
+        StagedString key;
+        StagedString value;
+        for (const RoverField* field = entry.first_field; field != nullptr;
+             field = rover_field_next(*field)) {
+            if (rover_text_equals(field->key, field->key_length, kRoverKeyCommand))
+                continue;
+            stage(key, rover_field_key(*field), field->key_length);
+            stage(value, rover_field_text(*field), field->value_length);
+            rover_bag_store_string(fields, &key.string, &value.string);
+        }
+        g_house_reply(rover_field_text(command), fields);
+        rover_release_field_bag(fields);
+    }
+    return true;
 }

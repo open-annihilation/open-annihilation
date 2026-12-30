@@ -85,24 +85,8 @@ inline constexpr const char* exit_to_windows = "Exit to the system?";
 // sound is on (BYStopThatIncessantDroning unset).
 inline constexpr const char* k_background_sound = "BGM";
 
-// What the Boneyards shows when its launch_game reply refuses a battle, by
-// the reply's result: 1 to 8, and any other.
-namespace launch_message {
-inline constexpr const char* wrong_player_type =
-    "INTERNAL:  the player i`s not the correct type to start/join the requested type of game in "
-    "that battle area";
-inline constexpr const char* refused[] = {
-    "User already in game",
-    "INTERNAL:  bad area id or user in incorrect area",
-    "INTERNAL:  failed to create the game info structure or add it to the gaem dictionary",
-    "INTERNAL:  some options specified by the user did not match the requested game type",
-    "Wrong password for game",
-    "Game is full",
-    wrong_player_type,
-    "Your account has been restricted from this type of game.",
-};
-inline constexpr const char* unknown = "INTERNAL:  Unknown failure";
-} // namespace launch_message
+// The one set of launch refusal texts, shared by both games.
+namespace launch_message = oa::boneyards::launch_message;
 
 // Frontend values the overlay writes (same numbering as the TA dispatcher).
 namespace frontend_value {
@@ -736,7 +720,8 @@ void boneyards_status_widget_enter(StatusWidget* widget);
 /// named, starts the GUI when it is down and opens the Main Frame while the
 /// battle still counts as launched, so a debriefing room reopens the Chat
 /// console in that room and otherwise the battle console opens again; then
-/// the battle no longer counts as launched, every playing sound stops, the
+/// the battle no longer counts as launched, every playing sound stops, BGM
+/// drones on the alternate route again while the background sound is on, the
 /// frontend state becomes 7 and the signal 1.
 ///
 /// @param[in,out] widget status widget; null does nothing
@@ -923,7 +908,7 @@ struct MainFrameProbe {
     // the name and clan it shows from the player's record ("" until the
     // reply has been read).
     uint32_t chat_pane_user_id;
-    char chat_pane_name[0x10];
+    char chat_pane_name[screens::kProfileNameCapacity];
     char chat_pane_clan[0x40];
     // The open Profile console's Profile.def description of its tab; ""
     // while no Profile console is open.
@@ -931,7 +916,7 @@ struct MainFrameProbe {
     // The open Profile console: whether it still waits for the player's
     // record, and the login name the record gives ("" until then).
     bool profile_receiving;
-    char profile_login_name[0x10];
+    char profile_login_name[screens::kProfileNameCapacity];
     // The open Profile console's view: whether it shows, the rows of its
     // ProfileList, the tab of its selected row (-1 none), its first
     // description line, and its status line; all false, 0 and "" while none

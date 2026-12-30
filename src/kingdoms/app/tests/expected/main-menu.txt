@@ -1,0 +1,28 @@
+Total Annihilation: Kingdoms
+Archives mounted: 16
+main menu
+MainMenu
+Version
+PlayComputer
+PlayStory
+Options
+PlayPlayer
+HelpText
+Exit
+Credits
+Background: anims/TitleScreen.jpg, 640x480
+Control Version: static at 174,408, 295x14, state 1 of 2, no picture, font times new roman (100b).gaf, text "v4.0BB  Open Annihilation v@PROJECT_VERSION@": its text is drawn.
+Control PlayComputer: button at 40,192, 149x188, state 2 of 3, picture singlemachine.gaf SingleMachine0 frame 2: the main menu makes it a movie button, which draws nothing at rest.
+Control PlayStory: button at 242,202, 148x192, state 2 of 3, picture bodgirl.gaf BODGirl0 frame 2: the main menu makes it a movie button, which draws nothing at rest.
+Control Options: button at 524,406, 58x56, state 2 of 3, picture MainScreen.gaf OptionsButton frame 2: its picture is drawn.
+Control PlayPlayer: button at 419,136, 161x243, state 2 of 3, picture multiknight.gaf MultiKnight0 frame 2: the main menu makes it a movie button, which draws nothing at rest.
+Control HelpText: static at 172,441, 296x31, state 1 of 2, no picture, font times new roman (100b).gaf, no text: nothing is drawn.
+Control Exit: button at 68,407, 39x51, state 2 of 3, picture MainScreen.gaf ExitButton frame 2: its picture is drawn.
+Control Credits: button at 67,20, 143x156, state 2 of 3, no picture: the main menu makes it a movie button, which draws nothing at rest.
+OA button oa.library Library / Games 520,12 48x48
+OA button oa.settings Open Annihilation settings 580,12 48x48
+The intro is not played.
+The main menu shows its background picture, its controls and the pointer. Options and Exit show themselves pressed while held, the help line names the control under the pointer, and Exit ends the game. Play the Machine opens skirmish setup. Credits plays over the menu.
+The frame is @presented@.
+The main menu is ready.
+@events@

@@ -8,6 +8,7 @@
 
 #include "oa/test/check.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
+#include "resolving.hpp"
 
 #include "oa/data/input_actions/actions.hpp"
 
@@ -31,6 +32,8 @@ namespace acts = oa::data::input_actions;
 
 using keys::Bound;
 using keys::Resolved;
+using resolving::chords_are;
+using resolving::find_bound;
 
 /// GUI files in the mod-sized set, about as many as a large mod has.
 constexpr int mod_files = 400;
@@ -89,19 +92,6 @@ keys::GuiKey gui_key(std::string_view stem, std::string_view gadget, char32_t le
     return key;
 }
 
-/// Finds an action in a result.
-///
-/// @param resolved the result
-/// @param id the action id
-/// @return the action, or null
-const Bound* find_bound(const Resolved& resolved, std::string_view id) {
-    for (const Bound& bound : resolved.actions) {
-        if (bound.id == id)
-            return &bound;
-    }
-    return nullptr;
-}
-
 /// The contexts of one action, or a value no action has when it is missing.
 ///
 /// @param resolved the result
@@ -110,23 +100,6 @@ const Bound* find_bound(const Resolved& resolved, std::string_view id) {
 uint32_t contexts_of(const Resolved& resolved, std::string_view id) {
     const Bound* bound = find_bound(resolved, id);
     return bound != nullptr ? bound->contexts : ~uint32_t{0};
-}
-
-/// Reports whether the action's chords are exactly these texts, in order.
-///
-/// @param bound the action, or null
-/// @param texts the texts
-/// @return true when they match
-bool chords_are(const Bound* bound, std::initializer_list<std::string_view> texts) {
-    if (bound == nullptr || bound->chords.size() != texts.size())
-        return false;
-    std::size_t index = 0;
-    for (const std::string_view text : texts) {
-        if (keys::chord_text(bound->chords[index].chord) != text)
-            return false;
-        ++index;
-    }
-    return true;
 }
 
 /// Reports whether two resolutions hold the same actions, chords, unknown

@@ -1,0 +1,215 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The seven-slot track list, a carry link and a drop, and the heading between two points.
+
+#include "oa/kingdoms/sim/movement/track.hpp"
+#include "carry_pool.hpp"
+
+#include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
+#include "oa/kingdoms/sim/movement/not_implemented.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <span>
+#include <string_view>
+
+namespace oa::kingdoms::sim::movement {
+using oa::base::game_math::wrap_sub;
+
+namespace {
+
+/// Names the link routine in a message.
+constexpr std::string_view k_link = "sim_link_carried_unit";
+
+/// Names the drop routine in a message.
+constexpr std::string_view k_drop = "sim_drop_carried_if_clear";
+
+/// Bits of one half of a packed pair.
+constexpr int coord_half_shift = 16;
+
+/// Entries the track list can hold. A count of this many closes the list.
+constexpr int track_limit = 7;
+
+/// A closed track list. The count byte is all ones.
+constexpr int track_closed = -1;
+
+/// How far the track count moves on an append or a removal.
+constexpr int track_count_step = 1;
+
+/// Entries skipped at the end of a track search. The last entry is not compared.
+constexpr int track_last_skip = 1;
+
+/// Bytes from one unit to the next in the pool.
+constexpr uint32_t unit_stride = 0x138;
+
+/// Slot zero is never a child.
+constexpr uint16_t empty_slot = 0;
+
+/// Flag word sent with every carry link.
+constexpr int32_t carry_flag = 1;
+
+/// Piece sent when a drop clears the carrier.
+constexpr int32_t drop_piece = -1;
+
+/// Mode sent when a drop clears the carrier.
+constexpr int32_t drop_mode = 1;
+
+/// Select argument of the footprint test.
+constexpr int32_t move_select = 1;
+
+/// Occupied argument of the footprint test.
+constexpr int32_t move_occupied = 0;
+
+/// Half a turn. A heading past this is negative. The half turn itself is
+/// negative when the x difference is negative and positive otherwise.
+constexpr int32_t heading_half_turn = 0x8000;
+
+/// One full turn, in heading units.
+constexpr int32_t heading_turn = 65536;
+
+static_assert(unit_stride == sizeof(KingdomsUnit));
+
+/// Shared heading of a planar difference as a signed 32-bit word, from -32768
+/// to 32768. Anything past the half turn is negative. The half turn itself is
+/// -32768 when the x difference is negative and 32768 otherwise.
+[[nodiscard]] int32_t signed_heading(int32_t dx, int32_t dz) noexcept {
+    const uint16_t word = oa::base::game_math::direction(dx, dz);
+    if (static_cast<int32_t>(word) > heading_half_turn)
+        return static_cast<int32_t>(word) - heading_turn;
+    if (static_cast<int32_t>(word) == heading_half_turn && dx < 0)
+        return heading_half_turn - heading_turn;
+    return static_cast<int32_t>(word);
+}
+
+/// Prints the routine, `: missing unit pool`, then ends the program.
+[[noreturn]] void missing_pool(std::string_view routine) noexcept {
+    std::fprintf(
+        stderr, "%.*s: missing unit pool\n", static_cast<int>(routine.size()), routine.data()
+    );
+    std::fflush(stderr);
+    std::abort();
+}
+
+} // namespace
+
+/// The child slot, or null when the slot is empty, outside the pool, or dead.
+///
+/// A slot the match bounds accept and this pool does not hold ends the program
+/// and names the routine and the pool.
+[[nodiscard]] KingdomsUnit* carried_unit(
+    const KingdomsGame& game, std::span<KingdomsUnit> units, uint16_t slot, std::string_view routine
+) {
+    if (slot == empty_slot)
+        return nullptr;
+    const uint32_t begin = game.unit_array_begin;
+    const uint32_t end = game.unit_array_end;
+    const uint32_t address = begin + static_cast<uint32_t>(slot) * unit_stride;
+    if (address == 0 || address < begin || address > end)
+        return nullptr;
+    if (static_cast<std::size_t>(slot) >= units.size())
+        missing_pool(routine);
+    KingdomsUnit& unit = units[slot];
+    if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
+        return nullptr;
+    return &unit;
+}
+
+namespace {
+
+/// The child's cell as one word, low half x and high half z.
+[[nodiscard]] uint32_t packed_cell(const KingdomsUnit& unit) noexcept {
+    return static_cast<uint16_t>(unit.cell[0]) |
+           (static_cast<uint32_t>(static_cast<uint16_t>(unit.cell[1])) << coord_half_shift);
+}
+
+} // namespace
+
+void sim_push_track_slot(KingdomsUnit& unit, uint16_t slot) noexcept {
+    if (slot == unit.slot_index)
+        return;
+    if (unit.track_count == track_limit)
+        unit.track_count = static_cast<int8_t>(track_closed);
+    if (unit.track_count > track_limit || unit.track_count < track_closed)
+        unit.track_count = static_cast<int8_t>(track_closed);
+    if (unit.track_count != track_closed) {
+        unit.track_unit[unit.track_count] = slot;
+        unit.track_count = static_cast<int8_t>(unit.track_count + track_count_step);
+    }
+}
+
+void sim_remove_track_slot(KingdomsUnit& unit, uint16_t slot) noexcept {
+    if (slot == unit.slot_index)
+        return;
+    if (unit.track_count > track_limit || unit.track_count < track_closed)
+        unit.track_count = static_cast<int8_t>(track_closed);
+    if (unit.track_count == track_closed)
+        return;
+    const int32_t count = unit.track_count;
+    const int32_t last = count - track_last_skip;
+    for (int32_t index = 0; index < last; ++index) {
+        if (unit.track_unit[index] == slot) {
+            unit.track_unit[index] = unit.track_unit[count - track_last_skip];
+            break;
+        }
+    }
+    unit.track_count = static_cast<int8_t>(unit.track_count - track_count_step);
+}
+
+void sim_link_carried_unit(
+    const KingdomsGame& game,
+    std::span<KingdomsUnit> units,
+    KingdomsUnit* owner,
+    oa_ref32 owner_id,
+    uint16_t slot,
+    int32_t piece,
+    int32_t mode,
+    const CarryHooks& hooks
+) {
+    KingdomsUnit* child = carried_unit(game, units, slot, k_link);
+    if (child == nullptr)
+        return;
+    if (child->carrier != 0 && child->carrier != owner_id)
+        return;
+    if (hooks.send_carry_link == nullptr)
+        not_implemented("send_carry_link");
+    hooks.send_carry_link(hooks.carry, *child, owner, piece, mode, carry_flag);
+}
+
+void sim_drop_carried_if_clear(
+    const KingdomsGame& game,
+    std::span<KingdomsUnit> units,
+    oa_ref32 owner_id,
+    uint16_t slot,
+    const CarryHooks& hooks
+) {
+    KingdomsUnit* child = carried_unit(game, units, slot, k_drop);
+    if (child == nullptr)
+        return;
+    if (child->carrier != owner_id)
+        return;
+    if (hooks.test_move_cells == nullptr)
+        not_implemented("test_move_cells");
+    const int32_t open = hooks.test_move_cells(
+        hooks.context,
+        child->def,
+        child->slot_index,
+        packed_cell(*child),
+        move_select,
+        move_occupied
+    );
+    if (open == 0)
+        return;
+    if (hooks.send_carry_link == nullptr)
+        not_implemented("send_carry_link");
+    hooks.send_carry_link(hooks.carry, *child, nullptr, drop_piece, drop_mode, carry_flag);
+}
+
+int32_t sim_heading_between_points(const WorldPoint& from, const WorldPoint& to) noexcept {
+    return signed_heading(wrap_sub(from.x, to.x), wrap_sub(from.z, to.z));
+}
+
+} // namespace oa::kingdoms::sim::movement

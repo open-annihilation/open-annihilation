@@ -6,9 +6,9 @@ and OA's own screens in the modern look, drawn through FreeType from fonts
 that travel with the game. Every platform
 draws it the same way, pixel for pixel: macOS, Windows (XP included) and
 Linux. The application draws game text through it
-([runtime_game_text.cpp](../../app/runtime_game_text.cpp)), with the
+([runtime_game_text.cpp](../../totala/app/runtime_game_text.cpp)), with the
 outline, shadow and background of
-[oa/present/game_text.hpp](../../present/include/oa/present/game_text.hpp).
+[oa/present/game_text.hpp](../../present/game-text/include/oa/present/game_text.hpp).
 
 ## The fonts
 
@@ -116,7 +116,7 @@ beside the executable elsewhere. Their licences are in the repository's
   open: a language pack is then updated, rolled back or removed while its
   font is shown. Elsewhere the face reads its file as the base faces do.
   `remove_pack_faces` drops every pack face and every glyph
-  drawn from one, so a face added afterwards may reuse an index without
+  and shaped run drawn from one, so a face added afterwards may reuse an index without
   drawing the glyphs of the face that left. `pack_face_count` and `has_face`
   report what is open. `face_file_opens` tells whether FreeType opens a file
   as a scalable font.
@@ -172,6 +172,14 @@ sizes and never under 7 px, mono at every size.
 - Each glyph is drawn once per font, size, weight and rendering and kept, up
   to `FontStack::kept_glyphs`; past it, the glyphs used longest ago are
   forgotten, and only between lines.
+- Each run of Bengali or Devanagari letters, a word as a rule, is shaped once
+  per font, size, rendering and script and kept, for measuring and drawing
+  alike: the applications measure and draw their captions again on every
+  frame. The runs kept take at most `FontStack::kept_shaping_bytes` (1 MiB);
+  past it, the runs used longest ago are forgotten. HarfBuzz's font for a face
+  at a size stays open too, for the eight used last (about 100 KiB each), so a
+  new word loads neither the widths nor the shaping rules again. `add_face` and
+  `remove_pack_faces` forget the runs and close those fonts.
 - One thread at a time uses a stack. The drawing is the view's alone: it
   reads no game state and writes none.
 
@@ -206,7 +214,11 @@ their families in the sans faces (`interface_faces_go_first`), and
 `face_file_opens` accepting each bundled file and refusing a text file and
 a missing path, and in the Windows 95 build an open stack leaving each of
 its font files free for an exclusive open
-(`an_open_stack_closes_its_font_files`).
+(`an_open_stack_closes_its_font_files`). In a build that shapes it also
+checks that a line measured or drawn again is not shaped again, with the
+picture a stack that kept nothing draws, until the faces change
+(`keeps_shaped_runs`), and that the shaped runs stay within their bound and
+the one used longest ago is forgotten (`shaped_runs_keep_their_bound`).
 `platform-text-font-pixels`
 runs the same program with `--pixels`: "Ab", a Chinese character and an emoji
 in bold at 14 px, mono, pixel for pixel as FreeType 2.14.3 draws them; it

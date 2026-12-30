@@ -5,6 +5,7 @@
 // only here, as the value the loader uses. A presence test does not read
 // that value: it asks whether the key is written.
 #include "oa/data/mutation_rules/apply.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/data/field_schema.hpp"
 #include "oa/formats/tdf/number.hpp"
@@ -16,6 +17,9 @@
 #include <string_view>
 
 namespace oa::data::mutation_rules {
+
+using base::text::iequals;
+
 namespace tdf = oa::formats::tdf;
 namespace fields = oa::data::field_schema;
 namespace defs = oa::data::defs;
@@ -45,21 +49,6 @@ char fold_path_byte(char byte) {
     if (byte == '\\')
         return '/';
     return fold_ascii(byte);
-}
-
-/// Reports whether two texts are the same without regard to ASCII case.
-///
-/// @param left a text
-/// @param right another text
-/// @return true when they fold to the same bytes
-bool same_text(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (size_t offset = 0; offset < left.size(); ++offset) {
-        if (fold_ascii(left[offset]) != fold_ascii(right[offset]))
-            return false;
-    }
-    return true;
 }
 
 /// Reports whether `haystack` contains `needle`, ignoring ASCII case.
@@ -216,7 +205,7 @@ bool positive_met(const tdf::Block* record, Schema schema, const sm::Need& need)
         compared = owned;
     }
     if (need.kind == sm::NeedKind::equals)
-        return same_text(compared, need.text);
+        return iequals(compared, need.text);
     return contains_text(compared, need.text);
 }
 

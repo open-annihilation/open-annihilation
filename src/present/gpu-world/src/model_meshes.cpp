@@ -4,16 +4,17 @@
 // 3DO models as card-ready meshes: triangles, textures, piece hierarchy,
 // the vertex normals and the projection.
 #include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/base/geometry.hpp"
-#include "oa/present/palette_tables.hpp"
-#include "oa/sim/model_runtime/instance.hpp"
+#include "oa/present/model_pipeline.hpp"
+#include "oa/present/surface/palette.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <memory>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -25,11 +26,12 @@ using formats::objects3d::FixedVector3;
 using formats::objects3d::kNoObject;
 
 constexpr std::size_t quad_corners = 4;
-constexpr int32_t shade_rows = 32;
 constexpr uint8_t opaque = 255;
 constexpr uint8_t white = 255;
 constexpr uint32_t fan_from_first_corner = 0;
 constexpr uint32_t fan_from_second_corner = 1;
+/// A picture's far edge in a face's own coordinates (scene::PicturePoint).
+constexpr float picture_coordinate_unit = 65536.0F;
 
 /// Folds ASCII upper case to lower case, as the texture library keys its sequences.
 ///
@@ -43,13 +45,7 @@ std::string folded(std::string_view text) {
     return out;
 }
 
-/// Negates a 16.16 coordinate with 32-bit wrap, as the loader puts a model on its axes.
-///
-/// @param value coordinate
-/// @return the negated coordinate; -2^31 stays -2^31
-int32_t negate(int32_t value) noexcept {
-    return std::bit_cast<int32_t>(0U - std::bit_cast<uint32_t>(value));
-}
+using oa::base::game_math::wrap_neg;
 
 /// Converts a 16.16 coordinate to world units, counting a value a float cannot hold.
 ///
@@ -71,13 +67,7 @@ int32_t floor_pixel(float value) noexcept {
     return static_cast<int32_t>(std::floor(value));
 }
 
-/// Returns the whole part of a 16.16 coordinate, rounding toward negative infinity.
-///
-/// @param value 16.16 coordinate
-/// @return the whole part
-int32_t whole(int32_t value) noexcept {
-    return value >> 16;
-}
+using oa::base::game_math::signed_high_word;
 
 /// The frame corner each corner of a textured primitive maps to, 0 to 1 along each axis.
 ///
@@ -202,11 +192,11 @@ struct RestOrigin {
 /// What a build keeps while it walks a model.
 struct Builder {
     const formats::objects3d::Model& model;
-    const model::PreparedModel& prepared;
-    const model::TextureLibrary& textures;
+    const scene::MeshModel& prepared;
     const Palette& palette;
     float gamma{};
     ModelMesh& mesh;
+    bool textured_triangles{}; ///< ModelPolicy::textured_triangles
     std::unordered_map<std::string, uint32_t> texture_index;
     std::vector<FixedVector3> points;
     std::vector<VertexNormal> normals;
@@ -215,17 +205,6 @@ struct Builder {
     /// Refuses the model with a message.
     static MeshBuildError refuse(const char* message, uint32_t object, uint32_t primitive) {
         return {message, object, primitive};
-    }
-
-    /// Checks a model's hierarchy as the model runtime checks it before instancing.
-    ///
-    /// @return the fault, or null
-    const char* hierarchy_fault() const {
-        // A non-owning handle: the check only reads the model.
-        const std::shared_ptr<const formats::objects3d::Model> borrowed(
-            std::shared_ptr<const formats::objects3d::Model>{}, &model
-        );
-        return sim::model_runtime::model_hierarchy_error(borrowed);
     }
 
     /// Checks every primitive of an object the mesh will walk.
@@ -239,30 +218,28 @@ struct Builder {
             return refuse("3DO object has too many vertices", oi, 0);
         if (object.primitives.size() > max_object_primitives)
             return refuse("3DO object has too many primitives", oi, 0);
-        if (prep.primitives.size() != object.primitives.size())
+        if (prep.faces.size() != object.primitives.size())
             return refuse("prepared object does not match the model's", oi, 0);
-        for (std::size_t pi = first_primitive(prep); pi < prep.primitives.size(); ++pi) {
-            const auto& primitive = prep.primitives[pi];
-            if (primitive.source_index >= object.primitives.size())
+        for (std::size_t pi = first_primitive(prep); pi < prep.faces.size(); ++pi) {
+            const uint32_t drawn = prep.faces[pi].primitive;
+            if (drawn >= object.primitives.size())
                 return refuse(
                     "prepared primitive names no primitive of the object",
                     oi,
                     static_cast<uint32_t>(pi)
                 );
-            const auto& source = object.primitives[primitive.source_index];
+            const auto& source = object.primitives[drawn];
             if (source.vertex_indices.size() > max_primitive_corners)
-                return refuse("3DO primitive has too many corners", oi, primitive.source_index);
+                return refuse("3DO primitive has too many corners", oi, drawn);
             for (const uint16_t index : source.vertex_indices)
                 if (index >= object.vertices.size())
-                    return refuse(
-                        "3DO primitive names a vertex past the object's", oi, primitive.source_index
-                    );
+                    return refuse("3DO primitive names a vertex past the object's", oi, drawn);
         }
         return {};
     }
 
     /// Returns the first primitive drawn: the selection primitive, when there is one, is skipped.
-    static std::size_t first_primitive(const model::PreparedObject& prep) noexcept {
+    static std::size_t first_primitive(const scene::MeshObject& prep) noexcept {
         return prep.skips_first ? 1 : 0;
     }
 
@@ -271,7 +248,7 @@ struct Builder {
         points.clear();
         points.reserve(object.vertices.size());
         for (const FixedVector3& vertex : object.vertices)
-            points.push_back({negate(vertex.x), vertex.y, negate(vertex.z)});
+            points.push_back({wrap_neg(vertex.x), vertex.y, wrap_neg(vertex.z)});
     }
 
     /// Places a piece's origin at rest: its parent's origin plus its offset,
@@ -289,48 +266,66 @@ struct Builder {
         rest[oi] = origin;
     }
 
-    /// Finds or adds the mesh's entry for a prepared primitive's texture.
+    /// Names the picture of a face of a pack's model: pack_texture_mark and
+    /// the address of its picture, or of the first of its pictures.
     ///
-    /// @param primitive prepared primitive with a texture
-    /// @param source the 3DO primitive, whose texture name keys the library
-    /// @param[out] index the entry's index
-    /// @return false when the library has no such sequence
-    bool texture_of(
-        const model::PreparedPrimitive& primitive,
-        const formats::objects3d::Primitive& source,
-        uint32_t& index
-    ) {
-        std::string key = folded(source.texture_name);
-        if (const auto found = texture_index.find(key); found != texture_index.end()) {
-            index = found->second;
-            return true;
-        }
-        const auto sequence = textures.sequences.find(key);
-        if (sequence == textures.sequences.end())
-            return false;
-        const model::TextureSequence& entry = sequence->second;
+    /// @param face a face with corners of its own
+    /// @return the name
+    static std::string pack_texture_name(const scene::MeshFace& face) {
+        const void* picture = face.colours;
+        if (picture == nullptr)
+            picture = face.picture != nullptr ? face.picture : face.sequence.data();
+        return pack_texture_mark + std::to_string(reinterpret_cast<uintptr_t>(picture));
+    }
+
+    /// Finds or adds the mesh's entry for a face's texture.
+    ///
+    /// @param face prepared face with a texture
+    /// @param source the 3DO primitive, whose texture name tells the textures apart
+    /// @return the entry's index
+    uint32_t texture_of(const scene::MeshFace& face, const formats::objects3d::Primitive& source) {
+        // A pack's face is told apart by its picture: every face of a piece
+        // names the one sequence the game's own piece showed.
+        std::string key =
+            face.corners.empty() ? folded(source.texture_name) : pack_texture_name(face);
+        if (const auto found = texture_index.find(key); found != texture_index.end())
+            return found->second;
         MeshTexture texture;
         texture.name = key;
-        texture.sequence = &entry;
-        texture.frame_count = static_cast<uint16_t>(entry.frames.size());
-        if (!entry.frames.empty()) {
-            texture.width = entry.frames.front().width;
-            texture.height = entry.frames.front().height;
-            texture.readable = entry.frames.front().data != nullptr;
-            for (const Sprite& frame : entry.frames)
-                if (frame.width != texture.width || frame.height != texture.height)
-                    texture.frame_sizes_vary = true;
+        if (face.colours != nullptr) {
+            texture.colours = face.colours;
+            texture.width = static_cast<uint16_t>(face.colours->width);
+            texture.height = static_cast<uint16_t>(face.colours->height);
+            texture.readable = face.colours->texels != nullptr;
+            const auto index = static_cast<uint32_t>(mesh.textures.size());
+            mesh.textures.push_back(std::move(texture));
+            texture_index.emplace(std::move(key), index);
+            return index;
         }
-        if ((primitive.flags & model::primitive_team) != 0)
+        texture.frames =
+            face.picture != nullptr ? std::span(face.picture, std::size_t{1}) : face.sequence;
+        texture.frame_count = static_cast<uint16_t>(texture.frames.size());
+        const scene::FacePicture& first = texture.frames.front();
+        texture.width = static_cast<uint16_t>(first.width);
+        texture.height = static_cast<uint16_t>(first.height);
+        texture.readable = first.indices != nullptr;
+        for (const scene::FacePicture& frame : texture.frames)
+            if (frame.width != first.width || frame.height != first.height)
+                texture.frame_sizes_vary = true;
+        // A face with one picture shows it whatever the side: only a sequence
+        // holds a picture for each team.
+        if (face.picture != nullptr)
+            texture.kind = TextureKind::fixed;
+        else if ((face.flags & scene::face_team) != 0)
             texture.kind = TextureKind::team;
-        else if ((primitive.flags & model::primitive_animated) != 0)
+        else if ((face.flags & scene::face_animated) != 0)
             texture.kind = TextureKind::animated;
         else
             texture.kind = TextureKind::fixed;
-        index = static_cast<uint32_t>(mesh.textures.size());
+        const auto index = static_cast<uint32_t>(mesh.textures.size());
         mesh.textures.push_back(std::move(texture));
         texture_index.emplace(std::move(key), index);
-        return true;
+        return index;
     }
 
     /// Chooses the corner a four-cornered primitive's triangles fan from,
@@ -362,51 +357,53 @@ struct Builder {
         MeshPiece piece;
         piece.object_index = oi;
         piece.parent = object.parent == kNoObject ? no_piece : object.parent;
-        piece.offset_x = to_world(negate(object.offset_from_parent.x), mesh.inexact_positions);
+        piece.offset_x = to_world(wrap_neg(object.offset_from_parent.x), mesh.inexact_positions);
         piece.offset_y = to_world(object.offset_from_parent.y, mesh.inexact_positions);
-        piece.offset_z = to_world(negate(object.offset_from_parent.z), mesh.inexact_positions);
+        piece.offset_z = to_world(wrap_neg(object.offset_from_parent.z), mesh.inexact_positions);
         piece.first_vertex = static_cast<uint32_t>(mesh.vertices.size());
         piece.first_primitive = static_cast<uint32_t>(mesh.primitives.size());
         place_at_rest(oi, piece);
         load_points(object);
         vertex_normals(object, prep, points, normals);
-        for (std::size_t pi = first_primitive(prep); pi < prep.primitives.size(); ++pi) {
-            const model::PreparedPrimitive& primitive = prep.primitives[pi];
-            const formats::objects3d::Primitive& source = object.primitives[primitive.source_index];
-            const std::size_t count = source.vertex_indices.size();
+        for (std::size_t pi = first_primitive(prep); pi < prep.faces.size(); ++pi) {
+            const scene::MeshFace& face = prep.faces[pi];
+            const formats::objects3d::Primitive& source = object.primitives[face.primitive];
+            // A pack's face is the corners it has coordinates for.
+            const bool own = !face.corners.empty();
+            const std::size_t count =
+                own ? std::min(face.corners.size(), source.vertex_indices.size())
+                    : source.vertex_indices.size();
             MeshPrimitive run;
-            run.source_index = primitive.source_index;
+            run.source_index = face.primitive;
             run.prepared_index = static_cast<uint32_t>(pi);
-            if ((primitive.flags & model::primitive_colored) != 0) {
-                run.palette_index = primitive.color;
+            if ((face.flags & scene::face_colored) != 0) {
+                run.palette_index = face.color;
                 if (count < 3) {
                     ++mesh.dropped_short_primitives;
                     continue;
                 }
             } else {
-                if (source.texture_name.empty() ||
-                    (primitive.frame == nullptr && primitive.texture == nullptr)) {
+                if ((!own && source.texture_name.empty()) ||
+                    (face.picture == nullptr && face.sequence.empty() && face.colours == nullptr)) {
                     ++mesh.dropped_invisible_primitives;
                     continue;
                 }
-                if (count != quad_corners) {
+                if (own ? count < 3
+                        : count != quad_corners && !(textured_triangles && count == 3)) {
                     ++mesh.dropped_textured_primitives;
                     continue;
                 }
-                if (!texture_of(primitive, source, run.texture))
-                    return refuse(
-                        "prepared primitive names a texture the library lacks",
-                        oi,
-                        primitive.source_index
-                    );
+                run.texture = texture_of(face, source);
                 run.flags = primitive_flag_textured;
-                if ((primitive.flags & model::primitive_team) != 0)
+                if (own)
+                    run.flags |= primitive_flag_own_corners;
+                if ((face.flags & scene::face_team) != 0)
                     run.flags |= primitive_flag_team;
-                else if ((primitive.flags & model::primitive_animated) != 0)
+                else if ((face.flags & scene::face_animated) != 0)
                     run.flags |= primitive_flag_animated;
             }
             if (mesh.vertices.size() + count > max_mesh_vertices)
-                return refuse("mesh has too many vertices", oi, primitive.source_index);
+                return refuse("mesh has too many vertices", oi, face.primitive);
             const auto base = static_cast<uint32_t>(mesh.vertices.size());
             run.first_vertex = base;
             run.corner_count = static_cast<uint16_t>(count);
@@ -425,7 +422,12 @@ struct Builder {
                 vertex.flags = run.flags;
                 vertex.alpha = opaque;
                 if ((run.flags & primitive_flag_textured) != 0) {
-                    const auto [u, v] = texture_corner(k);
+                    const auto [u, v] =
+                        own ? std::pair{
+                                  static_cast<float>(face.corners[k].u) / picture_coordinate_unit,
+                                  static_cast<float>(face.corners[k].v) / picture_coordinate_unit
+                              }
+                            : texture_corner(k);
                     vertex.u = u;
                     vertex.v = v;
                     vertex.red = white;
@@ -472,21 +474,27 @@ PixelPoint pixel_of_model_point(float x, float y, float z, int32_t depth_base) n
 }
 
 PixelPoint pixel_of_model_point(const FixedVector3& point, int32_t depth_base) noexcept {
-    const int32_t height = whole(point.y);
+    const auto projected = model_pipeline::project_screen(
+        signed_high_word(point.x),
+        signed_high_word(point.y),
+        signed_high_word(wrap_neg(point.z)),
+        false
+    );
     PixelPoint pixel;
-    pixel.x = whole(point.x);
-    pixel.y = whole(negate(point.z)) - (height >> 1);
-    pixel.depth = depth_base + static_cast<int16_t>(static_cast<uint16_t>(height));
+    pixel.x = projected.x;
+    pixel.y = projected.y;
+    // The depth keeps the height's low 16 bits, as today's raster reads them.
+    pixel.depth = depth_base + static_cast<int16_t>(static_cast<uint16_t>(projected.depth));
     return pixel;
 }
 
 MeshBuildError build_model_mesh(
     const formats::objects3d::Model& model,
-    const model::PreparedModel& prepared,
-    const model::TextureLibrary& textures,
+    const scene::MeshModel& prepared,
     const Palette& palette,
     float gamma,
-    ModelMesh& mesh
+    ModelMesh& mesh,
+    const ModelPolicy& policy
 ) {
     mesh = {};
     if (model.objects.empty())
@@ -499,8 +507,10 @@ MeshBuildError build_model_mesh(
         return Builder::refuse("prepared model's model has been freed", 0, 0);
     if (prepared.objects.size() != model.objects.size())
         return Builder::refuse("prepared model does not match the model", 0, 0);
-    Builder builder{model, prepared, textures, palette, gamma, mesh, {}, {}, {}, {}};
-    if (const char* fault = builder.hierarchy_fault(); fault != nullptr)
+    Builder builder{
+        model, prepared, palette, gamma, mesh, policy.textured_triangles, {}, {}, {}, {}
+    };
+    if (const char* fault = formats::objects3d::model_hierarchy_error(&model); fault != nullptr)
         return Builder::refuse(fault, 0, 0);
     for (uint32_t oi = 0; oi < model.objects.size(); ++oi) {
         if (const MeshBuildError error = builder.check_object(oi); error.message != nullptr) {
@@ -531,19 +541,20 @@ std::size_t mesh_bytes(const ModelMesh& mesh) noexcept {
 
 void vertex_normals(
     const formats::objects3d::Object& object,
-    const model::PreparedObject& prepared,
+    const scene::MeshObject& prepared,
     std::span<const FixedVector3> points,
     std::vector<VertexNormal>& normals
 ) {
+    const auto drawn = prepared.faces;
     // Kept from call to call, so that a frame's lit pieces take no memory.
     thread_local std::vector<int32_t> uses;
     thread_local std::vector<VertexNormal> faces;
-    const std::size_t first = Builder::first_primitive(prepared);
+    const std::size_t first = prepared.skips_first ? 1 : 0;
     uses.assign(points.size(), 0);
-    faces.assign(prepared.primitives.size(), VertexNormal{0.0F, 1.0F, 0.0F});
+    faces.assign(drawn.size(), VertexNormal{0.0F, 1.0F, 0.0F});
     normals.assign(points.size(), VertexNormal{0.0F, 0.0F, 0.0F});
-    for (std::size_t i = first; i < prepared.primitives.size(); ++i) {
-        const uint32_t source = prepared.primitives[i].source_index;
+    for (std::size_t i = first; i < drawn.size(); ++i) {
+        const uint32_t source = drawn[i].primitive;
         if (source >= object.primitives.size())
             continue;
         const auto& indices = object.primitives[source].vertex_indices;
@@ -554,27 +565,12 @@ void vertex_normals(
         const FixedVector3& v0 = points[indices[0]];
         const FixedVector3& v1 = points[indices[1]];
         const FixedVector3& v2 = points[indices[2]];
-        const base::geometry::Vec3f a =
-            base::geometry::vec3f_int_delta(v1.x, v1.y, v1.z, v0.x, v0.y, v0.z);
-        const base::geometry::Vec3f b =
-            base::geometry::vec3f_int_delta(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
-        const VertexNormal cross{
-            static_cast<float>(static_cast<double>(b.z) * a.y - static_cast<double>(a.z) * b.y),
-            static_cast<float>(static_cast<double>(a.z) * b.x - static_cast<double>(b.z) * a.x),
-            static_cast<float>(static_cast<double>(b.y) * a.x - static_cast<double>(b.x) * a.y)
-        };
-        const double length = std::sqrt(
-            static_cast<double>(cross.x) * cross.x + static_cast<double>(cross.y) * cross.y +
-            static_cast<double>(cross.z) * cross.z
-        );
-        faces[i] = {
-            static_cast<float>(cross.x / length),
-            static_cast<float>(cross.y / length),
-            static_cast<float>(cross.z / length)
-        };
+        const auto unit =
+            model_pipeline::face_normal(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
+        faces[i] = {unit.x, unit.y, unit.z};
     }
-    for (std::size_t i = first; i < prepared.primitives.size(); ++i) {
-        const uint32_t source = prepared.primitives[i].source_index;
+    for (std::size_t i = first; i < drawn.size(); ++i) {
+        const uint32_t source = drawn[i].primitive;
         if (source >= object.primitives.size())
             continue;
         for (const uint16_t index : object.primitives[source].vertex_indices) {
@@ -595,21 +591,26 @@ void vertex_normals(
 }
 
 int32_t shade_row(
-    float normal_x,
-    float normal_y,
-    float normal_z,
-    const float light[3],
-    float light_scale,
-    int32_t zero_row
+    float normal_x, float normal_y, float normal_z, const present::ModelPolicy& policy
 ) noexcept {
-    const double dot =
-        (static_cast<double>(light[2]) * normal_z + static_cast<double>(light[1]) * normal_y) +
-        static_cast<double>(light[0]) * normal_x;
-    const uint32_t truncated =
-        static_cast<uint32_t>(base::game_math::truncate_low32(dot * light_scale));
-    if (truncated == 0)
-        return zero_row;
-    return static_cast<int32_t>(truncated & static_cast<uint32_t>(shade_rows - 1));
+    return model_pipeline::shade_row(policy, normal_x, normal_y, normal_z);
+}
+
+std::optional<int32_t> face_shade_row(
+    std::span<const formats::objects3d::FixedVector3> points,
+    const std::array<uint16_t, 3>& corners,
+    const present::ModelPolicy& policy
+) noexcept {
+    const auto [first, second, third] = corners;
+    if (std::max({first, second, third}) >= points.size())
+        return std::nullopt;
+    if (first == second || second == third || third == first)
+        return shade_row(0.0F, 1.0F, 0.0F, policy);
+    const auto& a = points[first];
+    const auto& b = points[second];
+    const auto& c = points[third];
+    const auto normal = model_pipeline::face_normal(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    return shade_row(normal.x, normal.y, normal.z, policy);
 }
 
 } // namespace oa::present::gpu_world

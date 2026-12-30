@@ -1,0 +1,1020 @@
+open-annihilation reference cases, format 1
+checksum d75733dd6c3e075e
+What the game does in fixed cases, for victory_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+end_check cases 10
+name	target	control_enabled	control_scripted	control_won	game_mission	game_position	game_tick	mission_kind	match	result	first_call	call_count
+off	0:0	0	1	1	2:0	0	899	1	1:0	0	0	0
+script victory	0:0	-1	2	-7	2:0	0	899	4	1:0	1	0	0
+script defeat	0:0	1	1	0	2:0	0	899	1	1:0	0	0	1
+campaign victory	0:0	1	0	1	2:0	0	899	1	1:0	1	1	1
+skirmish victory	0:0	1	0	0	2:0	1	899	2	1:0	1	2	1
+skirmish live	0:0	1	0	1	2:0	0	899	2	1:0	0	3	1
+multiplayer live	0:0	1	1	0	2:0	0	899	3	1:0	0	4	1
+multiplayer victory	0:0	1	0	0	2:0	0	900	3	1:0	1	5	1
+unknown	0:0	1	0	0	2:0	0	899	4	1:0	0	6	0
+zero kind	0:0	1	0	0	2:0	0	899	0	1:0	0	6	0
+
+end_check calls 6
+called	argument_count	result	arguments
+0	1	0	0:0
+0	1	1	0:0
+1	1	1	0:0
+1	1	0	0:0
+2	1	0	0:0
+2	1	1	0:0
+
+radius_scan cases 4
+name	target	condition_satisfied	condition_x	condition_y	condition_z	condition_radius	result	first_change	change_count	first_call	call_count
+outside	0:0	0	3	4	-5	0	0	0	0	0	1
+inside	0:0	0	1048576	0	2097152	7340032	1	0	2	1	1
+already met	0:0	-12345	-100	123	98765	-56	-12345	2	0	2	1
+refresh	0:0	9	-13	27	0	16	1	2	2	3	1
+
+radius_scan changes 4
+buffer	offset	value
+0	4	0x01
+0	8	0x01
+0	4	0x01
+0	8	0x01
+
+radius_scan calls 4
+called	argument_count	result	arguments
+0	3	0	0:48	0	0:12
+0	3	0	0:48	7340032	0:12
+0	3	0	0:48	4294967240	0:12
+0	3	0	0:48	16	0:12
+
+bind_rules cases 7
+name	controller	header	owner_victories	owner_defeats	mission_kind	match	first_change	change_count	first_call	call_count
+empty campaign	0:0	1:0	0	0	1	3:0	0	1	0	19
+empty skirmish	0:0	1:0	0	0	2	3:0	1	2	19	20
+all keys	0:0	1:0	0	0	1	3:0	3	51	39	36
+typed circle	0:0	1:0	0	0	2	3:0	54	13	75	20
+missing Z value	0:0	1:0	0	0	1	3:0	67	13	95	21
+last slots	0:0	1:0	15	15	1	3:0	80	2	116	20
+missing X after circle	0:0	1:0	0	0	1	3:0	82	16	136	21
+
+bind_rules changes 98
+buffer	offset	value
+0	132	0x01
+0	64	0x01
+0	132	0x01
+0	64	0x0b
+0	132	0x07
+9	16	0x42
+9	17	0x75
+9	18	0x69
+9	19	0x6c
+9	20	0x64
+10	12	0x46
+10	13	0x6f
+10	14	0x65
+11	16	0x53
+11	17	0x61
+11	18	0x69
+11	19	0x6c
+12	12	0x53
+12	13	0x68
+12	14	0x69
+12	15	0x70
+12	16	0x5f
+12	17	0x32
+12	44	0x03
+13	50	0x30
+13	58	0xb0
+13	59	0xff
+13	62	0x70
+14	16	0x41
+14	17	0x69
+14	18	0x64
+14	19	0x5f
+14	20	0x33
+14	48	0x20
+15	48	0x08
+16	12	0xe2
+16	13	0xff
+16	14	0xff
+16	15	0xff
+19	16	0x53
+19	17	0x6b
+19	18	0x69
+19	19	0x66
+19	20	0x66
+20	12	0x57
+20	13	0x6f
+20	14	0x6c
+20	15	0x66
+20	16	0x5f
+20	17	0x33
+20	44	0x05
+21	12	0x0e
+21	13	0x01
+23	16	0x31
+0	64	0x01
+0	132	0x01
+13	16	0x53
+13	17	0x63
+13	18	0x6f
+13	19	0x75
+13	20	0x74
+13	21	0x5f
+13	22	0x32
+13	50	0x50
+13	58	0xb0
+13	62	0x10
+13	63	0x01
+0	64	0x02
+0	132	0x01
+14	16	0x53
+14	17	0x68
+14	18	0x69
+14	19	0x70
+14	48	0x23
+15	16	0x53
+15	17	0x77
+15	18	0x6f
+15	19	0x72
+15	20	0x64
+15	48	0x23
+0	64	0x10
+0	132	0x10
+0	64	0x02
+0	132	0x01
+13	16	0x53
+13	17	0x63
+13	18	0x6f
+13	19	0x75
+13	20	0x74
+13	50	0xd0
+13	58	0x80
+13	59	0x01
+13	62	0x20
+14	16	0x53
+14	17	0x68
+14	18	0x69
+14	19	0x70
+14	48	0x0d
+
+bind_rules calls 157
+called	argument_count	result	arguments
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+1	1	18:0	16
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+1	1	7:0	12
+1	1	18:0	16
+0	2	5:0	2:0	-3:0
+1	1	6:0	12
+0	2	5:32	2:0	-3:0
+1	1	7:0	12
+0	2	5:64	2:0	-3:0
+1	1	8:0	17
+0	2	5:96	2:0	-3:0
+1	1	9:0	50
+0	2	5:128	2:0	-3:0
+1	1	10:0	44
+0	2	5:160	2:0	-3:0
+1	1	11:0	51
+0	2	5:192	2:0	-3:0
+1	1	12:0	48
+0	2	5:224	2:0	-3:0
+1	1	13:0	64
+0	2	5:256	2:0	-3:0
+1	1	14:0	52
+0	2	5:288	2:0	-3:0
+1	1	15:0	52
+0	2	5:320	2:0	-3:0
+1	1	16:0	16
+0	2	5:352	2:0	-3:0
+1	1	17:0	12
+0	2	5:384	2:0	-3:0
+1	1	18:0	16
+0	2	5:416	2:0	-3:0
+1	1	19:0	51
+0	2	5:448	2:0	-3:0
+1	1	20:0	48
+0	2	5:480	2:0	-3:0
+1	1	21:0	16
+0	2	5:512	2:0	-3:0
+1	1	22:0	20
+0	2	5:544	2:0	-3:0
+1	1	23:0	20
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	5:224	2:0	-3:0
+1	1	13:0	64
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	5:320	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	5:480	2:0	-3:0
+0	2	5:512	2:0	-3:0
+0	2	5:544	2:0	-3:0
+1	1	18:0	16
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	5:256	2:0	-3:0
+1	1	14:0	52
+0	2	5:288	2:0	-3:0
+1	1	15:0	52
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+1	1	18:0	16
+0	2	5:0	2:0	-3:0
+1	1	6:0	12
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	5:352	2:0	-3:0
+1	1	17:0	12
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	5:224	2:0	-3:0
+1	1	13:0	64
+0	2	5:256	2:0	-3:0
+1	1	14:0	52
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+1	1	18:0	16
+
+condition_result cases 3
+owner	condition_satisfied	result
+0:0	0	0
+0:0	1	1
+0:0	553521	553521
+
+placement_event cases 3
+owner	unit	condition_satisfied
+0:0	1:0	0
+0:0	1:0	1
+0:0	1:0	553521
+
+destroy_all cases 7
+self	condition_satisfied	condition_celebrated	game_live	match	result	first_change	change_count	first_call	call_count
+0:0	0	0	0	1:0	1	0	1	0	1
+0:0	1	0	1	1:0	0	1	0	1	0
+0:0	-1	0	65535	1:0	0	1	0	1	0
+0:0	3	1	0	1:0	1	1	0	1	0
+0:0	-17	0	0	1:0	1	1	1	1	1
+0:0	0	-1	0	1:0	1	2	0	2	0
+0:0	4	0	256	1:0	0	2	0	2	0
+
+destroy_all changes 2
+buffer	offset	value
+0	8	0x01
+0	8	0x01
+
+destroy_all calls 2
+called	argument_count	result	arguments
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+
+check_deadline cases 10
+self	condition_deadline	game_tick	match	result
+0:0	0	0	1:0	1
+0:0	1	0	1:0	0
+0:0	0	1	1:0	1
+0:0	90	89	1:0	0
+0:0	90	90	1:0	1
+0:0	90	91	1:0	1
+0:0	2147483647	2147483648	1:0	1
+0:0	2147483648	2147483647	1:0	0
+0:0	4294967295	4294967295	1:0	1
+0:0	4294967295	0	1:0	0
+
+build_walk cases 6
+name	object	state_satisfied	state_celebrated	state_type	state_key[2]	game_first	game_last	pair_first_type	pair_first_flags	pair_first_build	pair_last_type	pair_last_flags	pair_last_build	match	result	first_change	change_count	first_call	call_count
+resolved	0:0	0	0	0	65	120	2:0	2:312	394	16777216	0x00000000	0	0	0x00000000	1:0	1	0	4	0	2
+unmatched	0:0	0	0	0	65	120	2:0	2:312	1	16777216	0x00000000	2	16777216	0x00000000	1:0	0	4	2	2	1
+known	0:0	0	0	5	65	120	2:0	2:312	6	16777216	0x00000000	5	16777216	0x00000000	1:0	1	6	2	3	1
+in progress	0:0	0	0	5	65	120	2:0	2:312	5	16777216	0x3f000000	5	0	0x00000000	1:0	0	8	0	4	0
+skipped	0:0	0	0	5	65	120	2:0	2:312	5	16781312	0x00000000	5	0	0x00000000	1:0	0	8	0	4	0
+already met	0:0	7	0	0	65	120	2:0	2:312	0	0	0x00000000	0	0	0x00000000	1:0	1	8	0	4	0
+
+build_walk changes 8
+buffer	offset	value
+0	4	0x01
+0	8	0x01
+0	48	0x8a
+0	49	0x01
+0	48	0x8a
+0	49	0x01
+0	4	0x01
+0	8	0x01
+
+build_walk calls 4
+called	argument_count	result	arguments
+1	1	394	0:16
+0	4	0	-3:0	7	0	127
+1	1	394	0:16
+0	4	0	-3:0	7	0	127
+
+capture cases 9
+name	object	subject	state_satisfied	state_celebrated	state_key[2]	unit_owner	unit_def	definition_key[2]	first_change	change_count	first_call	call_count
+match	0:0	1:0	0	0	65	120	1	2:0	97	88	0	2	0	1
+local	0:0	1:0	0	0	65	120	0	2:0	97	88	2	0	1	0
+other	0:0	1:0	0	0	65	120	2	2:0	97	88	2	0	1	0
+case limits	0:0	1:0	0	0	90	65	1	2:0	122	97	2	2	1	1
+outside letters	0:0	1:0	0	0	91	65	1	2:0	123	97	4	0	2	0
+below letters	0:0	1:0	0	0	64	65	1	2:0	96	97	4	0	2	0
+mismatch	0:0	1:0	0	0	65	120	1	2:0	97	89	4	0	2	0
+quiet	0:0	1:0	0	4	65	120	1	2:0	97	88	4	1	2	0
+already met	0:0	1:0	1	0	65	120	1	2:0	97	88	5	1	2	1
+
+capture changes 6
+buffer	offset	value
+0	4	0x01
+0	8	0x01
+0	4	0x01
+0	8	0x01
+0	4	0x01
+0	8	0x01
+
+capture calls 3
+called	argument_count	result	arguments
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+
+eliminate cases 7
+name	object	subject	state_satisfied	state_celebrated	state_key[2]	state_type	state_count	unit_owner	unit_def	definition_key[2]	game_first	game_last	pair_first_flags	pair_first_type	pair_last_flags	pair_last_type	match	first_change	change_count	first_call	call_count
+first remains	0:0	1:0	0	0	65	120	9	4	1	2:0	97	88	4:0	4:312	16777216	394	0	0	3:0	0	3	0	1
+last remains	0:0	1:0	0	0	65	120	9	4	1	2:0	97	88	4:0	4:312	16777216	4	16777216	394	3:0	3	3	1	1
+excluded	0:0	1:0	0	0	65	120	9	4	1	2:0	97	88	4:0	4:312	16781312	394	0	394	3:0	6	5	2	2
+quiet	0:0	1:0	0	1	65	120	9	4	1	2:0	97	88	4:0	4:312	0	394	0	0	3:0	11	4	4	1
+already met	0:0	1:0	1	0	65	120	9	4	1	2:0	97	88	4:0	4:312	0	0	0	0	3:0	15	0	5	0
+local	0:0	1:0	0	0	65	120	9	4	0	2:0	97	88	4:0	4:312	0	0	0	0	3:0	15	0	5	0
+mismatch	0:0	1:0	0	0	65	120	9	4	1	2:0	97	89	4:0	4:312	0	0	0	0	3:0	15	0	5	0
+
+eliminate changes 15
+buffer	offset	value
+0	48	0x8a
+0	49	0x01
+0	50	0x01
+0	48	0x8a
+0	49	0x01
+0	50	0x01
+0	4	0x01
+0	8	0x01
+0	48	0x8a
+0	49	0x01
+0	50	0x00
+0	4	0x01
+0	48	0x8a
+0	49	0x01
+0	50	0x00
+
+eliminate calls 5
+called	argument_count	result	arguments
+1	1	394	0:16
+1	1	394	0:16
+1	1	394	0:16
+0	4	0	-3:0	7	0	127
+1	1	394	0:16
+
+kill_count cases 8
+name	object	subject	state_satisfied	state_celebrated	state_key[2]	state_kills	unit_owner	unit_def	definition_key[2]	first_change	change_count	first_call	call_count
+one left	0:0	1:0	0	0	65	120	2	1	2:0	97	88	0	1	0	0
+last	0:0	1:0	0	0	65	120	1	1	2:0	97	88	1	3	0	1
+quiet	0:0	1:0	0	1	65	120	1	1	2:0	97	88	4	2	1	0
+none left	0:0	1:0	0	0	65	120	0	1	2:0	97	88	6	0	1	0
+negative	0:0	1:0	0	0	65	120	-2	1	2:0	97	88	6	0	1	0
+other owner	0:0	1:0	0	0	65	120	1	0	2:0	97	88	6	0	1	0
+mismatch	0:0	1:0	0	0	65	120	1	1	2:0	97	89	6	0	1	0
+borrow	0:0	1:0	0	0	65	120	256	1	2:0	97	88	6	2	1	0
+
+kill_count changes 8
+buffer	offset	value
+0	44	0x01
+0	4	0x01
+0	8	0x01
+0	44	0x00
+0	4	0x01
+0	44	0x00
+0	44	0xff
+0	45	0x00
+
+kill_count calls 1
+called	argument_count	result	arguments
+0	4	0	-3:0	7	0	127
+
+mobiles cases 7
+name	object	subject	state_satisfied	state_celebrated	state_count	unit_owner	unit_motion	game_first	game_last	pair_first_flags	pair_first_motion	pair_last_flags	pair_last_motion	match	first_change	change_count	first_call	call_count
+one remains	0:0	1:0	0	0	5	1	1	3:0	3:312	0	1	16777216	1	2:0	0	1	0	0
+first alive	0:0	1:0	0	0	5	1	1	3:0	3:312	16777216	1	16777216	0	2:0	1	1	0	0
+none	0:0	1:0	0	0	5	1	1	3:0	3:312	0	1	16777216	0	2:0	2	3	0	1
+excluded	0:0	1:0	0	0	5	1	1	3:0	3:312	16781312	1	0	1	2:0	5	3	1	1
+celebrated	0:0	1:0	0	2	5	1	1	3:0	3:312	0	1	0	1	2:0	8	2	2	0
+other owner	0:0	1:0	0	0	5	0	1	3:0	3:312	0	1	0	1	2:0	10	0	2	0
+immobile	0:0	1:0	0	0	5	1	0	3:0	3:312	0	1	0	1	2:0	10	0	2	0
+
+mobiles changes 10
+buffer	offset	value
+0	16	0x01
+0	16	0x01
+0	4	0x01
+0	8	0x01
+0	16	0x00
+0	4	0x01
+0	8	0x01
+0	16	0x00
+0	4	0x01
+0	16	0x00
+
+mobiles calls 2
+called	argument_count	result	arguments
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+
+settled cases 16
+name	object	subject	state_satisfied	state_celebrated	state_key[2]	unit_flags	unit_owner	unit_build	unit_occupy	unit_carrier	unit_def	definition_key[2]	carrier_flags	first_change	change_count	first_call	call_count
+match	0:12	1:0	0	0	65	120	16777248	0	0x00000000	0	0	2:0	97	88	0	0	2	0	1
+any name	0:12	1:0	0	0	0	0	16777248	0	0x00000000	0	0	2:0	97	89	0	2	2	1	1
+wrong name	0:12	1:0	0	0	65	120	16777248	0	0x00000000	0	0	2:0	97	89	0	4	0	2	0
+dead	0:12	1:0	0	0	65	120	32	0	0x00000000	0	0	2:0	97	88	0	4	0	2	0
+low bit	0:12	1:0	0	0	65	120	16777217	0	0x00000000	0	0	2:0	97	88	0	4	0	2	0
+unrelated carrier flag	0:12	1:0	0	0	65	120	16777248	0	0x00000000	0	3:0	2:0	97	88	1	4	0	2	0
+low flag ready	0:12	1:0	0	0	65	120	16777249	0	0x00000000	0	0	2:0	97	88	0	4	2	2	1
+excluded	0:12	1:0	0	0	65	120	16781344	0	0x00000000	0	0	2:0	97	88	0	6	0	3	0
+enemy	0:12	1:0	0	0	65	120	16777248	1	0x00000000	0	0	2:0	97	88	0	6	0	3	0
+not ready	0:12	1:0	0	0	65	120	16777216	0	0x00000000	0	0	2:0	97	88	0	6	0	3	0
+occupied	0:12	1:0	0	0	65	120	16777248	0	0x00000000	2	0	2:0	97	88	0	6	0	3	0
+unfinished	0:12	1:0	0	0	65	120	16777248	0	0x3dcccccd	0	0	2:0	97	88	0	6	0	3	0
+unordered	0:12	1:0	0	0	65	120	16777248	0	0x7fc01011	0	0	2:0	97	88	0	6	2	3	1
+carried	0:12	1:0	0	0	65	120	16777248	0	0x00000000	0	3:0	2:0	97	88	0	8	0	4	0
+airbase	0:12	1:0	0	0	65	120	16777248	0	0x00000000	0	3:0	2:0	97	88	67108864	8	2	4	1
+quiet	0:12	1:0	0	2	65	120	16777248	0	0x00000000	0	0	2:0	97	88	0	10	1	5	0
+
+settled changes 11
+buffer	offset	value
+0	4	0x01
+0	8	0x01
+0	4	0x01
+0	8	0x01
+0	4	0x01
+0	8	0x01
+0	4	0x01
+0	8	0x01
+0	4	0x01
+0	8	0x01
+0	4	0x01
+
+settled calls 5
+called	argument_count	result	arguments
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+
+walk_x cases 4
+name	object	state_satisfied	state_celebrated	state_key[2]	state_line	game_first	game_last	pair_first_x	pair_first_z	pair_first_flags	pair_last_x	pair_last_z	pair_last_flags	match	result	first_change	change_count	first_call	call_count
+first	0:0	0	0	0	0	10	2:0	2:312	10	0	16777216	0	0	0	1:0	1	0	2	0	1
+last	0:0	0	0	0	0	10	2:0	2:312	5	0	16777216	8	0	16777216	1:0	1	2	2	1	1
+none	0:0	0	0	0	0	10	2:0	2:312	8	0	16781312	10	0	0	1:0	0	4	0	2	0
+met	0:0	5	0	0	0	10	2:0	2:312	10	0	16777216	10	0	16777216	1:0	5	4	0	2	0
+
+walk_x changes 4
+buffer	offset	value
+0	4	0x01
+0	8	0x01
+0	4	0x01
+0	8	0x01
+
+walk_x calls 2
+called	argument_count	result	arguments
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+
+walk_z cases 4
+name	object	state_satisfied	state_celebrated	state_key[2]	state_line	game_first	game_last	pair_first_x	pair_first_z	pair_first_flags	pair_last_x	pair_last_z	pair_last_flags	match	result	first_change	change_count	first_call	call_count
+first	0:0	0	0	0	0	10	2:0	2:312	0	10	16777216	0	0	0	1:0	1	0	2	0	1
+last	0:0	0	0	0	0	10	2:0	2:312	0	5	16777216	0	8	16777216	1:0	1	2	2	1	1
+none	0:0	0	0	0	0	10	2:0	2:312	0	8	16781312	0	10	0	1:0	0	4	0	2	0
+met	0:0	5	0	0	0	10	2:0	2:312	0	10	16777216	0	10	16777216	1:0	5	4	0	2	0
+
+walk_z changes 4
+buffer	offset	value
+0	4	0x01
+0	8	0x01
+0	4	0x01
+0	8	0x01
+
+walk_z calls 2
+called	argument_count	result	arguments
+0	4	0	-3:0	7	0	127
+0	4	0	-3:0	7	0	127
+
+save_kill_all_mobile_units cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_kill_all_mobile_units calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_kill_all_mobile_units cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_kill_all_mobile_units changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_kill_all_mobile_units calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_kill_unit_type cases 1
+name	target	account	condition_satisfied	condition_celebrated	condition_kills_left	first_call	call_count
+present	0:0	1:0	-12	258	71	0	4
+
+save_kill_unit_type calls 4
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	71
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_kill_unit_type cases 2
+name	target	account	condition_satisfied	condition_celebrated	condition_kills_left	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	0	7	0	4
+absent	0:0	1:0	-12	258	71	7	7	4	4
+
+load_kill_unit_type changes 14
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	44	0x47
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+0	44	0x00
+
+load_kill_unit_type calls 8
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	71	1:0	-3:0	0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_capture_unit_type cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_capture_unit_type calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_capture_unit_type cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_capture_unit_type changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_capture_unit_type calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_unit_type_passes_z cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_unit_type_passes_z calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_unit_type_passes_z cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_unit_type_passes_z changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_unit_type_passes_z calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_move_unit_to_radius cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_move_unit_to_radius calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_move_unit_to_radius cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_move_unit_to_radius changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_move_unit_to_radius calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_kill_enemy_commander cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_kill_enemy_commander calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_kill_enemy_commander cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_kill_enemy_commander changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_kill_enemy_commander calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_destroy_all_units cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_destroy_all_units calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_destroy_all_units cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_destroy_all_units changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_destroy_all_units calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_build_unit_type cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_build_unit_type calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_build_unit_type cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_build_unit_type changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_build_unit_type calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_victory_timer cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_victory_timer calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_victory_timer cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_victory_timer changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_victory_timer calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_unit_type_passes_x cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_unit_type_passes_x calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_unit_type_passes_x cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_unit_type_passes_x changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_unit_type_passes_x calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0
+
+save_kill_all_of_type cases 1
+name	target	account	condition_satisfied	condition_celebrated	first_call	call_count
+present	0:0	1:0	-12	258	0	3
+
+save_kill_all_of_type calls 3
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	3	1	1:0	-3:0	4294967284
+1	3	1	1:0	-3:0	258
+
+load_kill_all_of_type cases 2
+name	target	account	condition_satisfied	condition_celebrated	first_change	change_count	first_call	call_count
+present	0:0	1:0	0	0	0	6	0	3
+absent	0:0	1:0	-12	258	6	6	3	3
+
+load_kill_all_of_type changes 12
+buffer	offset	value
+0	4	0xf4
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x02
+0	9	0x01
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+0	9	0x00
+
+load_kill_all_of_type calls 6
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	3	4294967284	1:0	-3:0	0
+1	3	258	1:0	-3:0	0
+0	2	0	1:0	-3:0
+1	3	0	1:0	-3:0	0
+1	3	0	1:0	-3:0	0

@@ -107,4 +107,41 @@ void mark_after_battle_recorded(bool kept);
 /// @param host handed to the notice or prompt, as the services expect
 void show_after_battle_notice(const oa::app::ScreenServices* services, void* host);
 
+/// Asks once to share a recorded For Fun battle, using the same question.
+///
+/// Share… is taken later (take_after_battle_share). Not now leaves the
+/// question. A battle that is not For Fun, one with no recording, a service
+/// that does not offer the share, or a null service, asks nothing.
+///
+/// @param services the screen services; null asks nothing
+/// @param host handed to the prompt, as the services expect
+/// @param wire_game_type the battle's game type on the wire; For Fun is 0
+/// @param recorded true when this battle wrote a recording
+/// @param service_offers_share true when the service offers that recording
+void offer_war_room_share(
+    const oa::app::ScreenServices* services,
+    void* host,
+    int32_t wire_game_type,
+    bool recorded,
+    bool service_offers_share
+);
+
+/// Asks the same question through one prompt callback.
+///
+/// `ask_prompt` receives `host` and an oa::app::PromptRequest. A null
+/// callback asks nothing.
+///
+/// @param ask_prompt shows the question; null asks nothing
+/// @param host handed to ask_prompt
+/// @param wire_game_type the battle's game type on the wire; For Fun is 0
+/// @param recorded true when this battle wrote a recording
+/// @param service_offers_share true when the service offers that recording
+void offer_war_room_share_prompt(
+    uint32_t (*ask_prompt)(void* host, const void* request),
+    void* host,
+    int32_t wire_game_type,
+    bool recorded,
+    bool service_offers_share
+);
+
 } // namespace oa::boneyards::screens

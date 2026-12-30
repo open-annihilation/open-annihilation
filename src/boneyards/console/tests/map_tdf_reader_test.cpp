@@ -18,7 +18,7 @@
 #include "oa/boneyards_test/installs.hpp"
 #include "oa/boneyards/rover_calls.hpp"
 #include "oa/boneyards/rover_session.hpp"
-#include "oa/boneyards/screens/rand15.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/rover/platform.h"
 
 using namespace oa::boneyards;
@@ -79,8 +79,10 @@ void test_known_planets(screens::GalaxyView* view, const FileReader& files) {
     if (fuel_dump != screens::kNoPlanet) {
         screens::GalaxyPlanet& p = view->planets[fuel_dump];
         CHECK(same(p.ta_map, "Over Crude Water"));
-        screens::rand15_seed(1);
-        screens::planet_info_fill(info.get(), &p, &reader, screens::rand15_source, nullptr);
+        oa::base::rand15::rand15_seed(1);
+        screens::planet_info_fill(
+            info.get(), &p, &reader, oa::base::rand15::rand15_source, nullptr
+        );
         CHECK(recorder.paths.size() == 1 && recorder.paths[0] == "maps\\Over Crude Water.OTA");
         CHECK(info->map_installed && p.environment.loaded);
         CHECK(p.environment.gravity == 112 && p.environment.tidal_strength == 25);
@@ -92,7 +94,9 @@ void test_known_planets(screens::GalaxyView* view, const FileReader& files) {
         CHECK(info->wind_countdown == 41 % 0x51);
         CHECK(info->wind_speed == 18467 % 3900 + 100);
         CHECK(same(info->values[row::wind_speed], "2967"));
-        screens::planet_info_fill(info.get(), &p, &reader, screens::rand15_source, nullptr);
+        screens::planet_info_fill(
+            info.get(), &p, &reader, oa::base::rand15::rand15_source, nullptr
+        );
         CHECK(recorder.paths.size() == 1); // cached per planet
     }
 
@@ -101,7 +105,9 @@ void test_known_planets(screens::GalaxyView* view, const FileReader& files) {
     if (spire != screens::kNoPlanet) {
         screens::GalaxyPlanet& p = view->planets[spire];
         CHECK(same(p.ta_map, "Pincushion"));
-        screens::planet_info_fill(info.get(), &p, &reader, screens::rand15_source, nullptr);
+        screens::planet_info_fill(
+            info.get(), &p, &reader, oa::base::rand15::rand15_source, nullptr
+        );
         CHECK(info->map_installed && p.environment.lavaworld);
         CHECK(p.environment.min_wind == 0 && p.environment.max_wind == 3500);
         CHECK(same(info->values[row::tide_strength], "n/a"));
@@ -110,7 +116,9 @@ void test_known_planets(screens::GalaxyView* view, const FileReader& files) {
     screens::GalaxyPlanet missing = view->planets[0];
     std::snprintf(missing.ta_map, sizeof missing.ta_map, "%s", "No Such World");
     missing.environment = {};
-    screens::planet_info_fill(info.get(), &missing, &reader, screens::rand15_source, nullptr);
+    screens::planet_info_fill(
+        info.get(), &missing, &reader, oa::base::rand15::rand15_source, nullptr
+    );
     CHECK(!info->map_installed && !missing.environment.loaded);
     CHECK(same(info->values[row::gravity], "?"));
     CHECK(same(info->values[row::wind_speed], "?"));
@@ -127,7 +135,9 @@ void test_every_planet(screens::GalaxyView* view, const FileReader& files) {
     for (std::size_t i = 0; i < view->planet_count; ++i) {
         screens::GalaxyPlanet& p = view->planets[i];
         p.environment = {};
-        screens::planet_info_fill(info.get(), &p, &reader, screens::rand15_source, nullptr);
+        screens::planet_info_fill(
+            info.get(), &p, &reader, oa::base::rand15::rand15_source, nullptr
+        );
         if (info->map_installed && p.environment.gravity > 0)
             ++installed;
         else

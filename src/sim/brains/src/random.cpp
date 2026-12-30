@@ -6,7 +6,7 @@
 // as it stood when the profile installed, so a script that replaces
 // math.random still draws from the same stream through brain.random.
 
-#include "internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
 
 #include "oa/base/sha256.hpp"
 
@@ -54,21 +54,21 @@ int logged_math_random(lua_State* state) {
             uint64_t bits = 0;
             static_assert(sizeof(double) == sizeof(uint64_t), "a double is 64 bits");
             std::memcpy(&bits, &value, sizeof bits);
-            log_own_float(*seat, bits);
+            seat->hooks.floating(*seat, bits);
         }
     } else if (argc == 1) {
         const int64_t drawn = lua_isinteger(state, -1) != 0
                                   ? static_cast<int64_t>(lua_tointeger(state, -1))
                                   : int64_t{0};
         if (high == 0)
-            log_own_integer(*seat, 0, 0, drawn);
+            seat->hooks.integer(*seat, 0, 0, drawn);
         else
-            log_own_integer(*seat, 1, high, drawn);
+            seat->hooks.integer(*seat, 1, high, drawn);
     } else if (argc == 2) {
         const int64_t drawn = lua_isinteger(state, -1) != 0
                                   ? static_cast<int64_t>(lua_tointeger(state, -1))
                                   : int64_t{0};
-        log_own_integer(*seat, low, high, drawn);
+        seat->hooks.integer(*seat, low, high, drawn);
     }
     return 1;
 }

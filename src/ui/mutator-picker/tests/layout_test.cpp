@@ -19,7 +19,7 @@
 // regular font, the filter pills at Kit 2's filter chip height, and Tags,
 // the search and the details' controls at the control height.
 //
-// The synthetic font is picker_fixture::fonts.
+// The synthetic font is picker_checks::fonts.
 
 #include "oa/test/check.hpp"
 #include "oa/ui/kit/chrome.hpp"
@@ -52,49 +52,24 @@ namespace {
 namespace kit = oa::ui::kit;
 namespace picker = oa::ui::mutator_picker;
 namespace lib = oa::ui::library;
-using picker_fixture::fonts;
-using picker_fixture::has_room;
+using picker_checks::append_tab;
+using picker_checks::cut_buttons;
+using picker_checks::drawn_area;
+using picker_checks::expect_tabs;
+using picker_checks::find_named;
+using picker_checks::fonts;
+using picker_checks::has_room;
+using picker_checks::meeting_controls;
+using picker_checks::outside_window;
+using picker_checks::press_area;
+using picker_checks::same_rect;
+using picker_checks::starts;
+using picker_checks::tab_names;
+using picker_checks::tabbable;
+using picker_checks::texts_not_fitting;
+using picker_checks::window_frame;
 using picker_fixture::made;
 using picker_fixture::opened;
-using picker_fixture::outside_window;
-using picker_fixture::press_area;
-using picker_fixture::same_rect;
-using picker_fixture::texts_not_fitting;
-
-/// Prints each problem a check found, and fails the check when there are any.
-///
-/// @param problems the problems
-/// @param where the frame or case they belong to
-/// @param file the check's file
-/// @param line the check's line
-void expect_none(
-    const std::vector<std::string>& problems, const std::string& where, const char* file, int line
-) {
-    for (const std::string& problem : problems)
-        std::fprintf(stderr, "%s:%d: %s: %s\n", file, line, where.c_str(), problem.c_str());
-    if (!problems.empty())
-        ++oa::test::failed_checks();
-}
-
-#define OA_EXPECT_NONE(problems, where) expect_none((problems), (where), __FILE__, __LINE__)
-
-/// Tells whether a name starts with a prefix.
-///
-/// @param name the name
-/// @param prefix the prefix
-/// @return true when it does
-bool starts(std::string_view name, std::string_view prefix) {
-    return name.size() >= prefix.size() && name.substr(0, prefix.size()) == prefix;
-}
-
-/// Returns a list's control of a name, or null.
-///
-/// @param list the display list
-/// @param name the name
-/// @return the control
-const kit::Control* find_named(const kit::DisplayList& list, std::string_view name) {
-    return kit::control_of(list, kit::control_named(list, name));
-}
 
 /// Tells whether a control is an open menu's item. Those may lie over the
 /// controls under the menu. A row is not one of them.
@@ -133,25 +108,15 @@ bool held_inside(const kit::Control& outer, const kit::Control& inner) {
            inner.name == outer.name + std::string(picker::name_switch_suffix);
 }
 
-/// Lists the pairs of controls whose press areas meet.
+/// Tells whether two controls may lie over each other: an open
+/// menu's item and any other, or a pair held_inside names.
 ///
-/// @param list the display list
-/// @return a line for each pair
-std::vector<std::string> meeting_controls(const kit::DisplayList& list) {
-    std::vector<std::string> problems;
-    for (std::size_t first_at = 0; first_at < list.controls.size(); ++first_at) {
-        for (std::size_t second_at = first_at + 1; second_at < list.controls.size(); ++second_at) {
-            const kit::Control& first = list.controls[first_at];
-            const kit::Control& second = list.controls[second_at];
-            if (menu_item(first) || menu_item(second))
-                continue;
-            if (held_inside(first, second) || held_inside(second, first))
-                continue;
-            if (has_room(kit::intersect(press_area(first), press_area(second))))
-                problems.push_back(first.name + " meets " + second.name);
-        }
-    }
-    return problems;
+/// @param first one control
+/// @param second the other
+/// @return true when their press areas may meet
+bool may_meet(const kit::Control& first, const kit::Control& second) {
+    return menu_item(first) || menu_item(second) || held_inside(first, second) ||
+           held_inside(second, first);
 }
 
 /// The design's French, for this test only. The Off heading and the switch
@@ -258,20 +223,6 @@ struct FrameCase {
     kit::Point window{}; ///< the window's size
 };
 
-/// Returns one window frame.
-///
-/// @param width the canvas's width, in pixels
-/// @param height the canvas's height, in pixels
-/// @param percent the scale, as a percentage
-/// @return the frame
-kit::Frame window_frame(int32_t width, int32_t height, int32_t percent) {
-    kit::Viewport viewport;
-    viewport.width = width;
-    viewport.height = height;
-    viewport.scale_percent = percent;
-    return kit::frame_of(viewport);
-}
-
 /// The six frames.
 ///
 /// @return the frames
@@ -290,49 +241,6 @@ std::vector<FrameCase> frames() {
         {"1920x1080", desktop, picker::window_size(desktop)},
         {"2560x1440", wide, picker::window_size(wide)},
     };
-}
-
-/// Tells whether a control can take Tab.
-///
-/// @param control the control
-/// @return true when it is enabled and focusable
-bool tabbable(const kit::Control& control) {
-    return control.enabled && control.focusable;
-}
-
-/// Appends a control's name when it is present and can take Tab.
-///
-/// @param[in,out] names the names so far
-/// @param list the display list
-/// @param name the name
-void append_tab(
-    std::vector<std::string>& names, const kit::DisplayList& list, std::string_view name
-) {
-    const kit::Control* control = find_named(list, name);
-    if (control != nullptr && tabbable(*control))
-        names.push_back(control->name);
-}
-
-/// Tab's names, in order.
-///
-/// @param list the display list
-/// @return the names
-std::vector<std::string> tab_names(const kit::DisplayList& list) {
-    std::vector<std::string> names;
-    for (const kit::ControlId id : list.tab_order) {
-        const kit::Control* control = kit::control_of(list, id);
-        if (control != nullptr) {
-            names.push_back(control->name);
-            continue;
-        }
-        std::string group_name = "?";
-        for (const kit::Composite& group : list.composites) {
-            if (group.id == id && !group.name.empty())
-                group_name = group.name;
-        }
-        names.push_back(std::move(group_name));
-    }
-    return names;
 }
 
 /// Tells whether Tab stops on a name.
@@ -404,14 +312,7 @@ void check_tabs(
     append_tab(expected, list, picker::name_close);
 
     const std::vector<std::string> got = tab_names(list);
-    if (got != expected) {
-        std::fprintf(stderr, "%s: tab order\n", where.c_str());
-        for (const std::string& name : got)
-            std::fprintf(stderr, "  got %s\n", name.c_str());
-        for (const std::string& name : expected)
-            std::fprintf(stderr, "  want %s\n", name.c_str());
-    }
-    OA_CHECK(got == expected);
+    expect_tabs(got, expected, where);
     for (const std::string& name : got) {
         OA_CHECK(!name.ends_with(picker::name_grip_suffix));
         OA_CHECK(
@@ -424,21 +325,6 @@ void check_tabs(
         OA_CHECK(name != "mutators.list.bar");
         OA_CHECK(name != "mutators.details.bar");
     }
-}
-
-/// The button captions that contain the ellipsis.
-///
-/// @param list the display list
-/// @return a line for each one
-std::vector<std::string> cut_buttons(const kit::DisplayList& list) {
-    std::vector<std::string> problems;
-    for (const kit::Item& item : list.items) {
-        const auto* look = std::get_if<kit::ButtonLook>(&item.look);
-        if (item.role == kit::Role::button && look != nullptr &&
-            look->caption.find(kit::ellipsis) != std::string::npos)
-            problems.push_back(look->caption);
-    }
-    return problems;
 }
 
 /// Tells whether a text item lies inside a row.
@@ -476,7 +362,7 @@ void check_frame(
     OA_CHECK(window.x == picker::window_size(frame).x);
     OA_CHECK(window.y == picker::window_size(frame).y);
     OA_EXPECT_NONE(outside_window(list, window), where);
-    OA_EXPECT_NONE(meeting_controls(list), where);
+    OA_EXPECT_NONE(meeting_controls(list, may_meet), where);
     OA_EXPECT_NONE(texts_not_fitting(list, fonts()), where);
     OA_EXPECT_NONE(cut_buttons(list), where);
     const std::string names = kit::name_problem(list);
@@ -526,7 +412,8 @@ void check_frame(
         OA_CHECK(grip_drawn);
         int32_t lines = 0;
         for (const kit::Item& item : list.items) {
-            if (!text_in_row(item, row_control->rect))
+            // The last row runs on under the footer, whose words are not its.
+            if (!text_in_row(item, row_control->rect) || !same_rect(item.clip, row_control->clip))
                 continue;
             OA_CHECK(item.text.find('\n') == std::string::npos);
             if (item.font == kit::FontRole::small && item.align == kit::Align::left)
@@ -689,6 +576,47 @@ void check_band(
     OA_CHECK(down->enabled == down_enabled);
 }
 
+/// Checks that a mutator that is off shows no order row.
+///
+/// @param model the picker; its selection is replaced
+/// @param id the mutator, off
+/// @param frame the frame
+void check_no_order(picker::Picker model, std::string id, const kit::Frame& frame) {
+    model.selected = std::move(id);
+    const picker::ScreenState state;
+    const kit::DisplayList list = laid_out(model, state, frame);
+    OA_CHECK(find_named(list, picker::name_up) == nullptr);
+    OA_CHECK(find_named(list, picker::name_down) == nullptr);
+    for (const kit::Item& item : list.items)
+        OA_CHECK(item.text != picker::words::order_label);
+}
+
+/// Checks that rows of the well show between each heading and the first row
+/// under it.
+///
+/// @param model the picker
+/// @param frame the frame
+void check_heading_clear(const picker::Picker& model, const kit::Frame& frame) {
+    const picker::ScreenState state;
+    const kit::DisplayList list = laid_out(model, state, frame);
+    const int32_t least = kit::metrics_of(frame.size_class).paragraph_gap;
+    int32_t headings = 0;
+    for (const kit::Item& item : list.items) {
+        const auto* look = std::get_if<kit::HeadingLook>(&item.look);
+        if (item.role != kit::Role::heading || look == nullptr ||
+            (look->text != picker::words::heading_on && look->text != picker::words::heading_off))
+            continue;
+        ++headings;
+        int32_t first_row = frame.area.height;
+        for (const kit::Control& control : list.controls)
+            if (control.name.rfind(picker::name_row_prefix, 0) == 0 &&
+                control.rect.y + control.rect.height > item.rect.y)
+                first_row = std::min(first_row, control.rect.y);
+        OA_CHECK(first_row >= item.rect.y + item.rect.height + least);
+    }
+    OA_CHECK(headings > 0);
+}
+
 /// Returns where a dragged row's top is clamped into the list's view.
 ///
 /// @param port the list's view
@@ -763,7 +691,7 @@ void check_one_drag(
     state.drag = drag;
     const kit::DisplayList moving = laid_out(model, state, frame);
     OA_EXPECT_NONE(outside_window(moving, window), where);
-    OA_EXPECT_NONE(meeting_controls(moving), where);
+    OA_EXPECT_NONE(meeting_controls(moving, may_meet), where);
 
     const kit::Control* row = find_named(moving, "mutators.row.scout-post");
     const kit::Control* grip = find_named(moving, "mutators.row.scout-post.grip");
@@ -893,7 +821,7 @@ void check_read_only(const kit::Frame& frame, kit::Point window) {
     picker::ScreenState state;
     const kit::DisplayList list = laid_out(model, state, frame);
     OA_EXPECT_NONE(outside_window(list, window), "read-only");
-    OA_EXPECT_NONE(meeting_controls(list), "read-only");
+    OA_EXPECT_NONE(meeting_controls(list, may_meet), "read-only");
     OA_EXPECT_NONE(texts_not_fitting(list, fonts()), "read-only");
     check_tabs(list, frame, false, "read-only");
     OA_CHECK(find_named(list, picker::name_done) != nullptr);
@@ -1052,7 +980,7 @@ void check_language(const kit::Frame& frame, kit::Point window, const std::strin
     picker::ScreenState state;
     const kit::DisplayList french_list = laid_out(french_model, state, frame);
     OA_EXPECT_NONE(outside_window(french_list, window), where + " fr");
-    OA_EXPECT_NONE(meeting_controls(french_list), where + " fr");
+    OA_EXPECT_NONE(meeting_controls(french_list, may_meet), where + " fr");
     OA_EXPECT_NONE(texts_not_fitting(french_list, fonts()), where + " fr");
     OA_EXPECT_NONE(cut_buttons(french_list), where + " fr");
     bool title = false;
@@ -1134,7 +1062,7 @@ void check_details_page(const picker::Picker& model, const kit::Frame& frame, ki
     const kit::DisplayList page = laid_out(model, state, frame);
     const kit::DisplayList direct = picker::details_page_layout(model, state, frame, fonts());
     OA_EXPECT_NONE(outside_window(page, window), "details");
-    OA_EXPECT_NONE(meeting_controls(page), "details");
+    OA_EXPECT_NONE(meeting_controls(page, may_meet), "details");
     OA_EXPECT_NONE(texts_not_fitting(page, fonts()), "details");
     OA_EXPECT_NONE(cut_buttons(page), "details");
     check_tabs(page, frame, true, "details");
@@ -1172,7 +1100,7 @@ void check_details_page(const picker::Picker& model, const kit::Frame& frame, ki
     state.menu_option = "signal";
     const kit::DisplayList menu = laid_out(model, state, frame);
     OA_EXPECT_NONE(outside_window(menu, window), "choice menu");
-    OA_EXPECT_NONE(meeting_controls(menu), "choice menu");
+    OA_EXPECT_NONE(meeting_controls(menu, may_meet), "choice menu");
     bool item_named = false;
     for (const kit::Control& control : menu.controls) {
         if (starts(control.name, "mutators.option.signal.") &&
@@ -1180,6 +1108,33 @@ void check_details_page(const picker::Picker& model, const kit::Frame& frame, ki
             item_named = true;
     }
     OA_CHECK(item_named);
+}
+
+/// Checks that a slider the details scroll out of their pane is drawn within
+/// it. At Regular and Large these details fit their pane.
+///
+/// @param model the picker
+/// @param frame the frame
+void check_slider_in_pane(const picker::Picker& model, const kit::Frame& frame) {
+    picker::ScreenState state;
+    const bool compact = frame.size_class == kit::SizeClass::compact;
+    state.details_page = compact;
+    bool cut = false;
+    for (state.details_scroll = 0; state.details_scroll < 600; state.details_scroll += 4) {
+        const kit::DisplayList list = laid_out(model, state, frame);
+        const kit::Control* range = find_named(list, "mutators.option.range");
+        OA_CHECK(range != nullptr);
+        if (range == nullptr)
+            return;
+        for (const kit::Item& item : list.items) {
+            if (item.role != kit::Role::slider || kit::wholly_in(item.rect, range->clip))
+                continue;
+            cut = true;
+            const kit::Rect area = drawn_area(item);
+            OA_CHECK(!has_room(area) || kit::wholly_in(area, range->clip));
+        }
+    }
+    OA_CHECK(cut == compact);
 }
 
 /// Checks the keyboard focus ring, and Compact's open filter menu.
@@ -1227,7 +1182,7 @@ void check_focus_and_menu(
     open_menu.menu = picker::Menu::filter;
     const kit::DisplayList filtering = laid_out(model, open_menu, compact);
     OA_EXPECT_NONE(outside_window(filtering, window), "filter menu");
-    OA_EXPECT_NONE(meeting_controls(filtering), "filter menu");
+    OA_EXPECT_NONE(meeting_controls(filtering, may_meet), "filter menu");
     OA_EXPECT_NONE(texts_not_fitting(filtering, fonts()), "filter menu");
     OA_CHECK(find_named(filtering, "mutators.filter.all") != nullptr);
     OA_CHECK(find_named(filtering, "mutators.filter.installed") != nullptr);
@@ -1237,7 +1192,7 @@ void check_focus_and_menu(
     tags.menu = picker::Menu::tags;
     const kit::DisplayList tag_menu = laid_out(model, tags, regular);
     OA_EXPECT_NONE(outside_window(tag_menu, picker::window_size(regular)), "tags menu");
-    OA_EXPECT_NONE(meeting_controls(tag_menu), "tags menu");
+    OA_EXPECT_NONE(meeting_controls(tag_menu, may_meet), "tags menu");
     const std::vector<std::string> shown = picker::tags_shown(model);
     std::vector<std::string> pills;
     std::vector<std::string> overflow;
@@ -1454,15 +1409,19 @@ int main() {
     for (const FrameCase& one : cases) {
         check_frame(model, one.name, one.frame, one.window);
         check_settings_sizes(model, one.frame, one.window);
+        check_slider_in_pane(model, one.frame);
     }
 
     const kit::Frame regular = cases[1].frame;
     check_band(model, "fast-builders", false, true, regular);
     check_band(model, "scout-post", true, true, regular);
     check_band(model, "gatehouse", true, false, regular);
+    // On, though not installed: it has its place, which a row under it holds.
     check_band(model, "gatehouse-keep", false, false, regular);
-    check_band(model, "ridge-walls", false, false, regular);
-    check_band(model, "grounded", false, false, regular);
+    for (const char* off : {"ridge-walls", "grounded"})
+        check_no_order(model, off, regular);
+    for (const FrameCase& one : cases)
+        check_heading_clear(model, one.frame);
 
     for (const FrameCase& one : cases)
         check_drag(model, one.frame, one.window);

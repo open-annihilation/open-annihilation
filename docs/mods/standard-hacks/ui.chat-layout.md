@@ -51,7 +51,7 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `Runtime::message_log_places` in `src/app/runtime_messages.cpp` places the parts, and `draw_message_log` in `src/ui/hud/src/chat_panel.cpp` picks and lays out their lines.
+- `Runtime::message_log_places` in `src/totala/app/runtime_messages.cpp` places the parts, and `draw_message_log` in `src/totala/ui/hud/src/chat_panel.cpp` picks and lays out their lines.
 - Test: `ui-hud-chat-panel` (`test_message_log_parts`).
 
 ## Full configuration schema

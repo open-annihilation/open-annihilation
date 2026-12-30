@@ -32,6 +32,9 @@ inline constexpr int32_t minimap_bottom_margin = 128;
 /// the largest preview a map pack may hold.
 inline constexpr std::size_t most_picture_bytes = std::size_t{64} << 20U;
 
+/// The largest square a thumbnail is fitted into, in pixels.
+inline constexpr int32_t most_side = 2048;
+
 /// Where a thumbnail's pixels come from.
 enum class PreviewSource : uint8_t {
     base,   ///< the map's terrain file, from its header and minimap

@@ -7,7 +7,7 @@
 #include "oa/base/threads.hpp"
 #include "oa/netgame/http/client.hpp"
 #include "oa/netgame/http_fixture/server.hpp"
-#include "oa/netgame/stream_socket.hpp"
+#include "oa/netgame/socket/stream_socket.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>

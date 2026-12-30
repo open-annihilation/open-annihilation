@@ -1,0 +1,456 @@
+open-annihilation reference cases, format 1
+checksum 640d6f4c4fb80f1e
+What the game does in fixed cases, for particles_shared_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+smoke_deadline cases 3
+self	emitter_deadline	game_tick	match	result
+0:0	90	90	1:0	0
+0:0	90	91	1:0	1
+0:0	90	89	1:0	0
+
+smoke_start cases 3
+puff_ref	origin_ref	period	limit	kind	steam	origin_point[3]	result	first_change	change_count
+0:0	1:0	8	5	0	0	-2147483640	74565	2147483633	0:0	0	30
+0:0	1:0	-3	12	253	136	-2147483640	74565	2147483633	0:0	30	30
+0:0	1:0	0	0	1	0	-2147483640	74565	2147483633	0:0	60	30
+
+smoke_start changes 90
+buffer	offset	value
+0	0	0x00
+0	1	0x08
+0	2	0x00
+0	3	0x00
+0	4	0x80
+0	5	0x45
+0	6	0x23
+0	7	0x01
+0	8	0x00
+0	9	0xf1
+0	10	0xff
+0	11	0xff
+0	12	0x7f
+0	13	0x08
+0	14	0x00
+0	15	0x00
+0	16	0x00
+0	17	0x05
+0	18	0x00
+0	19	0x00
+0	20	0x00
+0	21	0x08
+0	22	0x00
+0	23	0x00
+0	24	0x00
+0	25	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	29	0x00
+0	0	0xfd
+0	1	0x08
+0	2	0x00
+0	3	0x00
+0	4	0x80
+0	5	0x45
+0	6	0x23
+0	7	0x01
+0	8	0x00
+0	9	0xf1
+0	10	0xff
+0	11	0xff
+0	12	0x7f
+0	13	0xfd
+0	14	0xff
+0	15	0xff
+0	16	0xff
+0	17	0x0c
+0	18	0x00
+0	19	0x00
+0	20	0x00
+0	21	0xfd
+0	22	0xff
+0	23	0xff
+0	24	0xff
+0	25	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	29	0x88
+0	0	0x01
+0	1	0x08
+0	2	0x00
+0	3	0x00
+0	4	0x80
+0	5	0x45
+0	6	0x23
+0	7	0x01
+0	8	0x00
+0	9	0xf1
+0	10	0xff
+0	11	0xff
+0	12	0x7f
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	16	0x00
+0	17	0x00
+0	18	0x00
+0	19	0x00
+0	20	0x00
+0	21	0x00
+0	22	0x00
+0	23	0x00
+0	24	0x00
+0	25	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	29	0x00
+
+smoke_wind cases 9
+name	puff_ref	puff_kind	puff_position[3]	puff_period	puff_limit	puff_delay	puff_frame	puff_steam	game_gravity	game_wind_x	game_wind_z	match	result	first_change	change_count	first_call	call_count
+hold	0:0	134	-2147483640	74565	2147483633	8	7	2	3	2	27	-7	13	1:0	1	0	10	0	0
+reload	0:0	134	-2147483640	74565	2147483633	9	7	1	3	2	27	-7	13	1:0	1	10	11	0	1
+finish	0:0	134	-2147483640	74565	2147483633	9	7	1	6	2	27	-7	13	1:0	0	21	11	1	1
+zero limit during hold	0:0	134	-2147483640	74565	2147483633	8	0	4	0	2	27	-7	13	1:0	1	32	10	2	0
+zero limit	0:0	134	-2147483640	74565	2147483633	8	0	1	0	2	27	-7	13	1:0	1	42	11	2	1
+zero delay	0:0	134	-2147483640	74565	2147483633	0	8	0	0	2	27	-7	13	1:0	1	53	13	3	0
+signed half	0:0	134	-2147483640	74565	2147483633	-9	4	1	1	2	27	-7	13	1:0	1	66	14	3	1
+wrapped frame	0:0	134	-2147483640	74565	2147483633	8	2	1	2147483647	2	27	-7	13	1:0	1	80	14	4	1
+wrapped countdown	0:0	134	-2147483640	74565	2147483633	8	2	-2147483648	0	2	27	-7	13	1:0	1	94	13	5	0
+
+smoke_wind changes 107
+buffer	offset	value
+0	1	0xd0
+0	2	0xff
+0	3	0xff
+0	4	0x7f
+0	5	0xb1
+0	9	0x59
+0	10	0x00
+0	11	0x00
+0	12	0x80
+0	21	0x01
+0	1	0xd0
+0	2	0xff
+0	3	0xff
+0	4	0x7f
+0	5	0xb1
+0	9	0x59
+0	10	0x00
+0	11	0x00
+0	12	0x80
+0	21	0x07
+0	25	0x04
+0	1	0xd0
+0	2	0xff
+0	3	0xff
+0	4	0x7f
+0	5	0xb1
+0	9	0x59
+0	10	0x00
+0	11	0x00
+0	12	0x80
+0	21	0x04
+0	25	0x07
+0	1	0xd0
+0	2	0xff
+0	3	0xff
+0	4	0x7f
+0	5	0xb1
+0	9	0x59
+0	10	0x00
+0	11	0x00
+0	12	0x80
+0	21	0x03
+0	1	0xd0
+0	2	0xff
+0	3	0xff
+0	4	0x7f
+0	5	0xb1
+0	9	0x59
+0	10	0x00
+0	11	0x00
+0	12	0x80
+0	21	0x06
+0	25	0x01
+0	1	0xd0
+0	2	0xff
+0	3	0xff
+0	4	0x7f
+0	5	0xb1
+0	9	0x59
+0	10	0x00
+0	11	0x00
+0	12	0x80
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0xff
+0	1	0xd0
+0	2	0xff
+0	3	0xff
+0	4	0x7f
+0	5	0xb1
+0	9	0x59
+0	10	0x00
+0	11	0x00
+0	12	0x80
+0	21	0xfb
+0	22	0xff
+0	23	0xff
+0	24	0xff
+0	25	0x02
+0	1	0xd0
+0	2	0xff
+0	3	0xff
+0	4	0x7f
+0	5	0xb1
+0	9	0x59
+0	10	0x00
+0	11	0x00
+0	12	0x80
+0	21	0x07
+0	25	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x80
+0	1	0xd0
+0	2	0xff
+0	3	0xff
+0	4	0x7f
+0	5	0xb1
+0	9	0x59
+0	10	0x00
+0	11	0x00
+0	12	0x80
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0x7f
+
+smoke_wind calls 5
+called	argument_count	result	arguments
+0	0	32767
+0	0	0
+0	0	16384
+0	0	13246
+0	0	24636
+
+steam_limit cases 3
+self	tick	puff_last	puff_frame	result
+0:0	95	7	6	0
+0:0	95	7	7	1
+0:0	95	7	8	1
+
+step_nano cases 3
+self	particle_position[3]	particle_delta[3]	particle_color	first_change	change_count
+0:0	2147483647	0	-100	1	-1	300	167	0	13
+0:0	10	20	30	1	2	-3	166	13	4
+0:0	-2	-8	13	200	20	0	183	17	9
+
+step_nano changes 26
+buffer	offset	value
+0	0	0x00
+0	1	0x00
+0	2	0x00
+0	3	0x80
+0	4	0xff
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0xc8
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	40	0xa1
+0	0	0x0b
+0	4	0x16
+0	8	0x1b
+0	40	0xa7
+0	0	0xc6
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x0c
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	40	0xb1
+
+energy_walk cases 5
+em_ref	em_head	em_count	nodes_links0[2]	nodes_links1[2]	nodes_links2[2]	nodes_links3[2]	free_head	result	free_head_written	free_head_after	first_change	change_count	first_call	call_count
+0:0	1:0	0	1:0	1:0	0	0	0	0	0	0	99	0	0	0	0	0	0	0
+0:0	1:0	3	1:48	1:144	1:96	1:0	1:144	1:48	1:0	1:96	99	1	0	0	0	0	0	3
+0:0	1:0	3	1:48	1:144	1:96	1:0	1:144	1:48	1:0	1:96	99	0	1	939528592	0	10	3	3
+0:0	1:0	3	1:48	1:144	1:96	1:0	1:144	1:48	1:0	1:96	99	1	1	939528592	10	9	6	3
+0:0	1:0	3	1:48	1:144	1:96	1:0	1:144	1:48	1:0	1:96	99	1	1	939528544	19	6	9	3
+
+energy_walk changes 25
+buffer	offset	value
+0	12	0x00
+1	0	0x00
+1	4	0x00
+1	48	0x63
+1	49	0x00
+1	51	0x00
+1	96	0x30
+1	100	0x00
+1	144	0x60
+1	148	0x00
+0	12	0x01
+1	0	0x60
+1	4	0x60
+1	48	0x63
+1	49	0x00
+1	51	0x00
+1	96	0x00
+1	100	0x00
+1	144	0x30
+0	12	0x02
+1	48	0x90
+1	96	0x63
+1	97	0x00
+1	99	0x00
+1	148	0x30
+
+energy_walk calls 12
+called	argument_count	result	arguments
+0	1	1	1:56
+0	1	1	1:104
+0	1	1	1:152
+0	1	0	1:56
+0	1	0	1:104
+0	1	0	1:152
+0	1	0	1:56
+0	1	1	1:104
+0	1	256	1:152
+0	1	257	1:56
+0	1	256	1:104
+0	1	1	1:152
+
+aim_flame cases 2
+emitter_ref	origin_ref	target_ref	period	duration	emitter_table	emitter_delta[3]	origin_point[3]	target_point[3]	first_change	change_count	first_call	call_count
+0:0	2:0	3:0	3	0	1:0	1	2	3	1	2	3	4	5	6	0	10	0	2
+0:0	2:0	3:0	3	65536	1:0	1	2	3	1	2	3	4	5	6	10	10	2	2
+
+aim_flame changes 20
+buffer	offset	value
+0	28	0x03
+0	32	0x01
+0	36	0x02
+0	40	0x03
+0	44	0x04
+0	48	0x05
+0	52	0x06
+0	56	0x00
+0	60	0x00
+0	64	0x00
+0	28	0x03
+0	32	0x01
+0	36	0x02
+0	40	0x03
+0	44	0x04
+0	48	0x05
+0	52	0x06
+0	56	0x00
+0	60	0x00
+0	64	0x00
+
+aim_flame calls 4
+called	argument_count	result	arguments
+0	2	0	0:0	0
+1	1	0	0:0
+0	2	0	0:0	65536
+1	1	0	0:0
+
+aim_wake cases 2
+emitter_ref	origin_ref	target_ref	period	duration	lit	emitter_table	emitter_delta[3]	origin_point[3]	target_point[3]	first_change	change_count	first_call	call_count
+0:0	2:0	3:0	3	5	0	1:0	1	2	3	1	2	3	1	2	3	0	10	0	2
+0:0	2:0	3:0	3	5	1	1:0	1	2	3	1	2	3	10001	2	3	10	13	2	2
+
+aim_wake changes 23
+buffer	offset	value
+0	28	0x03
+0	32	0x01
+0	36	0x02
+0	40	0x03
+0	44	0x01
+0	48	0x02
+0	52	0x03
+0	56	0x00
+0	60	0x00
+0	64	0x00
+0	28	0x03
+0	32	0x01
+0	36	0x02
+0	40	0x03
+0	44	0x11
+0	45	0x27
+0	48	0x02
+0	52	0x03
+0	56	0xff
+0	57	0x7f
+0	60	0x00
+0	64	0x00
+0	68	0x01
+
+aim_wake calls 4
+called	argument_count	result	arguments
+0	2	0	0:0	5
+1	1	0	0:0
+0	2	0	0:0	5
+1	1	0	0:0
+
+wake_shore cases 2
+particle_ref	tick	particle_point[3]	particle_expiry	game_sea	world	result	first_call	call_count
+0:0	90	1	2	3	90	10	1:0	0	0	1
+0:0	90	1	2	3	90	10	1:0	1	1	1
+
+wake_shore calls 2
+called	argument_count	result	arguments
+0	1	9	0:4
+0	1	10	0:4
+
+emit_piece cases 9
+self	piece	code	script_object	owner_unit	owner_origin[3]	owner_ends	unit_position[3]	ends_start[3]	ends_end[3]	world_sea	game	first_call	call_count
+0:0	5	0	1:0	2:0	7	8	9	3:0	10	20	30	1	2	3	4	5	6	1	4:0	0	3
+0:0	5	1	1:0	2:0	7	8	9	3:0	10	20	30	1	2	3	4	5	6	1	4:0	3	3
+0:0	5	2	1:0	2:0	7	8	9	3:0	10	20	30	1	2	3	4	5	6	1	4:0	6	3
+0:0	5	3	1:0	2:0	7	8	9	3:0	10	20	30	1	2	3	4	5	6	1	4:0	9	3
+0:0	5	4	1:0	2:0	7	8	9	3:0	10	20	30	1	2	3	4	5	6	1	4:0	12	3
+0:0	5	5	1:0	2:0	7	8	9	3:0	10	20	30	1	2	3	4	5	6	1	4:0	15	3
+0:0	5	257	1:0	2:0	7	8	9	3:0	10	20	30	1	2	3	4	5	6	1	4:0	18	3
+0:0	5	258	1:0	2:0	7	8	9	3:0	10	20	30	1	2	3	4	5	6	1	4:0	21	3
+0:0	5	259	1:0	2:0	7	8	9	3:0	10	20	30	1	2	3	4	5	6	1	4:0	24	3
+
+emit_piece calls 27
+called	argument_count	result	arguments
+0	2	1	4:9220	2:0
+1	1	0	2:0
+2	5	0	-2:0	-2:0	1	6	7
+0	2	1	4:9220	2:0
+1	1	0	2:0
+2	5	0	-2:0	-2:0	1	7	7
+0	2	1	4:9220	2:0
+1	1	0	2:0
+3	4	0	-2:0	-2:0	16	1:0
+0	2	1	4:9220	2:0
+1	1	0	2:0
+3	4	0	-2:0	-2:0	8	1:0
+0	2	1	4:9220	2:0
+1	1	0	2:0
+3	4	0	-2:0	-2:0	16	1:0
+0	2	1	4:9220	2:0
+1	1	0	2:0
+3	4	0	-2:0	-2:0	8	1:0
+0	2	1	4:9220	2:0
+1	1	0	2:0
+4	2	0	-2:0	1:0
+0	2	1	4:9220	2:0
+1	1	0	2:0
+5	2	0	-2:0	1:0
+0	2	1	4:9220	2:0
+1	1	0	2:0
+6	4	0	-2:0	-2:0	8	7

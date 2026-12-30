@@ -574,11 +574,17 @@ TilePlan plan_turned_tiles(const TurnedTileRequest& request) {
         return plan;
 
     const GridStep grid = photo_grid(sane.zoom);
-    const int32_t step = lowest_common_multiple(grid.pixels, kLiveLightTile);
-    const int32_t border = snap_up(turned_tile_border(sane.blur), step);
+    int32_t step = lowest_common_multiple(grid.pixels, kLiveLightTile);
+    int32_t border = snap_up(turned_tile_border(sane.blur), step);
+    int32_t content = turned_content(sane.width, sane.height, sane.tile_edge, border, step, cap);
+    if (content <= 0 && step != kLiveLightTile) {
+        // At most zooms no whole map pixel lies near enough a light square.
+        // The tiles share the photo's camera, so they meet without one.
+        step = kLiveLightTile;
+        border = snap_up(turned_tile_border(sane.blur), step);
+        content = turned_content(sane.width, sane.height, sane.tile_edge, border, step, cap);
+    }
     plan.border = border;
-    const int32_t content =
-        turned_content(sane.width, sane.height, sane.tile_edge, border, step, cap);
     if (content <= 0)
         return plan;
     const std::vector<Span> columns = split_side(sane.width, content);

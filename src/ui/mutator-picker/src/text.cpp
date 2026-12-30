@@ -187,15 +187,9 @@ void fill_line(
         return;
     }
     // An On mutator from a last set, or one brought with it, needs a download
-    // too. Only an Off row says so in the line; the mark is what USE THESE reads.
-    if (!mutator->installed) {
+    // too. The mark is what USE THESE reads, and the row draws its download arrow.
+    if (!mutator->installed)
         row.to_download = true;
-        if (!row.on) {
-            row.line = std::string(library::shown(text, words::line_not_installed));
-            row.tone = Tone::hint;
-            return;
-        }
-    }
     if (row.on && chosen != nullptr) {
         const std::string options = option_lines(picker, *mutator, *chosen);
         if (!options.empty()) {
@@ -204,8 +198,15 @@ void fill_line(
             return;
         }
     }
-    row.line = mutator->summary;
+    // What it does, else who made it. The words for a download are only for a
+    // mutator that names neither.
     row.tone = Tone::hint;
+    if (!mutator->summary.empty())
+        row.line = mutator->summary;
+    else if (!mutator->author.empty())
+        row.line = mutator->author;
+    else if (row.to_download && !row.on)
+        row.line = std::string(library::shown(text, words::line_not_installed));
 }
 
 } // namespace

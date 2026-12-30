@@ -14,6 +14,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <span>
@@ -112,6 +113,8 @@ constexpr uint64_t demo_installer_bytes = 21540864;
 constexpr uint64_t totala_archive_bytes = 32311035;
 /// TADemo.hpi's size, in bytes.
 constexpr uint64_t demo_archive_bytes = 20474804;
+/// Kingdoms' data.hpi's size, in bytes.
+constexpr uint64_t kingdoms_archive_bytes = 51735874;
 /// worlds.hpi's size, in bytes.
 constexpr uint64_t tileset_bytes = 79967143;
 /// The macOS Commander Pack installer's size, in bytes.
@@ -177,11 +180,22 @@ void check_recognition() {
     const chooser::SourceAccount expansion =
         chooser::describe_source("tiles", 0, true, tiles, demo_installer_bytes);
     OA_CHECK(expansion.recognised && !expansion.choosable);
-    OA_CHECK(expansion.what == "Cavedog tilesets");
+    OA_CHECK(expansion.what == "Tilesets from the developer");
 
     const chooser::SourceAccount empty =
         chooser::describe_source("Downloads", 0, true, {}, demo_installer_bytes);
     OA_CHECK(empty.directory && empty.what == "folder" && !empty.recognised && !empty.choosable);
+
+    // Asked for Kingdoms, only Kingdoms can be chosen.
+    const std::vector<chooser::ChildFile> kingdoms_files{{"data.hpi", kingdoms_archive_bytes}};
+    const chooser::SourceAccount kingdoms =
+        chooser::describe_source("TAK", 0, true, kingdoms_files, 0, "kingdoms");
+    OA_CHECK(kingdoms.recognised && kingdoms.choosable);
+    OA_CHECK(kingdoms.what == "Total Annihilation: Kingdoms" && kingdoms.title == kingdoms.what);
+    OA_CHECK(!chooser::describe_source("TAK", 0, true, kingdoms_files, 0).choosable);
+    OA_CHECK(!chooser::describe_source("TA", 0, true, game_files, 0, "kingdoms").choosable);
+    OA_CHECK(!chooser::describe_source("a.pkg", macos_installer_bytes, false, {}, 0, "kingdoms")
+                  .choosable);
 }
 
 /// Every control is at least 44 points high, and the rows are the only scrolling controls.
@@ -244,6 +258,91 @@ void check_places_and_form() {
                 selected = true;
     }
     OA_CHECK(!selected);
+}
+
+/// The locator is as large as the setup's step it opens from, its folder icons stand clear of
+/// the names, its buttons keep room above and below in their band, and a long path shows whole.
+void check_setup_look() {
+    chooser::Viewport viewport;
+    viewport.width = 1920;
+    viewport.height = 1080;
+    chooser::Model model = sample(false);
+    model.path = "/home/commander/Games/A folder with a rather long name/Total Annihilation";
+    const chooser::Layout plain = chooser::lay_out(model, {}, viewport, {});
+    model.scale_percent = 200;
+    const chooser::Layout large = chooser::lay_out(model, {}, viewport, {});
+    check_control_size(large, viewport);
+    const auto title_size = [](const chooser::Layout& layout) {
+        for (const kit::Item& part : layout.paint.list.items)
+            if (part.style == kit::TextStyle::title)
+                return part.pixel_size;
+        return int32_t{0};
+    };
+    OA_CHECK(title_size(plain) > 0 && title_size(large) == 2 * title_size(plain));
+
+    for (const chooser::Layout* layout : {&plain, &large}) {
+        const auto& parts = layout->paint.list.items;
+        const kit::Item* band = nullptr;
+        std::string path;
+        for (const kit::Item& part : parts) {
+            if (part.role == kit::Role::footer_band)
+                band = &part;
+            // A space where a line ends is not drawn.
+            std::string joined;
+            for (const std::string& line : part.lines)
+                joined += (joined.empty() || joined.ends_with('/') ? "" : " ") + line;
+            if (joined.starts_with("/home/"))
+                path = joined;
+        }
+        OA_CHECK(path == model.path);
+        OA_CHECK(band != nullptr);
+        for (const chooser::TargetKind kind :
+             {chooser::TargetKind::cancel, chooser::TargetKind::choose}) {
+            const kit::Control* button = find(*layout, {kind, 0});
+            OA_CHECK(button != nullptr);
+            if (button == nullptr || band == nullptr)
+                continue;
+            const int32_t above = button->rect.y - band->rect.y;
+            const int32_t below =
+                band->rect.y + band->rect.height - button->rect.y - button->rect.height;
+            OA_CHECK(above >= 8 && std::abs(above - below) <= 1);
+        }
+        const kit::Control* place = find(*layout, {chooser::TargetKind::place, 0});
+        OA_CHECK(place != nullptr);
+        // The parts on the first place's row: its icon, then its name, side by side.
+        int32_t icon_end = 0;
+        int32_t name_start = 0;
+        for (const kit::Item& part : parts) {
+            if (place == nullptr || !kit::wholly_in(part.rect, place->rect))
+                continue;
+            // The row itself draws no icon, which would lie under the name.
+            if (part.control != kit::no_control)
+                OA_CHECK(part.glyph == kit::Glyph::none);
+            if (part.role == kit::Role::icon)
+                icon_end = part.rect.x + part.rect.width;
+            else if (part.role == kit::Role::text)
+                name_start = part.rect.x;
+        }
+        OA_CHECK(icon_end > 0 && name_start >= icon_end);
+    }
+}
+
+/// While no row is selected the side panel describes the folder shown, when it is the game.
+void check_folder_shown() {
+    chooser::Model model = sample(false);
+    model.selected = -1;
+    model.here.title = "The game's own folder";
+    const auto says = [&model] {
+        const chooser::Layout layout = chooser::lay_out(model, {}, desktop_viewport(), {});
+        bool found = false;
+        for (const kit::Item& part : layout.paint.list.items)
+            for (const std::string& line : part.lines)
+                found = found || line == "The game's own folder";
+        return found;
+    };
+    OA_CHECK(says());
+    model.selected = 0;
+    OA_CHECK(!says());
 }
 
 /// Keys and presses select a row and choose it. Escape goes up, or cancels.
@@ -690,7 +789,8 @@ std::string colour_name(kit::Colour colour) {
     }
     constexpr std::string_view digits = "0123456789abcdef";
     std::string hex = "#";
-    for (const uint8_t channel : {colour.r, colour.g, colour.b, colour.a}) {
+    const oa::ui::paint::Rgba own = colour.in(oa::ui::kit::olive_tones);
+    for (const uint8_t channel : {own.r, own.g, own.b, own.a}) {
         hex += digits[channel >> 4];
         hex += digits[channel & 0x0f];
     }
@@ -932,6 +1032,20 @@ void check_order_and_filter() {
     OA_CHECK(folder_glyph);
     OA_CHECK(size_shown);
 
+    // A game that is asked for by name takes the title's place.
+    chooser::Model named = sample(false);
+    named.title = "Choose the folder or installer of Kingdoms";
+    bool named_title = false;
+    bool general_title = false;
+    const chooser::Layout titled = chooser::lay_out(named, {}, desktop_viewport(), {});
+    for (const kit::Item& part : titled.paint.list.items) {
+        for (const std::string& line : part.lines) {
+            named_title = named_title || line == named.title;
+            general_title = general_title || line.find("Choose a folder or") != std::string::npos;
+        }
+    }
+    OA_CHECK(named_title && !general_title);
+
     chooser::Model filtered = sample(false);
     filtered.filter = "commander";
     filtered.entries.clear();
@@ -960,11 +1074,13 @@ void check_order_and_filter() {
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--write-digests") {
         std::fputs(digest_lines().c_str(), stdout);
-        return 0;
+        return oa::test::check_exit_status();
     }
     check_digests(argc == 2 ? argv[1] : nullptr);
     check_recognition();
     check_places_and_form();
+    check_setup_look();
+    check_folder_shown();
     check_selection();
     check_order_and_filter();
     return oa::test::check_exit_status();

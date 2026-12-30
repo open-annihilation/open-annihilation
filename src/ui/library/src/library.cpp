@@ -8,9 +8,12 @@
 #include "oa/ui/library/replays.hpp"
 
 #include "oa/data/content_bundles.hpp"
+#include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/languages.hpp"
+#include "oa/data/mod_profile/games.hpp"
 #include "oa/data/mod_profile/registry.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/ui/kit/tag_icon.hpp"
@@ -20,6 +23,7 @@
 #include "visible.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -248,7 +252,7 @@ std::string blocked_reason(const Library& library, const Entry& entry) {
         if (!formats::oamod::engine_range_met(*range, inputs.engine))
             return filled(text, words::blocked_engine, {{"range", engine_text(*range, text)}});
     }
-    if (!listing.base.empty() && listing.base != supported_base)
+    if (!listing.base.empty() && listing.base != inputs.base_game)
         return filled(text, words::blocked_base, {{"base", listing.base}});
     const std::vector<std::string_view> missing = missing_hacks(listing);
     if (!missing.empty())
@@ -579,7 +583,7 @@ void settle_built_in_layout(const Library& library, Entry& entry) {
 ///
 /// An entry a package already took under the same id is kept as OA default:
 /// a package key cannot be built_in_layout_key, and the entry offers none of
-/// a package's actions. It is left out of every count.
+/// a package's actions.
 ///
 /// @param[in,out] library the Library, its other entries already settled
 void ensure_built_in_layout(Library& library) {
@@ -930,8 +934,6 @@ mutator_status_version(std::string_view version, int64_t revision, const TextHoo
     if (revision <= 0)
         return std::string(version);
     const std::string number = std::to_string(revision);
-    if (version.empty())
-        return filled(text, words::revision_short, {{"revision", number}});
     return filled(text, words::version_with_revision, {{"version", version}, {"revision", number}});
 }
 
@@ -1423,7 +1425,7 @@ bool layout_fits_played(const Inputs& inputs, const std::vector<WorksWith>& work
     for (const WorksWith& item : works) {
         if (item.id == "*")
             return true;
-        if (item.id == supported_base) {
+        if (item.id == inputs.base_game) {
             if (inputs.played.id.empty())
                 return true;
             continue;
@@ -1571,8 +1573,10 @@ PackageMaker package_maker(std::string_view author) noexcept {
     if (author_is(author, "openannihilation") || author_is(author, "open annihilation") ||
         author_is(author, "oa team"))
         return PackageMaker::open_annihilation;
-    if (author_is(author, "cavedog entertainment"))
-        return PackageMaker::cavedog;
+    // Keep the previous author spelling for compatibility with installed
+    // manifests and registry descriptors that still name the developer.
+    if (author_is(author, words::developer) || author_is(author, "cavedog entertainment"))
+        return PackageMaker::developer;
     return PackageMaker::none;
 }
 
@@ -1582,7 +1586,94 @@ PackageMaker entry_maker(const Entry& entry) noexcept {
     return package_maker(maker_author(entry));
 }
 
+namespace {
+
+/// Uses one explicit size across the two copies of a map. For a map
+/// without terrain metadata the package size is the fallback. Only accept
+/// the author's dimensions when both sides differ by exactly one.
+///
+/// @param[in,out] map the listed map, or a map found only on disk
+/// @param summary the pack summary for a single map
+/// @param installed the matching installed map, if any
+void reconcile_map_size(MapLine& map, std::string_view summary, const MapLine* installed) {
+    if (installed != nullptr && !installed->size.empty())
+        map.size = installed->size;
+    std::string named_size;
+    for (const std::string_view description :
+         {summary,
+          std::string_view(map.description),
+          installed != nullptr ? std::string_view(installed->description) : std::string_view{}}) {
+        constexpr std::string_view digits = "0123456789";
+        constexpr std::string_view spaces = " \t";
+        constexpr std::string_view boundaries = " \t\r\n()[]{}:-,.;!?";
+        for (std::size_t cross = description.find_first_of("xX"); cross != std::string_view::npos;
+             cross = description.find_first_of("xX", cross + 1)) {
+            if (cross == 0)
+                continue;
+            const auto left = description.find_last_not_of(spaces, cross - 1);
+            const auto right = description.find_first_not_of(spaces, cross + 1);
+            if (left == std::string_view::npos || right == std::string_view::npos)
+                continue;
+            const auto before = description.find_last_not_of(digits, left);
+            const auto after = description.find_first_not_of(digits, right);
+            if ((before != std::string_view::npos &&
+                 boundaries.find(description[before]) == std::string_view::npos) ||
+                (after != std::string_view::npos &&
+                 boundaries.find(description[after]) == std::string_view::npos))
+                continue;
+            // A decimal or version component is not a whole side.
+            if ((before != std::string_view::npos && before > 0 && description[before] == '.' &&
+                 digits.find(description[before - 1]) != std::string_view::npos) ||
+                (after != std::string_view::npos && after + 1 < description.size() &&
+                 description[after] == '.' &&
+                 digits.find(description[after + 1]) != std::string_view::npos))
+                continue;
+            const auto start = before == std::string_view::npos ? 0 : before + 1;
+            const char* data = description.data();
+            uint32_t width{};
+            uint32_t height{};
+            if (std::from_chars(data + start, data + left + 1, width).ec != std::errc{} ||
+                std::from_chars(data + right, data + description.size(), height).ec != std::errc{})
+                continue;
+            // Conflicting dimensions anywhere in the two copies are ambiguous.
+            if (width <= 1 || height <= 1 ||
+                map.size != std::to_string(width - 1) + "x" + std::to_string(height - 1))
+                return;
+            named_size = std::to_string(width) + "x" + std::to_string(height);
+        }
+    }
+    if (!named_size.empty())
+        map.size = std::move(named_size);
+}
+
+/// Points the stored base at the game being played when the two are different titles.
+///
+/// An empty stored base is Total Annihilation. A demo and its full game share
+/// a title, so one is left as the other. The Active tab then names that base
+/// and its expansions.
+///
+/// @param[in,out] library the Library, after its inputs are in place
+void align_playing_base(Library& library) {
+    const std::string_view playing = library_game_id(library);
+    if (playing.empty())
+        return;
+    const std::string stored = library.inputs.content.base_id.empty()
+                                   ? std::string(data::content_bundles::default_base_game_id)
+                                   : library.inputs.content.base_id;
+    const std::vector<std::string> stored_games{stored};
+    if (!formats::content_needs::package_game_refusal(stored_games, playing).empty())
+        library.inputs.content.base_id = std::string(playing);
+}
+
+} // namespace
+
 void refresh(Library& library, Inputs inputs) {
+    // An older catalogue may still offer these expansions under their previous names.
+    for (QueueItem& item : inputs.queue) {
+        if (item.expansion && (item.key == formats::content_needs::developer_units_id ||
+                               item.key == formats::content_needs::developer_tilesets_id))
+            item.name = expansion_name(library.text, item.key);
+    }
     library.inputs = std::move(inputs);
     library.entries.clear();
     const Inputs& in = library.inputs;
@@ -1596,10 +1687,33 @@ void refresh(Library& library, Inputs inputs) {
         }
         return library.entries[found->second];
     };
-    for (const Listing& listing : in.listings) {
+    std::map<const MapLine*, std::string> matched_sizes;
+    for (Listing& listing : library.inputs.listings) {
         Entry& entry = entry_for({listing.registry, listing.kind, listing.key});
-        if (entry.listing == nullptr)
-            entry.listing = &listing;
+        if (entry.listing != nullptr)
+            continue;
+        entry.listing = &listing;
+        if (listing.kind != Kind::map_pack)
+            continue;
+        const InstalledMaps* pack = installed_pack(library, entry);
+        for (MapLine& map : listing.maps) {
+            const MapLine* local = pack != nullptr ? installed_map(*pack, map) : nullptr;
+            reconcile_map_size(
+                map,
+                listing.maps.size() == 1 ? std::string_view(listing.summary) : std::string_view{},
+                local
+            );
+            if (local != nullptr)
+                matched_sizes.emplace(local, map.size);
+        }
+    }
+    for (InstalledMaps& pack : library.inputs.map_packs) {
+        for (MapLine& map : pack.maps) {
+            if (const auto found = matched_sizes.find(&map); found != matched_sizes.end())
+                map.size = std::move(found->second);
+            else
+                reconcile_map_size(map, {}, nullptr);
+        }
     }
     for (const Installed& installed : in.installed) {
         Entry& entry = entry_for({installed.registry, installed.kind, installed.key});
@@ -1640,6 +1754,7 @@ void refresh(Library& library, Inputs inputs) {
             break;
         }
     }
+    align_playing_base(library);
     note_content(library);
     adopt_downloaded_expansions(library);
     if (library.inputs.content.expansion_cleared)
@@ -1648,6 +1763,17 @@ void refresh(Library& library, Inputs inputs) {
     ensure_built_in_languages(library);
     ensure_built_in_brain(library);
     ensure_built_in_layout(library);
+    // An installer or expansion in the catalogue has no package row. Count
+    // only distinct listings that can be found on this game's package tabs.
+    const std::string_view playing = library_game_id(library);
+    for (Registry& registry : library.inputs.registries) {
+        registry.packages = static_cast<std::size_t>(
+            std::count_if(library.entries.begin(), library.entries.end(), [&](const Entry& entry) {
+                return entry.listing != nullptr && entry.id.registry == registry.id &&
+                       entry_fits(entry, playing);
+            })
+        );
+    }
     recompute(library);
 }
 
@@ -1744,30 +1870,7 @@ std::string_view entry_name(const Entry& entry) {
 }
 
 bool works_with_played(const Inputs& inputs, const MutatorFacts& facts) {
-    if (facts.works_with.empty())
-        return true;
-    for (const WorksWith& item : facts.works_with) {
-        if (item.id == "*")
-            return true;
-        if (item.id == supported_base) {
-            if (inputs.played.id.empty())
-                return true;
-            continue;
-        }
-        formats::oamut::Condition condition;
-        condition.id = item.id;
-        condition.range_text = item.range;
-        if (!item.range.empty()) {
-            const std::optional<formats::oamut::VersionRange> range =
-                formats::oamut::parse_version_range(item.range);
-            if (!range)
-                continue;
-            condition.range = *range;
-        }
-        if (formats::oamut::condition_met(condition, inputs.played.id, inputs.played.version))
-            return true;
-    }
-    return false;
+    return layout_fits_played(inputs, facts.works_with);
 }
 
 std::string_view entry_summary(const Entry& entry) {
@@ -1783,16 +1886,6 @@ std::string_view entry_summary(const Entry& entry) {
     return {};
 }
 
-namespace {
-
-/// Returns the tags an entry shows.
-///
-/// A mutator's come from its facts, the listing's before the installed
-/// copy's, and never from the listing's own tag list as well. Any other
-/// kind uses the listing's tags.
-///
-/// @param entry the entry
-/// @return the tags, or null when it has none to show
 const std::vector<std::string>* tags_of(const Entry& entry) {
     if (entry.id.kind == Kind::mutator)
         return mutator_tag_list(entry);
@@ -1810,8 +1903,6 @@ const std::vector<std::string>* tags_of(const Entry& entry) {
         return &entry.listing->tags;
     return nullptr;
 }
-
-} // namespace
 
 namespace {
 
@@ -1883,14 +1974,7 @@ std::vector<std::pair<std::string, std::size_t>> tags_in_tab(const Library& libr
 
 std::size_t filter_count(const Library& library, Filter filter) {
     const std::vector<bool> kept = kept_by_filter(library, filter);
-    std::size_t packages = 0;
-    for (std::size_t index = 0; index < kept.size(); ++index)
-        if (kept[index] && !is_base_game(library.entries[index].id) &&
-            !is_built_in_language(library.entries[index].id) &&
-            !is_built_in_brain(library.entries[index].id) &&
-            !is_built_in_layout(library.entries[index].id))
-            ++packages;
-    return packages;
+    return static_cast<std::size_t>(std::count(kept.begin(), kept.end(), true));
 }
 
 std::string filter_caption(const Library& library, Filter filter) {
@@ -1903,9 +1987,10 @@ std::string filter_caption(const Library& library, Filter filter) {
 }
 
 std::size_t update_count(const Library& library) {
+    const std::string_view playing = library_game_id(library);
     return static_cast<std::size_t>(
-        std::count_if(library.entries.begin(), library.entries.end(), [](const Entry& entry) {
-            return entry.state == State::update && entry.can_act;
+        std::count_if(library.entries.begin(), library.entries.end(), [&](const Entry& entry) {
+            return entry.state == State::update && entry.can_act && entry_fits(entry, playing);
         })
     );
 }
@@ -1939,9 +2024,7 @@ ActiveSetup active_setup(const Library& library) {
         setup.mod_release =
             release_text(playing->installed->version, playing->installed->revision, text);
         setup.mod_badge = badge_of(*playing);
-        const std::string author = author_of(*playing);
-        if (!author.empty())
-            setup.mod_author = filled(text, words::byline, {{"author", author}});
+        setup.mod_author = author_byline(author_of(*playing), text);
         setup.mod_state = std::string(shown(text, words::status_playing));
     } else if (!unloaded && inputs.playing_mod) {
         setup.mod_name = inputs.playing_mod->name;
@@ -2008,7 +2091,10 @@ ActiveSetup active_setup(const Library& library) {
             filled(text, words::active_language_built_in, {{"language", setup.language_name}});
     }
 
+    const std::string_view shown_game = library_game_id(inputs);
     for (const InstalledMaps& pack : inputs.map_packs) {
+        if (!map_pack_fits(pack, shown_game))
+            continue;
         EntryId pack_id;
         if (!pack.key.empty()) {
             for (const Entry& entry : library.entries) {
@@ -2101,13 +2187,41 @@ bool can_switch(const Library& library) noexcept {
     return !library.inputs.in_match && !library.inputs.mod_from_command_line;
 }
 
-std::vector<ActionButton> entry_actions(const Library& library, const Entry& entry) {
+namespace {
+
+/// Tells whether an entry is the one being removed or rolled back.
+///
+/// @param library the Library
+/// @param entry the entry
+/// @return true while its package is changed
+bool changing(const Library& library, const Entry& entry) {
+    const std::optional<PackageChange>& change = library.inputs.changing;
+    return change && change->kind == entry.id.kind && change->key == entry.id.key &&
+           change->registry == entry.id.registry;
+}
+
+/// Makes the buttons an entry offers while its package is not being changed.
+///
+/// @param library the Library
+/// @param entry the entry
+/// @return the buttons, in the order they show
+std::vector<ActionButton> offered_actions(const Library& library, const Entry& entry) {
     const TextHooks& text = library.text;
     const bool in_match = library.inputs.in_match;
     const QueueItem* item = entry.queued;
     std::vector<ActionButton> buttons;
     const auto add = [&](Action action, bool enabled) {
         buttons.push_back({action, enabled, std::string(action_text(action, text))});
+    };
+    // The last buttons of every package: what an installed one offers, and
+    // the page of one a registry lists.
+    const auto add_common = [&] {
+        if (entry.installed != nullptr) {
+            add(Action::uninstall, uninstall_step(library, entry) != UninstallStep::off);
+            add(Action::open_folder, true);
+        }
+        if (entry.listing != nullptr && !entry.listing->homepage.empty())
+            add(Action::homepage, true);
     };
     // The base game is not a package. While it is played it offers nothing;
     // while a mod is, PLAY NOW follows SWITCH OFF's rule and does its work.
@@ -2128,7 +2242,8 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
     if (is_built_in_brain(entry.id)) {
         if (!entry.is_default)
             add(Action::use_by_default, true);
-        add(Action::open_brain_lab, !in_match);
+        if (library.inputs.brain_lab_offered)
+            add(Action::open_brain_lab, !in_match);
         return buttons;
     }
     // A brain is got, made the default, checked, uninstalled and opened.
@@ -2144,19 +2259,14 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
         }
         if (entry.installed != nullptr && !entry.is_default)
             add(Action::use_by_default, true);
-        if (entry.installed != nullptr)
+        if (entry.installed != nullptr && library.inputs.brain_lab_offered)
             add(Action::open_brain_lab, !in_match);
         const BrainFacts* brain = brain_facts(entry);
         if (entry.installed != nullptr && brain != nullptr && brain->verdict) {
             const bool checking = brain->verdict->state == Verdict::State::checking;
             add(Action::check_with_mod, !in_match && !checking);
         }
-        if (entry.installed != nullptr) {
-            add(Action::uninstall, uninstall_off_reason(library, entry).empty());
-            add(Action::open_folder, true);
-        }
-        if (entry.listing != nullptr && !entry.listing->homepage.empty())
-            add(Action::homepage, true);
+        add_common();
         return buttons;
     }
     // OA default is not a package. USE asks while another layout is in use.
@@ -2184,11 +2294,8 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
                 add(Action::edit_keys, true);
             else
                 add(Action::use_layout, true);
-            add(Action::uninstall, uninstall_off_reason(library, entry).empty());
-            add(Action::open_folder, true);
         }
-        if (entry.listing != nullptr && !entry.listing->homepage.empty())
-            add(Action::homepage, true);
+        add_common();
         return buttons;
     }
     // A mutator is got, checked, uninstalled and opened. Nothing switches it on.
@@ -2238,12 +2345,7 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
             const bool checking = mutator->verdict->state == Verdict::State::checking;
             add(Action::check_with_mod, !in_match && !checking);
         }
-        if (entry.installed != nullptr) {
-            add(Action::uninstall, uninstall_off_reason(library, entry).empty());
-            add(Action::open_folder, true);
-        }
-        if (entry.listing != nullptr && !entry.listing->homepage.empty())
-            add(Action::homepage, true);
+        add_common();
         return buttons;
     }
     const ContentLines lines = content_lines(library, entry);
@@ -2274,13 +2376,20 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
     if (installed != nullptr && entry.id.kind == Kind::language && !installed->in_use)
         add(Action::use_now, !lines.blocks_play);
     if (installed != nullptr && installed->kept)
-        add(Action::roll_back, !in_match);
-    if (installed != nullptr) {
-        add(Action::uninstall, uninstall_off_reason(library, entry).empty());
-        add(Action::open_folder, true);
-    }
-    if (entry.listing != nullptr && !entry.listing->homepage.empty())
-        add(Action::homepage, true);
+        add(Action::roll_back,
+            !in_match && !library.inputs.changing &&
+                (item == nullptr || item->phase != Phase::installing));
+    add_common();
+    return buttons;
+}
+
+} // namespace
+
+std::vector<ActionButton> entry_actions(const Library& library, const Entry& entry) {
+    std::vector<ActionButton> buttons = offered_actions(library, entry);
+    if (changing(library, entry))
+        for (ActionButton& button : buttons)
+            button.enabled = false;
     return buttons;
 }
 
@@ -2295,8 +2404,8 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
     const Installed* installed = entry.installed;
     std::vector<Fact> list;
     // The base game is not a package: its details are its summary alone.
-    // The built-in computer player names its levels and that it works with
-    // any mod, and nothing else.
+    // The built-in computer player names its levels, which it does not have
+    // in every game, and that it works with any mod, and nothing else.
     if (is_base_game(entry.id) || is_built_in_language(entry.id))
         return list;
     if (is_built_in_layout(entry.id)) {
@@ -2304,13 +2413,16 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
         return list;
     }
     if (is_built_in_brain(entry.id)) {
-        const std::string levels = join_names(
-            text,
-            {std::string(shown(text, words::level_easy)),
-             std::string(shown(text, words::level_medium)),
-             std::string(shown(text, words::level_hard))}
-        );
-        list.push_back(fact_of(shown(text, words::fact_levels), levels, levels, Mark::none));
+        const auto* game = platform::find_game(library.inputs.base_game);
+        if (game == nullptr || game->built_in_brain_levels) {
+            const std::string levels = join_names(
+                text,
+                {std::string(shown(text, words::level_easy)),
+                 std::string(shown(text, words::level_medium)),
+                 std::string(shown(text, words::level_hard))}
+            );
+            list.push_back(fact_of(shown(text, words::fact_levels), levels, levels, Mark::none));
+        }
         const std::string any(shown(text, words::works_with_any));
         list.push_back(fact_of(shown(text, words::fact_works_with), any, any, Mark::none));
         return list;
@@ -2357,11 +2469,9 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
         if (!release.empty())
             list.push_back(fact_of(shown(text, words::fact_latest), release, release, Mark::none));
     }
-    std::string author;
-    if (listing != nullptr)
-        author = listing->author.empty() ? listing->publisher : listing->author;
-    if (author.empty() && installed != nullptr)
-        author = installed->author;
+    std::string author = author_of(entry);
+    if (package_maker(author) == PackageMaker::developer)
+        author = shown(text, words::developer);
     if (!author.empty())
         list.push_back(fact_of(shown(text, words::fact_author), author, author, Mark::none));
 
@@ -2462,13 +2572,12 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
         }
 
         if ((listing->base.empty() && listing->kind == Kind::mod) ||
-            listing->base == supported_base) {
-            list.push_back(fact_of(
-                shown(text, words::fact_base),
-                std::string(shown(text, words::base_supported)),
-                std::string(shown(text, words::base_supported_short)),
-                Mark::none
-            ));
+            listing->base == library.inputs.base_game) {
+            const std::string base = base_game_words(library.inputs, text);
+            const std::string brief = library.inputs.base_game == supported_base
+                                          ? std::string(shown(text, words::base_supported_short))
+                                          : base;
+            list.push_back(fact_of(shown(text, words::fact_base), base, brief, Mark::none));
         } else if (!listing->base.empty()) {
             list.push_back(
                 fact_of(shown(text, words::fact_base), listing->base, listing->base, Mark::warn)
@@ -2545,6 +2654,16 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
                 list.push_back(fact_of(shown(text, words::fact_rules), hash, hash, Mark::none));
             }
         }
+        // A mod that carries graphics packs says how many.
+        if (entry.installed != nullptr && entry.installed->bundled_packages > 0) {
+            const std::size_t carried = entry.installed->bundled_packages;
+            const std::string packs = filled(
+                text,
+                carried == 1 ? words::graphics_pack_count_one : words::graphics_pack_count,
+                {{"count", std::to_string(carried)}}
+            );
+            list.push_back(fact_of(shown(text, words::fact_graphics), packs, packs, Mark::none));
+        }
     }
 
     if (listing != nullptr && listing->kind == Kind::map_pack) {
@@ -2594,6 +2713,12 @@ std::string status_line(const Library& library, const Entry& entry) {
     }
     if (is_built_in_layout(entry.id))
         return std::string(shown(text, words::registry_built_in));
+    if (changing(library, entry))
+        return std::string(shown(
+            text,
+            library.inputs.changing->removes ? words::status_uninstalling
+                                             : words::status_rolling_back
+        ));
     if (entry.queued != nullptr && entry.queued->phase != Phase::installed)
         return queue_status(*entry.queued, text);
     if (!entry.can_act)
@@ -2643,7 +2768,7 @@ std::string status_line(const Library& library, const Entry& entry) {
     case State::get:
         if ((entry.id.kind == Kind::mutator || entry.id.kind == Kind::brain ||
              entry.id.kind == Kind::key_layout) &&
-            entry.listing != nullptr) {
+            entry.listing != nullptr && !entry.listing->version.empty()) {
             return filled(
                 text,
                 words::status_not_installed_version,
@@ -2658,14 +2783,22 @@ std::string status_line(const Library& library, const Entry& entry) {
     return {};
 }
 
-std::string byline(const Entry& entry, const TextHooks& text) {
-    if (entry.listing == nullptr || entry.id.registry.empty())
-        return {};
-    const std::string& author =
-        entry.listing->author.empty() ? entry.listing->publisher : entry.listing->author;
+std::string author_byline(std::string_view author, const TextHooks& text) {
     if (author.empty())
         return {};
+    if (package_maker(author) == PackageMaker::developer)
+        return std::string(shown(text, words::developer_byline));
     return filled(text, words::byline, {{"author", author}});
+}
+
+std::string byline(const Entry& entry, const TextHooks& text) {
+    if (entry.id.kind == Kind::shader && entry.installed != nullptr)
+        return author_byline(entry.installed->author, text);
+    if (entry.listing == nullptr || entry.id.registry.empty())
+        return {};
+    return author_byline(
+        entry.listing->author.empty() ? entry.listing->publisher : entry.listing->author, text
+    );
 }
 
 std::string playing_note(const Library& library, const Entry& entry) {

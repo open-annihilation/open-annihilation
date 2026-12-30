@@ -4,10 +4,10 @@
 // brain.network, brain.tensor and the tensor methods. Nothing here reads the
 // seat's match. A network handle points at a network the load already built.
 
-#include "lua_networks.hpp"
+#include "oa/sim/brains/detail/lua_networks.hpp"
 
-#include "handles_internal.hpp"
-#include "internal.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
 
 #include "oa/data/neural/arithmetic.hpp"
 #include "oa/data/neural/network.hpp"

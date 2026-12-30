@@ -86,6 +86,12 @@ int main(int argc, char** argv) {
                 if (!rendered.ok() && rendered.error->code ==
                                           oa::formats::gaf::ErrorCode::unsupported_special_render) {
                     ++render_unsupported;
+                } else if (
+                    !rendered.ok() &&
+                    rendered.error->code == oa::formats::gaf::ErrorCode::truecolour
+                ) {
+                    // A 16-bit frame is stored as samples. It is counted with
+                    // the other frames and is not hashed as palette indices.
                 } else if (!rendered.ok()) {
                     std::cerr << oa::platform::path_to_utf8(path) << "\trender_error\t"
                               << rendered.error->message << '\n';

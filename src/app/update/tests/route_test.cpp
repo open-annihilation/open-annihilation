@@ -411,6 +411,28 @@ void this_machine_names_the_executable() {
     fs::remove_all(folder, error);
 }
 
+void a_versions_layout_is_found_under_a_folder_with_a_separator() {
+    const fs::path install = fs::temp_directory_path() / "oa-route-versions";
+    const fs::path version = install / "versions" / "0.8.6";
+    std::error_code error;
+    fs::remove_all(install, error);
+    fs::create_directories(version, error);
+    std::ofstream(install / "open-annihilation") << "#!/bin/sh\n";
+    // As the system names the program's folder: with a separator at the end.
+    for (const fs::path& named : {version, version / ""}) {
+        update::RouteFacts facts = update::this_machine(named);
+        OA_CHECK(facts.launcher_present);
+        facts.platform = "linux-x86_64";
+        facts.owned_by_player = true;
+        facts.appimage = false;
+        facts.flatpak = false;
+        const update::Where where = update::find_route(release_build(), facts);
+        OA_CHECK(where.route == update::Route::linux_versions);
+        OA_CHECK(where.install == install);
+    }
+    fs::remove_all(install, error);
+}
+
 } // namespace
 
 int main() {
@@ -430,5 +452,6 @@ int main() {
     a_page_is_never_a_route();
     windows_routes();
     this_machine_names_the_executable();
+    a_versions_layout_is_found_under_a_folder_with_a_separator();
     return oa::test::check_exit_status();
 }

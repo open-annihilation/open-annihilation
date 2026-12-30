@@ -1,0 +1,725 @@
+open-annihilation reference cases, format 1
+checksum 2e11a52e28e63cd2
+What the game does in fixed cases, for anim_controls_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+button_draw cases 9
+self	widget_state	widget_count	widget_frame	widget_last	widget_start	widget_end	widget_delays	widget_texts	widget_focus	widget_x	widget_y	widget_w	widget_h	widget_brush	widget_font	rows_first	rows_limit	rows_next	rows_stop	rows_cap	rows_second_cap	pics_ids[5]	delays_bits[2]	texts_ids[2]	result	first_change	change_count	first_call	call_count
+0:0	1	2	1	0	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	0	5	0	5
+0:0	1	2	1	1	1:0	1:32	3:0	4:0	0	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	-1	1	5	0	5	3
+0:0	0	2	1	0	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	5	0	8	5
+0:0	0	2	1	1	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	5	5	13	2
+0:0	1	2	2	1	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	10	1	15	5
+0:0	1	2	-1	1	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	0	-2	0	4275878552	4294963199	101	0	1	11	4	20	5
+0:0	1	2	1	1	1:0	1:16	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	15	0	25	0
+0:0	0	2	1	0	0	0	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	15	0	25	0
+0:0	1	2	0	1	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	-1	-2	0	4275878552	4294963199	101	17	1	15	0	25	5
+
+button_draw changes 15
+buffer	offset	value
+0	129	0x00
+0	133	0x01
+3	5	0x0f
+3	6	0x00
+3	7	0x00
+0	129	0x00
+0	133	0x00
+3	1	0x0a
+3	2	0x00
+3	3	0x00
+0	129	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+
+button_draw calls 30
+called	argument_count	result	arguments
+0	1	1	0:0
+2	5	0	4294967289	11	55	19	12
+3	6	0	44	4294967290	12	55	19	17
+4	4	0	4294967289	11	55	19
+6	1	1	0:0
+0	1	1	0:0
+1	5	0	4294967289	11	55	19	73
+6	1	1	0:0
+0	1	1	0:0
+2	5	0	4294967289	11	55	19	87
+3	6	0	44	4294967289	11	55	19	101
+4	4	0	4294967289	11	55	19
+6	1	1	0:0
+0	1	0	0:0
+6	1	1	0:0
+0	1	1	0:0
+2	5	0	4294967289	11	55	19	12
+3	6	0	44	4294967290	12	55	19	17
+4	4	0	4294967289	11	55	19
+6	1	1	0:0
+0	1	1	0:0
+2	5	0	4294967289	11	55	19	0
+3	6	0	44	4294967290	12	55	19	0
+4	4	0	4294967289	11	55	19
+6	1	1	0:0
+0	1	1	0:0
+1	5	0	4294967289	11	55	19	73
+3	6	0	44	4294967290	12	55	19	17
+4	4	0	4294967289	11	55	19
+6	1	1	0:0
+
+captions cases 1
+self	text	style	first_call	call_count
+0:0	1:0	77	0	7
+
+captions calls 7
+called	argument_count	result	arguments
+0	4	0	0:0	1	1:0	77
+0	4	0	0:0	2	1:0	77
+0	4	0	0:0	3	1:0	77
+0	4	0	0:0	4	1:0	77
+0	4	0	0:0	5	1:0	77
+0	4	0	0:0	6	1:0	77
+0	4	0	0:0	7	1:0	77
+
+chat cases 6
+self	author	content	span	widget_table	widget_status	widget_stream	stream_table	player_table	player_width	message_table	message_x	message_width	listbox_count	first_change	change_count	first_call	call_count
+0:0	7:0	8:0	20	9:0	0	2:0	1:0	1:0	50	1:0	60	110	6	0	2	0	11
+0:0	0	8:0	20	9:0	2	2:0	1:0	1:0	50	1:0	60	110	6	2	2	11	9
+0:0	7:0	0	20	9:0	4	2:0	1:0	1:0	50	1:0	60	110	6	4	0	20	3
+0:0	7:0	8:0	20	9:0	1	2:0	1:0	1:0	50	1:0	60	110	6	4	0	23	4
+0:0	7:0	8:0	20	9:0	6	2:0	1:0	1:0	50	1:0	60	110	6	4	0	27	3
+0:0	7:0	8:0	72	9:0	0	2:0	1:0	1:0	50	1:0	60	110	6	4	1	30	9
+
+chat changes 5
+buffer	offset	value
+4	4	0x1e
+5	125	0x07
+4	4	0x1e
+5	125	0x07
+4	4	0x52
+
+chat calls 39
+called	argument_count	result	arguments
+0	5	0	2:0	-2:0	0	0	1
+1	2	0:284	0:284	-2:0
+2	3	3:0	6:0	-3:0	-3:0
+2	3	4:0	6:0	-3:0	-3:0
+3	3	0	3:0	7:0	1
+4	2	0	3:0	20
+4	2	0	4:0	140
+3	3	0	4:0	8:0	1
+2	3	5:0	0:0	-3:0	-3:0
+5	2	0	5:0	6:0
+6	2	0	5:0	7
+1	2	0:284	0:284	-2:0
+2	3	3:0	6:0	-3:0	-3:0
+2	3	4:0	6:0	-3:0	-3:0
+3	3	0	3:0	-3:0	0
+4	2	0	4:0	140
+3	3	0	4:0	8:0	1
+2	3	5:0	0:0	-3:0	-3:0
+5	2	0	5:0	6:0
+6	2	0	5:0	7
+1	2	0:284	0:284	-2:0
+2	3	3:0	6:0	-3:0	-3:0
+2	3	4:0	6:0	-3:0	-3:0
+0	5	0	2:0	-2:0	0	0	1
+1	2	0:284	0:284	-2:0
+2	3	3:0	6:0	-3:0	-3:0
+2	3	0	6:0	-3:0	-3:0
+1	2	0:284	0:284	-2:0
+2	3	0	6:0	-3:0	-3:0
+2	3	0	6:0	-3:0	-3:0
+0	5	0	2:0	-2:0	0	0	1
+1	2	0:284	0:284	-2:0
+2	3	3:0	6:0	-3:0	-3:0
+2	3	4:0	6:0	-3:0	-3:0
+3	3	0	3:0	7:0	1
+4	2	0	3:0	72
+4	2	0	4:0	88
+3	3	0	4:0	8:0	1
+2	3	0	0:0	-3:0	-3:0
+
+class_name cases 4
+self	label_ptr	result
+0:0	1:0	1
+0:0	1:0	0
+0:0	1:0	0
+0:0	0	0
+
+copy_button cases 1
+self	original	widget_period	widget_elapsed	widget_index	widget_last	widget_pressed	source_x	source_y	source_w	source_h	source_accept	source_active	source_label	source_parent	source_count	source_frames	source_texts	source_sounds	handles_ids[5]	result	first_change	change_count	first_call	call_count
+0:0	2:0	-7	123	4	1	1	19	26	107	58	8	1	6:0	7:0	2	3:0	3:4	3:8	103	99	74	54	-1	0:0	0	20	0	38
+
+copy_button changes 20
+buffer	offset	value
+0	0	0x10
+0	1	0xdc
+0	2	0xc9
+0	60	0x02
+0	64	0x08
+0	121	0x01
+0	122	0x00
+0	123	0x00
+0	124	0x00
+0	125	0x00
+0	129	0x00
+0	133	0x00
+0	137	0x38
+0	153	0x38
+0	169	0x00
+1	0	0xff
+1	1	0xff
+1	2	0xff
+1	3	0xff
+2	23	0x01
+
+copy_button calls 38
+called	argument_count	result	arguments
+0	1	0:0	0:0
+15	1	0	-2:0
+16	2	0	-2:0	0
+17	2	0	-2:0	2:0
+18	2	0	-2:0	-2:0
+19	2	0	0:0	-2:0
+1	2	0	0:0	8
+6	2	0	0:0	2
+2	1	1:0	4
+3	4	0	0:137	0	8	-2:0
+4	4	0	0:153	0	8	-2:0
+7	2	0	0:0	7:0
+8	0	8:0
+9	1	9:0	8:0
+10	6	0	9:0	103	-2:0	-2:0	-2:0	-2:0
+11	5	0	0:0	4:0	5:0	21	23
+5	1	0	4:0
+5	1	0	5:0
+12	3	6:0	9:0	74	-2:0
+13	4	0	0:0	1	6:0	0
+13	4	0	0:0	2	6:0	0
+13	4	0	0:0	3	6:0	0
+13	4	0	0:0	4	6:0	0
+13	4	0	0:0	5	6:0	0
+13	4	0	0:0	6	6:0	0
+13	4	0	0:0	7	6:0	0
+5	1	0	6:0
+20	3	0	0:0	0	74
+21	1	0	74
+20	3	0	0:0	1	54
+21	1	0	54
+20	3	0	0:0	2	4294967295
+21	1	0	4294967295
+8	0	8:0
+14	1	0	8:0
+5	1	0	1:0
+22	1	0	-2:0
+23	1	0	-2:0
+
+copy_static cases 2
+self	original	widget_period	widget_elapsed	widget_index	widget_last	source_x	source_y	source_w	source_h	source_accept	source_active	source_label	source_parent	source_count	source_frames	source_texts	source_sounds	handles_ids[5]	result	first_change	change_count	first_call	call_count
+0:0	2:0	-7	123	4	1	19	26	107	58	8	1	6:0	7:0	2	3:0	3:4	3:8	103	99	74	54	-1	0:0	0	23	0	27
+0:0	2:0	-7	123	4	1	19	26	107	58	0	0	6:0	7:0	3	3:0	3:4	3:8	103	99	74	54	-1	0:0	23	21	27	27
+
+copy_static changes 44
+buffer	offset	value
+0	0	0x10
+0	1	0x2d
+0	2	0xdb
+0	4	0x13
+0	8	0x1a
+0	20	0x01
+0	21	0x01
+0	60	0x01
+0	64	0x02
+0	121	0x01
+0	122	0x00
+0	123	0x00
+0	124	0x00
+0	125	0x00
+0	129	0x00
+0	133	0x00
+0	137	0x38
+0	153	0x38
+1	0	0xff
+1	1	0xff
+1	2	0xff
+1	3	0xff
+2	23	0x01
+0	0	0x10
+0	1	0x2d
+0	2	0xdb
+0	4	0x13
+0	8	0x1a
+0	60	0x01
+0	64	0x03
+0	121	0x01
+0	122	0x00
+0	123	0x00
+0	124	0x00
+0	125	0x00
+0	129	0x00
+0	133	0x00
+0	137	0x38
+0	153	0x38
+1	0	0xff
+1	1	0xff
+1	2	0xff
+1	3	0xff
+2	23	0x01
+
+copy_static calls 54
+called	argument_count	result	arguments
+0	1	0:0	0:0
+1	2	0	0:0	2
+6	2	0	0:0	1
+15	2	0	0:0	107
+16	2	0	0:0	58
+17	1	1	2:0
+18	1	0	0:0
+19	2	0	0:0	6:0
+7	2	0	0:0	7:0
+1	2	0	0:0	2
+6	2	0	0:0	1
+2	1	1:0	4
+3	4	0	0:137	0	2	-2:0
+4	4	0	0:153	0	2	-2:0
+8	0	8:0
+9	1	9:0	8:0
+10	6	0	9:0	103	-2:0	-2:0	-2:0	-2:0
+11	5	0	0:0	4:0	5:0	21	23
+5	1	0	4:0
+5	1	0	5:0
+12	3	6:0	9:0	74	-2:0
+13	4	0	0:0	0	6:0	0
+13	4	0	0:0	1	6:0	0
+5	1	0	6:0
+8	0	8:0
+14	1	0	8:0
+5	1	0	1:0
+0	1	0:0	0:0
+1	2	0	0:0	2
+6	2	0	0:0	1
+15	2	0	0:0	107
+16	2	0	0:0	58
+17	1	0	2:0
+19	2	0	0:0	6:0
+7	2	0	0:0	7:0
+1	2	0	0:0	3
+6	2	0	0:0	1
+2	1	1:0	4
+3	4	0	0:137	0	3	-2:0
+4	4	0	0:153	0	3	-2:0
+8	0	8:0
+9	1	9:0	8:0
+10	6	0	9:0	103	-2:0	-2:0	-2:0	-2:0
+11	5	0	0:0	4:0	5:0	21	23
+5	1	0	4:0
+5	1	0	5:0
+12	3	6:0	9:0	74	-2:0
+13	4	0	0:0	0	6:0	0
+13	4	0	0:0	1	6:0	0
+13	4	0	0:0	2	6:0	0
+5	1	0	6:0
+8	0	8:0
+14	1	0	8:0
+5	1	0	1:0
+
+destroy cases 2
+self	widget_state	widget_count	widget_frame	widget_last	widget_start	widget_end	widget_delays	widget_texts	widget_focus	widget_x	widget_y	widget_w	widget_h	widget_brush	widget_font	rows_first	rows_limit	rows_next	rows_stop	rows_cap	rows_second_cap	pics_ids[5]	delays_bits[2]	first_change	change_count	first_call	call_count
+0:0	0	2	0	0	1:0	1:32	3:0	0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	0	27	0	9
+0:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	27	3	9	3
+
+destroy changes 30
+buffer	offset	value
+0	0	0x10
+0	1	0x82
+0	2	0xf4
+0	142	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	148	0x00
+0	158	0x00
+0	160	0x00
+1	5	0x00
+1	7	0x00
+1	8	0x00
+1	9	0x00
+1	11	0x00
+1	12	0x00
+1	13	0x00
+1	15	0x00
+1	20	0x00
+1	21	0x00
+1	23	0x00
+1	24	0x00
+1	25	0x00
+1	27	0x00
+1	28	0x00
+1	29	0x00
+1	31	0x00
+0	0	0x10
+0	1	0x82
+0	2	0xf4
+
+destroy calls 12
+called	argument_count	result	arguments
+0	1	0	65
+0	1	0	87
+0	1	0	12
+0	1	0	4294967294
+1	1	0	3:0
+1	1	0	2:0
+1	1	0	2:8
+1	1	0	1:0
+2	1	0	0:0
+1	1	0	0
+1	1	0	0
+2	1	0	0:0
+
+interval cases 4
+self	requested	widget_period	result	first_change	change_count
+0:0	-1	-19	-19	0	0
+0:0	0	-19	-19	0	0
+0:0	1	-19	-19	0	4
+0:0	2147483647	-19	-19	4	2
+
+interval changes 6
+buffer	offset	value
+0	121	0x01
+0	122	0x00
+0	123	0x00
+0	124	0x00
+0	121	0xff
+0	124	0x7f
+
+make_button cases 1
+self	widget_period	widget_elapsed	widget_index	widget_last	widget_pressed	result	first_change	change_count	first_call	call_count
+0:0	-7	123	4	1	1	0:0	0	17	0	6
+
+make_button changes 17
+buffer	offset	value
+0	0	0x10
+0	1	0xdc
+0	2	0xc9
+0	60	0x02
+0	64	0x08
+0	121	0x01
+0	122	0x00
+0	123	0x00
+0	124	0x00
+0	125	0x00
+0	129	0x00
+0	133	0x00
+0	169	0x00
+1	0	0xff
+1	1	0xff
+1	2	0xff
+1	3	0xff
+
+make_button calls 6
+called	argument_count	result	arguments
+0	1	0:0	0:0
+1	2	0	0:0	8
+2	1	1:0	4
+3	4	0	0:137	0	8	-2:0
+4	4	0	0:153	0	8	-2:0
+5	1	0	1:0
+
+make_static cases 1
+self	widget_period	widget_elapsed	widget_index	widget_last	result	first_change	change_count	first_call	call_count
+0:0	-7	123	4	1	0:0	0	16	0	6
+
+make_static changes 16
+buffer	offset	value
+0	0	0x10
+0	1	0x2d
+0	2	0xdb
+0	60	0x01
+0	64	0x02
+0	121	0x01
+0	122	0x00
+0	123	0x00
+0	124	0x00
+0	125	0x00
+0	129	0x00
+0	133	0x00
+1	0	0xff
+1	1	0xff
+1	2	0xff
+1	3	0xff
+
+make_static calls 6
+called	argument_count	result	arguments
+0	1	0:0	0:0
+1	2	0	0:0	2
+2	1	1:0	4
+3	4	0	0:137	0	2	-2:0
+4	4	0	0:153	0	2	-2:0
+5	1	0	1:0
+
+names cases 4
+self	filename	seq	index	options	widget_count	result	first_call	call_count
+0:0	1:0	2:0	3	15	3	0	0	3
+0:0	1:0	2:0	3	15	0	0	3	0
+0:0	1:0	2:0	3	15	1	0	3	1
+0:0	1:0	2:0	3	15	10	0	4	10
+
+names calls 14
+called	argument_count	result	arguments
+0	6	0	0:0	0	1:0	-2:0	15	1
+0	6	0	0:0	1	1:0	-2:0	15	1
+0	6	0	0:0	2	1:0	-2:0	15	1
+0	6	0	0:0	0	1:0	-2:0	15	1
+0	6	0	0:0	0	1:0	-2:0	15	1
+0	6	0	0:0	1	1:0	-2:0	15	1
+0	6	0	0:0	2	1:0	-2:0	15	1
+0	6	0	0:0	3	1:0	-2:0	15	1
+0	6	0	0:0	4	1:0	-2:0	15	1
+0	6	0	0:0	5	1:0	-2:0	15	1
+0	6	0	0:0	6	1:0	-2:0	15	1
+0	6	0	0:0	7	1:0	-2:0	15	1
+0	6	0	0:0	8	1:0	-2:0	15	1
+0	6	0	0:0	9	1:0	-2:0	15	1
+
+replace cases 8
+self	slot	filename	seq	options	flags	widget_state	widget_count	widget_frame	widget_last	widget_start	widget_end	widget_delays	widget_texts	widget_focus	widget_x	widget_y	widget_w	widget_h	widget_brush	widget_font	rows_first	rows_limit	rows_next	rows_stop	rows_cap	rows_second_cap	pics_ids[5]	delays_bits[2]	first_change	change_count	first_call	call_count
+0:0	1	4:0	5:0	71	9876	0	2	0	0	1:0	1:32	3:0	0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	0	11	0	6
+0:0	0	4:0	5:0	71	9876	0	2	0	0	1:0	1:32	3:0	0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	11	9	6	3
+0:0	1	4:0	5:0	71	9876	0	2	0	0	1:0	1:32	3:0	0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	20	5	9	3
+0:0	-1	4:0	5:0	71	9876	0	2	0	0	1:0	1:32	3:0	0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	25	0	12	0
+0:0	2	4:0	5:0	71	9876	0	3	0	0	1:0	1:32	3:0	0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	25	0	12	0
+0:0	1	4:0	5:0	71	9876	0	1	0	0	1:0	1:32	3:0	0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	25	0	12	0
+0:0	0	0	5:0	71	9876	0	2	0	0	1:0	1:32	3:0	0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	25	0	12	0
+0:0	1	4:0	0	71	9876	0	2	0	0	1:0	1:32	3:0	0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	25	0	12	0
+
+replace changes 25
+buffer	offset	value
+1	24	0x14
+2	8	0x3d
+2	12	0x3e
+2	13	0x00
+2	14	0x00
+2	15	0x00
+2	16	0x3f
+3	4	0x94
+3	5	0x26
+3	6	0x00
+3	7	0x00
+1	8	0x04
+2	0	0xff
+2	1	0xff
+2	2	0xff
+2	3	0xff
+3	0	0x94
+3	1	0x26
+3	2	0x00
+3	3	0x00
+1	24	0x08
+3	4	0x94
+3	5	0x26
+3	6	0x00
+3	7	0x00
+
+replace calls 12
+called	argument_count	result	arguments
+0	1	0	12
+0	1	0	4294967294
+1	3	3	4:0	5:0	0
+2	4	61	4:0	5:0	0	71
+2	4	62	4:0	5:0	1	71
+2	4	63	4:0	5:0	2	71
+0	1	0	65
+0	1	0	87
+1	3	0	4:0	5:0	0
+0	1	0	12
+0	1	0	4294967294
+1	3	4294967295	4:0	5:0	0
+
+static_draw cases 9
+self	widget_state	widget_count	widget_frame	widget_last	widget_start	widget_end	widget_delays	widget_texts	widget_focus	widget_x	widget_y	widget_w	widget_h	widget_brush	widget_font	rows_first	rows_limit	rows_next	rows_stop	rows_cap	rows_second_cap	pics_ids[5]	delays_bits[2]	texts_ids[2]	result	first_change	change_count	first_call	call_count
+0:0	1	2	1	0	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	0	5	0	6
+0:0	1	2	1	1	1:0	1:32	3:0	4:0	0	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	-1	1	5	0	6	4
+0:0	0	2	1	0	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	5	0	10	6
+0:0	0	2	1	1	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	5	5	16	2
+0:0	1	2	2	1	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	10	1	18	6
+0:0	1	2	-1	1	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	0	-2	0	4275878552	4294963199	101	0	1	11	4	24	6
+0:0	1	2	1	1	1:0	1:16	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	15	0	30	0
+0:0	0	2	1	0	0	0	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	12	-2	0	4275878552	4294963199	101	17	1	15	0	30	0
+0:0	1	2	0	1	1:0	1:32	3:0	4:0	1	-7	11	55	19	73	44	2:0	2:8	2:8	2:16	2:8	2:20	65	87	-1	-2	0	4275878552	4294963199	101	17	1	15	0	30	6
+
+static_draw changes 15
+buffer	offset	value
+0	129	0x00
+0	133	0x01
+3	5	0x0f
+3	6	0x00
+3	7	0x00
+0	129	0x00
+0	133	0x00
+3	1	0x0a
+3	2	0x00
+3	3	0x00
+0	129	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+
+static_draw calls 36
+called	argument_count	result	arguments
+0	1	1	0:0
+2	5	0	4294967289	11	55	19	12
+3	6	0	44	4294967289	11	55	19	17
+4	4	0	4294967289	11	55	19
+5	1	0	0:0
+6	1	1	0:0
+0	1	1	0:0
+1	5	0	4294967289	11	55	19	73
+5	1	0	0:0
+6	1	1	0:0
+0	1	1	0:0
+2	5	0	4294967289	11	55	19	87
+3	6	0	44	4294967289	11	55	19	101
+4	4	0	4294967289	11	55	19
+5	1	0	0:0
+6	1	1	0:0
+0	1	0	0:0
+6	1	1	0:0
+0	1	1	0:0
+2	5	0	4294967289	11	55	19	12
+3	6	0	44	4294967289	11	55	19	17
+4	4	0	4294967289	11	55	19
+5	1	0	0:0
+6	1	1	0:0
+0	1	1	0:0
+2	5	0	4294967289	11	55	19	0
+3	6	0	44	4294967289	11	55	19	0
+4	4	0	4294967289	11	55	19
+5	1	0	0:0
+6	1	1	0:0
+0	1	1	0:0
+1	5	0	4294967289	11	55	19	73
+3	6	0	44	4294967289	11	55	19	17
+4	4	0	4294967289	11	55	19
+5	1	0	0:0
+6	1	1	0:0
+
+label_tick cases 8
+name	self	widget_period	widget_elapsed	first_change	change_count	first_call	call_count
+0 of 5	0:0	5	0	0	1	0	0
+3 of 5	0:0	5	3	1	1	0	0
+4 of 5	0:0	5	4	2	1	0	1
+8 of 5	0:0	5	8	3	1	1	1
+0 of 1	0:0	1	0	4	0	2	1
+0 of 0	0:0	0	0	4	0	3	1
+1 of -1	0:0	-1	1	4	1	4	1
+2147483647 of 5	0:0	5	2147483647	5	4	5	0
+
+label_tick changes 9
+buffer	offset	value
+0	125	0x01
+0	125	0x04
+0	125	0x00
+0	125	0x00
+0	125	0x00
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x80
+
+label_tick calls 5
+called	argument_count	result	arguments
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+
+label_advance cases 9
+name	self	widget_parent	widget_state	widget_period	widget_frame	widget_lists	widget_flags	owner_methods	table_handler	rows_first	rows_end	rows_other	rows_limit	bits_play	frames_a	frames_b	frames_c	frames_d	frames_e	frames_f	first_change	change_count	first_call	call_count
+first	0:0	0	0	5	0	3:0	4:0	2:0	12852496	5:0	5:12	5:12	939529496	0	-1	38	34	92	21	69	0	2	0	5
+last	0:0	1:0	0	5	1	3:0	4:0	2:0	12852496	5:0	5:12	5:12	939529496	1	-1	38	34	92	21	69	2	2	5	5
+wrap	0:0	0	0	5	2	3:0	4:0	2:0	12852496	5:0	5:12	5:12	939529496	1	-1	38	34	92	21	69	4	2	10	5
+repeat	0:0	1:0	0	5	2	3:0	4:0	2:0	12852496	5:0	5:12	5:12	939529496	9	-1	38	34	92	21	69	6	2	15	6
+stop	0:0	0	0	5	2	3:0	4:0	2:0	12852496	5:0	5:12	5:12	939529496	8	-1	38	34	92	21	69	8	2	21	5
+notify	0:0	1:0	0	5	2	3:0	4:0	2:0	12852496	5:0	5:12	5:12	939529496	0	-1	38	34	92	21	69	10	2	26	6
+again	0:0	1:0	0	5	3	3:0	4:0	2:0	12852496	5:0	5:12	5:12	939529496	4096	-1	38	34	92	21	69	12	2	32	6
+switch	0:0	1:0	0	5	2	3:0	4:0	2:0	12852496	5:0	5:12	5:12	939529496	1	-1	38	34	92	21	69	14	3	38	6
+missing	0:0	0	0	5	-1	3:0	4:0	2:0	12852496	5:0	5:12	5:12	939529496	1	-1	38	34	92	21	69	17	5	44	5
+
+label_advance changes 22
+buffer	offset	value
+0	121	0x0a
+0	129	0x01
+0	121	0x0a
+0	129	0x02
+0	121	0x0a
+0	129	0x00
+0	121	0x0a
+0	129	0x00
+0	121	0x0a
+4	1	0x10
+0	121	0x0a
+4	1	0x10
+0	121	0x0a
+0	129	0x02
+0	60	0x01
+0	121	0x0a
+0	129	0x00
+0	121	0x0a
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+
+label_advance calls 49
+called	argument_count	result	arguments
+1	1	1:0	5:0
+2	1	1:0	1:0
+3	2	10	1:0	38
+1	1	1:0	1:0
+4	1	0	1:0
+1	1	1:0	5:0
+2	1	1:0	1:0
+3	2	10	1:0	34
+1	1	1:0	1:0
+4	1	0	1:0
+1	1	1:0	0
+2	1	1:0	1:0
+3	2	10	1:0	4294967295
+1	1	1:0	1:0
+4	1	0	1:0
+0	2	0	1:0	-2:0
+1	1	1:0	1:0
+2	1	1:0	1:0
+3	2	10	1:0	4294967295
+1	1	1:0	1:0
+4	1	0	1:0
+1	1	1:0	0
+2	1	1:0	1:0
+3	2	10	1:0	34
+1	1	1:0	1:0
+4	1	0	1:0
+0	2	0	1:0	-2:0
+1	1	1:0	1:0
+2	1	1:0	1:0
+3	2	10	1:0	34
+1	1	1:0	1:0
+4	1	0	1:0
+0	2	0	1:0	-2:0
+1	1	1:0	1:0
+2	1	1:0	1:0
+3	2	10	1:0	34
+1	1	1:0	1:0
+4	1	0	1:0
+0	2	0	1:0	-2:0
+1	1	1:0	1:0
+2	1	1:0	1:0
+3	2	10	1:0	92
+1	1	1:0	1:0
+4	1	0	1:0
+1	1	1:0	5:0
+2	1	1:0	1:0
+3	2	10	1:0	4294967295
+1	1	1:0	1:0
+4	1	0	1:0

@@ -12,23 +12,14 @@ key, both files are today's report, whose first line is the match clock.
 The script exits 77 when no game data is installed.
 """
 
-import argparse
-import os
 from pathlib import Path
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import require
+
 
 RUN_TIMEOUT_SECONDS = 900
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-)
 
 STEADY_MANIFEST = """oabrain: 1
 id: steady-commander
@@ -65,15 +56,6 @@ console +PrintWeights 1 after.txt
 """
 
 
-class ScriptFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-def quote_preference(text):
-    """One preferences token, quoted as the file stores it."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def install_steady(user):
     """Writes steady-commander, whose start counts and whose report names the count."""
     folder = user / "Brains" / "steady-commander"
@@ -82,67 +64,19 @@ def install_steady(user):
     (folder / "brain.lua").write_text(BRAIN_SCRIPT, encoding="utf-8")
 
 
-def write_preferences(path, extra):
-    """A preferences file at hard, with content updates off, plus extra lines."""
-    lines = [
-        PREFERENCES_HEADER,
-        quote_preference("open-annihilation.content-updates") + " " + quote_preference("never"),
-        quote_preference("Total Annihilation|SkirmishDifficulty") + " " + quote_preference("2"),
-        *extra,
-    ]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
 def seat_line():
-    """Steady Commander at firm on place 1, as the preferences value."""
+    """Steady Commander at firm on place 1, as a preferences row."""
     text = '{"seats":[{"brain":"steady-commander","level":"firm","place":1}]}'
-    return quote_preference("open-annihilation.brains.skirmish") + " " + quote_preference(text)
+    return "open-annihilation.brains.skirmish", text
 
 
-def launch(native, game_dir, work, user, preferences, stage):
-    """Runs one headless skirmish. Returns the status and the combined log."""
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--headless-check",
-        "--match-ticks",
-        "30",
-        "--stage",
-        str(stage),
-        "--preferences-file",
-        str(preferences),
-        "--user-folder",
-        str(user),
-    ]
-    result = subprocess.run(
-        command,
-        cwd=work,
-        env=environment,
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
-
-
-def require(condition, output, message):
-    """Stops the check when a run did not do what it should."""
-    if condition:
-        return
-    print(output, end="" if output.endswith("\n") or output == "" else "\n")
-    raise ScriptFailure(message)
+def launch(native, game_dir, work, user, rows, stage):
+    """Runs one headless skirmish at hard in a folder. Returns the status and the combined log."""
+    work.mkdir()
+    return native_check.launch(
+        native, game_dir, work, "skirmish", "--headless-check", "--match-ticks", 30, "--stage", stage,
+        rows=[("Total Annihilation|SkirmishDifficulty", "2"), *rows], user_folder=user,
+        timeout=RUN_TIMEOUT_SECONDS)
 
 
 def read_report(path):
@@ -153,18 +87,13 @@ def read_report(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    game_dir = args.game_dir.resolve()
+    args = native_check.arguments(__doc__)
+    game_dir = args.game_dir
     if not game_dir.is_dir():
         print("brain console: skipped, no installed game")
         return 77
-    native = args.native.resolve()
-    scratch_root = args.scratch_root.resolve()
-    scratch_root.mkdir(parents=True, exist_ok=True)
+    native = args.native
+    scratch_root = args.scratch_root
     with tempfile.TemporaryDirectory(prefix="native-brain-console-", dir=scratch_root) as temporary:
         work = Path(temporary)
         user = work / "user"
@@ -173,10 +102,7 @@ def main():
         stage.write_text(STAGE, encoding="utf-8")
 
         seated = work / "seated"
-        seated.mkdir()
-        seated_preferences = seated / "preferences.conf"
-        write_preferences(seated_preferences, [seat_line()])
-        status, output = launch(native, game_dir, seated, user, seated_preferences, stage)
+        status, output = launch(native, game_dir, seated, user, [seat_line()], stage)
         require(status == 0, output, f"the seated run exited with {status}")
         before = read_report(seated / "before.txt")
         after = read_report(seated / "after.txt")
@@ -185,10 +111,7 @@ def main():
         print("seated: before.txt start count 1, after.txt start count 2")
 
         builtin = work / "builtin"
-        builtin.mkdir()
-        builtin_preferences = builtin / "preferences.conf"
-        write_preferences(builtin_preferences, [])
-        status, output = launch(native, game_dir, builtin, user, builtin_preferences, stage)
+        status, output = launch(native, game_dir, builtin, user, [], stage)
         require(status == 0, output, f"the built-in run exited with {status}")
         for name in ("before.txt", "after.txt"):
             text = read_report(builtin / name)
@@ -200,9 +123,4 @@ def main():
 
 
 if __name__ == "__main__":
-    import sys
-    try:
-        sys.exit(main())
-    except ScriptFailure as failure:
-        print(f"brain console: {failure}", file=sys.stderr)
-        sys.exit(1)
+    native_check.run(main, "brain console")

@@ -14,6 +14,7 @@
 #include "oa/formats/json.hpp"
 #include "oa/formats/oademo/interface_words.hpp"
 #include "oa/netgame/match/interface_words.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/engine_settings/interface_words.hpp"
 #include "oa/ui/first_run/interface_words.hpp"
 #include "oa/ui/folder_chooser/interface_words.hpp"
@@ -29,6 +30,8 @@
 #include "oa/ui/brain_picker/interface_words.hpp"
 #include "oa/ui/touch_hud/interface_words.hpp"
 #include "oa/ui/replay_viewer/interface_words.hpp"
+#include "oa/kingdoms/ui/settings/interface_words.hpp"
+#include "oa/ui/game_picker/interface_words.hpp"
 
 #include <algorithm>
 #include <ostream>
@@ -47,6 +50,16 @@ void append(std::vector<std::string_view>& words, std::span<const std::string_vi
 /// Joins, sorts and keeps one of each text the modules export.
 std::vector<std::string_view> join_interface_words() {
     std::vector<std::string_view> words;
+    for (const oa::platform::GameIdentity* game : oa::platform::known_games())
+        for (const auto text :
+             {game->name,
+              game->demo_name,
+              game->demo_title,
+              game->switch_title,
+              game->switch_lead,
+              game->recordings.not_offered})
+            if (!text.empty())
+                words.push_back(text);
     append(words, oa::ui::library::interface_words);
     append(words, oa::ui::engine_settings::interface_words);
     append(words, oa::ui::first_run::interface_words);
@@ -64,6 +77,8 @@ std::vector<std::string_view> join_interface_words() {
     append(words, oa::ui::folder_chooser::interface_words);
     append(words, oa::ui::touch_hud::interface_words);
     append(words, oa::ui::replay_viewer::interface_words);
+    append(words, oa::ui::settings::interface_words);
+    append(words, oa::ui::game_picker::interface_words);
     append(words, oa::netgame::match::interface_words);
     append(words, oa::app::interface_words);
     append(words, oa::app::update::interface_words);

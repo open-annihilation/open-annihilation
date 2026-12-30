@@ -2,9 +2,9 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Check that the macOS and iOS bundles declare .oamod, .oalang, .oamap, .oamut, .oabrain, .oakeys, .oareg, .oalaunch and .oademo as the game's own types, and offer .tad without owning it.
+"""Check that the macOS and iOS bundles declare .oamod, .oalang, .oamap, .oamut, .oabrain, .oakeys, .oareg, .oalaunch and .oademo as the game's own types, name .tkd on the replay type with .oademo, and offer .tad without owning it.
 
-Reads the two Info.plist templates (src/app/Info.plist.in and platforms/ios/Info.plist.in, or
+Reads the two Info.plist templates (src/totala/app/Info.plist.in and platforms/ios/Info.plist.in, or
 the two named) as property lists and fails unless each, for every type in TYPES:
 
   exports    the type (UTExportedTypeDeclarations), named as the table says, conforming to
@@ -128,6 +128,16 @@ def read_plist(path):
     return value
 
 
+def exported_extensions(extension):
+    """The file name extensions an exported type names.
+
+    A replay names .tkd on the same type as .oademo. Every other type names one.
+    """
+    if extension == "oademo":
+        return ["oademo", "tkd"]
+    return [extension]
+
+
 def check_exported_type(name, plist, findings, type_id, type_name, extension, mime_type,
                         conforms_to):
     """Checks that a bundle exports one type as the registration names it."""
@@ -141,7 +151,10 @@ def check_exported_type(name, plist, findings, type_id, type_name, extension, mi
     expected = {
         "UTTypeDescription": (entry.get("UTTypeDescription"), type_name),
         "UTTypeConformsTo": (entry.get("UTTypeConformsTo"), conforms_to),
-        "public.filename-extension": (tags.get("public.filename-extension"), [extension]),
+        "public.filename-extension": (
+            tags.get("public.filename-extension"),
+            exported_extensions(extension),
+        ),
         "public.mime-type": (tags.get("public.mime-type"), [mime_type]),
     }
     for key, (found, wanted) in expected.items():
@@ -375,7 +388,7 @@ def check(root, macos_path, ios_path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("macos_plist", nargs="?", type=Path, default=ROOT / "src" / "app" / "Info.plist.in",
+    parser.add_argument("macos_plist", nargs="?", type=Path, default=ROOT / "src" / "totala" / "app" / "Info.plist.in",
                         help="the macOS bundle's Info.plist template")
     parser.add_argument("ios_plist", nargs="?", type=Path, default=ROOT / "platforms" / "ios" / "Info.plist.in",
                         help="the iOS bundle's Info.plist template")
@@ -392,7 +405,8 @@ def main(argv=None):
         print(f"check_bundle_file_types: {len(findings)} finding(s)", file=sys.stderr)
         return 1
     print("check_bundle_file_types: both bundles declare and open .oamod, .oalang, .oamap, "
-          ".oamut, .oabrain, .oakeys, .oareg, .oalaunch and .oademo, offer .tad without owning it, "
+          ".oamut, .oabrain, .oakeys, .oareg, .oalaunch and .oademo, name .tkd on the replay "
+          "type, offer .tad without owning it, "
           "macOS takes plain text it is handed, the Windows uninstaller withdraws the owned types "
           "and the .tad offer with its own .oademo, and iOS brings in the types the game installs "
           "or adds and a replay or a .tad file")

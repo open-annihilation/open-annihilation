@@ -89,6 +89,14 @@ inline constexpr std::string_view name_footer_note = "key-editor.footer-note";
 inline constexpr std::string_view name_list_bar = "key-editor.list.bar";
 /// The details' scroll bar. It takes no focus.
 inline constexpr std::string_view name_details_bar = "key-editor.details.bar";
+/// Large's nav's scroll bar. It takes no focus.
+inline constexpr std::string_view name_nav_bar = "key-editor.nav-bar";
+/// The scroll bar of the keyboard view's list of every key. It takes no focus.
+inline constexpr std::string_view name_key_list_bar = "key-editor.key-list.bar";
+/// The mouse table, while it scrolls: Tab stops on it and the arrows move it.
+inline constexpr std::string_view name_mouse_table = "key-editor.mouse-table";
+/// The mouse table's scroll bar. It takes no focus.
+inline constexpr std::string_view name_mouse_table_bar = "key-editor.mouse-table-bar";
 /// + ADD KEY, in the details.
 inline constexpr std::string_view name_detail_add = "key-editor.detail.add";
 /// The capture prompt. Its text is the title, the chord and the status line.
@@ -265,8 +273,12 @@ inline constexpr std::string_view name_import_summary = "key-editor.import.summa
 inline constexpr int32_t large_layout_width = 200;
 /// The search field and Find by key's least width at Large, in points.
 inline constexpr int32_t large_search_width = 360;
-/// The nav's width at Large, in points.
+/// The nav's least width at Large, in points. It grows with its widest title.
 inline constexpr int32_t large_nav_width = 172;
+/// The most the nav's width grows to at Large, in points.
+inline constexpr int32_t large_nav_most_width = 256;
+/// The height of a nav entry at Large, in points.
+inline constexpr int32_t large_nav_row_height = 28;
 /// The chord column's width at Large, in points.
 inline constexpr int32_t large_chord_width = 240;
 /// The details' width at Large, in points.
@@ -328,14 +340,16 @@ enum class PointerKind : uint8_t {
 /// The editor's own keys and controller buttons, beyond the kit's keys. A
 /// host maps the platform's keys and buttons to these. The controller's
 /// D-pad and left stick are the kit's arrows, its A is Space, and its right
-/// stick is editor_stick. Tab stays a key: the host turns the pad's L1 and
-/// R1 into it.
+/// stick is editor_stick. The shoulders step between views on the main
+/// screen and between controls inside a prompt.
 enum class EditorCommand : uint8_t {
     find,    ///< the controller's Y: the search takes the focus
     back,    ///< the controller's B: leave the details page, else ask before leaving
     save,    ///< the controller's Menu: save, when SAVE is enabled
     add_key, ///< the controller's X: + ADD KEY on the chosen row
     undo,    ///< Primary+Z: take back the last change
+    next_view,
+    previous_view,
 };
 
 /// Which prompt covers the editor. The list is not laid out while one is open.
@@ -369,12 +383,25 @@ struct ClashOutcome {
 
 /// What the editor's screen keeps between layouts, beside the model.
 struct ScreenState {
-    kit::Interaction interaction{};  ///< the hover, the press and the focus
-    int32_t list_scroll{};           ///< how far the list is scrolled, in points
-    int32_t details_scroll{};        ///< how far the details are scrolled, in points
+    kit::Interaction interaction{}; ///< the hover, the press and the focus
+    int32_t list_scroll{};          ///< how far the list is scrolled, in points
+    /// How far the details are scrolled, in points. A layout that brings the
+    /// focus into view writes it.
+    mutable int32_t details_scroll{};
+    /// The next layout scrolls the details until the focused control in them
+    /// shows whole, and clears this.
+    mutable bool reveal_focus{false};
+    /// How far Large's nav is scrolled, in points; -1 keeps the category in
+    /// use in view.
+    int32_t nav_scroll{-1};
+    int32_t mouse_scroll{};          ///< how far the mouse table is scrolled, in points
     int32_t exchange_scroll{};       ///< how far a share, paste or import text block is scrolled
     kit::WheelCarry list_wheel{};    ///< the wheel's turn the list has not scrolled yet
     kit::WheelCarry details_wheel{}; ///< the wheel's turn the details have not scrolled yet
+    kit::WheelCarry nav_wheel{};     ///< the wheel's turn the nav has not scrolled yet
+    kit::WheelCarry mouse_wheel{};   ///< the wheel's turn the mouse table has not scrolled yet
+    kit::WheelCarry keys_wheel{};    ///< the wheel's turn the list of keys has not scrolled yet
+    kit::WheelCarry menu_wheel{};    ///< the turn left over in the open menu
     /// The search field's text and caret. The rows are filtered by its text.
     kit::TextField search{};
     Menu menu{Menu::none};   ///< which drop-down is open
@@ -382,6 +409,9 @@ struct ScreenState {
     int32_t menu_marked{-1}; ///< the item the pointer or the keys mark; -1 is none
     /// Compact shows the chosen action's details on their own page.
     bool details_page{false};
+    /// A pointer's press on a row has just opened that page, and no press has
+    /// come since. The second press of a double click then does nothing.
+    bool page_pressed{false};
     /// The category the list shows. "common" is Common commands, where the
     /// editor opens, and "all" every action. A heading is not chosen.
     std::string category{"common"};
@@ -390,26 +420,33 @@ struct ScreenState {
     /// The editor was opened over a match. The header says the game is paused.
     bool in_match{false};
 
-    /// Which scroll bar a press holds.
+    /// Which pane's scroll bar a press holds.
     enum class Bar : uint8_t {
         none,    ///< none
         list,    ///< the list's
         details, ///< the details'
+        nav,     ///< Large's nav's
+        mouse,   ///< the mouse table's
+        keys,    ///< the list of every key's
+        menu,    ///< the open menu's
     };
     Bar bar{Bar::none}; ///< the held scroll bar
     int32_t bar_grab{}; ///< where on the thumb the pointer took hold, from its top
 
     /// A finger pressed in a pane, which may become a scroll.
-    bool finger{false};            ///< a finger is down
-    kit::Point finger_origin{};    ///< where the finger pressed
-    kit::Point finger_at{};        ///< where the finger is
-    int32_t finger_scroll{};       ///< the pane's scroll when the finger pressed
-    bool finger_moved{false};      ///< the finger has moved past its reach
-    bool finger_in_details{false}; ///< the finger pressed in the details
-    std::string finger_row{};      ///< the row under the finger, when it pressed on one
+    bool finger{false};         ///< a finger is down
+    kit::Point finger_origin{}; ///< where the finger pressed
+    kit::Point finger_at{};     ///< where the finger is
+    int32_t finger_scroll{};    ///< the pane's scroll when the finger pressed
+    bool finger_moved{false};   ///< the finger has moved past its reach
+    Bar finger_pane{Bar::none}; ///< the pane the finger pressed in
+    std::string finger_row{};   ///< the key of the keyboard under the finger
 
     Prompt prompt{Prompt::none}; ///< the capture or the clash question
     Capture capture{};           ///< the capture, while a prompt is open
+    /// What had the focus when the prompt opened. It has it again when the
+    /// prompt closes.
+    kit::ControlId prompt_opener{kit::no_control};
     /// The clash the question names. `a` is the action being bound, or the
     /// action whose draft clash is settled.
     oa::ui::key_bindings::Clash pending_clash{};
@@ -458,6 +495,15 @@ struct ScreenState {
     std::vector<ImportOffer> import_offers{}; ///< the files the host found
     int32_t import_chosen{-1};                ///< which offer is open; -1 is none
     bool import_eye{false};                   ///< the mod has Ctrl+F2 keys to offer
+
+    /// Identifies prompts that take only navigation and an explicit answer.
+    ///
+    /// @return true for a question, including the preview after choosing an import source
+    [[nodiscard]] bool confirmation() const noexcept {
+        return prompt == Prompt::leave || prompt == Prompt::clash || prompt == Prompt::paste ||
+               (prompt == Prompt::import &&
+                (import_chosen >= 0 || importing.found > 0 || !importing.rows.empty()));
+    }
 };
 
 /// The name of one list row. An action id that would make
@@ -546,9 +592,10 @@ focused_field(const ScreenState& state, const kit::DisplayList& list) noexcept;
 
 /// Takes a pointer's move, press or release, in the window's points.
 ///
-/// A press on a row chooses it. Enter's job on a row is the key's. A press
-/// on a chord's remove takes that chord off. A finger pressed in a pane that
-/// moves past its reach scrolls that pane, and a tap chooses the row. Scroll
+/// A press on a row chooses it, and at Compact opens its details page, as
+/// Enter does; a double click there is one press. A press on a chord's remove
+/// takes that chord off. A finger pressed in a pane that
+/// moves past its reach scrolls that pane, and a tap is a press. Scroll
 /// bars are held as the Library's are. An open menu takes the press first.
 ///
 /// @param[in,out] editor the model
@@ -559,6 +606,7 @@ focused_field(const ScreenState& state, const kit::DisplayList& list) noexcept;
 /// @param at the pointer, in the window's points; it may lie outside the window
 /// @param finger_reach how far a finger's press may lie from a control, in
 ///     points; 0 for a mouse
+/// @param clicks how many presses landed as one; 1 for a single click
 /// @return what the host is to do
 EditorResult editor_pointer(
     Editor& editor,
@@ -567,7 +615,8 @@ EditorResult editor_pointer(
     PointerKind kind,
     uint8_t button,
     kit::Point at,
-    int32_t finger_reach
+    int32_t finger_reach,
+    uint8_t clicks = 1
 );
 
 /// Takes a key, as the kit names it.
@@ -601,8 +650,8 @@ EditorResult editor_text(
     Editor& editor, ScreenState& state, const kit::DisplayList& list, std::string_view utf8
 );
 
-/// Takes a turn of the wheel. It scrolls the pane under the pointer, and in
-/// the capture's well it finishes the chord with the modifier keys held.
+/// Scrolls the open menu, otherwise the pane under the pointer. In the
+/// capture's well the wheel finishes the chord with the modifier keys held.
 ///
 /// @param[in,out] editor the model
 /// @param[in,out] state the screen's state

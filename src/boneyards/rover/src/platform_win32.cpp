@@ -16,6 +16,7 @@
 #include <winsock2.h>
 #include <windows.h>
 
+#include <process.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -29,11 +30,12 @@ struct RoverThread {
 // sections of the Windows versions 3.1c shipped for were. Today's let the releasing thread
 // take them straight back, and the select thread, which releases and retakes
 // the socket-table lock in a tight loop, would keep the link thread out.
+// The handoff is a semaphore that counts one release for each claim waiting on it.
 struct RoverLock {
     volatile LONG claims; // -1 while free; the owner and each waiter add one
     volatile LONG owner;  // thread id of the owner, 0 while free
     uint32_t depth;       // touched by the owner only
-    HANDLE handoff;       // auto-reset; set when the lock passes to a waiter
+    HANDLE handoff;       // semaphore; released once for each waiter
 };
 
 namespace {
@@ -215,7 +217,9 @@ bool ipv4_lookup(const char* host, uint32_t* out_address) {
     return true;
 }
 
-DWORD WINAPI run_thread(LPVOID argument) {
+// The worker calls the C library, so the thread is started through it, which
+// prepares that library for the thread.
+unsigned __stdcall run_thread(void* argument) {
     RoverThread* thread = static_cast<RoverThread*>(argument);
     thread->body(thread->context);
     return 0;
@@ -227,12 +231,12 @@ RoverThread* thread_start(RoverThreadBody body, void* context) {
         return nullptr;
     thread->body = body;
     thread->context = context;
-    DWORD id = 0;
-    thread->handle = CreateThread(nullptr, 0, run_thread, thread, 0, &id);
-    if (!thread->handle) {
+    const uintptr_t handle = _beginthreadex(nullptr, 0, run_thread, thread, 0, nullptr);
+    if (handle == 0) {
         free(thread);
         return nullptr;
     }
+    thread->handle = reinterpret_cast<HANDLE>(handle);
     return thread;
 }
 
@@ -281,7 +285,7 @@ RoverLock* lock_create() {
     if (!lock)
         return nullptr;
     lock->claims = -1;
-    lock->handoff = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+    lock->handoff = CreateSemaphoreA(nullptr, 0, 0x7fffffff, nullptr);
     if (!lock->handoff) {
         free(lock);
         return nullptr;
@@ -307,7 +311,7 @@ void lock_leave(RoverLock* lock) {
         return;
     InterlockedExchange(&lock->owner, 0);
     if (InterlockedDecrement(&lock->claims) >= 0)
-        SetEvent(lock->handoff);
+        ReleaseSemaphore(lock->handoff, 1, nullptr);
 }
 
 void lock_destroy(RoverLock* lock) {

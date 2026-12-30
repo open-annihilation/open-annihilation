@@ -463,6 +463,23 @@ void test_modes() {
     OA_CHECK(pages.pages().size() == 1 && pages.pages()[0].size == 1024);
 }
 
+// A flash's cell holds each pixel's light in every channel, so that it can be
+// drawn as light or, by its alpha, as white over what is under it.
+void test_lit_frame() {
+    SpritePages pages;
+    pages.set_palette(test_palette(), plain_gamma);
+    // No light, half as bright again, twice as bright, and no row of light.
+    const RenderedFrame source = frame_of(2, 2, {79, 94, 109, 20}, {1, 1, 1, 1});
+    const FrameResult lit = pages.frame(1, DrawMode::lit, source);
+    OA_CHECK(lit.status == FrameStatus::ok);
+    const auto [x, y, width, height] = lit.record.rect;
+    OA_CHECK(width == 2 && height == 2);
+    OA_CHECK(texel_at(pages, lit.record.page, x, y) == transparent);
+    OA_CHECK(texel_at(pages, lit.record.page, x + 1, y) == (Texel{128, 128, 128, 128}));
+    OA_CHECK(texel_at(pages, lit.record.page, x, y + 1) == (Texel{255, 255, 255, 255}));
+    OA_CHECK(texel_at(pages, lit.record.page, x + 1, y + 1) == transparent);
+}
+
 // --- A GAF file built by hand for the row-RLE edge cases. ---
 
 void put_u16(std::vector<uint8_t>& bytes, size_t at, uint16_t value) {
@@ -1038,6 +1055,150 @@ void test_palette_and_gray_changes() {
     OA_CHECK(pages.memory().page_bytes == 0 && pages.memory().frame_bytes == 0);
 }
 
+/// One frame in two colour sets keeps a cell for each, and a set's palette or
+/// gray table changes only its own.
+void test_colour_sets() {
+    constexpr uint64_t frame_id = 7;
+    constexpr oa::present::gpu_world::ColourSet other = 3;
+    SpritePages pages;
+    const Palette first = test_palette();
+    Palette second = first;
+    for (auto& entry : second.entries)
+        std::swap(entry.r, entry.b);
+    const RenderedFrame source = covered_frame(5, 3, 11);
+    pages.set_palette(first, plain_gamma);
+    OA_CHECK(
+        pages.frame(frame_id, DrawMode::opaque, source, other).status == FrameStatus::no_palette
+    );
+    pages.set_palette(second, plain_gamma, other);
+    const FrameResult own = pages.frame(frame_id, DrawMode::opaque, source);
+    const FrameResult others = pages.frame(frame_id, DrawMode::opaque, source, other);
+    OA_CHECK(own.status == FrameStatus::ok && others.status == FrameStatus::ok);
+    OA_CHECK(!overlap(slot_of(own.record), slot_of(others.record)));
+    OA_CHECK(mismatched_texels(pages, own.record, source, first, plain_gamma, nullptr) == 0);
+    OA_CHECK(mismatched_texels(pages, others.record, source, second, plain_gamma, nullptr) == 0);
+    const auto gray = test_gray_table();
+    OA_CHECK(
+        pages.frame(frame_id, DrawMode::greyed, source, other).status == FrameStatus::no_gray_table
+    );
+    pages.set_gray_table(gray, other);
+    OA_CHECK(!pages.has_gray_table() && pages.has_gray_table(other));
+    const FrameResult greyed = pages.frame(frame_id, DrawMode::greyed, source, other);
+    OA_CHECK(greyed.status == FrameStatus::ok);
+    OA_CHECK(mismatched_texels(pages, greyed.record, source, second, plain_gamma, &gray) == 0);
+    second.entries[12].g ^= 0x55;
+    pages.set_palette(second, plain_gamma, other);
+    OA_CHECK(pages.holds(frame_id, DrawMode::opaque));
+    OA_CHECK(!pages.holds(frame_id, DrawMode::opaque, other));
+    OA_CHECK(!pages.holds(frame_id, DrawMode::greyed, other));
+    OA_CHECK(pages.frame(frame_id, DrawMode::opaque, source, other).status == FrameStatus::ok);
+    pages.forget(frame_id);
+    OA_CHECK(pages.memory().frames == 0);
+}
+
+/// A graphics pack's picture in colours of its own goes through the set's
+/// display gamma as a palette entry does: each channel times the gamma,
+/// truncated and held at 255. On a bright page it is doubled and held at
+/// white first. A cut-out picture leaves out the texels whose alpha is below
+/// 128.
+void test_colour_pictures() {
+    constexpr float gamma = 1.25F;
+    const std::vector<uint8_t> texels{
+        100, 80, 40, 255, 200, 210, 0, 255, 10, 20, 30, 0, 16, 32, 64, 128
+    };
+    const oa::present::scene::ColourPicture plain{"thing/body", texels.data(), 2, 2, false};
+    const oa::present::scene::ColourPicture cut{"thing/body", texels.data(), 2, 2, true};
+    SpritePages pages;
+    OA_CHECK(pages.colour_frame(1, plain).status == FrameStatus::no_palette);
+    pages.set_palette(test_palette(), gamma);
+    const auto at = [&](const FrameResult& placed, uint32_t x, uint32_t y) {
+        return texel_at(
+            pages, placed.record.page, placed.record.rect.x + x, placed.record.rect.y + y
+        );
+    };
+
+    const FrameResult stored = pages.colour_frame(1, plain);
+    OA_CHECK(stored.status == FrameStatus::ok);
+    OA_CHECK(stored.record.rect.width == 2 && stored.record.rect.height == 2);
+    OA_CHECK(pages.find(1, DrawMode::opaque).status == FrameStatus::ok);
+    OA_CHECK((at(stored, 0, 0) == Texel{125, 100, 50, full_alpha}));
+    // 210 times 1.25 is past white.
+    OA_CHECK((at(stored, 1, 0) == Texel{250, 255, 0, full_alpha}));
+    // Not a cut-out: a clear texel shows its colour.
+    OA_CHECK((at(stored, 0, 1) == Texel{12, 25, 37, full_alpha}));
+    OA_CHECK((at(stored, 1, 1) == Texel{20, 40, 80, full_alpha}));
+
+    // Doubled for a bright page, then the gamma: 100 is 200 and then 250.
+    const FrameResult bright = pages.colour_frame(2, plain, 2);
+    OA_CHECK(bright.status == FrameStatus::ok);
+    OA_CHECK((at(bright, 0, 0) == Texel{250, 200, 100, full_alpha}));
+    OA_CHECK((at(bright, 1, 0) == Texel{255, 255, 0, full_alpha}));
+    OA_CHECK((at(bright, 1, 1) == Texel{40, 80, 160, full_alpha}));
+
+    const FrameResult holed = pages.colour_frame(3, cut);
+    OA_CHECK(holed.status == FrameStatus::ok);
+    OA_CHECK((at(holed, 0, 0) == Texel{125, 100, 50, full_alpha}));
+    OA_CHECK((at(holed, 0, 1) == Texel{0, 0, 0, 0}));
+    // Alpha 128 is kept.
+    OA_CHECK((at(holed, 1, 1) == Texel{20, 40, 80, full_alpha}));
+
+    // Another gamma drops the frame, and it is written again through it.
+    pages.set_palette(test_palette(), plain_gamma);
+    OA_CHECK(!pages.holds(1, DrawMode::opaque));
+    const FrameResult again = pages.colour_frame(1, plain);
+    OA_CHECK(again.status == FrameStatus::ok);
+    OA_CHECK((at(again, 0, 0) == Texel{100, 80, 40, full_alpha}));
+    OA_CHECK((at(again, 1, 0) == Texel{200, 210, 0, full_alpha}));
+
+    // The largest picture a pack's model may show has a page, and 2048
+    // pixels on an edge, with the gutter about them, have none.
+    const std::vector<uint8_t> row(std::size_t{2048} * 4, 90);
+    const oa::present::scene::ColourPicture longest{"thing/long", row.data(), 2044, 1, false};
+    OA_CHECK(pages.colour_frame(6, longest).status == FrameStatus::ok);
+    const oa::present::scene::ColourPicture too_long{"thing/long", row.data(), 2048, 1, false};
+    OA_CHECK(pages.colour_frame(7, too_long).status == FrameStatus::too_large);
+
+    const oa::present::scene::ColourPicture unreadable{"thing/none", nullptr, 2, 2, false};
+    OA_CHECK(pages.colour_frame(4, unreadable).status == FrameStatus::malformed);
+    const oa::present::scene::ColourPicture flat{"thing/flat", texels.data(), 2, 0, false};
+    OA_CHECK(pages.colour_frame(5, flat).status == FrameStatus::malformed);
+}
+
+/// Ready texels are on the page as they are given, behind their gutter, and
+/// need no palette.
+void test_ready_texels() {
+    constexpr uint64_t picture_id = 9;
+    constexpr uint16_t width = 3;
+    constexpr uint16_t height = 2;
+    std::vector<uint8_t> texels(size_t{width} * height * texel_bytes);
+    for (size_t at = 0; at < texels.size(); ++at)
+        texels[at] = static_cast<uint8_t>(at * 5 + 1);
+    SpritePages pages;
+    const std::span<const uint8_t> given(texels);
+    OA_CHECK(
+        pages.texels(picture_id, width, height, 0, 0, given.first(4)).status ==
+        FrameStatus::malformed
+    );
+    const FrameResult placed = pages.texels(picture_id, width, height, 4, -2, given);
+    OA_CHECK(placed.status == FrameStatus::ok);
+    OA_CHECK(placed.record.origin_x == 4 && placed.record.origin_y == -2);
+    const TexelRect slot = slot_of(placed.record);
+    for (uint32_t y = 0; y < slot.height; ++y)
+        for (uint32_t x = 0; x < slot.width; ++x) {
+            const bool inside =
+                x >= gutter && y >= gutter && x < gutter + width && y < gutter + height;
+            Texel expected = transparent;
+            if (inside)
+                std::memcpy(
+                    expected.data(),
+                    texels.data() + ((y - gutter) * width + x - gutter) * texel_bytes,
+                    texel_bytes
+                );
+            OA_CHECK(texel_at(pages, placed.record.page, slot.x + x, slot.y + y) == expected);
+        }
+    OA_CHECK(pages.find(picture_id, DrawMode::opaque).status == FrameStatus::ok);
+}
+
 void test_dirty_and_revisions() {
     const Palette palette = test_palette();
     SpritePages pages;
@@ -1203,6 +1364,7 @@ int main(int argc, char** argv) {
         test_opaque_frame();
         test_gamma_matches_device_palette();
         test_modes();
+        test_lit_frame();
         test_rle_edges();
         test_malformed_frames_refused();
         test_packing();
@@ -1210,6 +1372,9 @@ int main(int argc, char** argv) {
         test_held_frames_and_growth();
         test_slot_reuse();
         test_palette_and_gray_changes();
+        test_colour_sets();
+        test_colour_pictures();
+        test_ready_texels();
         test_dirty_and_revisions();
     }
     return oa::test::check_exit_status();

@@ -1,0 +1,13 @@
+open-annihilation reference cases, format 1
+checksum 04b00da4787cdd00
+What the game does in fixed cases, for chat_popup_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+pane_state cases 2
+self	pane_control	control_state	control_states	first_change	change_count
+0:0	1:0	2	1	0	0
+0:0	1:0	1	100	0	1
+
+pane_state changes 1
+buffer	offset	value
+1	60	0x02

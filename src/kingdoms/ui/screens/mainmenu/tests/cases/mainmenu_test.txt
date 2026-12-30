@@ -1,0 +1,62 @@
+open-annihilation reference cases, format 1
+checksum 840819c1c51b5431
+What the game does in fixed cases, for mainmenu_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+menu_click cases 14
+name	owner	click	panel_closed	event_source	button_caption	label_text[16]	game	story	played	story_written	story_after	played_written	played_after	first_change	change_count	first_call	call_count
+PlayStory	0:0	1:0	0	2:0	3:0	80	108	97	121	83	116	111	114	121	0	0	0	0	0	0	0	4:0	1	0	1	0	1	1	0	1	0	6
+again	0:0	1:0	0	2:0	3:0	80	108	97	121	83	116	111	114	121	0	0	0	0	0	0	0	4:0	1	1	1	0	0	0	1	1	6	3
+PlayStory full	0:0	1:0	0	2:0	3:0	80	108	97	121	83	116	111	114	121	0	0	0	0	0	0	0	4:0	1	0	1	0	1	1	2	1	9	5
+PlayPlayer	0:0	1:0	0	2:0	3:0	80	108	97	121	80	108	97	121	101	114	0	0	0	0	0	0	4:0	1	0	0	0	0	0	3	1	14	2
+PlayPlayer full	0:0	1:0	0	2:0	3:0	80	108	97	121	80	108	97	121	101	114	0	0	0	0	0	0	4:0	1	0	0	0	0	0	4	1	16	1
+PlayComputer	0:0	1:0	0	2:0	3:0	80	108	97	121	67	111	109	112	117	116	101	114	0	0	0	0	4:0	1	0	0	0	0	0	5	1	17	2
+PlayComputer full	0:0	1:0	0	2:0	3:0	80	108	97	121	67	111	109	112	117	116	101	114	0	0	0	0	4:0	1	0	0	0	0	0	6	1	19	1
+Options	0:0	1:0	0	2:0	3:0	79	112	116	105	111	110	115	0	0	0	0	0	0	0	0	0	4:0	1	0	0	0	0	0	7	0	20	2
+Options full	0:0	1:0	0	2:0	3:0	79	112	116	105	111	110	115	0	0	0	0	0	0	0	0	0	4:0	1	0	0	0	0	0	7	0	22	1
+Credits	0:0	1:0	0	2:0	3:0	67	114	101	100	105	116	115	0	0	0	0	0	0	0	0	0	4:0	1	0	0	0	0	0	7	0	23	3
+Exit	0:0	1:0	0	2:0	3:0	69	120	105	116	0	0	0	0	0	0	0	0	0	0	0	0	4:0	1	0	0	0	0	0	7	1	26	1
+Version	0:0	1:0	0	2:0	3:0	86	101	114	115	105	111	110	0	0	0	0	0	0	0	0	0	4:0	1	0	0	0	0	0	8	0	27	0
+HelpText	0:0	1:0	0	2:0	3:0	72	101	108	112	84	101	120	116	0	0	0	0	0	0	0	0	4:0	1	0	0	0	0	0	8	0	27	0
+exit	0:0	1:0	0	2:0	3:0	101	120	105	116	0	0	0	0	0	0	0	0	0	0	0	0	4:0	1	0	0	0	0	0	8	0	27	0
+
+menu_click changes 8
+buffer	offset	value
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+
+menu_click calls 27
+called	argument_count	result	arguments
+0	0	1
+1	1	5:0	158
+2	2	0	5:0	0
+3	2	0	0	1
+4	2	0	0	-3:0
+3	2	0	0	0
+0	0	1
+1	1	5:0	158
+2	2	0	5:0	0
+0	0	1
+1	1	0	158
+3	2	0	0	1
+4	2	0	0	-3:0
+3	2	0	0	0
+1	1	5:0	333
+5	1	0	5:0
+1	1	0	333
+1	1	5:0	436
+6	3	0	5:0	0	0
+1	1	0	436
+1	1	5:0	193
+7	1	0	5:0
+1	1	0	193
+3	2	0	0	1
+4	2	0	0	-3:0
+3	2	0	0	0
+8	0	0

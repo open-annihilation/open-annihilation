@@ -4,15 +4,24 @@
 #include "oa/data/languages/language_pack.hpp"
 
 #include "oa/formats/oamod.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/content_bundles/content_needs.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
 #include "oa/formats/tdf.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace oa::data::languages {
@@ -21,9 +30,110 @@ namespace {
 
 namespace tdf = oa::formats::tdf;
 namespace oamod = oa::formats::oamod;
+namespace fs = std::filesystem;
+using oa::platform::path_from_utf8;
+using oa::platform::path_to_utf8;
+
+/// The refusal a pack for another title starts with. Such a pack is left
+/// out without a report: it is not offered, and it is not a broken pack.
+constexpr std::string_view other_title = "this package is for ";
+
+/// Reports a pack that was left out.
+///
+/// @param folder the pack's folder
+/// @param reason why it was left out
+void report_unread_pack(const fs::path& folder, std::string_view reason) {
+    std::cerr << "open-annihilation: the language pack " << path_to_utf8(folder)
+              << " was not read: " << reason << '\n';
+}
+
+/// Reads a file of at most a number of bytes.
+///
+/// A file that leaves_pack places outside `root` is not read.
+///
+/// @param root the pack folder the file must stay inside
+/// @param file the file
+/// @param most_bytes the most bytes read
+/// @param[out] failure why it was not read, when it is there
+/// @return its bytes; nothing when it is not there, is larger, leaves the
+///     pack or does not read
+std::optional<std::string> read_bounded(
+    const fs::path& root, const fs::path& file, std::size_t most_bytes, std::string& failure
+) {
+    if (leaves_pack(file, root, failure))
+        return std::nullopt;
+    std::error_code error;
+    if (!fs::is_regular_file(file, error))
+        return std::nullopt;
+    const auto size = fs::file_size(file, error);
+    if (error || size > most_bytes) {
+        failure = "it is larger than " + std::to_string(most_bytes) + " bytes";
+        return std::nullopt;
+    }
+    std::ifstream input(file, std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    if (!input && !input.eof()) {
+        failure = "it does not read";
+        return std::nullopt;
+    }
+    return text;
+}
+
+/// Reads one pack's manifest and tables.
+///
+/// @param folder the pack's folder
+/// @param game_id the base game the pack is being offered to
+/// @param[out] pack the pack; unchanged on failure
+/// @param[out] failure why the pack was left out
+/// @return true when the manifest and the tables that are there were read
+bool read_pack_tables(
+    const fs::path& folder, std::string_view game_id, LanguagePack& pack, std::string& failure
+) {
+    const auto manifest_text = read_bounded(
+        folder,
+        folder / path_from_utf8(pack_manifest_file),
+        oa::formats::oamod::max_input_bytes,
+        failure
+    );
+    if (!manifest_text) {
+        if (failure.empty())
+            failure = "its manifest is missing";
+        return false;
+    }
+    PackManifest manifest;
+    if (!read_manifest_for(
+            {reinterpret_cast<const uint8_t*>(manifest_text->data()), manifest_text->size()},
+            manifest,
+            game_id,
+            &failure
+        ))
+        return false;
+    LanguagePack loaded(std::move(manifest));
+    for (const PackTable table : pack_tables) {
+        const fs::path file = folder / path_from_utf8(pack_table_file(table));
+        std::string table_failure;
+        const auto text = read_bounded(folder, file, most_pack_table_bytes, table_failure);
+        if (!text && table_failure.empty())
+            continue;
+        if (!text || !loaded.add(table, *text, &table_failure)) {
+            failure = std::string(pack_table_file(table)) + ": " + table_failure;
+            return false;
+        }
+    }
+    pack = std::move(loaded);
+    return true;
+}
 
 /// The most nested sections a picture's path names.
 constexpr uint32_t most_picture_depth = 4;
+
+/// Lowers an ASCII letter; any other byte is kept.
+///
+/// @param letter the byte
+/// @return the byte, A to Z lowered
+constexpr char lowered(char letter) noexcept {
+    return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+}
 
 /// Lowers the ASCII letters of a text.
 ///
@@ -32,8 +142,7 @@ constexpr uint32_t most_picture_depth = 4;
 std::string lowered(std::string_view text) {
     std::string folded(text);
     for (char& letter : folded)
-        if (letter >= 'A' && letter <= 'Z')
-            letter = static_cast<char>(letter - 'A' + 'a');
+        letter = lowered(letter);
     return folded;
 }
 
@@ -387,6 +496,15 @@ bool read_packaging(
 } // namespace
 
 bool read_manifest(std::span<const uint8_t> bytes, PackManifest& manifest, std::string* error) {
+    return read_manifest_for(bytes, manifest, oa::platform::game_in_play().id, error);
+}
+
+bool read_manifest_for(
+    std::span<const uint8_t> bytes,
+    PackManifest& manifest,
+    std::string_view playing_id,
+    std::string* error
+) {
     oamod::Node root;
     oamod::ReadError read_error{};
     std::string failure;
@@ -450,8 +568,9 @@ bool read_manifest(std::span<const uint8_t> bytes, PackManifest& manifest, std::
                         break;
                     }
                     if (child.key.text == "base" &&
-                        (child.kind != oamod::NodeKind::string || child.text != "ta-3.1c")) {
-                        failure = "requires.base must be ta-3.1c";
+                        (child.kind != oamod::NodeKind::string ||
+                         !oa::data::content_bundles::known_requires_base(child.text))) {
+                        failure = "requires.base must name a base game";
                         break;
                     }
                 }
@@ -502,10 +621,16 @@ bool read_manifest(std::span<const uint8_t> bytes, PackManifest& manifest, std::
                 if (!need_problems.empty())
                     failure = need_problems.front().path + ": " + need_problems.front().message;
                 else {
-                    read.supported_games = std::move(needs.supported_games);
-                    read.required_expansions = std::move(needs.required_expansions);
-                    if (needs.legacy_base)
-                        read.requires_base = "ta-3.1c";
+                    const std::string refusal = oa::data::content_bundles::package_game_refusal(
+                        needs.supported_games, playing_id
+                    );
+                    if (!refusal.empty())
+                        failure = refusal;
+                    else {
+                        read.supported_games = std::move(needs.supported_games);
+                        read.required_expansions = std::move(needs.required_expansions);
+                        read.requires_base = std::move(needs.requires_base);
+                    }
                 }
             }
         }
@@ -541,6 +666,10 @@ std::string_view pack_table_file(PackTable table) noexcept {
         return "missions.tdf";
     case PackTable::pictures:
         return "pictures.tdf";
+    case PackTable::text:
+        return "text.tdf";
+    case PackTable::speech:
+        return "speech.tdf";
     }
     return {};
 }
@@ -619,9 +748,39 @@ bool LanguagePack::add(PackTable table, std::string_view file, std::string* erro
         }
         case PackTable::pictures:
             break;
+        case PackTable::text: {
+            std::string_view text = value_of(section, manifest_.word.c_str());
+            if (text.empty())
+                text = value_of(section, manifest_.tag.c_str());
+            if (!text.empty())
+                kingdoms_texts_[std::string(name)] = std::string(text);
+            break;
+        }
+        case PackTable::speech: {
+            if (lowered(name) != "line")
+                break;
+            std::string_view text = value_of(section, manifest_.word.c_str());
+            if (text.empty())
+                text = value_of(section, manifest_.tag.c_str());
+            if (!text.empty())
+                speech_line_ = std::string(text);
+            break;
+        }
         }
     }
     return true;
+}
+
+const std::string* LanguagePack::speech_line() const {
+    return speech_line_.empty() ? nullptr : &speech_line_;
+}
+
+bool NoCaseLess::operator()(std::string_view left, std::string_view right) const noexcept {
+    return std::lexicographical_compare(
+        left.begin(), left.end(), right.begin(), right.end(), [](char a, char b) {
+            return static_cast<unsigned char>(lowered(a)) < static_cast<unsigned char>(lowered(b));
+        }
+    );
 }
 
 const std::string* LanguagePack::translation(std::string_view english) const {
@@ -629,20 +788,22 @@ const std::string* LanguagePack::translation(std::string_view english) const {
     return found != translations_.end() ? &found->second : nullptr;
 }
 
-const std::string*
-LanguagePack::unit_name(std::string_view unit_name, std::string_view english) const {
+const std::string* LanguagePack::unit_name(
+    std::string_view unit_name, std::string_view english, std::size_t field_bytes
+) const {
     const auto found = units_.find(unit_name);
     if (found == units_.end() || found->second.name.empty() ||
-        !translates(found->second.name_from, english, sizeof(UnitDef{}.name)))
+        !translates(found->second.name_from, english, field_bytes))
         return nullptr;
     return &found->second.name;
 }
 
-const std::string*
-LanguagePack::unit_description(std::string_view unit_name, std::string_view english) const {
+const std::string* LanguagePack::unit_description(
+    std::string_view unit_name, std::string_view english, std::size_t field_bytes
+) const {
     const auto found = units_.find(unit_name);
     if (found == units_.end() || found->second.description.empty() ||
-        !translates(found->second.description_from, english, sizeof(UnitDef{}.description)))
+        !translates(found->second.description_from, english, field_bytes))
         return nullptr;
     return &found->second.description;
 }
@@ -657,9 +818,8 @@ LanguagePack::mission_text(std::string_view mission_file, std::string_view key) 
 }
 
 const PackLayer* layer_of(std::span<const PackLayer> layers, std::string_view word) {
-    const UnitTexts::NoCaseLess less{};
     for (const PackLayer& layer : layers)
-        if (!less(layer.word, word) && !less(word, layer.word))
+        if (base::text::iequals(layer.word, word))
             return &layer;
     return nullptr;
 }
@@ -723,6 +883,77 @@ layered_pictures(std::span<const PackLayer> layers, std::span<const std::string>
             captions.add_missing(pack->pictures());
     }
     return captions;
+}
+
+bool leaves_pack(const fs::path& file, const fs::path& root, std::string& failure) {
+    // Resolving the whole path catches a link on any part of it. A part that
+    // cannot be resolved leaves the path empty, which is not inside the pack.
+    std::error_code error;
+    const fs::path target = fs::weakly_canonical(file, error);
+    std::error_code root_error;
+    const fs::path base = fs::weakly_canonical(root, root_error);
+    bool leaves = error || root_error;
+    const fs::path relative = target.lexically_relative(base);
+    if (relative.empty())
+        leaves = true;
+    for (const fs::path& part : relative)
+        if (part == "..")
+            leaves = true;
+    if (leaves)
+        failure = "it is a link that leaves the pack";
+    return leaves;
+}
+
+void read_offered_packs(
+    const fs::path& root, std::vector<OfferedLanguagePack>& packs, std::string_view game_id
+) {
+    std::error_code error;
+    if (!fs::is_directory(root, error))
+        return;
+    std::vector<fs::path> folders;
+    for (fs::directory_iterator entry(root, error), end; !error && entry != end;
+         entry.increment(error)) {
+        if (!entry->is_directory(error))
+            continue;
+        // The installer's own folders (.oalang-staging-…, .oalang-discard-…)
+        // can hold a language.yaml while a pack is put in place. They are
+        // not packs.
+        const std::string name = path_to_utf8(entry->path().filename());
+        if (!name.empty() && name.front() == '.')
+            continue;
+        folders.push_back(entry->path());
+    }
+    std::sort(folders.begin(), folders.end());
+    for (const fs::path& folder : folders) {
+        std::error_code missing;
+        if (!fs::exists(folder / path_from_utf8(pack_manifest_file), missing))
+            continue;
+        LanguagePack pack{PackManifest{}};
+        std::string failure;
+        if (!read_pack_tables(folder, game_id, pack, failure)) {
+            if (failure.starts_with(other_title))
+                continue;
+            report_unread_pack(folder, failure);
+            continue;
+        }
+        packs.push_back(OfferedLanguagePack{std::move(pack), folder});
+    }
+}
+
+void offer_language_packs(
+    std::span<const fs::path> folders,
+    std::string_view game_id,
+    const std::function<bool(OfferedLanguagePack pack, std::string& failure)>& take
+) {
+    std::vector<OfferedLanguagePack> packs;
+    for (const fs::path& folder : folders)
+        read_offered_packs(folder, packs, game_id);
+    for (OfferedLanguagePack& pack : packs) {
+        const fs::path folder = pack.folder;
+        std::string failure;
+        if (!take(std::move(pack), failure))
+            report_unread_pack(folder, failure);
+    }
 }
 
 } // namespace oa::data::languages

@@ -1,0 +1,37 @@
+open-annihilation reference cases, format 1
+checksum 028bc351d99b5d41
+What the game does in fixed cases, for plates_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+project cases 4
+self	spot	out_x	out_y	game_dx	game_dy	panel_x	panel_y	panel_left	panel_top	panel_width	panel_height	point_x	point_y	point_z	match_ref	first_change	change_count
+1:0	2:0	3:0	3:4	99	131	4	9	17	-5	71	53	-5766847	-589791	5963782	0:0	0	5
+1:0	2:0	3:0	3:4	17	21	-120	89	17	-5	115	50	328001	589857	-1376250	0:0	5	5
+1:0	2:0	3:0	3:4	-3	7	2147483647	-2147483648	17	-5	1234567	2345678	2147418433	2147418145	-2147483642	0:0	10	8
+1:0	2:0	3:0	3:4	501	300	2	-1	17	-5	77	31	-65215	-65503	-65530	0:0	18	5
+
+project changes 23
+buffer	offset	value
+3	0	0xd6
+3	1	0xff
+3	2	0xff
+3	3	0xff
+3	4	0x2a
+3	0	0xba
+3	1	0xff
+3	2	0xff
+3	3	0xff
+3	4	0x19
+3	0	0xe8
+3	1	0x1c
+3	2	0x45
+3	3	0x5c
+3	4	0x3d
+3	5	0x2f
+3	6	0xb8
+3	7	0x85
+3	0	0x13
+3	4	0xfa
+3	5	0xff
+3	6	0xff
+3	7	0xff

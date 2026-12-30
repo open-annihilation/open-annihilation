@@ -3,7 +3,9 @@
 
 #include "oa/base/bytes.hpp"
 #include "oa/formats/hpi.hpp"
+#include "base_discovery_plan.hpp"
 #include "oa/formats/sqsh.hpp"
+#include "v2_bytes.hpp"
 #include "oa/test/game_assets.hpp"
 
 #include <zlib.h>
@@ -202,7 +204,15 @@ void hpi_version_must_be_one() {
     TempDir dir;
     auto bytes = archive_of({{"a", text("x"), 0}});
     put32(bytes, 4, 0x00020000U);
-    check(opening_fails(dir.write("v2.hpi", bytes)), "version 2 rejected");
+    check(
+        opening_fails(dir.write("marked.hpi", bytes)),
+        "a version-1 body marked version 2 is refused"
+    );
+    put32(bytes, 4, 0x00030000U);
+    check(
+        opening_fails(dir.write("v3.hpi", bytes), "unsupported HPI version"),
+        "an unknown version is refused"
+    );
 }
 
 void hpi_header_key_ff_disables_decryption() {
@@ -664,7 +674,7 @@ void asset_store_discover_installation_archive_on_disc_root() {
     write(root / "game.hpi", archive_of({{"maps/shared.ota", text("game.hpi"), 0}}));
     write(disc / "Worlds.HPI", archive_of({{"maps/world.ota", text("worlds"), 0}}));
 
-    oa::DiscoveryPlan plan;
+    oa::DiscoveryPlan plan = oa::hpi_tests::base_discovery_plan();
     plan.installation_archives = {"worlds.hpi"};
     oa::AssetStore store(root);
     const fs::path disc_roots[]{disc};
@@ -680,7 +690,7 @@ void asset_store_discover_installation_archive_on_disc_root() {
     check(!missing, "a disc-root installation archive is not reported missing");
     check(store.read("maps/world.ota").bytes == text("worlds"), "the disc-root archive is read");
 
-    oa::DiscoveryPlan absent;
+    oa::DiscoveryPlan absent = oa::hpi_tests::base_discovery_plan();
     absent.installation_archives = {"absent.hpi"};
     oa::AssetStore other(root);
     bool reported = false;
@@ -1564,6 +1574,755 @@ void asset_store_lists_installed_folders(std::span<const fs::path> mounts) {
     }
 }
 
+Bytes bytes_of(std::string_view value) {
+    return Bytes(value.begin(), value.end());
+}
+
+oa::hpi_test::V2File v2_file(
+    std::string path, std::string_view value, bool zlib, uint32_t stamp, bool scrambled = false
+) {
+    return {std::move(path), bytes_of(value), zlib, scrambled, stamp};
+}
+
+void hpi_v2_round_trip() {
+    TempDir dir;
+    Bytes zeros(70000, 0);
+    const oa::hpi_test::V2File files[] = {
+        v2_file("kmap/plain.tnt", "stored", false, 3),
+        v2_file("kmap/packed.ota", "zzzzzzzzzz", true, 4),
+        {"wide.bin", zeros, true, false, 1},
+        v2_file("notes.txt", "hello", false, 9),
+    };
+    const auto archive = oa::hpi_test::write_v2(files);
+    oa::HpiArchive opened_archive = opened(dir.write("pack.hpi", archive.bytes));
+    check(opened_archive.entries().size() == 4, "version 2 lists every file");
+    check(opened_archive.read("kmap/plain.tnt").value == bytes_of("stored"), "stored entry");
+    check(opened_archive.read("kmap/packed.ota").value == bytes_of("zzzzzzzzzz"), "zlib entry");
+    check(opened_archive.read("wide.bin").value == zeros, "one zlib chunk may pass 64 KiB");
+    const auto node = opened_archive.lookup("notes.txt");
+    check(node && opened_archive.nodes()[*node].stamp == 9, "version 2 keeps the file stamp");
+
+    oa::hpi_test::V2Options scrambled;
+    scrambled.compress_directory = true;
+    scrambled.scramble_directory = true;
+    const oa::hpi_test::V2File nested[] = {
+        v2_file("kmap/a.tnt", "map", false, 2),
+    };
+    const auto encoded = oa::hpi_test::write_v2(nested, scrambled);
+    check(
+        oa::base::bytes::load_le32(encoded.bytes.data() + encoded.directory_offset) ==
+            oa::formats::hpi::ChunkMarker,
+        "a scrambled directory block is one SQSH chunk"
+    );
+    oa::HpiArchive encoded_archive = opened(dir.write("encoded.hpi", encoded.bytes));
+    check(encoded_archive.read("kmap/a.tnt").value == bytes_of("map"), "scrambled directory reads");
+}
+
+Bytes hostile_directory(uint32_t unpacked) {
+    Bytes chunk(oa::formats::hpi::SQSHHeaderSize + 1, 0);
+    put32(chunk, 0, oa::formats::hpi::ChunkMarker);
+    chunk[5] = 2;
+    put32(chunk, 7, 1);
+    put32(chunk, 11, unpacked);
+    Bytes bytes(oa::formats::hpi::HeaderSizeV2, 0);
+    const auto directory_at = static_cast<uint32_t>(bytes.size());
+    bytes.insert(bytes.end(), chunk.begin(), chunk.end());
+    const auto name_at = static_cast<uint32_t>(bytes.size());
+    bytes.push_back(0);
+    put32(bytes, 0, oa::formats::hpi::HeaderMarker);
+    put32(bytes, 4, oa::formats::hpi::VersionV2);
+    put32(bytes, 8, directory_at);
+    put32(bytes, 12, static_cast<uint32_t>(chunk.size()));
+    put32(bytes, 16, name_at);
+    put32(bytes, 20, 1);
+    put32(bytes, 24, oa::formats::hpi::HeaderSizeV2);
+    bytes.insert(bytes.end(), oa::formats::hpi::Trailer.begin(), oa::formats::hpi::Trailer.end());
+    return bytes;
+}
+
+void hpi_v2_streams_one_chunk() {
+    TempDir dir;
+    std::string body(300, '\0');
+    for (std::size_t index = 0; index < body.size(); ++index)
+        body[index] = static_cast<char>(index);
+    const oa::hpi_test::V2File files[] = {v2_file("wide.bin", body, true, 4)};
+    const auto archive = oa::hpi_test::write_v2(files);
+    const auto path = dir.write("pack.hpi", archive.bytes);
+    oa::HpiArchive opened_archive = opened(path);
+    const auto index = opened_archive.lookup("wide.bin");
+    check(index.has_value(), "the streamed entry is present");
+    uint8_t part[4] = {};
+    const auto range = opened_archive.read_node_range(*index, 3, part);
+    check(
+        range.ok() && *range.value == 4 && part[0] == 3 && part[3] == 6,
+        "a range of one version-2 chunk reads"
+    );
+
+    oa::AssetStore store(dir.path());
+    store.mount(path);
+    const auto whole = store.read("wide.bin");
+    oa::ResourceFile* file = store.open("wide.bin");
+    check(file != nullptr && oa::AssetStore::archived(file), "a compressed version 2 file opens");
+    Bytes streamed;
+    uint8_t piece[7];
+    for (;;) {
+        const auto got = oa::AssetStore::read(file, piece);
+        if (got <= 0)
+            break;
+        streamed.insert(streamed.end(), piece, piece + got);
+    }
+    check(streamed == whole.bytes, "small reads match one read of the chunk");
+    check(oa::AssetStore::seek(file, 20) == 0, "seeking a version-2 file succeeds");
+    uint8_t mid[11];
+    check(oa::AssetStore::read(file, mid) == 11, "a seek reads the next bytes");
+    check(
+        Bytes(mid, mid + 11) == Bytes(whole.bytes.begin() + 20, whole.bytes.begin() + 31),
+        "the bytes after the seek are the chunk's"
+    );
+    check(oa::AssetStore::seek(file, 0) == 0, "rewinding a version-2 file succeeds");
+    Bytes again;
+    for (;;) {
+        const auto got = oa::AssetStore::read(file, piece);
+        if (got <= 0)
+            break;
+        again.insert(again.end(), piece, piece + got);
+    }
+    check(again == whole.bytes, "a second pass reads the same bytes");
+    oa::AssetStore::close(file);
+}
+
+void hpi_v2_refuses_oversized_claims() {
+    TempDir dir;
+    const auto directory = hostile_directory(256u << 20);
+    check(directory.size() < 128, "the 256 MiB directory claim is a tiny archive");
+    check(
+        opening_fails(dir.write("directory.hpi", directory), "safety limit"),
+        "a 256 MiB directory is refused"
+    );
+    check(
+        opening_fails(dir.write("ratio.hpi", hostile_directory(1033)), "expands"),
+        "a directory the packed bytes cannot produce is refused"
+    );
+
+    const oa::hpi_test::V2File files[] = {v2_file("a", "x", true, 1)};
+    auto claimed = oa::hpi_test::write_v2(files);
+    const auto file_at =
+        claimed.directory_offset + get32(claimed.bytes, claimed.directory_offset + 12);
+    const auto declared = 500u << 20;
+    put32(claimed.bytes, file_at + 8, declared);
+    const auto data_at = get32(claimed.bytes, file_at + 4);
+    put32(claimed.bytes, data_at + 11, declared);
+    check(claimed.bytes.size() < 256, "the 500 MiB entry claim is a tiny archive");
+    oa::HpiArchive archive = opened(dir.write("entry.hpi", claimed.bytes));
+    const auto index = archive.lookup("a");
+    check(index.has_value(), "the oversized entry is listed");
+    const auto whole = archive.read_node(*index);
+    check(
+        !whole.ok() && whole.error.code == oa::base::bytes::DecodeCode::limit_exceeded,
+        "a 500 MiB entry is refused"
+    );
+    uint8_t scratch[8];
+    const auto range = archive.read_node_range(*index, 0, scratch);
+    check(
+        !range.ok() && range.error.code == oa::base::bytes::DecodeCode::limit_exceeded,
+        "a range of a 500 MiB entry is refused"
+    );
+
+    auto floor = oa::hpi_test::write_v2(files);
+    const auto floor_at = floor.directory_offset + get32(floor.bytes, floor.directory_offset + 12);
+    const auto over_floor = static_cast<uint32_t>(oa::formats::hpi::Version2EntryByteLimit + 1);
+    put32(floor.bytes, floor_at + 8, over_floor);
+    const auto floor_data = get32(floor.bytes, floor_at + 4);
+    put32(floor.bytes, floor_data + 11, over_floor);
+    oa::HpiArchive bounded = opened(dir.write("floor.hpi", floor.bytes));
+    const auto bounded_index = bounded.lookup("a");
+    check(bounded_index.has_value(), "the entry over the version 2 floor is listed");
+    const auto bounded_whole = bounded.read_node(*bounded_index);
+    check(
+        !bounded_whole.ok() && bounded_whole.error.message != nullptr &&
+            std::string_view(bounded_whole.error.message) ==
+                "HPI entry exceeds the version 2 size limit",
+        "an entry over 32 MiB is refused before it is decoded"
+    );
+    const auto bounded_range = bounded.read_node_range(*bounded_index, 0, scratch);
+    check(
+        !bounded_range.ok() && bounded_range.error.message != nullptr &&
+            std::string_view(bounded_range.error.message) ==
+                "HPI entry exceeds the version 2 size limit",
+        "a range of an entry over 32 MiB is refused"
+    );
+}
+
+void hpi_v2_empty_compressed_entry_reads_empty() {
+    TempDir dir;
+    const oa::hpi_test::V2File files[] = {v2_file("a", "x", true, 1)};
+    auto claimed = oa::hpi_test::write_v2(files);
+    const auto file_at =
+        claimed.directory_offset + get32(claimed.bytes, claimed.directory_offset + 12);
+    put32(claimed.bytes, file_at + 8, 0);
+    const auto data_at = get32(claimed.bytes, file_at + 4);
+    put32(claimed.bytes, data_at + 7, 0);
+    put32(claimed.bytes, data_at + 11, 0);
+    oa::HpiArchive archive = opened(dir.write("empty.hpi", claimed.bytes));
+    const auto index = archive.lookup("a");
+    check(index.has_value(), "the empty compressed entry is listed");
+    const auto whole = archive.read_node(*index);
+    check(whole.ok() && whole.value->empty(), "an empty compressed entry reads no bytes");
+    uint8_t scratch[8];
+    const auto range = archive.read_node_range(*index, 0, scratch);
+    check(range.ok() && *range.value == 0, "a range of an empty compressed entry reads no bytes");
+}
+
+void kingdoms_listing_folds_names_to_lower_case() {
+    TempDir dir;
+    const auto root = dir.path() / "game";
+    fs::create_directories(root);
+    const oa::hpi_test::V2File files[] = {
+        v2_file("sections/creon/berms/end_e01.tnt", "e", false, 1),
+        v2_file("sections/creon/berms/e_n01.tnt", "n", false, 1),
+        v2_file("sections/creon/berms/_berm.tnt", "u", false, 1),
+        v2_file("sections/creon/berms/berm.tnt", "b", false, 1),
+    };
+    dir.write("game/sections.hpi", oa::hpi_test::write_v2(files).bytes);
+    oa::AssetStore store(root);
+    (void)store.discover(oa::kingdoms_discovery_plan());
+    std::vector<std::string> names;
+    for (const auto& entry : store.find("sections\\creon\\berms\\*.tnt"))
+        names.push_back(entry.name);
+    check(
+        names == std::vector<std::string>{"_berm.tnt", "berm.tnt", "e_n01.tnt", "end_e01.tnt"},
+        "a kingdoms listing folds letters to lower case"
+    );
+}
+
+void hpi_v2_refuses_malformed() {
+    TempDir dir;
+    const oa::hpi_test::V2File files[] = {v2_file("a", "x", true, 1)};
+    oa::hpi_test::V2Options encoded;
+    encoded.compress_directory = true;
+    auto archive = oa::hpi_test::write_v2(files, encoded);
+    archive.bytes[archive.directory_offset + 15] ^= 0xFF;
+    check(
+        opening_fails(dir.write("checksum.hpi", archive.bytes), "SQUASHERR_BADCHECKSUM"),
+        "a bad directory checksum is refused"
+    );
+    auto readable = oa::hpi_test::write_v2(files);
+    for (std::size_t at = 0; at + 19 < readable.bytes.size(); ++at) {
+        if (oa::base::bytes::load_le32(readable.bytes.data() + at) != oa::formats::hpi::ChunkMarker)
+            continue;
+        readable.bytes[at + 15] ^= 0xFF;
+        break;
+    }
+    oa::HpiArchive chunk = opened(dir.write("chunk.hpi", readable.bytes));
+    check(read_fails(chunk, "a", "SQUASHERR_BADCHECKSUM"), "a bad file checksum is refused");
+
+    auto truncated = oa::hpi_test::write_v2(files).bytes;
+    truncated.resize(24);
+    check(
+        opening_fails(dir.write("short.hpi", truncated), "trailer"), "a short archive is refused"
+    );
+
+    auto names = oa::hpi_test::write_v2(files);
+    put32(names.bytes, names.directory_offset + 20, 0x00FFFFFFU);
+    check(
+        opening_fails(dir.write("name.hpi", names.bytes), "name"),
+        "a name outside the name block is refused"
+    );
+
+    auto list = oa::hpi_test::write_v2(files);
+    put32(list.bytes, list.directory_offset + 12, 0x00FFFFFFU);
+    check(
+        opening_fails(dir.write("list.hpi", list.bytes), "outside"),
+        "a file list outside the directory is refused"
+    );
+
+    auto cycle = oa::hpi_test::write_v2(files);
+    put32(cycle.bytes, cycle.directory_offset + 4, 0);
+    put32(cycle.bytes, cycle.directory_offset + 8, 1);
+    check(
+        opening_fails(dir.write("cycle-v2.hpi", cycle.bytes), "cycle"),
+        "a directory cycle is refused"
+    );
+
+    auto negative = oa::hpi_test::write_v2(files);
+    put32(negative.bytes, negative.directory_offset + 20 + 8, 0xFFFFFFFFU);
+    check(
+        opening_fails(dir.write("negative.hpi", negative.bytes), "negative"),
+        "a negative file size is refused"
+    );
+}
+
+uint32_t mix_word(std::span<const uint8_t> bytes) {
+    uint8_t total = 0;
+    uint8_t mixed = 0;
+    uint8_t folded = 0;
+    uint8_t added = 0;
+    for (std::size_t index = 0; index < bytes.size(); ++index) {
+        const auto byte = bytes[index];
+        const auto low = static_cast<uint8_t>(index);
+        total = static_cast<uint8_t>(total + byte);
+        mixed = static_cast<uint8_t>(mixed ^ byte);
+        folded = static_cast<uint8_t>(folded + static_cast<uint8_t>(low ^ byte));
+        added = static_cast<uint8_t>(added ^ static_cast<uint8_t>(low + byte));
+    }
+    return static_cast<uint32_t>(total) | (static_cast<uint32_t>(mixed) << 8) |
+           (static_cast<uint32_t>(folded) << 16) | (static_cast<uint32_t>(added) << 24);
+}
+
+Bytes digest_of(std::span<const uint8_t> bytes) {
+    const auto word = mix_word(bytes);
+    const auto words = bytes.size() / 4;
+    uint32_t sum = 0;
+    uint32_t mixed = 0;
+    uint32_t folded = 0;
+    uint32_t added = 0;
+    if (words != 0) {
+        auto index = static_cast<uint32_t>(words - 1);
+        for (std::size_t at = 0; at < words; ++at) {
+            const auto value = oa::base::bytes::load_le32(bytes.data() + at * 4);
+            mixed ^= value;
+            sum += value;
+            folded += value ^ index;
+            added ^= value + index;
+            --index;
+        }
+    }
+    Bytes out(24);
+    const uint32_t parts[] = {static_cast<uint32_t>(bytes.size()), word, sum, mixed, folded, added};
+    for (std::size_t index = 0; index < 6; ++index)
+        oa::base::bytes::store_le32(out.data() + index * 4, parts[index]);
+    return out;
+}
+
+uint32_t mod_uint(std::span<const uint8_t> bytes, uint32_t modulus) {
+    uint32_t value = 0;
+    for (const auto byte : bytes)
+        value = static_cast<uint32_t>((static_cast<uint64_t>(value) * 256U + byte) % modulus);
+    return value;
+}
+
+Bytes forge_signature(const oa::hpi_test::V2Archive& archive) {
+    const uint32_t prime = 23;
+    const uint32_t order = 11;
+    const uint32_t generator = 2;
+    const uint32_t public_value = 8;
+    Bytes region(archive.bytes.begin() + 8, archive.bytes.begin() + 28);
+    region.insert(
+        region.end(),
+        archive.bytes.begin() + archive.directory_offset,
+        archive.bytes.begin() + archive.directory_offset + archive.directory_size
+    );
+    const auto message = mod_uint(digest_of(region), order);
+    const auto power = [](uint32_t base, uint32_t exponent, uint32_t modulus) {
+        uint32_t result = 1;
+        base %= modulus;
+        while (exponent != 0) {
+            if ((exponent & 1U) != 0)
+                result = static_cast<uint32_t>(static_cast<uint64_t>(result) * base % modulus);
+            base = static_cast<uint32_t>(static_cast<uint64_t>(base) * base % modulus);
+            exponent >>= 1U;
+        }
+        return result;
+    };
+    for (uint32_t second = 0; second < 256; ++second) {
+        for (uint32_t first = 1; first < order; ++first) {
+            const auto element = static_cast<uint32_t>(
+                static_cast<uint64_t>(power(generator, second, prime)) *
+                power(public_value, first, prime) % prime
+            );
+            if ((element + message) % order == first)
+                return {static_cast<uint8_t>(first), static_cast<uint8_t>(second)};
+        }
+    }
+    return {};
+}
+
+const uint8_t kTestKey[] = {
+    0x30, 0x0c, 0x02, 0x01, 23, 0x02, 0x01, 11, 0x02, 0x01, 2, 0x02, 0x01, 8
+};
+
+fs::path write_signed(
+    TempDir& dir,
+    const std::string& name,
+    const std::string& path,
+    std::string_view body,
+    uint32_t stamp
+) {
+    const oa::hpi_test::V2File files[] = {v2_file(path, body, false, stamp)};
+    auto archive = oa::hpi_test::write_v2(files);
+    const auto signature = forge_signature(archive);
+    check(signature.size() == 2, "a small key can sign " + name);
+    oa::hpi_test::attach_signature(archive, signature);
+    return dir.write(name, archive.bytes);
+}
+
+void kingdoms_discovery_stamps_and_key() {
+    TempDir dir;
+    const auto root = dir.path() / "game";
+    const auto disc = dir.path() / "disc";
+    fs::create_directories(root / "units");
+    fs::create_directories(disc);
+    std::ofstream(root / "units" / "a.fbi") << "loose";
+    dir.write("game/old.hpi", archive_of({{"units/d.fbi", text("v1"), 0}}));
+    const auto pack = [](std::string path, std::string_view body, uint32_t stamp) {
+        const oa::hpi_test::V2File files[] = {v2_file(std::move(path), body, false, stamp)};
+        return oa::hpi_test::write_v2(files).bytes;
+    };
+    dir.write("game/a.hpi", pack("units/d.fbi", "low", 1));
+    dir.write("game/b.hpi", pack("units/d.fbi", "high", 5));
+    dir.write("game/plain.hpi", pack("units/b.fbi", "plain", 1));
+    dir.write("disc/only.hpi", pack("units/c.fbi", "disc", 9));
+    dir.write("disc/a.hpi", pack("units/d.fbi", "from-disc", 99));
+
+    oa::AssetStore open_store(root);
+    (void)open_store.discover(oa::kingdoms_discovery_plan(), std::span<const fs::path>(&disc, 1));
+    check(open_store.read("units/a.fbi").bytes == text("loose"), "without a key a loose file wins");
+    check(
+        open_store.read("units/d.fbi").bytes == text("high"), "the greater stamp provides the file"
+    );
+    check(
+        open_store.providing_archive("units/d.fbi")->filename() == "b.hpi",
+        "a disc copy loses to a copy that is not on the disc"
+    );
+    check(
+        open_store.read("units/c.fbi").bytes == text("disc"),
+        "a disc archive supplies a file nobody else has"
+    );
+    bool refused_old = false;
+    for (const auto& path : open_store.mount_paths())
+        if (path.filename() == "old.hpi")
+            refused_old = true;
+    check(!refused_old, "a version-1 archive is not mounted");
+    check(
+        open_store.mount_paths().size() == 5, "every version-2 archive mounts, including the disc"
+    );
+
+    write_signed(dir, "game/a.hpi", "units/d.fbi", "low", 1);
+    write_signed(dir, "game/b.hpi", "units/a.fbi", "archived", 5);
+    dir.write("game/Kingdoms.key", Bytes(kTestKey, kTestKey + sizeof kTestKey));
+    oa::AssetStore keyed(root);
+    const auto report =
+        keyed.discover(oa::kingdoms_discovery_plan(), std::span<const fs::path>(&disc, 1));
+    check(
+        keyed.read("units/a.fbi").bytes == text("archived"),
+        "an active key reads the archive, not the loose file"
+    );
+    check(keyed.read("units/a.fbi").archived, "the file is marked as archived");
+    int refused_signature = 0;
+    int refused_version = 0;
+    for (const auto& outcome : report) {
+        if (outcome.mounted)
+            continue;
+        if (outcome.path.filename() == "old.hpi") {
+            ++refused_version;
+            check(
+                outcome.error.find("unsupported HPI version") != std::string::npos,
+                "version 1 is named"
+            );
+        } else if (outcome.error.find("signature") != std::string::npos) {
+            ++refused_signature;
+        }
+    }
+    check(refused_version == 1, "the version-1 archive is reported");
+    check(refused_signature == 3, "plain.hpi and both disc archives fail the signature");
+    bool saw_loose = false;
+    for (const auto& entry : keyed.find("units\\*.fbi"))
+        if (entry.mount < 0)
+            saw_loose = true;
+    check(!saw_loose, "an active key does not list loose files");
+
+    dir.write("game/Kingdoms.key", Bytes{0});
+    oa::AssetStore zero_word(root);
+    (void)zero_word.discover(oa::kingdoms_discovery_plan());
+    check(
+        zero_word.read("units/a.fbi").bytes == text("loose"),
+        "a zero word leaves loose files in front"
+    );
+    check(
+        zero_word.read("units/b.fbi").bytes == text("plain"),
+        "a zero word mounts a version-2 archive"
+    );
+
+    dir.write("game/Kingdoms.key", Bytes{0x01, 0x02, 0x03, 0x04});
+    oa::AssetStore broken(root);
+    const auto broken_report = broken.discover(oa::kingdoms_discovery_plan());
+    check(broken.mount_paths().empty(), "a key that is not four integers mounts nothing");
+    check(
+        !broken_report.empty() && broken_report.front().error == "signature key could not be read",
+        "a malformed key is the reason"
+    );
+    check(
+        broken.read("units/a.fbi").bytes == text("loose"), "a malformed key still reads loose files"
+    );
+
+    fs::remove(root / "Kingdoms.key");
+    oa::AssetStore missing(root);
+    (void)missing.discover(oa::kingdoms_discovery_plan());
+    check(
+        missing.read("units/b.fbi").bytes == text("plain"), "a missing key still mounts version 2"
+    );
+    check(
+        missing.mount_paths().size() == 3,
+        "a negative limit mounts every version-2 archive in the folder"
+    );
+
+    dir.write("game/Kingdoms.key", Bytes(8192, 0x11));
+    oa::AssetStore huge(root);
+    const auto huge_report = huge.discover(oa::kingdoms_discovery_plan());
+    check(huge.mount_paths().empty(), "a key over 4096 bytes mounts nothing");
+    check(
+        !huge_report.empty() && huge_report.front().error == "signature key could not be read",
+        "a key over 4096 bytes is malformed before it is mixed"
+    );
+
+    Bytes long_integer;
+    long_integer.push_back(0x30);
+    long_integer.push_back(0x82);
+    long_integer.push_back(0x01);
+    long_integer.push_back(0x05);
+    long_integer.push_back(0x02);
+    long_integer.push_back(0x82);
+    long_integer.push_back(0x01);
+    long_integer.push_back(0x01);
+    long_integer.insert(long_integer.end(), 257, static_cast<uint8_t>(0x01));
+    dir.write("game/Kingdoms.key", long_integer);
+    oa::AssetStore wide(root);
+    const auto wide_report = wide.discover(oa::kingdoms_discovery_plan());
+    check(wide.mount_paths().empty(), "a key integer over 256 bytes mounts nothing");
+    check(
+        !wide_report.empty() && wide_report.front().error == "signature key could not be read",
+        "a key integer over 256 bytes is malformed"
+    );
+}
+
+void kingdoms_loose_startup_and_signed_listing() {
+    TempDir dir;
+    const auto root = dir.path() / "game";
+    fs::create_directories(root / "units");
+    std::ofstream(root / "Startup.tdf") << "loose-startup";
+    std::ofstream(root / "units" / "z.fbi") << "loose-z";
+    const auto sign = [&](const std::string& name, std::span<const oa::hpi_test::V2File> files) {
+        auto archive = oa::hpi_test::write_v2(files);
+        const auto signature = forge_signature(archive);
+        check(signature.size() == 2, "a small key can sign " + name);
+        oa::hpi_test::attach_signature(archive, signature);
+        dir.write("game/" + name, archive.bytes);
+    };
+    const oa::hpi_test::V2File early[] = {v2_file("units/z.fbi", "early", false, 1)};
+    const oa::hpi_test::V2File late[] = {
+        v2_file("units/m.fbi", "em", false, 2),
+        v2_file("units/z.fbi", "late", false, 0x80000000u),
+    };
+    sign("a.hpi", early);
+    sign("b.hpi", late);
+    dir.write("game/Kingdoms.key", Bytes(kTestKey, kTestKey + sizeof kTestKey));
+
+    oa::AssetStore store(root);
+    (void)store.discover(oa::kingdoms_discovery_plan());
+    check(store.read("units/z.fbi").bytes == text("late"), "a high bit stamp wins an open");
+    check(
+        store.providing_archive("units/z.fbi")->filename() == "b.hpi",
+        "the open keeps the unsigned greater stamp"
+    );
+    bool startup_failed = false;
+    try {
+        (void)store.read("startup.tdf");
+    } catch (const std::runtime_error&) {
+        startup_failed = true;
+    }
+    check(startup_failed, "an active key does not open a loose startup.tdf");
+    oa::ResourceFile* keyed_open = store.open("startup.tdf");
+    check(keyed_open == nullptr, "the keyed open skips the loose file");
+    oa::AssetStore::close(keyed_open);
+    const auto loose = store.read("startup.tdf", oa::LoosePolicy::prefer_loose);
+    check(
+        loose.bytes == text("loose-startup") && !loose.archived,
+        "a loose-first open reads startup.tdf"
+    );
+    check(
+        store.read("units/z.fbi", oa::LoosePolicy::prefer_loose).bytes == text("loose-z"),
+        "a loose-first open prefers the loose file"
+    );
+
+    int mount_a = -1;
+    int mount_b = -1;
+    const auto& paths = store.mount_paths();
+    for (std::size_t index = 0; index < paths.size(); ++index) {
+        if (paths[index].filename() == "a.hpi")
+            mount_a = static_cast<int>(index);
+        if (paths[index].filename() == "b.hpi")
+            mount_b = static_cast<int>(index);
+    }
+    const auto listed = store.find("units\\*.fbi");
+    std::vector<std::string> names;
+    int z_mount = -2;
+    int m_mount = -2;
+    for (const auto& entry : listed) {
+        names.push_back(entry.name);
+        if (entry.name == "z.fbi")
+            z_mount = entry.mount;
+        if (entry.name == "m.fbi")
+            m_mount = entry.mount;
+    }
+    check(
+        names == std::vector<std::string>{"m.fbi", "z.fbi"},
+        "a listing is one row per name, in name order"
+    );
+    check(
+        z_mount == mount_a && m_mount == mount_b,
+        "a high bit stamp loses the listing to the earlier copy"
+    );
+    check(store.find("startup.tdf").empty(), "an active key leaves startup.tdf out of the listing");
+
+    oa::FindScope loose_list;
+    loose_list.loose = oa::LoosePolicy::prefer_loose;
+    bool loose_startup = false;
+    int loose_z = -2;
+    for (const auto& entry : store.find("startup.tdf", loose_list))
+        if (entry.mount < 0)
+            loose_startup = true;
+    for (const auto& entry : store.find("units\\*.fbi", loose_list))
+        if (entry.name == "z.fbi")
+            loose_z = entry.mount;
+    check(loose_startup, "the other listing keeps the loose startup.tdf");
+    check(loose_z < 0, "a loose name replaces the archive row");
+}
+
+/// A mod folder layered over a keyed Kingdoms folder supplies its loose files.
+/// The game folder's own loose files stay hidden behind the key.
+void kingdoms_mod_folder_layers_loose_files() {
+    TempDir dir;
+    const auto game = dir.path() / "game";
+    const auto mod = dir.path() / "mod";
+    fs::create_directories(game / "units");
+    fs::create_directories(mod / "units");
+    std::ofstream(game / "units" / "a.fbi") << "game-loose";
+    std::ofstream(game / "units" / "g.fbi") << "game-loose-hidden";
+    std::ofstream(mod / "units" / "a.fbi") << "modded";
+    std::ofstream(mod / "units" / "c.fbi") << "only-mod";
+    write_signed(dir, "game/a.hpi", "units/a.fbi", "archived", 5);
+    write_signed(dir, "game/b.hpi", "units/b.fbi", "base", 1);
+    write_signed(dir, "game/g.hpi", "units/g.fbi", "archived-g", 1);
+    dir.write("game/Kingdoms.key", Bytes(kTestKey, kTestKey + sizeof kTestKey));
+
+    oa::AssetStore keyed(game);
+    (void)keyed.discover(oa::kingdoms_discovery_plan());
+    const auto archived = keyed.read("units/a.fbi");
+    check(
+        archived.bytes == text("archived") && archived.archived,
+        "one folder with a key reads the archive"
+    );
+
+    oa::AssetStore layered(std::vector<fs::path>{mod, game});
+    (void)layered.discover(oa::kingdoms_discovery_plan());
+    const auto replaced = layered.read("units/a.fbi");
+    check(
+        replaced.bytes == text("modded") && !replaced.archived,
+        "a loose file in the mod folder replaces the archive"
+    );
+    check(
+        layered.provider("units/a.fbi").kind == oa::ProviderKind::loose,
+        "the mod folder's file is a loose file"
+    );
+    const auto kept = layered.read("units/b.fbi");
+    check(
+        kept.bytes == text("base") && kept.archived, "the game folder's archive still supplies b"
+    );
+    const auto extra = layered.read("units/c.fbi");
+    check(
+        extra.bytes == text("only-mod") && !extra.archived,
+        "a loose file only the mod folder has is read"
+    );
+    const auto hidden = layered.read("units/g.fbi");
+    check(
+        hidden.bytes == text("archived-g") && hidden.archived,
+        "a loose file only in the game folder stays behind the archive"
+    );
+    bool loose_a = false;
+    bool loose_b = false;
+    bool loose_c = false;
+    bool loose_g = false;
+    for (const auto& entry : layered.find("units\\*.fbi")) {
+        if (entry.name == "a.fbi" && entry.mount < 0)
+            loose_a = true;
+        if (entry.name == "b.fbi" && entry.mount < 0)
+            loose_b = true;
+        if (entry.name == "c.fbi" && entry.mount < 0)
+            loose_c = true;
+        if (entry.name == "g.fbi" && entry.mount < 0)
+            loose_g = true;
+    }
+    check(
+        loose_a && loose_c && !loose_b && !loose_g, "the listing keeps the mod folder's loose units"
+    );
+    std::ofstream(mod / "units" / "d.fbi") << "later";
+    layered.mark_loose_shadows();
+    const auto later = layered.read("units/d.fbi");
+    check(
+        later.bytes == text("later") && !later.archived,
+        "a loose file written after discovery is read"
+    );
+}
+
+struct LookupTally {
+    int count = 0;
+};
+
+void tally_lookup(void* context, std::string_view) {
+    ++static_cast<LookupTally*>(context)->count;
+}
+
+template <typename Call>
+void note_once(oa::AssetStore& store, const char* label, Call&& call) {
+    LookupTally tally;
+    store.observe_lookups({&tally, tally_lookup, nullptr});
+    call();
+    store.observe_lookups({});
+    check(tally.count == 1, label);
+}
+
+/// An archived name is noted once, with a mod folder over the game and with
+/// the game folder alone.
+void kingdoms_one_lookup() {
+    TempDir dir;
+    const auto game = dir.path() / "game";
+    fs::create_directories(game / "units");
+    write_signed(dir, "game/b.hpi", "units/b.fbi", "base", 1);
+    dir.write("game/Kingdoms.key", Bytes(kTestKey, kTestKey + sizeof kTestKey));
+
+    const auto mod = dir.path() / "mod";
+    fs::create_directories(mod / "units");
+    oa::AssetStore pair(std::vector<fs::path>{mod, game});
+    (void)pair.discover(oa::kingdoms_discovery_plan());
+    note_once(pair, "a mod folder over the game notes an archived read once", [&] {
+        (void)pair.read("units/b.fbi");
+    });
+    note_once(pair, "a mod folder over the game notes an archived provider once", [&] {
+        (void)pair.provider("units/b.fbi");
+    });
+    note_once(pair, "a mod folder over the game notes an archived archive once", [&] {
+        (void)pair.providing_archive("units/b.fbi");
+    });
+    note_once(pair, "a mod folder over the game notes an archived size once", [&] {
+        (void)pair.file_size("units/b.fbi");
+    });
+
+    oa::AssetStore alone(game);
+    (void)alone.discover(oa::kingdoms_discovery_plan());
+    note_once(alone, "one keyed folder notes an archived read once", [&] {
+        (void)alone.read("units/b.fbi");
+    });
+    note_once(alone, "one keyed folder notes an archived provider once", [&] {
+        (void)alone.provider("units/b.fbi");
+    });
+    note_once(alone, "one keyed folder notes an archived archive once", [&] {
+        (void)alone.providing_archive("units/b.fbi");
+    });
+    note_once(alone, "one keyed folder notes an archived size once", [&] {
+        (void)alone.file_size("units/b.fbi");
+    });
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1589,6 +2348,16 @@ int main(int argc, char** argv) {
         hpi_writer_round_trip();
         hpi_requires_copyright_trailer_any_year();
         hpi_version_must_be_one();
+        hpi_v2_round_trip();
+        hpi_v2_streams_one_chunk();
+        hpi_v2_refuses_oversized_claims();
+        hpi_v2_empty_compressed_entry_reads_empty();
+        kingdoms_listing_folds_names_to_lower_case();
+        hpi_v2_refuses_malformed();
+        kingdoms_discovery_stamps_and_key();
+        kingdoms_loose_startup_and_signed_listing();
+        kingdoms_mod_folder_layers_loose_files();
+        kingdoms_one_lookup();
         hpi_header_key_ff_disables_decryption();
         hpi_lookup_last_duplicate_wins();
         hpi_intermediate_file_ends_lookup();

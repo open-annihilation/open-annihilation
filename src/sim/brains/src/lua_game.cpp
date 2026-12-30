@@ -7,15 +7,13 @@
 // charge is counted here and spent once the builder's locals are gone: this
 // runs in the sandbox's open phase, which has its own allowance.
 
-#include "lua_game.hpp"
+#include "oa/sim/brains/detail/lua_game.hpp"
 
 #include "read_only.hpp"
 
 #include "oa/data/mod_profile/bindings.hpp"
 #include "oa/data/mod_profile/registry.hpp"
 #include "oa/data/script_host/script_host.hpp"
-
-#include "oa/core/game_state.h"
 
 #include "lua.hpp"
 
@@ -270,9 +268,9 @@ const char* mode_text(oa::data::brain_facts::GameMode mode) noexcept {
 }
 
 const char* difficulty_name(int32_t difficulty) noexcept {
-    if (difficulty == OA_DIFFICULTY_EASY)
+    if (difficulty == 0)
         return "easy";
-    if (difficulty == OA_DIFFICULTY_HARD)
+    if (difficulty == 2)
         return "hard";
     return "medium";
 }

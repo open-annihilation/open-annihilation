@@ -186,7 +186,6 @@ module src/app src/app - group-level module: oa-game and its extension boundary
 module src/runtime/command-line src/app/command-line - oa-game's command line
 root src/app - - the app's headers are included by bare name today
 file src/app/app.hpp src/app/include/oa/app/app.hpp - the boundary headers extensions compile against
-file src/app/asset_files.hpp src/app/include/oa/app/asset_files.hpp -
 file src/app/extension.hpp src/app/include/oa/app/extension.hpp -
 file src/app/game_directory.hpp src/app/include/oa/app/game_directory.hpp -
 file src/app/match_console.hpp src/app/include/oa/app/match_console.hpp -

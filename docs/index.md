@@ -20,6 +20,9 @@ Every document in the repository, by what you want to do.
     non-Steam game, the Steam Input layouts and artwork installed by hand,
     the controls, the first start, the Deck's settings and the logs
   - [iPhone and iPad](installation/ios.md), built on your own Mac
+- [Kingdoms](kingdoms/README.md): what plays today.
+  [The Atlas of Darien](kingdoms/atlas.md) is opened from Settings › Games.
+  [Recordings](kingdoms/recordings.md) keep your network games
 - [Command Line and Game Launching](command-line.md): every option the
   game takes, by group (information; game data, folders and files; mods;
   display and sound; network play; launch; status; recordings and video;
@@ -64,6 +67,9 @@ Every document in the repository, by what you want to do.
   details, the download queue, updates, which
   downloads ask first and the update question, "Finishes when you leave …",
   offline use and the check that you are a person.
+- [Playing with graphics packs](graphics-packs/playing-with-graphics-packs.md)
+  shows how to install Kingdoms enhanced models, see a Lodestone in
+  battle, switch the pack off and remove it.
 - [playing-with-mutators.md](playing-with-mutators.md): getting a mutator
   and switching it on for a skirmish, a battle room or a campaign: the
   picker, the remembered last set, a start that stops, a crash, playing
@@ -94,6 +100,9 @@ Every document in the repository, by what you want to do.
 - [saves.md](saves.md): saved games, recordings and films: the content
   note beside each, **This save needs other content**, where they are kept,
   and what a saved game keeps (no shots in flight, as in 3.1c).
+- [recordings.md](recordings.md): Total Annihilation games from 0.9.13 in
+  0.9.14: watching a recording, playing on from a saved game, and a TCP/IP
+  game with one player on each version.
 - [controllers.md](controllers.md): playing with a gamepad: the Steam
   Deck's pad pointer (the right trackpad as the mouse, the grips as QUEUE,
   ADD, FORCE and the groups, the order and build rings), sticks only for
@@ -188,6 +197,8 @@ Every document in the repository, by what you want to do.
   format of a mod profile (`oamod.yaml`) and its rules: parameters,
   presets, settings, limits, script extensions, data keys, hashes and
   network compatibility.
+- [mods/kingdoms.md](mods/kingdoms.md): the Mods list Kingdoms shows. It
+  lists the profiles in the Mods folder. No Mod plays 4.0BB.
 - [keys/oakeys-standard.md](keys/oakeys-standard.md): the OAKeys standard,
   the format of a key layout (`.oakeys`) and its rules: the manifest,
   chords, action ids (including `select.tag-`), helpers and the text form.
@@ -225,7 +236,7 @@ Every document in the repository, by what you want to do.
 - [maps/README.md](maps/README.md): map packs for players: installing an
   `.oamap` from a registry or a file, map names with `@`, one map's files
   at a time, whether a map fits the game and the mod and why one is
-  refused, MORE MAPS… and the map browser, GET MAP in the battle room, and
+  refused, More maps… and the map browser, GET MAP in the battle room, and
   what 3.1c players see.
 - [maps/oamap-standard.md](maps/oamap-standard.md): the OAMAP standard, the
   format of a map pack's manifest (`oamap.yaml`) and its rules: the index,
@@ -239,17 +250,22 @@ Every document in the repository, by what you want to do.
 
 - [Pluggable renderers](development/pluggable-renderers.md): a proposed
   classic-first 3D renderer, constrained camera and three small proofs of concept.
+- [The battle camera](development/battle-camera.md): the one controller that
+  moves every game's battlefield view, and what a new game's adapter supplies.
+- [Adding a game](development/adding-a-game.md): the records and functions a
+  new game gives the shared code, walked through with a small made-up game.
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md): the developer guide: what the engine
   does today, what it needs, how to build, test and run it from source, the
   layout of the tree, the checks and what to do when one fails, and how a
   change gets in (the licence of contributions, pull requests and review).
 - [development/conventions.md](development/conventions.md): the rules every
-  change follows, each with its reason, examples and the directories it
-  covers.
+  change follows, each with its reason, examples, the directories it
+  covers and the game it binds: Total Annihilation 3.1c, Kingdoms 4.0BB or
+  both.
 - [development/testing.md](development/testing.md): running the tests and
-  checks, and writing a new test: the kinds of test, the installed game
-  (`OA_GAME_DIR`), network play's tests, pinned values and malformed
+  checks, and writing a new test: the kinds of test, the installed games
+  (`OA_GAME_DIR` and `OA_KINGDOMS_GAME_DIR`), network play's tests, pinned values and malformed
   input.
 - [AGENTS.md](../AGENTS.md): the working process for AI coding agents; the
   rules it points to are in [development/conventions.md](development/conventions.md).
@@ -272,6 +288,9 @@ Every document in the repository, by what you want to do.
   implements them, and which archive's copy of a file wins.
 - [development/platform.md](development/platform.md): `oa-platform`, the
   SDL3 presentation and audio smoke tool.
+- [development/kingdoms-budgets.md](development/kingdoms-budgets.md): frame
+  time and memory for a Kingdoms battle on `castle.tnt`, and the budget of
+  a map's ground.
 - [development/resolution-proofs/](development/resolution-proofs):
   diagrams of the match screen's layout (radar, orders panel, resource bars
   and battlefield) at nine window sizes from 640x480 to 7680x4320, with
@@ -296,7 +315,7 @@ reads and writes, and its quirks and limits.
 
 Core and arithmetic:
 
-- [src/core](../src/core/README.md): the canonical game records every system
+- [src/totala/core](../src/totala/core/README.md): the canonical game records every system
   shares.
 - [src/base/game-math](../src/base/game-math/README.md): integer and floating-point
   helpers whose results match 3.1c bit for bit.
@@ -307,44 +326,45 @@ Game data formats:
   [COB unit scripts](../src/formats/cob/README.md),
   [fonts](../src/formats/fnt/README.md),
   [GAF sprites](../src/formats/gaf/README.md),
+  [GIF pictures](../src/formats/gif/README.md),
   [languages and translations](../src/data/languages/README.md),
-  [unit-order names](../src/data/mission-types/README.md),
+  [unit-order names](../src/totala/data/mission-types/README.md),
   [Smacker intro movies](../src/formats/smacker/README.md),
   [TDF and unit definitions](../src/formats/tdf/README.md),
   [TNT maps](../src/formats/tnt/README.md).
 
 Simulation:
 
-- [combat state](../src/sim/combat-state/README.md),
+- [combat state](../src/totala/sim/combat-state/README.md),
   [game loop](../src/base/game-loop/README.md),
-  [match runtime](../src/sim/match-runtime/README.md),
-  [simulation state](../src/sim/simulation-state/README.md),
-  [unit activation](../src/sim/unit-activation/README.md),
-  [unit effects](../src/sim/unit-effects/README.md),
-  [unit health](../src/sim/unit-health/README.md),
-  [unit spawn](../src/sim/unit-spawn/README.md),
-  [weapon execution](../src/sim/weapon-execution/README.md).
-- [ground orders](../src/sim/ground-orders/README.md),
-  [unit movement](../src/sim/unit-movement/README.md).
-- [scenario state and victory conditions](../src/sim/scenario/README.md).
+  [match runtime](../src/totala/sim/match-runtime/README.md),
+  [simulation state](../src/totala/sim/simulation-state/README.md),
+  [unit activation](../src/totala/sim/unit-activation/README.md),
+  [unit effects](../src/totala/sim/unit-effects/README.md),
+  [unit health](../src/totala/sim/unit-health/README.md),
+  [unit spawn](../src/totala/sim/unit-spawn/README.md),
+  [weapon execution](../src/totala/sim/weapon-execution/README.md).
+- [ground orders](../src/totala/sim/ground-orders/README.md),
+  [unit movement](../src/totala/sim/unit-movement/README.md).
+- [scenario state and victory conditions](../src/totala/sim/scenario/README.md).
 - [unit-script save state](../src/sim/script-state/README.md),
   [unit-script virtual machine](../src/sim/script-vm/README.md).
-- [map runtime](../src/sim/map-runtime/README.md),
-  [3DO model runtime](../src/sim/model-runtime/README.md),
-  [spatial registration](../src/sim/spatial-state/README.md),
-  [visibility](../src/sim/visibility-state/README.md),
-  [wind and environment](../src/sim/world-environment/README.md).
+- [map runtime](../src/totala/sim/map-runtime/README.md),
+  [3DO model runtime](../src/totala/sim/model-runtime/README.md),
+  [spatial registration](../src/totala/sim/spatial-state/README.md),
+  [visibility](../src/totala/sim/visibility-state/README.md),
+  [wind and environment](../src/totala/sim/world-environment/README.md).
 
 Presentation, interface and sound:
 
-- [terrain renderer](../src/present/world-renderer/README.md),
+- [terrain renderer](../src/totala/present/world-renderer/README.md),
   [card-drawn world](../src/present/gpu-world/README.md),
   [sprite animation](../src/sim/sprite-animation/README.md).
 - [game audio](../src/audio/README.md).
-- [frontend renderer](../src/ui/frontend-renderer/README.md),
-  [frontend state](../src/ui/frontend-state/README.md),
-  [GUI input](../src/ui/gui-input/README.md),
-  [GUI layout](../src/ui/gui-layout/README.md).
+- [frontend renderer](../src/totala/ui/frontend-renderer/README.md),
+  [frontend state](../src/totala/ui/frontend-state/README.md),
+  [GUI input](../src/totala/ui/gui-input/README.md),
+  [GUI layout](../src/totala/ui/gui-layout/README.md).
 
 Platform and application:
 
@@ -354,9 +374,17 @@ Platform and application:
   [job pool](../src/platform/job-pool/README.md),
   [render probe](../src/platform/render-probe/README.md),
   [text font](../src/platform/text-font/README.md).
-- [src/app](../src/app/README.md): the game application, `open-annihilation`,
+- [src/totala/app](../src/totala/app/README.md): the game application, `open-annihilation`,
   adding a screen or overlay, the extension table, and network play's
   place in the game.
+- [game files](../src/app/game-files/README.md): the folder a game plays
+  from, the copy in the game's own storage and the installers it reads, for
+  both games.
+- [start](../src/app/startup/README.md): finding or locating a game, the first
+  set-up and the windows before a game, for both games.
+- [the OA layer](../src/ui/oa-layer/README.md): Open Annihilation's own
+  screens over a game, reached through
+  [the game surface](development/game-surface.md).
 - [extensions/README.md](extensions/README.md): the extension API's chapter,
   for the author of an extension: what an extension is, registering one,
   the table's version and its rule, threads, ownership and errors, screens
@@ -366,7 +394,7 @@ Platform and application:
   drawing in a match overlay, sizes and scales, Kit 2's look, focus and
   touch, automation names, and the [UI kit](../src/ui/kit/README.md)
   gallery's pictures on a 640x480, a 1280x720 and a 1920x1080 window.
-- [card command lists](../src/app/card/README.md): what a frame asks the
+- [card command lists](../src/present/card/README.md): what a frame asks the
   graphics card to draw, and the executor that runs it on SDL's renderer,
   for the Full tier.
 - [automation endpoint](../src/app/automation/README.md): `--fark`, the

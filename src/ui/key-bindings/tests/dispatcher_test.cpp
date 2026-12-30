@@ -11,6 +11,7 @@
 
 #include "oa/data/input_actions/actions.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -1032,6 +1033,28 @@ void megamap_wheel(const Resolved& resolved, const KeyboardMap& map) {
     OA_CHECK(has_phase(both, "camera.zoom-out", Phase::pressed));
 }
 
+/// An action a frame fired is found by its name, at its press or a repeat of
+/// it and never at its release, the first in the order they came.
+void fired_by_name() {
+    ActionEvent released;
+    released.action = "game.pause";
+    released.phase = Phase::released;
+    ActionEvent other;
+    other.action = "ui.settings";
+    other.phase = Phase::pressed;
+    ActionEvent repeated;
+    repeated.action = "game.pause";
+    repeated.phase = Phase::repeated;
+    ActionEvent pressed = repeated;
+    pressed.phase = Phase::pressed;
+    const std::array<ActionEvent, 4> events{released, other, repeated, pressed};
+    OA_CHECK(keys::fired_action(events, "game.pause") == &events[2]);
+    OA_CHECK(keys::fired_action(events, "ui.settings") == &events[1]);
+    OA_CHECK(keys::fired_action(events, "ui.library") == nullptr);
+    OA_CHECK(keys::fired_action(std::span(events).first(1), "game.pause") == nullptr);
+    OA_CHECK(keys::fired_action(std::span(events).last(1), "game.pause") == &events[3]);
+}
+
 } // namespace
 
 int main() {
@@ -1059,5 +1082,6 @@ int main() {
     queue_role(resolved, map);
     speed_keys_follow_the_keyboard();
     modified_wheel(map);
+    fired_by_name();
     return oa::test::check_exit_status();
 }

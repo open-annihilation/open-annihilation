@@ -2,22 +2,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The download queue against a local fixture: resume, a match, a challenge,
-// mirrors and the saved queue.
+// mirrors and the saved queue, and what the first start's language step makes
+// of a pack's download.
 #include "oa/app/content/download_api.hpp"
 
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/expansion.hpp"
+#include "oa/app/content/language_step.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/base/signing/ed25519.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/data/catalogue/check.hpp"
+#include "oa/data/languages.hpp"
 #include "oa/data/registry/descriptor.hpp"
 #include "oa/formats/url.hpp"
 #include "oa/netgame/http_fixture/server.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -33,6 +38,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -184,6 +190,7 @@ struct Listed {
     std::string id = "ridge";
     std::string name = "Ridge";
     int release = 1;
+    std::string kind = "oamod";
 };
 
 /// Builds one catalogue document.
@@ -211,7 +218,7 @@ std::string catalogue_json(
         if (!first)
             json += ',';
         first = false;
-        json += "{\"kind\":\"oamod\",\"id\":\"";
+        json += "{\"kind\":\"" + listed.kind + "\",\"id\":\"";
         json += listed.id;
         json += "\",\"name\":\"";
         json += listed.name;
@@ -354,6 +361,7 @@ struct Session {
     std::string registry_id = "ridge";
     std::string package_id = "ridge";
     std::string extra_id = "vale";
+    std::string kind = "oamod";
 
     Session(std::string scratch_name, std::size_t size, uint8_t fill)
         : scratch(std::move(scratch_name)), key("release-2026", fill),
@@ -379,9 +387,9 @@ struct Session {
         fs::create_directories(downloads(), error);
         const std::string catalogue_path = "/v1/catalogue.json";
         std::vector<Listed> listed;
-        listed.push_back(Listed{&package, package_id, "Ridge", release});
+        listed.push_back(Listed{&package, package_id, "Ridge", release, kind});
         if (extra)
-            listed.push_back(Listed{&*extra, extra_id, "Vale", release});
+            listed.push_back(Listed{&*extra, extra_id, "Vale", release, kind});
         const SignedBytes document =
             sign_json(catalogue_json(registry_id, sequence, &key.key, listed), key);
         serve_document(server, catalogue_path, document);
@@ -1025,9 +1033,7 @@ void test_challenge_solved() {
     session.server.handle(
         "GET", "/api/v1/challenges/HXQ7-4KP2", [&](const fixture::LoggedRequest&) {
             const int count = polls.fetch_add(1);
-            if (count >= 1)
-                solved.store(true);
-            const char* state = count >= 1 ? "solved" : "pending";
+            const char* state = count >= 1 && solved.load() ? "solved" : "pending";
             return json_reply(
                 200,
                 std::string("{\"code\":\"HXQ7-4KP2\",\"state\":\"") + state +
@@ -1043,12 +1049,15 @@ void test_challenge_solved() {
     if (!id)
         return;
     OA_CHECK(wait_state(downloads, *id, content::DownloadState::challenge, kBusyWaitMs));
+    const auto progress = content::watch_expansion(downloads, *id, oa::app::EntryWay::player);
+    OA_CHECK(progress && progress->state == content::DownloadState::challenge);
     const auto shown = view_of(downloads, *id);
     OA_CHECK(shown.has_value() && shown->challenge.has_value());
     if (shown && shown->challenge) {
         OA_CHECK(shown->challenge->code == "HXQ7-4KP2");
         OA_CHECK(shown->challenge->address == "downloads.example.net/verify");
     }
+    solved.store(true);
     finish(downloads, *id, content::InstallOutcome::installed);
     OA_CHECK(wait_state(downloads, *id, content::DownloadState::done, kBusyWaitMs));
     OA_CHECK(polls.load() >= 2);
@@ -1609,6 +1618,58 @@ void test_saved_oamut_kind() {
     OA_CHECK(text.find("could not be read") == std::string::npos);
 }
 
+/// Both games save their downloads in one file. A game that does not list a
+/// package leaves its row there, and the package's own game takes it up.
+void test_other_game_keeps_its_row() {
+    Session session("f10-games", 60, 0x4e);
+    if (!session.open())
+        return;
+    const fs::path queue = session.downloads() / std::string(content::queue_file_name);
+    std::error_code error;
+    fs::create_directories(queue.parent_path(), error);
+    OA_CHECK(!error);
+    const auto row = [&session](std::string_view key) {
+        return "  - registry: \"" + session.registry_id + "\"\n    key: \"" + std::string(key) +
+               "\"\n    kind: \"oamod\"\n    release: " + std::to_string(session.release) +
+               "\n    sha256: \"" + session.package.hex + "\"\n    reason: \"install\"\n";
+    };
+    {
+        // The second row's package is in no list, so the file is written again.
+        std::ofstream out(queue);
+        out << "queue: 1\nitems:\n" << row(session.package_id) << row("gone");
+        OA_CHECK(static_cast<bool>(out));
+    }
+    const auto totala = session.service->snapshot();
+    // The package names no game, so it is Total Annihilation's.
+    const content::Snapshot kingdoms = content::make_snapshot(totala->registries, {}, "kingdoms");
+    OA_CHECK(kingdoms.entries.empty());
+    {
+        content::Downloads downloads(session.queue_options());
+        downloads.start(kingdoms);
+        OA_CHECK(wait_until(
+            [&] {
+                const std::vector<uint8_t> bytes = file_bytes(queue);
+                return std::string(bytes.begin(), bytes.end()).find("gone") == std::string::npos;
+            },
+            kBusyWaitMs
+        ));
+        OA_CHECK(downloads.view().empty());
+    }
+    const std::vector<uint8_t> bytes = file_bytes(queue);
+    OA_CHECK(
+        std::string(bytes.begin(), bytes.end()) == "queue: 1\nitems:\n" + row(session.package_id)
+    );
+    content::Downloads own(session.queue_options());
+    own.start(*totala);
+    OA_CHECK(wait_until([&] { return !own.view().empty(); }, kBusyWaitMs));
+    if (own.view().empty())
+        return;
+    const uint64_t id = own.view().front().item;
+    OA_CHECK(own.view().front().target.key == session.package_id);
+    finish(own, id, content::InstallOutcome::installed);
+    OA_CHECK(wait_state(own, id, content::DownloadState::done, kBusyWaitMs));
+}
+
 void test_drop_changed_release() {
     Session session("f10-drop", 60, 0x4d);
     if (!session.open())
@@ -1925,7 +1986,7 @@ void test_final_already_there() {
     OA_CHECK(session.handed.origins[0].reason == content::DownloadReason::repair);
 }
 
-void test_no_space() {
+void test_no_space(catalogue::Kind kind) {
     fixture::Server server;
     if (!listening(server))
         return;
@@ -1934,13 +1995,15 @@ void test_no_space() {
     fs::create_directories(content::downloads_folder(scratch.data()), error);
     content::DownloadTarget target;
     target.registry = "ridge";
-    target.key = "ridge";
-    target.name = "Ridge";
-    target.kind = catalogue::Kind::oamod;
+    const bool expansion = kind == catalogue::Kind::expansion;
+    target.key = expansion ? "kingdoms-boneyards" : "ridge";
+    target.name = expansion ? "The Boneyards" : "Ridge";
+    target.kind = kind;
     target.release = 1;
     target.size = std::numeric_limits<uint64_t>::max();
     target.mode = registry::DownloadMode::direct;
-    const auto file = url::parse_http_url(server.url("/v1/p/too-big.oamod"));
+    const auto file =
+        url::parse_http_url(server.url(expansion ? "/v1/p/too-big.oaexp" : "/v1/p/too-big.oamod"));
     OA_CHECK(file.has_value());
     if (!file)
         return;
@@ -1968,6 +2031,13 @@ void test_no_space() {
     OA_CHECK(view.has_value());
     if (view)
         OA_CHECK(view->failure == content::DownloadFailure::no_space);
+    if (expansion) {
+        const auto progress = content::watch_expansion(downloads, *id, oa::app::EntryWay::player);
+        OA_CHECK(
+            progress && progress->state == content::DownloadState::failed &&
+            progress->failure == "There is not enough free space"
+        );
+    }
     OA_CHECK(server.requests().empty());
 }
 
@@ -2199,6 +2269,247 @@ void test_install_refusal_reason() {
     }
 }
 
+/// Cancel and Retry pressed at once, before the worker has seen the cancel, start the item
+/// again: while the installer is given the file, and while it has it.
+void test_cancel_then_retry_at_once() {
+    struct Twice {
+        content::Downloads* downloads{};
+        std::atomic<int> handed{};
+    } twice;
+
+    Session session("cancel-retry", 40, 0x57);
+    if (!session.open())
+        return;
+    auto options = session.queue_options();
+    options.handoff_context = &twice;
+    options.handoff =
+        [](void* context, uint64_t item, const fs::path&, const content::InstallOrigin&) {
+            auto& at = *static_cast<Twice*>(context);
+            if (at.handed.fetch_add(1) == 0) {
+                at.downloads->cancel(item);
+                at.downloads->retry(item);
+            }
+            return true;
+        };
+    content::Downloads downloads(std::move(options));
+    twice.downloads = &downloads;
+    downloads.start(*session.service->snapshot());
+    std::string why;
+    const auto id = session.enqueue(downloads, content::DownloadReason::install, &why);
+    OA_CHECK(id.has_value());
+    if (!id)
+        return;
+    for (int turn = 2; turn < 12; ++turn) {
+        const bool again = wait_until([&] { return twice.handed.load() == turn; }, kBusyWaitMs);
+        OA_CHECK(again);
+        if (!again)
+            return;
+        OA_CHECK(wait_state(downloads, *id, content::DownloadState::installing, kBusyWaitMs));
+        downloads.cancel(*id);
+        downloads.retry(*id);
+    }
+    finish(downloads, *id, content::InstallOutcome::installed);
+    OA_CHECK(wait_state(downloads, *id, content::DownloadState::done, kBusyWaitMs));
+}
+
+/// The language step over the packs "xa" and "xb" of a registry, with a card for each.
+struct LanguageRun {
+    Session session;
+    std::optional<content::Downloads> downloads{};
+    oa::ui::first_run::Session setup{};
+    std::vector<std::string> shown{};       ///< the languages the step showed, in order
+    std::vector<std::string> installable{}; ///< what reading the installed packs finds
+    std::optional<content::LanguageStep> step{};
+
+    /// Opens the registry and the step.
+    ///
+    /// @param name the scratch folder's name
+    /// @param reads the host lists the installed packs when the step asks for it
+    LanguageRun(std::string name, bool reads) : session(std::move(name), 40, 0x60) {
+        session.kind = "oalang";
+        session.package_id = "xa";
+        session.extra_id = "xb";
+        session.extra = package_file(50, 0x61);
+        for (PackageFile* file : {&session.package, &*session.extra})
+            file->path = "/v1/p/" + file->hex + ".oalang";
+        install({});
+        if (!session.open())
+            return;
+        downloads.emplace(session.queue_options());
+        downloads->start(*session.service->snapshot());
+        for (const char* tag : {"xa", "xb"})
+            setup.model.cards.push_back({.tag = tag});
+        content::LanguageStepHost host{
+            .downloads = [this] { return &*downloads; },
+            .queue =
+                [this](const std::string& tag, std::string& why) {
+                    return content::queue_language(*session.service, *downloads, tag, {}, why);
+                },
+            .show = [this](const std::string& tag) { shown.push_back(tag); },
+            .checking = [] { return true; },
+        };
+        if (reads)
+            host.read_installed = [this] { install(installable); };
+        step.emplace(std::move(host));
+    }
+
+    ~LanguageRun() { install({}); }
+
+    LanguageRun(const LanguageRun&) = delete;
+    LanguageRun& operator=(const LanguageRun&) = delete;
+
+    /// Makes these languages the installed ones.
+    static void install(const std::vector<std::string>& tags) {
+        std::vector<oa::data::languages::LanguageEntry> entries;
+        for (const std::string& tag : tags)
+            entries.push_back({.tag = tag, .word = tag});
+        oa::data::languages::set_pack_languages(entries, {});
+    }
+
+    /// Puts a language's card in the middle.
+    void turn_to(std::string_view tag) { setup.carousel.selected = tag == "xa" ? 0 : 1; }
+
+    /// Presses a language's card.
+    void pick(std::string_view tag) {
+        turn_to(tag);
+        step->pick({.tag = std::string(tag)});
+    }
+
+    /// Finds the newest download of a language; 0 when there is none.
+    uint64_t item(std::string_view tag) {
+        uint64_t newest = 0;
+        for (const content::DownloadView& view : downloads->view())
+            if (view.target.key == tag)
+                newest = view.item;
+        return newest;
+    }
+
+    /// Waits until a language's download is in a state.
+    bool comes_to(std::string_view tag, content::DownloadState state) {
+        return wait_state(*downloads, item(tag), state, kBusyWaitMs);
+    }
+
+    /// Ends a language's download as the installer does.
+    void end(std::string_view tag, content::InstallOutcome outcome) {
+        OA_CHECK(comes_to(tag, content::DownloadState::installing));
+        downloads->report_install(item(tag), outcome);
+        OA_CHECK(comes_to(
+            tag,
+            outcome == content::InstallOutcome::installed ? content::DownloadState::done
+                                                          : content::DownloadState::failed
+        ));
+    }
+
+    /// Reads the reason on a language's card; empty for none.
+    std::string refusal(const std::string& tag) {
+        const oa::platform::preferences::Values preferences{};
+        const auto catalogues = session.service->snapshot();
+        const std::vector<content::OfferedLanguage> offered{
+            {.registry = session.registry_id,
+             .tag = tag,
+             .needs = oa::data::languages::TextNeeds::game_fonts}
+        };
+        const auto view = step->view(
+            {.catalogues = &*catalogues, .offered = offered, .preferences = preferences}
+        );
+        const auto card = std::ranges::find(view.cards, tag, &oa::ui::first_run::Card::tag);
+        OA_CHECK(card != view.cards.end());
+        return card == view.cards.end() ? std::string() : card->failure;
+    }
+};
+
+/// A language that can be shown is shown at once. A pack the registries lack, and one that is
+/// installed and still cannot be shown, are refused on their card until the player asks again.
+void test_language_pick() {
+    LanguageRun run("language-pick", true);
+    if (!run.step)
+        return;
+    run.pick("en");
+    OA_CHECK(run.shown == std::vector<std::string>{"en"} && run.downloads->view().empty());
+
+    run.pick("xc");
+    OA_CHECK(run.downloads->view().empty());
+    OA_CHECK(run.refusal("xc") == "the catalogue has no such package");
+    run.step->forget_refusal();
+    OA_CHECK(run.refusal("xc").empty());
+
+    // The pack arrives and is shown once, when its download has ended.
+    run.pick("xa");
+    OA_CHECK(run.comes_to("xa", content::DownloadState::installing));
+    run.installable = {"xa"};
+    run.step->follow();
+    OA_CHECK(run.shown.size() == 1);
+    run.end("xa", content::InstallOutcome::installed);
+    run.step->follow();
+    run.step->follow();
+    OA_CHECK(run.shown == (std::vector<std::string>{"en", "xa"}));
+
+    run.pick("xb");
+    run.end("xb", content::InstallOutcome::installed);
+    run.step->follow();
+    OA_CHECK(run.shown.size() == 2);
+    OA_CHECK(run.refusal("xb") == content::failure_text(content::DownloadFailure::install_failed));
+    run.step->retry(run.setup);
+    OA_CHECK(run.refusal("xb").empty());
+}
+
+/// A pack that failed or was cancelled is not shown, and comes when it is asked for again. The
+/// host that lists a pack as it is installed is told of it without a look at the download.
+void test_language_retry() {
+    for (const bool reads : {true, false}) {
+        LanguageRun run(reads ? "language-retry" : "language-retry-listed", reads);
+        if (!run.step)
+            return;
+        run.pick("xa");
+        run.end("xa", content::InstallOutcome::refused);
+        run.step->follow();
+        OA_CHECK(run.shown.empty());
+        const uint64_t failed = run.item("xa");
+        run.step->retry(run.setup);
+        OA_CHECK(run.item("xa") == failed);
+        OA_CHECK(run.comes_to("xa", content::DownloadState::installing));
+
+        run.step->cancel(run.setup);
+        OA_CHECK(run.comes_to("xa", content::DownloadState::cancelled));
+        // Installed by other means, it is no longer waited for.
+        run.install({"xa"});
+        run.step->follow();
+        OA_CHECK(run.shown.empty());
+        run.install({});
+
+        run.step->retry(run.setup);
+        OA_CHECK(run.item("xa") == failed);
+        run.end("xa", content::InstallOutcome::installed);
+        if (!reads) {
+            run.step->follow();
+            OA_CHECK(run.shown.empty());
+            run.install({"xa"});
+        }
+        run.installable = {"xa"};
+        run.step->follow();
+        OA_CHECK(run.shown == std::vector<std::string>{"xa"});
+    }
+}
+
+/// Cancelling one pack leaves the wait for another as it is.
+void test_language_cancel_other() {
+    LanguageRun run("language-cancel-other", true);
+    if (!run.step)
+        return;
+    run.pick("xa");
+    run.end("xa", content::InstallOutcome::refused);
+    run.pick("xb");
+    run.turn_to("xa");
+    run.step->retry(run.setup);
+    run.turn_to("xb");
+    run.step->cancel(run.setup);
+    OA_CHECK(run.comes_to("xb", content::DownloadState::cancelled));
+    run.end("xa", content::InstallOutcome::installed);
+    run.installable = {"xa"};
+    run.step->follow();
+    OA_CHECK(run.shown == std::vector<std::string>{"xa"});
+}
+
 int main() {
     test_direct_large();
     test_tokens_outcome(content::InstallOutcome::installed, "installed", true);
@@ -2226,6 +2537,7 @@ int main() {
     test_one_at_a_time();
     test_resume_after_restart();
     test_saved_oamut_kind();
+    test_other_game_keeps_its_row();
     test_drop_changed_release();
     test_saved_before_start();
     test_install_id_off();
@@ -2233,12 +2545,17 @@ int main() {
     test_cancel_keeps_part();
     test_cancel_registry();
     test_final_already_there();
-    test_no_space();
+    test_no_space(catalogue::Kind::oamod);
+    test_no_space(catalogue::Kind::expansion);
     test_check_on_package();
     test_check_on_key_request();
     test_page_where_package_expected();
     test_short_body();
     test_network_error();
     test_install_refusal_reason();
+    test_cancel_then_retry_at_once();
+    test_language_pick();
+    test_language_retry();
+    test_language_cancel_other();
     return oa::test::check_exit_status();
 }

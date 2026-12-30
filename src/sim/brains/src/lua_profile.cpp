@@ -3,24 +3,22 @@
 
 // AI profile tables, build lists and strategic strengths. The line walk is
 // the engine's. Nothing here applies a weight or chooses a build.
-#include "profile_lines.hpp"
+#include "oa/sim/brains/detail/profile_lines.hpp"
 
-#include "definitions.hpp"
-#include "handles_internal.hpp"
-#include "lua_game.hpp"
+#include "oa/sim/brains/detail/definitions.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
+#include "oa/sim/brains/detail/lua_game.hpp"
 #include "read_only.hpp"
 
-#include "oa/core/unit.h"
-#include "oa/core/unit_def.h"
 #include "oa/data/brain_facts.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/script_host/f32.hpp"
 #include "oa/data/script_host/script_host.hpp"
-#include "oa/sim/ai.hpp"
-#include "oa/sim/match_runtime.hpp"
+#include "oa/data/profile_lines.hpp"
 
 #include "lua.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -28,6 +26,19 @@
 #include <memory>
 
 namespace oa::sim::brains {
+std::span<const uint16_t>
+build_run(std::span<const uint16_t> remaining, uint16_t builder) noexcept {
+    for (uint32_t i = 0; !remaining.empty(); ++i) {
+        const auto count = remaining.front();
+        remaining = remaining.subspan(1);
+        const auto entries = remaining.first(std::min<std::size_t>(count, remaining.size()));
+        if (i == builder)
+            return entries;
+        remaining = remaining.subspan(entries.size());
+    }
+    return {};
+}
+
 namespace {
 
 constexpr const char* profile_denial = "a profile is read-only";
@@ -58,13 +69,17 @@ bool same_word(const char* left, const char* right) noexcept {
     return std::strcmp(left, right) == 0;
 }
 
-const char* word_at(const sim::ai::ProfileLine& line, uint32_t index) noexcept {
-    if (index >= line.count || line.words == nullptr || line.words[index] == nullptr)
+// The Lua profile reader keeps the first twenty words in either game.
+constexpr uint32_t words_per_line = 20;
+using Words = data::profile_lines::ProfileWords<words_per_line>;
+
+const char* word_at(const Words& line, uint32_t index) noexcept {
+    if (index >= line.count || line.words[index] == nullptr)
         return "";
     return line.words[index];
 }
 
-bool later_word(const sim::ai::ProfileLine& line, const char* keyword) noexcept {
+bool later_word(const Words& line, const char* keyword) noexcept {
     for (uint32_t index = 1; index < line.count; ++index)
         if (equal_nocase(word_at(line, index), keyword))
             return true;
@@ -102,14 +117,20 @@ void lower_word(char* dest, std::size_t room, const char* text) noexcept {
 }
 
 bool unit_named(const Seat& seat, const char* name) noexcept {
-    if (seat.match == nullptr || name == nullptr || name[0] == '\0')
+
+    if (!name || !*name)
         return false;
-    const oa::World& world = seat.match->state();
-    if (world.unit_defs == nullptr)
-        return false;
-    for (uint32_t type_index = 1; type_index < world.unit_def_count; ++type_index)
-        if (equal_nocase(world.unit_defs[type_index].unit_name, name))
+    const auto& hooks = seat.hooks;
+    const auto count = hooks.definition_count(hooks.context, DefinitionKind::unit);
+    for (uint32_t i = 1; i < count; ++i) {
+        const auto unit = hooks.definition_name(hooks.context, DefinitionKind::unit, i);
+        if (unit.size() != std::strlen(name))
+            continue;
+        if (std::equal(unit.begin(), unit.end(), name, [](char a, char b) {
+                return lower_letter(a) == lower_letter(b);
+            }))
             return true;
+    }
     return false;
 }
 
@@ -121,9 +142,9 @@ void push_unit_flag(lua_State* state, const Seat& seat, const char* name) {
     lua_pushboolean(state, unit_named(seat, name) ? 1 : 0);
 }
 
-void push_line(lua_State* state, const Seat& seat, const sim::ai::ProfileLine& line) {
+void push_line(lua_State* state, const Seat& seat, uint32_t number, const Words& line) {
     lua_createtable(state, 0, 8);
-    lua_pushinteger(state, static_cast<lua_Integer>(line.number));
+    lua_pushinteger(state, static_cast<lua_Integer>(number));
     lua_setfield(state, -2, "number");
 
     lua_createtable(state, static_cast<int>(line.count), 0);
@@ -171,23 +192,6 @@ void push_line(lua_State* state, const Seat& seat, const sim::ai::ProfileLine& l
         lua_setfield(state, -2, "unit");
     }
     push_read_only(state, profile_denial);
-}
-
-struct LineBuild {
-    lua_State* state{};
-    Seat* seat{};
-    int lines{};
-    uint32_t words{};
-};
-
-void visit_line(void* context, const sim::ai::ProfileLine& line) {
-    auto* build = static_cast<LineBuild*>(context);
-    if (build == nullptr || build->state == nullptr || build->seat == nullptr)
-        return;
-    push_line(build->state, *build->seat, line);
-    const lua_Integer slot = luaL_len(build->state, build->lines) + 1;
-    lua_rawseti(build->state, build->lines, slot);
-    build->words += line.count;
 }
 
 /// One pass over the profile's lines for one difficulty keyword.
@@ -252,87 +256,6 @@ extern "C" int profile_select(lua_State* state) {
     return 1;
 }
 
-bool downloads_allowed(match_runtime::Match& match) noexcept {
-    const std::shared_ptr<void>& slot = match.computer_player_state();
-    if (!slot)
-        return true;
-    const auto* players = static_cast<const sim::ai::ComputerPlayers*>(slot.get());
-    return players->downloadables_restricted == 0;
-}
-
-uint32_t list_cap(const Seat& seat) noexcept {
-    if (seat.match != nullptr) {
-        const uint32_t kept = data::limits::build_list_kept(seat.match->limits().build_lists) + 1;
-        return kept < list_room ? kept : list_room;
-    }
-    if (seat.calls.build_kept != 0 && seat.calls.build_kept < list_room)
-        return seat.calls.build_kept;
-    return list_room;
-}
-
-uint32_t collect_run_ids(
-    const uint16_t* runs,
-    uint32_t run_length,
-    uint32_t type_count,
-    uint16_t unit_type,
-    bool builder,
-    uint16_t* out,
-    uint32_t cap
-) noexcept {
-    if (runs == nullptr || out == nullptr || unit_type == 0 || unit_type >= type_count || !builder)
-        return 0;
-    const uint16_t* run = runs;
-    const uint16_t* const end = run + run_length;
-    for (uint32_t type_index = 0; type_index < type_count && run < end; ++type_index) {
-        const uint32_t count = *run++;
-        const auto present = static_cast<uint32_t>(end - run);
-        const uint32_t length = count < present ? count : present;
-        if (type_index == unit_type) {
-            uint32_t kept = 0;
-            for (uint32_t slot = 0; slot < length && kept < cap; ++slot) {
-                if (run[slot] != 0 && run[slot] < type_count)
-                    out[kept++] = run[slot];
-            }
-            return kept;
-        }
-        run += length;
-    }
-    return 0;
-}
-
-// Not noexcept: game_build_list, which takes this function in, can raise Lua
-// errors after it (the allowance or the memory cap spent while it reads
-// `units`, or a `units` the brain replaced). In a Visual Studio build a raise
-// unwinds the C++ frames it leaves, and a noexcept boundary taken into
-// game_build_list ends the program there.
-uint32_t
-collect_build_ids(match_runtime::Match& match, uint16_t unit_type, uint16_t* out, uint32_t cap) {
-    sim::ai::ComputerPlayers* players = sim::ai::match_computer_players(match);
-    if (players == nullptr || players->types == nullptr || players->build_list_runs == nullptr)
-        return 0;
-    if (unit_type == 0 || unit_type >= players->type_count)
-        return 0;
-    if ((players->types[unit_type].flags & OA_UNIT_DEF_FLAG_BUILDER) == 0)
-        return 0;
-    const uint16_t* run = players->build_list_runs;
-    const uint16_t* const end = run + players->build_list_run_length;
-    for (uint32_t type_index = 0; type_index < players->type_count && run < end; ++type_index) {
-        const uint32_t count = *run++;
-        const auto present = static_cast<uint32_t>(end - run);
-        const uint32_t length = count < present ? count : present;
-        if (type_index == unit_type) {
-            uint32_t kept = 0;
-            for (uint32_t index = 0; index < length && kept < cap; ++index) {
-                if (run[index] != 0 && run[index] < players->type_count)
-                    out[kept++] = run[index];
-            }
-            return kept;
-        }
-        run += length;
-    }
-    return 0;
-}
-
 extern "C" {
 
 int game_ai_profiles(lua_State* state) {
@@ -363,36 +286,26 @@ int game_parse_profile(lua_State* state) {
 }
 
 int game_build_list(lua_State* state) {
-    Seat* seat = seat_of(state);
-    const bool tool_runs =
-        seat != nullptr && seat->match == nullptr && seat->calls.build_runs != nullptr;
-    if (seat == nullptr || (seat->match == nullptr && !tool_runs)) {
+    auto* seat = seat_of(state);
+    if (!seat || !seat->hooks.has_build_list) {
         lua_pushnil(state);
         return 1;
     }
-    uint16_t unit_type = 0;
-    if (!resolve_unit_type(state, 1, "build_list", &unit_type))
+    uint16_t type{};
+    if (!resolve_unit_type(state, 1, "build_list", &type))
         return 0;
+    const auto& hooks = seat->hooks;
+    const auto options = hooks.build_options(hooks.context, type);
+    const auto cap = options.cap ? std::min(list_room, options.cap) : list_room;
     uint16_t ids[list_room];
-    const uint32_t cap = list_cap(*seat);
     uint32_t kept = 0;
-    if (seat->match != nullptr) {
-        kept = collect_build_ids(*seat->match, unit_type, ids, cap);
-    } else {
-        const oa::World* world = seat->calls.host.world;
-        const uint32_t type_count = world != nullptr ? world->unit_def_count : 0;
-        bool builder = false;
-        if (world != nullptr && world->unit_defs != nullptr && unit_type < type_count)
-            builder = (world->unit_defs[unit_type].flags & OA_UNIT_DEF_FLAG_BUILDER) != 0;
-        kept = collect_run_ids(
-            seat->calls.build_runs,
-            seat->calls.build_run_length,
-            type_count,
-            unit_type,
-            builder,
-            ids,
-            cap
-        );
+    if (options.builder && type && type < options.types) {
+        for (auto id : build_run(options.list, type)) {
+            if (kept == cap)
+                break;
+            if (id && id < options.types)
+                ids[kept++] = id;
+        }
     }
     lua_getglobal(state, "units");
     const int units = lua_gettop(state);
@@ -410,15 +323,19 @@ int game_build_list(lua_State* state) {
 // noexcept boundary taken into this callback ends the program there.
 int game_build_menu(lua_State* state) {
     Seat* seat = seat_of(state);
-    if (seat == nullptr || seat->match == nullptr) {
+    if (seat == nullptr) {
         lua_pushnil(state);
         return 1;
     }
-    sim::ai::ComputerPlayers* players = sim::ai::match_computer_players(*seat->match);
-    if (players == nullptr || players->build_menu_runs == nullptr) {
+
+    const auto& hooks = seat->hooks;
+    const auto options = hooks.build_options(hooks.context, 0);
+    const auto menu = hooks.menu.data() ? hooks.menu : options.menu;
+    if (!menu.data()) {
         lua_pushnil(state);
         return 1;
     }
+    const auto types = hooks.menu.data() ? hooks.types.size() : options.types;
     uint16_t unit_type = 0;
     if (!resolve_unit_type(state, 1, "build_menu", &unit_type))
         return 0;
@@ -427,23 +344,13 @@ int game_build_menu(lua_State* state) {
     lua_createtable(state, 0, 0);
     const int list = lua_gettop(state);
     uint32_t kept = 0;
-    if (unit_type != 0 && unit_type < players->type_count) {
-        const uint16_t* run = players->build_menu_runs;
-        const uint16_t* const end = run + players->build_menu_run_length;
-        for (uint32_t type_index = 0; type_index < players->type_count && run < end; ++type_index) {
-            const uint32_t count = *run++;
-            const auto present = static_cast<uint32_t>(end - run);
-            const uint32_t length = count < present ? count : present;
-            if (type_index == unit_type) {
-                for (uint32_t index = 0; index < length; ++index) {
-                    if (run[index] == 0 || run[index] >= players->type_count)
-                        continue;
-                    lua_geti(state, units, static_cast<lua_Integer>(run[index]));
-                    lua_rawseti(state, list, static_cast<lua_Integer>(++kept));
-                }
-                break;
-            }
-            run += length;
+
+    if (unit_type && unit_type < types) {
+        for (auto id : build_run(menu, unit_type)) {
+            if (!id || id >= types)
+                continue;
+            lua_geti(state, units, id);
+            lua_rawseti(state, list, static_cast<lua_Integer>(++kept));
         }
     }
     lua_remove(state, units);
@@ -453,44 +360,25 @@ int game_build_menu(lua_State* state) {
 int brain_strengths(lua_State* state) {
     script_host::charge_work(state, 2);
     Seat* seat = seat_of(state);
-    if (seat == nullptr || (seat->match == nullptr && seat->calls.host.strengths == nullptr)) {
+    if (seat == nullptr || !seat->hooks.has_strengths) {
         lua_pushnil(state);
         return 1;
     }
     uint16_t unit_type = 0;
     if (!resolve_unit_type(state, 1, "strengths", &unit_type))
         return 0;
-    if (seat->player >= OA_PLAYER_COUNT) {
+    if (seat->player >= most_players) {
         lua_pushnil(state);
         return 1;
     }
-    if (seat->calls.host.strengths != nullptr) {
-        const uint8_t* triple = nullptr;
-        try {
-            triple = seat->calls.host.strengths(seat->calls.host.context, seat->player, unit_type);
-        } catch (...) {
-            triple = nullptr;
-        }
-        if (triple == nullptr) {
-            lua_pushnil(state);
-            return 1;
-        }
-        for (std::size_t index = 0; index < 3; ++index) {
-            const auto stored = static_cast<int8_t>(triple[index]);
-            lua_pushinteger(state, static_cast<lua_Integer>(stored));
-        }
-        return 3;
-    }
-    const auto& table = seat->match->strategic_state(seat->player).strengths;
-    if (unit_type >= table.size()) {
+
+    const auto* triple = seat->hooks.strengths(seat->hooks.context, unit_type);
+    if (!triple) {
         lua_pushnil(state);
         return 1;
     }
-    const std::array<uint8_t, 3>& triple = table[unit_type];
-    for (std::size_t index = 0; index < triple.size(); ++index) {
-        const auto stored = static_cast<int8_t>(triple[index]);
-        lua_pushinteger(state, static_cast<lua_Integer>(stored));
-    }
+    for (std::size_t i = 0; i < 3; ++i)
+        lua_pushinteger(state, static_cast<int8_t>(triple[i]));
     return 3;
 }
 
@@ -537,12 +425,18 @@ void push_profile(
 
     lua_newtable(state);
     const int lines = lua_gettop(state);
-    LineBuild build;
-    build.state = state;
-    build.seat = &seat;
-    build.lines = lines;
-    build.words = 0;
-    sim::ai::computer_profile_lines(text, visit_line, &build);
+
+    uint32_t total_words = 0;
+    data::profile_lines::walk_profile_lines<words_per_line>(
+        text, [&](uint32_t number, const Words& words) {
+            if (!words.count)
+                return;
+            push_line(state, seat, number, words);
+            const auto slot = luaL_len(state, lines) + 1;
+            lua_rawseti(state, lines, slot);
+            total_words += words.count;
+        }
+    );
     push_read_only(state, profile_denial);
     lua_setfield(state, hidden, "lines");
     lua_pushcfunction(state, profile_select);
@@ -550,7 +444,7 @@ void push_profile(
     script_host::charge_work(
         state,
         script_host::units_for_bytes(text.size()) +
-            script_host::element_charge * static_cast<uint64_t>(build.words)
+            script_host::element_charge * static_cast<uint64_t>(total_words)
     );
     push_read_only(state, profile_denial);
 }
@@ -581,67 +475,35 @@ void install_profile(lua_State* state, Seat& seat) {
         lua_pop(state, 1);
         lua_newtable(state);
     }
-    if (seat.match == nullptr && seat.calls.build_runs == nullptr) {
-        lua_pushnil(state);
-        set_game_field(state, seat, "build_list");
-        lua_pushnil(state);
-        set_game_field(state, seat, "build_menu");
-        lua_pushnil(state);
-        set_game_field(state, seat, "build_list_cap");
-        lua_pushnil(state);
-        set_game_field(state, seat, "downloadables_allowed");
-        if (seat.calls.host.strengths != nullptr)
-            lua_pushcfunction(state, brain_strengths);
-        else
-            lua_pushnil(state);
-        lua_setfield(state, -2, "strengths");
-        lua_setglobal(state, "brain");
-        return;
-    }
 
-    lua_pushcfunction(state, game_build_list);
+    const auto& hooks = seat.hooks;
+    const bool menu_here = hooks.has_menu || hooks.menu.data();
+    if (hooks.has_build_list)
+        lua_pushcfunction(state, game_build_list);
+    else
+        lua_pushnil(state);
     set_game_field(state, seat, "build_list");
-    if (seat.match != nullptr)
+    if (menu_here)
         lua_pushcfunction(state, game_build_menu);
     else
         lua_pushnil(state);
     set_game_field(state, seat, "build_menu");
-    uint32_t cap = list_room;
-    if (seat.match != nullptr)
-        cap = data::limits::build_list_kept(seat.match->limits().build_lists) + 1;
-    else if (seat.calls.build_kept != 0)
-        cap = seat.calls.build_kept;
-    lua_pushinteger(state, static_cast<lua_Integer>(cap));
-    set_game_field(state, seat, "build_list_cap");
-    if (seat.match == nullptr) {
+    const auto options = hooks.build_options(hooks.context, 0);
+    if (menu_here || hooks.has_build_list)
+        lua_pushinteger(state, options.cap ? options.cap : list_room);
+    else
         lua_pushnil(state);
-        set_game_field(state, seat, "downloadables_allowed");
-        if (seat.calls.host.strengths != nullptr)
-            lua_pushcfunction(state, brain_strengths);
-        else
-            lua_pushnil(state);
-        lua_setfield(state, -2, "strengths");
-        lua_setglobal(state, "brain");
-        return;
-    }
-    lua_pushboolean(state, downloads_allowed(*seat.match) ? 1 : 0);
+    set_game_field(state, seat, "build_list_cap");
+    if (seat.match)
+        lua_pushboolean(state, options.downloads_allowed);
+    else
+        lua_pushnil(state);
     set_game_field(state, seat, "downloadables_allowed");
-    lua_pushcfunction(state, brain_strengths);
+    if (hooks.has_strengths)
+        lua_pushcfunction(state, brain_strengths);
+    else
+        lua_pushnil(state);
     lua_setfield(state, -2, "strengths");
     lua_setglobal(state, "brain");
 }
-
-void refresh_ai_profile(lua_State* state, Seat& seat) {
-    if (state == nullptr || seat.match == nullptr)
-        return;
-    const oa::sim::ai::ComputerPlayers* players = oa::sim::ai::match_computer_players(*seat.match);
-    if (players == nullptr || players->profile_text == nullptr)
-        return;
-    static const oa::data::brain_facts::GameFacts fallback{};
-    const oa::data::brain_facts::GameFacts* facts = seat.facts != nullptr ? seat.facts : &fallback;
-    const std::string_view text(players->profile_text, players->profile_length);
-    push_profile(state, seat, facts->ai_profile.path, text, true, facts->ai_profile_report_path);
-    set_game_field(state, seat, "ai_profile");
-}
-
 } // namespace oa::sim::brains

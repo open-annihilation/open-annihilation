@@ -7,7 +7,6 @@
 
 #include "oa/app/package_install.hpp"
 
-#include <array>
 #include <cstddef>
 #include <iostream>
 #include <string>
@@ -21,13 +20,6 @@ namespace {
 constexpr std::size_t longest_part_bytes = 255;
 /// The characters Windows refuses in a name.
 constexpr std::string_view refused_characters = "<>:\"|?*\\";
-/// The names Windows keeps for devices, lowered, without the numbered ones.
-constexpr std::array<std::string_view, 6> device_names{
-    "con", "prn", "aux", "nul", "conin$", "conout$"
-};
-/// The superscript digits 1, 2 and 3 in UTF-8, which Windows takes as
-/// device numbers after COM and LPT.
-constexpr std::array<std::string_view, 3> superscript_digits{"\xc2\xb9", "\xc2\xb2", "\xc2\xb3"};
 
 /// Tells whether bytes are well-formed UTF-8.
 ///
@@ -127,22 +119,6 @@ void log_line(std::string_view line) {
 }
 
 } // namespace detail
-
-bool windows_device_name(std::string_view name) noexcept {
-    const std::string lowered = detail::folded(name);
-    for (const std::string_view device : device_names)
-        if (lowered == device)
-            return true;
-    if (lowered.size() < 4 || (!lowered.starts_with("com") && !lowered.starts_with("lpt")))
-        return false;
-    const std::string_view number = std::string_view(lowered).substr(3);
-    if (number.size() == 1 && number[0] >= '0' && number[0] <= '9')
-        return true;
-    for (const std::string_view digit : superscript_digits)
-        if (number == digit)
-            return true;
-    return false;
-}
 
 std::string portable_name_problem(std::string_view relative_name) {
     std::string_view rest = relative_name;

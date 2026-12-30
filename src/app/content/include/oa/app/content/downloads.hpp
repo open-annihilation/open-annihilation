@@ -118,6 +118,16 @@ enum class DownloadFailure : uint8_t {
 inline constexpr std::string_view server_check_words =
     "{registry} asked for a check the game cannot do. Try again later.";
 
+/// What the player is told when a download would replace a copy that did not
+/// come from its registry, in a game that asks no question about it.
+inline constexpr std::string_view held_copy_words =
+    "You have a copy from somewhere else. Uninstall it, then try again.";
+
+/// What the player is told when a download is no later than the copy already
+/// installed from the same registry.
+inline constexpr std::string_view held_release_words =
+    "You already have this version or a later one.";
+
 /// The word the download API uses for a reason.
 ///
 /// @param reason why the player asked
@@ -138,7 +148,7 @@ struct DownloadTarget {
     data::registry::DownloadMode mode = data::registry::DownloadMode::direct;
     std::optional<formats::url::Url> api; ///< the download API, when the registry uses keys
     data::registry::InstallIdUse install_id = data::registry::InstallIdUse::none;
-    /// True for a replay press. When the registry cannot be reached, the
+    /// True for a replay or demo press. When the registry cannot be reached, the
     /// download fails at once, without the queue's retries. One dropped
     /// connection after the download has started is tried again.
     bool prompt = false;
@@ -178,6 +188,7 @@ struct InstallOrigin {
 ///
 /// Called on the download worker. It must not call back into the queue.
 /// True means the installer accepted the file and will report an outcome.
+/// For a demo or a release installed beside another it means the install finished.
 ///
 /// @param context the pointer given in the options
 /// @param item the queue item
@@ -268,6 +279,7 @@ struct DownloadsOptions {
     void* log_context = nullptr;          ///< passed back to log
     Clock clock = nullptr;                ///< null uses the system clock; seconds since 1970
     uint32_t retry_base_ms = 2000;        ///< the first wait; the later waits scale from it
+    bool persistent = true;               ///< false keeps parts but leaves the Library queue alone
     uint32_t poll_ms = challenge_poll_ms; ///< how often a check is polled; tests shorten it
 };
 

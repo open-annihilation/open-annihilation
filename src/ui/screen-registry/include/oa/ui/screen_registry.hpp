@@ -65,7 +65,7 @@ enum class ScreenInputKind : uint8_t {
 struct ScreenInput {
     ScreenInputKind kind{};
     uint8_t button{};     // pointer button, 1 = left
-    uint8_t clicks{};     // pointer_down: presses in a row (SDL's click count)
+    uint8_t clicks{};     // pointer_down and pointer_up: presses in a row (SDL's click count)
     uint16_t modifiers{}; // SDL_Keymod bits
     uint32_t key{};       // SDL_Keycode for key events
     float x{};
@@ -73,6 +73,11 @@ struct ScreenInput {
     float wheel_y{};
     const char* text{}; // UTF-8 for text events, otherwise null
 };
+
+/// ScreenInput::button of the left button.
+constexpr uint8_t kPointerLeftButton = 1;
+/// ScreenInput::button of the right button.
+constexpr uint8_t kPointerRightButton = 3;
 
 /// ScreenInput::modifiers bits of either Ctrl key.
 constexpr uint16_t kInputModifierCtrl = 0x00c0;
@@ -399,6 +404,15 @@ struct ScreenServices {
     int (*bound_focus_action)(
         void* host, const ScreenInput* input, char* action, std::size_t capacity, int* ring_shown
     ){};
+    /// Whether the player chose a control, even when Return hid the ring.
+    ///
+    /// @param host ScreenContext::host
+    /// @return nonzero while Return belongs to the focused control
+    int (*focus_chosen)(void* host){};
+    /// Gives a newly shown dialog the family's opening focus rule.
+    ///
+    /// @param host ScreenContext::host
+    void (*dialog_opened)(void* host){};
 };
 
 // What screens, overlays and dispatcher steps are called with. host and

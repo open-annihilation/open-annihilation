@@ -1,0 +1,3 @@
+Start 1 ground height: 63
+Start 2 ground height: 63
+Match types: 70, ARAKING #14, TARNECRO #59

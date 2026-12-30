@@ -1,0 +1,146 @@
+open-annihilation reference cases, format 1
+checksum 36edeec888bbf4e2
+What the game does in fixed cases, for dialogs_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+map_click cases 6
+name	self	click	menu_name_ok	menu_name_cancel	menu_locked	event_code	event_widget	world_ref	first_change	change_count	first_call	call_count
+MapInfo	0:0	1:0	0	0	0	0	2:0	0	0	0	0	0
+Cancel	0:0	1:0	0	4:0	0	0	2:0	5:0	0	1	0	1
+OK	0:0	1:0	3:0	0	1	0	2:0	0	1	1	1	0
+OK	0:0	1:0	3:0	0	0	0	2:0	5:0	2	1	1	2
+MapList	0:0	1:0	3:0	0	0	1	2:0	0	3	0	3	1
+MapList	0:0	1:0	3:0	0	0	2	2:0	5:0	3	1	4	3
+
+map_click changes 4
+buffer	offset	value
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+
+map_click calls 7
+called	argument_count	result	arguments
+0	2	0	0	4:0
+0	2	0	0	3:0
+1	1	0	0:0
+2	1	0	0:0
+2	1	0	0:0
+0	2	0	0	3:0
+1	1	0	0:0
+
+player_click cases 7
+name	self	click	event_kind	players_count	players_selection	campaigns_count	campaigns_selection	edit_length	account_length	empty	first_change	change_count	first_call	call_count
+Cancel	0:0	1:0	2	1	0	1	5	0	3	4294967295	0	1	0	0
+OK	0:0	1:0	2	1	0	1	5	0	3	4294967295	1	1	0	13
+Delete	0:0	1:0	2	1	0	1	5	0	3	4294967295	2	0	13	13
+PlayerList	0:0	1:0	1	1	0	1	5	0	3	4294967295	2	0	26	13
+PlayerList	0:0	1:0	2	1	0	1	5	0	3	4294967295	2	1	39	14
+Cancel	0:0	1:0	2	1	0	1	5	0	0	4294967295	3	1	53	4
+OK	0:0	1:0	2	1	0	1	5	3	0	4294967295	4	1	57	3
+
+player_click changes 5
+buffer	offset	value
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+
+player_click calls 60
+called	argument_count	result	arguments
+0	3	0	0:0	-3:0	0
+1	5	0	0	0	-3:0	-3:0	0
+0	3	4:0	0:0	-3:0	0
+1	5	4:0	4:0	0	-3:0	-3:0	0
+2	2	7:0	4:0	0
+0	3	9:0	7:0	-3:0	0
+3	0	13:0
+4	1	14:0	13:0
+6	3	15:0	14:0	312	-2:0
+7	2	0	0:0	15:0
+9	1	0	15:0
+3	0	13:0
+5	1	0	13:0
+0	3	4:0	0:0	-3:0	0
+1	5	4:0	4:0	0	-3:0	-3:0	0
+2	2	7:0	4:0	0
+0	3	9:0	7:0	-3:0	0
+3	0	13:0
+4	1	14:0	13:0
+6	3	15:0	14:0	312	-2:0
+10	1	17:0	-3:0
+11	1	20:0	171
+12	4	0	20:0	-2:0	4	-3:0
+9	1	0	15:0
+3	0	13:0
+5	1	0	13:0
+1	5	4:0	4:0	0	-3:0	-3:0	0
+2	2	7:0	4:0	0
+0	3	9:0	7:0	-3:0	0
+3	0	13:0
+4	1	14:0	13:0
+6	3	15:0	14:0	312	-2:0
+0	3	6:0	0:0	-3:0	0
+1	5	6:0	6:0	0	-3:0	-3:0	0
+18	3	0	-2:0	15:0	3
+19	5	0	6:0	56	15:0	3	3
+9	1	0	15:0
+3	0	13:0
+5	1	0	13:0
+1	5	4:0	4:0	0	-3:0	-3:0	0
+2	2	7:0	4:0	0
+0	3	9:0	7:0	-3:0	0
+3	0	13:0
+4	1	14:0	13:0
+6	3	15:0	14:0	312	-2:0
+0	3	6:0	0:0	-3:0	0
+1	5	6:0	6:0	0	-3:0	-3:0	0
+18	3	0	-2:0	15:0	3
+19	5	0	6:0	56	15:0	3	3
+7	2	0	0:0	15:0
+9	1	0	15:0
+3	0	13:0
+5	1	0	13:0
+13	2	0	-3:0	0
+11	1	20:0	153
+16	3	0	20:0	-3:0	1
+17	1	0	20:0
+0	3	6:0	0:0	-3:0	0
+1	5	6:0	6:0	0	-3:0	-3:0	0
+7	2	0	0:0	15:0
+
+profile_answer cases 2
+name	choice	players_count	players_selection	edit_length	first_call	call_count
+yes	4	1	0	0	0	27
+no	8	1	0	0	27	0
+
+profile_answer calls 27
+called	argument_count	result	arguments
+3	0	5:0
+4	1	6:0	5:0
+8	2	8:0	-3:0	0
+1	5	8:0	8:0	0	-3:0	-3:0	0
+0	3	0:0	8:0	-3:0	0
+1	5	0:0	0:0	0	-3:0	-3:0	0
+2	2	2:0	0:0	0
+0	3	3:0	2:0	-3:0	0
+3	0	5:0
+4	1	6:0	5:0
+6	3	7:0	6:0	312	-2:0
+10	4	0	-2:0	-3:0	-3:0	7:0
+11	4	0	-2:0	-2:0	-3:0	0
+12	1	0	0
+13	2	0	-2:0	0
+14	1	0	-2:0
+7	1	0	7:0
+15	1	0	8:0
+0	3	1:0	8:0	-3:0	0
+1	5	1:0	1:0	0	-3:0	-3:0	0
+16	3	0	-2:0	0	1
+17	4	0	-2:0	-2:0	0	4294967295
+9	5	0	1:0	56	0	0	0
+3	0	5:0
+5	1	0	5:0
+3	0	5:0
+5	1	0	5:0

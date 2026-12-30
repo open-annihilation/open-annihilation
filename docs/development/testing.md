@@ -19,11 +19,14 @@ prepared tree other than `local/deps`. Then:
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug \
     -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install" \
     -DOA_GAME_DIR="/path/to/Total Annihilation" \
+    -DOA_KINGDOMS_GAME_DIR="/path/to/Kingdoms" \
   && cmake --build build --parallel 8 \
   && ctest --test-dir build --output-on-failure
 ```
 
-That one command runs every test and every source check.
+That one command runs every test and every source check. Leave out the
+installation of a game you do not have: its game-data tests then skip and its
+native checks are not added.
 
 Validate in the Check build: `-DCMAKE_BUILD_TYPE=Check` (in a build
 directory such as `build-check`) compiles with optimisation but keeps every
@@ -33,7 +36,7 @@ several times faster, since most of a Debug run is unoptimised library code.
 Keep Debug for stepping through code in a debugger. `CMakePresets.json`
 names both, and a sanitizer build (`cmake --preset check`, then
 `cmake --build --preset check` and `ctest --preset check`); put your
-`OA_GAME_DIR`, compiler launcher and job count in a `CMakeUserPresets.json`
+`OA_GAME_DIR` and `OA_KINGDOMS_GAME_DIR`, compiler launcher and job count in a `CMakeUserPresets.json`
 that inherits them, which Git ignores. The Clang check
 of the documentation blocks in public headers is the build target
 `oa-doc-check`, which the test `doc-check` builds (see
@@ -43,31 +46,50 @@ of the documentation blocks in public headers is the build target
 |---|---|
 | run tests in parallel | `ctest --test-dir build -j 8 --output-on-failure` |
 | run the tests whose names match a pattern | `ctest --test-dir build -R 'sim-detection'` |
+| run the tests that read or play Kingdoms | `ctest --test-dir build -R '^(native-)?(kingdoms\|games)-'` |
 | see one test's full output | `ctest --test-dir build -R '^match-determinism$' -V` |
 | list the tests without running them | `ctest --test-dir build -N` |
 | run only the source checks | `ctest --test-dir build -R 'doc-links\|runtime-surface\|style-ratchet\|format-check\|licensing-check'` |
 
 Before asking for review, run the whole suite once in a build configured
-with `OA_GAME_DIR`, and say in the pull request whether the game-data tests
-ran.
+with the installation of every game the change touches, and say in the pull
+request which games' tests ran:
 
-### The installed game
+| The change is to | Configure with |
+|---|---|
+| `src/totala` | `OA_GAME_DIR` |
+| `src/kingdoms` | `OA_KINGDOMS_GAME_DIR` |
+| a shared module (any other under `src`), the build files or the tests' support code | both |
 
-`OA_GAME_DIR` names an ordinary Total Annihilation 3.1c installation: the
-absolute path of the folder that holds `totala1.hpi`. Set it in the
-environment or pass it to CMake as `-DOA_GAME_DIR=PATH`. A build tree keeps
+### The installed games
+
+Each game's tests read an ordinary installation of that game, named by its own
+variable:
+
+| Game | Variable | The folder it names | Makes a missing one fail |
+|---|---|---|---|
+| Total Annihilation 3.1c | `OA_GAME_DIR` | holds `totala1.hpi` | `-DOA_REQUIRE_GAME_DATA=ON` |
+| Kingdoms 4.0BB | `OA_KINGDOMS_GAME_DIR` | holds `data.hpi` and `IPData.hpi` | `-DOA_REQUIRE_KINGDOMS_GAME_DATA=ON` |
+
+Set the variable to an absolute path in the
+environment or pass it to CMake, as in `-DOA_GAME_DIR=PATH`. A build tree keeps
 the value it was configured with; an empty entry takes the environment
 variable on the next configure. The tests read the installation's archives
 as the game does, so nothing needs to be extracted.
 
-Without an installation, each game-data test prints one line saying what it
+Without its installation, each game-data test prints one line saying what it
 skipped and exits with code 77, which ctest reports as skipped, not passed.
-Configure with `-DOA_REQUIRE_GAME_DATA=ON` to make a missing installation a
-failure instead; a test that skips because the installation lacks optional
-content (a music folder, say) still reports skipped.
+Configure with the option in the table's last column to make a missing
+installation a failure instead; a test that skips because the installation
+lacks optional content (a music folder, say) still reports skipped.
 
-The native checks, which run the game headless over the installation, are
-added only when `OA_GAME_DIR` names one at configure time. The game is
+Some Kingdoms tests compare with recorded games in the folder
+`OA_KINGDOMS_CORPUS_DIR` names. Without it they always skip, also when the
+installation is required.
+
+The native checks, which run the game headless over an installation, are
+added only when that game's variable names one at configure time. A check that
+plays both games needs both. The game is
 `open-annihilation` (`open-annihilation.exe` on Windows, and on macOS the
 executable inside the application bundle `open-annihilation.app`), the file
 the `oa-game` target builds; tests start it through `$<TARGET_FILE:oa-game>`.
@@ -136,6 +158,33 @@ selected afterwards. A release neither list holds reads as not in Core
 Prime's catalogue. A refused release names its registry. With the registry stopped, the same replay reads "You're
 offline." `replays-content-clean` clears the working folder before each run.
 The check never calls a live registry.
+
+`native-library-registry` (`tools/check_native_library_registry.py`) and
+`native-kingdoms-library-registry`
+(`src/kingdoms/app/tests/check_native_library_registry.py`) serve one
+graphics pack for each game on 127.0.0.1 and work the Library of each by
+input events. The game finds its own pack and never the other's, installs it
+with Get, turns it off in Settings, updates it to a second release, finds it
+still off, and uninstalls it. Kingdoms' check then gets a mutator and a brain,
+and chooses and plays both in a battle room. It gets a mod and finds it in
+Settings, beside one placed in Kingdoms' own Mods folder. Maps shows the
+registry's Kingdoms pack. They and the replay checks share the registry in
+`tools/native_registry.py`.
+
+`native-kingdoms-map-packs` installs and updates a map from a signed local
+catalogue, compares 3,000 updates with the same map in the game's own file,
+and plays the map in a room. It checks the previews, a save, both recordings,
+a guest without the pack, a guest with an older release of it, a map that
+needs Iron Plague while it is off, and what removing the pack does to loading.
+`kingdoms-app-map-pack-rooms-data` tells a War Room battle's guest of the host's other
+release, seats a player of the original game before
+a pack's map, and reads the sentences about map packs in German.
+
+`native-kingdoms-library-expansions`
+(`src/kingdoms/app/tests/check_native_library_expansions.py`) reads the
+Active tab of Kingdoms' Library: The Iron Plague is on and a press does not
+turn it off, and without its archives the tab names no expansion. Neither tab
+has **Change…** on the base game.
 
 `native-replays-core-prime` (`--check-replays-core-prime`,
 `tools/check_native_replays_core_prime.py`) records one loopback game, then
@@ -210,6 +259,65 @@ shows its name and the game's "The terrain for the selected map does not
 exist." with no picture, not the map highlighted before it. CMake writes
 the mod folder's files.
 
+`native-map-side-base` and `native-map-side-raised` (`--check-map-side`)
+write `maps/wide.tnt`, whose header names 1,282 attribute cells, into a
+mod folder (`--mod-dir`). With no profile, `select_map` returns 0 and
+`map_refusal` gives "This map is larger than this game plays." With
+`--mod` naming a profile whose `limits.map-side` is 2,040, `select_map`
+keeps the map. Each run starts from its own folder.
+
+`native-largest-map-software`, `native-largest-map-hardware-2d` and
+`native-largest-map-full-3d` (`--check-largest-map`) write one map of
+2,040 attribute cells, with a second tile in the far corner of the map the
+player sees, into that same kind of folder, start a match on it at 640x480
+and step the view to Whole map. Each prints the renderer, the zoom, the
+peak resident memory, the bytes of the grids that grow with the side, and
+the digests of the minimap and the far view, and compares those digests
+with the ones stored in `runtime_map_side_check.cpp`. The three renderers
+write the same pictures; the 1,280-cell run and the 2,040-cell run do not.
+The run stops when the peak passes that renderer's ceiling for the side
+(`peak_ceiling_bytes`): the highest peak measured on the farm in 30 runs at
+2,040 cells, or 10 at 1,280 cells, plus 4 MiB. Software and hardware-2d at
+2,040 cells must also stay under the 256 MiB floor, which is printed beside
+the peak; they peak near 255 MB. The check prints and checks the account of
+every grid that grows with the side: each cell has one 13-byte canonical
+plot (the saved image, with its heights, metal, feature word and yard claim
+mark) and one 4-byte spatial plot (its ground and air occupants); the
+prepared map's height ranges, metal and feature words are released once the
+match has read them; and the other players' coverage holds a grid only for
+a player a stamp has counted for, besides the one grid of zero counts the
+others read. `native-largest-map-baseline-software`,
+`native-largest-map-baseline-hardware-2d` and
+`native-largest-map-baseline-full-3d` are the same check with no profile, so
+the map is 1,280 cells. Full's ceilings count the card's textures, which
+hold the level-1 mosaic at 1,280 cells and are above the floor at both
+sides. Under the address sanitizer the check prints the peak and asserts no
+ceiling, since the sanitizer's shadow memory raises it. The hardware-2d and
+full-3d runs pass `--force-capable`. The check measures the start and the
+first frame, not play: a played 2,040-cell match is still over the floor,
+because the first path search makes a workspace of 8 bytes a cell (about
+33 MB at 2,040 cells).
+
+`native-largest-map-brain-match` plays the built-in computer player against
+itself for 36,000 ticks on the 2,040-cell map the software check writes;
+both seats build, extract and fight, and the match's world digest must be
+the one stored with the test.
+
+`native-kingdoms-overlay` opens Settings, its language list and the Library
+over the Kingdoms main menu and over a battle, in windows of 800x600,
+1600x1200 and 800x600 at twice the density, on SDL's dummy driver. It
+presses the controls where `OA_NOTE_LIBRARY` prints them, in the window's
+own pixels, and measures the capitals of a button's caption in the picture
+read back from the window: 11 rows at 100%, 18 at 150% and 22 at 200%. Two
+more windows set Interface size. `--keep FOLDER` keeps the pictures.
+
+`native-kingdoms-castle-budget` runs Kingdoms on `castle.tnt` for 54,000
+ticks with software drawing of the last frame. It fills the local seat to
+500 units from an installation mobile unit, then times the ticks. It
+prints `Castle budget:` with the source commit, the peak resident bytes,
+the slowest tick pump and the ground kept, in 32-pixel squares, and fails
+against the Windows XP and Raspberry Pi 4 rows of the Kingdoms budgets.
+
 Every native check names its preferences file with `--preferences-file`, so
 that it never reads or writes the player's own, nor the renderer records
 the game keeps beside it, which with a named file live in memory for the
@@ -217,7 +325,10 @@ run. With a named file the player's own folder, which holds the saved
 games, screenshots, films, recordings and mods, is the `Open Annihilation`
 folder beside that file too, so that no check writes into the Documents
 folder; on macOS the Documents folder does not follow `$HOME`, so a
-temporary `HOME` does not keep a run without a named file out of it. `native-user-folder`
+temporary `HOME` does not keep a run without a named file out of it. A
+script that gives a run its own home sets `CFFIXED_USER_HOME` to it too,
+which macOS follows; `tools/native_offline.py` does so for every launch of
+a script that imports it. `native-user-folder`
 (`--check-user-folder`) checks that folder: saved games and recordings
 where earlier versions kept them, beside the preferences file and loose in
 `Saves`, left alone by a start with a named file, then moved into its
@@ -321,7 +432,7 @@ bare flag `native-render-tiers` and `native-demo-render-tiers` also set
 Enhanced anti-aliasing to 2x and 4x, where the card draws the battlefield
 into a world target at that factor and the check holds the battlefield to
 the target read back and reduced on the processor as the card reduces it
-(see [src/app/README.md](../../src/app/README.md)).
+(see [src/totala/app/README.md](../../src/totala/app/README.md)).
 `native-render-tiers-visual-rules` runs under a mod profile, written into
 its folder of the build tree, that turns the visual rules on over the
 installed game, and checks their overlays in every tier as well, the Full
@@ -404,7 +515,8 @@ OA_DRAW_THREADS=8 ctest --test-dir build
 The `native-navigation-*` and `native-side-commanders-*` tests play the
 longest headless games, and give each run of the game 900 seconds. A build
 whose run-time error checks make the game several times slower can set
-`OA_TEST_TIMEOUT_SCALE` to a positive number that multiplies that limit.
+`OA_TEST_TIMEOUT_SCALE` to a positive number that multiplies that limit, and
+the limit of every other run of a program that a native check waits for.
 ctest's own limit for each of these tests, 1800 seconds, still applies:
 
 ```sh
@@ -672,6 +784,11 @@ names, these run the game headless:
   again, so a mutator that rewrites or adds a unit is in the match. It
   creates no battle-room list. A run that chooses none syncs the installed
   unit table.
+  Both battles open laid out for a 1920x1080 window: once its world is
+  built, each machine's own bar on the loading screen is still full, and
+  each view opens with the player's commander in the middle, or as near it
+  as the map's edge allows. A watcher has no commander, so its view is not
+  checked.
   On the way the host's player turns its commander's build page, which
   stays on the host: the joiner's copy of the commander keeps its page and
   the worlds still agree. Then it gives every unit it has through
@@ -859,7 +976,9 @@ it alone, what a pass means and how to add a scene.
 ### The automation endpoint
 
 The automation endpoint (`--fark`, [src/app/automation](../../src/app/automation/README.md))
-is always built and tested. `automation-protocol` reads the protocol's
+is always built and tested. `native-kingdoms-fark-defeat`, `-victory`,
+`-scaled` and `-switch` (`src/kingdoms/app/tests/check_native_fark.py`) drive Kingdoms
+through it. `automation-protocol` reads the protocol's
 test vectors, kept in `src/app/automation/tests/vectors`, and malformed
 input; `automation-protocol-vectors` checks that the vectors are the ones
 their `make_vectors.py` writes; `automation-options` checks the options
@@ -926,7 +1045,9 @@ does not change the result. The two language-notice start files gain the same
 lines, because their fixture copies the start file over the live one. The check
 fails a fixture that removes a preferences file and puts no seed back, and a
 start file that lacks the lines. A script counts as importing `native_offline`
-only when the import is a statement at the top of the file, not a comment.
+when it imports it itself or through a helper module it imports, because the
+import wraps the launches of the whole process. Each import counts only as a
+statement at the top of its file, not in a comment or a function.
 The check reads the registered tests from a listing that its fixture,
 `check-native-online-listing`, has the build's ctest write first
 (`tools/write_test_listing.cmake`), so it also runs where its Python cannot
@@ -942,24 +1063,24 @@ does and has it start the game on the dummy drivers, go from the main menu
 to Single Player and back, take a picture and quit.
 
 The in-game MCP server (`--mcp`, [mcp.md](../mcp.md),
-[src/app/mcp](../../src/app/mcp/README.md))
+[src/totala/app/mcp](../../src/totala/app/mcp/README.md))
 is always built. `mcp-protocol` checks framing, the lifecycle, the tool
 list and the errors a bad message, an unknown tool and a schema mismatch
 produce. `mcp-options` checks `--mcp`, `--mcp=observe`, `--mcp-http`,
 `--mcp-clock` and the options refused beside them. Over the installation
 `OA_GAME_DIR` names, `native-mcp-stdio`
-(`src/app/mcp/tests/check_native_stdio.py`) starts the game with `--mcp`
+(`src/totala/app/mcp/tests/check_native_stdio.py`) starts the game with `--mcp`
 on the dummy drivers, initializes, lists the tools, calls `game.status`
 and `game.quit`, and requires the process to exit 0. `mcp-http` checks
 the loopback HTTP framing, the bearer token and a second client being
-refused. `native-mcp-http` (`src/app/mcp/tests/check_native_http.py`)
+refused. `native-mcp-http` (`src/totala/app/mcp/tests/check_native_http.py`)
 starts the game with `--mcp-http` on the dummy drivers, connects to the
 loopback port named in `mcp.json`, calls `game.status` and `game.quit`,
 and requires the process to exit 0. `native-mcp-clock`
-(`src/app/mcp/tests/check_native_clock.py`) runs a skirmish twice with
+(`src/totala/app/mcp/tests/check_native_clock.py`) runs a skirmish twice with
 `--mcp --mcp-clock stepped`, sets the speed, steps the same ticks, and
 requires the two saved-state hashes to match. `native-mcp-status`
-(`src/app/mcp/tests/check_native_status.py`) starts one such skirmish and
+(`src/totala/app/mcp/tests/check_native_status.py`) starts one such skirmish and
 reads `game.info` and `game.status`: the mod and the engine version, the
 local metal and energy, the unit limit, a clock that advances, and a
 computer player's economy left unread.
@@ -967,7 +1088,7 @@ computer player's economy left unread.
 ### The renderer
 
 The game makes its renderer by walking SDL's render drivers and makes it
-again when one fails while the game runs ([src/app](../../src/app/README.md)).
+again when one fails while the game runs ([src/totala/app](../../src/totala/app/README.md)).
 On the dummy video driver every hardware driver refuses, so these run on
 SDL's software renderer, with `SDL_RENDER_DRIVER` left unset so that the
 walk runs:
@@ -980,9 +1101,14 @@ walk runs:
 - `app-scaled-world-software` draws textures beyond a texture limit of
   1024 as tiles on SDL's software renderer and reads them back as one
   texture with no limit draws them;
+- `native-render-corpus` (`--check-render-corpus FILE`, ctest label `ta`)
+  draws eight scenes of Total Annihilation's default view in Software and
+  in Full 3D, and holds them to pinned digests and to each other, as told
+  below this list; `app-render-corpus-rules` checks its rules over made-up
+  frames and manifests;
 - `app-full-sprites` draws one list of sprites, blended sprites, particle
   squares, lines and selection lines on SDL's software renderer through
-  the Full tier's sprite stage (`src/app/runtime_full.hpp`) and on the
+  the Full tier's sprite stage (`src/present/card-scene/include/oa/present/card_scene/runtime_full.hpp`) and on the
   processor through the bands, and holds the card's picture to the
   processor's: exact where sprites are opaque at zooms 1 and 2, within 2
   levels where the alpha table blends them, the squares exact, the lines
@@ -1063,6 +1189,91 @@ walk runs:
   pages, and Basic at the next sample while memory stays short. Each skips
   under 2 GiB.
 
+`native-render-corpus` starts a skirmish of two people for each scene, places
+its units, steps to a fixed tick and draws the frame in the top-down
+default view, zoom 1, at `640x480` and `1280x1024`: units and their
+shadows (`land-units-shadows`), ships and their wakes (`sea-ships-wakes`),
+the edge of sight (`fog-of-war-edge`), a smoking wreck beside a tank
+blowing up (`explosion-burning-wreck`), a building half built
+(`unit-under-construction`), a selected group with its orders
+(`selected-group-markers`), a volcanic map under a low light
+(`dark-map-light`) and a burning tree (`burning-feature`). The check
+lights the tree as a weapon's hit does. It sets the low light itself, as
+the console's `Light` command does: no map of version 3.1c names a light
+direction of its own. Each scene reads its frame's draw list for what it
+is there to show. The manifest, `src/totala/app/tests/render-corpus/digests.tsv`,
+pins the tick, the world's digest, the Software frame and the Full 3D frame.
+
+Full 3D's frame is then held to the Software frame, over the battlefield:
+
+- terrain, opaque sprites and particle squares must be equal, on the
+  terrain's tile seams too;
+- blended sprites, shadows and the edges of the fog may differ by 2 levels
+  a channel;
+- every pixel of a Software line must have its colour within a pixel of it
+  in Full 3D;
+- models may differ by more than 2 levels in at most 0.5% of the
+  battlefield's pixels, and in none on a tile seam;
+- the luminance SSIM of the battlefield and of the whole frame must be at
+  least 0.985.
+
+The scenes meet the first, third and last of these. They do not all meet
+the others yet, so the manifest pins, for each, how many pixels are over,
+and one more fails the check. A scene within the 0.5% is held to it as
+well. These are the pinned counts, at `640x480` and, where it differs, at
+`1280x1024`:
+
+| Scene | Mesh pixels | On a seam | Blended pixels | Not the palette | Line pixels |
+| --- | --- | --- | --- | --- | --- |
+| `land-units-shadows` | 1,613 | 135 | 10,707 / 11,704 | 59 / 64 | 0 |
+| `sea-ships-wakes` | 809 / 1,847 | 78 / 233 | 0 / 437 | 0 | 0 |
+| `fog-of-war-edge` | 927 | 89 | 3,803 / 12,331 | 0 / 62 | 0 |
+| `explosion-burning-wreck` | 932 | 93 | 3,556 / 9,492 | 0 / 63 | 0 |
+| `unit-under-construction` | 958 | 145 | 9,851 / 11,119 | 53 / 63 | 1 |
+| `selected-group-markers` | 1,672 | 173 | 10,915 / 12,685 | 67 / 96 | 300 |
+| `dark-map-light` | 1,146 | 103 | 114 | 0 | 0 |
+| `burning-feature` | 669 | 72 | 9,133 / 10,339 | 74 / 75 | 0 |
+
+At `640x480` the mesh pixels of `land-units-shadows` (0.76%),
+`selected-group-markers` (0.79%) and `dark-map-light` (0.54%) are over the
+0.5%; the other scenes, and every
+scene at `1280x1024`, are within it. Every seam count above is over its
+limit of none, and so is every blended count but that of
+`sea-ships-wakes` at `640x480`. The line pixels lie within a pixel of
+their line, nearly all because Full 3D draws a slanted line a pixel wider.
+
+What a pixel is held to is read from the draw list, with these margins:
+
+- a model takes the pixels it covers, drawn alone in Software, and those
+  within two of them, since Full 3D draws a few pixels of one outside the
+  Software outline; a lens takes its square. Terrain beyond that must be
+  equal;
+- a shadow takes the pixels it covers and those beside them; a blended or
+  filtered sprite, and any sprite that meets the fog, takes its rectangle
+  and a pixel around it; a fog cell partly in sight takes its tile;
+- the marks at the ends of a selected group's orders are blended over the drawn
+  frame, and take the pixels they mix. Smoke and these marks go through the
+  alpha table in Software and are mixed half and half in Full 3D, so a model
+  under one counts more pixels;
+- a pixel on or beside a line that differs is the line's where either
+  frame shows a line's colour, and is otherwise held to what it shows.
+
+Two counts are measured beside the plain ones. "Not the palette" counts the
+blended pixels over 2 levels whose Software colour is not the palette's
+nearest to any colour within 2 levels of Full 3D's either; it has its own
+ceiling. `mesh_over_outside_one_px` counts the mesh pixels over 2 levels
+that no pixel beside them in the other frame matches; it is only printed.
+
+On the dummy video driver Full 3D draws on SDL's software renderer. Run
+without `SDL_VIDEO_DRIVER=dummy` on a machine with a graphics card, it
+draws on the card: the Full 3D digest is then not compared, as each card
+rounds in its own way, and all else is held as above. The ceilings were
+measured on SDL's software renderer. A failing scene prints its row as
+measured, and writes both frames to `local/reports` in the check's folder,
+`native-checks/render-corpus` of the build. After an intended change, look
+at the frames, then copy the rows into the manifest. The check skips under
+2 GiB.
+
 `native-dialog-backdrop` (`--check-dialog-backdrop`) opens the in-game
 briefing, the save dialog and the help dialog over a paused CORE mission
 at sea in the standard, Basic and Full tiers, at zoom 1, 1.5, 2 and 0.5,
@@ -1141,7 +1352,8 @@ lifecycle's hold through
 the in-game menu with When the window loses focus at Keep playing, taps
 against the same mouse clicks, the overlays kept
 clear of the controls, help on a long press, the groups' STORE and chips,
-SELECT ▾'s All, and the banner's title in English, German and Simplified
+SELECT ▾'s All, the sound of a button and of STORE, and the banner's title
+in English, German and Simplified
 Chinese: a Metal Extractor being placed named as the bottom bar names it,
 and PATROL armed. The phone run checks the full-bleed layout and its placed
 regions, the safe area of 59, 0, 59 and 21 points, scrolling, the rail, the
@@ -1150,7 +1362,8 @@ gestures, each started from the drawer), the zoom buttons, controls
 that keep their taps from the battlefield, MORE's INFO, the left-handed
 layout, the start zoom of 1.25, the chat line, message log and kill board on
 a phone, and the fingers of other devices, the modifiers, PAUSE and the
-lifecycle, help, groups, SELECT ▾ and the banner's title there too. Both
+lifecycle, help, groups, SELECT ▾, the banner's title and the buttons' sound
+there too. Both
 write snapshots of the composed frame into their working directories,
 `native-checks/touch-controls` and `native-checks/touch-controls-phone` in
 the build tree: `touch-tablet.ppm`, `touch-phone.ppm`,
@@ -1316,6 +1529,15 @@ the release is held off, the check counts no frames and does not release.
 A build without self-checks has nothing to hold off, and the call does
 nothing.
 
+### The menus of a battle
+
+`native-match-menu-presses` runs `--check-match-menu-presses` on a skirmish.
+It sends the window's own key, pointer and wheel events to the game menu, the
+pages of Options, Help, a message box and the lists of saved games, and lists
+every press that does something else than in 3.1c. It also makes a save fail:
+a message box must say so, and OK, Return and Escape must each lead back to
+the Save Game dialog.
+
 ### A game played alone while the window is away
 
 A campaign mission or a skirmish against computer players pauses while the
@@ -1425,7 +1647,10 @@ and the overlay's kit calls, version 15 of the extension table).
 `screen-registry` checks the registrations: a page and a kit screen taken,
 and the refusals, the first of which is kept. `app-extension-list` checks
 that `register_settings_pages` is called for every extension in list order,
-and `extension-hooks-game` that the game calls it. In a build configured
+and `extension-game-activation` checks that a Total Annihilation extension
+stays unfilled, and holds no state, while Total Annihilation does not
+play. `extension-hooks-game` checks that the game calls
+`register_settings_pages`. In a build configured
 with `-DOA_RECORD_EXTENSION_HOOKS=ON`, `extension-kit`
 (`tests/extension/check_kit_fixture.py`) runs the Kit fixture, a test
 extension (`tests/extension/kit_fixture.cpp`) that uses the kit through the
@@ -1469,7 +1694,7 @@ show it at 640x480, then at 800x600 and 2560x1440. Each compares the
 window with its own drawing of the screen, its corners rounded as the OA
 layer rounds every window and dialog; a check that draws a screen straight
 rounds it the same way (`round_drawn_screen` in
-`src/app/oa_layer_check.hpp`).
+`src/totala/app/oa_layer_check.hpp`).
 
 `native-engine-settings` (`--check-engine-settings`) shows Settings over
 the main menu at 640x480, 800x600, 1280x720, 1920x1080 and 2560x1080, and
@@ -1480,7 +1705,7 @@ it Off: Compact at 1x at 640x480 and Large at 1x on the others, clear of the
 side column, and the wheel scrolls a section only where it is taller than
 its view. It reads the step Page Up and Page Down take from the dialog
 (`dialog_page_step`, 184 points at Compact). At Compact, Developer scrolls
-as one: its walk pages down past its rows and its list to Show Active Only
+as one: its walk pages down past its rows and its list to Show active only
 and Restore profile values, and scrolls back up before it presses Enable
 Developer Mode. The OA layer's own steps in the same check move Settings by
 its title (it keeps its place, a double-click centres it, Alt and the
@@ -1811,7 +2036,9 @@ shows the focus ring. A drag on the battlefield pans and never selects.
 With the panel hidden the arrow shows where the drag ended, and the photo
 is the frame outside it.
 Leaving before a frame, after Take photo in that same visit, says Photo not
-taken and writes nothing. The preferences file is unchanged.
+taken and writes nothing. The preferences file is unchanged. At 640×480 and
+1920×1080, in English, German, French, Spanish and Italian, no word on the
+panel is cut, a click chooses size 2× and Left goes back to Screen.
 `native-photo-pad-touch` (`--check-photo pad-touch`) on a phone-sized window
 opens photo mode from the game layer's L2, takes a photo, freezes, hides the
 panel and leaves with the face buttons, pans and zooms with the sticks, and
@@ -1837,9 +2064,10 @@ fight, framed off the player's camera, and sends a request to close the
 window. The question shows over photo mode: Yes and No are in the
 automation tree, and the frame changes where they are. A photo taken while
 it asks is the photo taken before, and a second request asks no second
-question. No, clicked, and Escape go back to photo mode with the same
-layout, camera, zoom, tick, freeze and panel. Yes, clicked, leaves the match
-and ends the run.
+question. Tab and the arrows move the mark from Yes to No and back.
+Escape, Y, N and Q leave the question open. Enter on No returns to photo
+mode with the same layout, camera, zoom, tick, freeze and panel. On a new
+request Space on Yes leaves the match and ends the run.
 `native-photo-replay` (`--check-photo replay`, with `--play-demo` naming
 fixture recording 720, `720 - Show Down - NJ_THUG, Screamer.tad`) seeks to
 a tick, opens photo mode from the playback bar, steps three ticks forward
@@ -2000,9 +2228,9 @@ block alone with every key's legend (`main_block_draws_its_keys_alone`,
   volume that every run and every checkout shares, so a rebuild compiles only
   what changed. A cross build cannot run the `oa-tool` it compiles.
   `OA_HOST_OA_TOOL` is the absolute path of a host build's `oa-tool`. When
-  it names that executable, the cross build packs `classic.oabrain` in `brains/`
-  beside the game with it, the same command a host build runs. When it is
-  empty, the cross build leaves Classic unpacked and says so at configure
+  it names that executable, the cross build packs `classic.oabrain` and
+  `classic-kingdoms.oabrain` in `brains/` beside the game with it, the same
+  command a host build runs. When it is empty, the cross build leaves both unpacked and says so at configure
   time. `tools/build_windows.sh` passes `build/oa-tool` when that file
   exists. An empty `OA_HOST_OA_TOOL` in the environment leaves Classic
   unpacked.
@@ -2186,8 +2414,8 @@ and the bar at three window sizes are in `docs/images/progress/`.
 | Unit | Exercises one module with inputs the test builds itself | `sim-detection`, `tdf-parser` |
 | Characterisation | Pins what a decoder, raster routine or table does today, edge cases stated byte by byte and seeded sweeps pinned by digest | `present-rle`, `hpi-read-node` |
 | Pinned values | Pins digests or bytes that must not move: a whole match, the random streams, the bytes the writers produce | `match-determinism`, `match-shared-random`, `hpi-writer-golden`, `persist-bank-golden` |
-| Game data | Reads the installed game named by `OA_GAME_DIR` | `unit-definitions-data`, `installed-content` |
-| Native | Runs the game headless over the installation and checks what it does | `native-saveload`, `native-saveload-limits`, `native-trace` |
+| Game data | Reads the installed game named by `OA_GAME_DIR`, or by `OA_KINGDOMS_GAME_DIR` for Kingdoms | `unit-definitions-data`, `installed-content`, `kingdoms-app-data` |
+| Native | Runs the game headless over the installation and checks what it does | `native-saveload`, `native-saveload-limits`, `native-trace`, `native-kingdoms-main-menu` |
 | Demo | Runs the game headless over the demo's data, unpacked from the installer `OA_DEMO_INSTALLER` names, and checks what it does | `native-demo-installer`, `native-demo-mission-ac01` |
 | Extension boundary | Checks the extension table and the `Runtime` members an extension may add | `extension-layout-mismatch`, `runtime-surface-names` |
 | Source checks | Check the tree's files against the conventions | `doc-links`, `style-ratchet`, `licensing-check` |
@@ -2251,23 +2479,28 @@ computer player on NEWGAME and Any Mission: one button under Difficulty in
 the room's button art, Tab reaching it, the brain menu with no Use for
 every computer seat, the brain the first mission seats and the seat a
 loaded campaign save leaves. `native-brain-room` (`--check-brain-room`)
-hosts a battle room alone: a computer row's Resolution cell names its
+hosts a battle room alone and checks the engine's line in the message box.
+A computer row's Resolution cell names its
 brain and its Mem cell shows the level over the room's greyed difficulty,
-the notch on its name opens the brain menu, the menu's built-in player
-and its level change the record the room sends, and the Mem cell steps the
-built-in player's difficulty. `native-mutator-button`
+the notch on its name opens the brain menu, the menu's built-in player and
+its level change the record the room sends, and a press on the Mem cell
+steps the built-in player's difficulty, with and without a brain
+installed, and a brain's level. `native-room-levels`
+(`src/totala/ui/frontend-multiplayer/tests/check_native_room_levels.py`)
+runs a host and a guest, and presses Mem on the guest's computer from both
+ends. `native-mutator-button`
 (`--check-mutator-button`) and `native-mutator-room`
 (`--check-mutator-room`) check Mutators as one of the room's own on and
 off buttons on the skirmish setup, NEWGAME and the battle room: as large
-as its neighbour with the same edges (Previous Menu; on NEWGAME and Any
-Mission at the head of Difficulty's column; Select Map in the battle
-room), reading "Mutators", automation "Mutators · off" and "Mutators · N
+as Previous Menu in the strip right of the setup's title, and left of
+the Enhanced Mode switch in the battle room, clear of the frames the pictures
+paint, reading "Mutators", automation "Mutators · off" and "Mutators · N
 on", the lamp read from each frame (red with none on, green with some on
 and, in the battle room, blinking red while Visitor lacks one), the card
-the pointer shows on it, and, in the battle room, the button disabled
+the pointer shows on it, gone once the picker opens, and, in the battle room, the button disabled
 while the room's options are locked; in a battle room laid out as Total
 Mayhem's is, with a button over Select Map, the button meets no control and
-returns over Select Map once the controls do.
+returns beside the switch once the controls do.
 Among the battle room's steps of
 `native-net-room-mutators` (`tools/check_native_room_mutators.py`), which
 runs a host and a joiner as two programs, the host's button reads
@@ -2311,11 +2544,13 @@ in plays Off. `ui-multiplayer-room-enhanced` tests the room's resolution
 and its lines without a game.
 `native-net-guest-mutators` (`tools/check_native_guest_mutators.py`) runs
 a host and a guest as two programs; the guest runs
-`--check-guest-mutators`, which checks its Mutators button over Select Map
-with Select Map's edges, and, with the room's own controls moved where
+`--check-guest-mutators`, which checks its Mutators button left of the
+Enhanced Mode switch, both grayed with their lamps out, and, with the room's own controls moved where
 Total Mayhem's and TA Zero's GUIs put them, meeting no control of the room
 nor the Enhanced Mode switch, inside the room, at 640x480 and 1280x720, and
-back over Select Map once the controls return. It keeps the guest's
+back beside the switch once the controls return. A layout then moves Yes and
+Information, and the moved keys open the host's mutators and the button's
+card. It keeps the guest's
 `guest-mutators-<state>-<w>x<h>.png` in `native-checks/guest-mutators`.
 `frontend-room-parts` draws the rooms' parts (a plate wider than its art,
 the notch, the OA stamp, a lamp, the bar and a list's rows) against a gray
@@ -2434,19 +2669,27 @@ with several tests adds each one's case, `<group>-<module>-<case>`), so that
 word `test`; it ends in `-data` when the case reads the installed game and
 in `-selftest` when a check tests itself, and begins with `native-` exactly
 when it is a native check: its command is the game or a
-`tools/check_native_*.py` script. `ctest-names` checks these against the
-[naming rule](conventions.md#naming). Tests that span modules live
+`tools/check_native_*.py` script. A test of Kingdoms starts with `kingdoms-`
+or `native-kingdoms-`, and one that reads both games with `games-` or
+`native-games-`. `ctest-names` checks these against the
+[naming rule](conventions.md#naming). ctest does not say what a test runs until
+its program is built, so in a partial build `ctest-names` leaves those tests'
+commands unchecked and says how many there are. Tests that span modules live
 under `tests/` at the root: `tests/content` for the installed-content sweep
 and the installed TDF readers, and `tests/extension` for the extension
 boundary.
 
 ```cmake
 if(BUILD_TESTING)
-  add_executable(oa-sim-detection-test tests/detection_test.cpp)
-  target_link_libraries(oa-sim-detection-test PRIVATE oa-sim-detection oa-options)
-  add_test(NAME sim-detection COMMAND oa-sim-detection-test)
+  oa_add_module_test(sim-detection tests/detection_test.cpp PRIVATE oa-sim-detection oa-options)
 endif()
 ```
+
+`oa_add_module_test()` (`cmake/OaModules.cmake`) builds the program
+`oa-<test>-test` from the sources, links it and registers it. Whatever else
+the program or the test needs, such as an include directory or a `TIMEOUT`,
+is set after the call. A program run with arguments, or registered several
+times, takes `add_test` for those runs.
 
 Give a test that takes more than a few seconds a `TIMEOUT` with
 `set_tests_properties`.
@@ -2503,7 +2746,7 @@ int main() {
   adding another variant. Otherwise link `oa-test-support` and use
   `OA_CHECK` from `oa/test/check.hpp`, which reports and counts failed
   checks as above; `main()` returns `oa::test::check_exit_status()`. The
-  registry harness in `src/ui/frontend/tests/test_support.hpp` (`OA_TEST`,
+  registry harness in `src/totala/ui/frontend/tests/test_support.hpp` (`OA_TEST`,
   `OA_GAME_DATA_TEST`, `OA_CHECK`) is the model a fuller shared one will
   follow.
 - Test code may use the whole C++20 standard library, and may throw, for
@@ -2529,6 +2772,12 @@ int main() {
   `oa::test::ProjectileHandle` (`oa/test/projectile_handle.hpp`) and
   `follow()` it after every tick: the pool moves projectiles as it closes
   its gaps, and `Projectile.created_tick` changes after launch.
+- A call that must end the program is checked with `oa::test::expect_abort()`
+  and its neighbours in `oa/test/program_end.hpp`, which come with
+  `oa-test-support`. They run the call in a process of its own and check how it
+  ended and what it wrote. Never call `fork()` for it: Windows has none, and
+  the check would not run there. The header says what a test must mind so that
+  its calls also run on Windows, where the program is started again for each.
 - Never wait a fixed time for something to happen: a loaded machine can
   stall a test for longer. Drive the clock the code reads where it takes
   one, or poll with a generous limit, and make a check that something has
@@ -2547,6 +2796,89 @@ the game data of the installation, or as behaviour ("the second save loads
 into the same state as the first"). A reader must be able to see where every
 expected value comes from.
 
+### Reference cases
+
+A reference case states what the game does with one input: the state and the
+arguments a routine is given, its result, every byte it changes and every
+call it makes. Most of Kingdoms' tests hold the engine to such cases. They
+lie in text files, `tests/cases/<test>.txt` in the module, one for each test
+source or header that reads them, and `oa/test/reference_cases.hpp` in
+`oa-test-support` reads them:
+
+```cpp
+enum FireBuffer : int8_t { fire_unit, fire_weapon };
+
+struct FireCase {
+    const char* name{};
+    oa::test::Ref unit{};
+    int32_t heading{};
+    uint8_t slots[3]{};
+    /// Index into fire_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into fire_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+enum FireCalled : uint8_t { fire_calls_aim, fire_calls_shoot };
+
+inline const auto& fire_cases = reference_file.cases<FireCase, 2>("fire");
+inline const auto& fire_changes = reference_file.changes<1>("fire");
+inline const auto& fire_calls = reference_file.calls<FireCalled, 3, 1>("fire");
+```
+
+`reference_file` is the file's one `inline constexpr oa::test::ReferenceCases`,
+made with the file's path from the top of the engine's tree. In a test's source
+it belongs in an unnamed namespace: several sources are linked into one
+program, and two objects of one name would become one. In a header it has a
+name of its own, `<header>_file`. Each `fire_...` name is a plain array, and
+the test states its number of rows. The number is a constant too:
+`oa::test::row_count<decltype(fire_cases)>`. The file's part, with a tab
+between columns, is:
+
+```text
+fire cases 2
+name	unit	heading	slots[3]	first_change	change_count	first_call	call_count
+hits	0:312	-90	1	0	0xff	0	1	0	1
+no weapon	0:0	0	0	0	0	1	0	1	0
+
+fire changes 1
+buffer	offset	value
+1	16	0x7f
+
+fire calls 1
+called	argument_count	result	arguments
+1	2	12	0:312	-3:0
+```
+
+- A section begins with the set's name, `cases`, `changes` or `calls`, and its
+  number of rows. The next line names the columns, and `slots[3]` stands for
+  three. An empty line ends the section.
+- The columns are the fields of the record in their order, so their names are
+  for the reader only.
+- Numbers are decimal, or hexadecimal after `0x`. A bool is 0 or 1. In a text,
+  `\\`, `\t`, `\n`, `\r` and `\f` stand for a backslash and those characters.
+- A reference (`oa::test::Ref`) is `buffer:offset`, where the buffer is its
+  number in the set's `Buffer` enumeration, -2 a place the engine does not
+  compare and -3 a constant of the game. A number by itself is buffer -1, a
+  plain number.
+- A call has as many arguments at its end as its `argument_count` says.
+
+The cases are fixed. They are evidence of how the game behaves, and no
+program makes them again: a test that disagrees with its cases shows a fault
+in the engine or in the test, never a row to change. So that no row changes
+unnoticed, the second line of each file holds a checksum of all lines after
+it, and a test program ends at once with a message and exit status 1 when its
+file is missing, changed or cut short, or has other rows or columns than the
+test states. Line ends do not count, so a checkout may turn them into CR LF.
+
+To add a case by hand, add its row and the changes and calls it names at the
+ends of their sections, raise the counts in the section lines and in the
+test, and run the test. It stops and prints the checksum the rows now have;
+write that into the second line. Say in the commit message what the new case
+shows. `reference-cases` tests the reader.
+
 ### Pinned values
 
 Some tests pin a digest or a byte sequence: `match-determinism` pins the
@@ -2561,7 +2893,7 @@ means it to:
 2. When the move is intended, update the constant in the same commit, and
    say in the commit message which values changed and why.
 
-`src/sim/match-runtime/tests/determinism_test.cpp` is the model: its header
+`src/totala/sim/match-runtime/tests/determinism_test.cpp` is the model: its header
 comment says what the pinned values cover and how to change them.
 
 ### Malformed input
@@ -2570,9 +2902,9 @@ Every decoder of file data or network messages has a test that feeds it
 malformed input: a stream that ends early, a count or offset that points
 past the end, a length that would need an allocation beyond the decoder's
 limit. The test checks that the decoder stops there, allocates nothing
-unbounded and reports the error it should. `src/present/tests/rle_test.cpp`
+unbounded and reports the error it should. `src/totala/present/tests/rle_test.cpp`
 is an example (`test_malformed_streams`). `net-wire-malformed`
-(`src/netgame/tests/wire_malformed_test.cpp`) also changes, cuts and splices
+(`src/totala/netgame/tests/wire_malformed_test.cpp`) also changes, cuts and splices
 real messages at random and feeds them to every network decoder; given
 .tad recordings, or directories of them, as arguments, it takes their
 packets as seeds too.
@@ -2590,13 +2922,24 @@ A test that reads the installed game:
    `oa_game_data_tests(<tests...>)` after `set_tests_properties`, from
    `cmake/OaGameData.cmake`.
 
+A test that reads Kingdoms does the same with that game's names:
+`require_kingdoms_game_directory()`, which fails the test under
+`OA_REQUIRE_KINGDOMS_GAME_DATA`, and
+`oa_add_kingdoms_game_data_test(<name> <command...>)` or
+`oa_kingdoms_game_data_tests(<tests...>)` from
+`cmake/OaKingdomsGameData.cmake`. A native check of Kingdoms is registered with
+`oa_add_kingdoms_native_check(<name> <command...>)` from the same file, and one
+that reads recorded games takes `require_kingdoms_corpus_directory()` and
+`oa_add_kingdoms_corpus_test(<name> <command...>)`. A test of a shared module
+that reads both games marks itself with both files' functions.
+
 Never bake an installation's path into a compile definition. A test program
 that has self-contained cases as well as game-data ones runs the game-data
 cases when given `--data` (`game_data_requested()`), and is registered twice:
 
 ```cmake
 add_executable(oa-present-pcx-test tests/pcx_test.cpp)
-target_link_libraries(oa-present-pcx-test PRIVATE oa-present oa-formats-hpi oa-test-game-data)
+target_link_libraries(oa-present-pcx-test PRIVATE oa-present-pcx oa-formats-hpi oa-test-game-data)
 add_test(NAME present-pcx-test COMMAND oa-present-pcx-test)
 oa_add_game_data_test(present-pcx-test-data oa-present-pcx-test --data)
 ```

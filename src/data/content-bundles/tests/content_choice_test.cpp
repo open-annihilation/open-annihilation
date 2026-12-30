@@ -6,6 +6,7 @@
 // choice, and --content.
 
 #include "oa/data/content_bundles.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/test/check.hpp"
 
@@ -17,6 +18,9 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
 
 using oa::data::content_bundles::Bundle;
 using oa::data::content_bundles::ContentChangeResult;
@@ -41,8 +45,8 @@ const std::string_view k_all[]{
     "core-contingency",
     "battle-tactics",
     "music",
-    "cavedog-units",
-    "cavedog-tilesets",
+    developer_units_id,
+    developer_tilesets_id,
 };
 
 /// Reports whether `got` is `expected`, in that order.
@@ -145,8 +149,8 @@ void test_migration() {
          "core-contingency",
          "battle-tactics",
          "music",
-         "cavedog-units",
-         "cavedog-tilesets"}
+         developer_units_id,
+         developer_tilesets_id}
     ));
 
     const std::string_view music_only[]{"music"};
@@ -228,11 +232,11 @@ void test_turning() {
     OA_CHECK(same(campaign.choice.expansions, {"campaign", "core-contingency", "battle-tactics"}));
 
     const ContentChangeResult units =
-        turn_content_expansion(base, "cavedog-units", true, k_all, false, false, {});
-    OA_CHECK(same(units.choice.expansions, {"campaign", "core-contingency", "cavedog-units"}));
+        turn_content_expansion(base, developer_units_id, true, k_all, false, false, {});
+    OA_CHECK(same(units.choice.expansions, {"campaign", "core-contingency", developer_units_id}));
 
     const std::string_view copied_without_tactics[]{
-        "totala", "campaign", "core-contingency", "music", "cavedog-units", "cavedog-tilesets"
+        "totala", "campaign", "core-contingency", "music", developer_units_id, developer_tilesets_id
     };
     const ContentChangeResult no_tactics =
         turn_content_expansion(base, "campaign", true, copied_without_tactics, false, false, {});
@@ -243,17 +247,17 @@ void test_turning() {
          "core-contingency",
          "battle-tactics",
          "music",
-         "cavedog-units",
-         "cavedog-tilesets"}
+         developer_units_id,
+         developer_tilesets_id}
     );
     const ContentChangeResult campaign_off =
         turn_content_expansion(all, "campaign", false, k_all, false, false, {});
-    OA_CHECK(same(campaign_off.choice.expansions, {"music", "cavedog-tilesets"}));
+    OA_CHECK(same(campaign_off.choice.expansions, {"music", developer_tilesets_id}));
     const ContentChangeResult contingency_off =
         turn_content_expansion(all, "core-contingency", false, k_all, false, false, {});
     OA_CHECK(same(
         contingency_off.choice.expansions,
-        {"campaign", "battle-tactics", "music", "cavedog-tilesets"}
+        {"campaign", "battle-tactics", "music", developer_tilesets_id}
     ));
 
     const ContentChangeResult again =
@@ -312,10 +316,10 @@ void test_mod_cleared_when_a_need_goes_off() {
          "core-contingency",
          "battle-tactics",
          "music",
-         "cavedog-units",
-         "cavedog-tilesets"}
+         developer_units_id,
+         developer_tilesets_id}
     );
-    const std::string_view units[]{"cavedog-units"};
+    const std::string_view units[]{developer_units_id};
     const ContentChangeResult lost =
         turn_content_expansion(all, "core-contingency", false, k_all, true, true, units);
     OA_CHECK(!lost.applied);
@@ -325,7 +329,7 @@ void test_mod_cleared_when_a_need_goes_off() {
         turn_content_expansion(all, "core-contingency", false, k_all, false, true, units);
     OA_CHECK(cleared.applied);
     OA_CHECK(cleared.mod_cleared == ModClearReason::required_expansion_off);
-    OA_CHECK(!is_on(cleared.choice.expansions, "cavedog-units"));
+    OA_CHECK(!is_on(cleared.choice.expansions, developer_units_id));
 
     const std::string_view tactics[]{"battle-tactics"};
     const ContentChangeResult kept =
@@ -392,8 +396,8 @@ void test_choose_base_game() {
          "core-contingency",
          "battle-tactics",
          "music",
-         "cavedog-units",
-         "cavedog-tilesets"}
+         developer_units_id,
+         developer_tilesets_id}
     );
     const ContentChangeResult same_choice =
         choose_content_base_game(already, "totala", k_all, false, false);
@@ -416,8 +420,8 @@ void test_content_option() {
     OA_CHECK(same(needs.expansions, {"campaign", "core-contingency"}));
     const ContentChoice tactics = parse_content_argument("totala:battle-tactics");
     OA_CHECK(same(tactics.expansions, {"campaign", "battle-tactics"}));
-    const ContentChoice units = parse_content_argument("totala:cavedog-units");
-    OA_CHECK(same(units.expansions, {"campaign", "core-contingency", "cavedog-units"}));
+    const ContentChoice units = parse_content_argument(std::string("totala:") + developer_units_id);
+    OA_CHECK(same(units.expansions, {"campaign", "core-contingency", developer_units_id}));
     OA_CHECK(same(parse_content_argument("totala:music,music").expansions, {"music"}));
 
     const ContentChoice demo = parse_content_argument("totala-demo");

@@ -12,12 +12,14 @@
 #include "arguments.hpp"
 #include "check_brain.hpp"
 #include "check_keys.hpp"
+#include "check_language.hpp"
 #include "check_map.hpp"
 #include "check_mutator.hpp"
 #include "command.hpp"
 
-#include "oa/app/package_install/oamod.hpp"
+#include "oa/app/package_install/prompts.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/expansion_package.hpp"
@@ -25,6 +27,7 @@
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/registry.hpp"
+#include "oa/formats/graphics_pack.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/zip/stream.hpp"
@@ -84,6 +87,7 @@ struct LanguageFields {
     std::optional<int64_t> revision{}; ///< packaging.revision, when it is a whole number
     /// True when the manifest was read, so the game lists below are filled in.
     bool games_known{false};
+    bool games_written{}; ///< an omitted supportedGames stays omitted in a catalogue
     /// Base games the pack's text is for. Every base game when the key is omitted.
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
@@ -209,13 +213,16 @@ std::string hex_text(const sha256::Digest& digest) {
     return {hex.data(), hex.size()};
 }
 
-/// Reads a package's manifest from the file, a piece at a time.
+/// Reads one entry of a package.
 ///
 /// @param package the package
-/// @return the manifest's bytes; empty when they cannot be read
-std::vector<uint8_t> read_packaged_manifest(const install::Package& package) {
+/// @param entry its place in the package's directory
+/// @param most_bytes the most bytes it may hold
+/// @return the entry's bytes; empty when they cannot be read
+std::vector<uint8_t>
+read_packaged_entry(const install::Package& package, std::size_t entry, uint64_t most_bytes) {
     std::vector<uint8_t> bytes;
-    if (package.kind == nullptr || package.manifest_entry >= package.directory.entries.size())
+    if (entry >= package.directory.entries.size())
         return bytes;
     FilePos file;
     if (!open_read(package.file, file))
@@ -224,13 +231,40 @@ std::vector<uint8_t> read_packaged_manifest(const install::Package& package) {
     if (!zip::read_stream_entry(
             file.source(),
             package.archive_bytes,
-            package.directory.entries[package.manifest_entry],
-            package.kind->manifest_most_bytes,
+            package.directory.entries[entry],
+            most_bytes,
             bytes,
             error
         ))
         bytes.clear();
     return bytes;
+}
+
+/// Reads a package's manifest from the file, a piece at a time.
+///
+/// @param package the package
+/// @return the manifest's bytes; empty when they cannot be read
+std::vector<uint8_t> read_packaged_manifest(const install::Package& package) {
+    if (package.kind == nullptr)
+        return {};
+    return read_packaged_entry(package, package.manifest_entry, package.kind->manifest_most_bytes);
+}
+
+/// Reads one file of a language pack.
+///
+/// @param package the package
+/// @param path its path in the pack, ASCII letters in any case
+/// @return the file's text; nothing when the pack has no such file
+std::optional<std::string>
+read_packaged_text(const install::Package& package, std::string_view path) {
+    for (const install::PackagedFile& file : package.files) {
+        if (!oa::base::text::iequals(file.name, path))
+            continue;
+        const std::vector<uint8_t> bytes =
+            read_packaged_entry(package, file.entry, oa::data::languages::most_pack_table_bytes);
+        return std::string(bytes.begin(), bytes.end());
+    }
+    return std::nullopt;
 }
 
 /// Returns the sentence the installer shows for a refusal.
@@ -239,8 +273,8 @@ std::vector<uint8_t> read_packaged_manifest(const install::Package& package) {
 /// @param problem the refusal
 /// @return the sentence
 std::string refusal_sentence(const install::PackageKind* kind, const install::Problem& problem) {
-    std::string text = kind != nullptr ? install::refusal_text(*kind, problem)
-                                       : install::oamod::refusal_text(problem);
+    std::string text =
+        install::refusal_text(kind != nullptr ? *kind : install::mod_kind(), problem);
     if (text.empty())
         text = problem.detail.empty() ? std::string("It cannot be read.") : problem.detail;
     return text;
@@ -342,6 +376,7 @@ LanguageFields read_language(std::span<const uint8_t> manifest) {
     oa::data::languages::PackManifest pack;
     if (oa::data::languages::read_manifest(manifest, pack)) {
         fields.games_known = true;
+        fields.games_written = oamod_format::find_entry(root, "supportedGames") != nullptr;
         fields.supported_games = std::move(pack.supported_games);
         fields.required_expansions = std::move(pack.required_expansions);
     }
@@ -368,22 +403,30 @@ void write_oalang_identity(const LanguageFields& fields, json::JsonWriter& write
 /// @param[in,out] writer the object
 /// @param games the base games
 /// @param expansions the expansions
+/// @param write_games false when a language pack left supportedGames out
 void write_game_lists(
     json::JsonWriter& writer,
     const std::vector<std::string>& games,
-    const std::vector<std::string>& expansions
+    const std::vector<std::string>& expansions,
+    bool write_games = true
 ) {
-    writer.key("supportedGames");
-    write_strings(writer, games);
+    if (write_games) {
+        writer.key("supportedGames");
+        write_strings(writer, games);
+    }
     writer.key("requiredExpansions");
     write_strings(writer, expansions);
 }
 
-/// Writes a language pack's language object.
+/// Writes a language pack's game lists and language object.
 ///
 /// @param fields the manifest's fields
 /// @param[in,out] writer the object
 void write_oalang_language(const LanguageFields& fields, json::JsonWriter& writer) {
+    if (fields.games_known)
+        write_game_lists(
+            writer, fields.supported_games, fields.required_expansions, fields.games_written
+        );
     writer.key("language");
     writer.begin_object();
     write_text(writer, "tag", fields.tag);
@@ -403,11 +446,12 @@ void write_oalang_language(const LanguageFields& fields, json::JsonWriter& write
 /// Returns the hacks a resolved profile turns on, in the registry's order.
 ///
 /// @param effective the effective profile
+/// @param base_game the game it was resolved for, whose hacks it names
 /// @return one entry per hack that is on
-std::vector<HackOn> hacks_on(const mod_profile::Value& effective) {
+std::vector<HackOn> hacks_on(const mod_profile::Value& effective, std::string_view base_game) {
     const std::vector<mod_profile::HackState> states = mod_profile::hack_states(effective);
     const std::span<const mod_profile::registry::Entry* const> hacks =
-        mod_profile::standard_hacks();
+        mod_profile::standard_hacks(base_game);
     std::vector<HackOn> on;
     const std::size_t count = states.size() < hacks.size() ? states.size() : hacks.size();
     for (std::size_t index = 0; index < count; ++index) {
@@ -431,6 +475,7 @@ std::optional<mod_profile::Resolution> catalogue_resolution(const install::Packa
         return std::nullopt;
     mod_profile::ResolveOptions options{};
     options.accept_unimplemented_hacks = true;
+    options.game = mod_profile::named_base_game(manifest);
     const std::string source = package.file_name + "/oamod.yaml";
     mod_profile::ResolveResult resolved = mod_profile::resolve_profile(manifest, source, options);
     if (!resolved.resolution)
@@ -520,7 +565,9 @@ void append_content_notes(
             mod_profile::find_member(resolved->effective, "requires");
         const mod_profile::Value* base =
             required != nullptr ? mod_profile::find_member(*required, "base") : nullptr;
-        if (base != nullptr && base->kind == mod_profile::ValueKind::string && !base->text.empty())
+        // Kingdoms has no other way to write its base: omitted means ta-3.1c.
+        if (base != nullptr && base->kind == mod_profile::ValueKind::string &&
+            !base->text.empty() && resolved->profile.base_game == mod_profile::base_game_id)
             warnings.emplace_back(legacy_base_note);
         for (const std::string& archive : resolved->profile.layout.installation_archives) {
             const std::string expansion = expansion_for_archive(archive);
@@ -799,6 +846,8 @@ void append_keys_problems(
 /// @param as_json print one JSON object
 /// @param map_request the game and the mods a map pack is checked against; null
 ///        when the file is not an accepted map pack
+/// @param language_game the game a language pack's texts are compared with;
+///        null for none
 /// @param[in,out] output receives the report
 /// @param strict a key layout with a warning is refused; other kinds ignore it
 /// @param display_file the file fact, when it is not `file`'s own name
@@ -809,6 +858,7 @@ int report(
     const install::PackageResult& opened,
     bool as_json,
     const MapCheckRequest* map_request,
+    const fs::path* language_game,
     Output& output,
     bool strict,
     std::string_view display_file
@@ -868,6 +918,20 @@ int report(
         }
         facts.end_object();
     }
+    if (oalang && language.read && language_game != nullptr) {
+        oa::data::languages::PackManifest manifest;
+        facts.begin_object();
+        if (oa::data::languages::read_manifest(read_packaged_manifest(*package), manifest)) {
+            write_language_coverage(
+                manifest,
+                [&](std::string_view path) { return read_packaged_text(*package, path); },
+                *language_game,
+                facts,
+                problems
+            );
+        }
+        facts.end_object();
+    }
 
     const bool oamut = package != nullptr && kind != nullptr && kind->name == "oamut";
     MutatorChecked mutator;
@@ -878,6 +942,15 @@ int report(
     BrainChecked brain;
     if (oabrain)
         append_brain_problems(*package, problems, brain);
+
+    const bool oagfx = package != nullptr && kind != nullptr && kind->name == "oagfx";
+    oa::formats::graphics_pack::Manifest graphics;
+    if (oagfx) {
+        std::vector<oa::formats::graphics_pack::Problem> graphics_problems;
+        static_cast<void>(oa::formats::graphics_pack::read_manifest(
+            read_packaged_manifest(*package), graphics, graphics_problems
+        ));
+    }
 
     const bool oakeys = package != nullptr && kind != nullptr && kind->name == "oakeys";
     KeysChecked keys;
@@ -910,7 +983,7 @@ int report(
         write_text(writer, "name", package->incoming.name);
         write_text(writer, "version", package->incoming.version);
         writer.key("revision");
-        if (oamut || oabrain || oakeys)
+        if (oamut || oabrain || oakeys || oagfx)
             writer.null();
         else
             writer.integer(package->incoming.revision);
@@ -928,9 +1001,9 @@ int report(
         if (kind != nullptr && kind->name == "oamod")
             describe_oamod(*package, writer);
         else if (oalang && language.read) {
-            if (language.games_known)
-                write_game_lists(writer, language.supported_games, language.required_expansions);
             write_oalang_language(language, writer);
+            if (language_game != nullptr)
+                copy_object_members(writer, facts.text());
         } else if (oamap)
             copy_object_members(writer, facts.text());
         else if (kind != nullptr && kind->name == "expansion")
@@ -941,6 +1014,8 @@ int report(
             describe_oabrain(*package, writer, brain);
         else if (oakeys)
             describe_oakeys(*package, writer, keys);
+        else if (oagfx)
+            write_game_lists(writer, graphics.supported_games, graphics.required_expansions);
     }
     writer.end_object();
 
@@ -1016,6 +1091,7 @@ std::string keys_manifest_conflict(const fs::path& folder) {
         "oaexp.yaml",
         "oamut.yaml",
         "oabrain.yaml",
+        "oagfx.yaml",
     };
     std::string found;
     int count = 0;
@@ -1101,14 +1177,18 @@ int check_key_folder(const fs::path& folder, bool as_json, bool strict, Output& 
     const std::string conflict = keys_manifest_conflict(folder);
     if (!conflict.empty()) {
         refused.problem.lines.push_back(conflict);
-        return report(folder, std::nullopt, refused, as_json, nullptr, output, strict, shown);
+        return report(
+            folder, std::nullopt, refused, as_json, nullptr, nullptr, output, strict, shown
+        );
     }
     const KeyFolder inspected = inspect_key_folder(folder);
     if (!inspected.have_files || !inspected.problems.empty()) {
         refused.problem.lines = inspected.problems;
         if (refused.problem.lines.empty())
             refused.problem.lines.push_back("oakeys.yaml: it cannot be read");
-        return report(folder, std::nullopt, refused, as_json, nullptr, output, strict, shown);
+        return report(
+            folder, std::nullopt, refused, as_json, nullptr, nullptr, output, strict, shown
+        );
     }
 
     std::string pack_problem;
@@ -1118,7 +1198,9 @@ int check_key_folder(const fs::path& folder, bool as_json, bool strict, Output& 
         refused.problem.lines.push_back(
             pack_problem.empty() ? std::string{"the key layout cannot be packed"} : pack_problem
         );
-        return report(folder, std::nullopt, refused, as_json, nullptr, output, strict, shown);
+        return report(
+            folder, std::nullopt, refused, as_json, nullptr, nullptr, output, strict, shown
+        );
     }
 
     const fs::path temporary = temporary_oakeys();
@@ -1128,13 +1210,15 @@ int check_key_folder(const fs::path& folder, bool as_json, bool strict, Output& 
         refused.problem.lines.push_back(
             write_problem.empty() ? std::string{"the key layout cannot be packed"} : write_problem
         );
-        return report(folder, std::nullopt, refused, as_json, nullptr, output, strict, shown);
+        return report(
+            folder, std::nullopt, refused, as_json, nullptr, nullptr, output, strict, shown
+        );
     }
     FileHash hashed;
     hashed.size = static_cast<uint64_t>(bytes->size());
     hashed.digest = sha256::digest_of(*bytes);
     const install::PackageResult opened = install::open_package(temporary);
-    return report(temporary, hashed, opened, as_json, nullptr, output, strict, shown);
+    return report(temporary, hashed, opened, as_json, nullptr, nullptr, output, strict, shown);
 }
 
 } // namespace
@@ -1157,7 +1241,7 @@ void describe_oamod(const install::Package& package, json::JsonWriter& writer) {
     write_text(writer, "sim_hash", hex_text(profile.sim_hash));
     write_text(writer, "full_hash", hex_text(profile.full_hash));
 
-    const std::vector<HackOn> on = hacks_on(effective);
+    const std::vector<HackOn> on = hacks_on(effective, profile.base_game);
     int64_t sim = 0;
     int64_t view = 0;
     std::vector<std::string> ids;
@@ -1191,8 +1275,6 @@ void describe_oalang(std::span<const uint8_t> manifest, json::JsonWriter& writer
     if (!fields.read)
         return;
     write_oalang_identity(fields, writer);
-    if (fields.games_known)
-        write_game_lists(writer, fields.supported_games, fields.required_expansions);
     write_oalang_language(fields, writer);
 }
 
@@ -1247,6 +1329,10 @@ int run_check(std::span<const std::string> arguments, Output& output) {
     install::PackageOptions package_options{};
     package_options.accept_unimplemented_hacks =
         parsed->flags.contains("accept-unimplemented-hacks");
+    // Checking a graphics pack is not an install into the game in play.
+    // Neither is checking a mod. Other kinds do not read the flags.
+    package_options.graphics_any_game = true;
+    package_options.mod_own_game = true;
     if (game_dir != nullptr)
         package_options.game_folder = path_of(*game_dir);
     const install::PackageResult opened = install::open_package(file, package_options);
@@ -1290,6 +1376,7 @@ int run_check(std::span<const std::string> arguments, Output& output) {
         opened,
         parsed->flags.contains("json"),
         map_request ? &*map_request : nullptr,
+        game_dir != nullptr ? &package_options.game_folder : nullptr,
         output,
         strict,
         {}

@@ -1,15 +1,23 @@
 # Pluggable renderers and a classic-first 3D view
 
-Status: the player chooses one of four built-in renderers (Software,
-Hardware 2D, Legacy 3D, Full 3D) under Graphics, from a registry of
+Status: the player chooses one of three built-in renderers (Software,
+Hardware 2D, Full 3D) under Graphics, from a registry of
 renderers with hooks; the game falls back along their order, telling the
 player once, where one cannot start. See
 [The built-in renderers](#the-built-in-renderers) and
-[How to add a renderer](#how-to-add-a-renderer). The live camera is enabled
-by default through Graphics settings. This branch also includes an
-offscreen renderer comparison. The classic orientation uses the existing
-renderer. Optional lighting and heat effects work in the classic and live
-3D views.
+[How to add a renderer](#how-to-add-a-renderer). Legacy 3D, a fourth
+renderer of earlier versions, is no longer one
+([legacy-3d-removal.md](legacy-3d-removal.md)). The battlefield
+pictures are drawn through the renderer seam
+([src/present/renderer](../../src/present/renderer/README.md)): what the
+renderer can do, the resources it keeps, the draw and the teardown. What
+they draw is unchanged. A renderer that lacks a capability refuses the
+setting that needs it, and the classic view is used. Programmable materials
+are their own claim, and none of the four pictures claims them. The live
+camera is enabled by default through Graphics settings. This branch also
+includes an offscreen renderer comparison. The classic orientation uses the
+existing renderer. Optional lighting and heat effects work in the classic
+and live 3D views.
 
 ## Intended experience
 
@@ -22,31 +30,72 @@ and enabled by default, with separate Graphics switches in either view.
 
 ## Fit with the engine
 
-The [Full tier](../../src/app/runtime_full.cpp) already uses
+The [Full tier](../../src/totala/app/runtime_full.cpp) already uses
 [GPU asset preparation](../../src/present/gpu-world/README.md) for terrain,
-sprites and model meshes. Its [card commands](../../src/app/card/README.md)
-carry projected 2D vertices. Keep that working path while introducing a
-renderer seam before projection and classic draw ordering.
+sprites and model meshes. Its [card commands](../../src/present/card/README.md)
+carry projected 2D vertices. That path stays, and so does the picture the
+processor draws.
 
-Use a `RendererHooks` table with a context pointer and operations for
-capabilities, resource creation, resizing, drawing and teardown. The app
-owns renderer selection, input and fallback. Renderer implementations read
-canonical state and shared decoded assets; they own graphics resources and
-presentation-only caches. They must not change simulation, saved-game
-layouts, gameplay visibility or random streams.
+The renderer seam
+([src/present/renderer](../../src/present/renderer/README.md),
+`oa::present::renderer`) is the path from a prepared frame to the renderer
+that draws it. A renderer registers hooks: a context pointer, and operations
+for capabilities, creating resources, resizing, drawing and teardown. A null
+operation is skipped. The draw is that picture's own draw, and the context
+is that picture's own state. The seam asks whether the registered renderer
+has the capability a setting needs. Where it does not, the setting is
+refused and the classic view is what draws. Failing to create resources
+refuses the same way. What a built-in renderer can do is its row of
+`renderer_table`, and that row's type is the seam's `Capabilities`. Depth,
+programmable materials, heat distortion and replacement models are claims of
+their own, written in that one place. A renderer that claims replacement
+models draws a unit from the model an installed graphics pack gives, with
+the pack's pictures and the owner's colour: Software and Hardware 2D claim
+it and read nothing else of a pack, the processor drawing the model through
+the raster both games share (`model_pipeline::draw_mesh`); Full 3D claims it
+beside programmable materials, which bring a pack's other parts. Full 3D
+alone claims depth and heat distortion.
+Both games' Software and Hardware 2D draw a pack's models this way. In
+Kingdoms the walk of the world records a replaced unit as a mesh with no
+rectangle of the game's own picture, and its display draws that mesh at its
+place among the others (`present::scene::PackDraws`), from planes kept until
+the unit moves or shows otherwise. Kingdoms' Full 3D draws a pack's
+pictures of units, terrain and sprites, and its unit shaders, from both
+views. The card executor has no shader stage, so while a ready shader draws a
+unit of the view from above, the live picture draws that view through an
+unturned camera (`LivePictureHooks::shades`, `MatchCamera::above`), and the
+card lays it down as it does a turned one. Total Annihilation draws no replacement
+sprite yet.
 
-Start with built-in registered renderers: the existing classic paths and an
-experimental 3D path. Defer dynamic library loading and a stable external
-binary interface. Future extension registration should use the existing
-[extension boundary](../../src/app/include/oa/app/extension.hpp), with the
+The app owns renderer selection, input and fallback
+([renderer_registry.hpp](../../src/app/shell/include/oa/app/shell/renderer_registry.hpp),
+[renderer_hooks.hpp](../../src/totala/app/renderer_hooks.hpp)). Those hooks say
+which renderer is up. The seam says how a frame is drawn once it is.
+Renderer implementations read canonical state and shared decoded assets;
+they own graphics resources and presentation-only caches. They must not
+change simulation, saved-game layouts, gameplay visibility or random
+streams. The picture's draw reads the prepared frame. The seam does not
+read that frame, and it does not write the simulation.
+
+The battlefield pictures are registered on the seam by the app. The
+session holds one classic slot and one live slot. Software and Hardware 2D
+enter the classic slot (the world bands). Full 3D enters the live slot
+(its turned view). While it is chosen, the card executor is the classic
+slot beside it. The seam does not
+draw the megamap, the fog passes, the HUD, the far view, `compose_overlay`,
+or the rest of the presentation outside those pictures.
+
+Dynamic library loading and a stable external binary interface stay
+deferred. Future extension registration should use the existing
+[extension boundary](../../src/totala/app/include/oa/app/extension.hpp), with the
 required contract version change. Graphics access must follow the engine's
 [runtime loading rule](conventions.md#link-no-graphics-api).
 
-Separate renderer capabilities from the Full setting: existing Full support
-does not imply support for depth buffers, programmable materials or heat
-distortion. Refuse unsupported options clearly and retain the classic
-fallback. A fallback resets camera orientation while retaining its map
-focus; the match continues unchanged.
+A fallback resets camera orientation while retaining its map focus; the
+match continues unchanged. The native live-renderer check is that case:
+turning a classic view under Full pulls the place in, and turning back
+leaves the classic place and its remembered centre, with the frame still
+drawn (`BattleCamera::settle_turn`).
 
 ## The built-in renderers
 
@@ -54,30 +103,33 @@ The renderer table
 ([engine_settings.hpp](../../src/ui/engine-settings/include/oa/ui/engine_settings.hpp),
 `renderer_table`) describes each renderer once: its word in the preferences
 and on `--renderer`, its caption, the level of hardware acceleration it
-presents with, what it can do (`RendererCapabilities`: uses the card, draws
-the battlefield on the card, has the turned view, places that view on the
-card, draws the effects) and the renderer it falls back to.
+presents with, what it can do (`RendererCapabilities`, the seam's
+`Capabilities`: uses the card, draws the battlefield on the card, has the
+turned view, places that view on the card, draws the effects, and on their
+own depth, programmable materials, heat distortion and replacement models)
+and the renderer it falls back to.
 
 | Renderer | Presents with | Adds over its fallback | Falls back to |
 | --- | --- | --- | --- |
 | Software | Off | the processor draws and scales every frame | none |
 | Hardware 2D | Basic | the accelerated presentation and its memory guard | Software |
-| Legacy 3D | Full | the battlefield drawn on the card; the turned view as 0.9.3 drew it | Hardware 2D |
-| Full 3D | Full | the turned view placed on the card | Legacy 3D |
+| Full 3D | Full | the battlefield drawn on the card; the turned view, placed on the card | Hardware 2D |
 
 Selection is pure
-([renderer_registry.hpp](../../src/app/include/oa/app/renderer_registry.hpp)):
+([renderer_registry.hpp](../../src/app/shell/include/oa/app/shell/renderer_registry.hpp)):
 the run asks for a renderer (`Runtime::asked_renderer`: a renderer flag,
 else the setting); the tier decision (`render_policy::decide_render_tier`,
 for the level the asked renderer presents with) says whether the card can
 present the frames and draw the battlefield; Full 3D's own facts
 (`TurnedCardFacts`: a full-3d-unusable record, the turned view's device,
-its piece transforms, its self-check) say whether the turned view can be
-placed on the card. `select_renderer` takes the asked renderer, or the first
-along its fallback chain whose needs that offer meets.
+its self-check) say whether the turned view can be placed on the card, and
+never take Full 3D off the card (`turned_view`: on the card, its models
+placed by the processor, or refused). `select_renderer` takes the asked
+renderer, or the first along its fallback chain whose needs that offer
+meets.
 
-The runtime's side ([renderer_hooks.hpp](../../src/app/renderer_hooks.hpp),
-[runtime_renderers.cpp](../../src/app/runtime_renderers.cpp)) gives each
+The runtime's side ([renderer_hooks.hpp](../../src/totala/app/renderer_hooks.hpp),
+[runtime_renderers.cpp](../../src/totala/app/runtime_renderers.cpp)) gives each
 renderer hooks: an availability probe, `up`, `attach`, a part of each frame,
 and `detach`. Each renderer builds on the one it falls back to: switching
 detaches from the top what the new renderer does not build on, then attaches
@@ -91,18 +143,26 @@ those capabilities; `live_renderer_active` asks the active renderer for a
 turned view.
 
 Every step down is a renderer record told once on the main menu
-([renderer_records.hpp](../../src/app/include/oa/app/renderer_records.hpp)):
+([renderer_records.hpp](../../src/app/shell/include/oa/app/shell/renderer_records.hpp)):
 accelerated-unusable (now Software), full-unusable (now Hardware 2D) and
-full-3d-unusable (now Legacy 3D). Full 3D checks itself once per 3D device,
+full-3d-unusable (still Full 3D, with less of its turned view). Full 3D
+checks itself once per 3D device,
 adapter and engine build
-([full_3d_check.hpp](../../src/app/full_3d_check.hpp)): at the first frame
+([full_3d_check.hpp](../../src/totala/app/full_3d_check.hpp)): at the first frame
 of a match in its own window it places a small scene of piece chains with
 the turned view's compute pass, and holds every vertex, bit for bit, to
-where the processor places it. A pass is cached as `full-3d-checked`; a
-failure, or a device or placement that cannot be made, records
-full-3d-unusable and draws as Legacy 3D from that frame.
+where the processor places it. A pass is cached as `full-3d-checked`. A
+failure records full-3d-unusable as `check`, and Full 3D draws on with the
+processor placing the turned view's models
+(`renderer_live_gpu::Context::placement_allowed`); the default view does
+not change. A device that cannot be made records it as `card`, and Full 3D
+draws on with the turn refused: the camera is told that no turned view is
+drawable, and a drag or key that asks for one is answered in the match's
+messages (`Runtime::tell_turn_refused`). Either record is honoured by the
+next start, which says so once on the main menu.
 `--fail-full-3d-check` forces the failure, for checks and for showing the
-fallback.
+step down; under SDL's dummy video driver no device is made, so there it
+shows the refused turn.
 
 Full 3D's two keys belong to the graphics device its turned view draws on,
 not to the window's renderer, which may be another interface on another
@@ -154,8 +214,15 @@ Graphics settings keep is written or removed (see
    whenever it attaches, and `frame` for its part of each frame, or null. Its
    implementation owns its graphics resources; it reads canonical state and
    never changes the simulation, saved games or random streams. A renderer
-   of its own module, like Legacy 3D, is selected from its `attach` and
-   `detach` (as `use_turned_module` selects the turned view's module).
+   of its own module is selected from its `attach` and `detach`.
+   The picture itself is drawn through the seam. Register it with
+   `bind_picture` on the classic path or the live path, with its own draw
+   and its own state as the context, and hand the frame over with `present`.
+   The prepared frame stays in the app; the seam does not read it. A setting
+   the registration's capabilities do not include is refused, and the classic
+   view draws. Where the game decides the turned view or the effects, it asks
+   the registered picture, or checks the same row through the seam. Heat
+   distortion is that row's claim and stays the player's setting.
 4. **Fall back and tell.** If it can fail where its fallback cannot, give it
    a record in `renderer_records.hpp` (a key, `RecordKind`, `NoticeKind`, the
    notice's text in `runtime_notices.cpp`) naming the renderer the game now
@@ -168,7 +235,7 @@ Graphics settings keep is written or removed (see
 
 ## The main visual risk
 
-The [classic camera](../../src/present/world-renderer/src/camera.cpp)
+The [classic camera](../../src/totala/present/world-renderer/src/camera.cpp)
 projects approximately as `screen_x = x`, `screen_y = z - height / 2`,
 before camera offset, zoom and integer rounding. A conventional overhead
 camera will not reproduce that picture.
@@ -244,8 +311,12 @@ changing save bytes.
 
 ## Sequence and acceptance
 
-1. Prove the renderer seam and classic projection with effects disabled.
-   Resolve visible alignment or occlusion errors before broadening coverage.
+1. The renderer seam is in place: Software and Hardware 2D's world bands,
+   the card executor, and Full 3D's turned view draw through
+   it, and a missing capability refuses the setting. The megamap, the fog
+   passes, the HUD, the far view and `compose_overlay` do not. Prove the
+   classic projection with effects disabled, and resolve visible alignment
+   or occlusion errors before broadening coverage.
 2. Prove constrained motion and all cursor-to-world operations; tune limits
    against representative terrain and sprite art.
 3. Prove optional effects independently, including fog, pause, reset and
@@ -347,8 +418,9 @@ each as thick as the build outline at the zoom and at least as many pixels as
 the window's rows are of the game's 480, so that it is not a hairline on a
 tall window or a zoomed-in view;
 queued build-site dragging follows the rotated view. Backtick toggles health
-bars at the projected unit positions; squad digits and self-destruct counts
-also follow the units. A complete building ghost remains incomplete. Returning
+bars at the projected unit positions; squad digits also follow the units. A
+unit counting down to destroy itself carries no number, as in the original:
+its owner hears the count. A complete building ghost remains incomplete. Returning
 to the menu discards the camera orientation. The saved Unlocked Camera setting
 applies when the next camera gesture begins.
 
@@ -500,9 +572,9 @@ over units. Order markers remain overlays, as in the classic view.
 The preview draws through SDL's GPU interface on Metal or Vulkan: SDL
 chooses Metal on Apple systems and Vulkan elsewhere, and `SDL_GPU_DRIVER`
 names one. Each stage is written once, in Vulkan's GLSL, in
-`src/app/shaders/`; `tools/make_live_shaders.py` compiles it to SPIR-V and,
+`src/totala/app/shaders/`; `tools/make_live_shaders.py` compiles it to SPIR-V and,
 through SPIR-V, to Metal shading language, in
-`src/app/renderer_live_shaders.inc`, which is committed, so the build needs
+`src/totala/app/renderer_live_shaders.inc`, which is committed, so the build needs
 no shader tools, and the `live-shaders` check makes it afresh where the
 tools are installed. Windows's own graphics interface has no form yet: on
 Windows the preview needs a Vulkan driver. On a Mac, Vulkan through a translation layer such as
@@ -531,10 +603,18 @@ as a low or zoomed-out view of a large map does, packs the tiles nearest the
 camera at full detail and the rest at half, a quarter or an eighth of their
 pixels; a frame whose tiles fit keeps them all at full detail. Far out over a
 large map, the ground is drawn from every second, fourth or eighth height
-sample when its triangles would pass the frame's limit. A frame that still
+sample when its triangles would pass the frame's limit. A frame whose units,
+scenery, shadows and effects alone are more than the atlas holds packs them at
+half their edges, or a quarter, over the same places, and at full size again
+once the camera has moved and come to rest where they fit. A size refused to a
+camera at rest, or a larger one, is not tried again for about a minute, unless the
+view then draws a quarter less, since trying it is a pause the player sees. A camera
+at rest empties the atlas to pack it afresh, but it first counts out the places of
+what the last frame drew, so that a size or a share of rows that cannot hold it is
+passed over before anything is written. A frame that still
 needs more room than the renderer has goes back to the last camera drawn, so a
-turn or a zoom stops there; only a failure of the card puts the classic view
-back.
+turn or a zoom stops there, and the game says so once with the reason; only a
+failure of the card puts the classic view back.
 Terrain minification blends averaged texture levels, with each tile clamped to
 its own texels. Level selection uses output pixels independently of the
 anti-aliasing factor; sprites retain nearest sampling.

@@ -11,6 +11,7 @@
 
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oamut.hpp"
+#include "oa/app/package_install/prompts.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/formats/png.hpp"
@@ -40,6 +41,13 @@ namespace png = oa::formats::png;
 namespace raw = oa::test::raw_zip;
 namespace zip = oa::formats::zip;
 using install::Change;
+
+/// Returns the kind the tests install, whose words the prompts show.
+///
+/// @return the mutator kind
+const install::PackageKind& tested_kind() {
+    return *install::find_kind("oamut");
+}
 
 /// The mutator the tests install.
 constexpr std::string_view kId = "steady-hands";
@@ -300,7 +308,7 @@ void expect_refused(
     const auto opened = install::open_package(file);
     OA_CHECK(!opened.package);
     OA_CHECK(opened.problem.refusal == refusal);
-    const std::string sentence = oamut::refusal_text(opened.problem);
+    const std::string sentence = install::refusal_text(tested_kind(), opened.problem);
     OA_CHECK(sentence.find(phrase) != std::string::npos);
     if (sentence.find(phrase) == std::string::npos)
         std::fprintf(stderr, "refusal: %s\n", sentence.c_str());
@@ -354,8 +362,9 @@ void test_installs(const Scratch& scratch) {
     same.version = "1.0";
     same.revision = 0;
     same.origin = file_origin();
-    const install::PackagePrompt reinstall =
-        oamut::question_prompt(again.plan, same, "steady-hands-1.0.oamut", mutators, true);
+    const install::PackagePrompt reinstall = install::question_prompt(
+        tested_kind(), again.plan, same, "steady-hands-1.0.oamut", mutators, true
+    );
     OA_CHECK(reinstall.prompt.title == "REINSTALL MUTATOR");
     OA_CHECK(!reinstall.prompt.paragraphs.empty());
     OA_CHECK(reinstall.prompt.paragraphs[0].text.find("revision 0") != std::string::npos);
@@ -430,8 +439,9 @@ void test_catalogue(const Scratch& scratch) {
     harbour.name = "Steady Hands";
     harbour.version = "2.0";
     harbour.origin = catalogue_origin("harbour", 1, {});
-    const install::PackagePrompt prompt =
-        oamut::question_prompt(other.plan, harbour, "steady-hands-2.oamut", mutators, false);
+    const install::PackagePrompt prompt = install::question_prompt(
+        tested_kind(), other.plan, harbour, "steady-hands-2.oamut", mutators, false
+    );
     OA_CHECK(prompt.prompt.title == "REPLACE MUTATOR");
     OA_CHECK(!prompt.prompt.paragraphs.empty());
     OA_CHECK(
@@ -459,7 +469,7 @@ void test_not_a_pack(const Scratch& scratch) {
     problem.refusal = refused.plan.refusal;
     problem.subject = std::string(kId);
     OA_CHECK(
-        oamut::refusal_text(problem) ==
+        install::refusal_text(tested_kind(), problem) ==
         "The folder steady-hands does not hold this mutator. It is left as it is."
     );
     std::ifstream in(notes, std::ios::binary);
@@ -675,7 +685,7 @@ void test_refusals(const Scratch& scratch) {
     const auto opened = install::open_package(deep_file);
     OA_CHECK(!opened.package && opened.problem.refusal == install::Refusal::too_many_folders);
     OA_CHECK(
-        oamut::refusal_text(opened.problem).find("more than a mutator may take") !=
+        install::refusal_text(tested_kind(), opened.problem).find("more than a mutator may take") !=
         std::string::npos
     );
     OA_CHECK(!fs::exists(scratch.path() / "Mutators"));
@@ -685,8 +695,9 @@ void test_installed_prompt() {
     install::Incoming incoming{};
     incoming.name = "Steady Hands";
     incoming.version = "1.0";
-    const install::PackagePrompt made =
-        oamut::installed_prompt(incoming, fs::path("Mutators") / "steady-hands", true);
+    const install::PackagePrompt made = install::installed_prompt(
+        tested_kind(), incoming, fs::path("Mutators") / "steady-hands", true
+    );
     OA_CHECK(made.prompt.title == "MUTATOR INSTALLED");
     OA_CHECK(!made.prompt.paragraphs.empty());
     OA_CHECK(
@@ -696,7 +707,8 @@ void test_installed_prompt() {
     OA_CHECK(!offers_play(made));
     install::ChangeResult result{};
     result.changed = true;
-    const install::PackagePrompt updated = oamut::updated_prompt(
+    const install::PackagePrompt updated = install::updated_prompt(
+        tested_kind(),
         Change::replace,
         incoming,
         install::InstalledPackage{},

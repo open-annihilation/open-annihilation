@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/data/languages.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <algorithm>
 #include <array>
@@ -280,6 +281,10 @@ void ensure_seeded() {
 
 } // namespace
 
+bool names_system(std::string_view text) noexcept {
+    return same_tag(text, system_choice);
+}
+
 std::span<const Language* const> known_languages() noexcept {
     ensure_seeded();
     const std::vector<const Language*>& live = registry().live;
@@ -315,6 +320,11 @@ bool drawable(const Language& language) noexcept {
 
 bool playable(const Language& language) noexcept {
     return language.source != Source::available && drawable(language);
+}
+
+bool game_font_language(const Language& language) noexcept {
+    return language.source == Source::built_in && language.needs == TextNeeds::game_fonts &&
+           playable(language);
 }
 
 bool turns_unicode_chat_on(const Language& language, bool pack_asks) noexcept {

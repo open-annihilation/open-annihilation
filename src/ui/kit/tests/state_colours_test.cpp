@@ -4,6 +4,7 @@
 // Each colour-vision mode's health, build-site and resource slots, and the
 // kit's ok, caution, danger and information colours. Off leaves both as
 // they are today, and no mode moves the focus ring.
+#include "ink.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/kit/state_colours.hpp"
@@ -14,6 +15,7 @@
 #include <span>
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace vision = oa::present::colour_vision;
 
 namespace {
@@ -134,8 +136,8 @@ void resource_figures_follow_the_mode() {
     OA_CHECK(held[kBad] == 211);
 }
 
-void expect_rgb(kit::Colour ink, uint8_t red, uint8_t green, uint8_t blue) {
-    OA_CHECK(ink == (kit::Colour{red, green, blue}));
+void expect_rgb(Ink ink, uint8_t red, uint8_t green, uint8_t blue) {
+    OA_CHECK(ink == (Ink{red, green, blue}));
 }
 
 void expect_tone(kit::StateTone tone, uint8_t red, uint8_t green, uint8_t blue) {
@@ -171,8 +173,8 @@ void state_colours_follow_the_mode() {
     vision::set_active(vision::Mode::tritanopia, false);
     expect_tone(kit::StateTone::ok, 0x5A, 0xA9, 0xF0);
     expect_tone(kit::StateTone::caution, 0xE0, 0xB0, 0x4F);
-    OA_CHECK(kit::state_ink(kit::StateTone::caution) == kit::colour::lock);
-    OA_CHECK(kit::state_tint(kit::StateTone::caution) == kit::colour::caution_tint);
+    OA_CHECK(Ink{kit::state_ink(kit::StateTone::caution)} == kit::colour::lock);
+    OA_CHECK(Ink{kit::state_tint(kit::StateTone::caution)} == kit::colour::caution_tint);
     expect_tone(kit::StateTone::danger, 0xF4, 0x51, 0x1E);
     expect_tone(kit::StateTone::information, 0xD6, 0xD6, 0xD6);
     OA_CHECK(kit::state_ok_words() == kit::state_ink(kit::StateTone::ok));
@@ -189,8 +191,8 @@ void the_focus_ring_stays() {
     const kit::Colour accent = kit::colour::accent;
     const kit::Colour ring = kit::colour::focus;
     OA_CHECK(ring == kit::colour::accent_light);
-    OA_CHECK((accent == kit::Colour{0x9c, 0xcc, 0x3c}));
-    OA_CHECK((ring == kit::Colour{0xb6, 0xe0, 0x5a}));
+    OA_CHECK((accent == Ink{0x9c, 0xcc, 0x3c}));
+    OA_CHECK((ring == Ink{0xb6, 0xe0, 0x5a}));
     for (const vision::Mode mode : {
              vision::Mode::off,
              vision::Mode::protanopia,

@@ -13,6 +13,11 @@
 
 namespace oa::platform {
 
+/// Reads the process's combined user and kernel CPU time.
+///
+/// @return microseconds since process start, or empty if unavailable
+[[nodiscard]] std::optional<uint64_t> process_cpu_microseconds() noexcept;
+
 /// Returns the host millisecond tick count.
 ///
 /// @return milliseconds since an arbitrary process-local origin, wrapping at

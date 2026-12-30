@@ -222,13 +222,18 @@ LoginAnswer parse_login_answer(std::string_view body) {
     return answer;
 }
 
-ShareAnswer interpret_share(int status, std::string_view body, std::optional<int64_t> retry_after) {
+ShareAnswer interpret_share(
+    int status, std::string_view body, std::optional<int64_t> retry_after, platform::GameId game
+) {
+    const platform::RecordingList& list = platform::game_identity(game).recordings;
     ShareAnswer answer;
     answer.status = status;
     if (status == 201) {
-        const FeedEntryResult entry = parse_replay_entry(body);
+        const FeedEntryResult entry = parse_replay_entry(body, game);
         if (entry.status != FeedStatus::entry) {
             answer.outcome = ShareOutcome::unreadable;
+            if (list.named())
+                answer.sentence = share_not_answered;
             return answer;
         }
         answer.outcome = ShareOutcome::shared;
@@ -268,14 +273,18 @@ ShareAnswer interpret_share(int status, std::string_view body, std::optional<int
     }
     if (status == 422 && error.error == "invalid_replay") {
         answer.outcome = ShareOutcome::refused;
-        answer.sentence = error.message;
-        if (!error.reason.empty())
-            answer.code = error.reason;
+        if (list.named() && error.reason == "later_version")
+            answer.sentence = recording_version_unknown;
+        else if (list.named() && error.reason == "not_oademo")
+            answer.sentence = list.not_offered;
+        else
+            answer.sentence = error.message;
         return answer;
     }
-    if (status == 429 && error.error == "rate_limited") {
+    const bool busy = list.named() && error.error == "busy";
+    if (status == 429 && (error.error == "rate_limited" || busy)) {
         answer.outcome = ShareOutcome::refused;
-        answer.sentence = std::string(shared_for_today);
+        answer.sentence = busy ? error.message : std::string(shared_for_today);
         answer.retry_after = retry_after;
         add_retry(answer.sentence, retry_after);
         return answer;

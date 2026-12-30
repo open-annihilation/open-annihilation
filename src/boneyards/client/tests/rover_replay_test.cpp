@@ -121,6 +121,64 @@ fs::path scratch_directory() {
     return root;
 }
 
+// The first server the session lists, which a login screen chooses.
+std::string first_server(const BoneyardsService& service) {
+    std::string first;
+    service.list_servers(
+        service.user,
+        [](void* found, const char* location) {
+            auto& name = *static_cast<std::string*>(found);
+            if (name.empty())
+                name = location;
+        },
+        &first
+    );
+    CHECK(!first.empty());
+    return first;
+}
+
+// A login that names no server of the list reaches none, as with Rover, and
+// leaves the replay's answers for the next one.
+void test_unlisted_server() {
+    char error[0x200] = {};
+    CHECK(rover_replay_install(kAlphaReplay, error, sizeof error));
+    *rover_session() = RoverSession{};
+    BoneyardsService service = rover_session_service();
+    std::string said;
+    ServiceEvents events{};
+    events.user = &said;
+    events.login_status = [](void* user, const char* text) {
+        *static_cast<std::string*>(user) += std::string(text) + "\n";
+    };
+    service.set_events(service.user, &events);
+    CHECK(service.activate(service.user) == ActivationResult::ok);
+    const std::string listed = first_server(service);
+    LoginRequest request{};
+    request.user_name = "oa_check";
+    request.password = "secret";
+    ReplayLogin asked{};
+    for (const char* server : {"", "Nowhere"}) {
+        said.clear();
+        request.server_name = server;
+        CHECK(service.login(service.user, &request) == ServiceResult::pending);
+        pump(service, 4);
+        CHECK(said == "Server Not responding\nTry a different server or come back later\n");
+        CHECK(rover_replay_login(&asked) && std::strcmp(asked.server, server) == 0);
+        CHECK(rover_session()->record.level < SessionLevel::logged_in);
+    }
+    request.server_name = listed.c_str();
+    CHECK(service.login(service.user, &request) == ServiceResult::pending);
+    pump_until(service, [] {
+        return rover_session()->record.level == SessionLevel::dossier_loaded;
+    });
+    CHECK(rover_session()->record.level == SessionLevel::dossier_loaded);
+    CHECK(rover_replay_login(&asked) && asked.server == listed);
+    service.close(service.user);
+    pump(service, 2);
+    service.set_events(service.user, nullptr);
+    rover_replay_uninstall();
+}
+
 void test_alpha_login() {
     char error[0x200] = {};
     CHECK(rover_replay_install(kAlphaReplay, error, sizeof error));
@@ -137,6 +195,7 @@ void test_alpha_login() {
 
     screens::boneyards_open(nav, screens::ByScreen::login);
     std::snprintf(nav->login.name, sizeof nav->login.name, "guest");
+    std::snprintf(nav->login.server, sizeof nav->login.server, "%s", first_server(service).c_str());
     screens::login_on_control(&nav->login, screens::LoginControl::guest_radio);
     screens::login_on_control(&nav->login, screens::LoginControl::login_button);
     CHECK(nav->login.state == screens::LoginState::connecting);
@@ -216,6 +275,13 @@ ServiceEvents room_events() {
             std::to_string(last)
         );
     };
+    events.area_listed =
+        [](void*, uint32_t area_id, const char* name, int32_t activity, bool last) {
+            g_room_events.push_back(
+                "area " + std::to_string(area_id) + "," + name + "," + std::to_string(activity) +
+                "," + std::to_string(last)
+            );
+        };
     events.room_updated = [](void*,
                              int32_t change,
                              uint32_t area_id,
@@ -455,6 +521,7 @@ void test_locate() {
     if (located.size() == 1) {
         const LocateReport& r = located[0];
         CHECK(r.status == 3 && std::strcmp(r.user_name, "Fighter") == 0);
+        CHECK(r.user_id == 20);
         CHECK(r.area_id == 1801 && r.room_id == 5 && r.pass_required == 1);
         CHECK(std::strcmp(r.game_id, "4f1c2d3e") == 0);
         CHECK(std::strcmp(r.game_name, "Duel at dawn") == 0);
@@ -492,7 +559,8 @@ void test_rooms() {
         "entered 1801 1 0\n"
         "entered 1801 2 3\n"
         "delay 2\n"
-        "member 1801 1 9 2 3 12 C Dan\n"
+        "member 1801 1 9 2 3 12 C Dan house 42\n"
+        "member 1801 1 11 1 3 0 A Fay\n"
         "member 1801 2 10 1 3 0 A Eve\n"
         "said 1801 1 9 hello  there\n"
     );
@@ -502,7 +570,12 @@ void test_rooms() {
         std::fprintf(stderr, "%s\n", error);
     *rover_session() = RoverSession{};
     BoneyardsService service = rover_session_service();
-    const ServiceEvents events = room_events();
+    ServiceEvents events = room_events();
+    events.member_house = [](void*, uint32_t user_id, uint32_t house_id) {
+        g_room_events.push_back(
+            "house " + std::to_string(user_id) + "," + std::to_string(house_id)
+        );
+    };
     service.set_events(service.user, &events);
     CHECK(service.activate(service.user) == ActivationResult::ok);
     g_room_events.clear();
@@ -519,7 +592,14 @@ void test_rooms() {
     pump(service, 1);
     CHECK_EVENTS({});
     pump(service, 1);
-    CHECK_EVENTS({"member 0,9,Dan,2,3,12,C", "chat 0,9,hello  there"});
+    // A member with no recorded house is reported in none, whatever the one before had.
+    CHECK_EVENTS(
+        {"member 0,9,Dan,2,3,12,C",
+         "house 9,42",
+         "member 0,11,Fay,1,3,0,A",
+         "house 11,0",
+         "chat 0,9,hello  there"}
+    );
 
     CHECK(
         service.switch_room(service.user, 1801, 2, "pw", 1801, 1, "Vault") == ServiceResult::pending
@@ -542,6 +622,8 @@ void login(const BoneyardsService& service) {
     LoginRequest request{};
     request.user_name = "oa_check";
     request.password = "pw";
+    const std::string server = first_server(service);
+    request.server_name = server.c_str();
     CHECK(service.login(service.user, &request) == ServiceResult::pending);
 }
 
@@ -595,6 +677,10 @@ void test_chat_verbs() {
         "created 1801 6 Den\n"
         "update 0 1801 6 1 3 1 Den|Our den|Me\n"
         "created 0 0 Taken\n"
+        "delay 1\n"
+        "area 7 2 The War Room\n"
+        "area 8201 1 Darien\n"
+        "area 8 0 Veruna\n"
     );
     char error[0x200] = {};
     CHECK(rover_replay_install(path.c_str(), error, sizeof error));
@@ -677,24 +763,33 @@ void test_chat_verbs() {
     pump(service, 1);
     CHECK_EVENTS({"left 1"});
 
-    CHECK(rover_replay_sent_count() == 12);
-    CHECK(sent_matches(0, ReplayRequest::say, 1801, 1, "", "hello"));
+    // Only the areas the mask admits are listed; a page by id names no one.
+    CHECK(service.request_areas(service.user, 0x2000, 0) == ServiceResult::pending);
+    pump(service, 1);
+    CHECK_EVENTS({"area 7,The War Room,2,0", "area 8,Veruna,0,1"});
+    CHECK(service.page_user_id(service.user, 9, "back") == ServiceResult::pending);
+
+    CHECK(rover_replay_sent_count() == 14);
+    CHECK(sent_matches(0, ReplayRequest::enter_room, 1801, 1, "", ""));
+    CHECK(sent_matches(1, ReplayRequest::say, 1801, 1, "", "hello"));
     ReplaySent whisper{};
     CHECK(
-        rover_replay_sent(1, &whisper) && whisper.target_user_id == 7 &&
+        rover_replay_sent(2, &whisper) && whisper.target_user_id == 7 &&
         std::strcmp(whisper.text, "psst") == 0
     );
-    CHECK(sent_matches(2, ReplayRequest::page, 0, 0, "Rex", "yo"));
-    CHECK(sent_matches(3, ReplayRequest::say, 1801, 1, "", "before"));
-    CHECK(sent_switch(4, 1801, 2, 1801, 1, "pw"));
-    CHECK(sent_matches(5, ReplayRequest::say, 1801, 1, "", "after"));
-    CHECK(sent_matches(6, ReplayRequest::create_room, 1801, 0, "Unheard", ""));
-    CHECK(sent_matches(8, ReplayRequest::create_room, 1801, 0, "DEN", "Our den"));
+    CHECK(sent_matches(3, ReplayRequest::page, 0, 0, "Rex", "yo"));
+    CHECK(sent_matches(4, ReplayRequest::say, 1801, 1, "", "before"));
+    CHECK(sent_switch(5, 1801, 2, 1801, 1, "pw"));
+    CHECK(sent_matches(6, ReplayRequest::say, 1801, 1, "", "after"));
+    CHECK(sent_matches(7, ReplayRequest::create_room, 1801, 0, "Unheard", ""));
+    CHECK(sent_matches(9, ReplayRequest::create_room, 1801, 0, "DEN", "Our den"));
     ReplaySent created{};
-    CHECK(rover_replay_sent(8, &created) && std::strcmp(created.password, "secret") == 0);
-    CHECK(sent_matches(10, ReplayRequest::leave_room, 1801, 2, "", ""));
-    CHECK(sent_matches(11, ReplayRequest::say, 1801, 2, "", "gone"));
-    CHECK(!rover_replay_sent(12, &created));
+    CHECK(rover_replay_sent(9, &created) && std::strcmp(created.password, "secret") == 0);
+    CHECK(sent_matches(11, ReplayRequest::leave_room, 1801, 2, "", ""));
+    CHECK(sent_matches(12, ReplayRequest::say, 1801, 2, "", "gone"));
+    CHECK(sent_matches(13, ReplayRequest::page, 0, 0, "", "back"));
+    CHECK(rover_replay_sent(13, &created) && created.target_user_id == 9);
+    CHECK(!rover_replay_sent(14, &created));
     service.close(service.user);
     pump(service, 2);
     service.set_events(service.user, nullptr);
@@ -753,6 +848,9 @@ void test_profiles() {
         "ladder_profile 7 4 2 SCORE int 1640\n"
         "delay 1\n"
         "profile 9 LOGINNAME string Dan the Man\n"
+        "reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=0>]}\n"
+        "crusades_reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=0>]}\n"
+        "reply {[Rover<S:command=profile_updated><U:user_id=1><I:result=1>]}\n"
     );
     char error[0x200] = {};
     CHECK(rover_replay_install(path.c_str(), error, sizeof error));
@@ -795,6 +893,54 @@ void test_profiles() {
     service.request_profile(service.user, 9, record_profile, record_ladder, nullptr);
     pump(service, 4);
     CHECK_EVENTS({"profile 9,Dan the Man,-,-"});
+
+    // Each recorded player has a name of their own.
+    ReplayProfile recorded{};
+    CHECK(rover_replay_profile(7, &recorded));
+    CHECK(std::strcmp(recorded.name, "Ghost_Commander") == 0);
+    CHECK(rover_replay_profile(9, &recorded) && std::strcmp(recorded.name, "Dan the Man") == 0);
+
+    // A record that asks for no reply leaves them to the profile changes.
+    const std::size_t before = rover_replay_sent_count();
+    CHECK(rover_call_send_score_report_message(0x709, "a1b2c3d4", 0x21, "gg"));
+    pump(service, 3);
+    CHECK(rover_replay_sent_count() == before + 1);
+
+    // Each profile change takes the file's next reply, past the Crusades' own.
+    ProfileEdits edits{};
+    edits.count = 1;
+    edits.fields[0].key = "BIOBOX";
+    std::snprintf(edits.fields[0].value, sizeof edits.fields[0].value, "%s", "Keeper");
+    std::vector<bool> answers;
+    const auto updated = [](void* context, bool ok) {
+        static_cast<std::vector<bool>*>(context)->push_back(ok);
+    };
+    for (int i = 0; i < 2; ++i) {
+        CHECK(
+            service.submit_profile(service.user, 1, &edits, updated, &answers) ==
+            ServiceResult::pending
+        );
+        pump(service, 3);
+    }
+    CHECK((answers == std::vector<bool>{true, false}));
+    service.close(service.user);
+
+    // Installed again, the file answers from its first reply.
+    pump(service, 3);
+    CHECK(rover_replay_install(path.c_str(), error, sizeof error));
+    *rover_session() = RoverSession{};
+    service = rover_session_service();
+    service.set_events(service.user, &events);
+    CHECK(service.activate(service.user) == ActivationResult::ok);
+    g_sink = Sink{};
+    login(service);
+    pump_until(service, [] { return g_sink.session.level == SessionLevel::dossier_loaded; });
+    answers.clear();
+    CHECK(
+        service.submit_profile(service.user, 1, &edits, updated, &answers) == ServiceResult::pending
+    );
+    pump(service, 3);
+    CHECK((answers == std::vector<bool>{true}));
     service.close(service.user);
     pump(service, 2);
     service.set_events(service.user, nullptr);
@@ -926,8 +1072,8 @@ void test_alpha_chat() {
         rover_replay_sent(0, &sector) && sector.request == ReplayRequest::record &&
         std::strcmp(sector.text, "{[WarManager<U:area_id=0><S:command=get_sector>]}") == 0
     );
-    CHECK(sent_switch(4, 1796, 1, 1801, 1, ""));
-    CHECK(sent_matches(5, ReplayRequest::leave_room, 1796, 1, "", ""));
+    CHECK(sent_switch(6, 1796, 1, 1801, 1, ""));
+    CHECK(sent_matches(7, ReplayRequest::leave_room, 1796, 1, "", ""));
     service.close(service.user);
     pump(service, 2);
     service.set_events(service.user, nullptr);
@@ -1080,6 +1226,9 @@ void test_launch() {
     g_launch_areas.clear();
     ServiceEvents events{};
     events.launch = [](void*, const LaunchReport* launch) {
+        // A host reply without mapping or sight starts Mapped with True sight.
+        if (launch && launch->creator)
+            CHECK(launch->mapping == 2 && launch->los == 1);
         g_launch_areas.push_back(launch != nullptr ? launch->area_id : 0);
         g_launch_events.push_back(
             std::string("launch ") + launch->game_id + "," + launch->session + "," +
@@ -1215,6 +1364,9 @@ void test_battles() {
 
     g_battle_events.clear();
     CHECK(service.leave_battles(service.user, 1801) == ServiceResult::pending);
+    CHECK(
+        sent_matches(rover_replay_sent_count() - 1, ReplayRequest::leave_battles, 1801, 0, "", "")
+    );
     pump(service, 1);
     CHECK((g_battle_events == std::vector<std::string>{"done 0"}));
 
@@ -1251,9 +1403,12 @@ void test_malformed() {
         {"located Ghost 1 2\n", ":1: located takes"},
         {"located_field area_id uint 1801\n", ":1: located_field follows"},
         {"located Ghost 1 2 3\nlocated_field pass_req bool 1\n", ":2: a located field"},
+        {"area 1801 1\n", ":1: area takes"},
         {"room 1801 1 3 1 0\n", ":1: room takes"},
         {"entered 1801 1\n", ":1: entered takes"},
         {"member 1801 1 9 2 3 12 C\n", ":1: member takes"},
+        {"member 1801 1 9 2 3 12 C Dan 42\n", ":1: member takes"},
+        {"member 1801 1 9 2 3 12 C Dan house\n", ":1: member takes"},
         {"said 1801 1 9\n", ":1: said takes"},
         {"room 1801 1 3 1 0 A|B|C|D\n", ":1: room takes"},
         {"update 0 1801 1 2 1 0 Main\n", ":1: update follows"},
@@ -1265,7 +1420,7 @@ void test_malformed() {
         {"alert 0 |PROMOTION\n", ":1: alert takes"},
         {"alert ticker hi\n", ":1: alert takes"},
         {"echo maybe\n", ":1: echo takes"},
-        {"profile 7 ICON float 1\n", ":1: a profile field is int or string"},
+        {"profile 7 ICON float 1\n", ":1: a profile field is int, uint or string"},
         {"profile Ghost LOGINNAME string Ghost\n", ":1: profile takes"},
         {"profile 7 ICON int 8 9\n", ":1: a profile int"},
         {"ladder_profile 7 1 0 RANK bool 3\n", ":1: a ladder_profile field"},
@@ -1292,6 +1447,20 @@ void test_malformed() {
         if (!located)
             std::fprintf(stderr, "  got \"%s\", want \"%s\"\n", error, c.where);
     }
+    // Sixteen areas fit.
+    std::string areas;
+    for (int area = 1; area <= 16; ++area)
+        areas += "area " + std::to_string(area) + " 1 Hall\n";
+    char problem[0x200] = {};
+    CHECK(rover_replay_install(
+        write_replay("areas.replay", areas.c_str()).c_str(), problem, sizeof problem
+    ));
+    rover_replay_uninstall();
+    areas += "area 17 1 Hall\n";
+    CHECK(!rover_replay_install(
+        write_replay("areas.replay", areas.c_str()).c_str(), problem, sizeof problem
+    ));
+    CHECK(std::strstr(problem, ":17: too many areas") != nullptr);
     std::string long_line = "progress 4 0 0 0 ";
     long_line.append(0x900, 'x');
     const std::string path = write_replay("long.replay", (long_line + "\n").c_str());
@@ -1307,6 +1476,7 @@ void test_malformed() {
 int main() {
     const fs::path root = scratch_directory();
     rover_session_configure(root.string().c_str(), "");
+    test_unlisted_server();
     test_alpha_login();
     test_alpha_planets();
     test_delay();

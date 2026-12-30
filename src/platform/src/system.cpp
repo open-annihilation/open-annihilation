@@ -21,7 +21,10 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-#elif defined(__APPLE__)
+#else
+#include <sys/resource.h>
+#endif
+#if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #include <vector>
 #endif
@@ -32,6 +35,30 @@ std::atomic<ErrorSink> error_sink{nullptr};
 
 const std::chrono::steady_clock::time_point process_origin = std::chrono::steady_clock::now();
 } // namespace
+
+std::optional<uint64_t> process_cpu_microseconds() noexcept {
+#if defined(OA_WINDOWS_95)
+    return std::nullopt;
+#elif defined(_WIN32)
+    FILETIME created{}, exited{}, kernel{}, user{};
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+        return std::nullopt;
+    const auto ticks = [](FILETIME value) {
+        return (static_cast<uint64_t>(value.dwHighDateTime) << 32) |
+               static_cast<uint64_t>(value.dwLowDateTime);
+    };
+    return (ticks(kernel) + ticks(user)) / 10;
+#else
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0)
+        return std::nullopt;
+    const auto microseconds = [](const timeval& time) {
+        return static_cast<uint64_t>(time.tv_sec) * 1000000ull +
+               static_cast<uint64_t>(time.tv_usec);
+    };
+    return microseconds(usage.ru_utime) + microseconds(usage.ru_stime);
+#endif
+}
 
 uint32_t tick_ms() noexcept {
     const auto elapsed = std::chrono::steady_clock::now() - process_origin;

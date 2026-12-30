@@ -16,6 +16,7 @@ inline constexpr std::string_view show_selection = "Show selection";
 inline constexpr std::string_view show_health = "Show health bars";
 inline constexpr std::string_view player_names = "Player names";
 inline constexpr std::string_view shared_game = "Shared game";
+inline constexpr std::string_view recording_only = "Only while a recording plays";
 inline constexpr std::string_view hold_picture = "Hold picture";
 inline constexpr std::string_view thirds = "Thirds";
 inline constexpr std::string_view safe_area = "Safe area";

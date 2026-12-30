@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# The first OAShader, a reference for authors. It draws every cloaked unit
+# in place of the standard cloak, which blends the unit at half.
+oashader: 1
+id: predator-cloak
+name: Predator Cloak
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+licence: GPL-3.0-only. Original work of the Open Annihilation Authors.
+description: A cloaked unit is drawn as a refractive shimmer that bends what is behind it.
+stage: unit
+draws: cloaked
+source: predator-cloak.glsl
+inputs: [world, time, screen, scene]

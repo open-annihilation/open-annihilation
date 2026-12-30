@@ -10,6 +10,7 @@
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oakeys/manifest.hpp"
 #include "oa/formats/zip/writer.hpp"
+#include "oa/platform/files.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -25,13 +26,6 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 
 namespace oa::data::key_library {
 
@@ -339,28 +333,18 @@ bool write_text(const fs::path& file, std::string_view text, std::string& error)
     return true;
 }
 
-/// Replaces `to` with `from`. On Windows a plain rename leaves the old file.
+/// Replaces `to` with `from`.
 ///
 /// @param from the temporary file
 /// @param to the file it replaces
 /// @param[out] error why the replace failed
 /// @return true when `to` is the renamed file
 bool replace_file(const fs::path& from, const fs::path& to, std::string& error) {
-#ifdef _WIN32
-    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING) == 0) {
+    if (platform::rename_over(from, to)) {
         error = utf8_of(to.filename()) + ": it cannot be replaced";
         return false;
     }
     return true;
-#else
-    std::error_code rename_error;
-    fs::rename(from, to, rename_error);
-    if (rename_error) {
-        error = utf8_of(to.filename()) + ": it cannot be replaced";
-        return false;
-    }
-    return true;
-#endif
 }
 
 /// Removes a temporary file. A missing file is not a failure.
@@ -448,6 +432,14 @@ std::string own_folder_name(std::string_view base_id) {
 const Installed* find(const Listing& listing, std::string_view id) noexcept {
     for (const Installed& installed : listing.layouts)
         if (installed.manifest.id == id)
+            return &installed;
+    return nullptr;
+}
+
+const Installed* find_own(const Listing& listing, std::string_view base_id) {
+    const fs::path folder = own_folder_name(base_id);
+    for (const Installed& installed : listing.layouts)
+        if (installed.folder.filename() == folder)
             return &installed;
     return nullptr;
 }

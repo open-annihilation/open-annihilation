@@ -75,9 +75,9 @@ Every machine sends for its own players and applies the states of the others, so
 
 ### Implementation notes
 
-- The record is `CommanderState` in `src/netgame/include/oa/netgame/private_channel.hpp`.
-- `send_commander_state` and `apply_commander_state` in `src/netgame/match/src/net_match.cpp` send and take it, and `replication_apply_commander_state` in `src/netgame/replication/replication.cpp` applies it.
-- The profile's setting becomes `WireRules::commander_state` in `src/app/netgame/wire_rules_binding.cpp`.
+- The record is `CommanderState` in `src/totala/netgame/include/oa/netgame/private_channel.hpp`.
+- `send_commander_state` and `apply_commander_state` in `src/totala/netgame/match/src/net_match.cpp` send and take it, and `replication_apply_commander_state` in `src/totala/netgame/replication/replication.cpp` applies it.
+- The profile's setting becomes `WireRules::commander_state` in `src/totala/app/netgame/wire_rules_binding.cpp`.
 - Tests: `net-wire-rules` (`commander_state_record`), `net-match` (`commander_start_state_places_the_commander`) and `netgame-wire-rules` (`every_rule_maps`).
 
 ## Full configuration schema

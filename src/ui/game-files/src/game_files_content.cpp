@@ -6,6 +6,7 @@
 // buttons, in the wording of the screen's design, with the platform's words
 // or the engine's neutral ones.
 #include "game_files_internal.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::ui::game_files::detail {
 
@@ -122,6 +123,20 @@ std::string part_kind_name(PartKind kind) {
         return tr("The Total Annihilation demo (1997)");
     case PartKind::demo_data:
         return tr("The demo's unpacked data");
+    case PartKind::kingdoms_base:
+        return tr("TA: Kingdoms");
+    case PartKind::kingdoms_iron_plague:
+        return tr("Iron Plague");
+    case PartKind::kingdoms_online:
+        return tr("The Boneyards and the Darien Crusades");
+    case PartKind::kingdoms_movies:
+        return tr("Movies");
+    case PartKind::kingdoms_music:
+        return tr("Music");
+    case PartKind::kingdoms_maps:
+        return tr("Extra maps");
+    case PartKind::kingdoms_atlas:
+        return tr("Atlas of Darien");
     }
     return {};
 }
@@ -189,6 +204,15 @@ std::string part_detail(const Model& model, const PartRow& row) {
         return tr("installer recognised by its size; checked when it is unpacked");
     case PartKind::demo_data:
         return tr("no longer used now that the full game is here");
+    case PartKind::kingdoms_base:
+        return row.files;
+    case PartKind::kingdoms_iron_plague:
+    case PartKind::kingdoms_online:
+    case PartKind::kingdoms_movies:
+    case PartKind::kingdoms_music:
+    case PartKind::kingdoms_maps:
+    case PartKind::kingdoms_atlas:
+        return choosing ? tr("optional") : row.files;
     }
     return {};
 }
@@ -256,19 +280,27 @@ ProblemContent problem_content(const Model& model) {
                 : tr("It holds no Total Annihilation archives (.hpi, .ufo, .ccx or rev31.gp3 "
                      "files) and no installer of the Total Annihilation demo (1997).")
         );
-        content.paragraphs.push_back(tr("Choose the folder that holds totala1.hpi."));
+        content.paragraphs.push_back(tr(oa::platform::game_in_play().choose_folder_holding_marker));
         content.actions = {choose_folder("Choose another folder", Role::button_main), back};
         break;
     case Problem::cannot_play:
         content.title = tr("These files cannot be played");
         content.glyph = Glyph::cross;
         content.colour = red_colour;
+        if (model.files.cannot_play_picks_folder) {
+            if (!model.detail.empty())
+                content.paragraphs.push_back(model.detail);
+            content.paragraphs.push_back(tr(model.files.cannot_play));
+            content.actions = {choose_folder("Choose another folder", Role::button_main), back};
+            break;
+        }
         content.paragraphs.push_back(
-            model.detail.empty() ? tr("The folder may be missing totala1.hpi.")
-                                 : fill(
-                                       "{problem} The folder may be missing totala1.hpi.",
-                                       {{"problem", model.detail}}
-                                   )
+            model.detail.empty()
+                ? tr(oa::platform::game_in_play().folder_may_be_missing_marker)
+                : fill(
+                      oa::platform::game_in_play().problem_folder_may_be_missing_marker,
+                      {{"problem", model.detail}}
+                  )
         );
         content.actions = {
             problem_action(
@@ -281,12 +313,16 @@ ProblemContent problem_content(const Model& model) {
     case Problem::not_demo_installer:
         content.title = tr("This is not the demo's installer");
         content.glyph = Glyph::file;
-        content.paragraphs.push_back(fill(
-            "{file} is not the release of the Total Annihilation demo (1997) that Open "
-            "Annihilation recognises. Installers of the full game are Windows programs, which "
-            "Open Annihilation never runs: install the game on a computer, then copy its folder.",
-            {{"file", model.file.empty() ? tr("This file") : model.file}}
-        ));
+        if (!model.files.not_the_demo.empty())
+            content.paragraphs.push_back(tr(model.files.not_the_demo));
+        else
+            content.paragraphs.push_back(fill(
+                "{file} is not the release of the Total Annihilation demo (1997) that Open "
+                "Annihilation recognises. Installers of the full game are Windows programs, which "
+                "Open Annihilation never runs: install the game on a computer, then copy its "
+                "folder.",
+                {{"file", model.file.empty() ? tr("This file") : model.file}}
+            ));
         content.actions = {
             action(
                 "Choose another file",
@@ -488,6 +524,21 @@ SheetContent sheet_content(const Model& model) {
     const std::string device = platform_word(model, word_device);
     switch (model.sheet) {
     case Sheet::none:
+        if (model.found_install) {
+            content.title = tr("Game folder found");
+            content.paragraphs = model.nested;
+            content.actions = {
+                action(
+                    "Use this folder",
+                    {ControlKind::nested_choice},
+                    Command::use_nested,
+                    Role::button_main
+                ),
+                action(
+                    "Choose another folder", {ControlKind::choose_folder}, Command::pick_game_folder
+                ),
+            };
+        }
         break;
     case Sheet::stop:
         content.title = tr("Stop copying?");
@@ -797,3 +848,53 @@ bool change_waits(const Model& model) noexcept {
 }
 
 } // namespace oa::ui::game_files::detail
+
+namespace oa::ui::game_files {
+
+std::array<KingdomsPartChoice, kingdoms_part_count>
+kingdoms_part_choices(const std::array<bool, kingdoms_part_count>& present) {
+    constexpr PartKind kinds[] = {
+        PartKind::kingdoms_base,
+        PartKind::kingdoms_iron_plague,
+        PartKind::kingdoms_online,
+        PartKind::kingdoms_movies,
+        PartKind::kingdoms_music,
+        PartKind::kingdoms_maps,
+        PartKind::kingdoms_atlas,
+    };
+    std::array<KingdomsPartChoice, kingdoms_part_count> rows{};
+    for (std::size_t index = 0; index < kingdoms_part_count; ++index) {
+        rows[index].kind = kinds[index];
+        rows[index].title = detail::part_kind_name(kinds[index]);
+        rows[index].optional = kinds[index] != PartKind::kingdoms_base;
+        rows[index].present = present[index];
+        rows[index].on = true;
+    }
+    return rows;
+}
+
+void hand_other_game_files(Model& model, const oa::platform::GameIdentity& game) {
+    model.files = FilesShown{
+        .title = "Add your TA: Kingdoms files",
+        .pick_folder = "Choose the Kingdoms folder that holds data.hpi, {places}.",
+        .pick_folder_short = "The folder that holds data.hpi: {places}.",
+        .copy_yourself = "Copy your game folder into Open Annihilation's folder and name it "
+                         "Kingdoms. Wait for the copy to finish.",
+        .copy_yourself_short = "{steps}, named Kingdoms.",
+        .lead_when_copying = "A full copy takes about 1 GB. Movies are optional.",
+        .lead_when_installed =
+            "Open Annihilation plays from your installed folder without copying it.",
+        .footer = "The game files are checked at every start.",
+        .cannot_play = "Choose the Kingdoms folder that holds data.hpi.",
+        .not_the_demo = "Choose the demo's installer",
+        .demo = &game,
+        .installer_instead_of_demo = true,
+        .offers_other_game = true,
+        .copying_lists_parts = true,
+        .unpack_uses_copy_size = true,
+        .hides_size_note = true,
+        .cannot_play_picks_folder = true,
+    };
+}
+
+} // namespace oa::ui::game_files

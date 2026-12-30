@@ -637,6 +637,8 @@ strip_levels(const Control& control, const Rect& area, const LevelsLook& look) {
     entry.shown = in_view(control);
     entry.enabled = control.enabled;
     entry.focused = interaction.focused != no_control && interaction.focused == control.id;
+    if (control.kind == ControlKind::button)
+        entry.pressed = interaction.pressed == control.id;
     entry.checked = control.checked;
     entry.text = control.text;
     entry.focusable = control.focusable;
@@ -1111,12 +1113,17 @@ template <typename Place>
     const Control* origin = control_of(list, origin_id);
     if (origin == nullptr)
         return no_control;
-    const Rect from_rect = place(*origin);
     // A control in no scroll area has no area of its own to search first:
     // every control is outside it.
     const bool in_area = origin->group >= 0;
 
     const auto search = [&](bool same_group) noexcept -> ControlId {
+        // Outside its scroll area, a control the area shows in part lies where
+        // that part does, so what is under the area is still beyond it.
+        const auto lies = [&](const Control& control) noexcept {
+            return same_group || whole || !in_view(control) ? place(control) : press_area(control);
+        };
+        const Rect from_rect = lies(*origin);
         bool any = false;
         bool best_in_beam = false;
         int64_t best_rank = 0;
@@ -1148,7 +1155,7 @@ template <typename Place>
                 if (control == nullptr || !control->focusable || !control->enabled)
                     continue;
                 candidate = id;
-                to_rect = place(*control);
+                to_rect = lies(*control);
                 scroll_group = control->group;
                 visible = in_view(*control);
             }
@@ -1646,8 +1653,7 @@ automation_parts(const DisplayList& list, const Interaction& interaction) {
         AutomationEntry entry = entry_of(control, interaction);
         describe_entry(list, control, entry);
         const Rect area = press_area(control);
-        if (has_room(area))
-            entry.rect = area;
+        entry.rect = has_room(area) ? area : drawn_rect(control);
         std::vector<AutomationEntry> parts;
         for (Part& part : parts_of(list, control)) {
             AutomationEntry added;

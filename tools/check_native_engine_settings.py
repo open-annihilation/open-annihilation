@@ -38,32 +38,20 @@ effects off, also with enhanced anti-aliasing at 16x. With those effects on
 it keeps the same pinned sound; its internal checks compare the drawn world
 with the undrawn replay.
 """
-import argparse
 import hashlib
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import preferences_text
+
 
 TICKS = 150
 COMBAT_UNITS = 16
 SEED = 1234567
 FRAME_RATE = 30
 
-# A preferences file's first line.
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-    '"open-annihilation.content-updates" "never"'
-)
 # 3.1c's own SwitchAlt, which Select groups without Alt sets.
 SWITCH_ALT_KEY = "Total Annihilation|SwitchAlt"
 # Every Open Annihilation setting's key with its default value, as a
@@ -160,9 +148,7 @@ RUN_LINE = re.compile(r"frame run: .* world digest ([0-9a-f]{16})")
 
 def write_preferences(path, values):
     """Writes a preferences file holding the given keys."""
-    lines = [PREFERENCES_HEADER]
-    lines += [f'"{key}" "{value}"' for key, value in sorted(values.items())]
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text(preferences_text(*sorted(values.items())))
 
 
 def skirmish(native, game_dir, workdir, name, values):
@@ -175,14 +161,10 @@ def skirmish(native, game_dir, workdir, name, values):
         write_preferences(profile, values)
     trace = workdir / f"{name}.trace"
     frame = workdir / f"{name}.ppm"
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--preferences-file", str(profile),
-         "--match-ticks", str(TICKS), "--combat", str(COMBAT_UNITS), "--march",
-         "--seed", str(SEED), "--trace-digest", str(trace), "--frame-rate", str(FRAME_RATE),
-         "--snapshot", str(frame)],
-        cwd=workdir, timeout=600, check=False, capture_output=True, text=True,
-    )
+    result = native_check.play(
+        native, game_dir, workdir, name, "--headless-check", "--match-ticks", TICKS,
+        "--combat", COMBAT_UNITS, "--march", "--seed", SEED, "--trace-digest", trace,
+        "--frame-rate", FRAME_RATE, "--snapshot", frame, status=None, timeout=600)
     match = RUN_LINE.search(result.stdout)
     if result.returncode != 0 or match is None:
         print(result.stdout + result.stderr, end="")
@@ -196,12 +178,8 @@ def director_render(native, game_dir, workdir, name, values, pinned, compare_fra
     directory.mkdir()
     profile = directory / "director-render.conf"
     write_preferences(profile, values)
-    environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--mute", "--check-director-render",
-         "--preferences-file", str(profile)],
-        cwd=directory, env=environment, timeout=600, check=False, capture_output=True, text=True,
-    )
+    result = native_check.play(native, game_dir, directory, profile.stem, "--check-director-render",
+                               status=None, timeout=600)
     expected = pinned if compare_frames else "sound " + pinned.split(" sound ", 1)[1]
     if result.returncode != 0 or expected not in result.stdout:
         print(result.stdout + result.stderr, end="")
@@ -215,18 +193,12 @@ def short(data):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    parser.add_argument("--director-hashes", required=True,
-                        help="the line the director render prints with its pinned hashes")
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="native-engine-settings-",
-                                     dir=args.scratch_root.resolve()) as temporary:
+    args = native_check.arguments(
+        __doc__,
+        director_hashes={"required": True, "help": "the line the director render prints with its pinned hashes"})
+    native = args.native
+    game_dir = args.game_dir
+    with tempfile.TemporaryDirectory(prefix="native-engine-settings-", dir=args.scratch_root) as temporary:
         workdir = Path(temporary)
         digest, trace, frame = skirmish(native, game_dir, workdir, "none", None)
         defaults = skirmish(native, game_dir, workdir, "defaults", DEFAULTS)
@@ -287,4 +259,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "engine settings")

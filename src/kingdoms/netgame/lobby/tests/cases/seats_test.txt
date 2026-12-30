@@ -1,0 +1,29 @@
+open-annihilation reference cases, format 1
+checksum f390b2fc52ed4984
+What the game does in fixed cases, for seats_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+colour cases 5
+seat	wanted	first_call	call_count
+0:0	0	0	1
+0:2448	9	1	1
+0:1088	-1	2	1
+0:272	256	3	1
+0:2176	305419896	4	1
+
+colour calls 5
+called	argument_count	result	arguments
+0	2	0	0:0	0
+0	2	0	0:2448	9
+0	2	0	0:1088	4294967295
+0	2	0	0:272	256
+0	2	0	0:2176	305419896
+
+host cases 6
+name	game_first	game_middle	game_last	game_spare	setup_first	setup_middle	setup_last	setup_spare	match	result
+none	0	0	0	1	0	0	0	1	0:0	10
+status required	0	1	2	1	1	0	0	1	0:0	10
+first wins	1	3	1	1	1	1	1	1	0:0	0
+nonzero host	1	2	3	1	0	128	1	1	0:0	4
+last without occupancy	0	0	255	1	1	1	2	1	0:0	9
+first nonzero status	4	1	1	1	32	1	1	1	0:0	0

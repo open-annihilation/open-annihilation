@@ -43,6 +43,9 @@ struct TranslationHooks {
     /// the file's bytes, valid until the next call or until the language
     /// changes; null when no such pack holds it. Null reads none.
     const std::string* (*language_file)(void* context, const char* path, bool before_data){};
+
+    /// Compare the complete registration, including the owning context.
+    bool operator==(const TranslationHooks&) const = default;
 };
 
 /// Installs the hook the game's own texts are translated through.

@@ -3,7 +3,9 @@
 A signed registry publishes a detached signature beside the catalogue,
 usually `catalogue.json.sig`. OA verifies it over the exact bytes of the
 catalogue before those bytes are parsed. A change of one byte, including
-whitespace, is a different catalogue and needs a new signature.
+whitespace, is a different catalogue and needs a new signature. That
+includes `supportedGames`. Changing which game a package is for, and keeping
+the old signature, does not verify.
 
 **The example key `rfc8032-test-1` must never sign a real catalogue.** It is
 the public test vector in RFC 8032 section 7.1 TEST 1, published so the

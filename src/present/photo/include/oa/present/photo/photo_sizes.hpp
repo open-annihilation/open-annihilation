@@ -20,6 +20,9 @@ inline constexpr int32_t kProcessorEdge = 16384;
 /// is drawn in tiles, each at most this long, up to 16384 photo pixels.
 inline constexpr int32_t kTurnedEdge = 4096;
 
+/// The closest photo mode zooms in, in every game: screen pixels a map pixel.
+inline constexpr float kClosestZoom = 8.0F;
+
 /// How the photo is drawn. The mode in use is the only one that draws it.
 enum class CaptureKind : uint8_t {
     /// Off and Basic, on the processor.
@@ -76,6 +79,7 @@ struct Machine {
     uint64_t gpu_bytes{~uint64_t{0}};
     int bytes_per_texel{4}; ///< Full's target, bytes a pixel
     bool shared{false};     ///< a shared match, or a watcher
+    bool tiles{true};       ///< the game joins a picture past the card from tiles
     /// The window's zoom, pixels of the battlefield a map pixel. A Full
     /// photo whose own zoom is still below 1 makes no world target.
     float zoom{1.0F};

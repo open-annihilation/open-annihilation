@@ -1,0 +1,143 @@
+open-annihilation reference cases, format 1
+checksum 8b003bc7bccd94e2
+What the game does in fixed cases, for startup_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+profile_plan cases 2
+line	active	active_written	active_after
+0	0	1	1
+0	4294967295	1	1
+
+match_lists cases 1
+first_call	call_count
+0	5
+
+match_lists calls 5
+called	argument_count	result	arguments
+0	0	0
+1	1	0	-3:0
+1	1	0	-3:0
+1	1	0	-3:0
+2	2	0	-3:0	4
+
+match_commands cases 1
+game_tick	match_ref	reset_tick	channel_in	channel_out	records_in	records_out	first_count	last_count	first_bytes	last_bytes	zero_count	zero_bytes	received_bytes	received_datagrams	sent_bytes	sent_datagrams	condensed_bytes	reset_tick_written	reset_tick_after	channel_in_written	channel_in_after	channel_out_written	channel_out_after	records_in_written	records_in_after	records_out_written	records_out_after	first_count_written	first_count_after	last_count_written	last_count_after	first_bytes_written	first_bytes_after	last_bytes_written	last_bytes_after	zero_count_written	zero_count_after	zero_bytes_written	zero_bytes_after	received_bytes_written	received_bytes_after	received_datagrams_written	received_datagrams_after	sent_bytes_written	sent_bytes_after	sent_datagrams_written	sent_datagrams_after	condensed_bytes_written	condensed_bytes_after	first_call	call_count
+3576809599	0:0	10	11	12	13	14	15	16	17	18	19	20	21	22	23	24	25	1	3576809599	1	0	1	0	1	0	1	0	1	0	1	0	1	0	1	0	0	0	0	0	1	0	1	0	1	0	1	0	0	0	0	115
+
+match_commands calls 115
+called	argument_count	result	arguments
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	2
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	1
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+0	3	0	-3:0	-3:0	4
+1	2	0	-3:0	4

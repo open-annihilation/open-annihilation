@@ -12,6 +12,11 @@ The touch controls (tap, drag, hold, pinch, the thumb column, the order rail and
 part of the engine and are on from the start in this build. A hardware keyboard, mouse or
 trackpad works as on the desktop, and the Apple Pencil works as a mouse that hovers.
 
+The same bundle starts Total Annihilation: Kingdoms. `./run.sh --ios-simulator --game kingdoms`
+copies `OA_KINGDOMS_GAME_DIR` (or `--kingdoms-data`) into `Documents/Kingdoms` and launches with
+`--game kingdoms`. `--headless` watches the simulator console until the game has started, then
+stops the app. iPhone and iPad use this one project.
+
 ## What you need
 
 - A Mac with Xcode (the iOS 26 system images were used here) and its command line tools, CMake
@@ -156,7 +161,7 @@ again** alert): it says where to copy the folder with the Files app or the Finde
 until the folder is there, so the game never closes for lack of its files.
 
 [src/ios_game_files.mm](src/ios_game_files.mm) is the iOS side, the engine's `GameFilesHooks`
-(`src/app/include/oa/app/game_files_hooks.hpp`):
+(`src/app/shell/include/oa/app/shell/game_files_hooks.hpp`):
 
 | Hook | iOS |
 |---|---|

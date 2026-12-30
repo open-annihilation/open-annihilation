@@ -4,12 +4,18 @@
 # The built-in module: its libraries, the analogue atlas, coreprime.ccx and
 # the extension oa-game links. Included from the root list while OA_BONEYARDS
 # is on, after oa-netgame-test-installs exists and before the extension list
-# is finished, so this extension is registered last and is asked first.
+# is finished, so this extension is registered last and is asked first. The
+# root list adds the client's window toolkit in src/boneyards/toolkit, which
+# tests of the Kingdoms interface use too; its own tests, which use the helpers
+# below, are built only with this module.
 
 # Unfinished features. Off, Matchmaking stays behind an Admin or Beta Tester
 # account and the registration form behind the BetaLoginUX preference.
-# QuickPlay and the Locator are released to every account and have no option.
+# Total Annihilation's QuickPlay and the Locator are released to every account
+# and have no option. Kingdoms' Quick Play stays behind the same accounts as
+# Matchmaking.
 option(OA_BONEYARDS_MATCHMAKING_RELEASED "Show Matchmaking to every account" OFF)
+option(OA_BONEYARDS_QUICKPLAY_RELEASED "Show Kingdoms' Quick Play to every account" OFF)
 option(OA_BONEYARDS_REGISTRATION_FORM_RELEASED
   "Show the in-game registration form to every account" OFF)
 
@@ -140,7 +146,7 @@ endif()
 
 # The faces that travel with the game, for the module's tests. oa-game
 # compiles the same source itself and does not link this library.
-add_library(oa-app-modern-text STATIC "${open_annihilation_SOURCE_DIR}/src/app/modern_text.cpp")
+add_library(oa-app-modern-text STATIC "${open_annihilation_SOURCE_DIR}/src/totala/app/modern_text.cpp")
 add_library(oa::app::modern_text ALIAS oa-app-modern-text)
 target_link_libraries(oa-app-modern-text
   PUBLIC oa-app-headers oa-platform-text-font oa-present oa-base-threads SDL3::SDL3
@@ -170,8 +176,6 @@ add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/rover"
   "${CMAKE_BINARY_DIR}/src/boneyards/rover")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/platform"
   "${CMAKE_BINARY_DIR}/src/boneyards/platform")
-add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/toolkit"
-  "${CMAKE_BINARY_DIR}/src/boneyards/toolkit")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/html"
   "${CMAKE_BINARY_DIR}/src/boneyards/html")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/screens"
@@ -188,8 +192,38 @@ add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/client"
   "${CMAKE_BINARY_DIR}/src/boneyards/client")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/reporter"
   "${CMAKE_BINARY_DIR}/src/boneyards/reporter")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/reporter/shared"
+  "${CMAKE_BINARY_DIR}/src/boneyards/reporter/shared")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/extension"
   "${CMAKE_BINARY_DIR}/src/boneyards/extension")
+# Kingdoms' online client. Empty until its tickets fill it, and registered
+# only when the online client is built.
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/crusades"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/crusades")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-gatherings"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-gatherings")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-houses"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-houses")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-meta"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-meta")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-misc"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-misc")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-nni"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-nni")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-profile"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-profile")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-shell"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-shell")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-war"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-war")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-battles"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-battles")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/warroom"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/warroom")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/launch"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/launch")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/report"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/report")
 # The module's checks, like the engine's, are compiled only into a build that
 # holds its self-checks. A release package leaves this directory out.
 if(OA_SELF_CHECKS)
@@ -327,14 +361,14 @@ function(oa_boneyards_add_extension engine_source atlas_dir)
   target_link_libraries(oa-boneyards-extension
     PUBLIC oa-app-netgame-sdk
     PRIVATE oa-boneyards-extension-options oa-boneyards-extension-launch
-      ${oa_boneyards_check_libraries} oa::app::headers oa-app-game-directory
+      ${oa_boneyards_check_libraries} oa::app::headers oa-app-game-files-folder
       oa-app-mod-profile oa-ui-engine-settings
       oa-app-game-options oa-boneyards-console-app oa-boneyards-console oa-boneyards-client
       oa-boneyards-screens oa-boneyards-html-host-fonts oa-boneyards-platform-fonts
       oa-platform-preferences oa-data-languages oa-platform-shims
       oa-ui-frontend-multiplayer oa-formats-hpi
       SDL3::SDL3 oa-options
-      oa-boneyards-toolkit-chat oa-boneyards-console-private)
+      oa-boneyards-console-chat-faces oa-boneyards-console-private)
   add_dependencies(oa-boneyards-extension coreprime-archive)
   set(oa_game_files_dir "$<GENEX_EVAL:$<TARGET_PROPERTY:oa-game,OA_GAME_FILES_DIR>>")
   # The text-font rule empties that fonts folder and then copies only the
@@ -346,7 +380,8 @@ function(oa_boneyards_add_extension engine_source atlas_dir)
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${OA_FONTS_DIR}" "${oa_game_files_dir}/fonts"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       "${OA_BONEYARDS_ATLAS_FILE}" "${oa_game_files_dir}/fonts/boneyards-analogues.bin")
-  oa_add_extension(oa-boneyards-extension INIT oa_extension_init_boneyards SWITCHES cy
+  oa_add_extension(oa-boneyards-extension INIT oa_extension_init_boneyards
+    SHELL_INIT oa_extension_init_boneyards_shell SWITCHES cy
     GAME_FILES
       COMMAND ${CMAKE_COMMAND} -E copy_directory "${OA_FONTS_DIR}" "${oa_game_files_dir}/fonts"
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -367,3 +402,22 @@ function(oa_boneyards_add_extension engine_source atlas_dir)
 endfunction()
 
 oa_boneyards_add_extension("${open_annihilation_SOURCE_DIR}" "${OA_FONT_ATLASES_DIR}")
+
+# Register Kingdoms' War Room extension after Total Annihilation's so its shell
+# option peeker runs first and leaves --boneyards-replay / --boneyards-server
+# for Total Annihilation's handler to consume.
+if(TARGET oa-boneyards-kingdoms-warroom AND TARGET oa-kingdoms-app)
+  set(oa_kingdoms_warroom_init oa_extension_init_kingdoms_warroom)
+  # One extension at most may hand over a War Room. In a build with the
+  # recorder test extension that is the recorder, whose War Room passes each
+  # call on to this one, so this one is registered without its own.
+  if(TARGET oa-extension-kingdoms-recorder)
+    target_link_libraries(oa-extension-kingdoms-recorder PRIVATE oa-boneyards-kingdoms-warroom)
+    target_compile_definitions(oa-extension-kingdoms-recorder PRIVATE OA_RECORD_WAR_ROOM)
+    set(oa_kingdoms_warroom_init oa_extension_init_recorded_kingdoms_warroom)
+  endif()
+  oa_add_extension(oa-boneyards-kingdoms-warroom
+    INIT ${oa_kingdoms_warroom_init}
+    SHELL_INIT oa_extension_init_kingdoms_warroom_shell
+    GAME kingdoms)
+endif()

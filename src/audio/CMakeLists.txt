@@ -3,20 +3,16 @@
 
 add_library(oa-audio
   src/game_audio.cpp
-  src/unit_announcements.cpp
   src/wave_chunks.cpp
   src/mixer.cpp
   src/cd_music.cpp
-  src/music_mood.cpp
-  src/sound_system.cpp
   src/music_disc.cpp
-  src/music_session.cpp
   src/spatial_gain.cpp
 )
 add_library(oa::audio ALIAS oa-audio)
 target_include_directories(oa-audio PUBLIC include)
-target_link_libraries(oa-audio PUBLIC oa-formats-hpi oa-options oa-core-types
-  PRIVATE oa-base-bytes oa-formats-tdf oa-data-defs)
+target_link_libraries(oa-audio PUBLIC oa-base-text oa-formats-hpi oa-options
+  PRIVATE oa-base-bytes)
 
 # The offline mix of the game's sound effects that director renders take
 # their sound from: integer decoding, resampling and mixing, with no sound
@@ -78,11 +74,14 @@ if(BUILD_TESTING)
   # was made from, malformed files, and with --data the installed music.
   add_executable(oa-audio-music-decoder-test tests/music_decoder_test.cpp)
   target_link_libraries(oa-audio-music-decoder-test PRIVATE oa-audio-music-decoder oa-test-support
-    oa-test-game-data oa-options)
+    oa-test-game-data oa-base-sha256 oa-options)
   target_compile_definitions(oa-audio-music-decoder-test PRIVATE
     OA_AUDIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   add_test(NAME audio-music-decoder COMMAND oa-audio-music-decoder-test)
   oa_add_game_data_test(audio-music-decoder-data oa-audio-music-decoder-test --data)
+  # Kingdoms music: twenty IMA ADPCM tracks, the first ten seconds pinned.
+  oa_add_kingdoms_game_data_test(kingdoms-audio-music-data oa-audio-music-decoder-test --kingdoms)
+  set_tests_properties(kingdoms-audio-music-data PROPERTIES TIMEOUT 180)
 endif()
 
 # The sound output every sound plays through (oa/audio/sound_output.hpp):
@@ -127,28 +126,33 @@ if(OA_BUILD_PLATFORM)
 endif()
 
 if(BUILD_TESTING)
+  # The stand-ins for the sound device, the disc, the timers and the files.
+  add_library(oa-audio-test-support INTERFACE)
+  add_library(oa::audio::test_support ALIAS oa-audio-test-support)
+  target_include_directories(oa-audio-test-support INTERFACE tests)
+  target_link_libraries(oa-audio-test-support INTERFACE oa-audio)
+
   add_executable(oa-game-audio-test tests/game_audio_test.cpp)
-  target_link_libraries(oa-game-audio-test PRIVATE oa-audio oa-data-defs-assets oa-test-game-data)
+  target_link_libraries(oa-game-audio-test PRIVATE oa-audio oa-audio-unit-announcements
+    oa-data-defs-assets oa-test-game-data)
   add_test(NAME game-audio COMMAND oa-game-audio-test)
   oa_add_game_data_test(game-audio-data oa-game-audio-test --data)
 
-  foreach(test_name mixer cd_music speech_queue music_mood wave_chunks music_session)
+  foreach(test_name cd_music wave_chunks)
     string(REPLACE "_" "-" test_id "${test_name}")
     add_executable(oa-audio-${test_id}-test tests/${test_name}_test.cpp)
     target_link_libraries(oa-audio-${test_id}-test PRIVATE oa-audio)
     add_test(NAME audio-${test_id} COMMAND oa-audio-${test_id}-test)
   endforeach()
   # Every WAV the installed game provides.
-  target_link_libraries(oa-audio-wave-chunks-test PRIVATE oa-test-game-data)
-  target_link_libraries(oa-audio-music-session-test PRIVATE oa-platform-shims oa-test-support)
-  # The numbered MP3 files of the game folder OA_MOD_GAME_DIR names, with a
-  # mod installed over it; skipped without it.
-  add_test(NAME audio-music-session-mod-install COMMAND oa-audio-music-session-test --mod-install)
-  set_tests_properties(audio-music-session-mod-install PROPERTIES SKIP_RETURN_CODE 77)
-  if(DEFINED OA_MOD_GAME_DIR)
-    set_tests_properties(audio-music-session-mod-install PROPERTIES
-      ENVIRONMENT "OA_MOD_GAME_DIR=${OA_MOD_GAME_DIR}")
-  endif()
+  target_link_libraries(oa-audio-wave-chunks-test PRIVATE oa-test-game-data oa-audio-music-decoder
+    oa-formats-hpi)
+  oa_add_kingdoms_game_data_test(kingdoms-audio-waves-data oa-audio-wave-chunks-test --kingdoms)
+
+  add_executable(oa-audio-mixer-test tests/mixer_test.cpp)
+  target_link_libraries(oa-audio-mixer-test PRIVATE oa-audio oa-test-support)
+  add_test(NAME audio-mixer COMMAND oa-audio-mixer-test)
+
   oa_add_game_data_test(audio-wave-chunks-data oa-audio-wave-chunks-test --data)
   if(OA_BUILD_PLATFORM)
     add_executable(oa-audio-sdl-sink-test tests/sdl_sink_test.cpp)

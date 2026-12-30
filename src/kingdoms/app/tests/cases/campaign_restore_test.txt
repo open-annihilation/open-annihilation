@@ -1,0 +1,93 @@
+open-annihilation reference cases, format 1
+checksum 834f3673d140da37
+What the game does in fixed cases, for campaign_restore_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+restore cases 2
+account	game_end	app_settings	runtime	world	result	first_call	call_count
+1:0	79	34	2:0	0:0	1	0	9
+1:0	79	34	2:0	0:0	1	9	11
+
+restore calls 20
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	2	0	1:0	-3:0
+4	1	0	1:0
+5	1	0	1:0
+6	1	0	1:0
+7	1	0	1:0
+8	1	0	1:0
+9	1	0	1:0
+10	2	0	79	1:0
+0	2	0	1:0	-3:0
+1	2	256	1:0	-3:0
+2	3	179	1:0	-3:0	0
+3	2	0	34	179
+4	1	0	1:0
+5	1	0	1:0
+6	1	0	1:0
+7	1	0	1:0
+8	1	0	1:0
+9	1	0	1:0
+10	2	0	79	1:0
+
+apply_unit_limit cases 11
+settings	value	rules_unit_limit	first_change	change_count
+0:0	-2147483648	-1515870811	0	4
+0:0	-1	-1515870811	4	4
+0:0	0	-1515870811	8	4
+0:0	19	-1515870811	12	4
+0:0	20	-1515870811	16	4
+0:0	21	-1515870811	20	4
+0:0	179	-1515870811	24	4
+0:0	499	-1515870811	28	4
+0:0	500	-1515870811	32	4
+0:0	501	-1515870811	36	4
+0:0	2147483647	-1515870811	40	4
+
+apply_unit_limit changes 44
+buffer	offset	value
+0	12	0x14
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	12	0x14
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	12	0x14
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	12	0x14
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	12	0x14
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	12	0x15
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	12	0xb3
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	12	0xf3
+0	13	0x01
+0	14	0x00
+0	15	0x00
+0	12	0xf4
+0	13	0x01
+0	14	0x00
+0	15	0x00
+0	12	0xf4
+0	13	0x01
+0	14	0x00
+0	15	0x00
+0	12	0xf4
+0	13	0x01
+0	14	0x00
+0	15	0x00

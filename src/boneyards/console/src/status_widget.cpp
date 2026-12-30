@@ -375,25 +375,13 @@ void on_session(void* user, const SessionRecord* session) {
         session->level == SessionLevel::logged_in) {
         // The name typed, until the dossier replaces it with the server's.
         if (settings.save_string != nullptr)
-            settings.save_string(settings.user, "Username", login.name);
+            settings.save_string(settings.user, screens::kUsernameKey, login.name);
     }
     if (session->level == SessionLevel::dossier_loaded &&
         system.connection_level != static_cast<int32_t>(SessionLevel::dossier_loaded)) {
         stop_main_frame_light(widget);
-        // The session bit is the dossier status: 1 for Admin or Beta Tester.
-        // A login that never reaches the dossier stores nothing. The login
-        // name kept is the one the dossier returned.
-        if (login.state == screens::LoginState::connecting) {
-            if (settings.save_string != nullptr && session->user_name[0] != '\0')
-                settings.save_string(settings.user, "Username", session->user_name);
-            if (settings.save_number != nullptr) {
-                const int32_t status =
-                    session->matchmaking_enabled != 0 ? kAccountStatusAdmin : kAccountStatusActive;
-                settings.save_number(
-                    settings.user, kBetaLoginUxKey, beta_login_ux_for_status(status)
-                );
-            }
-        }
+        if (login.state == screens::LoginState::connecting)
+            (void)screens::remember_login(settings, *session);
     }
     screens::boneyards_on_session(widget->navigation, session);
     system.connection_level = static_cast<int32_t>(session->level);
@@ -922,7 +910,7 @@ void drop_main_frame(StatusWidget* widget) {
 
 // F6 order: the frame, the console that is open, then the war map. A hidden
 // console is not a region. Opening a console leaves the keyboard on the
-// button that opened it.
+// button that opened it, unless the console takes it (README, "Typing").
 constexpr uint8_t k_region_frame = 1;
 constexpr uint8_t k_region_console = 2;
 constexpr uint8_t k_region_map = 3;
@@ -1244,6 +1232,13 @@ void console_reset_to_main_menu(StatusWidget* widget) {
         service.close(service.user);
     }
     drop_main_frame(widget);
+    // The map belongs to the session that ended. The next sign-in opens over
+    // the static, as the first one does.
+    if (widget->navigation != nullptr) {
+        screens::GalaxyView& galaxy = widget->navigation->galaxy;
+        screens::galaxy_clear(&galaxy);
+        galaxy.territory.planet = screens::kNoPlanet;
+    }
     console_show_main_menu(widget, system.connection_level != 0);
     system.matchmaking_enabled = 0;
     const bool launched = system.chat_console_pending != 0;
@@ -1513,6 +1508,9 @@ bool is_text_field(const Window* window) {
 
 Window* focused_field(StatusWidget* widget) {
     if (widget == nullptr)
+        return nullptr;
+    // What is typed is never for a field behind a message box.
+    if (message_box_find_open(&widget->desktop) != nullptr)
         return nullptr;
     Window* focus = widget->desktop.focus;
     return is_text_field(focus) ? focus : nullptr;
@@ -1784,7 +1782,11 @@ void boneyards_status_widget_return_from_battle(StatusWidget* widget) {
     if (launched && host.launch_ended != nullptr)
         host.launch_ended(host.user);
     widget->navigation->session.debriefing_pending = false;
+    // 3.1c only stops the sounds here, the drone the console has just started
+    // among them, and the Boneyards stays silent until the next slide. Here
+    // the drone plays on, unless the player has turned it off.
     console_stop_sounds(widget);
+    console_play_background(widget);
     call_state(host, frontend_value::state_boneyards);
     if (host.set_signal != nullptr)
         host.set_signal(host.user, 1);
@@ -2092,7 +2094,7 @@ bool boneyards_status_widget_chat_row(
     } else if (row->ops->is_class(screens::kByPlayerRowClass)) {
         const auto* player = reinterpret_cast<const screens::ByPlayerRow*>(row);
         out->id = player->user_id;
-        read_label(widget, player->name_label, out->name, sizeof out->name);
+        copy_text(out->name, sizeof out->name, player->name);
     }
     return true;
 }

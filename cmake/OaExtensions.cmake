@@ -8,12 +8,30 @@
 # engine's own tree, anywhere in its configure:
 #
 #   oa_add_extension(<target>
-#     INIT <function>               # void <function>(oa::app::Extension* table)
+#     INIT <function>               # fills the zeroed table of GAME
+#     [SHELL_INIT <function>]       # also fills the shell table; totala only
 #     [SWITCHES <letters>]          # the game switches its handler takes
+#     [GAME shell|totala|kingdoms]  # which table INIT fills; totala when omitted
 #     [GAME_FILES <COMMAND ...>])   # what it copies beside the game
 #
 # <target> is the library that defines <function>, a global C++ function
-# that fills the zeroed table it is given (src/app/include/oa/app/extension.hpp).
+# that fills the zeroed table it is given. GAME names that table. totala,
+# the default, is void <function>(oa::app::Extension* table), the Total
+# Annihilation table (src/totala/app/include/oa/app/extension.hpp). shell is
+# void <function>(oa::app::ShellExtension* table), the shell table
+# (src/app/shell/include/oa/app/shell/extension.hpp). kingdoms is
+# void <function>(oa::kingdoms::app::Extension* table), the Kingdoms table
+# (src/kingdoms/app/include/oa/kingdoms/app/extension.hpp). SHELL_INIT, with
+# GAME totala or GAME kingdoms, names a second function
+# void <function>(oa::app::ShellExtension* table) so one extension fills
+# both tables: network play fills the shell's option hooks and the Total
+# Annihilation match hooks. A totala or a kingdoms extension's own table is
+# active only while its game runs. The shell table is active for the whole
+# process; a totala or a kingdoms extension's session hooks on it are called
+# only in its own game's sessions, a shell extension's in every game's. A
+# GAME other than shell, totala or kingdoms is an error. A kingdoms library
+# links oa-kingdoms-app-extension (oa::kingdoms::app::extension) for the
+# header and does not link oa-kingdoms-app: the game links both.
 # SWITCHES names the letters of the game's command line the extension's
 # switch handler takes, in lower case; the tests that start the game with
 # such a switch expect what the extensions declare. GAME_FILES holds COMMAND
@@ -34,9 +52,28 @@ include_guard(GLOBAL)
 
 # Registers an extension library of oa-game (see above).
 function(oa_add_extension target)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "" "INIT;SWITCHES" "GAME_FILES")
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "INIT;SHELL_INIT;SWITCHES;GAME" "GAME_FILES")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR "oa_add_extension(${target}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
+  endif()
+  if(NOT arg_GAME)
+    set(arg_GAME totala)
+  endif()
+  if(NOT arg_GAME STREQUAL "shell" AND NOT arg_GAME STREQUAL "totala"
+      AND NOT arg_GAME STREQUAL "kingdoms")
+    message(FATAL_ERROR "oa_add_extension(${target}): GAME must be shell, totala or kingdoms, "
+      "not \"${arg_GAME}\"")
+  endif()
+  if(arg_SHELL_INIT AND arg_GAME STREQUAL "shell")
+    message(FATAL_ERROR "oa_add_extension(${target}): SHELL_INIT is the shell table of a "
+      "totala or kingdoms extension; GAME shell's INIT already fills that table")
+  endif()
+  if(arg_SHELL_INIT AND NOT "${arg_SHELL_INIT}" MATCHES "^[A-Za-z_][A-Za-z0-9_]*$")
+    message(FATAL_ERROR "oa_add_extension(${target}): SHELL_INIT must name a global C++ function, "
+      "not \"${arg_SHELL_INIT}\"")
+  endif()
+  if(arg_SHELL_INIT AND arg_SHELL_INIT STREQUAL arg_INIT)
+    message(FATAL_ERROR "oa_add_extension(${target}): SHELL_INIT must not be the same function as INIT")
   endif()
   if(NOT TARGET "${target}")
     message(FATAL_ERROR "oa_add_extension(${target}): no such target")
@@ -60,12 +97,19 @@ function(oa_add_extension target)
   endif()
   foreach(other IN LISTS registered)
     get_property(other_init GLOBAL PROPERTY "OA_EXTENSION_INIT_${other}")
-    if(other_init STREQUAL arg_INIT)
+    get_property(other_shell GLOBAL PROPERTY "OA_EXTENSION_SHELL_INIT_${other}")
+    if(other_init STREQUAL arg_INIT OR other_shell STREQUAL arg_INIT)
       message(FATAL_ERROR "oa_add_extension(${target}): ${other} names the same INIT, ${arg_INIT}")
+    endif()
+    if(arg_SHELL_INIT AND (other_init STREQUAL arg_SHELL_INIT OR other_shell STREQUAL arg_SHELL_INIT))
+      message(FATAL_ERROR "oa_add_extension(${target}): ${other} names the same SHELL_INIT, "
+        "${arg_SHELL_INIT}")
     endif()
   endforeach()
   set_property(GLOBAL APPEND PROPERTY OA_EXTENSIONS "${target}")
   set_property(GLOBAL PROPERTY "OA_EXTENSION_INIT_${target}" "${arg_INIT}")
+  set_property(GLOBAL PROPERTY "OA_EXTENSION_SHELL_INIT_${target}" "${arg_SHELL_INIT}")
+  set_property(GLOBAL PROPERTY "OA_EXTENSION_GAME_${target}" "${arg_GAME}")
   set_property(GLOBAL PROPERTY "OA_EXTENSION_SWITCHES_${target}" "${arg_SWITCHES}")
   set_property(GLOBAL PROPERTY "OA_EXTENSION_GAME_FILES_${target}" "${arg_GAME_FILES}")
 endfunction()
@@ -107,6 +151,20 @@ endfunction()
 function(oa_schedule_extension_list)
   set_property(GLOBAL PROPERTY OA_EXTENSION_ENGINE_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}")
   cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _oa_finish_extension_list)
+endfunction()
+
+# Sets <output> in the caller's scope to the C++ function <function>, which
+# returns the rows of a table's registrations.
+function(_oa_extension_rows output function table rows)
+  set(row "oa::app::RegisteredExtension<${table}>")
+  set(kept "")
+  set(result "{}")
+  if(rows)
+    set(kept "    static constexpr ${row} kRows[] = {\n${rows}    };\n")
+    set(result "kRows")
+  endif()
+  set(${output} "std::span<const ${row}> ${function}() noexcept {\n${kept}    return ${result};\n}\n"
+    PARENT_SCOPE)
 endfunction()
 
 # The step at the end of the top-level directory's configure (see above).
@@ -153,46 +211,89 @@ function(_oa_finish_extension_list)
   # The source that lists them.
   set(declarations "")
   set(entries "")
+  set(shell_entries "")
+  set(kingdoms_declarations "")
+  set(kingdoms_entries "")
+  set(kingdoms_targets "")
+  # The record of the game a registration's session hooks are called for; a
+  # shell extension's are called for every game.
+  set(game_record_shell "nullptr")
+  set(game_record_totala "&oa::platform::total_annihilation()")
+  set(game_record_kingdoms "&oa::platform::kingdoms()")
   set(switches "")
   set(game_files "")
   foreach(extension IN LISTS ordered)
     get_property(init GLOBAL PROPERTY "OA_EXTENSION_INIT_${extension}")
+    get_property(shell_init GLOBAL PROPERTY "OA_EXTENSION_SHELL_INIT_${extension}")
+    get_property(game GLOBAL PROPERTY "OA_EXTENSION_GAME_${extension}")
     get_property(letters GLOBAL PROPERTY "OA_EXTENSION_SWITCHES_${extension}")
     get_property(files GLOBAL PROPERTY "OA_EXTENSION_GAME_FILES_${extension}")
-    string(APPEND declarations "void ${init}(oa::app::Extension* table);\n")
-    string(APPEND entries "    {\"${extension}\", ${init}},\n")
+    if(NOT game)
+      set(game totala)
+    endif()
+    if(game STREQUAL "kingdoms")
+      string(APPEND kingdoms_declarations
+        "void ${init}(oa::kingdoms::app::Extension* table);\n")
+      string(APPEND kingdoms_entries "    {\"${extension}\", ${init}},\n")
+      list(APPEND kingdoms_targets "${extension}")
+    elseif(game STREQUAL "shell")
+      set(shell_init "${init}")
+    else()
+      string(APPEND declarations "void ${init}(oa::app::Extension* table);\n")
+      string(APPEND entries "    {\"${extension}\", ${init}},\n")
+    endif()
+    if(shell_init)
+      string(APPEND declarations "void ${shell_init}(oa::app::ShellExtension* table);\n")
+      string(APPEND shell_entries
+        "    {\"${extension}\", ${shell_init}, nullptr, ${game_record_${game}}},\n")
+    endif()
     string(APPEND switches "${letters}")
     list(APPEND game_files ${files})
   endforeach()
-  if(ordered)
-    string(CONCAT list_body
-      "constexpr RegisteredExtension kRegisteredExtensions[] = {\n${entries}};\n\n"
-      "} // namespace\n\n"
-      "std::span<const RegisteredExtension> registered_extensions() noexcept {\n"
-      "    return kRegisteredExtensions;\n}\n")
-  else()
-    string(CONCAT list_body
-      "} // namespace\n\n"
-      "std::span<const RegisteredExtension> registered_extensions() noexcept {\n"
-      "    return {};\n}\n")
-  endif()
+  _oa_extension_rows(list_body registered_extensions Extension "${entries}")
+  _oa_extension_rows(shell_list_body registered_shell_extensions ShellExtension "${shell_entries}")
   set(list_source "${engine_binary_dir}/generated/registered_extensions.cpp")
   file(CONFIGURE OUTPUT "${list_source}" @ONLY CONTENT
 "// Generated by cmake/OaExtensions.cmake from the extensions this build
 // registers; changes are lost at the next configure.
 #include \"oa/app/extension_list.hpp\"
+#include \"oa/platform/preferences/identity.hpp\"
 
 @declarations@
 namespace oa::app {
-namespace {
 
 @list_body@
+@shell_list_body@
 } // namespace oa::app
 ")
   if(TARGET oa-game)
     target_sources(oa-game PRIVATE "${list_source}")
     if(ordered)
       target_link_libraries(oa-game PRIVATE ${ordered})
+    endif()
+  endif()
+
+  # Kingdoms' own list, compiled into oa-kingdoms-app. The header an
+  # extension includes comes from oa-kingdoms-app-extension
+  # (oa::kingdoms::app::extension). A kingdoms extension must not link
+  # oa-kingdoms-app back.
+  _oa_extension_rows(kingdoms_body registered_extensions Extension "${kingdoms_entries}")
+  set(kingdoms_list_source "${engine_binary_dir}/generated/registered_kingdoms_extensions.cpp")
+  file(CONFIGURE OUTPUT "${kingdoms_list_source}" @ONLY CONTENT
+"// Generated by cmake/OaExtensions.cmake from the Kingdoms extensions this
+// build registers; changes are lost at the next configure.
+#include \"oa/kingdoms/app/extension_list.hpp\"
+
+@kingdoms_declarations@
+namespace oa::kingdoms::app {
+
+@kingdoms_body@
+} // namespace oa::kingdoms::app
+")
+  if(TARGET oa-kingdoms-app)
+    target_sources(oa-kingdoms-app PRIVATE "${kingdoms_list_source}")
+    if(kingdoms_targets)
+      target_link_libraries(oa-kingdoms-app PUBLIC ${kingdoms_targets})
     endif()
   endif()
 

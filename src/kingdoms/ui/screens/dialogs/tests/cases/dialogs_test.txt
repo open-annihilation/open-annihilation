@@ -1,0 +1,47 @@
+open-annihilation reference cases, format 1
+checksum 00294c2183a0235d
+What the game does in fixed cases, for dialogs_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+dialog_control cases 6
+name	self	notice	box_close	box_result_call	note_source	control_title	label_text[9]	first_change	change_count	first_call	call_count
+Ok	0:0	1:0	0	9111312	2:0	3:0	79	107	0	0	0	0	0	0	0	0	1	0	1
+Cancel	0:0	1:0	0	9111312	2:0	3:0	67	97	110	99	101	108	0	0	0	1	1	1	1
+Yes	0:0	1:0	0	9111312	2:0	3:0	89	101	115	0	0	0	0	0	0	2	1	2	1
+No	0:0	1:0	0	9111312	2:0	3:0	78	111	0	0	0	0	0	0	0	3	1	3	1
+Message	0:0	1:0	0	9111312	2:0	3:0	77	101	115	115	97	103	101	0	0	4	0	4	0
+HelpText	0:0	1:0	0	9111312	2:0	3:0	72	101	108	112	84	101	120	116	0	4	0	4	0
+
+dialog_control changes 4
+buffer	offset	value
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+
+dialog_control calls 4
+called	argument_count	result	arguments
+0	1	0	1
+0	1	0	2
+0	1	0	4
+0	1	0	8
+
+viewport cases 2
+target	widget_width	widget_height	screen_width	screen_height	active	first_call	call_count
+0:0	486	210	640	480	1:0	0	1
+0:0	486	210	801	601	1:0	1	1
+
+viewport calls 2
+called	argument_count	result	arguments
+0	3	0	0:0	77	135
+0	3	0	0:0	157	195
+
+play_area cases 2
+target	widget_width	widget_height	screen_width	screen_height	host_display	active	first_call	call_count
+0:0	486	210	640	480	1:0	2:0	0	1
+0:0	486	210	801	601	1:0	2:0	1	1
+
+play_area calls 2
+called	argument_count	result	arguments
+0	3	0	0:0	13	111
+0	3	0	0:0	93	171

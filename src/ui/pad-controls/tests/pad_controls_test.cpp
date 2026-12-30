@@ -465,6 +465,35 @@ void menu_repeat_steps_on_time() {
     OA_CHECK(repeat.advance(20400) == 1);
 }
 
+/// Checks a stick's menu direction and a hold whose delay and rate the player set.
+void menu_way_and_a_players_repeat() {
+    OA_CHECK(pad::menu_way({0.0f, 0.0f}).x == 0);
+    OA_CHECK(pad::menu_way({0.0f, 0.0f}).y == 0);
+    // On the step deflection the dominant axis counts; inside it, nothing does.
+    OA_CHECK(pad::menu_way({0.49f, 0.0f}).x == 0);
+    const pad::MenuWay across = pad::menu_way({0.5f, 0.0f});
+    OA_CHECK(across.x == 1 && across.y == 0);
+    const pad::MenuWay down = pad::menu_way({0.2f, 0.8f});
+    OA_CHECK(down.x == 0 && down.y == 1);
+    const pad::MenuWay up = pad::menu_way({-0.1f, -0.7f});
+    OA_CHECK(up.x == 0 && up.y == -1);
+    OA_CHECK(pad::menu_focus_action(across) == Action::focus_right);
+    OA_CHECK(pad::menu_focus_action(down) == Action::focus_down);
+    OA_CHECK(pad::menu_focus_action(up) == Action::focus_up);
+    int8_t way_x = 0;
+    int8_t way_y = 0;
+    pad::MenuRepeat repeat;
+    // 200 ms, then 10 a second: the second step is at 200, not at the 400 ms default.
+    repeat.use(200, 100);
+    OA_CHECK(pad::menu_repeat_steps(way_x, way_y, repeat, down, 0) == 1);
+    OA_CHECK(pad::menu_repeat_steps(way_x, way_y, repeat, down, 199) == 0);
+    OA_CHECK(pad::menu_repeat_steps(way_x, way_y, repeat, down, 200) == 1);
+    OA_CHECK(pad::menu_repeat_steps(way_x, way_y, repeat, down, 299) == 0);
+    OA_CHECK(pad::menu_repeat_steps(way_x, way_y, repeat, down, 300) == 1);
+    OA_CHECK(pad::menu_repeat_steps(way_x, way_y, repeat, {}, 400) == 0);
+    OA_CHECK(way_x == 0 && way_y == 0);
+}
+
 /// Checks double clicks: two presses within 300 ms and 12 points; a third counts 1.
 void double_click_needs_time_and_place() {
     pad::DoubleClick clicks;
@@ -1508,10 +1537,120 @@ void library_buttons_in_the_menus() {
     }
 }
 
+/// SDL's button numbers and the grip keys reach the same physical buttons.
+void sdl_buttons_and_grip_keys() {
+    using pad::PadButton;
+    using pad::PadType;
+    OA_CHECK(pad::button_of(pad::gamepad_south, PadType::standard) == PadButton::a);
+    OA_CHECK(pad::button_of(pad::gamepad_right_paddle1, PadType::standard) == PadButton::r4);
+    OA_CHECK(pad::button_of(pad::gamepad_left_paddle1, PadType::standard) == PadButton::l4);
+    OA_CHECK(pad::button_of(pad::gamepad_right_paddle2, PadType::standard) == PadButton::r5);
+    OA_CHECK(pad::button_of(pad::gamepad_left_paddle2, PadType::standard) == PadButton::l5);
+    OA_CHECK(!pad::button_of(pad::gamepad_guide, PadType::standard).has_value());
+    OA_CHECK(!pad::button_of(pad::gamepad_misc1, PadType::standard).has_value());
+    OA_CHECK(!pad::button_of(pad::gamepad_misc2, PadType::standard).has_value());
+    OA_CHECK(pad::button_of(pad::gamepad_misc2, PadType::steam_deck) == PadButton::right_pad);
+    OA_CHECK(
+        pad::button_of(pad::gamepad_misc3, PadType::steam_deck) == PadButton::left_stick_touch
+    );
+    OA_CHECK(
+        pad::button_of(pad::gamepad_misc4, PadType::steam_deck) == PadButton::right_stick_touch
+    );
+    OA_CHECK(pad::grip_of_key(pad::grip_key_r4) == PadButton::r4);
+    OA_CHECK(pad::grip_of_key(pad::grip_key_r5) == PadButton::r5);
+    OA_CHECK(pad::grip_of_key(pad::grip_key_l4) == PadButton::l4);
+    OA_CHECK(pad::grip_of_key(pad::grip_key_l5) == PadButton::l5);
+    OA_CHECK(!pad::grip_of_key(0).has_value());
+}
+
+/// Checks the menu controls in docs/controllers.md, including actions left to the screen.
+void menu_focus_steps() {
+    using pad::FocusStep;
+    OA_CHECK(pad::focus_step(Action::focus_up) == FocusStep::up);
+    OA_CHECK(pad::focus_step(Action::focus_down) == FocusStep::down);
+    OA_CHECK(pad::focus_step(Action::focus_left) == FocusStep::left);
+    OA_CHECK(pad::focus_step(Action::focus_right) == FocusStep::right);
+    OA_CHECK(pad::focus_step(Action::focus_previous) == FocusStep::previous);
+    OA_CHECK(pad::focus_step(Action::focus_next) == FocusStep::next);
+    OA_CHECK(pad::focus_step(Action::press) == FocusStep::press);
+    for (const Action action : {
+             Action::none,
+             Action::left_button,
+             Action::right_button,
+             Action::queue,
+             Action::add,
+             Action::force,
+             Action::groups_layer,
+             Action::game_layer,
+             Action::standing_layer,
+             Action::order_ring,
+             Action::build_ring,
+             Action::queue_toggle,
+             Action::add_toggle,
+             Action::centre,
+             Action::follow,
+             Action::clear,
+             Action::stop,
+             Action::select_type,
+             Action::commander,
+             Action::next_unit,
+             Action::next_report,
+             Action::select_menu,
+             Action::unit_info,
+             Action::game_menu,
+             Action::previous_page,
+             Action::next_page,
+             Action::zoom_in,
+             Action::zoom_out,
+             Action::unit_jump,
+             Action::group,
+             Action::chat,
+             Action::kill_board,
+             Action::pause,
+             Action::health_bars,
+             Action::faster,
+             Action::slower,
+             Action::clear_messages,
+             Action::team_menu,
+             Action::share_panel,
+             Action::screenshot,
+             Action::fire_orders,
+             Action::move_orders,
+             Action::cloak,
+             Action::on_off,
+             Action::self_destruct,
+             Action::ring_arm,
+             Action::ring_close,
+             Action::ring_give,
+             Action::ring_reduce,
+             Action::minimap,
+             Action::sheet_up,
+             Action::sheet_down,
+             Action::sheet_pick,
+             Action::sheet_close,
+             Action::back,
+             Action::default_button,
+             Action::info,
+             Action::wheel_up,
+             Action::wheel_down,
+             Action::library_search,
+             Action::library_action,
+             Action::keys_overlay,
+             Action::photo_mode,
+             Action::photo_capture,
+             Action::photo_leave,
+             Action::photo_freeze,
+             Action::photo_panel,
+             Action::photo_mark,
+         })
+        OA_CHECK(pad::focus_step(action) == FocusStep::none);
+}
+
 } // namespace
 
 /// Runs the checks.
 int main() {
+    menu_focus_steps();
     acceleration_follows_the_thumb_speed();
     pointer_speed_scales_the_gain();
     landing_ignores_a_nudge();
@@ -1524,6 +1663,7 @@ int main() {
     trigger_has_hysteresis();
     hold_timer_tells_tap_from_hold();
     menu_repeat_steps_on_time();
+    menu_way_and_a_players_repeat();
     double_click_needs_time_and_place();
     wedge_aim_picks_with_hysteresis();
     wedge_point_hits_the_same_slot();
@@ -1537,6 +1677,7 @@ int main() {
     mirror_swaps_the_sides();
     view_is_information_in_the_menus();
     library_buttons_in_the_menus();
+    sdl_buttons_and_grip_keys();
     layer_follows_what_is_held();
     chords_for_every_badge();
     effective_scheme_needs_a_pointer();

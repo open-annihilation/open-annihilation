@@ -169,6 +169,27 @@ std::size_t fitting_start(std::string_view word, int32_t width, const Measure& m
     return fits;
 }
 
+std::string
+fit_name(std::string_view text, std::string_view name, int32_t width, const Measure& measure) {
+    std::string shown(text);
+    const std::size_t at = text.find(name);
+    if (name.empty() || at == std::string_view::npos || measure(text) <= width)
+        return shown;
+    std::string shorter;
+    for (std::size_t kept = one_character(name); kept < name.size();
+         kept += one_character(name.substr(kept))) {
+        std::string_view start = name.substr(0, kept);
+        while (start.ends_with(' '))
+            start.remove_suffix(1);
+        shorter.assign(text.substr(0, at)).append(start).append("...");
+        shorter.append(text.substr(at + name.size()));
+        if (kept > one_character(name) && measure(shorter) > width)
+            break;
+        shown = shorter;
+    }
+    return shown;
+}
+
 std::size_t path_break(std::string_view word, int32_t width, const Measure& measure) {
     std::size_t fits = one_character(word);
     std::size_t separator = 0;

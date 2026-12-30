@@ -8,10 +8,28 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <string>
 
 namespace oa::boneyards::screens {
 
-// The session keeps 15 characters of the name and of the password.
+struct SettingsStore;
+
+inline constexpr const char* kUsernameKey = "Username";
+
+/// Returns the registration flag for the account in the dossier.
+///
+/// @param record session with the dossier's matchmaking permission
+int32_t dossier_beta_login_ux(const SessionRecord& record);
+
+/// Saves the dossier name when present and the registration flag.
+/// Returns false if either requested save failed.
+///
+/// @param settings callbacks for the game's preferences
+/// @param record session with the completed dossier
+bool remember_login(const SettingsStore& settings, const SessionRecord& record);
+
+// The session keeps kPlayerNameCharacters of the name and kPasswordCharacters of the password.
 inline constexpr std::size_t kLoginFieldCapacity =
     oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kPlayerNameCharacters));
 // Server list text Rover takes from a login (it copies at most 23 characters).
@@ -21,6 +39,19 @@ inline constexpr int32_t kLoginLogoFrames = 3;
 /// Guest Login is not offered. The radio is drawn disabled and cannot be
 /// chosen. Set this to offer Guest Login again; the guest login itself stays.
 inline constexpr bool kGuestsOffered = false;
+
+/// What the login console tells a player who points at Guest Login, or presses
+/// it, while guests are not offered.
+inline constexpr const char* kNoGuestsHint = "No guests. REGISTER makes an account.";
+
+/// What it tells a player who points at LOGIN, or presses it, while the name
+/// or the password is empty.
+inline constexpr const char* kLoginMissingHint = "Type a username and a password to log in.";
+
+// What the session reports as a login moves on: the server has answered, and
+// it is checking the name and the password.
+inline constexpr const char* kLoginContactText = "Contact Established";
+inline constexpr const char* kLoginClearanceText = "Verifying Clearance";
 
 // The login result for a password that does not match the name, as the
 // session reports it. The dialog adds the reset address before showing it.
@@ -68,6 +99,9 @@ struct LoginDialog {
     bool closed;
     void* status_user{};
     void (*append_status)(void* user, const char* text){};
+    /// Replaces the view's rows and selects one by index (-1 for none).
+    /// Uses status_user. Null when no view is attached.
+    void (*show_servers)(void* user, std::span<const std::string> locations, int32_t selected){};
     // 1 when REGISTER offers the in-game form beside the web page.
     int32_t registration_form{};
     // When set, REGISTER opens the registration console instead of naming it.
@@ -91,6 +125,12 @@ void login_init(
     void* ui_user,
     void (*message_box)(void* user, const char* text)
 );
+
+/// Lists nonempty locations in service order and selects the current server
+/// if listed, otherwise the first. An empty list clears the selection.
+///
+/// @param[in,out] dialog login dialog with its view attached
+void login_refresh_servers(LoginDialog* dialog);
 
 /// Shows a status line in the dialog and in its status list.
 ///
@@ -151,7 +191,8 @@ void login_on_result(LoginDialog* dialog, bool connected, bool cancelled);
 
 /// Returns the dialog to idle with LOGIN enabled, keeping the status lines.
 ///
-/// The client has already reported why the attempt ended.
+/// The client has already reported why the attempt ended. A server that was
+/// reached may have sent its own list, so the server list is read again.
 ///
 /// @param[in,out] dialog login dialog
 void login_on_reset(LoginDialog* dialog);

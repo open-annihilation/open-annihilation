@@ -18,20 +18,16 @@ collector's yard is level throughout, so it stands at the lowest corner
 under its footprint, read from the map. The patrol boat floats at sea
 level, as the placed one does. Each keeps its height to the end of the run.
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
 import struct
 import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+from native_offline import RUNNER
+
 
 MAP = "Coast To Coast"
 MAP_ARCHIVE = "totala2.hpi"
@@ -102,28 +98,16 @@ def run(native, game_dir, workdir):
     for index, (_, _, _, name) in enumerate(SPAWNS):
         tick = FIRST_TICK + TICK_STEP * index
         lines += [f"at {tick} hover m{index}", f"at {tick} console +{name}"]
-    (workdir / "spawn.stage").write_text("\n".join(lines) + "\n")
-    (workdir / "spawn.conf").write_text(
-        "open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n"
-        f"\"Total Annihilation|SkirmishMap\" \"{MAP}\"\n")
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--preferences-file", str(workdir / "spawn.conf"),
-         "--match-ticks", str(TICKS), "--seed", "1", "--stage", str(workdir / "spawn.stage"),
-         "--trace-digest", str(workdir / "spawn.trace"),
-         "--trace-units", str(workdir / "spawn.units")],
-        cwd=workdir, env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=600, check=False, capture_output=True, text=True, errors="replace")
-    output = result.stdout + result.stderr
-    if result.returncode != 0:
-        print(output, end="")
-        raise SystemExit(f"the staged run exited with {result.returncode}")
+    result, units = play_stage(
+        native, game_dir, workdir, "spawn", "\n".join(lines) + "\n", TICKS, "--seed", 1,
+        rows=[("Total Annihilation|SkirmishMap", MAP)], timeout=600)
+    output = native_check.printed(result)
     placed = PLACED.findall(result.stdout)
     if [name for _, name, _, _ in placed] != [marker for marker, *_ in SPAWNS]:
         print(output, end="")
         raise SystemExit(f"the stage placed {placed}")
     first, last = {}, {}
-    for line in (workdir / "spawn.units").read_text().splitlines():
+    for line in units.read_text().splitlines():
         fields = dict(FIELD.findall(line))
         if fields.get("owner") != "0" or fields.get("type") in (None, "0"):
             continue
@@ -135,20 +119,12 @@ def run(native, game_dir, workdir):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--oa-tool", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    # The runs start in the scratch folder.
-    native = arguments.native.absolute()
-    game_dir = arguments.game_dir.absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__, oa_tool={"type": Path, "required": True})
+    native = arguments.native
+    game_dir = arguments.game_dir
     with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
-        sea_level, rows = read_map(arguments.oa_tool.absolute(), game_dir, workdir)
+        sea_level, rows = read_map(arguments.oa_tool, game_dir, workdir)
         output, markers, first, last = run(native, game_dir, workdir)
         problems = []
         for index, (marker, x, z, name) in enumerate(SPAWNS):
@@ -190,4 +166,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "spawn heights")

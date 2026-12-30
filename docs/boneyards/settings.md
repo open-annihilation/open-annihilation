@@ -41,8 +41,9 @@ While the value is `0`, the Boneyards plays its background drone (the sound
 chat is built again after a battle the Boneyards launched. APPLY that turns
 the drone off stops the sounds that are playing. APPLY that turns it back
 on starts the drone again. A set value also keeps the drone off at those
-later points. Returning from a launched battle, and the "Host not found"
-box, stop the sounds either way.
+later points. Returning from a launched battle stops the sounds and then
+starts the drone again while the value is `0`. The "Host not found" box
+stops the sounds either way.
 
 The key is declared in
 `src/boneyards/screens/include/oa/boneyards/screens/profile.hpp`.
@@ -78,6 +79,17 @@ a number between 1 and 40". The constants are
 `src/boneyards/screens/include/oa/boneyards/screens/profile.hpp`.
 
 ## Unit limit
+
+In Kingdoms, the War Room and the Darien Crusades use the unit limit
+the service sends for the battle. The host and every guest play with
+the same limit, even if their own settings are lower. The room holds
+positive limits to 20 through 500 units per player. If the service
+omits the limit, the unmodified game uses 250. The host cannot move the
+unit slider in such a room, even when the battle leaves the other
+settings open. This leaves the player's skirmish and LAN choices and the
+limits in campaign missions and saved games unchanged.
+
+The Profile setting below applies to Total Annihilation.
 
 | | |
 |---|---|
@@ -145,13 +157,14 @@ Turning the option on compiles it as `1`. The macros are named in
 | CMake option | Macro | Default | Who sees the feature while it is `0` |
 |---|---|---|---|
 | `OA_BONEYARDS_MATCHMAKING_RELEASED` | `OA_BONEYARDS_MATCHMAKING_RELEASED` | off (`0`) | Admin (4) and Beta Tester (5); other accounts have no MATCHMAKING in Chat and no match control panel on the battle list |
+| `OA_BONEYARDS_QUICKPLAY_RELEASED` | `OA_BONEYARDS_QUICKPLAY_RELEASED` | off (`0`) | Admin (4) and Beta Tester (5), in Kingdoms' War Room; other accounts read "Quick Play (Coming Soon)" |
 | `OA_BONEYARDS_REGISTRATION_FORM_RELEASED` | `OA_BONEYARDS_REGISTRATION_FORM_RELEASED` | off (`0`) | a player whose `BetaLoginUX` is set; account status does not count |
 
 While a constant is `1`, that feature is on screen for every account:
-Matchmaking for every account status, and the registration form without
-waiting on `BetaLoginUX`. When a feature is finished, it stays on for
-every account and its option and macro are removed. They are not written
-into the preferences file.
+Matchmaking and Kingdoms' Quick Play for every account status, and the
+registration form without waiting on `BetaLoginUX`. When a feature is
+finished, it stays on for every account and its option and macro are
+removed. They are not written into the preferences file.
 
 QuickPlay and the Locator are finished. They were released to every
 account on 2026-11-06 and have no option or macro: their buttons on the

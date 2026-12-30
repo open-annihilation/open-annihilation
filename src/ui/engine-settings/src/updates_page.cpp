@@ -27,28 +27,19 @@
 #include <utility>
 #include <vector>
 
-namespace oa::ui::engine_settings::geometry {
-
-void fit_control(oa::ui::kit::RowView& shown, int32_t content_width, const TextWidth& measure);
-void fit_measured(
-    oa::ui::kit::RowView& shown,
-    int32_t content_width,
-    const TextWidth& small,
-    const TextWidth* regular
-);
-
-} // namespace oa::ui::engine_settings::geometry
-
 namespace oa::ui::engine_settings::updates {
 
 namespace {
 
 namespace kit = oa::ui::kit;
 
-/// The check's hint.
-constexpr std::string_view kModeHint =
+/// The check's hints, in UpdateCheck's order: what each choice does.
+constexpr std::array<std::string_view, 3> kModeHints{
     "OA looks for a newer Open Annihilation at every start and every hour while it runs. "
-    "It never installs one until you say so.";
+    "It never installs one until you say so.",
+    "OA looks for a newer Open Annihilation only when you press Check now.",
+    "OA doesn't look for a newer Open Annihilation.",
+};
 /// Said in place of the status while the check is Never.
 constexpr std::string_view kNeverStatus = "OA never checks";
 /// The check's captions, in UpdateCheck's order.
@@ -189,14 +180,36 @@ std::size_t status_hint_lines(const RowModel&) noexcept {
     return 1;
 }
 
-/// Returns the check's hint, before it wraps.
+/// Returns the check's hint, before it wraps: what the choice shown does.
 ///
+/// @param model the row
 /// @param line the line, from 0
 /// @return the hint
-std::string mode_hint(const RowModel&, std::size_t line) {
-    if (line != 0)
+std::string mode_hint(const RowModel& model, std::size_t line) {
+    const std::size_t mode =
+        model.dialog != nullptr ? static_cast<std::size_t>(model.dialog->chosen.update_check) : 0;
+    if (line != 0 || mode >= kModeHints.size())
         return {};
-    return std::string(kModeHint);
+    return std::string(kModeHints[mode]);
+}
+
+/// Tells whether nothing looks for a release, as the dialog shows the check.
+///
+/// @param dialog the dialog
+/// @return true while the check is Never
+bool never_checks(const Dialog& dialog) noexcept {
+    return dialog.chosen.update_check == UpdateCheck::never;
+}
+
+/// The lock Download automatically and Install updates show while nothing
+/// looks for a release.
+///
+/// @param model the row
+/// @return the lock's text; empty while OA checks
+std::string_view release_lock(const RowModel& model) {
+    if (model.dialog == nullptr || !never_checks(*model.dialog))
+        return {};
+    return geometry::lock_text(Lock::needs_update_checks);
 }
 
 /// Returns how many hint lines the check shows before they wrap.
@@ -411,6 +424,7 @@ kit::RowSpec<RowModel> spec_for(const RowModel& model) {
         );
         spec.hint_lines = download_hint_lines;
         spec.hint_text = download_hint;
+        spec.lock = release_lock;
         return spec;
     }
     if (model.index == kInstallRow) {
@@ -424,6 +438,7 @@ kit::RowSpec<RowModel> spec_for(const RowModel& model) {
         spec.control_width = geometry::wide_choice_width;
         spec.hint_lines = install_hint_lines;
         spec.hint_text = install_hint;
+        spec.lock = release_lock;
         return spec;
     }
     if (model.index == kStatusRow && model.dialog != nullptr &&
@@ -590,9 +605,11 @@ geometry::Rows place(
         const RowModel model{const_cast<Dialog*>(&dialog), index};
         const kit::RowSpec<RowModel> spec = spec_for(model);
         kit::RowView shown = kit::view_of(spec, model, &geometry::shown_text);
-        wrap_shown_hints(shown, room, measure);
-        geometry::fit_control(shown, sized.content_width, measure);
-        geometry::fit_measured(shown, sized.content_width, measure, regular);
+        geometry::fit_control(shown, sized.content_width, measure, dialog);
+        geometry::fit_measured(shown, sized.content_width, measure, regular, dialog);
+        wrap_shown_hints(
+            shown, geometry::hint_room(shown, sized.content_width, room, dialog), measure
+        );
         row_views.push_back(std::move(shown));
     }
 
@@ -604,7 +621,7 @@ geometry::Rows place(
     placement.tall = oa::data::languages::interface_language().needs !=
                      oa::data::languages::TextNeeds::game_fonts;
     placement.first_control = first_row_control;
-    geometry::modern_control_heights(placement, dialog, sized.size_class);
+    geometry::modern_control_heights(placement, dialog, sized);
     kit::PlacedRows kit_rows = kit::place_rows(row_views, placement);
     // The card stands over the first row: the row takes the card's height,
     // the rows under it move down by as much, and its control is the card's
@@ -648,7 +665,10 @@ geometry::Rows place(
         geometry::Row& row = rows.rows.emplace_back();
         const std::size_t logical = order[index];
         row.updates = static_cast<int16_t>(logical);
-        row.lock = logical == kPreviousRow && previous_locked ? Lock::in_game : Lock::none;
+        if (logical == kPreviousRow && previous_locked)
+            row.lock = Lock::in_game;
+        else if ((logical == kDownloadRow || logical == kInstallRow) && never_checks(dialog))
+            row.lock = Lock::needs_update_checks;
         row.control = placed_row.control;
         row.hint_is_status = placed_row.view.hint_is_status;
         row.top = placed_row.top;

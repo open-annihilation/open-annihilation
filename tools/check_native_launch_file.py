@@ -29,6 +29,8 @@ Each game runs as a program of its own on the dummy SDL drivers, over
   standard input; it names the player's folder and the folder of a mod
   there; with --log-dir the object is still printed on standard
   output, as its only line, and the log does not hold it;
+- the same list, for a copied game with expansions of both games recorded
+  beside it, names Total Annihilation's alone;
 - a launch whose map or mod is not installed, with the status lines on
   standard output, ends with status 2 before a window opens, and its status
   lines are hello and an exit line with reason refused and code 2;
@@ -41,26 +43,16 @@ where those lines are kept. The password in the file is never printed.
 Every game keeps its preferences, its data and its log in the check's
 scratch folder, and fetches no catalogue.
 """
-import argparse
 import json
-import os
 from pathlib import Path
-import queue
-import shlex
 import socket
-import subprocess
-import sys
 import tempfile
-import threading
 import time
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
-ADDRESS = "127.0.0.1"
-# Seconds a game may take to print a line the check waits for, or to end.
-LINE_TIMEOUT = 120
+import native_check
+from native_offline import Failure
+from native_room import ADDRESS, Game, LINE_TIMEOUT, LoggedGame
+
 # Seconds an idle pipe on standard input may hold a start up: the game waits
 # a quarter of a second for its first byte; the rest is the start itself.
 IDLE_PIPE_LIMIT = 60
@@ -171,7 +163,6 @@ SPACED_INI_NOTE = "my launcher.ini: tournment, tournament: not read, as 3.1c doe
 
 # The preferences every game of the check starts with: no catalogue is
 # fetched, so nothing leaves 127.0.0.1.
-PREFERENCES = 'open-annihilation-preferences 1\n"open-annihilation.update-check" "never"\n"open-annihilation.content-updates" "never"\n'
 # The line the game logs as its window opens.
 WINDOW_LINE = "open-annihilation: window: "
 
@@ -208,128 +199,6 @@ rules:
 """
 
 
-class LaunchFileFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-class Game:
-    """One running game. Standard output and, when asked, the log are both read."""
-
-    def __init__(self, native, game_dir, workdir, name, arguments, log_dir=None, piped=None):
-        """Starts the game. piped is the text written to its standard input,
-        which is then closed; "" leaves the pipe open and idle; None gives
-        the game no pipe."""
-        self.name = name
-        self.lines = []
-        self.log_dir = log_dir
-        self._queue = queue.Queue()
-        self._ended = False
-        environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                           SDL_RENDER_DRIVER="software")
-        self.preferences = workdir / f"{name}.conf"
-        self.preferences.write_text(PREFERENCES, encoding="utf-8")
-        data = workdir / f"{name}-data"
-        data.mkdir()
-        self.process = subprocess.Popen(
-            [*RUNNER, str(native), "--game-dir", str(game_dir), "--mute",
-             "--preferences-file", str(self.preferences), "--data-dir", str(data), *arguments],
-            cwd=workdir, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL if piped is None else subprocess.PIPE,
-            text=True, errors="replace")
-        if piped:
-            self.process.stdin.write(piped)
-            self.process.stdin.close()
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _read(self):
-        for line in self.process.stdout:
-            self._queue.put(line.rstrip("\n"))
-        self._queue.put(None)
-
-    def _take(self, timeout):
-        """Moves the next line read into self.lines, waiting up to timeout seconds.
-
-        Returns False once the output has ended.
-        """
-        if self._ended:
-            return False
-        try:
-            line = self._queue.get(timeout=timeout)
-        except queue.Empty:
-            return True
-        if line is None:
-            self._ended = True
-            return False
-        self.lines.append(line)
-        return True
-
-    def log_text(self):
-        """Returns the text of every log file written so far."""
-        if self.log_dir is None or not self.log_dir.is_dir():
-            return ""
-        parts = []
-        for path in sorted(self.log_dir.glob("*.log")):
-            parts.append(path.read_text(encoding="utf-8", errors="replace"))
-        return "\n".join(parts)
-
-    def wait_for(self, expected):
-        """Waits for a line of the game's output; raises LaunchFileFailure when it never comes."""
-        deadline = time.monotonic() + LINE_TIMEOUT
-        while expected not in self.lines and time.monotonic() < deadline:
-            if not self._take(0.5):
-                break
-        if expected not in self.lines:
-            raise LaunchFileFailure(f"{self.name} never printed: {expected}")
-
-    def wait_in_log(self, expected):
-        """Waits for a line of the game's log; raises LaunchFileFailure when it never comes.
-
-        Standard output may have been sent to the log. The process staying up
-        is not the end of the log, so a closed standard output is not the end
-        of the wait.
-        """
-        deadline = time.monotonic() + LINE_TIMEOUT
-        while expected not in self.log_text() and time.monotonic() < deadline:
-            if self.process.poll() is not None:
-                time.sleep(0.2)
-                break
-            time.sleep(0.2)
-        while self._take(0):
-            pass
-        if expected not in self.log_text():
-            raise LaunchFileFailure(f"{self.name} never logged: {expected}\n{self.log_text()}")
-
-    def wait_status(self, expected):
-        """Waits for the game to end; raises LaunchFileFailure unless the status is expected."""
-        try:
-            status = self.process.wait(timeout=LINE_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            self.stop()
-            raise LaunchFileFailure(f"{self.name} did not end within {LINE_TIMEOUT} s") from None
-        while self._take(LINE_TIMEOUT):
-            pass
-        if status != expected:
-            raise LaunchFileFailure(f"{self.name} exited with {status}, expected {expected}")
-
-    def stop(self):
-        """Ends the game if it still runs, and closes a pipe left open."""
-        if self.process.poll() is None:
-            self.process.kill()
-            self.process.wait()
-        if self.process.stdin is not None and not self.process.stdin.closed:
-            self.process.stdin.close()
-
-    def output(self):
-        """Returns what the game has printed."""
-        return "\n".join(self.lines)
-
-
-def require_quiet_password(game):
-    """Raises LaunchFileFailure when the game printed the file's password."""
-    if "secret" in game.output() or "secret" in game.log_text():
-        raise LaunchFileFailure(f"{game.name} printed the password")
-
-
 def battle_room(native, game_dir, workdir, name, launch_arguments, rules=RULES, seats=None,
                 piped=None, notes=()):
     """Starts a host from a launch and waits for its map, rules, seats and notes in the log.
@@ -338,74 +207,54 @@ def battle_room(native, game_dir, workdir, name, launch_arguments, rules=RULES, 
     it. Probing a free port and releasing it first loses the race to another
     check on a parallel run, and the host never reaches the battle room.
     """
-    user = workdir / f"{name}-user"
-    user.mkdir()
-    logs = workdir / f"{name}-log"
-    logs.mkdir()
-    game = Game(native, game_dir, workdir, name, [
-        "--skip-intro", "--dplay-port", "0", "--player-name", "Commander",
-        "--user-folder", str(user), "--log-dir", str(logs), *launch_arguments,
-    ], log_dir=logs, piped=piped)
+    game = LoggedGame(native, game_dir, workdir, name, [
+        "--dplay-port", "0", "--player-name", "Commander", *launch_arguments], piped=piped)
     expected = [ROOM_LINE, MAP_LINE, rules] + ([seats] if seats else []) + list(notes)
     try:
         for line in expected:
             game.wait_in_log(line)
-        require_quiet_password(game)
     finally:
         game.stop()
-    require_quiet_password(game)
+    if "secret" in game.output() or "secret" in game.log_text():
+        raise Failure(f"{name} printed the password")
     for line in expected:
         print(f"{name}: {line}")
+
+
+def run_to_end(native, game_dir, workdir, name, arguments, *, status=0, **options):
+    """Runs a game that must end by itself with that status, and returns it."""
+    game = Game(native, game_dir, workdir, name, arguments, served=False, **options)
+    try:
+        game.wait_end(status)
+    finally:
+        game.stop()
+    return game
 
 
 def check_bad_file(native, game_dir, workdir):
     """A metal value above the slider ends with status 2 and names the field."""
     path = workdir / "bad.yaml"
     path.write_text(BAD_YAML, encoding="utf-8")
-    user = workdir / "bad-user"
-    user.mkdir()
-    game = Game(native, game_dir, workdir, "bad-file", [
-        "--skip-intro", "--launch", str(path), "--user-folder", str(user),
-    ])
-    try:
-        game.wait_status(2)
-    finally:
-        game.stop()
-    text = game.output()
-    if "rules.metal" not in text:
-        raise LaunchFileFailure("bad-file did not name rules.metal")
-    if "secret" in text or "secret" in game.log_text():
-        raise LaunchFileFailure("bad-file printed the password")
-    named = next(line for line in game.lines if "rules.metal" in line)
+    game = run_to_end(native, game_dir, workdir, "bad-file", ["--launch", str(path)], status=2)
+    named = next((line for line in game.lines if "rules.metal" in line), None)
+    if named is None:
+        raise Failure("bad-file did not name rules.metal")
+    if "secret" in game.output():
+        raise Failure("bad-file printed the password")
     print(f"bad-file: {named}")
-    option_user = workdir / "bad-option-user"
-    option_user.mkdir()
-    option = Game(native, game_dir, workdir, "bad-option", [
-        "--skip-intro", "--host", "--metal", "20000", "--user-folder", str(option_user),
-    ])
-    try:
-        option.wait_status(2)
-    finally:
-        option.stop()
+    option = run_to_end(native, game_dir, workdir, "bad-option", ["--host", "--metal", "20000"], status=2)
     if "--metal: 20000 is above 10000" not in option.output():
-        raise LaunchFileFailure(f"bad-option did not name --metal:\n{option.output()}")
+        raise Failure(f"bad-option did not name --metal:\n{option.output()}")
     print("bad-option: --metal: 20000 is above 10000")
 
 
 def check_register(native, game_dir, workdir):
     """-r says this game needs no registration and ends with status 0, with no window."""
-    user = workdir / "register-user"
-    user.mkdir()
-    game = Game(native, game_dir, workdir, "register", [
-        "--user-folder", str(user), "-s", "-r", "C:\\Games\\launcher", "-c", "game.ini",
-    ])
-    try:
-        game.wait_status(0)
-    finally:
-        game.stop()
+    game = run_to_end(native, game_dir, workdir, "register",
+                      ["-s", "-r", "C:\\Games\\launcher", "-c", "game.ini"], skip_intro=False)
     line = next((line for line in game.lines if line.startswith("-r registers")), None)
     if line is None:
-        raise LaunchFileFailure(f"register did not say why it ended:\n{game.output()}")
+        raise Failure(f"register did not say why it ended:\n{game.output()}")
     print(f"register: {line}")
 
 
@@ -422,37 +271,32 @@ def check_list(native, game_dir, workdir):
     (user / "Mods" / "listed-folder" / "oamod.yaml").write_text(
         'oamod: 1\nid: listed-mod\nname: Listed Mod\nversion: "1"\n', encoding="utf-8")
     started = time.monotonic()
-    game = Game(native, game_dir, workdir, "list-content", [
-        "--skip-intro", "--list-content", "--json", "--user-folder", str(user),
-    ], piped="")
-    try:
-        game.wait_status(0)
-    finally:
-        game.stop()
+    game = run_to_end(native, game_dir, workdir, "list-content", ["--list-content", "--json"],
+                      user_folder=user, piped="")
     took = time.monotonic() - started
     if took > IDLE_PIPE_LIMIT:
-        raise LaunchFileFailure(f"an idle pipe held the start up for {took:.1f} s")
+        raise Failure(f"an idle pipe held the start up for {took:.1f} s")
     if any(line.startswith(WINDOW_LINE) for line in game.lines):
-        raise LaunchFileFailure(f"list-content opened a window:\n{game.output()}")
+        raise Failure(f"list-content opened a window:\n{game.output()}")
     listed = None
     for line in game.lines:
         if line.startswith("{") and '"maps"' in line:
             listed = json.loads(line)
             break
     if not isinstance(listed, dict):
-        raise LaunchFileFailure("list-content printed no JSON object")
+        raise Failure("list-content printed no JSON object")
     for key in ("maps", "mods", "expansions"):
         if not isinstance(listed.get(key), list):
-            raise LaunchFileFailure(f"list-content JSON has no {key} list")
+            raise Failure(f"list-content JSON has no {key} list")
     foursome = [
         item for item in listed["maps"]
         if item.get("shown-name") == "Acid Foursome" or item.get("key") == "Acid Foursome"
     ]
     if listed["maps"] and not foursome:
-        raise LaunchFileFailure("list-content omitted Acid Foursome")
+        raise Failure("list-content omitted Acid Foursome")
     for item in foursome:
         if item.get("players") != 4 or item.get("size") != "13 x 13":
-            raise LaunchFileFailure(
+            raise Failure(
                 f"Acid Foursome is {item.get('players')} players, size {item.get('size')!r}"
             )
     def tail(path, parts):
@@ -461,11 +305,11 @@ def check_list(native, game_dir, workdir):
 
     own = [item for item in listed["mods"] if item.get("id") == "listed-mod"]
     if len(own) != 1 or own[0].get("name") != "Listed Mod":
-        raise LaunchFileFailure(f"list-content did not list the player's mod: {listed['mods']}")
+        raise Failure(f"list-content did not list the player's mod: {listed['mods']}")
     if tail(own[0].get("folder") or "", 3) != ["list-user", "Mods", "listed-folder"]:
-        raise LaunchFileFailure(f"the player's mod is listed in {own[0].get('folder')!r}")
+        raise Failure(f"the player's mod is listed in {own[0].get('folder')!r}")
     if tail(listed.get("user-folder") or "", 1) != ["list-user"]:
-        raise LaunchFileFailure(f"list-content names the player's folder {listed.get('user-folder')!r}")
+        raise Failure(f"list-content names the player's folder {listed.get('user-folder')!r}")
     shown = foursome[0] if foursome else {"players": None, "size": None}
     print(
         f"list-content: {len(listed['maps'])} maps, {len(listed['mods'])} mods, "
@@ -480,38 +324,25 @@ def run_apart(native, game_dir, workdir, name, arguments):
     The game logs to a folder of its own (--log-dir). Returns the exit
     status, the lines of standard output and the text of the log.
     """
-    user = workdir / f"{name}-user"
-    user.mkdir()
-    data = workdir / f"{name}-data"
-    data.mkdir()
-    logs = workdir / f"{name}-log"
-    logs.mkdir()
-    preferences = workdir / f"{name}.conf"
-    preferences.write_text(PREFERENCES, encoding="utf-8")
-    environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                       SDL_RENDER_DRIVER="software")
-    try:
-        result = subprocess.run(
-            [*RUNNER, str(native), "--game-dir", str(game_dir), "--mute", "--skip-intro",
-             "--preferences-file", str(preferences), "--user-folder", str(user),
-             "--data-dir", str(data), "--log-dir", str(logs), *arguments],
-            cwd=workdir, env=environment, stdin=subprocess.DEVNULL, capture_output=True,
-            text=True, errors="replace", timeout=LINE_TIMEOUT, check=False)
-    except subprocess.TimeoutExpired:
-        raise LaunchFileFailure(f"{name} did not end within {LINE_TIMEOUT} s") from None
+    user, data, logs = (workdir / f"{name}-{part}" for part in ("user", "data", "log"))
+    for folder in (user, data, logs):
+        folder.mkdir()
+    result = native_check.play(
+        native, game_dir, workdir, name, "--user-folder", user, "--data-dir", data,
+        "--log-dir", logs, *arguments, status=None, timeout=LINE_TIMEOUT)
     log = "\n".join(path.read_text(encoding="utf-8", errors="replace")
                     for path in sorted(logs.glob("*.log")))
     return result.returncode, result.stdout.splitlines(), log
 
 
 def status_objects(name, lines):
-    """Reads each line of standard output as one JSON object; raises LaunchFileFailure otherwise."""
+    """Reads each line of standard output as one JSON object; raises Failure otherwise."""
     objects = []
     for line in lines:
         try:
             objects.append(json.loads(line))
         except ValueError:
-            raise LaunchFileFailure(f"{name} printed a line that is no JSON object: {line}") \
+            raise Failure(f"{name} printed a line that is no JSON object: {line}") \
                 from None
     return objects
 
@@ -521,18 +352,42 @@ def check_list_with_log(native, game_dir, workdir):
     status, lines, log = run_apart(native, game_dir, workdir, "list-content-log",
                                    ["--list-content", "--json"])
     if status != 0:
-        raise LaunchFileFailure(f"list-content-log exited with {status}, expected 0")
+        raise Failure(f"list-content-log exited with {status}, expected 0")
     if len(lines) != 1 or not lines[0].startswith("{"):
-        raise LaunchFileFailure(f"list-content-log printed {len(lines)} lines, not its object alone")
+        raise Failure(f"list-content-log printed {len(lines)} lines, not its object alone")
     listed = json.loads(lines[0])
     if not isinstance(listed.get("maps"), list) or not listed["maps"]:
-        raise LaunchFileFailure("list-content-log listed no maps")
+        raise Failure("list-content-log listed no maps")
     if '"maps"' in log:
-        raise LaunchFileFailure("list-content-log wrote its object into the log")
+        raise Failure("list-content-log wrote its object into the log")
     if WINDOW_LINE in log:
-        raise LaunchFileFailure(f"list-content-log opened a window:\n{log}")
+        raise Failure(f"list-content-log opened a window:\n{log}")
     print(f"list-content-log: one line of standard output, {len(listed['maps'])} maps; "
           "the log holds no listing and no window")
+
+
+def check_list_by_game(native, game_dir, workdir):
+    """--list-content leaves out what the player has installed for Kingdoms."""
+    player = workdir / "both-games"
+    game = player / "Games" / "totala"
+    game.parent.mkdir(parents=True)
+    game.symlink_to(game_dir, target_is_directory=True)
+    for base, bundle, names in (
+            ("totala", "campaign", ('totala4.hpi', 'Data/3.zrb', 'Data/4.zrb')),
+            ("kingdoms", "kingdoms-boneyards", ("Boneyards/version.txt",))):
+        folder = player / "Expansions" / base / bundle
+        folder.mkdir(parents=True)
+        files = "".join(f"file {name}\nsize 1\nmodified 0\nsha256 {'0' * 64}\n" for name in names)
+        (folder / ".oa-content").write_text(
+            f"oa-content 1\nbundle {bundle}\nsource check\n{files}", encoding="utf-8")
+    status, lines, log = run_apart(native, game, workdir, "list-content-both",
+                                   ["--list-content", "--json"])
+    if status != 0 or len(lines) != 1:
+        raise Failure(f"list-content-both exited with {status}: {lines}\n{log}")
+    listed = [item.get("id") for item in json.loads(lines[0])["expansions"]]
+    if listed != ["campaign"]:
+        raise Failure(f"list-content-both listed the expansions {listed}")
+    print(f"list-content-both: {listed} and nothing of Kingdoms")
 
 
 def check_refused_launch(native, game_dir, workdir, name, text, field):
@@ -543,20 +398,20 @@ def check_refused_launch(native, game_dir, workdir, name, text, field):
     status, lines, log = run_apart(native, game_dir, workdir, name,
                                    ["--dplay-port", "0", "-c", str(path)])
     if status != 2:
-        raise LaunchFileFailure(f"{name} exited with {status}, expected 2")
+        raise Failure(f"{name} exited with {status}, expected 2")
     objects = status_objects(name, lines)
     events = [item.get("event") for item in objects]
     if events != ["hello", "exit"]:
-        raise LaunchFileFailure(f"{name} wrote the status lines {events}, not hello and exit")
+        raise Failure(f"{name} wrote the status lines {events}, not hello and exit")
     if objects[1].get("reason") != "refused" or objects[1].get("code") != 2:
-        raise LaunchFileFailure(f"{name} ended its status lines with {objects[1]}")
+        raise Failure(f"{name} ended its status lines with {objects[1]}")
     refusal = next((line for line in log.splitlines() if f": {field}: " in line), None)
     if refusal is None:
-        raise LaunchFileFailure(f"{name} did not log the refusal of {field}:\n{log}")
+        raise Failure(f"{name} did not log the refusal of {field}:\n{log}")
     if WINDOW_LINE in log:
-        raise LaunchFileFailure(f"{name} opened a window before its refusal:\n{log}")
+        raise Failure(f"{name} opened a window before its refusal:\n{log}")
     if "secret" in log or "secret" in "\n".join(lines):
-        raise LaunchFileFailure(f"{name} printed the password")
+        raise Failure(f"{name} printed the password")
     print(f"{name}: exit 2, no window, {lines[-1]}")
     print(f"{name}: {refusal[refusal.rfind('/') + 1:]}")
 
@@ -593,21 +448,16 @@ def check_launch_brain(native, game_dir, workdir):
     user = workdir / "brain-host-user"
     user.mkdir()
     install_steady(user)
-    logs = workdir / "brain-host-log"
-    logs.mkdir()
-    game = Game(native, game_dir, workdir, "brain-host", [
-        "--skip-intro", "--dplay-port", "0", "--player-name", "Commander",
-        "--user-folder", str(user), "--log-dir", str(logs), "--host",
+    game = LoggedGame(native, game_dir, workdir, "brain-host", [
+        "--dplay-port", "0", "--player-name", "Commander", "--host",
         "--game-name", "Example game", "--map", "Acid Foursome",
         "--computer-player", "core:2::hard:steady-commander",
-    ], log_dir=logs)
+    ], user_folder=user)
     try:
         game.wait_in_log(LAUNCH_PUTS)
         game.wait_in_log(ROOM_LINE)
     finally:
         game.stop()
-    if LAUNCH_PUTS not in game.log_text():
-        raise LaunchFileFailure(f"brain-host did not log the launch line:\n{game.log_text()}")
     print(f"brain-host: {LAUNCH_PUTS}")
 
 
@@ -618,20 +468,20 @@ def check_missing_brain(native, game_dir, workdir):
         "--computer-player", "core:2::hard:tide-keeper",
     ])
     if status != 2:
-        raise LaunchFileFailure(f"missing-brain exited with {status}, expected 2")
+        raise Failure(f"missing-brain exited with {status}, expected 2")
     objects = status_objects("missing-brain", lines)
     events = [item.get("event") for item in objects]
     if events != ["hello", "exit"]:
-        raise LaunchFileFailure(f"missing-brain wrote the status lines {events}, not hello and exit")
+        raise Failure(f"missing-brain wrote the status lines {events}, not hello and exit")
     if objects[1].get("reason") != "refused" or objects[1].get("code") != 2:
-        raise LaunchFileFailure(f"missing-brain ended its status lines with {objects[1]}")
+        raise Failure(f"missing-brain ended its status lines with {objects[1]}")
     combined = log + "\n" + "\n".join(lines)
     if "tide-keeper is not installed" not in combined:
-        raise LaunchFileFailure(f"missing-brain did not name tide-keeper:\n{combined}")
+        raise Failure(f"missing-brain did not name tide-keeper:\n{combined}")
     if "--computer-player brain" not in combined:
-        raise LaunchFileFailure(f"missing-brain did not name --computer-player brain:\n{combined}")
+        raise Failure(f"missing-brain did not name --computer-player brain:\n{combined}")
     if WINDOW_LINE in combined:
-        raise LaunchFileFailure(f"missing-brain opened a window:\n{combined}")
+        raise Failure(f"missing-brain opened a window:\n{combined}")
     print(f"missing-brain: exit 2, no window, {lines[-1]}")
     print("missing-brain: tide-keeper is not installed")
 
@@ -649,19 +499,19 @@ def check_transport(native, game_dir, workdir):
             "--status-stdout", "--frames", "300", "--dplay-port", str(port), f"-n1:{ADDRESS}",
         ])
     if status != 0:
-        raise LaunchFileFailure(f"transport exited with {status}, expected 0")
+        raise Failure(f"transport exited with {status}, expected 0")
     objects = status_objects("transport", lines)
     screens = [item.get("name") for item in objects if item.get("event") == "screen"]
     expected = ["main_menu", "mp_providers", "mp_tcp", "mp_game_list"]
     if screens != expected:
-        raise LaunchFileFailure(f"-n1 alone showed the screens {screens}, not {expected}")
+        raise Failure(f"-n1 alone showed the screens {screens}, not {expected}")
     if not objects or objects[-1].get("event") != "exit":
-        raise LaunchFileFailure("transport did not end its status lines with exit")
+        raise Failure("transport did not end its status lines with exit")
     print("transport: -n1:127.0.0.1 alone showed " + ", ".join(screens))
 
 
 def check(native, game_dir, workdir):
-    """Runs each launch-file case; raises LaunchFileFailure when one differs."""
+    """Runs each launch-file case; raises Failure when one differs."""
     launch_path = workdir / "host.oalaunch"
     launch_path.write_text(YAML, encoding="utf-8")
     renamed_path = workdir / "host-settings.ini"
@@ -678,7 +528,7 @@ def check(native, game_dir, workdir):
     battle_room(native, game_dir, workdir, "ini-host", ["-c", str(ini_path)], notes=[INI_NOTE])
     # A path with a space in it, as a launcher's folder or a player's often
     # has, is one argument, and -c reads it whole.
-    spaced = workdir / "G113 Launch Files"
+    spaced = workdir / "Launch Files"
     spaced.mkdir()
     spaced_launch = spaced / "host game.oalaunch"
     spaced_launch.write_text(YAML, encoding="utf-8")
@@ -696,6 +546,7 @@ def check(native, game_dir, workdir):
     check_register(native, game_dir, workdir)
     check_list(native, game_dir, workdir)
     check_list_with_log(native, game_dir, workdir)
+    check_list_by_game(native, game_dir, workdir)
     check_refused_launch(native, game_dir, workdir, "missing-map", MISSING_MAP_YAML, "map")
     check_refused_launch(native, game_dir, workdir, "missing-mod", MISSING_MOD_YAML, "content.mod")
     check_launch_brain(native, game_dir, workdir)
@@ -704,19 +555,9 @@ def check(native, game_dir, workdir):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True, help="open-annihilation")
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="G104-native-launch-file-",
-                                     dir=args.scratch_root.resolve()) as scratch:
-        try:
-            check(args.native.resolve(), args.game_dir.resolve(), Path(scratch))
-        except LaunchFileFailure as failure:
-            print(f"launch file check: {failure}", file=sys.stderr)
-            return 1
+    args = native_check.arguments(__doc__)
+    with tempfile.TemporaryDirectory(prefix="native-launch-file-", dir=args.scratch_root) as scratch:
+        check(args.native, args.game_dir, Path(scratch))
     print("launch file check: --launch, -c, a pipe and the options opened the battle room on "
           "Acid Foursome with the launch's rules and seats, -c read a launcher's file and a "
           "file of 3.1c's keys as 3.1c reads them, -c and -C read both from a folder whose "
@@ -726,8 +567,7 @@ def main():
           "with no window and an exit line, a host named steady-commander and the log said "
           "the launch put it on a player, tide-keeper was refused before a window, and -n1 "
           "alone opened the game list")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "launch file check")

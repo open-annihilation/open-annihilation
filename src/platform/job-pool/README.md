@@ -6,13 +6,13 @@ namespace `oa::platform::job_pool`.
 
 The drawing passes that work row by row hand their rows to it in bands: the
 terrain fill (`fill_scaled_viewport`) and the fog (`draw_fog_grid`) in
-[the world renderer](../../present/world-renderer/README.md), the
+[the world renderer](../../totala/present/world-renderer/README.md), the
 battlefield's units, features and effects (`draw_world_band`), the
 conversion of each frame to the window's pixel format before it is shown,
 the effects' light and heat (`renderer_effects::compose`), the 3D view's
 depth under them where the graphics card cannot add its lights
 (`live_scene_visibility`) and the 3D view's scene passes
-(`renderer_live_scene::build`) ([src/app](../../app/README.md)).
+(`renderer_live_scene::build`) ([src/totala/app](../../totala/app/README.md)).
 The battlefield's units are planned on it too, before the frame's draw list
 takes them (`plan_unit_draws`).
 
@@ -35,7 +35,7 @@ The battlefield's
 draws take one band for each thread instead: the model bridge splits into
 that many bands of whole tile rows, only where its rows and the frame's
 split alike (`bridge_split` in
-[the model module](../../present/model/README.md)), and each band draws
+[the model module](../../totala/present/model/README.md)), and each band draws
 every draw of the frame with its own rows alone, each draw over a band's
 edge worked out as over the whole frame. Any number of those bands gives
 the frame one band gives, so these results do not depend on the threads
@@ -73,7 +73,7 @@ after another, whatever the threads.
   drawing passes do when they are given no pool.
 - `default_threads(processors)` is the policy the game uses: 1 on a machine
   of one or two logical processors; otherwise one fewer than the processors,
-  at most `default_thread_limit` (4). The game's `--draw-threads N` and the
+  at most `default_thread_limit` (16). The game's `--draw-threads N` and the
   `OA_DRAW_THREADS` environment variable override it, up to `max_threads`.
 - `bands_of_rows(rows, band_rows)` counts the bands that cover a pass's rows.
 

@@ -56,9 +56,9 @@ Every machine keeps the sight of the players it shows or simulates, so all of th
 ### Implementation notes
 
 - `Match::unit_gives_sight` decides; `Match::update_sight`, `Match::update_moving_sight` and
-  `Match::update_watch_sight` in `src/sim/match-runtime/src/match.cpp` apply it, and
-  `Match::teardown_dead_unit` in `src/sim/match-runtime/src/tick_damage.cpp` on a death.
-- A unit without a stamp holds the cell `unseeing_sight_cell` (`src/sim/visibility-state`).
+  `Match::update_watch_sight` in `src/totala/sim/match-runtime/src/match.cpp` apply it, and
+  `Match::teardown_dead_unit` in `src/totala/sim/match-runtime/src/tick_damage.cpp` on a death.
+- A unit without a stamp holds the cell `unseeing_sight_cell` (`src/totala/sim/visibility-state`).
 - Tests: `match-mod-rules` and `defs-rule-keys`.
 
 ## Full configuration schema

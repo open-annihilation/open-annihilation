@@ -3,10 +3,17 @@
 
 // Markup tokenizer, tag handlers and document lifecycle.
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "internal.hpp"
+#include "oa/base/text/line_break.hpp"
 #include "oa/boneyards/html_scripts.hpp"
 
 namespace oa::boneyards::html {
@@ -24,6 +31,7 @@ constexpr const char k_tag_bold[] = "B";
 constexpr const char k_tag_italic[] = "I";
 constexpr const char k_tag_underline[] = "U";
 constexpr const char k_tag_img[] = "IMG";
+constexpr const char k_tag_game_render[] = "GAME_RENDER";
 constexpr const char k_tag_br[] = "BR";
 constexpr const char k_tag_p[] = "P";
 constexpr const char k_tag_h1[] = "H1";
@@ -100,6 +108,7 @@ struct TagEntry {
     const char* key;
     int32_t length;
     TagHandler handler;
+    bool look{}; ///< only changes how words look, so a typed text may hold it
 };
 
 char upper_ascii(char c) {
@@ -225,10 +234,12 @@ int32_t font_size(const MarkupFont& font) {
 /// changes.
 ///
 /// @param[in,out] font font to change
-/// @param size character height in pixels
-void font_set_size(MarkupFont& font, int32_t size) {
-    if (size != -font.height) {
-        font.height = -size;
+/// @param size character height in pixels, cut to k_max_font_height
+void font_set_size(MarkupFont& font, int64_t size) {
+    const auto height =
+        static_cast<int32_t>(-std::clamp<int64_t>(size, -k_max_font_height, k_max_font_height));
+    if (height != font.height) {
+        font.height = height;
         font.dirty = true;
     }
 }
@@ -293,6 +304,16 @@ void font_set_face(MarkupFont& font, const char* face) {
         font.face[k_face_bytes - 1] = '\0';
         font.dirty = true;
     }
+}
+
+/// Cuts a margin, a spacing or a cell's size to what a page may ask for.
+int32_t page_length(int32_t pixels) {
+    return std::clamp(pixels, -k_max_page_length, k_max_page_length);
+}
+
+/// Cuts a picture's WIDTH or HEIGHT to the page's limit and the games' own.
+int32_t picture_side(const Document& doc, int32_t pixels) {
+    return std::min({pixels, doc.env.pictures.max_side, k_image_max_side});
 }
 
 uint32_t decode_hex(const char* digits, bool td_letters) {
@@ -373,9 +394,9 @@ bool handle_body(Document& doc, int32_t flow, char** cursor, const char* key) {
     scan_attributes(cursor, slots, 3);
     Flow& f = doc.flows[flow];
     if (slots[1].number > 0)
-        flow_set_pad_y(f, slots[1].number);
+        flow_set_pad_y(f, page_length(slots[1].number));
     if (slots[2].number > 0)
-        flow_set_pad_x(f, slots[2].number);
+        flow_set_pad_x(f, page_length(slots[2].number));
     f.flags |= k_flow_in_body;
     const bool ok = parse_content(doc, flow, cursor);
     doc.flows[flow].flags &= ~k_flow_in_body;
@@ -407,9 +428,9 @@ bool handle_font(Document& doc, int32_t flow, char** cursor, const char* key) {
         font_set_face(f, slots[1].value);
     if (slots[2].value != nullptr) {
         const char sign = slots[2].value[0];
-        const int32_t size = (sign == '+' || sign == '-')
-                                 ? font_size(f) + slots[2].number * k_font_size_scale
-                                 : slots[2].number * k_font_size_scale + k_font_size_base;
+        const int64_t steps = int64_t{slots[2].number} * k_font_size_scale;
+        const int64_t size =
+            steps + ((sign == '+' || sign == '-') ? font_size(f) : k_font_size_base);
         font_set_size(f, size);
     }
     push_font(doc.flows[flow], font);
@@ -478,10 +499,11 @@ bool handle_style(Document& doc, int32_t flow, char** cursor, const char* key) {
     return ok;
 }
 
-/// Handles IMG WIDTH HEIGHT SRC: appends an image loaded from a local PNG.
+/// Handles IMG WIDTH HEIGHT SRC: appends an image loaded according to
+/// `env.pictures`.
 ///
-/// WIDTH and HEIGHT are clamped to 256. An IMG without SRC, or with an
-/// "http:" source, adds nothing.
+/// WIDTH and HEIGHT are cut by picture_side. An IMG without
+/// SRC, or with an "http:" source, adds nothing.
 ///
 /// @param[in,out] doc document receiving the image
 /// @param flow flow index the tag appears in
@@ -495,15 +517,61 @@ bool handle_img(Document& doc, int32_t flow, char** cursor, const char* /*key*/)
     if (src == nullptr ||
         std::strncmp(src, k_remote_image_prefix, k_remote_image_prefix_length) == 0)
         return true;
-    int32_t width = slots[0].number;
-    int32_t height = slots[1].number;
-    if (width > k_image_max_side)
-        width = k_image_max_side;
-    if (height > k_image_max_side)
-        height = k_image_max_side;
+    const int32_t width = picture_side(doc, slots[0].number);
+    const int32_t height = picture_side(doc, slots[1].number);
     const int32_t image = new_image(doc);
-    image_load_png(doc, image, src, width, height, doc.flows[flow].href);
+    image_load_picture(doc, image, src, width, height, doc.flows[flow].href);
     doc.flows[flow].items.push_back(NodeRef{NodeKind::image, image});
+    return true;
+}
+
+/// Handles GAME_RENDER TYPE PARAM WIDTH HEIGHT when `env.pictures.game_render`
+/// is enabled; otherwise skips the tag as an unrecognised tag.
+///
+/// WIDTH and HEIGHT are cut by picture_side. A picture past the page's share
+/// of memory, or whose bytes cannot be had, is left out of the page.
+///
+/// @param[in,out] doc document receiving the game picture
+/// @param flow flow index the tag appears in
+/// @param[in,out] cursor parse position at the tag name; left after the tag
+/// @param key the tag's key (unused)
+/// @return true
+bool handle_game_render(Document& doc, int32_t flow, char** cursor, const char* /*key*/) {
+    if (!doc.env.pictures.game_render) {
+        skip_past_tag(cursor);
+        return true;
+    }
+    AttributeSlot slots[4] = {
+        {"TYPE", nullptr, 0}, {"PARAM", nullptr, 0}, {"WIDTH", nullptr, 0}, {"HEIGHT", nullptr, 0}
+    };
+    scan_attributes(cursor, slots, 4);
+    const int32_t width = picture_side(doc, slots[2].number);
+    const int32_t height = picture_side(doc, slots[3].number);
+    const int32_t index = new_image(doc);
+    Image& image = doc.images[static_cast<std::size_t>(index)];
+    image.game_picture = true;
+    html_construct_game_image(image.game);
+    if (!claim_picture_samples(doc, image, width, height) || !html_prepare_game_image(
+                                                                 image.game,
+                                                                 slots[0].value,
+                                                                 width,
+                                                                 height,
+                                                                 slots[1].value,
+                                                                 doc.env.game_images.user,
+                                                                 doc.env.game_images.fill,
+                                                                 doc.flows[flow].href
+                                                             )) {
+        claim_picture_samples(doc, image, 0, 0);
+        doc.images.pop_back();
+        return true;
+    }
+    image.head.href = image.game.head.href;
+    image.width = image.game.width;
+    image.height = image.game.height;
+    image.source_width = image.game.source_width;
+    image.source_height = image.game.source_height;
+    image.loaded = image.game.ready && image.game.callback != nullptr && !image.game.bitmap.empty();
+    doc.flows[flow].items.push_back(NodeRef{NodeKind::image, index});
     return true;
 }
 
@@ -609,9 +677,9 @@ bool handle_table(Document& doc, int32_t flow, char** cursor, const char* key) {
     Table& t = doc.tables[table];
     table_reset(t, f.href);
     if (slots[1].value != nullptr)
-        t.row_spacing = slots[1].number;
+        t.row_spacing = page_length(slots[1].number);
     if (slots[2].value != nullptr)
-        t.column_spacing = slots[2].number;
+        t.column_spacing = page_length(slots[2].number);
     const bool ok = parse_content(doc, flow, cursor);
     pop_tag(doc.flows[flow]);
     table_fill_auto_columns(doc, table, doc.flows[flow].width);
@@ -637,7 +705,7 @@ bool handle_row(Document& doc, int32_t flow, char** cursor, const char* key) {
     push_tag(doc.flows[flow], key);
     Table& t = doc.tables[table];
     table_push_row(t);
-    t.row_heights.back() = slot.number;
+    t.row_heights.back() = page_length(slot.number);
     const bool ok = parse_content(doc, flow, cursor);
     pop_tag(doc.flows[flow]);
     return ok;
@@ -690,7 +758,7 @@ bool handle_cell(Document& doc, int32_t flow, char** cursor, const char* key) {
         if (equals_nocase("BOTTOM", slots[2].value))
             flags |= k_flow_valign_bottom;
     }
-    const bool ok = parse_cell(doc, table, flow, flags, cursor, slots[0].number);
+    const bool ok = parse_cell(doc, table, flow, flags, cursor, page_length(slots[0].number));
     if (slots[3].value != nullptr && c_length(slots[3].value) == k_hex_color_digits) {
         const NodeRef last = doc.tables[table].cells.back();
         Cell& cell = doc.cells[last.index];
@@ -705,17 +773,18 @@ bool handle_cell(Document& doc, int32_t flow, char** cursor, const char* key) {
 constexpr TagEntry k_tags[] = {
     {k_tag_html, 4, handle_html},
     {k_tag_body, 4, handle_body},
-    {k_tag_font, 4, handle_font},
-    {k_tag_center, 6, handle_center},
-    {k_tag_bold, 1, handle_style},
-    {k_tag_italic, 1, handle_style},
-    {k_tag_underline, 1, handle_style},
+    {k_tag_font, 4, handle_font, true},
+    {k_tag_center, 6, handle_center, true},
+    {k_tag_bold, 1, handle_style, true},
+    {k_tag_italic, 1, handle_style, true},
+    {k_tag_underline, 1, handle_style, true},
     {k_tag_img, 3, handle_img},
-    {k_tag_br, 2, handle_break},
-    {k_tag_p, 1, handle_break},
-    {k_tag_h1, 2, handle_heading},
-    {k_tag_h2, 2, handle_heading},
-    {k_tag_h3, 2, handle_heading},
+    {k_tag_game_render, 11, handle_game_render},
+    {k_tag_br, 2, handle_break, true},
+    {k_tag_p, 1, handle_break, true},
+    {k_tag_h1, 2, handle_heading, true},
+    {k_tag_h2, 2, handle_heading, true},
+    {k_tag_h3, 2, handle_heading, true},
     {k_tag_anchor, 1, handle_anchor},
     {k_tag_table, 5, handle_table},
     {k_tag_tr, 2, handle_row},
@@ -756,7 +825,10 @@ bool bind_cell(
     flow_reset(doc, nested, flags);
     flow_reset_fonts(doc, nested);
     doc.flows[nested].tag_stack = doc.flows[parent].tag_stack;
-    return parse_content(doc, nested, cursor);
+    const bool ok = parse_content(doc, nested, cursor);
+    // Read only while the cell is parsed, and a copy of every tag around it.
+    doc.flows[nested].tag_stack = {};
+    return ok;
 }
 
 /// Adds a cell to a table at its column cursor and parses the cell's
@@ -776,6 +848,41 @@ bool parse_cell(
     const int32_t cell = new_cell(doc);
     table_add_cell_slot(doc.tables[table], cell, width);
     return bind_cell(doc, cell, table, parent, flags, cursor);
+}
+
+/// Finds the tag a name in the markup starts with.
+///
+/// @param name markup at the name's first letter
+/// @return the tag, or null for an unknown one
+const TagEntry* find_tag(const char* name) {
+    const auto* tag = std::ranges::find_if(k_tags, [&](const TagEntry& entry) {
+        return key_matches(entry.key, name, entry.length);
+    });
+    return tag != std::end(k_tags) ? tag : nullptr;
+}
+
+// Bytes after a parsed text. They keep the in-place scanners, which may step
+// one byte past a terminator, inside the buffer.
+constexpr std::size_t k_padding = 8;
+
+/// Writes a typed text's FONT tag again with the attributes FONT reads. One
+/// whose value could end the tag or its quotes early is left out.
+///
+/// @param tag the tag from its name up to its '>', which is left out
+/// @return the tag
+std::string plain_font_tag(std::string_view tag) {
+    std::string buffer(tag);
+    buffer.append(k_padding, '\0');
+    char* cursor = buffer.data();
+    AttributeSlot slots[] = {{"COLOR", nullptr, 0}, {"FACE", nullptr, 0}, {"SIZE", nullptr, 0}};
+    scan_attributes(&cursor, slots, static_cast<int32_t>(std::size(slots)));
+    std::string markup = "<FONT";
+    for (const AttributeSlot& slot : slots) {
+        const std::string_view value = slot.value != nullptr ? slot.value : "";
+        if (!value.empty() && value.find_first_of("<>\"'\\") == std::string_view::npos)
+            markup += std::string(" ") + slot.name + "=\"" + std::string(value) + '"';
+    }
+    return markup + '>';
 }
 
 /// Lowers an ASCII capital letter; other characters are returned as they are.
@@ -1061,14 +1168,9 @@ bool parse_content(Document& doc, int32_t flow, char** cursor) {
                     break;
                 }
             } else {
-                const TagEntry* found = nullptr;
-                for (const TagEntry& tag : k_tags) {
-                    if (key_matches(tag.key, *cursor, tag.length)) {
-                        found = &tag;
-                        break;
-                    }
-                }
-                if (found != nullptr) {
+                const TagEntry* found = find_tag(*cursor);
+                // Tags inside too many others are skipped as unknown ones are.
+                if (found != nullptr && doc.flows[flow].tag_stack.size() < k_max_open_tags) {
                     if (!found->handler(doc, flow, cursor, found->key)) {
                         ok = false;
                         break;
@@ -1153,16 +1255,96 @@ void flow_init_fields(Flow& flow) {
 
 } // namespace detail
 
-void document_init(Document& doc, const Environment& env) {
-    doc.env = env;
-    doc.buffer.clear();
-    doc.flows.assign(1, Flow{});
-    flow_init_fields(doc.flows[k_root_flow]);
+/// Drops every node and font of a document, destroying its game pictures.
+///
+/// @param[in,out] doc document to empty
+static void drop_nodes(Document& doc) {
+    for (Image& image : doc.images)
+        if (image.game_picture)
+            html_destroy_game_image(image.game);
     doc.texts.clear();
     doc.images.clear();
     doc.tables.clear();
     doc.cells.clear();
     doc.fonts.clear();
+    doc.pieces.clear();
+    doc.picture_samples = 0;
+}
+
+/// Takes the start of a word up to the next place where a row may break.
+///
+/// @param word the word, not empty
+/// @param[in,out] before the character before it; left the last one taken
+/// @return the bytes taken
+static std::size_t unbroken_bytes(std::string_view word, char32_t& before) {
+    namespace text = oa::base::text;
+    std::size_t bytes = 0;
+    while (bytes < word.size()) {
+        const auto read = text::break_character(word.substr(bytes));
+        if (bytes != 0 && text::may_break_between(before, read.character))
+            break;
+        before = read.character;
+        bytes += read.bytes;
+    }
+    return bytes;
+}
+
+/// Parts a flow's words wherever a row may break inside them, into items that
+/// follow each other without a space. A cell is a flow of its own.
+///
+/// @param[in,out] doc document holding the flow
+/// @param flow flow index
+static void part_words(Document& doc, int32_t flow) {
+    std::vector<NodeRef> items;
+    NodeRef tail{};
+    const auto add = [&](NodeRef node, bool breaks) {
+        header(doc, node).next = NodeRef{};
+        if (tail.kind == NodeKind::none || breaks)
+            items.push_back(node);
+        else
+            header(doc, tail).next = node;
+        header(doc, node).follows = tail.kind != NodeKind::none && breaks;
+        tail = node;
+    };
+    for (const NodeRef item : doc.flows[flow].items) {
+        tail = NodeRef{};
+        char32_t before = U' ';
+        for (NodeRef node = item, next; node.kind != NodeKind::none; node = next) {
+            next = header(doc, node).next;
+            if (node.kind != NodeKind::text) {
+                before = U' ';
+                add(node, false);
+                continue;
+            }
+            std::string_view left = doc.texts[node.index].text;
+            NodeRef part = node;
+            do {
+                const bool breaks = oa::base::text::may_break_between(
+                    before, oa::base::text::break_character(left).character
+                );
+                const std::size_t bytes = unbroken_bytes(left, before);
+                if (part.kind == NodeKind::none) {
+                    part = NodeRef{NodeKind::text, new_text(doc)};
+                    doc.texts[part.index] = doc.texts[node.index];
+                }
+                if (bytes < left.size() || part.index != node.index)
+                    doc.texts[part.index].text =
+                        doc.pieces.emplace_back(left.substr(0, bytes)).c_str();
+                add(part, breaks);
+                part = NodeRef{};
+                left.remove_prefix(bytes);
+            } while (!left.empty());
+        }
+    }
+    doc.flows[flow].items = std::move(items);
+}
+
+void document_init(Document& doc, const Environment& env) {
+    drop_nodes(doc);
+    doc.env = env;
+    doc.buffer.clear();
+    doc.flows.assign(1, Flow{});
+    flow_init_fields(doc.flows[k_root_flow]);
     doc.canvas = Canvas{};
     doc.has_canvas = false;
     doc.shimmer = Shimmer{};
@@ -1175,6 +1357,36 @@ void document_set_width(Document& doc, int32_t width) {
     doc.flows[k_root_flow].height = -1;
 }
 
+std::string field_markup(std::string_view text) {
+    std::string buffer(text);
+    buffer.append(k_padding, '\0');
+    std::string markup;
+    char* cursor = buffer.data();
+    while (*cursor != '\0') {
+        if (*cursor != '<') {
+            markup += *cursor++;
+            continue;
+        }
+        const char* end = find_tag_end(cursor);
+        if (*end == '\0') {
+            markup += "&lt;";
+            ++cursor;
+            continue;
+        }
+        const std::string_view whole(cursor, static_cast<std::size_t>(end + 1 - cursor));
+        char* name = cursor + 1;
+        skip_spaces(&name);
+        const bool closes = *name == '/';
+        const TagEntry* tag = find_tag(closes ? name + 1 : name);
+        if (tag != nullptr && tag->key == k_tag_font && !closes)
+            markup += plain_font_tag({name, end});
+        else if (tag == nullptr || tag->look)
+            markup += whole;
+        cursor += whole.size();
+    }
+    return markup;
+}
+
 /// Copies markup into the document buffer (NUL padded) and parses it into
 /// the document flow, which first gets a fresh default font.
 ///
@@ -1185,9 +1397,6 @@ bool copy_and_parse(Document& doc, std::string_view markup) {
     flow_reset_fonts(doc, k_root_flow);
     if (markup.size() > k_max_markup_bytes)
         return false;
-    // Padding keeps the in-place scanners, which may step one byte past a
-    // terminator, inside the buffer.
-    constexpr std::size_t k_padding = 8;
     doc.buffer.assign(markup.size() + k_padding, '\0');
     // An empty view can have no data pointer. The buffer is already clear.
     if (!markup.empty())
@@ -1196,18 +1405,17 @@ bool copy_and_parse(Document& doc, std::string_view markup) {
     doc.flows[k_root_flow].buffer_cursor = cursor;
     const bool ok = parse_content(doc, k_root_flow, &cursor);
     doc.flows[k_root_flow].buffer_cursor = cursor;
+    if (doc.env.unspaced_rows)
+        for (std::size_t flow = 0; flow < doc.flows.size(); ++flow)
+            part_words(doc, static_cast<int32_t>(flow));
     return ok;
 }
 
 bool document_load(Document& doc, std::string_view markup) {
     canvas_free(doc);
+    drop_nodes(doc);
     const int32_t width = flow_width(doc.flows[k_root_flow]);
     doc.flows.resize(1);
-    doc.texts.clear();
-    doc.images.clear();
-    doc.tables.clear();
-    doc.cells.clear();
-    doc.fonts.clear();
     flow_reset(doc, k_root_flow, 0);
     doc.flows[k_root_flow].width = width;
     doc.flows[k_root_flow].height = -1;

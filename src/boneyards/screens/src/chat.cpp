@@ -3,23 +3,35 @@
 
 #include "oa/boneyards/screens/chat.hpp"
 
+#include "oa/base/text.hpp"
+#include "oa/boneyards/html.hpp"
 #include "oa/boneyards/screens/galaxy.hpp"
 #include "oa/boneyards/screens/player_pane.hpp"
+#include "oa/boneyards/shown_text.hpp"
 #include "oa/platform/log_files.hpp"
 #include "text.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
+#include <string>
+#include <string_view>
 
 namespace oa::boneyards::screens {
 namespace {
 
 constexpr const char* kTokenDelimiters = " \n\t";
 
+constexpr ChatRules kFrequencyRules{"<Whispered> ", kDefaultTextColor, false, false, nullptr};
+
+const ChatRules& rules_of(const ChatConsole* c) {
+    return c->rules != nullptr ? *c->rules : kFrequencyRules;
+}
+
 void show_message(ChatConsole* c, const char* text) {
     if (c->ui.message_box != nullptr)
-        c->ui.message_box(c->ui.user, text);
+        c->ui.message_box(c->ui.user, worded(text).c_str());
 }
 
 void set_activity(ChatConsole* c, bool running) {
@@ -50,12 +62,6 @@ void clear_rooms(ChatConsole* c) {
     c->selected_room = -1;
     if (c->ui.rooms_cleared != nullptr)
         c->ui.rooms_cleared(c->ui.user);
-}
-
-void clear_players(ChatConsole* c) {
-    c->player_total = 0;
-    if (c->ui.players_cleared != nullptr)
-        c->ui.players_cleared(c->ui.user);
 }
 
 void set_input(ChatConsole* c, const char* text) {
@@ -105,9 +111,21 @@ bool is_one_of(const char* word, const char* a, const char* b, const char* c = n
            (c != nullptr && equals_nocase(word, c));
 }
 
+/// Writes a sentence with its names in place, without cutting a letter.
+void put_worded(
+    char* out,
+    std::size_t capacity,
+    std::string_view english,
+    std::initializer_list<Place> places = {}
+) {
+    utf8::copy(out, capacity, worded(english, places).c_str(), 0);
+}
+
 void report_user_not_found(ChatConsole* c, const char* name) {
     char text[0x100];
-    std::snprintf(text, sizeof text, "User '%s' not found in this chat room.", name);
+    put_worded(
+        text, sizeof text, "User '{player}' not found in this chat room.", {{"{player}", name}}
+    );
     show_message(c, text);
 }
 
@@ -135,9 +153,13 @@ void print_command_summary(ChatConsole* c) {
         "Create private frequency:  +cp | +createprivate <frequency> <password> [<description>]",
         "Go to frequency:  +g | +goto <frequency> [<password>]",
     };
-    chat_print_line(c, "<<<< Command Summary >>>>>", kDefaultTextColor, false);
-    for (const char* line : kLines)
-        chat_print_line(c, line, kDefaultTextColor, true);
+    chat_print_line(c, worded("<<<< Command Summary >>>>>").c_str(), kDefaultTextColor, false);
+    for (const std::string_view line : kLines) {
+        // What a command does is worded; how it is typed is not.
+        const std::size_t typed = line.find(':') + 1;
+        const std::string shown = worded(line.substr(0, typed)) + std::string(line.substr(typed));
+        chat_print_line(c, shown.c_str(), kDefaultTextColor, true);
+    }
 }
 
 // Resolves the user argument shared by the whisper-lock and muzzle commands;
@@ -157,6 +179,21 @@ std::uint32_t resolve_user_argument(ChatConsole* c, const char* name, const char
     return id;
 }
 
+void whisper(ChatConsole* c, uint32_t target, const char* name, const char* message) {
+    const ChatRules& rules = rules_of(c);
+    char sent[0x200];
+    std::snprintf(sent, sizeof sent, "%s%s", rules.whisper_prefix, message);
+    c->service->send_chat(c->service->user, c->session->room_id, c->session->area_id, target, sent);
+    char echo[0x200];
+    put_worded(
+        echo,
+        sizeof echo,
+        "<You whispered to {player}> {text}",
+        {{"{player}", name}, {"{text}", message}}
+    );
+    chat_print_line(c, echo, rules.whisper_color, false);
+}
+
 void command_whisper(ChatConsole* c, Scanner* scan, const char* line_end) {
     char* name = scan_token(scan);
     char* message = scan_token(scan);
@@ -174,28 +211,22 @@ void command_whisper(ChatConsole* c, Scanner* scan, const char* line_end) {
         report_user_not_found(c, name);
         return;
     }
-    char sent[0x200];
-    std::snprintf(sent, sizeof sent, "<Whispered> %s", message);
-    c->service->send_chat(c->service->user, c->session->room_id, c->session->area_id, target, sent);
-    char echo[0x200];
-    std::snprintf(echo, sizeof echo, "<You whispered to %s> %s", name, message);
-    chat_print_line(c, echo, kDefaultTextColor, false);
+    whisper(c, target, name, message);
     set_input(c, "");
 }
 
-void command_page(ChatConsole* c, Scanner* scan, const char* line_end) {
-    char* name = scan_token(scan);
-    char* message = scan_token(scan);
-    if (name == nullptr || message == nullptr) {
+/// Validates and sends a page. A null body means the command lacks a required message.
+void command_page(ChatConsole* c, const char* name, const char* body) {
+    if (name == nullptr || body == nullptr) {
         show_message(c, "Usage:\n\n+page username msg ...");
         return;
     }
-    rejoin_rest(message, line_end);
     if (over_limit(name, kUserNameCharacters)) {
         show_message(c, "Usage:\n\nUser name too long");
         return;
     }
-    if ((c->session->account_flags & kAccountUnregistered) != 0) {
+    const bool quiet = rules_of(c).quiet;
+    if (!quiet && (c->session->account_flags & kAccountUnregistered) != 0) {
         show_message(
             c,
             "Only registered users have access to this feature.\n"
@@ -203,10 +234,29 @@ void command_page(ChatConsole* c, Scanner* scan, const char* line_end) {
         );
         return;
     }
-    c->service->page_user(c->service->user, name, message);
+    c->service->page_user(c->service->user, name, body);
+    if (quiet)
+        return;
     char echo[0x200];
-    std::snprintf(echo, sizeof echo, "<You paged user %s> %s", name, message);
+    put_worded(
+        echo,
+        sizeof echo,
+        "<You paged user {player}> {text}",
+        {{"{player}", name}, {"{text}", body}}
+    );
     chat_print_line(c, echo, kDefaultTextColor, false);
+}
+
+/// Joins the words after the recipient, allowing an empty page in a Kingdoms battle room.
+void battle_room_page(void* user, const html::PageCommandTokens& tokens) {
+    const char* name = tokens.count > 1 ? tokens.words[1] : nullptr;
+    std::string body;
+    for (int32_t i = 2; i < tokens.count; ++i) {
+        if (!body.empty())
+            body += ' ';
+        body += tokens.words[i];
+    }
+    command_page(static_cast<ChatConsole*>(user), name, body.c_str());
 }
 
 void command_create(ChatConsole* c, Scanner* scan, const char* line_end, bool with_password) {
@@ -257,22 +307,36 @@ void command_goto(ChatConsole* c, Scanner* scan) {
     char text[0x100];
     const ChatRoom* room = chat_find_room_by_name(c, name);
     if (room == nullptr) {
-        std::snprintf(text, sizeof text, "Frequency '%s' not found in this chat area.", name);
+        put_worded(
+            text,
+            sizeof text,
+            "Frequency '{gathering}' not found in this chat area.",
+            {{"{gathering}", name}}
+        );
         show_message(c, text);
         return;
     }
     if (room->password_required && password == nullptr) {
-        std::snprintf(text, sizeof text, "Frequency '%s' requires password.", name);
+        put_worded(
+            text, sizeof text, "Frequency '{gathering}' requires password.", {{"{gathering}", name}}
+        );
         show_message(c, text);
         return;
     }
     if (c->session->room_id == room->room_id) {
-        std::snprintf(text, sizeof text, "Already in frequency '%s'", name);
+        put_worded(
+            text, sizeof text, "Already in frequency '{gathering}'", {{"{gathering}", name}}
+        );
         show_message(c, text);
         return;
     }
     if (c->session->pending_room_id == room->room_id) {
-        std::snprintf(text, sizeof text, "Already trying to go to frequency '%s'", name);
+        put_worded(
+            text,
+            sizeof text,
+            "Already trying to go to frequency '{gathering}'",
+            {{"{gathering}", name}}
+        );
         show_message(c, text);
         return;
     }
@@ -314,6 +378,15 @@ void close_create_dialog(ChatConsole* c) {
 }
 
 constexpr std::int32_t kEntryTakesInput = 1;
+
+/// Returns a rule's limit, or the Chat Frequencies console's when the rule sets none.
+///
+/// @param rule the game's limit, 0 for none
+/// @param standard the console's own limit
+/// @return the limit in characters
+int32_t limit_or(int32_t rule, std::size_t standard) {
+    return rule > 0 ? rule : static_cast<int32_t>(standard);
+}
 
 // The pane counts as shown only while the console holding it is.
 bool create_dialog_shown(const ChatConsole* c) {
@@ -641,7 +714,10 @@ bool chat_toggle_silence(ChatConsole* c, std::uint32_t user_id) {
 void chat_set_whisper_lock(ChatConsole* c, std::uint32_t user_id, bool lock) {
     if (!lock) {
         c->whisper_lock_user = 0;
-        chat_print_line(c, "[Whisper Lock Deactivated]", c->session->system_font, false);
+        if (!rules_of(c).quiet)
+            chat_print_line(
+                c, worded("[Whisper Lock Deactivated]").c_str(), c->session->system_font, false
+            );
         ChatPlayer* row = chat_find_player(c, user_id);
         if (row != nullptr) {
             row->whisper_locked = false;
@@ -675,13 +751,54 @@ void chat_set_whisper_lock(ChatConsole* c, std::uint32_t user_id, bool lock) {
         player_changed(c, RowChange::updated, row);
     }
     c->whisper_lock_user = user_id;
-    char text[0x80];
-    std::snprintf(text, sizeof text, "[Whisper Lock on '%s' Activated]", name);
-    chat_print_line(c, text, c->session->system_font, false);
+    if (!rules_of(c).quiet) {
+        char text[0x80];
+        put_worded(
+            text, sizeof text, "[Whisper Lock on '{player}' Activated]", {{"{player}", name}}
+        );
+        chat_print_line(c, text, c->session->system_font, false);
+    }
     if (c->pane.visible && user_id == c->pane.user_id) {
         pane_set_whisper_icon(c->pane, true);
         chat_pane_changed(c, false);
     }
+}
+
+bool chat_submit_directed(
+    ChatConsole* c, const char* text, ChatSource source, const char* whisper_disabled
+) {
+    if (*text != '+')
+        return false;
+    char line[kChatLineCapacity];
+    copy_chars(line, sizeof line, text, kChatLineCharacters);
+    const char* line_end = line + std::strlen(line);
+    Scanner scan{line};
+    constexpr std::string_view whisper_verb = "+whisper";
+    const bool battle_room = source == ChatSource::battle_room;
+    const auto prefix = std::string_view(line).substr(0, whisper_verb.size());
+    const char* word;
+    if (battle_room && oa::base::text::iequals(prefix, whisper_verb)) {
+        word = whisper_verb.data();
+        scan.next = std::strchr(line, ' ');
+    } else
+        word = scan_token(&scan);
+    if (is_one_of(word, "+w", whisper_verb.data())) {
+        if (whisper_disabled)
+            show_message(c, whisper_disabled);
+        else
+            command_whisper(c, &scan, line_end);
+    } else if (is_one_of(word, "+p", "+page")) {
+        if (battle_room)
+            html::boneyards_parse_page_text(text + 1, c, battle_room_page);
+        else {
+            const char* name = scan_token(&scan);
+            char* message = scan_token(&scan);
+            rejoin_rest(message, line_end);
+            command_page(c, name, message);
+        }
+    } else
+        return false;
+    return true;
 }
 
 bool chat_submit_input(ChatConsole* c) {
@@ -705,10 +822,17 @@ bool chat_submit_input(ChatConsole* c) {
         char name[0x20];
         if (!chat_format_player_name(c, c->whisper_lock_user, name, sizeof name)) {
             chat_print_line(
-                c, "[Whisper failed - Message Not Sent]", c->session->system_font, false
+                c,
+                worded("[Whisper failed - Message Not Sent]").c_str(),
+                c->session->system_font,
+                false
             );
             chat_set_whisper_lock(c, c->whisper_lock_user, false);
             set_input(c, line);
+            return true;
+        }
+        if (c->rules != nullptr) {
+            whisper(c, c->whisper_lock_user, name, cursor);
             return true;
         }
         // Rewrite the line as "+w <name> <text>" within the line buffer.
@@ -727,6 +851,8 @@ bool chat_submit_input(ChatConsole* c) {
         cursor = line;
     }
 
+    if (chat_submit_directed(c, cursor, ChatSource::console))
+        return true;
     char whole_line[kChatLineCapacity];
     copy_bounded(whole_line, sizeof whole_line, cursor);
     const char* line_end = cursor + std::strlen(cursor);
@@ -735,18 +861,19 @@ bool chat_submit_input(ChatConsole* c) {
     if (word == nullptr)
         word = "";
 
-    if (is_one_of(word, "+?", "+h", "+help"))
+    if (c->rules != nullptr) {
+        if (!c->rules->command(c, word))
+            c->service->send_chat(
+                c->service->user, c->session->room_id, c->session->area_id, 0, whole_line
+            );
+    } else if (is_one_of(word, "+?", "+h", "+help"))
         print_command_summary(c);
-    else if (is_one_of(word, "+w", "+whisper"))
-        command_whisper(c, &scan, line_end);
     else if (is_one_of(word, "+wl", "+whisperlock"))
         command_whisper_lock(c, &scan);
     else if (is_one_of(word, "-wl", "-whisperlock")) {
         if (c->whisper_lock_user != 0)
             chat_set_whisper_lock(c, c->whisper_lock_user, false);
-    } else if (is_one_of(word, "+p", "+page"))
-        command_page(c, &scan, line_end);
-    else if (is_one_of(word, "+m", "+muzzle"))
+    } else if (is_one_of(word, "+m", "+muzzle"))
         command_muzzle(c, &scan, true);
     else if (is_one_of(word, "-m", "-muzzle"))
         command_muzzle(c, &scan, false);
@@ -814,7 +941,7 @@ void chat_update_player(
             chat_pane_whisper_icon_off(&c->pane);
             chat_pane_changed(c, false);
         }
-        if (icon <= 0 || icon >= user_icon::limit)
+        if (!rules_of(c).any_member_icon && (icon <= 0 || icon >= user_icon::limit))
             return;
         ChatPlayer* row = chat_find_player(c, user_id);
         const bool added = row == nullptr;
@@ -863,46 +990,58 @@ void chat_format_locate_result(const LocateReport* r, char* out, std::size_t cap
     const char* who = r->user_name;
     switch (r->status) {
     case static_cast<std::int32_t>(LocateStatus::logged_out):
-        std::snprintf(out, capacity, "%s is not currently logged in.", who);
+        put_worded(out, capacity, "{player} is not currently logged in.", {{"{player}", who}});
         break;
     case static_cast<std::int32_t>(LocateStatus::chatting):
-        std::snprintf(
+        put_worded(
             out,
             capacity,
-            "%s is currently chatting on Planet %s Frequency %s.",
-            who,
-            r->area_name,
-            r->room_name
+            "{player} is currently chatting on Planet {area} Frequency {gathering}.",
+            {{"{player}", who}, {"{area}", r->area_name}, {"{gathering}", r->room_name}}
         );
         break;
     case static_cast<std::int32_t>(LocateStatus::examining_battles):
-        std::snprintf(
-            out, capacity, "%s is currently examining battles on Planet %s.", who, r->area_name
+        put_worded(
+            out,
+            capacity,
+            "{player} is currently examining battles on Planet {area}.",
+            {{"{player}", who}, {"{area}", r->area_name}}
         );
         break;
     case static_cast<std::int32_t>(LocateStatus::in_battle):
-        std::snprintf(
+        put_worded(
             out,
             capacity,
-            "%s is currently engaged in Battle %s on Planet %s.",
-            who,
-            r->game_name,
-            r->area_name
+            "{player} is currently engaged in Battle {game} on Planet {area}.",
+            {{"{player}", who}, {"{game}", r->game_name}, {"{area}", r->area_name}}
         );
         break;
     case static_cast<std::int32_t>(LocateStatus::other_server):
-        std::snprintf(out, capacity, "%s is currently on Server %s.", who, r->server_name);
+        put_worded(
+            out,
+            capacity,
+            "{player} is currently on Server {server}.",
+            {{"{player}", who}, {"{server}", r->server_name}}
+        );
         break;
     case static_cast<std::int32_t>(LocateStatus::no_such_user):
-        std::snprintf(out, capacity, "%s does not exist.  Check spelling and try again.", who);
+        put_worded(
+            out,
+            capacity,
+            "{player} does not exist.  Check spelling and try again.",
+            {{"{player}", who}}
+        );
         break;
     case static_cast<std::int32_t>(LocateStatus::viewing_pages):
-        std::snprintf(
-            out, capacity, "%s is currently viewing the Map, News, Help, Ladders, or Recon.", who
+        put_worded(
+            out,
+            capacity,
+            "{player} is currently viewing the Map, News, Help, Ladders, or Recon.",
+            {{"{player}", who}}
         );
         break;
     default:
-        std::snprintf(
+        put_worded(
             out, capacity, "There has been a locator system error.  Please try again later."
         );
         break;
@@ -916,38 +1055,56 @@ void chat_on_locate_result(void* context, const LocateReport* report) {
     chat_print_line(c, line, kDefaultTextColor, false);
 }
 
+void chat_enter_pending_room(ChatConsole* c) {
+    ChatSession* s = c->session;
+    c->enter_default_room = false;
+    s->room_id = s->pending_room_id;
+    c->player_count = 0;
+    chat_clear_players(c);
+    remember_area_room(c, s->area_id, s->room_id);
+    s->pending_area_id = 0;
+    s->pending_room_id = 0;
+    s->pending_room_name[0] = '\0';
+}
+
 void chat_on_join_result(ChatConsole* c, JoinResult result) {
     ChatSession* s = c->session;
     char text[0x100];
     bool close_room_info = false;
     if (result == JoinResult::entered) {
-        std::snprintf(text, sizeof text, "[Entered '%s']", s->pending_room_name);
-        c->enter_default_room = false;
-        s->room_id = s->pending_room_id;
-        c->player_count = 0;
-        clear_players(c);
-        remember_area_room(c, s->area_id, s->room_id);
+        put_worded(
+            text, sizeof text, "[Entered '{gathering}']", {{"{gathering}", s->pending_room_name}}
+        );
+        chat_enter_pending_room(c);
         if (c->create_dialog.visible)
             close_create_dialog(c);
         close_room_info = c->room_info_visible;
     } else if (s->room_id == 0) {
-        std::snprintf(
-            text, sizeof text, "[Entry to '%s' failed - Attempting a Default]", s->pending_room_name
+        put_worded(
+            text,
+            sizeof text,
+            "[Entry to '{gathering}' failed - Attempting a Default]",
+            {{"{gathering}", s->pending_room_name}}
         );
         c->enter_default_room = true;
     } else if (
         c->room_info_visible && c->room_info_room_id == s->pending_room_id &&
         chat_find_room(c, c->room_info_room_id) == nullptr
     ) {
-        std::snprintf(
+        put_worded(
             text,
             sizeof text,
-            "[Entry to '%s' failed - The frequency no longer exists]",
-            s->pending_room_name
+            "[Entry to '{gathering}' failed - The frequency no longer exists]",
+            {{"{gathering}", s->pending_room_name}}
         );
         close_room_info = true;
     } else {
-        std::snprintf(text, sizeof text, "[Entry to '%s' failed]", s->pending_room_name);
+        put_worded(
+            text,
+            sizeof text,
+            "[Entry to '{gathering}' failed]",
+            {{"{gathering}", s->pending_room_name}}
+        );
     }
     if (close_room_info)
         c->room_info_visible = false;
@@ -1084,7 +1241,7 @@ bool chat_go_to_room(
         s->pending_room_name,
         sizeof s->pending_room_name,
         name != nullptr ? name : "",
-        static_cast<int32_t>(kRoomNameMax)
+        limit_or(rules_of(c).name_max, kRoomNameMax)
     );
     return true;
 }
@@ -1281,25 +1438,25 @@ bool chat_create_room(
     if (d->submitting || c->session->pending_room_id != 0)
         return false;
     create_dialog_open(c);
+    const ChatRules& rules = rules_of(c);
     copy_chars(
-        d->name, sizeof d->name, name != nullptr ? name : "", static_cast<int32_t>(kRoomNameMax)
+        d->name, sizeof d->name, name != nullptr ? name : "", limit_or(rules.name_max, kRoomNameMax)
     );
     copy_chars(
         d->password,
         sizeof d->password,
         password != nullptr ? password : "",
-        static_cast<int32_t>(kRoomPasswordMax)
+        limit_or(rules.password_max, kRoomPasswordMax)
     );
     copy_chars(
         d->description,
         sizeof d->description,
         description != nullptr ? description : "",
-        static_cast<int32_t>(kRoomDescriptionMax)
+        limit_or(rules.description_max, kRoomDescriptionMax)
     );
     d->submitting = true;
-    c->service->create_room(
-        c->service->user, c->session->area_id, d->name, d->description, d->password
-    );
+    const uint32_t area = rules.create_area != 0 ? rules.create_area : c->session->area_id;
+    c->service->create_room(c->service->user, area, d->name, d->description, d->password);
     chat_create_dialog_pulse(c);
     return true;
 }
@@ -1309,10 +1466,17 @@ void chat_on_room_created(
 ) {
     c->create_dialog.submitting = false;
     if (area_id == 0 || room_id == 0) {
-        show_message(c, "Unable to Create New Frequency");
+        const char* failed = rules_of(c).create_failed;
+        show_message(c, failed != nullptr ? failed : "Unable to Create New Frequency");
         return;
     }
     chat_go_to_room(c, area_id, room_id, c->create_dialog.password, name);
+}
+
+void chat_clear_players(ChatConsole* c) {
+    c->player_total = 0;
+    if (c->ui.players_cleared != nullptr)
+        c->ui.players_cleared(c->ui.user);
 }
 
 void chat_reset_room_counts(ChatConsole* c) {
@@ -1328,7 +1492,7 @@ void chat_close_panes(ChatConsole* c) {
 }
 
 void chat_close(ChatConsole* c) {
-    clear_players(c);
+    chat_clear_players(c);
     clear_rooms(c);
     c->whisper_lock_user = 0;
     chat_close_panes(c);

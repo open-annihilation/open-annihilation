@@ -10,13 +10,13 @@ Revision 1. Skirmishes record Revision 1 and named feature sets chosen with
 another one.
 """
 
-import argparse
 import os
 from pathlib import Path
 import shlex
 import subprocess
 import tempfile
-import native_offline
+
+import native_check
 
 
 def sector_bits(feature_ids):
@@ -99,10 +99,7 @@ def require_set_sector(path, feature_ids, name):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", required=True, type=Path)
-    parser.add_argument("--game-dir", required=True, type=Path)
-    args = parser.parse_args()
+    args = native_check.arguments(__doc__)
     environment = os.environ | {
         "SDL_VIDEO_DRIVER": "dummy",
         "SDL_AUDIO_DRIVER": "dummy",
@@ -111,7 +108,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="oa-enhanced-mode-") as temporary:
         root = Path(temporary)
         command = shlex.split(os.environ.get("OA_TEST_RUNNER", "")) + [
-            str(args.native.resolve()), "--game-dir", str(args.game_dir.resolve()),
+            str(args.native), "--game-dir", str(args.game_dir),
             "--headless-check", "--check-enhanced-mode", "--skip-intro", "--mute",
             "--preferences-file", str(root / "preferences.conf"),
         ]
@@ -133,7 +130,7 @@ def main():
             print(line)
         print(result.stdout)
         base = shlex.split(os.environ.get("OA_TEST_RUNNER", "")) + [
-            str(args.native.resolve()), "--game-dir", str(args.game_dir.resolve()),
+            str(args.native), "--game-dir", str(args.game_dir),
             "--headless-check", "--skip-intro", "--mute",
         ]
         recording = root / "enhanced.tad"
@@ -198,4 +195,4 @@ def main():
                   f"{played_under}")
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "enhanced mode")

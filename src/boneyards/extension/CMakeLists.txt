@@ -6,15 +6,16 @@
 # and registered there. These three are what the tests below link. The launch
 # and options libraries' tests run without a running app.
 set(OA_BONEYARDS_EXTENSION_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" PARENT_SCOPE)
+add_subdirectory(shared)
 if(TARGET oa-boneyards-console-app)
   add_library(oa-boneyards-extension-launch STATIC
-    boneyards_data.cpp boneyards_launch.cpp boneyards_report.cpp boneyards_exit_prompt.cpp
+    boneyards_launch.cpp boneyards_report.cpp boneyards_exit_prompt.cpp
     boneyards_tunnel_route.cpp)
   add_library(oa::boneyards::extension_launch ALIAS oa-boneyards-extension-launch)
   target_include_directories(oa-boneyards-extension-launch PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(oa-boneyards-extension-launch
     PUBLIC oa-app-netgame-launch-binding oa-boneyards-console oa-boneyards-console-app oa-boneyards-client
-      oa-boneyards-tunnel
+      oa-boneyards-tunnel oa-boneyards-extension-shared
       oa-netgame-frontend oa-boneyards-reporter oa-ui-frontend-multiplayer oa-ui-frontend-state
       oa-ui-screen-registry oa-core-types oa-data-mod-profile
     PRIVATE oa-data-languages oa-data-replays oa-options)
@@ -36,8 +37,8 @@ if(OA_SELF_CHECKS AND TARGET oa-game AND TARGET oa-boneyards-extension-launch)
   target_link_libraries(oa-boneyards-extension-launch-check
     PUBLIC oa-boneyards-extension-launch oa-ui-screen-registry
     PRIVATE oa-boneyards-console-private oa::app::headers oa-ui-frontend-renderer oa-ui-frontend-state
-      oa-sim-scenario oa-boneyards-client oa-ui-frontend-multiplayer oa-sim-match-runtime SDL3::SDL3
-      oa-options oa-platform-shims)
+      oa-sim-scenario oa-boneyards-client oa-ui-frontend-dialogs oa-ui-frontend-multiplayer oa-sim-match-runtime
+      SDL3::SDL3 oa-options oa-platform-shims)
 endif()
 
 if(BUILD_TESTING)
@@ -48,7 +49,7 @@ if(BUILD_TESTING)
   target_include_directories(oa-boneyards-extension-expansion-folder-test
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(oa-boneyards-extension-expansion-folder-test
-    PRIVATE oa-app-game-directory oa-data-content-bundles oa-formats-hpi
+    PRIVATE oa-app-game-files-folder oa-data-content-bundles oa-formats-hpi
       oa-platform-preferences oa-test-support oa-options)
   add_test(NAME boneyards-expansion-folder
     COMMAND oa-boneyards-extension-expansion-folder-test)
@@ -64,14 +65,11 @@ if(BUILD_TESTING)
   set_tests_properties(boneyards-entry-flow PROPERTIES TIMEOUT 60)
   # A made-up map in a fixture archive beside this test, read through the
   # same fallback the extension installs after the game's files miss.
-  add_executable(oa-boneyards-shipped-archive-test
-    tests/shipped_archive_test.cpp shipped_archive.cpp)
+  oa_add_module_test(boneyards-shipped-archive tests/shipped_archive_test.cpp shipped_archive.cpp
+    PRIVATE oa-boneyards-client oa-boneyards-rover-detail oa-formats-hpi oa-platform-shims
+      oa-test-support oa-options)
   target_include_directories(oa-boneyards-shipped-archive-test
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-  target_link_libraries(oa-boneyards-shipped-archive-test
-    PRIVATE oa-boneyards-client oa-boneyards-rover-detail oa-formats-hpi
-      oa-platform-shims oa-test-support oa-options)
-  add_test(NAME boneyards-shipped-archive COMMAND oa-boneyards-shipped-archive-test)
   set_tests_properties(boneyards-shipped-archive PROPERTIES TIMEOUT 60)
   if(TARGET oa-boneyards-extension-options)
     add_executable(oa-boneyards-extension-options-test tests/boneyards_options_test.cpp)
@@ -86,11 +84,23 @@ if(BUILD_TESTING)
       PRIVATE oa-boneyards-extension-launch oa-netgame-test-launch oa-session-demo oa-formats-oademo oa-options
       oa::app::headers)
     add_test(NAME boneyards-launch COMMAND oa-boneyards-extension-launch-test)
-    add_executable(oa-boneyards-exit-prompt-test tests/boneyards_exit_prompt_test.cpp)
-    target_link_libraries(oa-boneyards-exit-prompt-test
+    oa_add_module_test(boneyards-exit-prompt tests/boneyards_exit_prompt_test.cpp
       PRIVATE oa-boneyards-extension-launch oa-netgame-test-launch oa-ui-frontend-state oa-options)
-    add_test(NAME boneyards-exit-prompt COMMAND oa-boneyards-exit-prompt-test)
     set_tests_properties(boneyards-launch boneyards-exit-prompt PROPERTIES TIMEOUT 60)
+  endif()
+endif()
+
+if(BUILD_TESTING AND TARGET oa-game)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    oa_add_kingdoms_native_check(native-kingdoms-warroom-package
+      ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_warroom_package.py"
+      $<TARGET_FILE:oa-game> $<TARGET_FILE:oa-tool>
+      "${CMAKE_CURRENT_SOURCE_DIR}/../kingdoms/warroom/tests/data/kingdoms_warroom_entry.replay")
+    if(TEST native-kingdoms-warroom-package)
+      set_tests_properties(native-kingdoms-warroom-package PROPERTIES TIMEOUT 240)
+    endif()
   endif()
 endif()
 
@@ -112,6 +122,18 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${oa_boneyards_game_dir}")
     --preferences-file "${oa_boneyards_checks}/boneyards-entry.conf")
   set_tests_properties(native-boneyards-entry PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
     WORKING_DIRECTORY "${oa_boneyards_checks}")
+  # The same entry in a language a made-up pack brings: the Boneyards' pages
+  # draw its name's letters from the pack's own face.
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME native-boneyards-language-pack COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_boneyards_language_pack.py"
+      --native "$<TARGET_FILE:oa-game>" --game-dir "${oa_boneyards_game_dir}"
+      --mod-dir "${CMAKE_BINARY_DIR}/coreprime"
+      --font "${OA_TEXT_FONTS_DIR}/NotoSansBengali-Bold-Endonyms.ttf"
+      --scratch-root "${oa_boneyards_checks}")
+    set_tests_properties(native-boneyards-language-pack PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+      WORKING_DIRECTORY "${oa_boneyards_checks}")
+  endif()
   # Profile APPLY stores a unit limit and the engine's unit limit preference
   # reads it back. Nothing is drawn and nobody logs in.
   add_test(NAME native-boneyards-unit-limit COMMAND oa-game --game-dir "${oa_boneyards_game_dir}" --mod-dir "${CMAKE_BINARY_DIR}/coreprime"
@@ -308,6 +330,28 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${oa_boneyards_game_dir}")
         --overlay --relay "$<TARGET_FILE:oa-boneyards-test-relay>")
       set_tests_properties(native-boneyards-launch-overlay PROPERTIES TIMEOUT 450 COST 100
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # The same over the relay for players whose names have sixteen letters,
+      # the most an account's can have, and fifteen, and differ in the last
+      # alone; the longer name hosts, and then joins.
+      add_test(NAME native-boneyards-launch-names COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_boneyards_launch.py"
+        --game "$<TARGET_FILE:oa-game>" --game-dir "${oa_boneyards_game_dir}"
+        --mod-dir "${CMAKE_BINARY_DIR}/coreprime"
+        --replays "${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+        --work "${oa_boneyards_checks}/boneyards-launch-names/longer-hosts" --timeout 400
+        --overlay --relay "$<TARGET_FILE:oa-boneyards-test-relay>"
+        --names oa_longname_abcd,oa_longname_abc)
+      add_test(NAME native-boneyards-launch-names-turned COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_boneyards_launch.py"
+        --game "$<TARGET_FILE:oa-game>" --game-dir "${oa_boneyards_game_dir}"
+        --mod-dir "${CMAKE_BINARY_DIR}/coreprime"
+        --replays "${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+        --work "${oa_boneyards_checks}/boneyards-launch-names/longer-joins" --timeout 400
+        --overlay --relay "$<TARGET_FILE:oa-boneyards-test-relay>"
+        --names oa_longname_abc,oa_longname_abcd)
+      set_tests_properties(native-boneyards-launch-names native-boneyards-launch-names-turned
+        PROPERTIES TIMEOUT 450 COST 100
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
     endif()
   endif()
   if(IS_DIRECTORY "${oa_launcher_game_dir}")
@@ -412,7 +456,8 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${oa_boneyards_game_dir}")
       # a click. JOIN is focused and not pressed. Right on the host form's
       # skill row chooses Seasoned, and Down from that row reaches the players
       # row. FIND BATTLE is run and its offer is not accepted, and Return in
-      # the Locator's name searches.
+      # the Locator's name searches. A second launch accepts the offer, is
+      # refused, closes the notice and quits.
       add_test(NAME native-boneyards-keys-battle COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_boneyards_keys_battle.py"
         --native "$<TARGET_FILE:oa-game>" --game-dir "${oa_launcher_game_dir}"
@@ -641,8 +686,9 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${oa_boneyards_game_dir}")
   endif()
   # The expansion's files, linked into a scratch user folder, are what the
   # overlay and a help page read. The game folder is this install with the
-  # expansion's root file and folder left out. The check clears that scratch
-  # folder at the start of every run.
+  # expansion's root file and folder left out. The Ladders' list is then read
+  # from the expansion, from the player's folder and from nowhere. The check
+  # clears that scratch folder at the start of every run.
   if(Python3_Interpreter_FOUND)
     add_test(NAME native-boneyards-expansion COMMAND ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_boneyards_expansion.py"

@@ -28,6 +28,12 @@ namespace oa::app::content {
 /// The folder under the data folder that holds cached catalogues.
 inline constexpr std::string_view content_folder_name = "content";
 
+/// Drops leading and trailing spaces and tabs from a signing key.
+///
+/// @param text the field's text
+/// @return the key, or empty when the field was blank
+[[nodiscard]] std::string trimmed_signing_key(std::string_view text);
+
 /// True when this system reads an https registry address as http.
 ///
 /// Settings › Downloads says so once when this is true. The game still
@@ -117,6 +123,11 @@ struct ServiceOptions {
     LogSink log = nullptr;                                  ///< null discards lines
     void* log_context = nullptr;                            ///< passed back to log
     Clock clock = nullptr;                                  ///< null uses the system clock
+    /// The base game whose packages the lists show: a bundle id, that game's
+    /// demo id, or its profile id. Empty means the game being played.
+    std::string game_id{};
+    /// The setup lists language packs for every title until the player chooses one.
+    bool all_languages{};
 };
 
 /// Where one registry's catalogue stands.
@@ -160,22 +171,54 @@ struct Entry {
 struct Snapshot {
     uint64_t generation = 0;                ///< moves on with every new snapshot
     std::vector<RegistryView> registries{}; ///< every registry in effect
-    std::vector<Entry> entries{};           ///< packages from registries that may give them
-    std::string registries_file_error{};    ///< set when Registries.yaml could not be read
+    std::vector<Entry>
+        entries{}; ///< packages listed for the game, from registries that may give them
+    std::string registries_file_error{}; ///< set when Registries.yaml could not be read
 };
+
+/// Reports whether a catalogue package is listed for one game.
+///
+/// An entry that omits `supportedGames` is for Total Annihilation, and a
+/// language pack that omits it for every base game. The demo and the full
+/// game of one title are listed together. An empty `game_id` is the game being played.
+///
+/// @param package the catalogue entry
+/// @param game_id a bundle id, a demo id or a profile id; empty for the game being played
+/// @return true when the lists for that game show the package
+[[nodiscard]] bool
+package_listed_for(const data::catalogue::Package& package, std::string_view game_id);
+
+/// How many packages in a catalogue the lists for one game show.
+///
+/// An empty `game_id` is the game being played. The registry card counts
+/// with that, so a package for another game is not part of the number.
+///
+/// @param catalogue the catalogue
+/// @param game_id a bundle id, a demo id or a profile id; empty for the game being played
+/// @return the number of packages listed for that game
+[[nodiscard]] std::size_t
+listed_package_count(const data::catalogue::Catalogue& catalogue, std::string_view game_id = {});
 
 /// Builds the merged snapshot from registry views.
 ///
 /// Entries come only from a registry that is enabled, not conflicting,
 /// allowed by Developer mode and holding a catalogue, in registry order and
-/// then catalogue order. `reviewed` is set for a built-in registry.
-/// `generation` is left 0; the service sets it when it publishes.
+/// then catalogue order. Packages are filtered by `game_id` except for
+/// language packs when the setup asks for all languages.
+/// `reviewed` is set for a built-in registry. `generation` is left 0; the
+/// service sets it when it publishes.
 ///
 /// @param registries the views, in the order they are listed
 /// @param registries_file_error the load error, or empty
+/// @param game_id a bundle id, a demo id or a profile id; empty for the game being played
+/// @param all_languages include language packs for every title
 /// @return the snapshot; entries point into the catalogues the views keep
-[[nodiscard]] Snapshot
-make_snapshot(std::vector<RegistryView> registries, std::string registries_file_error = {});
+[[nodiscard]] Snapshot make_snapshot(
+    std::vector<RegistryView> registries,
+    std::string registries_file_error = {},
+    std::string_view game_id = {},
+    bool all_languages = false
+);
 
 /// Resolves a catalogue reference against the hosts that serve the registry.
 ///
@@ -399,6 +442,15 @@ class Service {
     /// @return none when the flag was set
     [[nodiscard]] data::registry::Refusal
     set_registry_enabled(std::string_view id, bool on, std::string* why);
+
+    /// Removes one player-added address without discarding the catalogue or its keys.
+    ///
+    /// @param id the registry's id
+    /// @param address the mirror's full address
+    /// @param[out] why why it was refused; may be null
+    /// @return none when the mirror was removed
+    [[nodiscard]] data::registry::Refusal
+    remove_mirror(std::string_view id, std::string_view address, std::string* why);
 
     /// Checks a mirror for one registry, on the worker.
     ///

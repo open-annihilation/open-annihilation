@@ -10,8 +10,14 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 #include "oa/boneyards/html_fnt.hpp"
+
+namespace oa::platform::text_font {
+class FontStack;
+}
 
 namespace oa::boneyards::html {
 
@@ -34,6 +40,22 @@ struct FallbackFiles {
 ///
 /// @param directory fonts directory, or null
 void page_fonts_set_directory(const char* directory);
+
+/// Puts the faces of the language shown on the chain's text faces when they have changed.
+///
+/// @param[in,out] stack the text faces
+/// @param[in,out] generation the faces the stack holds; empty before it took any
+/// @return true when they changed
+using FollowFaces =
+    bool (*)(oa::platform::text_font::FontStack* stack, std::optional<uint64_t>& generation);
+
+/// Names what keeps the shared chain's text faces those of the language shown.
+///
+/// Without it the chain has the faces of the fonts directory alone, and no
+/// face of a language pack.
+///
+/// @param follow the function, called before the faces are used; null for none
+void page_fonts_follow(FollowFaces follow);
 
 /// Returns the shared chain, opening it from the directory on first use.
 ///
@@ -81,6 +103,20 @@ bool fallback_lookup(void* user, uint32_t code_point, int32_t em, bool bold, Scr
 /// @param bold whether the bold DejaVu face is tried first
 /// @return true when some face of the chain has the character
 bool fallback_has(const FallbackFonts* fonts, uint32_t code_point, bool bold);
+
+/// Draws a whole word of a script whose letters are shaped together, such as Bengali.
+///
+/// @param fonts chain to draw from; null draws nothing
+/// @param text the word, UTF-8
+/// @param em pixels per em of the page face
+/// @param bold whether the word is bold
+/// @param[out] out the word's picture, kept until the chain draws again
+/// @return false, leaving `out`, when the word has no such letter or the
+///     chain has no face of a language pack that draws it; its characters
+///     are then drawn one by one
+bool fallback_word(
+    FallbackFonts* fonts, std::string_view text, int32_t em, bool bold, ScriptGlyph* out
+);
 
 /// Reads the characters of a markup run.
 ///

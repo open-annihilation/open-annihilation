@@ -1,0 +1,91 @@
+open-annihilation reference cases, format 1
+checksum 52e5e77ab2e9ecec
+What the game does in fixed cases, for groups_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+free_group cases 13
+name	game_shared	game_used0	game_group0	game_status0	game_index0	game_used1	game_group1	game_status1	game_index1	game_used2	game_group2	game_status2	game_index2	game_used3	game_group3	game_status3	game_index3	game_used4	game_group4	game_status4	game_index4	game_used5	game_group5	game_status5	game_index5	game_used6	game_group6	game_status6	game_index6	game_used7	game_group7	game_status7	game_index7	game_used8	game_group8	game_status8	game_index8	game_used9	game_group9	game_status9	game_index9	match	result
+none	305419896	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	1
+last slot	305419896	1	0	1	0	1	0	2	1	1	0	3	2	1	0	1	3	1	0	2	4	1	0	3	5	1	0	1	6	1	0	2	7	1	0	3	8	1	1	1	9	0:0	2
+full	305419896	1	1	1	0	1	2	2	1	1	3	3	2	1	4	1	3	1	5	2	4	1	6	3	5	1	7	1	6	1	8	2	7	1	9	3	8	1	10	1	9	0:0	0
+last available	305419896	1	1	1	0	1	2	2	1	1	3	3	2	1	4	1	3	1	5	2	4	1	6	3	5	1	7	1	6	1	8	2	7	1	9	3	8	0	0	0	0	0:0	10
+gap	305419896	1	1	1	0	1	3	2	1	1	1	3	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	2
+duplicate at end	305419896	1	10	1	0	1	0	2	1	1	0	3	2	1	0	1	3	1	0	2	4	1	0	3	5	1	0	1	6	1	0	2	7	1	0	3	8	1	10	1	9	0:0	1
+unoccupied	305419896	0	1	1	0	0	1	2	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	1
+spare	305419896	1	1	1	10	1	1	2	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	1
+closed	305419896	1	1	4	0	1	1	4	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	1
+free	305419896	1	1	0	0	1	1	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	1
+outside	305419896	1	11	1	0	1	11	2	1	1	0	3	2	1	0	1	3	1	4294967295	2	4	1	4294967295	3	5	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	1
+two computers	305419896	1	1	2	0	1	1	2	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	2
+remote	305419896	1	1	3	0	1	1	3	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	2
+
+shared_groups cases 13
+name	game_shared	game_used0	game_group0	game_status0	game_index0	game_used1	game_group1	game_status1	game_index1	game_used2	game_group2	game_status2	game_index2	game_used3	game_group3	game_status3	game_index3	game_used4	game_group4	game_status4	game_index4	game_used5	game_group5	game_status5	game_index5	game_used6	game_group6	game_status6	game_index6	game_used7	game_group7	game_status7	game_index7	game_used8	game_group8	game_status8	game_index8	game_used9	game_group9	game_status9	game_index9	match	first_change	change_count
+none	305419896	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	0	4
+last slot	305419896	1	0	1	0	1	0	2	1	1	0	3	2	1	0	1	3	1	0	2	4	1	0	3	5	1	0	1	6	1	0	2	7	1	0	3	8	1	1	1	9	0:0	4	4
+full	305419896	1	1	1	0	1	2	2	1	1	3	3	2	1	4	1	3	1	5	2	4	1	6	3	5	1	7	1	6	1	8	2	7	1	9	3	8	1	10	1	9	0:0	8	4
+last available	305419896	1	1	1	0	1	2	2	1	1	3	3	2	1	4	1	3	1	5	2	4	1	6	3	5	1	7	1	6	1	8	2	7	1	9	3	8	0	0	0	0	0:0	12	4
+gap	305419896	1	1	1	0	1	3	2	1	1	1	3	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	16	4
+duplicate at end	305419896	1	10	1	0	1	0	2	1	1	0	3	2	1	0	1	3	1	0	2	4	1	0	3	5	1	0	1	6	1	0	2	7	1	0	3	8	1	10	1	9	0:0	20	4
+unoccupied	305419896	0	1	1	0	0	1	2	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	24	4
+spare	305419896	1	1	1	10	1	1	2	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	28	4
+closed	305419896	1	1	4	0	1	1	4	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	32	4
+free	305419896	1	1	0	0	1	1	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	36	4
+outside	305419896	1	11	1	0	1	11	2	1	1	0	3	2	1	0	1	3	1	4294967295	2	4	1	4294967295	3	5	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	40	4
+two computers	305419896	1	1	2	0	1	1	2	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	44	4
+remote	305419896	1	1	3	0	1	1	3	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0:0	48	4
+
+shared_groups changes 52
+buffer	offset	value
+0	12212	0x00
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x00
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x00
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x00
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x01
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x01
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x00
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x00
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x00
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x00
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x00
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x01
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00
+0	12212	0x01
+0	12213	0x00
+0	12214	0x00
+0	12215	0x00

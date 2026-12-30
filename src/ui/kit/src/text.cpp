@@ -10,7 +10,7 @@
 #include "oa/base/text/line_break.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/ui/decoded.hpp"
-#include "oa/ui/frontend_renderer/game_text.hpp"
+#include "oa/ui/kit/artless.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -25,7 +25,7 @@ namespace oa::ui::kit {
 
 namespace {
 
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = artless;
 namespace present = oa::present;
 namespace text_font = oa::platform::text_font;
 
@@ -57,6 +57,48 @@ text_font::Style modern_style(const ModernType& type, int32_t scale_percent) {
     style.family = type.family;
     style.rendering = text_font::Rendering::antialiased;
     return style;
+}
+
+/// Places a line's characters in the modern look at a scale of 1, with every
+/// space at least as wide as its font draws it. A character's advance is a
+/// whole pixel, and the nearest one makes a small type's space narrower than
+/// the font's own, so that two words read as one: a space rounds up.
+///
+/// @param fonts the modern look's stack
+/// @param text the text, in UTF-8
+/// @param type its type
+/// @param[out] widened the pixels the spaces gained
+/// @return the characters, in order; empty for text the stack refuses
+std::vector<text_font::Placement> placed_line(
+    text_font::FontStack& fonts, std::string_view text, const ModernType& type, int32_t& widened
+) {
+    widened = 0;
+    text_font::Style style = modern_style(type, 100);
+    auto placed = fonts.layout(text, style);
+    if (!placed)
+        return {};
+    const auto is_space = [](const text_font::Placement& placement) {
+        return placement.character == U' ' || placement.character == U'\u00a0';
+    };
+    if (std::none_of(placed->begin(), placed->end(), is_space))
+        return std::move(*placed);
+    // The space's own width, from the largest size the fonts draw.
+    const int32_t points = style.pixel_size;
+    style.family = fonts.line_family(text, style);
+    style.pixel_size = text_font::max_pixel_size;
+    const auto largest = fonts.layout(" ", style);
+    if (!largest || largest->empty())
+        return std::move(*placed);
+    const int32_t whole = (largest->front().advance * points + text_font::max_pixel_size - 1) /
+                          text_font::max_pixel_size;
+    for (text_font::Placement& placement : *placed) {
+        placement.pen += widened;
+        if (!is_space(placement) || placement.advance >= whole)
+            continue;
+        widened += whole - placement.advance;
+        placement.advance = whole;
+    }
+    return std::move(*placed);
 }
 
 /// Lays a modern line's characters into a surface at a whole scale, each
@@ -179,7 +221,11 @@ struct StandIn {
 /// as a greater-than sign, and a no-break space as the font's own space, so
 /// that it is drawn and measured as wide as a space. The wrap reads the text
 /// before these stand in, so a line never breaks at a no-break space.
-constexpr std::array<StandIn, 3> stand_ins{{
+/// The two ligatures of French come first: a line they alone kept from the
+/// game font is drawn in it with their two letters.
+constexpr std::array<StandIn, 5> stand_ins{{
+    {U'\u0153', "\xC5\x93", "oe"},
+    {U'\u0152', "\xC5\x92", "OE"},
     {U'\u2026', "\xE2\x80\xA6", "..."},
     {U'\u203a', "\xE2\x80\xBA", ">"},
     {U'\u00a0', "\xC2\xA0", " "},
@@ -209,6 +255,224 @@ int32_t width_of(const FaceFont& font, std::string_view shown) {
             width += present::modern_text_advance(run.text, font.face, 1, run.size).value_or(0);
     }
     return width;
+}
+
+/// Tells whether two glyphs draw the same picture: the same size, hotspot
+/// and coverage, and the same pixel wherever one is drawn.
+bool same_picture(const formats::fnt::Glyph& glyph, const formats::fnt::Glyph& other) {
+    if (glyph.width != other.width || glyph.height != other.height ||
+        glyph.origin_x != other.origin_x || glyph.origin_y != other.origin_y ||
+        glyph.coverage != other.coverage || glyph.pixels.size() != other.pixels.size())
+        return false;
+    const std::size_t drawn = std::min(glyph.coverage.size(), glyph.pixels.size());
+    for (std::size_t at = 0; at < drawn; ++at)
+        if (glyph.coverage[at] != 0 && glyph.pixels[at] != other.pixels[at])
+            return false;
+    return true;
+}
+
+/// Tells whether a row of a glyph draws nothing.
+///
+/// @param glyph the glyph
+/// @param row the row
+/// @return true when no pixel of it is covered
+bool empty_row(const formats::fnt::Glyph& glyph, std::size_t row) {
+    const auto first = glyph.coverage.begin() + static_cast<std::ptrdiff_t>(row * glyph.width);
+    return std::all_of(first, first + glyph.width, [](uint8_t covered) { return covered == 0; });
+}
+
+/// The rows of an accented letter's picture over its letter's own first row.
+///
+/// @param accented the accented letter
+/// @param letter the letter alone
+/// @return the rows; none when it is no taller
+std::size_t rows_above(const formats::fnt::Glyph& accented, const formats::fnt::Glyph& letter) {
+    return accented.height > letter.height
+               ? static_cast<std::size_t>(accented.height) - letter.height
+               : 0U;
+}
+
+/// A letter with a mark over it, in the slots of a GUI font.
+struct MarkedLetter {
+    uint8_t slot{};     ///< the byte of the marked letter
+    uint8_t letter{};   ///< the letter alone
+    uint8_t marked{};   ///< a small letter the font holds with the same mark
+    uint8_t unmarked{}; ///< that small letter alone
+};
+
+/// The letters of French, Italian, Spanish and their neighbours the GUI fonts
+/// hold no picture for, by the game's code page. A mark comes from the small
+/// letter that has it: a grave from è, a circumflex from ê, a
+/// diaeresis from ö, a tilde from ñ and an acute from é.
+constexpr std::array<MarkedLetter, 17> marked_letters{{
+    {0xC0, 'A', 0xE8, 'e'},
+    {0xC2, 'A', 0xEA, 'e'},
+    {0xC3, 'A', 0xF1, 'n'},
+    {0xC8, 'E', 0xE8, 'e'},
+    {0xCA, 'E', 0xEA, 'e'},
+    {0xCB, 'E', 0xF6, 'o'},
+    {0xCC, 'I', 0xE8, 'e'},
+    {0xCE, 'I', 0xEA, 'e'},
+    {0xCF, 'I', 0xF6, 'o'},
+    {0xD2, 'O', 0xE8, 'e'},
+    {0xD4, 'O', 0xEA, 'e'},
+    {0xD5, 'O', 0xF1, 'n'},
+    {0xD9, 'U', 0xE8, 'e'},
+    {0xDB, 'U', 0xEA, 'e'},
+    {0xDD, 'Y', 0xE9, 'e'},
+    {0xE3, 'a', 0xF1, 'n'},
+    {0xF5, 'o', 0xF1, 'n'},
+}};
+
+/// The accented capital that shows how far a mark rises over a capital, and
+/// that capital alone.
+constexpr uint8_t accented_capital = 0xC9;
+constexpr uint8_t bare_capital = 'E';
+
+/// Lays a mark's rows over a letter, centred on it.
+///
+/// @param letter the letter alone
+/// @param marked a letter that holds the mark in its first rows
+/// @param rows the mark's rows
+/// @return the marked letter
+formats::fnt::Glyph
+with_mark(const formats::fnt::Glyph& letter, const formats::fnt::Glyph& marked, std::size_t rows) {
+    // The mark's own columns, without the clear ones beside it.
+    std::size_t first = marked.width;
+    std::size_t last = 0;
+    for (std::size_t row = 0; row < rows; ++row)
+        for (std::size_t column = 0; column < marked.width; ++column)
+            if (marked.coverage[row * marked.width + column] != 0) {
+                first = std::min(first, column);
+                last = std::max(last, column + 1);
+            }
+    if (first >= last)
+        return letter;
+    const std::size_t mark_width = last - first;
+    const std::size_t width = std::max<std::size_t>(letter.width, mark_width);
+    const std::size_t height = rows + letter.height;
+    formats::fnt::Glyph whole;
+    whole.width = static_cast<uint16_t>(width);
+    whole.height = static_cast<uint16_t>(height);
+    whole.origin_x = letter.origin_x;
+    whole.origin_y = static_cast<int16_t>(letter.origin_y + static_cast<int16_t>(rows));
+    whole.pixels.resize(width * height);
+    whole.coverage.resize(width * height);
+    const auto lay = [&whole, width](
+                         const formats::fnt::Glyph& from,
+                         std::size_t from_column,
+                         std::size_t columns,
+                         std::size_t count,
+                         std::size_t to_row,
+                         std::size_t to_column
+                     ) {
+        for (std::size_t row = 0; row < count; ++row)
+            for (std::size_t column = 0; column < columns; ++column) {
+                const std::size_t at = row * from.width + from_column + column;
+                const std::size_t to = (to_row + row) * width + to_column + column;
+                whole.pixels[to] = from.pixels[at];
+                whole.coverage[to] = from.coverage[at];
+            }
+    };
+    lay(marked, first, mark_width, rows, 0, (width - mark_width) / 2);
+    lay(letter, 0, letter.width, letter.height, rows, (width - letter.width) / 2);
+    return whole;
+}
+
+/// Gives a GUI font the marked letters it has no picture for, each made of
+/// its own letter and its own mark, so that a French or an Italian line is
+/// drawn whole in the game's font. A slot with a picture keeps it, and a font
+/// without the letters a mark is taken from is left as it is.
+///
+/// @param[in,out] font the font
+void add_marked_letters(formats::fnt::Font& font) {
+    const auto held = [&font](uint8_t byte) -> const formats::fnt::Glyph* {
+        const auto& glyph = font.glyphs[byte];
+        const auto& box = font.glyphs[0];
+        if (!glyph || glyph->width == 0 || glyph->height == 0 ||
+            (byte != 0 && box && same_picture(*glyph, *box)))
+            return nullptr;
+        return &*glyph;
+    };
+    const auto* capital = held(bare_capital);
+    const auto* accented = held(accented_capital);
+    if (capital == nullptr || accented == nullptr)
+        return;
+    const std::size_t rise = rows_above(*accented, *capital);
+    for (const MarkedLetter& made : marked_letters) {
+        const auto* letter = held(made.letter);
+        const auto* marked = held(made.marked);
+        const auto* unmarked = held(made.unmarked);
+        if (held(made.slot) != nullptr || letter == nullptr || marked == nullptr ||
+            unmarked == nullptr)
+            continue;
+        const std::size_t rows = std::min(rise, rows_above(*marked, *unmarked));
+        if (rows != 0)
+            font.glyphs[made.slot] = with_mark(*letter, *marked, rows);
+    }
+}
+
+/// The small GUI font's letters with a diaeresis, in the DOS code page's slots
+/// and in the game's.
+constexpr std::array<uint8_t, 18> dotted_letters{
+    0x81,
+    0x84,
+    0x89,
+    0x8B,
+    0x8E,
+    0x94,
+    0x98,
+    0x99,
+    0x9A,
+    0xC4,
+    0xCB,
+    0xCF,
+    0xD6,
+    0xDC,
+    0xE4,
+    0xEB,
+    0xF6,
+    0xFC,
+};
+
+/// Sets the dots of the small GUI font's umlauts on their letters. The font
+/// draws each dot as a cross three rows high, over a clear row, and at one
+/// colour the two read as crosses on the line above. Each becomes its middle
+/// column, without the row under it and the clear one.
+///
+/// @param[in,out] font the font, readied for text in one colour
+void settle_dots(renderer::TextFont& font) {
+    constexpr std::size_t cross_rows = 3;
+    for (const uint8_t byte : dotted_letters) {
+        auto& glyph = font.font.glyphs[byte];
+        if (!glyph || glyph->height <= cross_rows + 1)
+            continue;
+        const std::size_t width = glyph->width;
+        const auto ink = [&font, &glyph](std::size_t at) {
+            return glyph->coverage[at] != 0 ? font.ink[glyph->pixels[at]] : uint16_t{0};
+        };
+        // A cross is alike above and below its middle row, which is brighter.
+        uint16_t bright = 0;
+        uint16_t beside = 0;
+        bool alike = true;
+        for (std::size_t column = 0; column < width; ++column) {
+            alike = alike && ink(column) == ink(2 * width + column);
+            beside = std::max(beside, ink(column));
+            bright = std::max(bright, ink(width + column));
+        }
+        if (!alike || beside == 0 || bright <= beside)
+            continue;
+        for (std::size_t column = 0; column < width; ++column)
+            if (ink(width + column) < bright)
+                glyph->coverage[width + column] = 0;
+        const std::size_t gone = empty_row(*glyph, cross_rows) ? 2 : 1;
+        const auto first = static_cast<std::ptrdiff_t>((cross_rows - 1) * width);
+        const auto end = first + static_cast<std::ptrdiff_t>(gone * width);
+        glyph->pixels.erase(glyph->pixels.begin() + first, glyph->pixels.begin() + end);
+        glyph->coverage.erase(glyph->coverage.begin() + first, glyph->coverage.begin() + end);
+        glyph->height = static_cast<uint16_t>(glyph->height - gone);
+        glyph->origin_y = static_cast<int16_t>(glyph->origin_y - static_cast<int16_t>(gone));
+    }
 }
 
 } // namespace
@@ -288,11 +552,12 @@ int32_t modern_width(
 ) {
     if (text.empty())
         return 0;
-    const auto placed = fonts.layout(text, modern_style(type, 100));
-    if (!placed || placed->empty())
+    int32_t widened = 0;
+    const auto placed = placed_line(fonts, text, type, widened);
+    if (placed.empty())
         return 0;
-    const auto gaps = static_cast<int32_t>(placed->size()) - 1;
-    return placed->back().pen + placed->back().advance + tracking * gaps;
+    const auto gaps = static_cast<int32_t>(placed.size()) - 1;
+    return placed.back().pen + placed.back().advance + tracking * gaps;
 }
 
 ModernLine modern_line(
@@ -307,13 +572,15 @@ ModernLine modern_line(
         return line;
     const int32_t percent = std::clamp(scale_percent, int32_t{1}, most_scale_percent);
     const text_font::Style measured = modern_style(type, 100);
-    const auto placed = fonts.layout(text, measured);
-    if (!placed || placed->empty())
+    int32_t widened = 0;
+    const auto placed = placed_line(fonts, text, type, widened);
+    if (placed.empty())
         return line;
-    const auto gaps = static_cast<int32_t>(placed->size()) - 1;
-    line.width = placed->back().pen + placed->back().advance + tracking * gaps;
-    // At a scale of 1 without tracking the line's own pens are its glyphs'.
-    if (percent == 100 && tracking == 0) {
+    const auto gaps = static_cast<int32_t>(placed.size()) - 1;
+    line.width = placed.back().pen + placed.back().advance + tracking * gaps;
+    // At a scale of 1 without tracking the line's own pens are its glyphs',
+    // unless a space was widened.
+    if (percent == 100 && tracking == 0 && widened == 0) {
         if (auto whole = fonts.draw(text, measured))
             line.glyphs.push_back({std::move(*whole), 0});
         return line;
@@ -321,15 +588,20 @@ ModernLine modern_line(
     text_font::Style drawn = modern_style(type, percent);
     // Each character alone is drawn in the family the whole line takes.
     drawn.family = fonts.line_family(text, measured);
-    line.glyphs.reserve(placed->size());
-    for (std::size_t index = 0; index < placed->size(); ++index) {
-        const text_font::Placement& placement = (*placed)[index];
-        std::string character;
-        present::append_utf8(character, placement.character);
-        auto coverage = fonts.draw(character, drawn);
+    line.glyphs.reserve(placed.size());
+    for (std::size_t index = 0; index < placed.size();) {
+        const text_font::Placement& placement = placed[index];
+        // Letters that are shaped together are drawn together: apart, they
+        // would neither join nor stand in their places.
+        std::size_t next = index + 1;
+        while (next < placed.size() && placed[next].joined)
+            ++next;
+        const std::size_t end = next < placed.size() ? placed[next].start : text.size();
+        auto coverage = fonts.draw(text.substr(placement.start, end - placement.start), drawn);
+        const int32_t pen = placement.pen + tracking * static_cast<int32_t>(index);
+        index = next;
         if (!coverage)
             continue;
-        const int32_t pen = placement.pen + tracking * static_cast<int32_t>(index);
         line.glyphs.push_back({std::move(*coverage), scaled_pixels(pen, percent)});
     }
     return line;
@@ -356,8 +628,7 @@ std::string with_stand_ins(const Fonts& fonts, FontRole role, std::string_view t
         return std::string(text);
     const FaceFont font = face_of(fonts, role);
     std::string shown(text);
-    // A line the modern fonts draw whole draws these characters itself.
-    if (font.modern_only || present::drawn_whole_in_modern_fonts(text, font.characters))
+    if (font.modern_only)
         return shown;
     for (const StandIn& stand_in : stand_ins) {
         if (font.characters.byte_for(stand_in.character))
@@ -366,6 +637,9 @@ std::string with_stand_ins(const Fonts& fonts, FontRole role, std::string_view t
              at = shown.find(stand_in.utf8, at + stand_in.in_place.size()))
             shown.replace(at, stand_in.utf8.size(), stand_in.in_place);
     }
+    // A line the modern fonts draw whole draws these characters itself.
+    if (present::drawn_whole_in_modern_fonts(shown, font.characters))
+        return std::string(text);
     return shown;
 }
 
@@ -374,6 +648,12 @@ int32_t text_width(const Fonts& fonts, FontRole role, std::string_view text) {
         return modern_width(*fonts.modern, text, modern_type(role, false, fonts.size_class), 0);
     const std::string drawn = with_stand_ins(fonts, role, text);
     return width_of(face_of(fonts, role), drawn);
+}
+
+int32_t text_width(const Fonts& fonts, TextLevel level, std::string_view text) {
+    if (modern_look(fonts))
+        return modern_width(*fonts.modern, text, modern_type(level, fonts.size_class), 0);
+    return text_width(fonts, classic_font(level), text);
 }
 
 int32_t tracked_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t tracking) {
@@ -519,37 +799,40 @@ int32_t draw_text(
     return pen;
 }
 
-void draw_boxed_text(
-    renderer::Surface& target,
+namespace {
+
+/// Where one line of text sits in its box: the pen's first column and the
+/// row above its capitals' tops, in points.
+struct BoxedPen {
+    int32_t pen{};     ///< the first column of the line
+    int32_t pen_row{}; ///< the row above the capitals
+};
+
+/// Places a line of the given width in a box by its alignment, centres its
+/// capitals' band down the box, and records where the line's ink lands for
+/// the text-fit checks.
+BoxedPen place_boxed_text(
     const renderer::Placement& placement,
-    const Fonts& fonts,
-    FontRole role,
     std::string_view shown,
+    int32_t width,
+    int32_t capital_rows,
     const renderer::SourceRect& box,
-    Align align,
-    std::array<uint8_t, 3> colour,
-    int32_t tracking
+    Align align
 ) {
-    const std::string drawn = with_stand_ins(fonts, role, shown);
-    shown = drawn;
-    const int32_t width = tracked_width(fonts, role, shown, tracking);
-    int32_t pen = box.x;
+    BoxedPen placed;
+    placed.pen = box.x;
     if (align == Align::centre)
-        pen = box.x + (box.width - width) / 2;
+        placed.pen = box.x + (box.width - width) / 2;
     else if (align == Align::right)
-        pen = box.x + box.width - width;
-    // The modern look's line takes the tracked type when it has tracking.
-    const ModernType type = modern_type(role, tracking > 0, fonts.size_class);
+        placed.pen = box.x + box.width - width;
     // A game font's capitals start one row under the pen row. The ink is that
     // band, not the whole line box: a title's box and the line under it share
     // two rows, and their glyphs meet at the edge.
-    const int32_t capital_rows =
-        modern_look(fonts) ? modern_capitals(*fonts.modern, type, 100) : capitals(fonts, role);
-    const int32_t pen_row = box.y + (box.height - capital_rows) / 2 - 1;
+    placed.pen_row = box.y + (box.height - capital_rows) / 2 - 1;
     int32_t ink_y = box.y;
     int32_t ink_height = box.height;
     if (capital_rows > 0) {
-        ink_y = pen_row + 1;
+        ink_y = placed.pen_row + 1;
         ink_height = capital_rows;
     }
     // A canvas moved with placed_at draws in its own points. The record is in
@@ -558,7 +841,7 @@ void draw_boxed_text(
     const int32_t origin_y = placement.scale > 0 ? placement.y / placement.scale : 0;
     const int32_t note_x = box.x + origin_x;
     const int32_t note_y = ink_y + origin_y;
-    const int32_t note_pen = pen + origin_x;
+    const int32_t note_pen = placed.pen + origin_x;
     if (placement.scale == 0)
         note_text_fit(shown, width, note_x, note_y, box.width, ink_height, note_pen, 0, 0, -1, 0);
     else if (placement.clip.width > 0 && placement.clip.height > 0)
@@ -577,21 +860,64 @@ void draw_boxed_text(
         );
     else
         note_text_fit(shown, width, note_x, note_y, box.width, ink_height, note_pen);
+    return placed;
+}
+
+/// Lays a placed line in the modern fonts at the placement's scale.
+void lay_boxed_modern(
+    renderer::Surface& target,
+    const renderer::Placement& placement,
+    const Fonts& fonts,
+    std::string_view shown,
+    ModernType type,
+    int32_t tracking,
+    BoxedPen placed,
+    int32_t capital_rows,
+    std::array<uint8_t, 3> colour
+) {
+    const int32_t scale = placement.scale;
+    if (scale < 1)
+        return;
+    const ModernLine line = modern_line(*fonts.modern, shown, type, tracking, scale * 100);
+    lay_modern_line(
+        target,
+        placement,
+        line,
+        placement.x + placed.pen * scale,
+        placement.y + (placed.pen_row + 1 + capital_rows) * scale,
+        colour
+    );
+}
+
+} // namespace
+
+void draw_boxed_text(
+    renderer::Surface& target,
+    const renderer::Placement& placement,
+    const Fonts& fonts,
+    FontRole role,
+    std::string_view shown,
+    const renderer::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking
+) {
+    const std::string drawn = with_stand_ins(fonts, role, shown);
+    shown = drawn;
+    const int32_t width = tracked_width(fonts, role, shown, tracking);
+    // The modern look's line takes the tracked type when it has tracking.
+    const ModernType type = modern_type(role, tracking > 0, fonts.size_class);
+    const int32_t capital_rows =
+        modern_look(fonts) ? modern_capitals(*fonts.modern, type, 100) : capitals(fonts, role);
+    const BoxedPen placed = place_boxed_text(placement, shown, width, capital_rows, box, align);
     if (modern_look(fonts)) {
-        const int32_t scale = placement.scale;
-        if (scale < 1)
-            return;
-        const ModernLine line = modern_line(*fonts.modern, shown, type, tracking, scale * 100);
-        lay_modern_line(
-            target,
-            placement,
-            line,
-            placement.x + pen * scale,
-            placement.y + (pen_row + 1 + capital_rows) * scale,
-            colour
+        lay_boxed_modern(
+            target, placement, fonts, shown, type, tracking, placed, capital_rows, colour
         );
         return;
     }
+    int32_t pen = placed.pen;
+    const int32_t pen_row = placed.pen_row;
     if (tracking == 0) {
         draw_text(target, placement, fonts, role, shown, pen, pen_row, colour);
         return;
@@ -606,6 +932,67 @@ void draw_boxed_text(
               tracking;
         at += bytes;
     }
+}
+
+void draw_boxed_text(
+    renderer::Surface& target,
+    const renderer::Placement& placement,
+    const Fonts& fonts,
+    TextLevel level,
+    std::string_view shown,
+    const renderer::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking
+) {
+    if (!modern_look(fonts)) {
+        draw_boxed_text(
+            target, placement, fonts, classic_font(level), shown, box, align, colour, tracking
+        );
+        return;
+    }
+    draw_boxed_text(
+        target,
+        placement,
+        fonts,
+        modern_type(level, fonts.size_class),
+        shown,
+        box,
+        align,
+        colour,
+        tracking
+    );
+}
+
+void draw_boxed_text(
+    renderer::Surface& target,
+    const renderer::Placement& placement,
+    const Fonts& fonts,
+    const ModernType& type,
+    std::string_view shown,
+    const renderer::SourceRect& box,
+    Align align,
+    std::array<uint8_t, 3> colour,
+    int32_t tracking
+) {
+    const int32_t width = modern_width(*fonts.modern, shown, type, tracking);
+    const int32_t capital_rows = modern_capitals(*fonts.modern, type, 100);
+    const BoxedPen placed = place_boxed_text(placement, shown, width, capital_rows, box, align);
+    lay_boxed_modern(target, placement, fonts, shown, type, tracking, placed, capital_rows, colour);
+}
+
+present::FontCharacters fnt_font_characters(const formats::fnt::Font& font) {
+    if (font.gaf_backed) {
+        const auto& box = font.glyphs[0];
+        return present::FontCharacters::gui_font([&font, &box](uint8_t byte) {
+            const auto& glyph = font.glyphs[byte];
+            return glyph && glyph->width != 0 && glyph->height != 0 &&
+                   !(box && same_picture(*glyph, *box));
+        });
+    }
+    return present::FontCharacters::fnt_font([&font](uint8_t byte) {
+        return font.glyphs[byte].has_value() && font.glyphs[byte]->width != 0;
+    });
 }
 
 Fonts load_game_fonts(oa::AssetStore& assets) {
@@ -625,8 +1012,11 @@ Fonts load_game_fonts(oa::AssetStore& assets) {
         oa::ui::decoded::require(oa::formats::fnt::load_gaf(assets, small_font), small_font),
         palette
     );
-    fonts.regular_characters = renderer::fnt_font_characters(fonts.regular.font);
-    fonts.small_characters = renderer::fnt_font_characters(fonts.small.font);
+    settle_dots(fonts.small);
+    add_marked_letters(fonts.regular.font);
+    add_marked_letters(fonts.small.font);
+    fonts.regular_characters = fnt_font_characters(fonts.regular.font);
+    fonts.small_characters = fnt_font_characters(fonts.small.font);
     return fonts;
 }
 

@@ -1,0 +1,24 @@
+open-annihilation reference cases, format 1
+checksum 6fa4892fff2fba40
+What the game does in fixed cases, for side-alert_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+side_alert cases 4
+name	actor	unit_definition	definition_side	side_delay	side_sound[32]	clock_ticks	clock_high	frequency_slot	counter_slot	deadline	deadline_written	deadline_after	first_call	call_count
+before the deadline	0:0	1:0	2:0	0x41f00000	65	108	97	114	109	65	114	97	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100000	0	196864	197120	10001	0	0	0	2
+installed alarm	0:0	1:0	2:0	0x41f00000	65	108	97	114	109	65	114	97	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100000	0	196864	197120	0	1	40000	2	3
+empty name	0:0	1:0	2:0	0x41f00000	0	65	66	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100000	0	196864	197120	0	0	0	5	2
+other name	0:0	1:0	2:0	0x41f00000	77	101	115	115	97	103	101	65	114	114	105	118	101	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100000	0	196864	197120	0	1	40000	7	3
+
+side_alert calls 10
+called	argument_count	result	arguments
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	2:132	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	2:132	7	0	127

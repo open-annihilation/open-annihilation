@@ -6,18 +6,13 @@
 // has full awareness. health and health_percent stay hidden when the type
 // hides damage, unless the seat owns the unit or has full awareness.
 
-#include "handles_internal.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
 
-#include "internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
 
-#include "oa/core/unit_def.h"
-#include "oa/core/world.h"
-#include "oa/data/mission_types.hpp"
 #include "oa/data/script_host/f32.hpp"
 #include "oa/data/script_host/fixed.hpp"
 #include "oa/data/script_host/script_host.hpp"
-#include "oa/sim/match_runtime.hpp"
-#include "oa/sim/weapon_execution/retaliation.hpp"
 
 #include "lua.hpp"
 
@@ -28,18 +23,6 @@
 
 namespace oa::sim::brains {
 
-bool replay_reports_complete(const Seat& seat, const oa::Unit& unit) noexcept {
-    if (!seat.replay_seat || seat.match == nullptr)
-        return false;
-    const float remaining = unit.build_remaining;
-    // Creation stores exactly 1. A full record of no progress does too: its
-    // build byte is 255, and 255 times the wire scale is 1. That record clears
-    // the note, so the seat then reads the remainder the record stored.
-    if (remaining < 1.0F || remaining > 1.0F)
-        return false;
-    return replay_slot_born_complete(*seat.match, unit.id);
-}
-
 namespace {
 
 char seat_token;
@@ -48,9 +31,6 @@ char unit_method_token;
 char unit_cache_token;
 char unit_meta_token;
 
-constexpr uint8_t order_preserve_busy = 0x08;
-constexpr uint8_t order_queue_idle = 0x40;
-constexpr std::size_t most_orders = 256;
 constexpr int64_t component_min = int64_t{-2147483647} - 1;
 constexpr int64_t component_max = 2147483647;
 constexpr lua_Integer whole_min = -32768;
@@ -93,103 +73,12 @@ void reject_duplicate(lua_State* lua, const char* name) {
         luaL_error(lua, "%s was added twice", name);
 }
 
-const oa::Unit* arg_unit(lua_State* lua) {
-    UnitRef ref{};
-    if (!to_unit(lua, 1, &ref))
-        return nullptr;
-    const Seat* seat = seat_of(lua);
-    if (seat == nullptr)
-        return nullptr;
-    if (seat->match == nullptr) {
-        if (seat->calls.host.world == nullptr)
-            return nullptr;
-        return oa::world_unit_at(seat->calls.host.world, ref.slot);
-    }
-    return oa::world_unit_at(&seat->match->state(), ref.slot);
-}
-
-const oa::UnitDef* arg_def(lua_State* lua, const oa::Unit* unit) {
-    const Seat* seat = seat_of(lua);
-    if (seat == nullptr || unit == nullptr)
-        return nullptr;
-    if (seat->match == nullptr) {
-        if (seat->calls.host.world == nullptr)
-            return nullptr;
-        return oa::world_unit_def_of(seat->calls.host.world, unit);
-    }
-    return oa::world_unit_def_of(&seat->match->state(), unit);
-}
-
-bool damage_hidden(lua_State* lua, const oa::Unit* unit) {
-    const Seat* seat = seat_of(lua);
-    if (seat != nullptr && seat->full_awareness)
-        return false;
-    UnitRef ref{};
-    if (seat != nullptr && to_unit(lua, 1, &ref) && seat_owns(*seat, ref))
-        return false;
-    const oa::UnitDef* def = arg_def(lua, unit);
-    if (def == nullptr)
-        return false;
-    return (def->flags & OA_UNIT_DEF_FLAG_HIDE_DAMAGE) != 0;
-}
-
 void push_nil(lua_State* lua) {
     lua_pushnil(lua);
 }
 
 void push_bool(lua_State* lua, bool value) {
     lua_pushboolean(lua, value ? 1 : 0);
-}
-
-void push_kind(lua_State* lua, uint8_t kind) {
-    const auto names = oa::data::mission_types::registered_names();
-    if (kind >= names.size() || names[kind].empty()) {
-        lua_pushliteral(lua, "");
-        return;
-    }
-    lua_pushlstring(lua, names[kind].data(), names[kind].size());
-}
-
-const char* move_order_name(uint32_t flags) noexcept {
-    const uint32_t order = (flags & OA_UNIT_FLAG_MOVE_ORDER_MASK) >> OA_UNIT_FLAG_MOVE_ORDER_SHIFT;
-    if (order == 0)
-        return "hold";
-    if (order == 1)
-        return "manoeuvre";
-    if (order == 2)
-        return "roam";
-    return nullptr;
-}
-
-const char* fire_order_name(uint32_t flags) noexcept {
-    const uint32_t order = (flags & OA_UNIT_FLAG_FIRE_ORDER_MASK) >> OA_UNIT_FLAG_FIRE_ORDER_SHIFT;
-    if (order == 0)
-        return "hold";
-    if (order == 1)
-        return "return";
-    if (order == 2)
-        return "at_will";
-    return nullptr;
-}
-
-bool slot_in_range(const Seat& seat, uint16_t slot) noexcept {
-    if (seat.player >= OA_PLAYER_COUNT)
-        return false;
-    oa::World* world = nullptr;
-    if (seat.match == nullptr) {
-        world = seat.calls.host.world;
-        if (world == nullptr)
-            return false;
-    } else {
-        world = &seat.match->state();
-    }
-    const oa::Player& record = world->game.players[seat.player];
-    uint32_t span = 0;
-    const oa::Unit* first = oa::world_player_units(world, &record, &span);
-    if (first == nullptr || span == 0)
-        return false;
-    const auto begin = static_cast<uint32_t>(first->id);
-    return static_cast<uint32_t>(slot) >= begin && static_cast<uint32_t>(slot) < begin + span;
 }
 
 bool read_component(lua_State* lua, const char* function, const char* axis, int32_t* component) {
@@ -216,15 +105,35 @@ bool read_component(lua_State* lua, const char* function, const char* axis, int3
     return false;
 }
 
+void push_field(lua_State* lua, const UnitValue& value) {
+    switch (value.kind) {
+    case UnitValue::Kind::none:
+        return push_nil(lua);
+    case UnitValue::Kind::whole:
+        return lua_pushinteger(lua, static_cast<lua_Integer>(value.whole));
+    case UnitValue::Kind::truth:
+        return push_bool(lua, value.whole != 0);
+    case UnitValue::Kind::fixed:
+        return script_host::push_fixed(lua, value.whole);
+    case UnitValue::Kind::number:
+        return script_host::push_f32(lua, value.number);
+    case UnitValue::Kind::text:
+        lua_pushlstring(lua, value.text.data(), value.text.size());
+        return;
+    case UnitValue::Kind::place:
+        return push_position(lua, value.place);
+    }
+}
+
 extern "C" {
 
 int unit_getter_thunk(lua_State* lua) {
     const auto access = static_cast<Access>(lua_tointeger(lua, lua_upvalueindex(1)));
-    const auto* function =
-        static_cast<const lua_CFunction*>(lua_touserdata(lua, lua_upvalueindex(2)));
-    const bool alive_field = lua_tointeger(lua, lua_upvalueindex(3)) != 0;
+    // Positive keys are fields. Other getters keep their function in the
+    // same closure, with -1 reserved for the dead-handle alive check.
+    const auto key = lua_tointeger(lua, lua_upvalueindex(3));
     UnitRef ref{};
-    if (function == nullptr || *function == nullptr || !to_unit(lua, 1, &ref)) {
+    if (!to_unit(lua, 1, &ref)) {
         push_nil(lua);
         return 1;
     }
@@ -235,7 +144,21 @@ int unit_getter_thunk(lua_State* lua) {
     }
     script_host::charge_work(lua, script_host::element_charge);
     const Read decision = unit_access(*seat, ref, access);
-    if (decision == Read::allow || (decision == Read::dead && alive_field))
+    if (decision != Read::allow && !(decision == Read::dead && key == -1)) {
+        push_nil(lua);
+        return 1;
+    }
+    if (key > 0) {
+        UnitValue value;
+        seat->hooks.unit_field(
+            seat->hooks.context, ref.slot, static_cast<UnitField>(key - 1), &value
+        );
+        push_field(lua, value);
+        return 1;
+    }
+    const auto* function =
+        static_cast<const lua_CFunction*>(lua_touserdata(lua, lua_upvalueindex(2)));
+    if (function && *function)
         return (*function)(lua);
     push_nil(lua);
     return 1;
@@ -339,387 +262,7 @@ int getter_slot(lua_State* lua) {
 int getter_alive(lua_State* lua) {
     UnitRef ref{};
     const Seat* seat = seat_of(lua);
-    const bool current = to_unit(lua, 1, &ref) && seat != nullptr && seat->match != nullptr &&
-                         unit_current(*seat->match, ref);
-    push_bool(lua, current);
-    return 1;
-}
-
-int getter_owner(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(unit->owner_index));
-    return 1;
-}
-
-int getter_type_index(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(unit->type_index));
-    return 1;
-}
-
-int getter_type_name(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    const oa::UnitDef* def = arg_def(lua, unit);
-    if (def == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_text(lua, def->unit_name, sizeof def->unit_name);
-    return 1;
-}
-
-int getter_x(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_fixed(lua, unit->position.x);
-    return 1;
-}
-
-int getter_y(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_fixed(lua, unit->position.y);
-    return 1;
-}
-
-int getter_z(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::push_fixed(lua, unit->position.z);
-    return 1;
-}
-
-int getter_position(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_position(lua, unit->position);
-    return 1;
-}
-
-int getter_heading(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(unit->heading));
-    return 1;
-}
-
-int getter_health(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr || damage_hidden(lua, unit)) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(unit->health));
-    return 1;
-}
-
-int getter_health_percent(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr || damage_hidden(lua, unit)) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(unit->health_percent));
-    return 1;
-}
-
-int getter_max_health(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    const oa::UnitDef* def = arg_def(lua, unit);
-    if (def == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(def->max_damage));
-    return 1;
-}
-
-int getter_build_remaining(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    const Seat* seat = seat_of(lua);
-    const bool reported = seat != nullptr && replay_reports_complete(*seat, *unit);
-    const float remaining = reported ? 0.0F : unit->build_remaining;
-    script_host::push_f32(lua, remaining);
-    return 1;
-}
-
-int getter_finished(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    const Seat* seat = seat_of(lua);
-    const bool reported = seat != nullptr && replay_reports_complete(*seat, *unit);
-    const float remaining = reported ? 0.0F : unit->build_remaining;
-    push_bool(lua, !(remaining < 0.0F) && !(remaining > 0.0F));
-    return 1;
-}
-
-int getter_building(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_bool(lua, (unit->flags & OA_UNIT_FLAG_BUILDING) != 0);
-    return 1;
-}
-
-int getter_armed(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_bool(lua, (unit->flags & OA_UNIT_FLAG_HAS_WEAPONS) != 0);
-    return 1;
-}
-
-int getter_selectable(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_bool(lua, (unit->flags & OA_UNIT_FLAG_SELECTABLE) != 0);
-    return 1;
-}
-
-int getter_live(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_bool(lua, oa::unit_is_live_target(unit->flags));
-    return 1;
-}
-
-int getter_dying(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_bool(lua, (unit->flags & OA_UNIT_FLAG_DEATH_PENDING) != 0);
-    return 1;
-}
-
-int getter_active(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_bool(lua, (unit->state_flags & OA_UNIT_STATE_ACTIVE) != 0);
-    return 1;
-}
-
-int getter_cloaked(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_bool(lua, (unit->state_flags & OA_UNIT_STATE_CLOAKED) != 0);
-    return 1;
-}
-
-int getter_mobile(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    push_bool(lua, unit->movement != 0);
-    return 1;
-}
-
-int getter_squad(lua_State* lua) {
-    UnitRef ref{};
-    if (!to_unit(lua, 1, &ref)) {
-        push_nil(lua);
-        return 1;
-    }
-    const Seat* seat = seat_of(lua);
-    if (seat != nullptr && seat->calls.unit_squad != nullptr) {
-        try {
-            const int32_t squad = seat->calls.unit_squad(
-                const_cast<sim::ai::ComputerHost*>(&seat->calls.host), ref.slot
-            );
-            lua_pushinteger(lua, static_cast<lua_Integer>(squad));
-        } catch (const std::exception&) {
-            push_nil(lua);
-        }
-        return 1;
-    }
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(unit->squad));
-    return 1;
-}
-
-int getter_move_order(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    const char* name = move_order_name(unit->flags);
-    if (name == nullptr)
-        push_nil(lua);
-    else
-        lua_pushstring(lua, name);
-    return 1;
-}
-
-int getter_fire_order(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    const char* name = fire_order_name(unit->flags);
-    if (name == nullptr)
-        push_nil(lua);
-    else
-        lua_pushstring(lua, name);
-    return 1;
-}
-
-int getter_kills(lua_State* lua) {
-    const oa::Unit* unit = arg_unit(lua);
-    if (unit == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(unit->veteran_level));
-    return 1;
-}
-
-int method_head_order(lua_State* lua) {
-    UnitRef ref{};
-    if (check_unit(lua, 1, "head_order", &ref) != 0)
-        return 0;
-    Seat* seat = seat_of(lua);
-
-    struct HeadRead {
-        bool present{};
-        bool failed{};
-        uint8_t kind{};
-        bool busy{};
-        bool idle{};
-    } head{};
-
-    if (seat == nullptr) {
-        head.failed = true;
-    } else if (seat->calls.host.primary_order != nullptr && seat->calls.primary_kind != nullptr) {
-        try {
-            uint8_t preserve = 0;
-            uint8_t command = 0;
-            head.present = seat->calls.host.primary_order(
-                seat->calls.host.context, ref.slot, &preserve, &command
-            );
-            if (head.present) {
-                head.kind = seat->calls.primary_kind(
-                    const_cast<sim::ai::ComputerHost*>(&seat->calls.host), ref.slot
-                );
-                head.busy = (preserve & order_preserve_busy) != 0;
-                head.idle = (command & order_queue_idle) != 0;
-            }
-        } catch (const std::exception&) {
-            head.failed = true;
-        }
-    } else if (seat->match == nullptr) {
-        head.failed = true;
-    } else {
-        try {
-            const match_runtime::Match& played = *seat->match;
-            const auto* order = played.orders(ref.slot).primary;
-            if (order != nullptr) {
-                head.present = true;
-                head.kind = order->kind;
-                head.busy = (order->preserve_flags & order_preserve_busy) != 0;
-                const uint8_t command = played.primary_order_command_flags(ref.slot);
-                head.idle = (command & order_queue_idle) != 0;
-            }
-        } catch (const std::exception&) {
-            head.failed = true;
-        }
-    }
-    if (head.failed || !head.present) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::charge_work(lua, script_host::element_charge);
-    push_kind(lua, head.kind);
-    push_bool(lua, head.busy);
-    push_bool(lua, head.idle);
-    return 3;
-}
-
-int method_has_background_order(lua_State* lua) {
-    UnitRef ref{};
-    if (check_unit(lua, 1, "has_background_order", &ref) != 0)
-        return 0;
-    Seat* seat = seat_of(lua);
-    bool failed = false;
-    bool held = false;
-    if (seat == nullptr) {
-        failed = true;
-    } else if (seat->calls.host.secondary_order != nullptr) {
-        try {
-            held = seat->calls.host.secondary_order(seat->calls.host.context, ref.slot);
-        } catch (const std::exception&) {
-            failed = true;
-        }
-    } else if (seat->match == nullptr) {
-        failed = true;
-    } else {
-        try {
-            const match_runtime::Match& played = *seat->match;
-            held = played.orders(ref.slot).secondary != nullptr;
-        } catch (const std::exception&) {
-            failed = true;
-        }
-    }
-    if (failed) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::charge_work(lua, script_host::element_charge);
-    push_bool(lua, held);
+    push_bool(lua, seat != nullptr && to_unit(lua, 1, &ref) && unit_current_for_seat(*seat, ref));
     return 1;
 }
 
@@ -734,46 +277,9 @@ int method_orders(lua_State* lua) {
         secondary = lua_toboolean(lua, 2) != 0;
     }
     Seat* seat = seat_of(lua);
-    std::array<match_runtime::Match::OrderRecordView, most_orders> records{};
-    std::size_t written = 0;
-    bool failed = seat == nullptr || seat->match == nullptr;
-    if (!failed) {
-        try {
-            written = seat->match->queue_records(ref.slot, secondary, records.data(), most_orders);
-        } catch (const std::exception&) {
-            failed = true;
-        }
-    }
-    if (failed) {
-        push_nil(lua);
-        return 1;
-    }
-    script_host::charge_work(
-        lua, script_host::element_charge * (static_cast<uint64_t>(written) + 1)
-    );
-    lua_createtable(lua, static_cast<int>(written), 0);
-    for (std::size_t row = 0; row < written; ++row) {
-        const match_runtime::Match::OrderRecordView& order_row = records[row];
-        lua_createtable(lua, 0, 7);
-        push_kind(lua, order_row.kind);
-        lua_setfield(lua, -2, "kind");
-        if (order_row.target == 0 || seat->match == nullptr)
-            push_nil(lua);
-        else
-            push_unit(lua, *seat, unit_ref(*seat->match, order_row.target));
-        lua_setfield(lua, -2, "target");
-        script_host::push_fixed(lua, order_row.point[0]);
-        lua_setfield(lua, -2, "x");
-        script_host::push_fixed(lua, order_row.point[1]);
-        lua_setfield(lua, -2, "y");
-        script_host::push_fixed(lua, order_row.point[2]);
-        lua_setfield(lua, -2, "z");
-        lua_pushinteger(lua, static_cast<lua_Integer>(order_row.parameter_1));
-        lua_setfield(lua, -2, "parameter_1");
-        lua_pushinteger(lua, static_cast<lua_Integer>(order_row.parameter_2));
-        lua_setfield(lua, -2, "parameter_2");
-        lua_rawseti(lua, -2, static_cast<lua_Integer>(row + 1));
-    }
+    if (seat && seat->hooks.orders)
+        return seat->hooks.orders(lua, ref.slot, secondary);
+    push_nil(lua);
     return 1;
 }
 
@@ -795,55 +301,11 @@ int method_reaches(lua_State* lua) {
     }
     script_host::charge_work(lua, 16);
     Seat* seat = seat_of(lua);
-    if (seat == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    // Weapon 1 uses the host callback even when the seat has no match. With
-    // neither a match nor a callback the answer stays unknown.
-    bool failed = false;
-    bool hits = false;
-    if (weapon == 1 && seat->calls.host.weapon_reaches != nullptr) {
-        try {
-            hits = seat->calls.host.weapon_reaches(seat->calls.host.context, ref.slot, &point);
-        } catch (const std::exception&) {
-            failed = true;
-        }
-    } else if (seat->match == nullptr) {
-        failed = true;
-    } else if (weapon != 1 && seat->calls.weapon_reaches_slot != nullptr) {
-        try {
-            hits = seat->calls.weapon_reaches_slot(
-                &seat->calls.host, ref.slot, &point, static_cast<uint8_t>(weapon - 1)
-            );
-        } catch (const std::exception&) {
-            failed = true;
-        }
-    } else if (!failed) {
-        try {
-            const oa::Unit* unit = oa::world_unit_at(&seat->match->state(), ref.slot);
-            if (unit == nullptr)
-                failed = true;
-            else
-                hits = sim::weapon_execution::slot_reaches_point(
-                    seat->match->state(),
-                    *unit,
-                    point,
-                    static_cast<uint8_t>(weapon - 1),
-                    seat->match->rules_view()
-                );
-        } catch (const std::exception&) {
-            failed = true;
-        }
-    }
-    if (failed) {
-        push_nil(lua);
-        return 1;
-    }
-    push_bool(lua, hits);
+    if (seat && seat->hooks.reaches)
+        return seat->hooks.reaches(lua, ref.slot, point, weapon);
+    push_nil(lua);
     return 1;
 }
-
 } // extern "C"
 
 void push_closure(
@@ -851,14 +313,14 @@ void push_closure(
     lua_CFunction thunk,
     Access access,
     lua_CFunction function,
-    int alive_field,
+    int getter_key,
     const char* name
 ) {
     lua_pushinteger(lua, static_cast<lua_Integer>(static_cast<uint8_t>(access)));
     auto* held = static_cast<lua_CFunction*>(lua_newuserdatauv(lua, sizeof(lua_CFunction), 0));
     *held = function;
     if (name == nullptr)
-        lua_pushinteger(lua, alive_field);
+        lua_pushinteger(lua, getter_key);
     else
         lua_pushstring(lua, name);
     lua_pushcclosure(lua, thunk, 3);
@@ -866,71 +328,21 @@ void push_closure(
 
 } // namespace
 
-uint32_t unit_generation(match_runtime::Match& match, uint16_t slot) noexcept {
-    if (static_cast<uint32_t>(slot) >= match.state().unit_slot_count)
-        return 0;
-    try {
-        return match.runtime_state(slot).instance_generation;
-    } catch (const std::exception&) {
-        return 0;
-    }
-}
-
-UnitRef unit_ref(match_runtime::Match& match, uint16_t slot) noexcept {
-    return UnitRef{slot, unit_generation(match, slot)};
-}
-
-bool unit_current(match_runtime::Match& match, UnitRef ref) noexcept {
-    if (static_cast<uint32_t>(ref.slot) >= match.state().unit_slot_count)
-        return false;
-    const oa::Unit* unit = oa::world_unit_at(&match.state(), ref.slot);
-    if (unit == nullptr || unit->type_index == 0)
-        return false;
-    return unit_generation(match, ref.slot) == ref.generation;
-}
-
-oa::World* seat_world(const Seat& seat) noexcept {
-    if (seat.match == nullptr)
-        return seat.calls.host.world;
-    return &seat.match->state();
-}
-
 UnitRef seat_unit_ref(const Seat& seat, uint16_t slot) noexcept {
-    if (seat.match == nullptr)
-        return UnitRef{slot, 0};
-    return unit_ref(*seat.match, slot);
+    return {slot, seat.hooks.unit_generation(seat.hooks.context, slot)};
+}
+
+UnitStanding unit_standing(const Seat& seat, UnitRef ref) noexcept {
+    return seat.hooks.unit_standing(seat.hooks.context, ref.slot, ref.generation);
 }
 
 bool unit_current_for_seat(const Seat& seat, UnitRef ref) noexcept {
-    if (seat.match != nullptr)
-        return unit_current(*seat.match, ref);
-    oa::World* world = seat.calls.host.world;
-    if (world == nullptr)
-        return false;
-    if (static_cast<uint32_t>(ref.slot) >= world->unit_slot_count)
-        return false;
-    const oa::Unit* unit = oa::world_unit_at(world, ref.slot);
-    if (unit == nullptr || unit->type_index == 0)
-        return false;
-    return ref.generation == 0;
+    const UnitStanding standing = unit_standing(seat, ref);
+    return standing == UnitStanding::own || standing == UnitStanding::other;
 }
 
 bool seat_owns(const Seat& seat, UnitRef ref) noexcept {
-    if (seat.player >= OA_PLAYER_COUNT)
-        return false;
-    if (seat.match == nullptr) {
-        if (!unit_current_for_seat(seat, ref))
-            return false;
-        oa::World* world = seat.calls.host.world;
-        if (world == nullptr)
-            return false;
-        const oa::Unit* unit = oa::world_unit_at(world, ref.slot);
-        return unit != nullptr && unit->owner_index == seat.player;
-    }
-    if (!unit_current(*seat.match, ref))
-        return false;
-    const oa::Unit* unit = oa::world_unit_at(&seat.match->state(), ref.slot);
-    return unit != nullptr && unit->owner_index == seat.player;
+    return unit_standing(seat, ref) == UnitStanding::own;
 }
 
 namespace {
@@ -944,27 +356,16 @@ bool (*seat_may_see)(const Seat&, UnitRef) = see_none;
 Read unit_access(const Seat& seat, UnitRef ref, Access access) noexcept {
     if (access == Access::always)
         return Read::allow;
-    if (seat.match == nullptr) {
-        if (unit_current_for_seat(seat, ref)) {
-            if (seat_owns(seat, ref))
-                return Read::allow;
-            if (access == Access::seen && seat_may_see != nullptr && seat_may_see(seat, ref))
-                return Read::allow;
-            return Read::none;
-        }
-        if (access == Access::seen && slot_in_range(seat, ref.slot))
-            return Read::dead;
-        return Read::none;
+    switch (unit_standing(seat, ref)) {
+    case UnitStanding::own:
+        return Read::allow;
+    case UnitStanding::other:
+        return access == Access::seen && seat_may_see(seat, ref) ? Read::allow : Read::none;
+    case UnitStanding::gone:
+        return access == Access::seen ? Read::dead : Read::none;
+    case UnitStanding::absent:
+        break;
     }
-    if (unit_current(*seat.match, ref)) {
-        if (seat_owns(seat, ref))
-            return Read::allow;
-        if (access == Access::seen && seat_may_see != nullptr && seat_may_see(seat, ref))
-            return Read::allow;
-        return Read::none;
-    }
-    if (access == Access::seen && slot_in_range(seat, ref.slot))
-        return Read::dead;
     return Read::none;
 }
 
@@ -1090,7 +491,7 @@ void add_unit_getter(lua_State* lua, const char* name, Access access, lua_CFunct
     reject_duplicate(lua, name);
     ensure_table(lua, &unit_getter_token);
     push_closure(
-        lua, unit_getter_thunk, access, function, same_text(name, "alive") ? 1 : 0, nullptr
+        lua, unit_getter_thunk, access, function, same_text(name, "alive") ? -1 : 0, nullptr
     );
     lua_setfield(lua, -2, name);
     lua_pop(lua, 1);
@@ -1109,6 +510,57 @@ void add_unit_method(lua_State* lua, const char* name, Access access, lua_CFunct
     lua_setfield(lua, -2, name);
     lua_pop(lua, 1);
 }
+
+namespace {
+
+/// A field the game reads, and who may read it.
+struct FieldRow {
+    const char* name{};
+    Access access{};
+    UnitField field{};
+};
+
+constexpr FieldRow field_rows[] = {
+    {"owner", Access::seen, UnitField::owner},
+    {"type_index", Access::seen, UnitField::type_index},
+    {"type_name", Access::seen, UnitField::type_name},
+    {"x", Access::seen, UnitField::x},
+    {"y", Access::seen, UnitField::y},
+    {"z", Access::seen, UnitField::z},
+    {"position", Access::seen, UnitField::position},
+    {"heading", Access::seen, UnitField::heading},
+    {"health", Access::seen, UnitField::health},
+    {"health_percent", Access::seen, UnitField::health_percent},
+    {"max_health", Access::seen, UnitField::max_health},
+    {"build_remaining", Access::seen, UnitField::build_remaining},
+    {"finished", Access::seen, UnitField::finished},
+    {"building", Access::seen, UnitField::building},
+    {"armed", Access::own, UnitField::armed},
+    {"selectable", Access::own, UnitField::selectable},
+    {"live", Access::own, UnitField::live},
+    {"dying", Access::own, UnitField::dying},
+    {"active", Access::own, UnitField::active},
+    {"cloaked", Access::own, UnitField::cloaked},
+    {"mobile", Access::own, UnitField::mobile},
+    {"squad", Access::own, UnitField::squad},
+    {"move_order", Access::own, UnitField::move_order},
+    {"fire_order", Access::own, UnitField::fire_order},
+    {"kills", Access::own, UnitField::kills},
+};
+
+// Keep the same closure allocation as named getters. It counts towards
+// the script's memory budget even though fields use the checked handle.
+void add_unit_field(lua_State* lua, const FieldRow& row) {
+    reject_duplicate(lua, row.name);
+    ensure_table(lua, &unit_getter_token);
+    push_closure(
+        lua, unit_getter_thunk, row.access, nullptr, static_cast<int>(row.field) + 1, nullptr
+    );
+    lua_setfield(lua, -2, row.name);
+    lua_pop(lua, 1);
+}
+
+} // namespace
 
 void install_handles(lua_State* lua, Seat& seat) {
     store_seat(lua, seat);
@@ -1135,33 +587,12 @@ void install_handles(lua_State* lua, Seat& seat) {
     add_unit_getter(lua, "id", Access::always, getter_id);
     add_unit_getter(lua, "slot", Access::always, getter_slot);
     add_unit_getter(lua, "alive", Access::seen, getter_alive);
-    add_unit_getter(lua, "owner", Access::seen, getter_owner);
-    add_unit_getter(lua, "type_index", Access::seen, getter_type_index);
-    add_unit_getter(lua, "type_name", Access::seen, getter_type_name);
-    add_unit_getter(lua, "x", Access::seen, getter_x);
-    add_unit_getter(lua, "y", Access::seen, getter_y);
-    add_unit_getter(lua, "z", Access::seen, getter_z);
-    add_unit_getter(lua, "position", Access::seen, getter_position);
-    add_unit_getter(lua, "heading", Access::seen, getter_heading);
-    add_unit_getter(lua, "health", Access::seen, getter_health);
-    add_unit_getter(lua, "health_percent", Access::seen, getter_health_percent);
-    add_unit_getter(lua, "max_health", Access::seen, getter_max_health);
-    add_unit_getter(lua, "build_remaining", Access::seen, getter_build_remaining);
-    add_unit_getter(lua, "finished", Access::seen, getter_finished);
-    add_unit_getter(lua, "building", Access::seen, getter_building);
-    add_unit_getter(lua, "armed", Access::own, getter_armed);
-    add_unit_getter(lua, "selectable", Access::own, getter_selectable);
-    add_unit_getter(lua, "live", Access::own, getter_live);
-    add_unit_getter(lua, "dying", Access::own, getter_dying);
-    add_unit_getter(lua, "active", Access::own, getter_active);
-    add_unit_getter(lua, "cloaked", Access::own, getter_cloaked);
-    add_unit_getter(lua, "mobile", Access::own, getter_mobile);
-    add_unit_getter(lua, "squad", Access::own, getter_squad);
-    add_unit_getter(lua, "move_order", Access::own, getter_move_order);
-    add_unit_getter(lua, "fire_order", Access::own, getter_fire_order);
-    add_unit_getter(lua, "kills", Access::own, getter_kills);
-    add_unit_method(lua, "head_order", Access::own, method_head_order);
-    add_unit_method(lua, "has_background_order", Access::own, method_has_background_order);
+    for (const FieldRow& row : field_rows)
+        add_unit_field(lua, row);
+    if (seat.hooks.monarchs)
+        add_unit_field(lua, {"monarch", Access::seen, UnitField::monarch});
+    add_unit_method(lua, "head_order", Access::own, seat.hooks.head_order);
+    add_unit_method(lua, "has_background_order", Access::own, seat.hooks.background_order);
     add_unit_method(lua, "orders", Access::own, method_orders);
     add_unit_method(lua, "reaches", Access::own, method_reaches);
 }

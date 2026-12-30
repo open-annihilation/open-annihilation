@@ -14,6 +14,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <mutex>
 #include <numbers>
 #include <span>
 #include <vector>
@@ -117,13 +119,24 @@ constexpr std::array kGamepad{
     line(15.5, 11, 15.5, 11),
     line(17.5, 13, 17.5, 13),
 };
+/// Sound: a loudspeaker and two waves.
+constexpr std::array kSpeaker{
+    line(3, 9, 7, 9),
+    line(7, 9, 12, 5),
+    line(12, 5, 12, 19),
+    line(12, 19, 7, 15),
+    line(7, 15, 3, 15),
+    line(3, 15, 3, 9),
+    arc(12, 12, 4.5, -kPi / 4, kPi / 4),
+    arc(12, 12, 8.5, -kPi / 4, kPi / 4),
+};
 /// Graphics: a monitor on its stand.
 constexpr std::array kMonitor{
     box(2, 3, 20, 14, 2),
     line(8, 21, 16, 21),
     line(12, 17, 12, 21),
 };
-/// User Interface and a registered page: a window with a bar and a side pane.
+/// User Interface and any other registered page: a window with a bar and a side pane.
 constexpr std::array kWindow{
     box(3, 4, 18, 16, 2),
     line(3, 9, 21, 9),
@@ -233,6 +246,42 @@ constexpr std::array kBubble{
     line(7, 21, 12, 17),
 };
 
+/// A page of games: a play mark in a circle.
+constexpr std::array kPlay{
+    circle(12, 12, 9),
+    line(10, 8, 16, 12),
+    line(16, 12, 10, 16),
+    line(10, 16, 10, 8),
+};
+/// A page of mods: a package, seen from a corner.
+constexpr std::array kPackage{
+    line(12, 3, 20, 7.5),
+    line(20, 7.5, 20, 16.5),
+    line(20, 16.5, 12, 21),
+    line(12, 21, 4, 16.5),
+    line(4, 16.5, 4, 7.5),
+    line(4, 7.5, 12, 3),
+    line(4, 7.5, 12, 12),
+    line(12, 12, 20, 7.5),
+    line(12, 12, 12, 21),
+};
+
+/// Returns a registered page's shapes.
+///
+/// @param icon its icon
+/// @return the shapes
+std::span<const Shape> shapes_of(PageIcon icon) noexcept {
+    switch (icon) {
+    case PageIcon::play:
+        return kPlay;
+    case PageIcon::packages:
+        return kPackage;
+    case PageIcon::window:
+        break;
+    }
+    return kWindow;
+}
+
 /// Returns a section's shapes.
 ///
 /// @param page the section
@@ -270,6 +319,8 @@ std::span<const Shape> shapes_of(Page page) noexcept {
         return kArchive;
     case Page::common_tweaks:
         return kSliders;
+    case Page::sound:
+        return kSpeaker;
     case Page::developer:
         return kBrackets;
     case Page::mod_guard:
@@ -360,7 +411,7 @@ double cover(std::span<const Shape> shapes, uint32_t column, uint32_t row) noexc
 /// @param shapes the shapes
 /// @param ink the lines' colour
 /// @return the pixels, picture_side square
-std::vector<uint8_t> drawn(std::span<const Shape> shapes, kit::Colour ink) {
+std::vector<uint8_t> drawn(std::span<const Shape> shapes, paint::Rgba ink) {
     std::vector<uint8_t> pixels(
         static_cast<std::size_t>(picture_side) * picture_side * kPixelBytes
     );
@@ -380,94 +431,111 @@ std::vector<uint8_t> drawn(std::span<const Shape> shapes, kit::Colour ink) {
 /// The sections, in Page's order, each icon's picture is kept for.
 constexpr std::size_t kPages = page_count;
 
-/// Every section's icon in both tones, drawn once.
+/// The registered pages' icons, whose pictures follow the sections'.
+constexpr std::size_t kPageIcons = static_cast<std::size_t>(PageIcon::packages) + 1;
+/// Every icon there is.
+constexpr std::size_t kIcons = kPages + kPageIcons;
+
+/// Returns the pixels of the key layout card's tile.
+///
+/// @param tones the table the colours are read from
+/// @return the pixels, picture_side square
+std::vector<uint8_t> drawn_tile(const kit::Tones& tones) {
+    // The keyboard, two thirds of the tile across, over the hover surface.
+    constexpr double inset = kGrid / 6.0;
+    constexpr double scale = 2.0 / 3.0;
+    std::vector<Shape> keys;
+    for (Shape shape : kKeyboard) {
+        shape.a = inset + shape.a * scale;
+        shape.b = inset + shape.b * scale;
+        if (shape.form == Form::line) {
+            shape.c = inset + shape.c * scale;
+            shape.d = inset + shape.d * scale;
+        } else {
+            shape.c *= scale;
+            shape.d *= scale;
+            shape.e *= scale;
+        }
+        keys.push_back(shape);
+    }
+    const paint::Rgba accent = tones.accent;
+    const paint::Rgba hover = tones.hover;
+    std::vector<uint8_t> pixels = drawn(keys, accent);
+    const Shape ground = box(0, 0, kGrid, kGrid, 5);
+    const double unit = kGrid / static_cast<double>(picture_side);
+    for (uint32_t row = 0; row < picture_side; ++row) {
+        for (uint32_t column = 0; column < picture_side; ++column) {
+            const double x = (static_cast<double>(column) + 0.5) * unit;
+            const double y = (static_cast<double>(row) + 0.5) * unit;
+            // Inside the tile's rounded square, the ground; its edge a
+            // pixel wide.
+            const double half = kGrid / 2.0;
+            const double qx = std::abs(x - half) - (half - ground.e);
+            const double qy = std::abs(y - half) - (half - ground.e);
+            const double signed_distance = std::hypot(std::max(qx, 0.0), std::max(qy, 0.0)) +
+                                           std::min(std::max(qx, qy), 0.0) - ground.e;
+            const double inside = std::clamp(0.5 - signed_distance / unit, 0.0, 1.0);
+            const std::size_t at =
+                (static_cast<std::size_t>(row) * picture_side + column) * kPixelBytes;
+            const double line = pixels[at + 3] / 255.0;
+            const auto mix = [line](uint8_t over, uint8_t under) {
+                return static_cast<uint8_t>(std::lround(over * line + under * (1.0 - line)));
+            };
+            pixels[at] = mix(accent.r, hover.r);
+            pixels[at + 1] = mix(accent.g, hover.g);
+            pixels[at + 2] = mix(accent.b, hover.b);
+            pixels[at + 3] = static_cast<uint8_t>(std::lround(inside * 255.0));
+        }
+    }
+    return pixels;
+}
+
+/// Every icon in both tones, and the key layout card's tile after them.
 struct Drawn {
-    std::array<std::vector<uint8_t>, kPages * 2> pixels{};
-    std::array<renderer::RgbaPicture, kPages * 2> pictures{};
+    std::array<std::vector<uint8_t>, kIcons * 2 + 1> pixels{};
+    std::array<renderer::RgbaPicture, kIcons * 2 + 1> pictures{};
 };
 
-/// Returns every icon, drawing them the first time.
-const Drawn& every_icon() {
-    static const Drawn icons = [] {
-        Drawn made;
-        for (std::size_t index = 0; index < kPages; ++index) {
-            const auto page = static_cast<Page>(index);
-            for (const Tone tone : {Tone::quiet, Tone::lit}) {
-                const std::size_t slot = index * 2 + static_cast<std::size_t>(tone);
-                made.pixels[slot] = drawn(
-                    shapes_of(page), tone == Tone::lit ? kit::colour::text : kit::colour::list_text
-                );
-                made.pictures[slot] = {picture_side, picture_side, made.pixels[slot]};
-            }
-        }
+/// Returns every picture in a table's colours, drawing them the first time.
+///
+/// @param tones the table; null leaves every picture empty
+/// @return the pictures; they live as long as the program
+const Drawn& every_picture(const kit::Tones* tones) {
+    static std::mutex guard;
+    static std::map<const kit::Tones*, Drawn> kept;
+    const std::lock_guard lock{guard};
+    const auto [found, first] = kept.try_emplace(tones);
+    Drawn& made = found->second;
+    if (!first || tones == nullptr)
         return made;
-    }();
-    return icons;
+    for (std::size_t index = 0; index < kIcons; ++index) {
+        const std::span<const Shape> shapes =
+            index < kPages ? shapes_of(static_cast<Page>(index))
+                           : shapes_of(static_cast<PageIcon>(index - kPages));
+        made.pixels[index * 2 + static_cast<std::size_t>(Tone::quiet)] =
+            drawn(shapes, kit::colour::list_text.in(*tones));
+        made.pixels[index * 2 + static_cast<std::size_t>(Tone::lit)] = drawn(shapes, tones->text);
+    }
+    made.pixels.back() = drawn_tile(*tones);
+    for (std::size_t slot = 0; slot < made.pixels.size(); ++slot)
+        made.pictures[slot] = {picture_side, picture_side, made.pixels[slot]};
+    return made;
 }
 
 } // namespace
 
-const renderer::RgbaPicture& section_icon(Page page, Tone tone) {
+const renderer::RgbaPicture& section_icon(Page page, Tone tone, const kit::Tones* tones) {
     const std::size_t index = std::min(static_cast<std::size_t>(page), kPages - 1);
-    return every_icon().pictures[index * 2 + static_cast<std::size_t>(tone)];
+    return every_picture(tones).pictures[index * 2 + static_cast<std::size_t>(tone)];
 }
 
-const renderer::RgbaPicture& key_layout_tile() {
-    struct Tile {
-        std::vector<uint8_t> pixels;
-        renderer::RgbaPicture picture{};
-    };
+const renderer::RgbaPicture& registered_icon(PageIcon icon, Tone tone, const kit::Tones* tones) {
+    const std::size_t index = kPages + std::min(static_cast<std::size_t>(icon), kPageIcons - 1);
+    return every_picture(tones).pictures[index * 2 + static_cast<std::size_t>(tone)];
+}
 
-    static const Tile tile = [] {
-        Tile made;
-        // The keyboard, two thirds of the tile across, over the hover surface.
-        constexpr double inset = kGrid / 6.0;
-        constexpr double scale = 2.0 / 3.0;
-        std::vector<Shape> keys;
-        for (Shape shape : kKeyboard) {
-            shape.a = inset + shape.a * scale;
-            shape.b = inset + shape.b * scale;
-            if (shape.form == Form::line) {
-                shape.c = inset + shape.c * scale;
-                shape.d = inset + shape.d * scale;
-            } else {
-                shape.c *= scale;
-                shape.d *= scale;
-                shape.e *= scale;
-            }
-            keys.push_back(shape);
-        }
-        made.pixels = drawn(keys, kit::colour::accent);
-        const Shape ground = box(0, 0, kGrid, kGrid, 5);
-        const double unit = kGrid / static_cast<double>(picture_side);
-        for (uint32_t row = 0; row < picture_side; ++row) {
-            for (uint32_t column = 0; column < picture_side; ++column) {
-                const double x = (static_cast<double>(column) + 0.5) * unit;
-                const double y = (static_cast<double>(row) + 0.5) * unit;
-                // Inside the tile's rounded square, the ground; its edge a
-                // pixel wide.
-                const double half = kGrid / 2.0;
-                const double qx = std::abs(x - half) - (half - ground.e);
-                const double qy = std::abs(y - half) - (half - ground.e);
-                const double signed_distance = std::hypot(std::max(qx, 0.0), std::max(qy, 0.0)) +
-                                               std::min(std::max(qx, qy), 0.0) - ground.e;
-                const double inside = std::clamp(0.5 - signed_distance / unit, 0.0, 1.0);
-                const std::size_t at =
-                    (static_cast<std::size_t>(row) * picture_side + column) * kPixelBytes;
-                const double line = made.pixels[at + 3] / 255.0;
-                const auto mix = [line](uint8_t over, uint8_t under) {
-                    return static_cast<uint8_t>(std::lround(over * line + under * (1.0 - line)));
-                };
-                made.pixels[at] = mix(kit::colour::accent.r, kit::colour::hover.r);
-                made.pixels[at + 1] = mix(kit::colour::accent.g, kit::colour::hover.g);
-                made.pixels[at + 2] = mix(kit::colour::accent.b, kit::colour::hover.b);
-                made.pixels[at + 3] = static_cast<uint8_t>(std::lround(inside * 255.0));
-            }
-        }
-        made.picture = {picture_side, picture_side, made.pixels};
-        return made;
-    }();
-    return tile.picture;
+const renderer::RgbaPicture& key_layout_tile(const kit::Tones* tones) {
+    return every_picture(tones).pictures.back();
 }
 
 } // namespace oa::ui::engine_settings::icons

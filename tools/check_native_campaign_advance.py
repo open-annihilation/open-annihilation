@@ -20,19 +20,15 @@ palette entry 53 and the MORE... caption in 51, and AC01's "*PRIORITY
 CRITICAL*" in the yellow of the highlights, 64, as it shows before its first
 flash (the headless clock stands still).
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import RUNNER
+from native_pictures import read_ppm
+
 
 CAMPAIGN = "Arm Campaign"
 MISSION = 0
@@ -65,34 +61,6 @@ YELLOW_COLOUR = 64
 # PCX files end in a marker byte and a 256-entry RGB palette.
 PCX_PALETTE_BYTES = 769
 PCX_PALETTE_MARKER = 0x0C
-
-
-
-def _offline_preferences(path):
-    """Leaves both online checks off so the run does not fetch a catalogue."""
-    from pathlib import Path
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    text = target.read_text(encoding="utf-8") if target.is_file() else "open-annihilation-preferences 1\n"
-    if "open-annihilation.update-check" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.update-check" "never"\n'
-    if "open-annihilation.content-updates" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.content-updates" "never"\n'
-    target.write_text(text, encoding="utf-8")
-
-
-def read_ppm(path):
-    """The width, height and RGB bytes of a binary PPM."""
-    data = path.read_bytes()
-    magic, size, depth, pixels = data.split(b"\n", 3)
-    width, height = map(int, size.split())
-    if magic != b"P6" or depth != b"255" or len(pixels) != width * height * 3:
-        raise SystemExit(f"{path.name} is not a 24-bit PPM")
-    return width, height, pixels
 
 
 def background_palette(tool, game_dir, workdir):
@@ -137,20 +105,14 @@ def check_briefing(path, palette):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--tool", type=Path, required=True, help="oa-tool, to read the background")
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="native-campaign-advance-",
-                                     dir=args.scratch_root.resolve()) as temporary:
+    args = native_check.arguments(
+        __doc__,
+        tool={"type": Path, "required": True, "help": "oa-tool, to read the background"})
+    with tempfile.TemporaryDirectory(prefix="native-campaign-advance-", dir=args.scratch_root) as temporary:
         workdir = Path(temporary)
         snapshot = workdir / "play.ppm"
-        _offline_preferences(workdir / "preferences.conf")
         result = subprocess.run(
-            [*RUNNER, str(args.native.resolve()), "--game-dir", str(args.game_dir.resolve()),
+            [*RUNNER, str(args.native), "--game-dir", str(args.game_dir),
              "--skip-intro", "--mute", "--headless-check",
              "--preferences-file", str(workdir / "preferences.conf"),
              "--campaign", CAMPAIGN, "--mission", str(MISSION), "--match-ticks", str(TICKS),
@@ -201,7 +163,7 @@ def main():
         missing = [stage for stage in STAGES if not (workdir / f"play-{stage}.ppm").is_file()]
         if missing:
             raise SystemExit(f"no snapshot of {', '.join(missing)}")
-        palette = background_palette(args.tool, args.game_dir.resolve(), workdir)
+        palette = background_palette(args.tool, args.game_dir, workdir)
         highlighted = {stage: check_briefing(workdir / f"play-{stage}.ppm", palette)
                        for stage in BRIEFINGS}
         if not highlighted["briefing-0"]:
@@ -213,4 +175,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "campaign advance")

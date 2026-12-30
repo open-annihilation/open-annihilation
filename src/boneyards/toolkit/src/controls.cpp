@@ -4,20 +4,33 @@
 // Standard controls: Gadget, Button, NoFocusBtn, SButton, Static, CheckBox,
 // RadioButton, StageBtn and Progress.
 #include <cstdlib>
-#include <cstring>
+#include <iterator>
 
+#include "draw_access.hpp"
 #include "oa/boneyards/toolkit.hpp"
+#include "oa/ui/toolkit/controls.hpp"
+#include "oa/ui/toolkit/routing.hpp"
+#include "oa/ui/toolkit/scroll.hpp"
 #include "ops_defaults.hpp"
 
 namespace oa::boneyards {
 namespace detail {
 
+/// The left press and release slots the forward handlers pass a message to.
+struct ForwardAccess {
+    bool left_down(Window* self, const Message* msg) const {
+        return self->ops->left_down(self, msg);
+    }
+
+    bool left_up(Window* self, const Message* msg) const { return self->ops->left_up(self, msg); }
+};
+
 bool forward_left_down(Window* self, const Message* msg) {
-    return self->ops->left_down(self, msg);
+    return ops::forward_left_down(self, msg, ForwardAccess{});
 }
 
 bool forward_left_up(Window* self, const Message* msg) {
-    return self->ops->left_up(self, msg);
+    return ops::forward_left_up(self, msg, ForwardAccess{});
 }
 
 bool forward_right_down(Window* self, const Message* msg) {
@@ -25,7 +38,11 @@ bool forward_right_down(Window* self, const Message* msg) {
 }
 
 bool window_is_pressed(const Window* self) {
-    return self->states.current == button_state::pressed;
+    struct Pressed {
+        int32_t state(const Window& window) const { return window.states.current; }
+    };
+
+    return ops::window_is_pressed(self, button_state::pressed, Pressed{});
 }
 
 } // namespace detail
@@ -36,13 +53,91 @@ using detail::forward_left_down;
 using detail::forward_left_up;
 using detail::forward_right_down;
 
-constexpr int32_t k_button_states = button_state::count;
-constexpr int32_t k_check_box_states = 5;
-constexpr int32_t k_check_box_label_gap = 6;
-constexpr int32_t k_stage_first = 2; // first cycling stage after Disabled/Pressed
-constexpr int32_t k_stage_text_inset = 5;
-constexpr int32_t k_key_enter = key::enter;
-constexpr int32_t k_key_space = ' ';
+/// Field and service calls for the button handlers.
+struct ControlAccess {
+    int32_t state(const Window& self) const { return self.states.current; }
+
+    int32_t state_count(const Window& self) const { return self.states.count; }
+
+    void set_state(Window& self, int32_t value) const { self.states.current = value; }
+
+    int32_t sound_at(const Window& self, int32_t index) const { return self.states.sounds[index]; }
+
+    void play_sound(int32_t handle) const { sound_play(handle); }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    void release_capture() const { services_desktop_release_capture(); }
+
+    Window* captured() const { return services_desktop_captured(); }
+
+    bool contains(Window* self, int32_t x, int32_t y) const {
+        return self->ops->contains(self, x, y);
+    }
+
+    int32_t message_x(const Message* msg) const { return msg->x; }
+
+    int32_t message_y(const Message* msg) const { return msg->y; }
+
+    uint32_t message_buttons(const Message* msg) const { return msg->buttons; }
+
+    int32_t cursor(const Window& self) const { return self.cursor; }
+
+    void apply_cursor(int32_t cursor) const { cursor_set(cursor); }
+
+    const Message* null_message() const { return nullptr; }
+
+    void deliver_notify(
+        Window* parent, Window* source, int32_t code, int32_t value, const Message* msg
+    ) const {
+        Notify notify{static_cast<NotifyCode>(code), source, value, msg};
+        parent->ops->on_notify(parent, &notify);
+    }
+
+    void capture(Window* self) const { services_desktop_capture(self); }
+
+    int32_t child_count(const Window* self) const { return self->children.count; }
+
+    Window* child_at(const Window* self, int32_t index) const {
+        return self->children.items[index];
+    }
+
+    int32_t notify_code(const Notify* note) const { return static_cast<int32_t>(note->code); }
+
+    Window* notify_source(const Notify* note) const { return note->source; }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
+
+    int32_t message_code(const Message* msg) const { return static_cast<int32_t>(msg->code); }
+
+    bool key_is_down(int32_t key) const { return input_key_down(key); }
+
+    bool key_down(Window* self, const Message* msg) const { return self->ops->key_down(self, msg); }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    void desktop_focus(Window* self) const { services_desktop_focus(self); }
+
+    int32_t text_at(const Window& self, int32_t index) const { return self.states.texts[index]; }
+
+    int32_t empty_handle() const { return k_no_handle; }
+
+    void activate(Window* self) const;
+};
+
+constexpr ops::ControlRules control_rules{
+    toolkit_keys(),
+    ' ',
+    static_cast<int32_t>(MessageCode::key_down),
+    button_any,
+    static_cast<int32_t>(NotifyCode::activated),
+    static_cast<int32_t>(NotifyCode::radio_selected),
+    ops::ControlSlots::by_state,
+    ops::MoveMiss::pass,
+    ops::CheckTracking::always_store
+};
 
 const char* const k_button_state_names[] = {"Disabled", "Pressed", "Unpressed"};
 const char* const k_check_state_names[] = {
@@ -63,59 +158,34 @@ const char* const k_stage_state_names[] = {
 };
 const char* const k_progress_state_names[] = {"Disabled", "Left Side", "Center", "Right Side"};
 
-template <size_t N>
-int32_t lookup_state(const Window* self, const char* const (&names)[N], const char* name) {
-    if (name == nullptr) {
-        return -1;
-    }
-    for (int32_t i = 0; i < self->states.count && i < static_cast<int32_t>(N); ++i) {
-        if (std::strcmp(names[i], name) == 0) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-template <size_t N>
-const char* state_label(const Window* self, const char* const (&names)[N], int32_t state) {
-    if (state < 0 || state >= self->states.count || state >= static_cast<int32_t>(N)) {
-        return nullptr;
-    }
-    return names[state];
-}
-
-bool is_activate_key(const Message* msg) {
-    return msg->key == k_key_enter || msg->key == k_key_space;
-}
-
-Handle current_state_handle(const Handle* handles, const Window* self) {
-    const int32_t state = self->states.current;
-    return state >= 0 && state < self->states.count ? handles[state] : k_no_handle;
-}
-
-// Image of the current state, or the background colour.
-void draw_face(Window* self) {
-    const Handle image = current_state_handle(self->states.images, self);
-    if (image < 0) {
-        color_fill(self->x, self->y, self->width, self->height, self->color);
-    } else {
-        image_draw(self->x, self->y, self->width, self->height, image);
-    }
-}
-
 void destroy_record(Window* self) {
     window_release(self);
     std::free(self);
 }
 
 template <typename T>
-T* allocate(const WindowOps* ops) {
+T* allocate_record() {
     auto* record = static_cast<T*>(std::calloc(1, sizeof(T)));
     if (record == nullptr) {
         std::abort();
     }
+    return record;
+}
+
+template <typename T>
+T* allocate(const WindowOps* ops) {
+    auto* record = allocate_record<T>();
     window_init(reinterpret_cast<Window*>(record), ops);
     return record;
+}
+
+/// Builds the common gadget part in the space owned by a control.
+Window* init_gadget(Window* self) {
+    return ops::gadget_create(
+        self,
+        [](Window* w) { window_init(w, &k_window_ops); },
+        [](Window* w) { w->ops = &k_gadget_ops; }
+    );
 }
 
 bool ignore_message(Window*, const Message*) {
@@ -125,12 +195,11 @@ bool ignore_message(Window*, const Message*) {
 // ---------------------------------------------------------------------------
 // Gadget
 
-/// Tests whether a class name is "Gadget".
-///
-/// @param name class name to test; may be null
-/// @return true when `name` is "Gadget"
-bool gadget_is_class(const char* name) {
-    return names_equal(name, class_name::gadget);
+/// The name exposed by the table and the name accepted by its class test always agree.
+template <class Name>
+constexpr void set_control_class(WindowOps& table, Name class_name) {
+    table.class_name = class_name();
+    table.is_class = [](const char* name) { return ops::is_class_named(name, Name{}()); };
 }
 
 int32_t gadget_type_code() {
@@ -139,9 +208,8 @@ int32_t gadget_type_code() {
 
 constexpr WindowOps make_gadget_ops() {
     WindowOps ops = detail::plain_window_ops();
-    ops.class_name = class_name::gadget;
+    set_control_class(ops, [] { return class_name::gadget; });
     ops.destroy = destroy_record;
-    ops.is_class = gadget_is_class;
     ops.type_code = gadget_type_code;
     ops.raise = detail::gadget_raise;
     ops.draw = window_draw_background;
@@ -157,7 +225,9 @@ constexpr WindowOps make_gadget_ops() {
 /// @param name state name, compared case-sensitively; may be null
 /// @return the state index, or -1 for a null or unknown name
 int32_t button_state_index(Window* self, const char* name) {
-    return lookup_state(self, k_button_state_names, name);
+    return ops::window_plain_state_index(
+        self, name, k_button_state_names, std::size(k_button_state_names), ControlAccess{}
+    );
 }
 
 /// Returns the name of a button state.
@@ -167,15 +237,9 @@ int32_t button_state_index(Window* self, const char* name) {
 /// @return "Disabled", "Pressed" or "Unpressed", or null outside the button's
 ///     states
 const char* button_state_name(Window* self, int32_t state) {
-    return state_label(self, k_button_state_names, state);
-}
-
-/// Tests whether a class name is "Button".
-///
-/// @param name class name to test; may be null
-/// @return true when `name` is "Button"
-bool button_is_class(const char* name) {
-    return names_equal(name, class_name::button);
+    return ops::window_plain_state_name(
+        self, state, k_button_state_names, std::size(k_button_state_names), ControlAccess{}
+    );
 }
 
 int32_t zero_type_code() {
@@ -188,16 +252,18 @@ int32_t zero_type_code() {
 /// @param text caption; null or "" clears it
 /// @param style text_style bits for the caption
 void button_set_caption(Window* self, const char* text, int32_t style) {
-    window_set_state_text(self, button_state::unpressed, text, style);
-    window_set_state_text(self, button_state::pressed, text, style);
+    return ops::button_set_caption(self, text, style, window_set_state_text);
 }
 
 /// Plays the activate sound and reports NotifyCode::activated to the parent.
 ///
 /// @param self button that was used
 void button_activate(Window* self) {
-    window_play_sound(self, 2);
-    window_notify_parent(self, NotifyCode::activated, 0);
+    ops::control_activate(self, ops::ActivateOrder::sound_first, control_rules, ControlAccess{});
+}
+
+void ControlAccess::activate(Window* self) const {
+    button_activate(self);
 }
 
 /// Draws a button: its face, its caption and, while focused, the focus frame.
@@ -209,20 +275,7 @@ void button_activate(Window* self) {
 /// @param self button to draw
 /// @return true (handled)
 bool button_draw(Window* self) {
-    if (window_is_shown(self)) {
-        draw_face(self);
-        const Handle text = current_state_handle(self->states.texts, self);
-        if (text >= 0) {
-            const int32_t shift = self->states.current == button_state::pressed ? 1 : 0;
-            text_draw(
-                self->font, self->x + shift, self->y + shift, self->width, self->height, text
-            );
-        }
-        if (self->focused != 0) {
-            draw_focus_frame(self->x, self->y, self->width, self->height);
-        }
-    }
-    return detail::window_plain_draw(self);
+    return ops::button_draw(self, detail::DrawAccess{});
 }
 
 /// Activates an enabled button on Enter or Space; other keys, and any key on
@@ -233,14 +286,7 @@ bool button_draw(Window* self) {
 /// @return true when the button was activated, else the default key_down
 ///     result
 bool button_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if (self->states.current != button_state::disabled && is_activate_key(msg)) {
-        button_activate(self);
-        return true;
-    }
-    return window_default_key_down(self, msg);
+    return ops::button_key_down(self, msg, control_rules, ControlAccess{});
 }
 
 /// Presses the button: captures the pointer, shows Pressed and plays the press
@@ -253,17 +299,7 @@ bool button_key_down(Window* self, const Message* msg) {
 /// @param msg pointer message (unused)
 /// @return true (handled)
 bool button_left_down(Window* self, const Message* /*msg*/) {
-    if (self->states.current == button_state::pressed) {
-        return true;
-    }
-    if (self->states.current == button_state::disabled) {
-        window_play_sound(self, 0);
-        return true;
-    }
-    services_desktop_capture(self);
-    window_set_state(self, button_state::pressed);
-    window_play_sound(self, 1);
-    return true;
+    return ops::button_left_down(self, control_rules, ControlAccess{});
 }
 
 /// Releases the pointer capture; a Pressed button returns to Unpressed and
@@ -274,17 +310,10 @@ bool button_left_down(Window* self, const Message* /*msg*/) {
 ///     handled
 /// @return true (handled), or false for a null message
 bool button_left_up(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    services_desktop_release_capture();
-    if (self->states.current == button_state::pressed) {
-        window_set_state(self, button_state::unpressed);
-        if (self->ops->contains(self, msg->x, msg->y)) {
-            button_activate(self);
-        }
-    }
-    return true;
+    // A toolkit button has one pressed state and returns to Unpressed.
+    static constexpr int32_t pressed[] = {button_state::pressed};
+    const PressRule release{pressed, 1, button_state::unpressed};
+    return ops::button_left_up(self, msg, release, ControlAccess{});
 }
 
 /// Tracks a held pointer the button has captured: Pressed while over the
@@ -297,30 +326,15 @@ bool button_left_up(Window* self, const Message* msg) {
 ///     null is not handled
 /// @return the default mouse_move result
 bool button_mouse_move(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if ((msg->buttons & button_any) != 0 && services_desktop_captured() == self) {
-        if (self->states.current == button_state::disabled) {
-            services_desktop_release_capture();
-            return window_default_mouse_move(self, msg);
-        }
-        if (self->ops->contains(self, msg->x, msg->y)) {
-            window_set_state(self, button_state::pressed);
-            return window_default_mouse_move(self, msg);
-        }
-        window_set_state(self, button_state::unpressed);
-    }
-    return window_default_mouse_move(self, msg);
+    return ops::button_mouse_move(self, msg, control_rules, ControlAccess{});
 }
 
 constexpr WindowOps make_button_ops() {
     WindowOps ops = make_gadget_ops();
-    ops.class_name = class_name::button;
+    set_control_class(ops, [] { return class_name::button; });
     ops.set_caption = button_set_caption;
     ops.state_index = button_state_index;
     ops.state_name = button_state_name;
-    ops.is_class = button_is_class;
     ops.type_code = zero_type_code;
     ops.draw = button_draw;
     ops.key_down = button_key_down;
@@ -336,14 +350,6 @@ constexpr WindowOps make_button_ops() {
 
 // ---------------------------------------------------------------------------
 // NoFocusBtn and SButton
-
-/// Tests whether a class name is "NoFocusBtn".
-///
-/// @param name class name to test; may be null
-/// @return true when `name` is "NoFocusBtn"
-bool no_focus_button_is_class(const char* name) {
-    return names_equal(name, class_name::no_focus_button);
-}
 
 /// Passes a focus request on to the parent; the button never takes the focus
 /// itself.
@@ -363,8 +369,7 @@ Window* no_focus_button_focus_target(Window* self, Window* from, bool backwards)
 
 constexpr WindowOps make_no_focus_button_ops() {
     WindowOps ops = make_button_ops();
-    ops.class_name = class_name::no_focus_button;
-    ops.is_class = no_focus_button_is_class;
+    set_control_class(ops, [] { return class_name::no_focus_button; });
     ops.focus_target = no_focus_button_focus_target;
     return ops;
 }
@@ -374,7 +379,7 @@ constexpr WindowOps make_no_focus_button_ops() {
 /// @param name class name to test; may be null
 /// @return true when `name` is "SButton"
 bool scroll_button_is_class(const char* name) {
-    return names_equal(name, class_name::scroll_button);
+    return ops::is_class_named(name, class_name::scroll_button);
 }
 
 /// Repeats the activation on every pulse while the button is held Pressed.
@@ -395,18 +400,7 @@ void scroll_button_pulse(Window* self) {
 /// @param msg pointer message (unused)
 /// @return true (handled)
 bool scroll_button_left_down(Window* self, const Message* /*msg*/) {
-    if (self->states.current == button_state::pressed) {
-        return true;
-    }
-    if (self->states.current == button_state::disabled) {
-        window_play_sound(self, 0);
-        return true;
-    }
-    services_desktop_capture(self);
-    window_set_state(self, button_state::pressed);
-    window_play_sound(self, 1);
-    button_activate(self);
-    return true;
+    return ops::scroll_button_left_down(self, control_rules, ControlAccess{});
 }
 
 /// Releases the pointer capture, reports NotifyCode::scroll_released to the
@@ -416,15 +410,14 @@ bool scroll_button_left_down(Window* self, const Message* /*msg*/) {
 /// @param msg left_up message; null is not handled
 /// @return true (handled), or false for a null message
 bool scroll_button_left_up(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    services_desktop_release_capture();
-    window_notify_parent(self, NotifyCode::scroll_released, 0);
-    if (self->states.current == button_state::pressed) {
-        window_set_state(self, button_state::unpressed);
-    }
-    return true;
+    return ops::scroll_button_left_up(
+        self,
+        msg,
+        button_state::pressed,
+        button_state::unpressed,
+        static_cast<int32_t>(NotifyCode::scroll_released),
+        ControlAccess{}
+    );
 }
 
 /// Tracks a held pointer the button has captured and reports each move to the
@@ -441,22 +434,16 @@ bool scroll_button_left_up(Window* self, const Message* msg) {
 /// @return true; for a disabled button the default mouse_move result; false
 ///     for a null message
 bool scroll_button_mouse_move(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if ((msg->buttons & button_any) != 0 && services_desktop_captured() == self) {
-        if (self->states.current == button_state::disabled) {
-            services_desktop_release_capture();
-            return window_default_mouse_move(self, msg);
-        }
-        const bool inside = self->ops->contains(self, msg->x, msg->y);
-        window_set_state(self, inside ? button_state::pressed : button_state::unpressed);
-        if (self->parent != nullptr) {
-            Notify notify{NotifyCode::dragged, self, 0, msg};
-            self->parent->ops->on_notify(self->parent, &notify);
-        }
-    }
-    return true;
+    return ops::scroll_button_mouse_move(
+        self,
+        msg,
+        button_state::disabled,
+        button_state::pressed,
+        button_state::unpressed,
+        static_cast<int32_t>(NotifyCode::dragged),
+        button_any,
+        ControlAccess{}
+    );
 }
 
 constexpr WindowOps make_scroll_button_ops() {
@@ -473,22 +460,13 @@ constexpr WindowOps make_scroll_button_ops() {
 // ---------------------------------------------------------------------------
 // Static
 
-/// Tests whether a class name is "Static".
-///
-/// @param name class name to test; may be null
-/// @return true when `name` is "Static"
-bool static_is_class(const char* name) {
-    return names_equal(name, class_name::static_text);
-}
-
 /// Sets the caption of the Disabled and Normal states.
 ///
 /// @param[in,out] self label whose captions change
 /// @param text caption; null or "" clears it
 /// @param style text_style bits for the caption
 void static_set_caption(Window* self, const char* text, int32_t style) {
-    window_set_state_text(self, 0, text, style);
-    window_set_state_text(self, 1, text, style);
+    return ops::static_set_caption(self, text, style, window_set_state_text);
 }
 
 /// Draws a label: the current state's image and caption, with no background
@@ -499,17 +477,7 @@ void static_set_caption(Window* self, const char* text, int32_t style) {
 /// @param self label to draw
 /// @return true (handled)
 bool static_draw(Window* self) {
-    if (window_is_shown(self)) {
-        const Handle image = current_state_handle(self->states.images, self);
-        const Handle text = current_state_handle(self->states.texts, self);
-        if (image >= 0) {
-            image_draw(self->x, self->y, self->width, self->height, image);
-        }
-        if (text >= 0 && !modern_chat_paint_window(self, text_get(text))) {
-            text_draw(self->font, self->x, self->y, self->width, self->height, text);
-        }
-    }
-    return true;
+    return ops::static_draw(self, detail::DrawAccess{});
 }
 
 /// Reports a press on the label to the parent as NotifyCode::activated.
@@ -534,9 +502,8 @@ bool static_left_double(Window* self, const Message* /*msg*/) {
 
 constexpr WindowOps make_static_ops() {
     WindowOps ops = make_gadget_ops();
-    ops.class_name = class_name::static_text;
+    set_control_class(ops, [] { return class_name::static_text; });
     ops.set_caption = static_set_caption;
-    ops.is_class = static_is_class;
     ops.type_code = zero_type_code;
     ops.draw = static_draw;
     ops.left_down = static_left_down;
@@ -549,14 +516,6 @@ constexpr WindowOps make_static_ops() {
 // ---------------------------------------------------------------------------
 // CheckBox
 
-/// Tests whether a class name is "CheckBox".
-///
-/// @param name class name to test; may be null
-/// @return true when `name` is "CheckBox"
-bool check_box_is_class(const char* name) {
-    return names_equal(name, class_name::check_box);
-}
-
 /// Looks up a check box state name ("Disabled", "Unchecked Down", "Checked
 /// Down", "Unchecked Up", "Checked Up").
 ///
@@ -564,7 +523,9 @@ bool check_box_is_class(const char* name) {
 /// @param name state name, compared case-sensitively; may be null
 /// @return the state index, or -1 for a null or unknown name
 int32_t check_box_state_index(Window* self, const char* name) {
-    return lookup_state(self, k_check_state_names, name);
+    return ops::window_plain_state_index(
+        self, name, k_check_state_names, std::size(k_check_state_names), ControlAccess{}
+    );
 }
 
 /// Returns the name of a check box state.
@@ -573,7 +534,9 @@ int32_t check_box_state_index(Window* self, const char* name) {
 /// @param state state index
 /// @return the state's name, or null outside the box's states
 const char* check_box_state_name(Window* self, int32_t state) {
-    return state_label(self, k_check_state_names, state);
+    return ops::window_plain_state_name(
+        self, state, k_check_state_names, std::size(k_check_state_names), ControlAccess{}
+    );
 }
 
 /// Sets the caption of all five check box states.
@@ -582,19 +545,7 @@ const char* check_box_state_name(Window* self, int32_t state) {
 /// @param text caption; null or "" clears it
 /// @param style text_style bits for the caption
 void check_box_set_caption(Window* self, const char* text, int32_t style) {
-    for (int32_t state = 0; state < k_check_box_states; ++state) {
-        window_set_state_text(self, state, text, style);
-    }
-}
-
-/// Reports a toggle to the parent as NotifyCode::activated, with value 1 when
-/// the box is now Checked Up and 0 otherwise.
-///
-/// @param self check box that was toggled
-void check_box_notify(Window* self) {
-    window_notify_parent(
-        self, NotifyCode::activated, self->states.current == check_state::checked_up ? 1 : 0
-    );
+    return ops::check_box_set_caption(self, text, style, window_set_state_text);
 }
 
 /// Draws a check box: the box image vertically centred at the left edge, the
@@ -605,31 +556,7 @@ void check_box_notify(Window* self) {
 /// @param self check box (a CheckBox record) to draw
 /// @return true (handled)
 bool check_box_draw(Window* self) {
-    if (window_is_shown(self)) {
-        auto* box = reinterpret_cast<CheckBox*>(self);
-        const Handle image = current_state_handle(self->states.images, self);
-        const Handle text = current_state_handle(self->states.texts, self);
-        int32_t image_w = 0;
-        int32_t image_h = 0;
-        if (image >= 0) {
-            image_size(image, &image_w, &image_h);
-            image_draw(self->x, (self->height - image_h) / 2 + self->y, image_w, image_h, image);
-        }
-        if (text >= 0) {
-            text_draw(
-                self->font,
-                box->label_gap + image_w + self->x,
-                self->y,
-                (self->width - box->label_gap) - image_w,
-                self->height,
-                text
-            );
-        }
-        if (self->focused != 0) {
-            draw_focus_frame(self->x, self->y, self->width, self->height);
-        }
-    }
-    return true;
+    return ops::check_box_draw(reinterpret_cast<CheckBox*>(self), detail::DrawAccess{});
 }
 
 /// Toggles the box on Enter or Space and reports the toggle; other keys take
@@ -642,20 +569,7 @@ bool check_box_draw(Window* self) {
 /// @param msg key_down message; null is not handled
 /// @return true for Enter or Space, else the default key_down result
 bool check_box_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if (!is_activate_key(msg)) {
-        return window_default_key_down(self, msg);
-    }
-    const int32_t state = self->states.current;
-    if (state == check_state::checked_up || state == check_state::checked_down) {
-        window_set_state(self, check_state::unchecked_up);
-    } else if (state == check_state::unchecked_up || state == check_state::unchecked_down) {
-        window_set_state(self, check_state::checked_up);
-    }
-    check_box_notify(self);
-    return true;
+    return ops::check_box_key_down(self, msg, control_rules, ControlAccess{});
 }
 
 /// Presses the box: captures the pointer and shows Checked Down when the box
@@ -667,14 +581,7 @@ bool check_box_key_down(Window* self, const Message* msg) {
 /// @param msg pointer message (unused)
 /// @return true (handled)
 bool check_box_left_down(Window* self, const Message* /*msg*/) {
-    if (self->states.current == check_state::disabled) {
-        window_play_sound(self, 0);
-        return true;
-    }
-    const bool checked = self->states.current == check_state::checked_up;
-    services_desktop_capture(self);
-    window_set_state(self, checked ? check_state::checked_down : check_state::unchecked_down);
-    return true;
+    return ops::check_box_left_down(self, control_rules, ControlAccess{});
 }
 
 /// Releases the pointer capture and toggles the box when released over it.
@@ -688,29 +595,7 @@ bool check_box_left_down(Window* self, const Message* /*msg*/) {
 ///     handled
 /// @return true (handled), or false for a null message
 bool check_box_left_up(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    const int32_t old = self->states.current;
-    services_desktop_release_capture();
-    if (self->states.current == check_state::disabled) {
-        return true;
-    }
-    if (self->ops->contains(self, msg->x, msg->y)) {
-        if (old == check_state::unchecked_down) {
-            window_set_state(self, check_state::checked_up);
-        } else if (old == check_state::checked_down) {
-            window_set_state(self, check_state::unchecked_up);
-        }
-        check_box_notify(self);
-        return true;
-    }
-    if (old == check_state::unchecked_down) {
-        window_set_state(self, check_state::unchecked_up);
-    } else if (old == check_state::checked_down) {
-        window_set_state(self, check_state::checked_up);
-    }
-    return true;
+    return ops::check_box_left_up(self, msg, control_rules, ControlAccess{});
 }
 
 /// Tracks a held pointer the box has captured: the down state of the current
@@ -723,25 +608,7 @@ bool check_box_left_up(Window* self, const Message* msg) {
 ///     null is not handled
 /// @return the default mouse_move result
 bool check_box_mouse_move(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    int32_t state = self->states.current;
-    if ((msg->buttons & button_any) != 0 && services_desktop_captured() == self) {
-        if (self->ops->contains(self, msg->x, msg->y)) {
-            if (state == check_state::unchecked_up) {
-                state = check_state::unchecked_down;
-            } else if (state == check_state::checked_up) {
-                state = check_state::checked_down;
-            }
-        } else if (state == check_state::unchecked_down) {
-            state = check_state::unchecked_up;
-        } else if (state == check_state::checked_down) {
-            state = check_state::checked_up;
-        }
-        window_set_state(self, state);
-    }
-    return window_default_mouse_move(self, msg);
+    return ops::check_box_mouse_move(self, msg, control_rules, ControlAccess{});
 }
 
 void check_box_destroy(Window* self) {
@@ -750,12 +617,11 @@ void check_box_destroy(Window* self) {
 
 constexpr WindowOps make_check_box_ops() {
     WindowOps ops = make_gadget_ops();
-    ops.class_name = class_name::check_box;
+    set_control_class(ops, [] { return class_name::check_box; });
     ops.destroy = check_box_destroy;
     ops.set_caption = check_box_set_caption;
     ops.state_index = check_box_state_index;
     ops.state_name = check_box_state_name;
-    ops.is_class = check_box_is_class;
     ops.type_code = zero_type_code;
     ops.draw = check_box_draw;
     ops.key_down = check_box_key_down;
@@ -772,14 +638,6 @@ constexpr WindowOps make_check_box_ops() {
 // ---------------------------------------------------------------------------
 // RadioButton
 
-/// Tests whether a class name is "RadioButton".
-///
-/// @param name class name to test; may be null
-/// @return true when `name` is "RadioButton"
-bool radio_is_class(const char* name) {
-    return names_equal(name, class_name::radio_button);
-}
-
 /// Looks up a radio button state name (the button names "Disabled",
 /// "Pressed", "Unpressed").
 ///
@@ -787,7 +645,9 @@ bool radio_is_class(const char* name) {
 /// @param name state name, compared case-sensitively; may be null
 /// @return the state index, or -1 for a null or unknown name
 int32_t radio_state_index(Window* self, const char* name) {
-    return lookup_state(self, k_button_state_names, name);
+    return ops::window_plain_state_index(
+        self, name, k_button_state_names, std::size(k_button_state_names), ControlAccess{}
+    );
 }
 
 /// Returns the name of a radio button state.
@@ -797,31 +657,9 @@ int32_t radio_state_index(Window* self, const char* name) {
 /// @return "Disabled", "Pressed" or "Unpressed", or null outside the radio's
 ///     states
 const char* radio_state_name(Window* self, int32_t state) {
-    return state_label(self, k_button_state_names, state);
-}
-
-/// Reports the radio button's selection to its group, then plays the
-/// activate sound.
-///
-/// The parent's on_notify receives NotifyCode::activated and every sibling's
-/// on_notify NotifyCode::radio_selected. The radio's own state is left to the
-/// caller.
-///
-/// @param self radio button being selected
-void radio_select(Window* self) {
-    Window* parent = self->parent;
-    if (parent != nullptr) {
-        Notify notify{NotifyCode::activated, self, 0, nullptr};
-        parent->ops->on_notify(parent, &notify);
-        notify.code = NotifyCode::radio_selected;
-        for (int32_t i = 0; i < parent->children.count; ++i) {
-            Window* sibling = parent->children.items[i];
-            if (sibling != nullptr && sibling != self) {
-                sibling->ops->on_notify(sibling, &notify);
-            }
-        }
-    }
-    window_play_sound(self, 2);
+    return ops::window_plain_state_name(
+        self, state, k_button_state_names, std::size(k_button_state_names), ControlAccess{}
+    );
 }
 
 /// Deselects the radio (Pressed to Unpressed) when another radio of its group
@@ -830,10 +668,7 @@ void radio_select(Window* self) {
 /// @param[in,out] self radio button receiving the event
 /// @param notify event from a sibling; null or any other event is ignored
 void radio_on_notify(Window* self, const Notify* notify) {
-    if (notify != nullptr && notify->code == NotifyCode::radio_selected && notify->source != self &&
-        self->states.current == button_state::pressed) {
-        window_set_state(self, button_state::unpressed);
-    }
+    ops::radio_on_notify(self, notify, control_rules, ControlAccess{});
 }
 
 /// Selects an enabled, unselected radio button on Enter or Space; other keys
@@ -843,16 +678,7 @@ void radio_on_notify(Window* self, const Notify* notify) {
 /// @param msg key_down message; null is not handled
 /// @return true when the radio was selected, else the default key_down result
 bool radio_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if (self->states.current != button_state::disabled && is_activate_key(msg) &&
-        self->states.current != button_state::pressed) {
-        window_set_state(self, button_state::pressed);
-        radio_select(self);
-        return true;
-    }
-    return window_default_key_down(self, msg);
+    return ops::radio_key_down(self, msg, control_rules, ControlAccess{});
 }
 
 /// Selects the radio when released over it while it holds the pointer
@@ -865,25 +691,15 @@ bool radio_key_down(Window* self, const Message* msg) {
 ///     handled
 /// @return true (handled), or false for a null message
 bool radio_left_up(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if (self->states.current != button_state::disabled) {
-        if (self->ops->contains(self, msg->x, msg->y) && services_desktop_captured() == self) {
-            radio_select(self);
-        }
-        services_desktop_release_capture();
-    }
-    return true;
+    return ops::radio_left_up(self, msg, control_rules, ControlAccess{});
 }
 
 constexpr WindowOps make_radio_ops() {
     WindowOps ops = make_gadget_ops();
-    ops.class_name = class_name::radio_button;
+    set_control_class(ops, [] { return class_name::radio_button; });
     ops.set_caption = button_set_caption;
     ops.state_index = radio_state_index;
     ops.state_name = radio_state_name;
-    ops.is_class = radio_is_class;
     ops.type_code = zero_type_code;
     ops.on_notify = radio_on_notify;
     ops.draw = button_draw;
@@ -899,37 +715,20 @@ constexpr WindowOps make_radio_ops() {
 // ---------------------------------------------------------------------------
 // StageBtn
 
-bool stage_is_class(const char* name) {
-    return names_equal(name, class_name::stage_button);
-}
-
 int32_t stage_type_code() {
     return 0;
 }
 
 int32_t stage_state_index(Window* self, const char* name) {
-    return lookup_state(self, k_stage_state_names, name);
+    return ops::window_plain_state_index(
+        self, name, k_stage_state_names, std::size(k_stage_state_names), ControlAccess{}
+    );
 }
 
 const char* stage_state_name(Window* self, int32_t state) {
-    return state_label(self, k_stage_state_names, state);
-}
-
-/// Moves the stage button to the stage after `from`, reports
-/// NotifyCode::activated and plays the activate sound.
-///
-/// Past the last state the button wraps to First (state 2).
-///
-/// @param[in,out] self stage button to advance
-/// @param from stage index to advance from
-void stage_advance(Window* self, int32_t from) {
-    int32_t next = from + 1;
-    if (self->states.count - 1 < next) {
-        next = k_stage_first;
-    }
-    window_set_state(self, next);
-    window_notify_parent(self, NotifyCode::activated, 0);
-    window_play_sound(self, 2);
+    return ops::window_plain_state_name(
+        self, state, k_stage_state_names, std::size(k_stage_state_names), ControlAccess{}
+    );
 }
 
 /// Draws a stage button: its face, its caption inset 5 pixels and, while
@@ -942,31 +741,7 @@ void stage_advance(Window* self, int32_t from) {
 /// @param self stage button (a StageButton record) to draw
 /// @return true (handled)
 bool stage_draw(Window* self) {
-    if (window_is_shown(self)) {
-        auto* stage = reinterpret_cast<StageButton*>(self);
-        draw_face(self);
-        Handle text = current_state_handle(self->states.texts, self);
-        bool skip = false;
-        if (text == -1) {
-            text = stage->saved_text;
-            skip = text == -1;
-        }
-        if (!skip && text > -2) {
-            const bool pressed = detail::window_is_pressed(self);
-            text_draw(
-                self->font,
-                self->x + k_stage_text_inset + (pressed ? 1 : 0),
-                self->y + (pressed ? 1 : 0),
-                self->width,
-                self->height,
-                text
-            );
-        }
-        if (self->focused != 0) {
-            draw_focus_frame(self->x, self->y, self->width, self->height);
-        }
-    }
-    return true;
+    return ops::stage_draw(reinterpret_cast<StageButton*>(self), detail::DrawAccess{});
 }
 
 /// Advances the stage on Enter or Space; other keys take the default key
@@ -976,14 +751,7 @@ bool stage_draw(Window* self) {
 /// @param msg key message; null is not handled
 /// @return true when the stage advanced, else the default key_down result
 bool stage_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if (msg->code == MessageCode::key_down && is_activate_key(msg)) {
-        stage_advance(self, self->states.current);
-        return true;
-    }
-    return window_default_key_down(self, msg);
+    return ops::stage_key_down(self, msg, control_rules, ControlAccess{});
 }
 
 /// Presses the stage button: captures the pointer, saves the current stage
@@ -996,20 +764,13 @@ bool stage_key_down(Window* self, const Message* msg) {
 /// @param msg pointer message (unused)
 /// @return true (handled)
 bool stage_left_down(Window* self, const Message* /*msg*/) {
-    if (detail::window_is_pressed(self)) {
-        return true;
-    }
-    if (self->states.current == button_state::disabled) {
-        window_play_sound(self, 0);
-        return true;
-    }
-    auto* stage = reinterpret_cast<StageButton*>(self);
-    services_desktop_capture(self);
-    stage->saved_text = current_state_handle(self->states.texts, self);
-    stage->saved_state = self->states.current;
-    window_set_state(self, button_state::pressed);
-    window_play_sound(self, 1);
-    return true;
+    return ops::stage_left_down(
+        self, control_rules, ControlAccess{}, [self](int32_t state, int32_t text) {
+            auto* stage = reinterpret_cast<StageButton*>(self);
+            stage->saved_state = state;
+            stage->saved_text = text;
+        }
+    );
 }
 
 /// Releases the pointer capture and restores the saved stage, advancing from
@@ -1022,19 +783,9 @@ bool stage_left_down(Window* self, const Message* /*msg*/) {
 ///     handled
 /// @return true (handled), or false for a null message
 bool stage_left_up(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    auto* stage = reinterpret_cast<StageButton*>(self);
-    const int32_t saved = stage->saved_state;
-    services_desktop_release_capture();
-    if (self->states.current != button_state::disabled) {
-        window_set_state(self, saved);
-        if (self->ops->contains(self, msg->x, msg->y)) {
-            stage_advance(self, saved);
-        }
-    }
-    return true;
+    return ops::stage_left_up(
+        self, msg, reinterpret_cast<StageButton*>(self)->saved_state, control_rules, ControlAccess{}
+    );
 }
 
 /// Tracks a held pointer the button has captured: Pressed while over the
@@ -1047,25 +798,16 @@ bool stage_left_up(Window* self, const Message* msg) {
 ///     null is not handled
 /// @return the default mouse_move result
 bool stage_mouse_move(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if ((msg->buttons & button_any) != 0 && services_desktop_captured() == self) {
-        if (self->ops->contains(self, msg->x, msg->y)) {
-            window_set_state(self, button_state::pressed);
-        } else {
-            window_set_state(self, reinterpret_cast<StageButton*>(self)->saved_state);
-        }
-    }
-    return window_default_mouse_move(self, msg);
+    return ops::stage_mouse_move(self, msg, control_rules, ControlAccess{}, [self] {
+        return reinterpret_cast<StageButton*>(self)->saved_state;
+    });
 }
 
 constexpr WindowOps make_stage_ops() {
     WindowOps ops = make_gadget_ops();
-    ops.class_name = class_name::stage_button;
+    set_control_class(ops, [] { return class_name::stage_button; });
     ops.state_index = stage_state_index;
     ops.state_name = stage_state_name;
-    ops.is_class = stage_is_class;
     ops.type_code = stage_type_code;
     ops.draw = stage_draw;
     ops.key_down = stage_key_down;
@@ -1082,20 +824,20 @@ constexpr WindowOps make_stage_ops() {
 // ---------------------------------------------------------------------------
 // Progress
 
-bool progress_is_class(const char* name) {
-    return names_equal(name, class_name::progress);
-}
-
 int32_t progress_type_code() {
     return 0;
 }
 
 int32_t progress_state_index(Window* self, const char* name) {
-    return lookup_state(self, k_progress_state_names, name);
+    return ops::window_plain_state_index(
+        self, name, k_progress_state_names, std::size(k_progress_state_names), ControlAccess{}
+    );
 }
 
 const char* progress_state_name(Window* self, int32_t state) {
-    return state_label(self, k_progress_state_names, state);
+    return ops::window_plain_state_name(
+        self, state, k_progress_state_names, std::size(k_progress_state_names), ControlAccess{}
+    );
 }
 
 /// Fills value / range of the bar's long axis with the background colour.
@@ -1111,42 +853,14 @@ const char* progress_state_name(Window* self, int32_t state) {
 ///     ends `fill` pixels above the bottom edge instead of starting at the
 ///     top edge.
 bool progress_draw(Window* self) {
-    auto* bar = reinterpret_cast<Progress*>(self);
-    if (!window_is_shown(self) || bar->value == 0 || bar->range == 0) {
-        return true;
-    }
-    const int32_t w = self->width;
-    const int32_t h = self->height;
-    int32_t x = self->x;
-    int32_t y = self->y;
-    if (h < w) {
-        int32_t fill = static_cast<int32_t>(static_cast<double>(bar->value * w) / bar->range);
-        if (w < fill) {
-            fill = w;
-        }
-        if (bar->reverse != 0) {
-            x = (x - fill) + w;
-        }
-        color_fill(x, y, fill, h, self->color);
-        return true;
-    }
-    int32_t fill = static_cast<int32_t>(static_cast<double>(bar->value * h) / bar->range);
-    if (h < fill) {
-        fill = h;
-    }
-    if (bar->reverse != 0) {
-        y -= fill;
-    }
-    color_fill(x, (y + h) - fill, w, fill, self->color);
-    return true;
+    return ops::progress_draw(reinterpret_cast<Progress*>(self), detail::DrawAccess{});
 }
 
 constexpr WindowOps make_progress_ops() {
     WindowOps ops = make_gadget_ops();
-    ops.class_name = class_name::progress;
+    set_control_class(ops, [] { return class_name::progress; });
     ops.state_index = progress_state_index;
     ops.state_name = progress_state_name;
-    ops.is_class = progress_is_class;
     ops.type_code = progress_type_code;
     ops.draw = progress_draw;
     return ops;
@@ -1165,14 +879,17 @@ constinit const WindowOps k_stage_button_ops = make_stage_ops();
 constinit const WindowOps k_progress_ops = make_progress_ops();
 
 Window* gadget_create() {
-    return allocate<Window>(&k_gadget_ops);
+    return init_gadget(allocate_record<Window>());
 }
 
 Window* button_create() {
-    Window* w = allocate<Window>(&k_button_ops);
-    window_set_state_count(w, k_button_states);
-    window_set_state(w, button_state::unpressed);
-    return w;
+    return ops::button_create(
+        allocate_record<Window>(),
+        init_gadget,
+        [](Window* w) { w->ops = &k_button_ops; },
+        window_set_state_count,
+        window_set_state
+    );
 }
 
 Window* no_focus_button_create() {
@@ -1188,24 +905,35 @@ Window* scroll_button_create() {
 }
 
 Window* static_create() {
-    Window* w = allocate<Window>(&k_static_ops);
-    w->focusable = 0;
-    return w;
+    return ops::static_create(
+        allocate_record<Window>(),
+        init_gadget,
+        [](Window* w) { w->ops = &k_static_ops; },
+        [](Window* w, uint8_t value) { w->focusable = value; }
+    );
 }
 
 CheckBox* check_box_create() {
-    auto* box = allocate<CheckBox>(&k_check_box_ops);
-    window_set_state_count(&box->base, k_check_box_states);
-    window_set_state(&box->base, check_state::unchecked_up);
-    box->label_gap = k_check_box_label_gap;
+    auto* box = allocate_record<CheckBox>();
+    ops::check_box_create(
+        &box->base,
+        init_gadget,
+        [](Window* w) { w->ops = &k_check_box_ops; },
+        window_set_state_count,
+        window_set_state,
+        [box](Window*, int32_t value) { box->label_gap = value; }
+    );
     return box;
 }
 
 Window* radio_button_create() {
-    Window* w = allocate<Window>(&k_radio_button_ops);
-    window_set_state_count(w, k_button_states);
-    window_set_state(w, button_state::unpressed);
-    return w;
+    return ops::button_create(
+        allocate_record<Window>(),
+        init_gadget,
+        [](Window* w) { w->ops = &k_radio_button_ops; },
+        window_set_state_count,
+        window_set_state
+    );
 }
 
 StageButton* stage_button_create() {

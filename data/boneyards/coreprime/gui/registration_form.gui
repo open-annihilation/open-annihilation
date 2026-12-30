@@ -544,7 +544,7 @@
     width=346;
     height=14;
     fontnumber=2;
-    help=Choose a name of 3 to 15 characters.;
+    help=Choose a name of 3 to 16 characters.;
   }
 }
 [GADGET38]

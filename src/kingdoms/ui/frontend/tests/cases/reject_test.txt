@@ -1,0 +1,203 @@
+open-annihilation reference cases, format 1
+checksum 6d2c9a26b95330f0
+What the game does in fixed cases, for reject_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+set_scroll_speed cases 11
+name	options_ref	value	first_change	change_count
+zero becomes the low speed	0:0	0	0	1
+the low speed stays	0:0	1	1	1
+one above the low speed stays	0:0	2	2	1
+inside the speed range	0:0	10	3	1
+one under the high speed stays	0:0	63	4	1
+the high speed stays	0:0	64	5	1
+one above the high speed becomes the high speed	0:0	65	6	1
+a negative speed becomes the low speed	0:0	-1	7	1
+far above the high speed becomes the high speed	0:0	100	8	1
+the most negative speed becomes the low speed	0:0	-2147483648	9	1
+the most positive speed becomes the high speed	0:0	2147483647	10	1
+
+set_scroll_speed changes 11
+buffer	offset	value
+0	16	0x01
+0	16	0x01
+0	16	0x02
+0	16	0x0a
+0	16	0x3f
+0	16	0x40
+0	16	0x40
+0	16	0x01
+0	16	0x40
+0	16	0x01
+0	16	0x40
+
+activate_named_child cases 10
+name	dialog_ref	key_event	dialog_enter_characters	dialog_enter_length	dialog_escape_characters	dialog_escape_length	dialog_kept	event_code	result	first_call	call_count
+no event	0:0	0	0	0	0	0	0	0	0	0	0
+other key is forwarded	0:0	1:0	0	2	0	6	1	65	7	0	1
+enter with no name is forwarded	0:0	1:0	0	0	0	6	1	13	7	1	1
+enter when kept is clear is forwarded	0:0	1:0	2:0	2	0	0	0	13	7	2	1
+enter presses the named child	0:0	1:0	2:0	2	0	0	1	13	1	3	2
+enter with a one-character name presses	0:0	1:0	2:8	1	0	0	1	13	1	5	2
+escape with no name is forwarded	0:0	1:0	0	2	0	0	1	27	7	7	1
+escape presses when kept is clear	0:0	1:0	0	0	2:16	6	0	27	1	8	2
+a missing child is still pressed	0:0	1:0	2:0	2	0	0	1	13	1	10	2
+a forwarded key returns that byte	0:0	1:0	0	0	0	0	0	9	7	12	1
+
+activate_named_child calls 13
+called	argument_count	result	arguments
+2	2	7	0:0	1:0
+2	2	7	0:0	1:0
+2	2	7	0:0	1:0
+0	3	3:0	0:0	2:0	0
+1	1	0	3:0
+0	3	3:0	0:0	2:8	0
+1	1	0	3:0
+2	2	7	0:0	1:0
+0	3	3:0	0:0	2:16	0
+1	1	0	3:0
+0	3	0	0:0	2:0	0
+1	1	0	0
+2	2	263	0:0	1:0
+
+open_reject_player cases 10
+name	player_id	window_close	first_change	change_count	first_call	call_count
+absent id closes the open dialogue	-1	0	0	1	0	5
+absent id leaves a closing dialogue closed	-1	1	1	0	5	5
+a known id leaves the open dialogue open	5	0	1	0	10	5
+absent id with no window does nothing else	-1	0	1	0	15	5
+a known id opens the dialogue	5	0	1	0	20	8
+player id zero is a known seat	0	0	1	0	28	8
+slot ten is not a seat	42	0	1	0	36	6
+only the low byte of the slot is tested	7	0	1	0	42	6
+a low byte other than ten still opens	7	0	1	0	48	8
+slot nine opens	9	0	1	0	56	8
+
+open_reject_player changes 1
+buffer	offset	value
+0	23	0x01
+
+open_reject_player calls 64
+called	argument_count	result	arguments
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0:0	-3:0	-3:0
+0	0	1:0
+2	2	0	1:0	3722248196
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0:0	-3:0	-3:0
+0	0	1:0
+2	2	0	1:0	3722248196
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0:0	-3:0	-3:0
+0	0	1:0
+2	2	0	1:0	3722248196
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0	-3:0	-3:0
+0	0	1:0
+2	2	0	1:0	3722248196
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0	-3:0	-3:0
+4	1	0	5
+5	1	2:0	169
+6	2	0	2:0	5
+0	0	1:0
+2	2	0	1:0	3722248196
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0	-3:0	-3:0
+4	1	0	0
+5	1	2:0	169
+6	2	0	2:0	0
+0	0	1:0
+2	2	0	1:0	3722248196
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0	-3:0	-3:0
+4	1	10	42
+0	0	1:0
+2	2	0	1:0	3722248196
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0	-3:0	-3:0
+4	1	266	7
+0	0	1:0
+2	2	0	1:0	3722248196
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0	-3:0	-3:0
+4	1	265	7
+5	1	2:0	169
+6	2	0	2:0	7
+0	0	1:0
+2	2	0	1:0	3722248196
+0	0	1:0
+1	2	0	1:0	3722248196
+3	2	0	-3:0	-3:0
+4	1	9	9
+5	1	2:0	169
+6	2	0	2:0	9
+0	0	1:0
+2	2	0	1:0	3722248196
+
+open_reject_on_timeout cases 19
+name	services_settings	settings_multi_timeout_secs	settings_can_drop_player	game_pause_bit	game_seat0_occupied	game_seat0_id	game_seat0_clock	game_seat0_status	game_seat1_occupied	game_seat1_id	game_seat1_clock	game_seat1_status	game_seat9_occupied	game_seat9_id	game_seat9_clock	game_seat9_status	game_seat10_occupied	game_seat10_id	game_seat10_clock	game_seat10_status	reject_clock_written	reject_clock_after	first_call	call_count
+dropping off does nothing	1:0	30	0	1	1	4	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+any nonzero drop flag is on	1:0	30	2	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	5000	0	1
+pause stores the clock and does not scan	1:0	30	1	1	1	4	0	3	0	0	0	0	0	0	0	0	0	0	0	0	1	4321	1	1
+pause is only the low bit	1:0	30	1	2	1	4	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	2
+pause bit among other bits	1:0	30	1	257	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	77	4	1
+a quiet seat asks to close	1:0	30	1	0	1	4	4900	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	5	2
+gap equal to the limit does not open	1:0	1	1	0	1	8	70	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	2
+one past the limit opens that seat	1:0	1	1	0	1	8	69	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	2
+the stored clock raises an older sample	1:0	1	1	0	1	8	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	2
+the stored clock does not lower a newer sample	1:0	1	1	0	1	8	90	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	13	2
+an unsigned sample stays above a small stored clock	1:0	30	1	0	1	3	2147483648	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15	2
+a status above three is skipped	1:0	1	1	0	1	4	0	4	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	2
+status other than three is skipped	1:0	1	1	0	1	4	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	19	2
+an empty seat is skipped	1:0	1	1	0	0	4	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	21	2
+the first late seat wins	1:0	1	1	0	1	11	0	3	1	22	0	3	0	0	0	0	0	0	0	0	0	0	23	2
+a later seat is reached when the first is quiet	1:0	1	1	0	1	11	1000	3	1	22	0	3	0	0	0	0	0	0	0	0	0	0	25	2
+the tenth seat is the last one scanned	1:0	1	1	0	0	0	0	0	0	0	0	0	1	90	0	3	0	0	0	0	0	0	27	2
+the eleventh seat is not scanned	1:0	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	1	99	0	3	0	0	29	2
+a negative timeout wraps the thirtyfold limit	1:0	-1	1	0	1	4	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	31	2
+
+open_reject_on_timeout calls 33
+called	argument_count	result	arguments
+0	0	5000
+0	0	4321
+0	0	100
+1	1	0	4294967295
+0	0	77
+0	0	5000
+1	1	0	4294967295
+0	0	100
+1	1	0	4294967295
+0	0	100
+1	1	0	8
+0	0	100
+1	1	0	4294967295
+0	0	100
+1	1	0	4294967295
+0	0	2147483748
+1	1	0	4294967295
+0	0	1000
+1	1	0	4294967295
+0	0	1000
+1	1	0	4294967295
+0	0	1000
+1	1	0	4294967295
+0	0	1000
+1	1	0	11
+0	0	1000
+1	1	0	22
+0	0	1000
+1	1	0	90
+0	0	1000
+1	1	0	4294967295
+0	0	100
+1	1	0	4294967295

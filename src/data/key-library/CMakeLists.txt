@@ -8,7 +8,8 @@ add_library(oa-data-key-library src/library.cpp)
 add_library(oa::data::key_library ALIAS oa-data-key-library)
 target_include_directories(oa-data-key-library PUBLIC include)
 target_compile_features(oa-data-key-library PUBLIC cxx_std_20)
-target_link_libraries(oa-data-key-library PUBLIC oa-formats-oakeys PRIVATE oa-formats-zip oa-options)
+target_link_libraries(oa-data-key-library PUBLIC oa-formats-oakeys PRIVATE oa-formats-zip
+  oa-platform-shims oa-options)
 
 if(BUILD_TESTING)
   # A scratch Keys folder listed from its manifests: good layouts, an own

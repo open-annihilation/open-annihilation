@@ -42,6 +42,18 @@ bool extends_game(const bundles::Bundle& bundle, std::string_view base_game) {
     return false;
 }
 
+/// The demo and the full game of one title are the same product. A save of
+/// one can be loaded by switching to the other. The two titles cannot.
+///
+/// @param left a base-game id
+/// @param right a base-game id
+/// @return true when both belong to one title
+bool same_product(std::string_view left, std::string_view right) noexcept {
+    const std::string_view one = bundles::title_of(left);
+    const std::string_view other = bundles::title_of(right);
+    return !one.empty() && one == other;
+}
+
 /// Reports whether a bundle id is among those copied.
 ///
 /// @param copied the copied ids
@@ -418,6 +430,10 @@ ContentGap content_gap(
 
     if (now.command_line) {
         gap.block = ContentBlock::command_line;
+        return gap;
+    }
+    if (gap.base_differs && !same_product(saved.base_game, now.base_game)) {
+        gap.block = ContentBlock::other_game;
         return gap;
     }
     if (!is_copied(copied, saved.base_game)) {

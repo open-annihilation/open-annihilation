@@ -38,20 +38,16 @@ A third holds SIDEDATA, naming SIDEBINT for SIDE1, and SIDEBINT.GAF only in
 gamedata-German and anims-German: a skirmish on SIDE1 in German draws
 SIDEBINT's top bar, and one in English the installation's CORINT.
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
 import struct
-import subprocess
-import sys
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import Failure
+from native_pictures import read_ppm
+from native_sides import extract, mount_order, section
+
 PANEL_GAF = "SIDEBINT"
 FONT = "SIDECFNT"
 FONT_SOURCE = "fonts/HATT14.FNT"
@@ -109,31 +105,6 @@ GAF_TRANSPARENT = 0x01
 GAF_REPEAT = 0x02
 
 
-class PanelFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-def extract(oa_tool, game_dir, archives, entry, output):
-    """Writes an installation file, read in the game's mount order, to `output`."""
-    result = subprocess.run([*RUNNER, str(oa_tool), "asset-extract", str(game_dir), entry,
-                             str(output), *map(str, archives)],
-                            check=False, capture_output=True, text=True, errors="replace")
-    if result.returncode != 0:
-        raise PanelFailure(f"cannot read {entry}: {result.stdout}{result.stderr}")
-    return output.read_bytes()
-
-
-def mount_order(game_dir):
-    """The installation's archives, the first to mount first."""
-    files = sorted((path for path in game_dir.iterdir() if path.is_file()),
-                   key=lambda path: path.name.lower())
-    groups = ([path for path in files if path.name.lower() == "rev31.gp3"],
-              [path for path in files if path.suffix.lower() == ".ccx"],
-              [path for path in files if path.suffix.lower() == ".ufo"],
-              [path for path in files if path.suffix.lower() == ".hpi"])
-    return [path for group in groups for path in group]
-
-
 def recolour_entry(gaf, name, colour):
     """The GAF bytes with every drawn pixel of entry `name`'s frames set to `colour`."""
     data = bytearray(gaf)
@@ -148,7 +119,7 @@ def recolour_entry(gaf, name, colour):
             width, height, _, _, _, compressed, subframes, _, pixels, _ = \
                 GAF_FRAME.unpack_from(data, frame_at)
             if subframes != 0:
-                raise PanelFailure(f"{name} has frames of several parts")
+                raise Failure(f"{name} has frames of several parts")
             if not compressed:
                 data[pixels:pixels + width * height] = bytes([colour]) * (width * height)
                 continue
@@ -166,23 +137,7 @@ def recolour_entry(gaf, name, colour):
                     data[at:at + count] = bytes([colour]) * count
                     at += count
         return bytes(data)
-    raise PanelFailure(f"the GAF has no {name}")
-
-
-def section(text, name):
-    """The start and end of the top-level section `name` of a TDF text."""
-    header = re.search(rf"\[\s*{name}\s*\]", text, flags=re.I)
-    if header is None:
-        raise PanelFailure(f"SIDEDATA has no [{name}]")
-    depth = 0
-    for index in range(text.index("{", header.end()), len(text)):
-        if text[index] == "{":
-            depth += 1
-        elif text[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return header.start(), index + 1
-    raise PanelFailure(f"SIDEDATA's [{name}] is not closed")
+    raise Failure(f"the GAF has no {name}")
 
 
 def name_side1(sidedata, key, value):
@@ -192,7 +147,7 @@ def name_side1(sidedata, key, value):
     side, count = re.subn(rf"(\b{key}\s*=\s*)[^;]*;", replacement, sidedata[start:end],
                           count=1, flags=re.I)
     if count != 1:
-        raise PanelFailure(f"SIDEDATA's SIDE1 names no {key}")
+        raise Failure(f"SIDEDATA's SIDE1 names no {key}")
     return sidedata[:start] + side + sidedata[end:]
 
 
@@ -238,53 +193,22 @@ def make_mods(oa_tool, game_dir, mod_dir, missing_dir, language_dir, unnamed_dir
     return [tuple(palette[index * 4:index * 4 + 3]) for index in range(256)]
 
 
-def run(native, game_dir, workdir, name, arguments, mod_dir=None):
-    """Runs the game headless; returns its exit status and output."""
-    command = [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-               "--headless-check", "--preferences-file", str(workdir / f"{name}.conf"),
-               *arguments]
-    if mod_dir is not None:
-        command += ["--mod-dir", str(mod_dir)]
-    environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
-    result = subprocess.run(command, cwd=workdir, env=environment, timeout=RUN_TIMEOUT, check=False,
-                            capture_output=True, text=True, errors="replace")
-    return result.returncode, result.stdout + result.stderr
-
-
 def skirmish(native, game_dir, workdir, name, local_side, mod_dir=None, language=None):
     """Plays a headless skirmish on `local_side`, in the language a settings tag
     chooses when one is given; returns its snapshot and output."""
     enemy_side = 0 if local_side == 1 else 1
-    chosen = f"\"open-annihilation.language\" \"{language}\"\n" if language else ""
-    (workdir / f"{name}.conf").write_text(
-        "open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n"
-        f"\"Total Annihilation\\\\Skirmish|Player0Side\" \"{local_side}\"\n"
-        f"\"Total Annihilation\\\\Skirmish|Player1Side\" \"{enemy_side}\"\n" + chosen)
+    rows = [(r"Total Annihilation\Skirmish|Player0Side", local_side),
+            (r"Total Annihilation\Skirmish|Player1Side", enemy_side)]
+    if language:
+        rows.append(("open-annihilation.language", language))
     snapshot = workdir / f"{name}.ppm"
-    status, output = run(native, game_dir, workdir, name,
-                         ["--seed", str(SEED), "--match-ticks", str(TICKS),
-                          "--snapshot", str(snapshot)], mod_dir)
+    status, output = native_check.launch(
+        native, game_dir, workdir, name, "--headless-check", "--seed", SEED, "--match-ticks", TICKS,
+        "--snapshot", snapshot, rows=rows, mod_dir=mod_dir, timeout=RUN_TIMEOUT)
     if status != 0 or any(line.startswith("simulation error") for line in output.splitlines()):
         print(output, end="")
-        raise PanelFailure(f"the {name} run exited with {status} or reported a simulation error")
+        raise Failure(f"the {name} run exited with {status} or reported a simulation error")
     return read_ppm(snapshot), output
-
-
-def read_ppm(path):
-    """The width, height and RGB bytes of a binary PPM."""
-    data = path.read_bytes()
-    fields = []
-    at = 0
-    while len(fields) < 4:
-        while data[at:at + 1].isspace():
-            at += 1
-        start = at
-        while not data[at:at + 1].isspace():
-            at += 1
-        fields.append(data[start:at])
-    if fields[0] != b"P6" or fields[3] != b"255":
-        raise PanelFailure(f"{path.name} is not a binary PPM")
-    return int(fields[1]), int(fields[2]), data[at + 1:]
 
 
 def pixels(image, area):
@@ -336,99 +260,87 @@ def shared(image, reference):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True, help="open-annihilation")
-    parser.add_argument("--oa-tool", type=Path, required=True, help="oa-tool")
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="native-side-panels-",
-                                     dir=args.scratch_root.resolve()) as scratch:
+    args = native_check.arguments(__doc__, oa_tool={"type": Path, "required": True, "help": "oa-tool"})
+    native = args.native
+    game_dir = args.game_dir
+    with tempfile.TemporaryDirectory(prefix="native-side-panels-", dir=args.scratch_root) as scratch:
         workdir = Path(scratch)
         mod_dir = workdir / "mod"
         missing_dir = workdir / "missing"
         language_dir = workdir / "language"
         unnamed_dir = workdir / "unnamed"
-        try:
-            palette = make_mods(args.oa_tool.resolve(), game_dir, mod_dir, missing_dir,
-                                language_dir, unnamed_dir, workdir)
-            installation, _ = skirmish(native, game_dir, workdir, "installation", 0)
-            if installation[:2] != (640, 480):
-                raise PanelFailure(f"the snapshot is {installation[0]}x{installation[1]}, "
-                                   "not 640x480")
-            image, _ = skirmish(native, game_dir, workdir, "side-0", 0, mod_dir)
-            arm = shared(image, installation)
-            if arm < 1:
-                raise PanelFailure(f"SIDE0's bars share only {arm:.3f} of their pixels with the "
-                                   "installation's ARM HUD")
-            image, _ = skirmish(native, game_dir, workdir, "side-1", 1, mod_dir)
+        palette = make_mods(args.oa_tool, game_dir, mod_dir, missing_dir,
+                            language_dir, unnamed_dir, workdir)
+        installation, _ = skirmish(native, game_dir, workdir, "installation", 0)
+        if installation[:2] != (640, 480):
+            raise Failure(f"the snapshot is {installation[0]}x{installation[1]}, "
+                          "not 640x480")
+        image, _ = skirmish(native, game_dir, workdir, "side-0", 0, mod_dir)
+        arm = shared(image, installation)
+        if arm < 1:
+            raise Failure(f"SIDE0's bars share only {arm:.3f} of their pixels with the "
+                          "installation's ARM HUD")
+        image, _ = skirmish(native, game_dir, workdir, "side-1", 1, mod_dir)
+        top = pixels(image, TOP_BAR)
+        recoloured = top.count(palette[PANEL_COLOUR]) / len(top)
+        if recoloured < RECOLOURED:
+            raise Failure(f"{PANEL_GAF}'s colour covers {recoloured:.3f} of SIDE1's top "
+                          f"bar, less than {RECOLOURED}")
+        image, _ = skirmish(native, game_dir, workdir, "side-2", 2, mod_dir)
+        third = shared(image, installation)
+        if not SAME_ART <= third < 1:
+            raise Failure(f"SIDE2's bars share {third:.3f} of their pixels with the "
+                          f"installation's ARM HUD: not the ARM art with {FONT}'s "
+                          "numbers")
+        unnamed, _ = skirmish(native, game_dir, workdir, "side-3", 3, mod_dir)
+        comix, _ = skirmish(native, game_dir, workdir, "side-4", 4, mod_dir)
+        unnamed_art = shared(unnamed, installation)
+        if not SAME_ART <= unnamed_art < 1:
+            raise Failure(f"SIDE3's bars share {unnamed_art:.3f} of their pixels with "
+                          "the installation's ARM HUD: not the ARM art with other "
+                          "numbers")
+        # Both are drawn in COMIX: each storage number ends at its place
+        # on SIDE4 and starts there on SIDE3, which names no font, and
+        # nothing else differs.
+        for x, band in STORAGE_NUMBERS:
+            if changed_sides(unnamed, comix, band, x) != (True, True):
+                raise Failure("SIDE3's storage number is not moved from ending at "
+                              f"column {x}, where SIDE4 draws it in COMIX, to "
+                              "starting there")
+        elsewhere = outside(unnamed, comix, [band for _, band in STORAGE_NUMBERS])
+        if elsewhere:
+            raise Failure(f"SIDE3's bars differ from SIDE4's in COMIX in {elsewhere} "
+                          "pixels besides their storage numbers")
+        # An intgaf and a font the game data lacks: SIDE1 plays, drawn as a
+        # side that names neither.
+        missing, _ = skirmish(native, game_dir, workdir, "missing", 1, missing_dir)
+        unnamed_side, _ = skirmish(native, game_dir, workdir, "unnamed", 1, unnamed_dir)
+        missing_share = shared(missing, unnamed_side)
+        if missing_share < 1:
+            raise Failure(f"SIDE1's bars without its missing intgaf and font share "
+                          f"only {missing_share:.3f} of their pixels with those of "
+                          "a SIDE1 that names neither")
+        # SIDEDATA and SIDEBINT in the language's folders alone.
+        for tag, name, wanted in ((LANGUAGE_TAG, LANGUAGE, True),
+                                  (ENGLISH_TAG, "English", False)):
+            image, _ = skirmish(native, game_dir, workdir, f"language-{name}", 1,
+                                language_dir, tag)
             top = pixels(image, TOP_BAR)
-            recoloured = top.count(palette[PANEL_COLOUR]) / len(top)
-            if recoloured < RECOLOURED:
-                raise PanelFailure(f"{PANEL_GAF}'s colour covers {recoloured:.3f} of SIDE1's top "
-                                   f"bar, less than {RECOLOURED}")
-            image, _ = skirmish(native, game_dir, workdir, "side-2", 2, mod_dir)
-            third = shared(image, installation)
-            if not SAME_ART <= third < 1:
-                raise PanelFailure(f"SIDE2's bars share {third:.3f} of their pixels with the "
-                                   f"installation's ARM HUD: not the ARM art with {FONT}'s "
-                                   "numbers")
-            unnamed, _ = skirmish(native, game_dir, workdir, "side-3", 3, mod_dir)
-            comix, _ = skirmish(native, game_dir, workdir, "side-4", 4, mod_dir)
-            unnamed_art = shared(unnamed, installation)
-            if not SAME_ART <= unnamed_art < 1:
-                raise PanelFailure(f"SIDE3's bars share {unnamed_art:.3f} of their pixels with "
-                                   "the installation's ARM HUD: not the ARM art with other "
-                                   "numbers")
-            # Both are drawn in COMIX: each storage number ends at its place
-            # on SIDE4 and starts there on SIDE3, which names no font, and
-            # nothing else differs.
-            for x, band in STORAGE_NUMBERS:
-                if changed_sides(unnamed, comix, band, x) != (True, True):
-                    raise PanelFailure("SIDE3's storage number is not moved from ending at "
-                                       f"column {x}, where SIDE4 draws it in COMIX, to "
-                                       "starting there")
-            elsewhere = outside(unnamed, comix, [band for _, band in STORAGE_NUMBERS])
-            if elsewhere:
-                raise PanelFailure(f"SIDE3's bars differ from SIDE4's in COMIX in {elsewhere} "
-                                   "pixels besides their storage numbers")
-            # An intgaf and a font the game data lacks: SIDE1 plays, drawn as a
-            # side that names neither.
-            missing, _ = skirmish(native, game_dir, workdir, "missing", 1, missing_dir)
-            unnamed_side, _ = skirmish(native, game_dir, workdir, "unnamed", 1, unnamed_dir)
-            missing_share = shared(missing, unnamed_side)
-            if missing_share < 1:
-                raise PanelFailure(f"SIDE1's bars without its missing intgaf and font share "
-                                   f"only {missing_share:.3f} of their pixels with those of "
-                                   "a SIDE1 that names neither")
-            # SIDEDATA and SIDEBINT in the language's folders alone.
-            for tag, name, wanted in ((LANGUAGE_TAG, LANGUAGE, True),
-                                      (ENGLISH_TAG, "English", False)):
-                image, _ = skirmish(native, game_dir, workdir, f"language-{name}", 1,
-                                    language_dir, tag)
-                top = pixels(image, TOP_BAR)
-                share = top.count(palette[PANEL_COLOUR]) / len(top)
-                if share < RECOLOURED if wanted else share > NOT_RECOLOURED:
-                    raise PanelFailure(f"{PANEL_GAF}'s colour covers {share:.3f} of SIDE1's top "
-                                       f"bar in {name}, whose folders "
-                                       f"{'hold' if wanted else 'do not hold'} the SIDEDATA "
-                                       "naming it")
-                if wanted:
-                    language_share = share
-        except PanelFailure as failure:
-            print(f"FAIL {failure}")
-            return 1
+            share = top.count(palette[PANEL_COLOUR]) / len(top)
+            if share < RECOLOURED if wanted else share > NOT_RECOLOURED:
+                raise Failure(f"{PANEL_GAF}'s colour covers {share:.3f} of SIDE1's top "
+                              f"bar in {name}, whose folders "
+                              f"{'hold' if wanted else 'do not hold'} the SIDEDATA "
+                              "naming it")
+            if wanted:
+                language_share = share
     print(f"the side panels check passed: SIDE0's bars match the installation's, {PANEL_GAF}'s "
           f"colour covers {recoloured:.3f} of SIDE1's top bar, SIDE2's bars share {third:.3f} "
           f"with SIDE0's in {FONT}, SIDE3's {unnamed_art:.3f} in COMIX with its storage numbers "
           f"unmeasured, a missing intgaf and font are drawn as none named, and {LANGUAGE}'s "
           f"folders' SIDEDATA and {PANEL_GAF} cover {language_share:.3f} of SIDE1's top bar in "
           f"{LANGUAGE} alone")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "side panels")

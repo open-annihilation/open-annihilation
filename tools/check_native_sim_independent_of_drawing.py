@@ -31,20 +31,13 @@ presentation's own, so neither the camera nor the frames drawn can move the
 fight. The director's drawn and undrawn replays are compared by
 native-director-view.
 """
-import argparse
 import concurrent.futures
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+
 
 TICKS = 300
 # Units each side: two armies of sixty face each other from the first tick.
@@ -53,12 +46,6 @@ SEED = 7
 # Runs played at once.
 WORKERS = 4
 
-# A preferences file's first line, and the enhanced anti-aliasing setting.
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-    '"open-annihilation.content-updates" "never"'
-)
 ANTI_ALIASING_KEY = "open-annihilation.anti-aliasing"
 
 # The trace stream: a header, then for each tick one tick record and one
@@ -91,21 +78,11 @@ RUNS = (
 
 def play(native, game_dir, workdir, name, options, preferences):
     """Plays the skirmish one way; returns the ticks run, the world digest and the trace."""
-    profile = workdir / f"{name}.conf"
-    if preferences:
-        lines = [PREFERENCES_HEADER] + [f'"{key}" "{value}"' for key, value in preferences.items()]
-        profile.write_text("\n".join(lines) + "\n")
     trace = workdir / f"{name}.trace"
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--preferences-file", str(profile),
-         "--match-ticks", str(TICKS), "--combat", str(COMBAT_UNITS), "--seed", str(SEED),
-         "--trace-digest", str(trace), *options],
-        cwd=workdir, timeout=900, check=False, capture_output=True, text=True,
-    )
-    if result.returncode != 0:
-        print(result.stdout + result.stderr, end="")
-        raise SystemExit(f"{name}: exited with {result.returncode}")
+    result = native_check.play(
+        native, game_dir, workdir, name, "--headless-check", "--match-ticks", TICKS,
+        "--combat", COMBAT_UNITS, "--seed", SEED, "--trace-digest", trace, *options,
+        rows=preferences.items() if preferences else None)
     match = RUN_LINE.search(result.stdout)
     ticks, digest = (int(match[1]), match[2]) if match else (TICKS, None)
     return ticks, digest, trace.read_bytes()
@@ -126,16 +103,10 @@ def first_difference(trace, reference, ticks):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="native-sim-independent-of-drawing-",
-                                     dir=args.scratch_root.resolve()) as temporary:
+    args = native_check.arguments(__doc__)
+    native = args.native
+    game_dir = args.game_dir
+    with tempfile.TemporaryDirectory(prefix="native-sim-independent-of-drawing-", dir=args.scratch_root) as temporary:
         workdir = Path(temporary)
         with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
             futures = {name: pool.submit(play, native, game_dir, workdir, name, options,
@@ -160,4 +131,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "sim independent of drawing")

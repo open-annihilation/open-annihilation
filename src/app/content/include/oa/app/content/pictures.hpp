@@ -8,11 +8,13 @@
 // checked file's bytes.
 #pragma once
 
-#include "oa/app/mod_summary.hpp"
+#include "oa/app/game_files/mod_summary.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/netgame/http/client.hpp"
+#include "oa/ui/library/screen.hpp"
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -30,12 +32,29 @@ inline constexpr std::string_view pictures_folder_name = "pictures";
 /// badge's largest file.
 inline constexpr uint64_t max_picture_bytes = max_mod_badge_bytes;
 
+/// Give queued registry checks a turn between batches on a shared worker.
+inline constexpr std::size_t pictures_per_job = 4;
+
 /// Returns the SHA-256 a picture's address names: its last segment is 64
 /// hexadecimal digits and `.png`, as a catalogue's `/v1/i/<sha256>.png`.
 ///
 /// @param url the picture's address, or a reference to it
 /// @return the digest, or nothing when the last segment is not such a name
 [[nodiscard]] std::optional<base::sha256::Digest> picture_digest(std::string_view url) noexcept;
+
+/// Reads a package's picture on the worker, within the badge file and image limits.
+///
+/// @param folder the mod folder, empty for a manifest icon
+/// @param icon the manifest's icon file, empty for a mod
+/// @return the decoded badge, empty for a missing or unreadable picture
+[[nodiscard]] ModBadge
+read_installed_badge(const std::filesystem::path& folder, const std::filesystem::path& icon);
+
+/// Returns a badge the Library can draw.
+///
+/// @param picture the decoded picture
+/// @return the badge, or nothing for an empty picture
+[[nodiscard]] std::optional<ui::library::Badge> library_badge(const ModBadge& picture);
 
 /// The pictures asked for, fetched, checked and decoded.
 ///
@@ -61,6 +80,35 @@ class PictureCache {
 
     PictureCache(const PictureCache&) = delete;
     PictureCache& operator=(const PictureCache&) = delete;
+
+    /// Queues the selected package first, nearby rows and visible registry icons.
+    ///
+    /// @param model the Library shown
+    /// @param list its controls
+    /// @param previews optional requests for map previews on those same rows
+    void request_visible(
+        const ui::library::Library& model,
+        const ui::kit::DisplayList& list,
+        const ui::library::PictureSource& previews = {}
+    );
+
+    /// Queues installed files when the host has no separate package worker.
+    ///
+    /// @param inputs the packages shown
+    void request_installed(const ui::library::Inputs& inputs);
+
+    /// Copies ready badges and registry icons onto their rows.
+    ///
+    /// @param[in,out] inputs the Library's rows
+    void apply(ui::library::Inputs& inputs);
+
+    /// Keeps a picture on the main thread once the worker has handed it over.
+    ///
+    /// @param registry the registry that offered the picture
+    /// @param url its resolved address
+    /// @return a copy of the badge, or nothing while unavailable
+    [[nodiscard]] std::optional<ui::library::Badge>
+    cached(std::string_view registry, std::string_view url);
 
     /// Asks for one picture. A picture already asked for, ready, or refused
     /// while this cache lives (its name names no SHA-256, its bytes hash to
@@ -131,19 +179,23 @@ class PictureCache {
     /// @return the count, from 0
     [[nodiscard]] uint64_t generation() const noexcept;
 
-    /// Reads or fetches every picture that waits, one at a time, on the
+    /// Reads or fetches a batch of waiting pictures, one at a time, on the
     /// calling thread, which is never the game's main thread.
     ///
     /// A picture the folder holds whose bytes hash to its name is read with
     /// no request. Any other is fetched, unless a match is running: then it
     /// waits, and nothing is requested. A fetched picture whose bytes hash to
     /// its name and decode is written to the folder whole, through a file
-    /// beside it renamed over it, and then is ready. Returns when nothing
+    /// beside it renamed over it, and then is ready. Returns early when nothing
     /// waits, when a match holds the rest, or when the cancel flag is set.
+    /// Queue another job while waiting() is true and no match is running.
     ///
     /// @param http the worker's client
     /// @param match_running a match is running: nothing is fetched
-    void fetch_waiting(netgame::http::Client& http, bool match_running);
+    /// @param limit maximum pictures to try, including missing or refused pictures
+    void fetch_waiting(
+        netgame::http::Client& http, bool match_running, std::size_t limit = pictures_per_job
+    );
 
   private:
 

@@ -12,12 +12,24 @@ destination overlay address; a datagram is UDP and a stream of bytes is TCP, and
 either port equal to 47624 sets a classification bit the route ignores.
 `pump` does not wait. `take` returns what arrived for this client's overlay
 address. `state` and `fault` say how the connection is doing, and `close` stops
-the retries.
+the retries and drops what is still queued. `finish` sends what is queued and
+waits a moment for the relay to have it before it closes.
+
+`TunnelRoute` (`oa/boneyards/tunnel/overlay_route.hpp`) is one battle's route
+over a `Tunnel`, built from a launch's overlay fields. It claims every address
+in 10.66.0.0/16 and splits a stream into records the relay accepts.
+`install_overlay_route` puts one route on the shared socket layer and
+`remove_overlay_route` takes it off once the relay has the game's last bytes,
+the notice that this player left among them, or after a second; a relay that cannot be reached is
+reported through the notice given at install, once.
 
 ## Entry points
 
 `connect`, `send_datagram`, `send_stream`, `pump`, `take`, `state`, `fault`,
-`fault_text`, `close`, `set_clock`.
+`fault_text`, `finish`, `close`, `set_clock`; and, for a battle's route, `TunnelRoute`'s
+`install`, `remove`, `claims`, `self_address`, `send_datagram`, `send_stream`,
+`take` and `pump`, with `install_overlay_route`, `remove_overlay_route` and
+`pump_overlay_route` for the route on the shared socket layer.
 
 `set_clock` replaces the steady clock `pump` reads, so a caller can move time
 instead of waiting out a retry.
@@ -64,6 +76,7 @@ a session for a key identifier, so a new session uses a new identifier.
   retries. The queue never discards a packet it has acknowledged.
 - The resend ring holds 256 records. A full ring drops the oldest. One inner
   record is at most 2048 bytes, so a payload is at most 2031 bytes.
+- `finish` waits at most the time it is given, and only on an open connection.
 - `pump` never blocks. The socket is non-blocking. There is one connection and
   no second thread.
 - Tests listen on 127.0.0.1 only.
@@ -85,12 +98,15 @@ that does not fill connects again on its own, and the record it was holding is
 delivered when the missing one then arrives. Silence for the stall interval,
 while a record is still unacknowledged, connects again and that record arrives
 once. A peer that accepts nothing more is reported as a lost connection after
-the resume window, and is not dialled again.
+the resume window, and is not dialled again. `boneyards-tunnel-route` runs two
+routes in one process through the same relay: a datagram and a stream of bytes
+addressed to 10.66.x.y cross, an address outside 10.66.0.0/16 is not claimed,
+and a relay that refuses the handshake gives the notice once.
 
 ## Limitations
 
 IPv4 only. The relay is the only path: there is no direct path and no ICE.
-This module does not read launch fields. A battle installs it to carry the match.
+A battle installs the route from its launch's overlay fields to carry the match.
 
 One connection, retried with a delay that starts at a quarter of a second,
 doubles and stops at four seconds, plus a fraction of a second of jitter. The

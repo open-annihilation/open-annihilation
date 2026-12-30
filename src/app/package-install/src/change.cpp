@@ -7,7 +7,7 @@
 #include "files.hpp"
 
 #include "oa/app/package_install.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/threads.hpp"
 
 #include <algorithm>
@@ -51,14 +51,19 @@ bool present(const fs::path& path) {
     return fs::exists(fs::symlink_status(path, error));
 }
 
-/// Renames a file or folder, never over another, trying again for a while
-/// when another program holds its files.
+/// Tells whether the change is given up, so that nothing waits any longer.
 ///
-/// @param options the hooks and the waits
-/// @param from the path
-/// @param to the new path
-/// @return the error; empty when it was renamed
-std::error_code move(const ChangeOptions& options, const fs::path& from, const fs::path& to) {
+/// @param options the hooks
+/// @return true once it is
+bool given_up(const ChangeOptions& options) {
+    return options.hooks.stopped != nullptr && options.hooks.stopped(options.hooks.context);
+}
+
+} // namespace
+
+std::error_code detail::move(
+    const ChangeOptions& options, const fs::path& from, const fs::path& to, bool replace_file
+) {
     const ChangeHooks& hooks = options.hooks;
     uint32_t waited = 0;
     uint32_t delay = options.first_retry_ms;
@@ -66,6 +71,8 @@ std::error_code move(const ChangeOptions& options, const fs::path& from, const f
         std::error_code error;
         if (hooks.rename != nullptr)
             hooks.rename(hooks.context, from, to, error);
+        else if (replace_file)
+            fs::rename(from, to, error);
         else
             rename_exclusively(from, to, error);
         if (!error)
@@ -77,7 +84,7 @@ std::error_code move(const ChangeOptions& options, const fs::path& from, const f
                 return error;
             continue;
         }
-        if (waited >= options.most_wait_ms)
+        if (waited >= options.most_wait_ms || given_up(options))
             return error;
         const uint32_t wait = std::min(delay, options.most_wait_ms - waited);
         if (hooks.wait != nullptr)
@@ -88,6 +95,10 @@ std::error_code move(const ChangeOptions& options, const fs::path& from, const f
         delay = std::min(delay * 2, options.first_retry_ms * longest_wait_factor);
     }
 }
+
+using detail::move;
+
+namespace {
 
 /// Returns a folder's name for a role of a target's change.
 ///
@@ -297,8 +308,11 @@ ChangeResult commit_change(
                 );
         // What the version leaving the target becomes when a step after the
         // new files are in place fails: a visible folder the player is told of.
+        // A change given up leaves it under the installer's own name instead,
+        // for the next start's recover_changes to finish what was begun.
         const auto left_over = [&](const fs::path& leaving) {
-            result.left_over = keep_visible(options, root, target, leaving, lines);
+            result.left_over =
+                given_up(options) ? leaving : keep_visible(options, root, target, leaving, lines);
         };
         std::error_code error;
         switch (change) {
@@ -468,9 +482,13 @@ UninstallResult uninstall_package(
         std::error_code root_error;
         if (!fs::is_directory(root, root_error))
             return refuse(Refusal::changed, "the root folder is missing");
-        const RootHold hold = hold_root(kind, root);
+        // A live unpack or a pending install holds the root. Staging alone
+        // after a failed install is discarded by recovery, never restored.
+        const fs::path staged = role_folder(root, names.staging, target);
+        const bool staging = present(staged);
+        const RootHold hold = staging ? detail::hold_root_alone(kind, root) : hold_root(kind, root);
         if (!hold)
-            return refuse(Refusal::busy, "another copy of the game holds the root folder");
+            return refuse(Refusal::busy, "another change holds the root folder");
         // A link or junction is never followed: what it names stays whole.
         if (is_link_or_junction(folder))
             return refuse(Refusal::link, "the folder is a link");
@@ -486,7 +504,7 @@ UninstallResult uninstall_package(
             return refuse(Refusal::changed, "the folder changed since it was listed");
         // An unfinished change's folder would bring the package back at the
         // next recovery, so nothing is removed while one lies in the root.
-        for (const std::string& prefix : {names.staging, names.old, names.replaced, names.restore})
+        for (const std::string& prefix : {names.old, names.replaced, names.restore})
             if (const fs::path role = role_folder(root, prefix, target); present(role))
                 return refuse(
                     Refusal::busy,
@@ -499,6 +517,12 @@ UninstallResult uninstall_package(
             return refuse(Refusal::not_placed, "cannot move the folder aside: " + error.message());
         result.removed = true;
         result.discards.push_back(aside);
+        if (staging && !is_link_or_junction(staged)) {
+            std::vector<std::string> lines;
+            discard(options, root, names.discard, target, staged, result.discards, lines);
+            for (const auto& line : lines)
+                detail::log_line(line);
+        }
         // The rename reaches storage before the player is told of it.
         detail::flush_to_storage(root);
         detail::log_line(

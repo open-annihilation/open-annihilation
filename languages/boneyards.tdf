@@ -1100,6 +1100,24 @@
 	zh-Hans=登录;
 	}
 
+[No guests. REGISTER makes an account.]
+	{
+	de=Keine Gäste. REGISTRIEREN legt ein Konto an.;
+	fr=Pas d'invités. S'INSCRIRE crée un compte.;
+	it=Niente ospiti. ISCRIVITI crea un account.;
+	es=Sin invitados. REGISTRARSE crea una cuenta.;
+	zh-Hans=访客无法登录。“报名”可创建账号。;
+	}
+
+[Type a username and a password to log in.]
+	{
+	de=Zum Anmelden Namen und Passwort eingeben.;
+	fr=Saisissez un nom et un mot de passe pour vous connecter.;
+	it=Inserisci nome e password per entrare.;
+	es=Escribe un nombre y una contraseña para entrar.;
+	zh-Hans=请输入用户名和密码以登录。;
+	}
+
 [CANCEL]
 	{
 	de=ABBRUCH;
@@ -1188,6 +1206,42 @@
 	it=Recupero dei Boneyards… {percent}%;
 	es=Obteniendo los Boneyards… {percent}%;
 	zh-Hans=正在获取 Boneyards… {percent}%;
+	}
+
+[Checking Total Annihilation's files…]
+	{
+	de=Die Dateien von Total Annihilation werden geprüft…;
+	fr=Vérification des fichiers de Total Annihilation…;
+	it=Controllo dei file di Total Annihilation…;
+	es=Comprobando los archivos de Total Annihilation…;
+	zh-Hans=正在检查 Total Annihilation 的文件…;
+	}
+
+[Checking for a newer Open Annihilation…]
+	{
+	de=Suche nach einer neueren Version von Open Annihilation…;
+	fr=Recherche d'une version plus récente d'Open Annihilation…;
+	it=Ricerca di una versione più recente di Open Annihilation…;
+	es=Buscando una versión más reciente de Open Annihilation…;
+	zh-Hans=正在检查 Open Annihilation 的新版本…;
+	}
+
+[Checking for a newer Boneyards…]
+	{
+	de=Suche nach einer neueren Version der Boneyards…;
+	fr=Recherche d'une version plus récente des Boneyards…;
+	it=Ricerca di una versione più recente dei Boneyards…;
+	es=Buscando una versión más reciente de los Boneyards…;
+	zh-Hans=正在检查 Boneyards 的新版本…;
+	}
+
+[Starting again to enter the Boneyards…]
+	{
+	de=Neustart, um die Boneyards zu betreten…;
+	fr=Redémarrage pour entrer dans les Boneyards…;
+	it=Riavvio per entrare nei Boneyards…;
+	es=Reiniciando para entrar en los Boneyards…;
+	zh-Hans=正在重新启动以进入 Boneyards…;
 	}
 
 [Matchmaking is not open for this account.]

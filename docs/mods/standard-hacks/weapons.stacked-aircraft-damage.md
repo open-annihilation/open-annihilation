@@ -52,7 +52,7 @@ Distance, armour and edge effectiveness are as in 3.1c.
 
 ### Implementation notes
 
-- `Match::detonate_area` in `src/sim/match-runtime/src/tick_projectiles.cpp`, with
+- `Match::detonate_area` in `src/totala/sim/match-runtime/src/tick_projectiles.cpp`, with
   `Match::list_stacked_aircraft` in `off_map_targets.cpp` and `strike_stacked_aircraft` in
   `blast_targets.hpp`.
 - Tests: `match-mod-rules`.

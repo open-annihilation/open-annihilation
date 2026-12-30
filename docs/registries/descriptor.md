@@ -5,7 +5,10 @@ packages are downloaded. The same text is a `registry.yaml` on the server
 and an `.oareg` file a player opens. OA reads at most 64 KiB. The text is
 UTF-8 YAML without a byte-order mark. A key named twice is refused, and a
 key this version does not know is refused. Strings may be plain, single
-quoted or double quoted; OA's own writer double-quotes every string.
+quoted or double quoted; OA's own writer double-quotes every string. A
+descriptor does not name a game. Which game a package is for is
+`supportedGames` on its catalogue entry. An entry that omits the member is
+for Total Annihilation, and a language pack's is for every base game.
 
 [examples/registry.yaml](examples/registry.yaml) is a signed direct
 registry. [examples/example.oareg](examples/example.oareg) is the same kind
@@ -21,7 +24,7 @@ of file for a registry that uses the download API. The schema is
 | `name` | yes | 1 to 64 bytes of UTF-8, with no control character (C0, DEL, or U+007F to U+009F) and no byte that is not UTF-8. The short name, used everywhere except the card's heading. |
 | `title` | no | The card's heading, 1 to 96 characters when present. A character is one Unicode scalar value. Absent or omitted on write when empty: the card heads with `name`. |
 | `description` | no | A paragraph on the card, under the address and the refresh lines, 1 to 400 characters when present, counted the same way as `title`. Absent or omitted on write when empty: the card shows no paragraph. |
-| `author` | no | Who publishes the registry, 1 to 64 bytes of UTF-8 when present, with no control character, the same rule as `name`. Absent or omitted on write when empty. A built-in registry shows a maker's mark when this is Open Annihilation or Cavedog Entertainment ([the Library](../library.md)). |
+| `author` | no | Who publishes the registry, 1 to 64 bytes of UTF-8 when present, with no control character, the same rule as `name`. Absent or omitted on write when empty. A built-in registry shows a maker's mark when this is Open Annihilation or the developer ([the Library](../library.md)). |
 | `icon` | no | `oa`, and nothing else. A built-in registry that names it shows the logo the game ships, and a catalogue `icon` does not replace that logo. An `.oareg` a player adds cannot name it. Absent or omitted on write when unset. Not stored in `Registries.yaml`. |
 | `homepage` | no | An `http` or `https` address, opened only in a browser. |
 | `catalogue` | yes | An `http` or `https` address with no query. The catalogue file. |

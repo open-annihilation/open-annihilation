@@ -234,6 +234,7 @@ void test_texts() {
         "    <comment>Open Annihilation replay</comment>\n"
         "    <sub-class-of type=\"application/zip\"/>\n"
         "    <glob pattern=\"*.oademo\"/>\n"
+        "    <glob pattern=\"*.tkd\"/>\n"
         "  </mime-type>\n"
         "  <mime-type type=\"application/x-ta-demo\">\n"
         "    <comment>TA Demo recording</comment>\n"
@@ -1613,9 +1614,9 @@ void test_keys_off_registers_the_other_seven() {
     static_cast<void>(RegDeleteKeyW(HKEY_CURRENT_USER, parent.c_str()));
 }
 
-/// The ninth type is written beside the eight. .tad gains only an OpenWithProgids value.
-/// Withdrawing the replay type leaves the eight, and leaves a .tad default another program
-/// wrote.
+/// The ninth type is written beside the eight. .tkd names the same program as .oademo. .tad
+/// gains only an OpenWithProgids value. Withdrawing the replay type leaves the eight, and
+/// leaves a .tad default another program wrote.
 void test_replay_windows() {
     const std::wstring parent = L"Software\\OpenAnnihilationFileTypesTest";
     const std::wstring scratch = parent + L"\\" + std::to_wstring(GetCurrentProcessId()) + L"-" +
@@ -1638,8 +1639,11 @@ void test_replay_windows() {
 
     done = file_types::register_replay_windows(executable, places);
     OA_CHECK(done.supported && done.changed && done.error.empty());
-    OA_CHECK(done.lines.size() == 7);
+    OA_CHECK(done.lines.size() == 10);
     OA_CHECK(read_value(classes + L"\\.oademo", nullptr) == L"OpenAnnihilation.Replay");
+    OA_CHECK(read_value(classes + L"\\.tkd", nullptr) == L"OpenAnnihilation.Replay");
+    OA_CHECK(read_value(classes + L"\\.tkd", L"Content Type") == L"application/x-oademo");
+    OA_CHECK(read_value(classes + L"\\.tkd\\OpenWithProgids", L"OpenAnnihilation.Replay") == L"");
     OA_CHECK(read_value(classes + L"\\.oademo", L"Content Type") == L"application/x-oademo");
     OA_CHECK(
         read_value(classes + L"\\.oademo\\OpenWithProgids", L"OpenAnnihilation.Replay") == L""
@@ -1667,6 +1671,9 @@ void test_replay_windows() {
     OA_CHECK(!read_value(classes + L"\\.oademo", nullptr));
     OA_CHECK(!read_value(classes + L"\\.oademo", L"Content Type"));
     OA_CHECK(!read_value(classes + L"\\.oademo\\OpenWithProgids", L"OpenAnnihilation.Replay"));
+    OA_CHECK(!read_value(classes + L"\\.tkd", nullptr));
+    OA_CHECK(!read_value(classes + L"\\.tkd", L"Content Type"));
+    OA_CHECK(!read_value(classes + L"\\.tkd\\OpenWithProgids", L"OpenAnnihilation.Replay"));
     OA_CHECK(!key_exists(classes + L"\\OpenAnnihilation.Replay"));
     OA_CHECK(!read_value(classes + L"\\.tad\\OpenWithProgids", L"OpenAnnihilation.Replay"));
     OA_CHECK(read_value(classes + L"\\.tad", nullptr) == L"Some.Other.Demo");

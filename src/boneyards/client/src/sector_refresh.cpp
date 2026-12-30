@@ -37,7 +37,6 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr int32_t kSleepSliceMs = 20;
-constexpr uint32_t kFrontendClockHz = 30;
 // The frontend clock turns over to 0 here, matching
 // oa::base::game_loop::scaled_clock_turn. Kept as a number so this module
 // does not link the game loop.

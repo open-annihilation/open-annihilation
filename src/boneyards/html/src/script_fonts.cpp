@@ -3,10 +3,12 @@
 
 // The pages' glyph chain, drawn with FreeType as one-bit coverage.
 
+#include "oa/base/text/encoding.hpp"
 #include "oa/boneyards/html_scripts.hpp"
 
 #include "oa/platform/text_font.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <exception>
@@ -30,13 +32,6 @@ constexpr int32_t k_max_em = 255;
 constexpr int32_t k_emoji_weight = 400;
 constexpr FT_Pos k_pixel = 64;
 constexpr uint8_t k_full = 0xFF;
-constexpr int32_t k_cp1252_high_first = 0x80;
-constexpr int32_t k_cp1252_high_count = 0x20;
-constexpr uint16_t k_cp1252_high[k_cp1252_high_count] = {
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
-};
 
 // DejaVu takes the page face's em. CJK and emoji take the size the engine
 // draws beside a sans face of that em: six sevenths, but no less than the
@@ -88,6 +83,8 @@ struct FallbackFonts {
     // Filled on the first CJK lookup. fallback_has is const; the open is not.
     mutable std::unique_ptr<oa::platform::text_font::FontStack> cjk;
     mutable bool cjk_tried = false;
+    // The faces of the language shown that `cjk` holds.
+    mutable std::optional<uint64_t> cjk_faces;
 };
 
 namespace {
@@ -266,6 +263,7 @@ std::string g_directory;
 FallbackFonts* g_shared = nullptr;
 FallbackFonts* g_override = nullptr;
 bool g_tried = false;
+FollowFaces g_follow = nullptr;
 
 std::filesystem::path text_font_directory(const char* path) {
     if (path == nullptr || path[0] == '\0')
@@ -309,16 +307,18 @@ bool cjk_face_wanted(oa::platform::text_font::Face which) {
 }
 
 oa::platform::text_font::FontStack* cjk_stack(const FallbackFonts& fonts) {
-    if (fonts.cjk_tried)
-        return fonts.cjk.get();
-    fonts.cjk_tried = true;
-    if (fonts.text_fonts.empty())
-        return nullptr;
-    try {
-        fonts.cjk = oa::platform::text_font::FontStack::open(fonts.text_fonts);
-    } catch (const std::exception&) {
-        fonts.cjk.reset();
+    if (!fonts.cjk_tried) {
+        fonts.cjk_tried = true;
+        if (fonts.text_fonts.empty())
+            return nullptr;
+        try {
+            fonts.cjk = oa::platform::text_font::FontStack::open(fonts.text_fonts);
+        } catch (const std::exception&) {
+            fonts.cjk.reset();
+        }
     }
+    if (g_follow != nullptr && fonts.cjk != nullptr)
+        g_follow(fonts.cjk.get(), fonts.cjk_faces);
     return fonts.cjk.get();
 }
 
@@ -337,10 +337,8 @@ bool cjk_wanted(const FallbackFonts& fonts, uint32_t code_point, bool bold) {
     return chosen.has_value() && cjk_face_wanted(*chosen);
 }
 
-bool draw_cjk(FallbackFonts& fonts, uint32_t code_point, int32_t em, bool bold, ScriptGlyph* out) {
+oa::platform::text_font::Style text_style(int32_t em, bool bold) {
     using namespace oa::platform::text_font;
-    if (!cjk_wanted(fonts, code_point, bold) || fonts.cjk == nullptr)
-        return false;
     int32_t pixels = em;
     if (pixels < 1)
         pixels = 1;
@@ -351,7 +349,17 @@ bool draw_cjk(FallbackFonts& fonts, uint32_t code_point, int32_t em, bool bold, 
     style.weight = bold ? Weight::bold : Weight::regular;
     style.rendering = Rendering::mono;
     style.least_cjk_pixel_size = related_em(pixels);
-    const std::optional<Coverage> coverage = fonts.cjk->draw(utf8_of(code_point), style);
+    return style;
+}
+
+/// Draws UTF-8 text from the text faces, which must be open.
+bool draw_text(
+    FallbackFonts& fonts,
+    std::string_view text,
+    const oa::platform::text_font::Style& style,
+    ScriptGlyph* out
+) {
+    const std::optional<oa::platform::text_font::Coverage> coverage = fonts.cjk->draw(text, style);
     if (!coverage.has_value() || coverage->width < 0 || coverage->height < 0)
         return false;
     const auto bytes =
@@ -365,18 +373,31 @@ bool draw_cjk(FallbackFonts& fonts, uint32_t code_point, int32_t em, bool bold, 
     out->width = coverage->width;
     out->rows = coverage->height;
     out->coverage = fonts.scratch.empty() ? nullptr : fonts.scratch.data();
+    if (fonts.cjk->pack_face_count() == 0)
+        return true;
+    // The stack's rows are taller than a page's. Without the empty ones above
+    // the letters a language's text stands on the page's own baseline.
+    const auto row = static_cast<std::size_t>(out->width);
+    while (out->rows > 0 && std::all_of(out->coverage, out->coverage + row, [](uint8_t value) {
+               return value == 0;
+           })) {
+        out->coverage += row;
+        --out->rows;
+        --out->top;
+    }
     return true;
+}
+
+bool draw_cjk(FallbackFonts& fonts, uint32_t code_point, int32_t em, bool bold, ScriptGlyph* out) {
+    return cjk_wanted(fonts, code_point, bold) && fonts.cjk != nullptr &&
+           draw_text(fonts, utf8_of(code_point), text_style(em, bold), out);
 }
 
 } // namespace
 
 int32_t markup_cp1252_byte(uint32_t code_point) {
-    if (code_point < 0x80 || (code_point >= 0xA0 && code_point <= 0xFF))
-        return static_cast<int32_t>(code_point);
-    for (int32_t i = 0; i < k_cp1252_high_count; ++i)
-        if (k_cp1252_high[i] == code_point)
-            return k_cp1252_high_first + i;
-    return -1;
+    const auto byte = oa::base::text::code_page_byte(code_point);
+    return byte ? *byte : -1;
 }
 
 bool markup_character_visible(uint32_t code_point) {
@@ -404,10 +425,7 @@ int32_t markup_characters(const char* text, int32_t length, uint32_t* out, int32
         decoded.resize(static_cast<std::size_t>(length));
         for (int32_t i = 0; i < length; ++i) {
             const auto byte = static_cast<uint8_t>(text[i]);
-            decoded[static_cast<std::size_t>(i)] =
-                byte >= k_cp1252_high_first && byte < k_cp1252_high_first + k_cp1252_high_count
-                    ? k_cp1252_high[byte - k_cp1252_high_first]
-                    : byte;
+            decoded[static_cast<std::size_t>(i)] = oa::base::text::code_page_character(byte);
         }
     }
     const int32_t count = static_cast<int32_t>(decoded.size());
@@ -427,6 +445,10 @@ void page_fonts_set_directory(const char* directory) {
         fallback_fonts_close(g_shared);
         g_shared = nullptr;
     }
+}
+
+void page_fonts_follow(FollowFaces follow) {
+    g_follow = follow;
 }
 
 void page_script_fonts_use(FallbackFonts* fonts) {
@@ -500,6 +522,20 @@ bool fallback_lookup(void* user, uint32_t code_point, int32_t em, bool bold, Scr
             return true;
     }
     return false;
+}
+
+bool fallback_word(
+    FallbackFonts* fonts, std::string_view text, int32_t em, bool bold, ScriptGlyph* out
+) {
+    if (fonts == nullptr || out == nullptr)
+        return false;
+    oa::platform::text_font::FontStack* const stack = cjk_stack(*fonts);
+    if (stack == nullptr || stack->pack_face_count() == 0)
+        return false;
+    const auto style = text_style(em, bold);
+    const auto shaped = stack->shape(text, style);
+    return shaped && !shaped->empty() && stack->draws(text, style.weight) &&
+           draw_text(*fonts, text, style, out);
 }
 
 bool fallback_has(const FallbackFonts* fonts, uint32_t code_point, bool bold) {

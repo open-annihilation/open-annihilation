@@ -41,9 +41,12 @@ away. The panel's own key is **Keys overlay**
 (`ui.keys-overlay`), Primary+/ by default (Cmd+/ on a Mac), and it moves
 in the editor.
 
-Resting the pointer on an order button shows that order's name in the
-bottom panel, and its description ending with its key. A build button's
-cost line ends with its cell's key when that cell has one. While you place
+Resting the pointer on an order button shows the order's name in the
+bottom panel. The next line shows its description and key. A build button's
+cost line ends with its cell's key when that cell has one. With the in-game
+menu open, moving the pointer to the top or bottom bar keeps the last
+unit's name, health and task in view. Moving it onto the menu clears
+the readout. While you place
 a building that can turn, the hint beside it is made from the rotate key and
 the wheel you have bound, such as "Press /, or Alt+wheel, to rotate".
 
@@ -120,6 +123,12 @@ picture back.
 place, and whether clicks give orders with the right or the left button.
 A click on a button, or on a role, opens the change for it.
 
+In Total Annihilation's left-click interface, **Select** and **Command**
+share the left button by default. If you give **Command** its own button,
+use that button for the order under the pointer. **Select** still picks
+units, draws a selection box and confirms an order you have already chosen.
+Hold Ctrl and click with **Select** to force an attack.
+
 ### Your edits
 
 Every change is an edit: the footer counts them ("2 unsaved edits") beside
@@ -183,6 +192,9 @@ them alone.
 and Ctrl+Pause, and they move in the editor. On a Mac, Cmd+P does the same
 during a match, without needing a Pause key.
 
+In Total Annihilation, loading a saved game resumes play immediately,
+even if you saved while paused. Restart starts the battle running too.
+
 **Game menu** (`game.menu`) is F2 and Ctrl+F2, and it moves in the editor.
 F2 opens the game menu; Mac keyboards may require Fn+F2. In a local match,
 Resume or another press of F2 closes the menu and resumes the simulation,
@@ -190,13 +202,33 @@ including a pause set with Pause or Cmd+P. In a shared match, closing the
 menu leaves the synchronized pause unchanged; use Pause or Cmd+P to toggle
 it.
 
+In a game you play alone, Tab (`select.next-primary`) makes the next
+selected unit primary. Shift+Tab goes back one. In a shared game Tab
+opens the allies menu (`game.team-menu`). H opens Share. Escape or a
+controller's B closes Share without giving anything away. The battle
+keeps running.
+
+A white frame marks one button of the game menu, Resume as it opens. The
+arrow keys move the frame at once, and Space presses the button it is on.
+A press moves the frame to the button pressed, and when the window that
+button opened closes, the frame is still there. Return presses the menu's
+own default, Resume, wherever the frame is.
+
+Each button answers the letter it underlines, and no other. On the pages of
+Options the letters differ: Cancel is A on Sound and Visuals and C on
+Interface, where OK is K. The right mouse button presses a button as the
+left one does. The wheel does nothing in these menus, and the battle behind
+them keeps its view.
+
 Tab and Shift+Tab move through the game menu and the options it opens, and
 show the focus ring. The first item is already focused, with no ring, and
-the first Tab moves on to the next. Once the ring shows, the arrow keys
-move it, and Left and Right step a slider. Return presses the focused
-control and hides the ring. Until you press Tab, Return still presses the
-menu's own default, and the arrow keys do what they did before. Escape
-resumes.
+the first Tab moves on to the next. The arrow keys then move the ring, and
+Left and Right step a slider. While the ring shows, Return presses the
+focused control and hides the ring. Escape resumes.
+
+In the lists of Load Game and Save Game a press picks a game, with either
+mouse button, and Up and Down go on from there. A double press loads that
+game or saves over it, as OK does. In Load Game, Space loads it too.
 
 **Focus the panel's buttons** (`ui.hud-focus`) is unbound. During a match
 F6 is Go to bookmark 2, and there is no free chord, so bind this in the
@@ -204,7 +236,11 @@ editor if you want it. While it is on, Tab and Shift+Tab move a ring over
 the order buttons and the build page. The arrows move that ring once it is
 showing. Return presses the focused button and hides the ring. Escape, or
 the action again, returns to the battlefield. Until the ring shows, every
-other key does what it does today. The build cells stay unbound.
+other key does what it does today. The build cells stay unbound. In a
+Kingdoms battle the same keys move through the order buttons and the build
+buttons on screen. A layout that moves
+Tab, the arrows, Return or Escape does not move that focus: those keys do,
+while it is on.
 [Accessibility](accessibility.md#the-keyboard) is the same account for
 every screen.
 
@@ -213,8 +249,9 @@ editor. Escape still closes the chat line and Open Annihilation's own
 screens, which that binding cannot take away
 ([Escape's one fixed job](keys.md#escapes-one-fixed-job)). Escape first
 cancels an armed command, then clears the selection. With
-**Escape opens the game menu** enabled under Settings › User Interface, another
-press opens the game menu when there is nothing left to cancel. Escape
+**Escape opens the game menu** on under Settings › User Interface, as it is by
+default, another press opens the game menu when there is nothing left to
+cancel. Kingdoms takes Escape in the same order. Escape
 closes the open game menu as Resume does. Canceling a surrender dialog or
 closing a team panel does not clear an explicit simulation pause.
 
@@ -260,9 +297,9 @@ acceleration, Alt and a left drag on the battlefield turns the camera
 about the point under the pointer (Option on a Mac), and Alt, Shift and a
 left drag pans it. Alt and a middle drag turns it too, and in the rotated
 view a middle drag pans while **Middle-click pans** is on. Alt+R puts the
-classic view back, and Alt+U turns **Unlocked Camera** on or off. While
-an order or a building is armed, Alt and a click places it unsnapped
-instead. The rotated view needs a graphics card SDL can draw on through
+classic view back and keeps the middle of the view where it is, and Alt+U
+turns **Unlocked Camera** on or off. While an order or a building is armed,
+Alt and a click places it unsnapped instead. The rotated view needs a graphics card SDL can draw on through
 Metal or Vulkan ([Graphics](settings.md#graphics)); with Hardware
 acceleration Off or Basic, or where neither can be used, Alt and its drags
 and keys keep their classic use.
@@ -295,9 +332,17 @@ the view**, in Settings › Controls, changes that: On a double press is the
 default, Never leaves the view, and On every press centres it when the
 group is already exactly the selection, however long after the last press,
 which is what 0.8.6 did. 3.1c leaves the view where it is on a first press
-and on a second. The view goes to the average of the units' positions, and
-the camera does not start following a unit. T follows the selection. Home
-centres on the selected unit and does not follow it.
+and on a second. The view goes to the average of the places the units are
+drawn, and the camera does not start following a unit. T follows the
+selection. Home centres on the selected unit and does not follow it.
+
+Ctrl+C, T, N, F3 and Home each show the unit they go to in the middle of the
+battlefield, on high ground as on low. In Total Annihilation 3.1c, F3 alone
+leaves a unit on high ground a little above the middle.
+
+The view can be moved while the game is paused: the arrow keys, the screen's
+edges, Ctrl+C and T all move it, so you can look round before you go on. In
+3.1c only the minimap moves it then.
 
 A gamepad's group buttons centre on the group when it is already exactly
 the selection. With the groups grip held, a tap selects the group and a
@@ -432,8 +477,9 @@ the view scrolls.
 ## Panning
 
 **Pan** (`pointer.pan`) is the middle button by default, and it moves in
-the editor. A middle click on the battlefield starts a pan. A small mark stays where
-you clicked, and the view scrolls from that mark towards the pointer. Close
+the editor. Clear the binding to stop the middle button from panning.
+With the default binding, a middle click on the battlefield starts a pan.
+A mark stays where you clicked. The view scrolls towards the pointer. Close
 to the mark the view stays still. Further away it speeds up, up to the
 game's Scroll speed, and the pointer shows the way. Another mouse button, a
 turn of the wheel, any key or leaving the window stops the pan, and that
@@ -471,20 +517,39 @@ A screen opens on the control it has always opened on, and no focus ring is
 drawn. Tab moves to the next control in the order below, and Shift+Tab to
 the previous one, and the ring appears on the control they land on. The
 first Tab leaves the control the screen opened on. The Sound, Visuals,
-Interface and Music pages open with no control of their own focused: there
-the first Tab puts the ring on the first control. The main menu reports
-Single player as focused and draws nothing new; the first Tab leaves it for
-the next control and the ring appears there. Tab and Shift+Tab wrap at the
-ends of the order.
+Interface and Music pages open on OK. The main menu reports Single player
+as focused and draws nothing new; the first Tab leaves it for the next
+control and the ring appears there. Tab and Shift+Tab wrap at the ends of
+the order.
 
-Until you press Tab, Enter, Space, the arrows and a button's underlined
-letter do what they have always done. Once the ring is showing, the arrows
-still move by place, to the next and previous control or to the nearest one
-above or below, and the ring follows them. Enter presses the focused button
-and hides the ring. Space presses it and leaves the ring showing. On a
-control that is not a button, Enter, once the ring is showing, presses the
-button that screen uses for Enter. Escape leaves a screen as it always has.
-On the main menu Escape does nothing.
+A button you press, with the mouse or by its letter, takes the focus and
+keeps the lit outline after you let go, as in 3.1c. Select Map, Load Game
+and the Options open over the screen you were on, and when they close the
+outline is where you left it. The main menu lights no outline this way.
+
+Before you press Tab, Enter presses the screen's default button. On the
+main menu it opens Single player. On New Campaign it opens the briefing,
+and on Skirmish it starts the battle. On a page of Options it closes that
+page and leaves Options open. Escape on Options or any of its pages saves
+the changes and closes Options with the same click as OK. Cancel discards
+the changes. On other menus Escape goes back with the sound of Previous
+Menu. While the picture of a won mission shows, or the score bars count up,
+Escape goes straight to the results. Escape on a mission's results returns
+to the main menu. It does nothing on the main menu itself or on skirmish
+and multiplayer scores. After a campaign's last mission the ending still
+plays. In Kingdoms, Escape under **Victory** or **Defeat** opens the
+results at once, and the next Escape chooses **Main Menu**. On the results
+of a campaign's last chapter it plays the ending first.
+
+After Tab, Enter presses the focused button and hides the ring. If you stay
+on that screen, another Enter presses the same button. Moving the pointer
+gives Enter back to the screen. On a control without a button action, Enter
+uses the screen's default. Space presses the focused button without hiding
+the ring, and before Tab the button that holds the lit outline: Single
+player on the main menu, Select on Select Connection, Next on Create New
+Game. On a list of campaigns, missions, maps or saved unit lists it does
+what Enter does there. The arrows move between controls by position. An underlined letter
+presses its button unless you're typing in a text box.
 [Accessibility](accessibility.md#the-focus-ring) says how the ring works
 on these screens and the others.
 
@@ -506,9 +571,11 @@ On the other screens Tab reads the screen:
 - **Single player.** Down the column: New Campaign, Skirmish, Options, Load
   Game, Previous Menu. Any Mission, when it can take the keyboard, is a
   column of its own to the right and comes after that column.
-- **A new campaign, and Any mission.** The side, then the campaign or
-  mission list, then the difficulty, Mutators, the brain seat, Start and
-  Previous Menu.
+- **A new campaign, and Any mission.** The side, then the campaign list and
+  the mission list, then the difficulty, Mutators, the brain seat, Start and
+  Previous Menu. Both buttons open the same screen. A double-click on a
+  campaign only picks it; Start, or a double-click on a mission, opens the
+  briefing of the mission picked.
 - **Load game.** The list of saved games, the name, Load, Delete, Cancel.
   Enter on the list, the name or Load loads the game, or saves it under
   the name, as it always has. With the ring on Delete or Cancel, Enter
@@ -517,16 +584,20 @@ On the other screens Tab reads the screen:
   group (name, side, colour, team, metal, energy, and a computer's brain),
   then Select Map, Mutators, Start and Previous Menu.
 - **Map selection.** The map list, then More maps… while that button shows,
-  then Load, then Previous Menu. Enter on the map list, once the ring is
-  showing, chooses the map as a double-click does. With the ring hidden,
-  Enter on the list does nothing.
+  then Load, then Previous Menu. Enter on the list chooses the highlighted
+  map and closes Select Map, just like a double-click. This works from the
+  moment the list opens, even with the ring hidden.
 - **Options, Sound, Visuals, Speeds and Music.** The section buttons, then
   that page's settings. On Music the track buttons are one row.
 - **Briefing.** Start, then Back, then No Narration. Page Up and Page Down
-  turn the pages, whichever control is focused.
-- **The campaign's end.** Start, then Back, then the rest of that column.
-  Page Up and Page Down move through the mission list, whichever control is
-  focused.
+  turn the pages, whichever control is focused. Opened from the game menu
+  during a mission, Enter and Escape press OK, which goes back to the menu.
+- **The campaign's end.** Start, then Main Menu, then the rest of the screen.
+  The screen opens on the mission list, so Up and Down pick a mission at
+  once, and Left and Right leave the list for the buttons. Page Up and Page
+  Down move through the list, whichever control is focused. A click picks a
+  mission, a double-click starts it as Start does, and Escape returns to
+  the main menu.
 
 A slider changes from the keyboard the same way a drag changes it. Left and
 Right move it one step. Page Up and Page Down move it a larger step, a
@@ -537,3 +608,15 @@ selection. That includes the list of saved games, a new campaign's lists
 and the map list. While you type a saved game's name, Left, Right, Home
 and End stay with the name, as they always have, and every letter goes to
 the name wherever the ring is.
+
+In both games, click or tap the screen to skip a film, including the
+credits. You can also press Escape, Enter, Space, Tab, Backspace or any
+key that types a character. Keypad digits and the decimal point work
+with Num Lock on. Delete, the arrows and the function keys leave the
+film playing.
+
+In Total Annihilation, A, B and Start on a gamepad also skip the film.
+In Kingdoms, Alt skips it and gamepad buttons leave it playing.
+
+In the battle room's Unit Restrictions, the wheel scrolls the list of units.
+3.1c has only the slider beside it.

@@ -15,19 +15,16 @@ minimap dot is a marker. That marker is read from a second picture of the
 same ten peewees standing far enough apart that the markers do not touch.
 The other modes leave the dot's outline as it was.
 """
-import argparse
 import math
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import fail
+from native_offline import preferences_text
+from native_pictures import components, read_ppm, span
+
 
 WIDTH = 640
 HEIGHT = 480
@@ -124,10 +121,6 @@ MARK_OFF_RGB = rgb(MARK_OFF)
 MARK_RGB = {mode: rgb(index) for mode, index in MARKS.items()}
 
 
-def quoted(text):
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def preferences(path, mode):
     """Writes one fresh preferences file. The skirmish section keeps one backslash."""
     rows = [
@@ -141,11 +134,7 @@ def preferences(path, mode):
         rows.append((section + f"Player{player}Color", str(player)))
         rows.append((section + f"Player{player}AllyGroup", "5"))
         rows.append((section + f"Player{player}Side", str(player % 2)))
-    lines = ["open-annihilation-preferences 1",
-            '"open-annihilation.update-check" "never"',
-            '"open-annihilation.content-updates" "never"']
-    lines.extend(quoted(key) + " " + quoted(value) for key, value in rows)
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text(preferences_text(*rows))
 
 
 def stage_text(step=UNIT_STEP):
@@ -163,70 +152,16 @@ def run(native, game_dir, workdir, mode, step=UNIT_STEP, snapshot_name=None):
     stage = workdir / "armies.stage"
     stage.write_text(stage_text(step))
     snapshot = workdir / (snapshot_name or f"{mode}.ppm")
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--mute", "--skip-intro",
-         "--headless-check", "--match-ticks", "1", "--seed", "1", "--resolution", "640x480",
-         "--camera", f"{CAMERA_X},{CAMERA_Z}", "--stage", str(stage), "--snapshot", str(snapshot),
-         "--preferences-file", str(workdir / "preferences.conf"), "--user-folder", str(user)],
-        cwd=workdir,
-        env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=TIMEOUT, check=False, capture_output=True, text=True, errors="replace")
+    result = native_check.play(
+        native, game_dir, workdir, "preferences", "--headless-check", "--match-ticks", 1, "--seed", 1,
+        "--resolution", "640x480", "--camera", f"{CAMERA_X},{CAMERA_Z}", "--stage", stage,
+        "--snapshot", snapshot, user_folder=user, status=None, timeout=TIMEOUT)
     return result, snapshot
-
-
-def fail(result, message):
-    if result is not None:
-        text = result.stdout + result.stderr
-        tail = text[-4000:]
-        print(tail, end="" if tail.endswith("\n") or not tail else "\n")
-    raise SystemExit(message)
-
-
-def read_ppm(path):
-    data = path.read_bytes()
-    if not data.startswith(b"P6\n"):
-        return None
-    header, _, pixels = data.partition(b"\n")
-    size, _, pixels = pixels.partition(b"\n")
-    depth, _, pixels = pixels.partition(b"\n")
-    try:
-        width, height = (int(part) for part in size.split())
-    except ValueError:
-        return None
-    if depth != b"255" or width != WIDTH or height != HEIGHT or len(pixels) != width * height * 3:
-        return None
-    return pixels
 
 
 def pixel(frame, x, y):
     at = (y * WIDTH + x) * 3
     return frame[at:at + 3]
-
-
-def components(points):
-    """Connected groups of pixels, each as a list of (x, y)."""
-    remaining = set(points)
-    groups = []
-    while remaining:
-        start = remaining.pop()
-        group = [start]
-        stack = [start]
-        while stack:
-            x, y = stack.pop()
-            for next_x, next_y in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-                neighbour = (next_x, next_y)
-                if neighbour in remaining:
-                    remaining.remove(neighbour)
-                    group.append(neighbour)
-                    stack.append(neighbour)
-        groups.append(group)
-    return groups
-
-
-def span(group):
-    xs = [x for x, _ in group]
-    ys = [y for _, y in group]
-    return max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
 
 
 def unit_band(player):
@@ -662,9 +597,7 @@ def check_spaced_minimap(native, game_dir, workdir):
     placed = check_players(off_result.stdout + off_result.stderr, SPACED_STEP)
     if placed:
         fail(off_result, f"spaced off: {placed}")
-    off = read_ppm(off_snapshot)
-    if off is None:
-        fail(off_result, "the spaced off snapshot is not a 640x480 picture")
+    off = read_ppm(off_snapshot, (WIDTH, HEIGHT))[2]
     on_result, on_snapshot = run(
         native, game_dir, workdir, "achromatopsia", SPACED_STEP, "spaced-achromatopsia.ppm"
     )
@@ -673,9 +606,7 @@ def check_spaced_minimap(native, game_dir, workdir):
     placed = check_players(on_result.stdout + on_result.stderr, SPACED_STEP)
     if placed:
         fail(on_result, f"spaced achromatopsia: {placed}")
-    shown = read_ppm(on_snapshot)
-    if shown is None:
-        fail(on_result, "the spaced achromatopsia snapshot is not a 640x480 picture")
+    shown = read_ppm(on_snapshot, (WIDTH, HEIGHT))[2]
     problems = []
     anchor = ANCHOR_RGB["achromatopsia"]
     for player, body in enumerate(BODY_RGB):
@@ -722,18 +653,11 @@ def unchanged_block(off, mode_frame):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    arguments.native = arguments.native.absolute()
-    arguments.game_dir = arguments.game_dir.absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__)
+
     if len(PALETTE) != 256 * 3:
         raise SystemExit("the stock palette table is not 256 colours")
-    with tempfile.TemporaryDirectory(prefix="A06-", dir=arguments.scratch_root) as scratch:
+    with tempfile.TemporaryDirectory(prefix="colour-vision-", dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
         off_result, off_snapshot = run(arguments.native, arguments.game_dir, workdir, "off")
         if off_result.returncode != 0:
@@ -741,9 +665,7 @@ def main():
         placed = check_players(off_result.stdout + off_result.stderr)
         if placed:
             fail(off_result, placed)
-        off = read_ppm(off_snapshot)
-        if off is None:
-            fail(off_result, "the off snapshot is not a 640x480 picture")
+        off = read_ppm(off_snapshot, (WIDTH, HEIGHT))[2]
         frames = {}
         for mode in MODES:
             result, snapshot = run(arguments.native, arguments.game_dir, workdir, mode)
@@ -752,9 +674,7 @@ def main():
             placed = check_players(result.stdout + result.stderr)
             if placed:
                 fail(result, f"{mode}: {placed}")
-            frame = read_ppm(snapshot)
-            if frame is None:
-                fail(result, f"the {mode} snapshot is not a 640x480 picture")
+            frame = read_ppm(snapshot, (WIDTH, HEIGHT))[2]
             frames[mode] = frame
             snapshot.unlink()
         for mode, frame in frames.items():
@@ -787,4 +707,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "colour vision")

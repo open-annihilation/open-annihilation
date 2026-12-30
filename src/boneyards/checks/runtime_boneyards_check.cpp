@@ -13,10 +13,11 @@
 #include "galaxy_graphics.hpp"
 
 #include "oa/app/app.hpp"
-#include "oa/app/asset_files.hpp"
+#include "oa/data/defs/asset_files.hpp"
 #include "oa/app/check_host.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
+#include "oa/boneyards/html_scripts.hpp"
 #include "oa/boneyards/message_box.hpp"
 #include "oa/boneyards/rover_calls.hpp"
 #include "oa/boneyards/rover_replay.hpp"
@@ -24,10 +25,13 @@
 #include "oa/boneyards/screens/contents.hpp"
 #include "oa/boneyards/screens/navigator.hpp"
 #include "oa/boneyards/screens/profile.hpp"
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/system.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -951,6 +955,35 @@ int check_boneyards_login(const CheckHost& host) {
     return result;
 }
 
+// The Boneyards' pages draw the name of the language shown, each letter of it,
+// where an installed language pack brings that language.
+int check_page_letters() {
+    const oa::data::languages::Language& shown = oa::data::languages::interface_language();
+    if (shown.source != oa::data::languages::Source::installed)
+        return kEntryPassed;
+    const std::string name(shown.endonym);
+    std::array<uint32_t, 64> letters{};
+    const int32_t count = std::min(
+        by::html::markup_characters(
+            name.data(),
+            static_cast<int32_t>(name.size()),
+            letters.data(),
+            static_cast<int32_t>(letters.size())
+        ),
+        static_cast<int32_t>(letters.size())
+    );
+    for (int32_t at = 0; at < count; ++at)
+        if (!by::html::fallback_has(
+                by::html::page_script_fonts(), letters[static_cast<std::size_t>(at)], false
+            )) {
+            std::cerr << "boneyards entry check: the pages draw no letter " << at + 1 << " of "
+                      << name << '\n';
+            return kEntryLettersMissing;
+        }
+    std::cout << "boneyards entry check: the pages draw " << name << '\n';
+    return kEntryPassed;
+}
+
 // Enter Boneyards goes in as the B key through the overlay; after "-y" the
 // main menu's first update enters instead, which a few passes with no key
 // pressed must show. The idle passes then step the Boneyards GUI one
@@ -992,7 +1025,7 @@ int check_boneyards_entry(const CheckHost& host, const Options& options, std::si
             for (std::size_t pass = 0; pass < ticks; ++pass)
                 boneyards_pass(host);
             std::cout << "boneyards entry check: frontend state 7 after " << ticks << " ticks\n";
-            result = kEntryPassed;
+            result = check_page_letters();
             SDL_Event close{};
             close.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
             send(close);
@@ -1232,7 +1265,9 @@ int check_boneyards_post_login(const CheckHost& host, const Options& options, st
     if (probe.planets_drawn < kDrawnPlanetsNeeded)
         return kEntryMapNotDrawn;
 
-    const oa::data::defs::Files files = asset_files(*host.assets(host.context));
+    const auto files = oa::data::defs::asset_store_files(
+        host.assets(host.context), oa::data::defs::AssetLimit::file
+    );
     for (const char* name : {kGreenSlideSound, kBigButtonSound, kMoreSound}) {
         const auto at = std::find(heard.names.begin(), heard.names.end(), name);
         const std::string resource =

@@ -1,0 +1,741 @@
+open-annihilation reference cases, format 1
+checksum d1d9df50553a46b8
+What the game does in fixed cases, for options_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+interface_defaults cases 1
+name	self	first_change	change_count
+defaults	0:0	0	20
+
+interface_defaults changes 20
+buffer	offset	value
+0	4	0x01
+0	5	0x01
+0	6	0x01
+0	7	0x00
+0	8	0x0a
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	12	0x0a
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	16	0x20
+0	17	0x00
+0	18	0x00
+0	19	0x00
+0	20	0x0a
+0	21	0x00
+0	22	0x00
+0	23	0x00
+
+music_defaults cases 1
+name	self	first_change	change_count
+defaults	0:0	0	5
+
+music_defaults changes 5
+buffer	offset	value
+0	4	0x40
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x01
+
+sound_defaults cases 1
+name	self	first_change	change_count
+defaults	0:0	0	6
+
+sound_defaults changes 6
+buffer	offset	value
+0	4	0x20
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x01
+0	9	0x01
+
+visual_defaults cases 1
+name	self	first_change	change_count	first_call	call_count
+defaults	0:0	0	29	0	1
+
+visual_defaults changes 29
+buffer	offset	value
+0	4	0x80
+0	5	0x02
+0	6	0x00
+0	7	0x00
+0	8	0xe0
+0	9	0x01
+0	10	0x00
+0	11	0x00
+0	12	0x00
+0	13	0x00
+0	14	0x01
+0	15	0x01
+0	16	0x01
+0	17	0x01
+0	18	0x01
+0	19	0x00
+0	20	0x00
+0	21	0x00
+0	22	0x00
+0	23	0x00
+0	24	0x00
+0	25	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	29	0x65
+0	30	0x00
+0	31	0x00
+0	32	0x00
+
+visual_defaults calls 1
+called	argument_count	result	arguments
+0	1	0	0:0
+
+music_open_options cases 1
+name	self	parent	options	result	first_change	change_count	first_call	call_count
+bound	0:0	1:0	9	0:0	0	17	0	10
+
+music_open_options changes 17
+buffer	offset	value
+0	0	0x10
+0	1	0x83
+0	2	0xe7
+0	121	0x38
+0	137	0x38
+0	153	0x09
+0	158	0x12
+0	160	0x38
+0	162	0x12
+0	164	0x38
+0	166	0x12
+0	168	0x38
+0	171	0xfe
+0	172	0x42
+0	175	0xc8
+0	176	0x42
+2	129	0x01
+
+music_open_options calls 10
+called	argument_count	result	arguments
+0	1	0	0:0
+1	3	0	0:0	-3:0	1
+2	3	2:0	1:0	-3:0	-3:0
+3	2	0	0:0	2:0
+4	3	0	0:0	0	0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+5	2	0	2:0	100
+6	1	0	0:0
+
+music_refresh cases 4
+name	self	page_settings	page_slider	page_check	page_label	page_scale	page_span	settings_volume	settings_enabled	settings_speech	slider_maximum	slider_value	check_state	check_count	unit_state	unit_count	label_methods	first_change	change_count	first_call	call_count
+0	0:0	1:0	2:0	3:0	5:0	0x42fe0000	0x42c80000	0	0	0	100	7	1	5	1	5	6:0	0	2	0	3
+64	0:0	1:0	2:0	3:0	5:0	0x42fe0000	0x42c80000	64	1	1	100	7	1	5	1	5	6:0	2	2	3	3
+127	0:0	1:0	2:0	3:0	5:0	0x42fe0000	0x42c80000	127	1	0	100	7	1	5	1	5	6:0	4	2	6	3
+126	0:0	1:0	2:0	3:0	5:0	0x42fe0000	0x42c80000	126	1	1	100	7	1	5	1	5	6:0	6	2	9	3
+
+music_refresh changes 8
+buffer	offset	value
+2	125	0x00
+3	60	0x03
+2	125	0x32
+3	60	0x04
+2	125	0x64
+3	60	0x04
+2	125	0x63
+3	60	0x04
+
+music_refresh calls 12
+called	argument_count	result	arguments
+0	3	0	2:0	-3:0	0
+3	3	0	5:0	-2:0	0
+2	1	0	2:0
+0	3	0	2:0	-3:0	0
+3	3	0	5:0	-2:0	0
+1	1	0	2:0
+0	3	0	2:0	-3:0	0
+3	3	0	5:0	-2:0	0
+1	1	0	2:0
+0	3	0	2:0	-3:0	0
+3	3	0	5:0	-2:0	0
+1	1	0	2:0
+
+sound_refresh cases 5
+name	self	page_settings	page_check	page_unit	page_slider	page_label	page_scale	page_span	settings_volume	settings_enabled	settings_speech	slider_maximum	slider_value	check_state	check_count	unit_state	unit_count	label_methods	first_change	change_count	first_call	call_count
+0	0:0	1:0	3:0	4:0	2:0	5:0	0x42800000	0x42c80000	0	0	0	100	7	1	5	1	5	6:0	0	3	0	3
+32	0:0	1:0	3:0	4:0	2:0	5:0	0x42800000	0x42c80000	32	1	1	100	7	1	5	1	5	6:0	3	3	3	3
+64	0:0	1:0	3:0	4:0	2:0	5:0	0x42800000	0x42c80000	64	1	0	100	7	1	5	1	5	6:0	6	3	6	3
+63	0:0	1:0	3:0	4:0	2:0	5:0	0x42800000	0x42c80000	63	1	1	100	7	1	5	1	5	6:0	9	3	9	3
+disabled with speech	0:0	1:0	3:0	4:0	2:0	5:0	0x42800000	0x42c80000	32	0	1	100	7	1	5	1	5	6:0	12	3	12	3
+
+sound_refresh changes 15
+buffer	offset	value
+2	125	0x00
+3	60	0x03
+4	60	0x00
+2	125	0x32
+3	60	0x04
+4	60	0x04
+2	125	0x64
+3	60	0x04
+4	60	0x03
+2	125	0x62
+3	60	0x04
+4	60	0x04
+2	125	0x32
+3	60	0x03
+4	60	0x00
+
+sound_refresh calls 15
+called	argument_count	result	arguments
+0	3	0	2:0	-3:0	0
+3	3	0	5:0	-2:0	0
+2	1	0	2:0
+0	3	0	2:0	-3:0	0
+3	3	0	5:0	-2:0	0
+1	1	0	2:0
+0	3	0	2:0	-3:0	0
+3	3	0	5:0	-2:0	0
+1	1	0	2:0
+0	3	0	2:0	-3:0	0
+3	3	0	5:0	-2:0	0
+1	1	0	2:0
+0	3	0	2:0	-3:0	0
+3	3	0	5:0	-2:0	0
+2	1	0	2:0
+
+track_press cases 3
+name	self	slider_x	slider_y	slider_width	slider_height	slider_maximum	slider_value	slider_step	slider_press_x	slider_press_y	incbutton_x	incbutton_y	incbutton_width	incbutton_height	decbutton_x	decbutton_y	decbutton_width	decbutton_height	sbutton_x	sbutton_y	sbutton_width	sbutton_height	first_call	call_count
+left	0:0	263	217	157	13	100	50	1	283	223	408	217	12	13	263	217	12	13	335	217	13	13	0	14
+right	0:0	263	217	157	13	100	50	1	398	223	408	217	12	13	263	217	12	13	335	217	13	13	14	19
+reversed	0:0	428	174	25	121	6	6	1	440	256	428	174	25	21	428	274	25	21	430	195	22	22	33	19
+
+track_press calls 52
+called	argument_count	result	arguments
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+1	2	0	0:0	49
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+1	2	0	0:0	51
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+1	2	0	0:0	5
+
+slider_drag cases 3
+name	self	notice	slider_x	slider_y	slider_width	slider_height	slider_maximum	slider_value	slider_step	slider_press_x	slider_press_y	slider_state	incbutton_x	incbutton_y	incbutton_width	incbutton_height	decbutton_x	decbutton_y	decbutton_width	decbutton_height	sbutton_x	sbutton_y	sbutton_width	sbutton_height	note_code	note_source	note_event	msg_x	msg_y	first_call	call_count
+interior	0:0	4:0	263	217	157	13	100	50	1	379	223	2	408	217	12	13	263	217	12	13	335	217	13	13	3	3:0	5:0	379	223	0	9
+near center	0:0	4:0	263	217	157	13	100	50	1	341	223	2	408	217	12	13	263	217	12	13	335	217	13	13	3	3:0	5:0	341	223	9	9
+reversed	0:0	4:0	428	174	25	121	6	6	1	440	254	2	428	174	25	21	428	274	25	21	430	195	22	22	3	3:0	5:0	440	254	18	9
+
+slider_drag calls 27
+called	argument_count	result	arguments
+0	2	0	3:0	-3:0
+0	2	0	3:0	-3:0
+0	2	1	3:0	-3:0
+1	3	1:0	0:0	-3:0	0
+1	3	2:0	0:0	-3:0	0
+1	3	3:0	0:0	-3:0	0
+1	3	1:0	0:0	-3:0	0
+1	3	2:0	0:0	-3:0	0
+2	2	0	0:0	80
+0	2	0	3:0	-3:0
+0	2	0	3:0	-3:0
+0	2	1	3:0	-3:0
+1	3	1:0	0:0	-3:0	0
+1	3	2:0	0:0	-3:0	0
+1	3	3:0	0:0	-3:0	0
+1	3	1:0	0:0	-3:0	0
+1	3	2:0	0:0	-3:0	0
+2	2	0	0:0	49
+0	2	0	3:0	-3:0
+0	2	0	3:0	-3:0
+0	2	1	3:0	-3:0
+1	3	1:0	0:0	-3:0	0
+1	3	2:0	0:0	-3:0	0
+1	3	3:0	0:0	-3:0	0
+1	3	1:0	0:0	-3:0	0
+1	3	2:0	0:0	-3:0	0
+2	2	0	0:0	1
+
+track_hold cases 6
+name	self	slider_x	slider_y	slider_width	slider_height	slider_maximum	slider_value	slider_step	slider_press_x	slider_press_y	slider_state	slider_count	slider_delay	incbutton_x	incbutton_y	incbutton_width	incbutton_height	decbutton_x	decbutton_y	decbutton_width	decbutton_height	sbutton_x	sbutton_y	sbutton_width	sbutton_height	first_change	change_count	first_call	call_count
+held 30	0:0	263	217	157	13	100	49	1	283	223	1	30	30	408	217	12	13	263	217	12	13	334	217	13	13	0	1	0	0
+held 31	0:0	263	217	157	13	100	49	1	283	223	1	31	30	408	217	12	13	263	217	12	13	334	217	13	13	1	0	0	14
+held at 334	0:0	263	217	157	13	100	49	1	334	223	1	31	30	408	217	12	13	263	217	12	13	334	217	13	13	1	0	14	11
+held at 333	0:0	263	217	157	13	100	49	1	333	223	1	31	30	408	217	12	13	263	217	12	13	334	217	13	13	1	0	25	14
+held at 346	0:0	263	217	157	13	100	49	1	346	223	1	31	30	408	217	12	13	263	217	12	13	334	217	13	13	1	0	39	11
+held at 347	0:0	263	217	157	13	100	49	1	347	223	1	31	30	408	217	12	13	263	217	12	13	334	217	13	13	1	0	50	19
+
+track_hold changes 1
+buffer	offset	value
+0	141	0x1f
+
+track_hold calls 69
+called	argument_count	result	arguments
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+1	2	0	0:0	48
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+1	2	0	0:0	48
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+1	2	0	0:0	50
+
+thumb_position cases 6
+name	self	value	slider_x	slider_y	slider_width	slider_height	slider_maximum	slider_value	slider_step	slider_press_x	slider_press_y	incbutton_x	incbutton_y	incbutton_width	incbutton_height	decbutton_x	decbutton_y	decbutton_width	decbutton_height	sbutton_x	sbutton_y	sbutton_width	sbutton_height	first_change	change_count	first_call	call_count
+music49	0:0	49	263	217	157	13	100	50	1	283	223	408	217	12	13	263	217	12	13	335	217	13	13	0	2	0	6
+music51	0:0	51	263	217	157	13	100	50	1	283	223	408	217	12	13	263	217	12	13	335	217	13	13	2	2	6	6
+music100	0:0	100	263	217	157	13	100	50	1	283	223	408	217	12	13	263	217	12	13	335	217	13	13	4	2	12	6
+music0	0:0	0	263	217	157	13	100	50	1	283	223	408	217	12	13	263	217	12	13	335	217	13	13	6	2	18	6
+list5	0:0	5	428	174	25	121	6	6	1	440	256	428	174	25	21	428	274	25	21	430	195	22	22	8	2	24	6
+list0	0:0	0	428	174	25	121	6	6	1	440	256	428	174	25	21	428	274	25	21	430	195	22	22	10	2	30	6
+
+thumb_position changes 12
+buffer	offset	value
+0	125	0x31
+3	4	0x4e
+0	125	0x33
+3	4	0x50
+0	125	0x64
+3	4	0x8c
+0	125	0x00
+3	4	0x13
+0	125	0x05
+3	8	0xcc
+0	125	0x00
+3	8	0xfc
+
+thumb_position calls 36
+called	argument_count	result	arguments
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+
+track_threshold cases 4
+name	self	slider_x	slider_y	slider_width	slider_height	slider_maximum	slider_value	slider_step	slider_press_x	slider_press_y	incbutton_x	incbutton_y	incbutton_width	incbutton_height	decbutton_x	decbutton_y	decbutton_width	decbutton_height	sbutton_x	sbutton_y	sbutton_width	sbutton_height	first_call	call_count
+point301	0:0	263	195	138	13	5	0	1	301	201	388	195	12	12	263	195	12	12	275	195	13	13	0	16
+point302	0:0	263	195	138	13	5	0	1	302	201	388	195	12	12	263	195	12	12	275	195	13	13	16	19
+point281	0:0	263	195	138	13	5	1	1	281	201	388	195	12	12	263	195	12	12	295	195	13	13	35	16
+point280	0:0	263	195	138	13	5	1	1	280	201	388	195	12	12	263	195	12	12	295	195	13	13	51	14
+
+track_threshold calls 65
+called	argument_count	result	arguments
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+1	2	0	0:0	1
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+0	3	3:0	0:0	-3:0	0
+0	3	1:0	0:0	-3:0	0
+0	3	2:0	0:0	-3:0	0
+1	2	0	0:0	0
+
+track_release cases 6
+name	self	slider_x	slider_y	slider_width	slider_height	slider_maximum	slider_value	slider_step	slider_press_x	slider_press_y	slider_state	slider_count	slider_delay	slider_states	desktop_capture	current	result	first_change	change_count
+after 0	0:0	263	217	157	13	100	49	1	283	223	1	0	30	3	1	1:0	1	0	2
+after 1	0:0	263	217	157	13	100	49	1	283	223	1	1	30	3	1	1:0	1	2	2
+after 2	0:0	263	217	157	13	100	49	1	283	223	1	2	30	3	1	1:0	1	4	2
+after 29	0:0	263	217	157	13	100	49	1	283	223	1	29	30	3	1	1:0	1	6	2
+after 30	0:0	263	217	157	13	100	49	1	283	223	1	30	30	3	1	1:0	1	8	2
+after 31	0:0	263	217	157	13	100	49	1	283	223	1	31	30	3	1	1:0	1	10	2
+
+track_release changes 12
+buffer	offset	value
+0	60	0x02
+1	20	0x00
+0	60	0x02
+1	20	0x00
+0	60	0x02
+1	20	0x00
+0	60	0x02
+1	20	0x00
+0	60	0x02
+1	20	0x00
+0	60	0x02
+1	20	0x00
+
+slider_arrow cases 16
+name	self	notice	slider_x	slider_y	slider_width	slider_height	slider_maximum	slider_value	slider_step	slider_press_x	slider_press_y	slider_state	slider_count	slider_delay	incbutton_x	incbutton_y	incbutton_width	incbutton_height	decbutton_x	decbutton_y	decbutton_width	decbutton_height	sbutton_x	sbutton_y	sbutton_width	sbutton_height	note_code	note_source	note_event	first_change	change_count	first_call	call_count
+decbutton after 0	0:0	4:0	263	217	157	13	100	49	1	283	223	2	0	30	408	217	12	13	263	217	12	13	334	217	13	13	1	2:0	0	0	1	0	2
+decbutton after 1	0:0	4:0	263	217	157	13	100	49	1	283	223	2	1	30	408	217	12	13	263	217	12	13	334	217	13	13	1	2:0	0	1	1	2	1
+decbutton after 2	0:0	4:0	263	217	157	13	100	49	1	283	223	2	2	30	408	217	12	13	263	217	12	13	334	217	13	13	1	2:0	0	2	1	3	1
+decbutton after 29	0:0	4:0	263	217	157	13	100	49	1	283	223	2	29	30	408	217	12	13	263	217	12	13	334	217	13	13	1	2:0	0	3	1	4	1
+decbutton after 30	0:0	4:0	263	217	157	13	100	49	1	283	223	2	30	30	408	217	12	13	263	217	12	13	334	217	13	13	1	2:0	0	4	1	5	1
+decbutton after 31	0:0	4:0	263	217	157	13	100	49	1	283	223	2	31	30	408	217	12	13	263	217	12	13	334	217	13	13	1	2:0	0	5	0	6	2
+decbutton release	0:0	4:0	263	217	157	13	100	49	1	283	223	2	30	30	408	217	12	13	263	217	12	13	334	217	13	13	200	2:0	0	5	1	8	1
+decbutton repeat	0:0	4:0	263	217	157	13	100	48	1	283	223	2	31	30	408	217	12	13	263	217	12	13	333	217	13	13	1	2:0	0	6	0	9	2
+incbutton after 0	0:0	4:0	263	217	157	13	100	49	1	283	223	2	0	30	408	217	12	13	263	217	12	13	334	217	13	13	1	1:0	0	6	1	11	3
+incbutton after 1	0:0	4:0	263	217	157	13	100	49	1	283	223	2	1	30	408	217	12	13	263	217	12	13	334	217	13	13	1	1:0	0	7	1	14	2
+incbutton after 2	0:0	4:0	263	217	157	13	100	49	1	283	223	2	2	30	408	217	12	13	263	217	12	13	334	217	13	13	1	1:0	0	8	1	16	2
+incbutton after 29	0:0	4:0	263	217	157	13	100	49	1	283	223	2	29	30	408	217	12	13	263	217	12	13	334	217	13	13	1	1:0	0	9	1	18	2
+incbutton after 30	0:0	4:0	263	217	157	13	100	49	1	283	223	2	30	30	408	217	12	13	263	217	12	13	334	217	13	13	1	1:0	0	10	1	20	2
+incbutton after 31	0:0	4:0	263	217	157	13	100	49	1	283	223	2	31	30	408	217	12	13	263	217	12	13	334	217	13	13	1	1:0	0	11	0	22	3
+incbutton release	0:0	4:0	263	217	157	13	100	49	1	283	223	2	30	30	408	217	12	13	263	217	12	13	334	217	13	13	200	1:0	0	11	1	25	2
+incbutton repeat	0:0	4:0	263	217	157	13	100	50	1	283	223	2	31	30	408	217	12	13	263	217	12	13	335	217	13	13	1	1:0	0	12	0	27	3
+
+slider_arrow changes 12
+buffer	offset	value
+0	141	0x01
+0	141	0x02
+0	141	0x03
+0	141	0x1e
+0	141	0x1f
+0	141	0x00
+0	141	0x01
+0	141	0x02
+0	141	0x03
+0	141	0x1e
+0	141	0x1f
+0	141	0x00
+
+slider_arrow calls 30
+called	argument_count	result	arguments
+0	2	1	2:0	-3:0
+1	2	0	0:0	48
+0	2	1	2:0	-3:0
+0	2	1	2:0	-3:0
+0	2	1	2:0	-3:0
+0	2	1	2:0	-3:0
+0	2	1	2:0	-3:0
+1	2	0	0:0	48
+0	2	1	2:0	-3:0
+0	2	1	2:0	-3:0
+1	2	0	0:0	47
+0	2	0	1:0	-3:0
+0	2	1	1:0	-3:0
+1	2	0	0:0	50
+0	2	0	1:0	-3:0
+0	2	1	1:0	-3:0
+0	2	0	1:0	-3:0
+0	2	1	1:0	-3:0
+0	2	0	1:0	-3:0
+0	2	1	1:0	-3:0
+0	2	0	1:0	-3:0
+0	2	1	1:0	-3:0
+0	2	0	1:0	-3:0
+0	2	1	1:0	-3:0
+1	2	0	0:0	50
+0	2	0	1:0	-3:0
+0	2	1	1:0	-3:0
+0	2	0	1:0	-3:0
+0	2	1	1:0	-3:0
+1	2	0	0:0	51
+
+cursor_button cases 2
+name	self	notice	box_close	note_source	control_title	label_text[12]	first_change	change_count	first_call	call_count
+ok	0:0	1:0	0	2:0	3:0	79	107	0	0	0	0	0	0	0	0	0	0	0	1	0	1
+cancel	0:0	1:0	0	2:0	3:0	67	97	110	99	101	108	0	0	0	0	0	0	1	1	1	1
+
+cursor_button changes 2
+buffer	offset	value
+0	23	0x01
+0	23	0x01
+
+cursor_button calls 2
+called	argument_count	result	arguments
+0	1	0	1
+0	1	0	2
+
+cursor_key cases 10
+name	box_ref	event_ref	box_close	box_enter_characters	box_enter_length	box_escape_characters	box_escape_length	box_kept	event_code	result	first_change	change_count	first_call	call_count
+English 13	0:0	1:0	0	10:0	2	10:3	6	0	13	1	0	0	0	8
+English 27	0:0	1:0	0	10:0	2	10:3	6	0	27	1	0	0	8	2
+English 111	0:0	1:0	0	10:0	2	10:3	6	0	111	1	0	1	10	9
+English 99	0:0	1:0	0	10:0	2	10:3	6	0	99	1	1	1	19	9
+English 121	0:0	1:0	0	10:0	2	10:3	6	0	121	1	2	0	28	8
+German 79	0:0	1:0	0	10:0	2	10:3	6	0	79	1	2	1	36	9
+German 97	0:0	1:0	0	10:0	2	10:3	6	0	97	1	3	1	45	9
+French 99	0:0	1:0	0	10:0	2	10:3	6	0	99	1	4	1	54	9
+French 65	0:0	1:0	0	10:0	2	10:3	6	0	65	1	5	1	63	9
+French 111	0:0	1:0	0	10:0	2	10:3	6	0	111	1	6	0	72	8
+
+cursor_key changes 6
+buffer	offset	value
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+0	23	0x01
+
+cursor_key calls 80
+called	argument_count	result	arguments
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+1	3	3:0	0:0	10:3	0
+0	1	0	3:0
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	1
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	2
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	1
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	2
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	1
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0
+3	1	0	2
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+1	3	0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+2	1	7:0	-3:0
+2	1	8:0	-3:0
+2	1	9:0	-3:0

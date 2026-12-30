@@ -20,20 +20,15 @@ destinations, a kbot whose move has finished on its destination's cell,
 and the two at the ends of the row, out of reach, must have gone to the
 point.
 """
-import argparse
 import itertools
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+from native_check import fail
+
 
 TICKS = 900
 ORDER_TICK = 30
@@ -106,33 +101,12 @@ def origin_cell(fixed):
     return ((fixed - FOOTPRINT * 0x80000 + 0x80000) & MASK) >> 20
 
 
-def fail(result, message):
-    print(result.stdout + result.stderr, end="")
-    raise SystemExit(message)
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__)
     with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
-        (workdir / "groups.stage").write_text(STAGE)
-        (workdir / "groups.conf").write_text("open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n")
-        result = subprocess.run(
-            [*RUNNER, str(arguments.native.absolute()), "--game-dir",
-             str(arguments.game_dir.absolute()), "--skip-intro", "--mute", "--headless-check",
-             "--preferences-file", str(workdir / "groups.conf"), "--match-ticks", str(TICKS),
-             "--stage", str(workdir / "groups.stage"), "--trace-digest",
-             str(workdir / "groups.trace"), "--trace-units", str(workdir / "groups.units")],
-            cwd=workdir, env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-            timeout=600, check=False, capture_output=True, text=True, errors="replace")
-        if result.returncode != 0:
-            fail(result, f"the staged run exited with {result.returncode}")
+        result, trace = play_stage(arguments.native, arguments.game_dir, workdir, "groups", STAGE, TICKS,
+                                   timeout=600)
         for line in (f"stage: move block: 9 units to {BLOCK_POINT[0]},{BLOCK_POINT[1]}",
                      f"stage: move row: 8 units to {ROW_POINT[0]},{ROW_POINT[1]}"):
             if line not in result.stdout:
@@ -142,7 +116,7 @@ def main():
             fail(result, f"the stage placed {placed}")
         block, row = placed[:len(BLOCK)], placed[len(BLOCK):]
         units = {}
-        for tick, slot, flags, x, z, kind in UNIT.findall((workdir / "groups.units").read_text()):
+        for tick, slot, flags, x, z, kind in UNIT.findall(trace.read_text()):
             if int(tick) in (ORDER_TICK, TICKS):
                 units[(int(tick), int(slot))] = (int(flags, 16), int(x, 16), int(z, 16), int(kind))
 
@@ -192,4 +166,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "group orders")

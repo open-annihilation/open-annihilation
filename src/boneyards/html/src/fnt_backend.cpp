@@ -3,12 +3,15 @@
 
 // Bitmap-font TextBackend (platform scaffolding).
 
+#include "internal.hpp"
 #include "oa/boneyards/html_fnt.hpp"
 #include "oa/boneyards/html_scripts.hpp"
 
 #include <vector>
 
 namespace oa::boneyards::html {
+
+using detail::plot_text;
 
 namespace {
 
@@ -99,14 +102,9 @@ TextMetrics metrics(void* user, const MarkupFont& style) {
     return TextMetrics{static_cast<int32_t>(oa::formats::fnt::line_height(font)), ascent_of(font)};
 }
 
-void plot(Surface& surface, int32_t x, int32_t y, uint8_t color) {
-    if (x < 0 || y < 0 || x >= surface.width || y >= surface.height)
-        return;
-    surface.pixels[static_cast<std::ptrdiff_t>(y) * surface.pitch + x] = color;
-}
-
+template <typename Page, typename Color>
 void draw_script(
-    Surface& surface, const ScriptGlyph& glyph, int32_t x, int32_t baseline, uint8_t color
+    Page& surface, const ScriptGlyph& glyph, int32_t x, int32_t baseline, Color color
 ) {
     if (glyph.coverage == nullptr || glyph.width <= 0 || glyph.rows <= 0)
         return;
@@ -114,18 +112,19 @@ void draw_script(
     for (int32_t row = 0; row < glyph.rows; ++row)
         for (int32_t col = 0; col < glyph.width; ++col)
             if (glyph.coverage[static_cast<std::size_t>(row) * glyph.width + col] >= k_ink)
-                plot(surface, x + glyph.left + col, top + row, color);
+                plot_text(surface, x + glyph.left + col, top + row, color);
 }
 
+template <typename Page, typename Color>
 void draw_chain(
     const FntFonts& fonts,
-    Surface& surface,
+    Page& surface,
     const MarkupFont& style,
     const char* text,
     int32_t length,
     int32_t x,
     int32_t y,
-    uint8_t color
+    Color color
 ) {
     const auto& font = pick(fonts, style);
     const int32_t passes = is_bold(style) ? 2 : 1;
@@ -147,7 +146,7 @@ void draw_chain(
                     for (int32_t row = 0; row < glyph.height; ++row)
                         for (int32_t col = 0; col < glyph.width; ++col)
                             if (glyph.coverage[static_cast<std::size_t>(row) * glyph.width + col])
-                                plot(surface, x + col + pass, y + row, color);
+                                plot_text(surface, x + col + pass, y + row, color);
             x += glyph.width;
             continue;
         }
@@ -163,19 +162,22 @@ void draw_chain(
         const int32_t line_y = baseline + 1;
         const int32_t end = x + (fnt_glyph ? passes - 1 : 0);
         for (int32_t px = start; px < end; ++px)
-            plot(surface, px, line_y, color);
+            plot_text(surface, px, line_y, color);
     }
 }
 
+// Draws a word on the 8-bit page in a palette index or on the 16-bit page in
+// an RGB555 colour.
+template <typename Page, typename Color>
 void draw(
     void* user,
-    Surface& surface,
+    Page& surface,
     const MarkupFont& style,
     const char* text,
     int32_t length,
     int32_t x,
     int32_t y,
-    uint8_t color
+    Color color
 ) {
     const auto& fonts = *static_cast<FntFonts*>(user);
     if (chain_ready(fonts)) {
@@ -195,20 +197,22 @@ void draw(
                 for (int32_t row = 0; row < glyph.height; ++row)
                     for (int32_t col = 0; col < glyph.width; ++col)
                         if (glyph.coverage[static_cast<std::size_t>(row) * glyph.width + col])
-                            plot(surface, x + col + pass, y + row, color);
+                            plot_text(surface, x + col + pass, y + row, color);
         x += glyph.width;
     }
     if (style.underline) {
         const int32_t line_y = y + ascent_of(font) + 1;
         for (int32_t px = start; px < x + passes - 1; ++px)
-            plot(surface, px, line_y, color);
+            plot_text(surface, px, line_y, color);
     }
 }
 
 } // namespace
 
 TextBackend fnt_text_backend(FntFonts* fonts) {
-    return TextBackend{fonts, extent, stock_space, metrics, draw};
+    return TextBackend{
+        fonts, extent, stock_space, metrics, draw<Surface, uint8_t>, draw<PixelSurface, uint16_t>
+    };
 }
 
 } // namespace oa::boneyards::html

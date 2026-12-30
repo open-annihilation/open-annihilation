@@ -20,7 +20,12 @@ project() and takes OA_ENGINE_DIR), and fails on:
   path      a path in backticks that names nothing tracked. Only paths that
             start with ./ or ../, or whose first part is a top-level
             directory of the tree (src/, tools/, docs/, ...), are checked;
-            they are looked up from the file's directory, then from the root.
+            they are looked up from the file's directory, then from the root;
+  names     a table that must hold the names a source file lists, and does
+            not. The comment '<!-- names: FILE SNIPPET without A B -->'
+            before the table names the strings between the two
+            '// [SNIPPET]' lines of FILE; the names after 'without' are left
+            out of the table on purpose.
 
 Links with a scheme (https:, mailto:) are not followed, and a nested
 project's files count as missing. When Git tracks nothing under --root (an
@@ -73,6 +78,8 @@ REFERENCE_RE = re.compile(r"^ {0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]*>|\S+)")
 HTML_ATTRIBUTE_RE = re.compile(r"\b(?:href|src)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.IGNORECASE)
 HTML_ANCHOR_RE = re.compile(r"\b(?:name|id)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.IGNORECASE)
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+# The comment before a table that holds what a source file lists.
+NAMES_RE = re.compile(r"<!--\s*names:\s+(\S+)\s+(\S+)(?:\s+without\s+(.*?))?\s*-->", re.DOTALL)
 LINE_SUFFIX_RE = re.compile(r":\d+(?:-\d+)?$")
 PLACEHOLDER_CHARS = set(" \t*?<>{}$|()[]\u2026")
 # Directories a tree that Git does not track (an unpacked source tree) leaves
@@ -251,6 +258,24 @@ def check_path(tree, name, token):
     return "path"
 
 
+def check_names(tree, body):
+    """Yields (line, difference) for every name one of a Markdown body's tables and its source do not share."""
+    for match in NAMES_RE.finditer(body):
+        line = body.count("\n", 0, match.end()) + 1
+        source, snippet, without = match.group(1), match.group(2), set((match.group(3) or "").split())
+        text = (tree.root / source).read_text(encoding="utf-8") if source in tree.files else ""
+        parts = text.split(f"// [{snippet}]")
+        if len(parts) != 3:
+            yield line, f"{source} has no [{snippet}]"
+            continue
+        listed = set(re.findall(r'"([^"\n]+)"', parts[1]))
+        table = re.match(r"\n+((?:\|.*\n?)*)", body[match.end():])
+        shown = {span.group(2) for span in CODE_SPAN_RE.finditer(table.group(1) if table else "")}
+        yield from ((line, f"{word} is not in the table") for word in sorted(listed - without - shown))
+        yield from ((line, f"{word} is in the table") for word in sorted(without & shown))
+        yield from ((line, f"{word} is not in {source}") for word in sorted((shown | without) - listed))
+
+
 def findings_in(tree, name):
     """Yields (line, check, target) for every reference in one Markdown file that does not resolve."""
     text = (tree.root / name).read_text(encoding="utf-8", errors="replace")
@@ -279,6 +304,8 @@ def findings_in(tree, name):
         check = check_path(tree, name, token)
         if check:
             yield number, check, token.strip()
+    for number, difference in check_names(tree, "\n".join(lines)):
+        yield number, "names", difference
 
 
 def collect(root, names):
@@ -313,7 +340,11 @@ def check(root, known=KNOWN):
 # leaves out its two build trees, but not a directory below the root whose
 # name starts with build.
 SELF_TEST_FILES = {
-    "src/y.cpp": "",
+    "src/y.cpp": "// [words]\nconstexpr const char* words[]{\"--one\", \"--two\", \"--inner\"};\n// [words]\n",
+    "names.md": (
+        "<!-- names: src/y.cpp words without --inner -->\n\n| `--one` | `--two` |\n\n`--other`\n"
+        "<!-- names: src/y.cpp words\nwithout --one --gone -->\n| `--one` |\n| `--three` |\n"
+        "<!-- names: src/y.cpp letters -->\n"),
     "docs/buildings/c.md": "[m](nothing4.md)\n",
     "build-x/n.md": "[m](missing.md)\n",
     "cmake-build-debug/CMakeCache.txt": "",
@@ -348,6 +379,12 @@ SELF_TEST_FINDINGS = [
     ("a.md", 13, "link", "missing2.md"),
     ("a.md", 14, "link", "nested/n.md"),
     ("docs/buildings/c.md", 1, "link", "nothing4.md"),
+    ("names.md", 7, "names", "--inner is not in the table"),
+    ("names.md", 7, "names", "--two is not in the table"),
+    ("names.md", 7, "names", "--one is in the table"),
+    ("names.md", 7, "names", "--gone is not in src/y.cpp"),
+    ("names.md", 7, "names", "--three is not in src/y.cpp"),
+    ("names.md", 10, "names", "src/y.cpp has no [letters]"),
 ]
 # Accepted findings for the self-test: one that occurs and one stale entry.
 SELF_TEST_KNOWN = {("a.md", "link", "missing.md"), ("a.md", "link", "gone.md")}

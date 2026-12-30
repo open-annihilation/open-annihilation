@@ -15,10 +15,10 @@
 // (place_notice and place_prompt) and its notice_finger_down and
 // prompt_finger_down, at the commit that moved them into the kit.
 
+#include "ink.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -38,6 +38,7 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace renderer = oa::ui::frontend_renderer;
 
 // --- Synthetic drawing -------------------------------------------------------
@@ -129,7 +130,7 @@ void same(const renderer::Surface& left, const renderer::Surface& right, const c
 /// @param x its column
 /// @param y its row
 /// @return its colour, opaque
-kit::Colour pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
+Ink pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
     const std::size_t at =
         (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3;
     return {surface.rgb[at], surface.rgb[at + 1], surface.rgb[at + 2]};
@@ -169,7 +170,7 @@ kit::Notice moved_notice() {
     notice.title = "SAVED GAMES MOVED";
     notice.paragraphs = {
         {"3 saved games moved to:", false},
-        {"/home/player/Documents/Open Annihilation/Saves", true},
+        {std::string("/home/player/Documents/Open Annihilation/Saves"), true},
         {"Screenshots, films and mods now go in the same Open Annihilation folder.", false},
     };
     notice.open_caption = "OPEN FOLDER";
@@ -226,7 +227,7 @@ kit::Question question_of(const std::vector<std::string>& captions) {
     question.title = "UPDATE MOD";
     question.paragraphs.push_back({"Example Mod 1.0, revision 1, is installed.", false});
     question.paragraphs.push_back(
-        {"/Users/someone/Documents/Open Annihilation/Mods/example-mod", true}
+        {std::string("/Users/someone/Documents/Open Annihilation/Mods/example-mod"), true}
     );
     for (const auto& caption : captions)
         question.buttons.push_back({caption, false});
@@ -273,7 +274,7 @@ kit::Question four_question() {
 
 /// A line where the settings dialog placed it.
 struct LineAt {
-    std::string_view text;
+    std::string text;
     bool path{};
     bool failure{};
     kit::Rect rect{};
@@ -310,7 +311,7 @@ struct QuestionAt {
 std::vector<LineAt> small_rows(std::string_view text, int32_t count, int32_t width = 376) {
     std::vector<LineAt> lines;
     for (int32_t index = 0; index < count; ++index)
-        lines.push_back({text, false, false, {12, 38 + 18 * index, width, 12}});
+        lines.push_back(LineAt{std::string(text), false, false, {12, 38 + 18 * index, width, 12}});
     return lines;
 }
 
@@ -365,7 +366,10 @@ void notices_place_as_before() {
          {336, 124, 52, 17},
          {
              {"3 saved games moved to:", false, false, {12, 38, 376, 12}},
-             {"/home/player/Documents/Open Annihilation/Saves", true, false, {12, 56, 376, 16}},
+             {std::string("/home/player/Documents/Open Annihilation/Saves"),
+              true,
+              false,
+              {12, 56, 376, 16}},
              {"Screenshots, films and mods now go in the same Open",
               false,
               false,
@@ -459,7 +463,10 @@ void notices_place_as_before() {
          {336, 124, 52, 17},
          {
              {"3 saved games moved to:", false, false, {12, 38, 376, 12}},
-             {"/home/player/Documents/Open Annihilation/Saves", true, false, {12, 56, 376, 16}},
+             {std::string("/home/player/Documents/Open Annihilation/Saves"),
+              true,
+              false,
+              {12, 56, 376, 16}},
              {"Screenshots, films and mods now go in the same Open",
               false,
               false,
@@ -473,7 +480,10 @@ void questions_place_as_before() {
     const kit::Measure estimated = kit::estimated_width;
     const std::vector<LineAt> example{
         {"Example Mod 1.0, revision 1, is installed.", false, false, {12, 38, 376, 12}},
-        {"/Users/someone/Documents/Open Annihilation/Mods/", true, false, {12, 56, 376, 16}},
+        {std::string("/Users/someone/Documents/Open Annihilation/Mods/"),
+         true,
+         false,
+         {12, 56, 376, 16}},
         {"example-mod", true, false, {12, 72, 376, 16}},
     };
     check_question(
@@ -498,7 +508,7 @@ void questions_place_as_before() {
          {{114, 87, 58, 28}, {180, 87, 135, 28}, {323, 87, 65, 28}},
          {
              {"Example Mod 1.0, revision 1, is installed.", false, false, {12, 38, 376, 12}},
-             {"/Users/someone/Documents/Open Annihilation/Mods/example-mod",
+             {std::string("/Users/someone/Documents/Open Annihilation/Mods/example-mod"),
               true,
               false,
               {12, 56, 376, 16}},
@@ -562,17 +572,51 @@ void question_buttons_fit_their_captions() {
         OA_CHECK(placed.buttons[1].y == placed.footer_rule + 1 + (36 - 28) / 2);
     }
 
-    // A row wider than the room between the paddings, 376 points at Compact,
-    // is narrowed from its widest buttons: 268 and 205 come to 145 each, and
-    // the row starts at the left padding.
-    const kit::Question wide_row =
-        question_of({"CANCEL", "INSTALL BESIDE THE ONE THERE", "REPLACE THE ONE THERE"});
-    const auto narrowed = kit::question_button_rects(wide_row, 200, wide_small);
+    // A row a little wider than the room between the paddings, 376 points at
+    // Compact, is narrowed from its widest buttons, which keep a space either
+    // side of their words.
+    const kit::Question tight_row = question_of({"CANCEL", "REPLACE THE MOD", "INSTALL BESIDE"});
+    const auto narrowed = kit::question_button_rects(tight_row, 200, wide_small);
     OA_CHECK(narrowed.size() == 3);
     if (narrowed.size() == 3) {
-        OA_CHECK(same_rect(narrowed[0], {12, 167, 70, 28}));
-        OA_CHECK(same_rect(narrowed[1], {90, 167, 145, 28}));
-        OA_CHECK(same_rect(narrowed[2], {243, 167, 145, 28}));
+        OA_CHECK(narrowed[0].y == 167 && narrowed[1].y == 167 && narrowed[2].y == 167);
+        OA_CHECK(narrowed[0].x == 12 && narrowed[2].x + narrowed[2].width == 388);
+        OA_CHECK(narrowed[1].width >= wide_small("REPLACE THE MOD") + 2 * 4);
+        OA_CHECK(narrowed[1].width < wide_small("REPLACE THE MOD") + 4 * 4);
+    }
+
+    // Captions that one row would cut keep their widths, and those that do
+    // not fit beside the last button stand in a row above it. The window is
+    // taller by that row, and its text does not move.
+    const kit::Question wide_row =
+        question_of({"CANCEL", "INSTALL BESIDE THE ONE THERE", "REPLACE THE ONE THERE"});
+    const auto stacked = kit::question_button_rects(wide_row, 200, wide_small);
+    OA_CHECK(stacked.size() == 3);
+    if (stacked.size() == 3) {
+        OA_CHECK(same_rect(stacked[0], {42, 135, 70, 28}));
+        OA_CHECK(same_rect(stacked[1], {120, 135, 268, 28}));
+        OA_CHECK(same_rect(stacked[2], {183, 167, 205, 28}));
+    }
+    kit::Question one_row = wide_row;
+    one_row.buttons = question_of({"CANCEL", "REPLACE"}).buttons;
+    const kit::PlacedQuestion shorter = kit::place_question(one_row, wide_small, wide_small);
+    const kit::PlacedQuestion taller = kit::place_question(wide_row, wide_small, wide_small);
+    OA_CHECK(taller.footer_rule == shorter.footer_rule);
+    OA_CHECK(taller.height == shorter.height + 32);
+    OA_CHECK(taller.buttons[0].y == taller.footer_rule + 1 + (36 - 28) / 2);
+
+    // A quiet first button that finds no room beside the others keeps the
+    // left end of the row above them.
+    kit::Question quiet = question_of({"SKIP THIS VERSION", "LATER", "OPEN THE DOWNLOAD PAGE"});
+    quiet.buttons[0].quiet = true;
+    const auto offered = kit::question_button_rects(quiet, 200, wide_small);
+    OA_CHECK(offered.size() == 3);
+    if (offered.size() == 3) {
+        OA_CHECK(offered[0].x == 12 && offered[0].y == 135);
+        OA_CHECK(offered[0].width == wide_small("SKIP THIS VERSION") + 4 * 4);
+        OA_CHECK(offered[1].y == 167 && offered[2].y == 167);
+        OA_CHECK(offered[1].x + offered[1].width + 8 == offered[2].x);
+        OA_CHECK(offered[2].width == wide_small("OPEN THE DOWNLOAD PAGE") + 4 * 4);
     }
 
     // In fonts wider than the estimate the display list's buttons, the
@@ -689,9 +733,11 @@ void lists_name_their_buttons() {
         notice,
         2,
         "notice.body",
-        "SAVED GAMES MOVED\n3 saved games moved to:\n"
-        "/home/player/Documents/Open Annihilation/Saves\n"
-        "Screenshots, films and mods now go in the same Open Annihilation folder."
+        std::string(
+            "SAVED GAMES MOVED\n3 saved games moved to:\n/home/player/Documents/Open "
+            "Annihilation/Saves\nScreenshots, films and mods now go in the same Open Annihilation "
+            "folder."
+        )
     );
     OA_CHECK((notice.tab_order == std::vector<kit::ControlId>{kit::notice_open, kit::notice_ok}));
     OA_CHECK(kit::name_problem(notice).empty());
@@ -718,8 +764,10 @@ void lists_name_their_buttons() {
     check_control(with_ids, 0, 0, "prompt.cancel", "CANCEL");
     check_control(with_ids, 1, 1, "prompt.alongside", "INSTALL ALONGSIDE");
     check_control(with_ids, 2, 2, "prompt.replace", "REPLACE");
-    const std::string question_text = "UPDATE MOD\nExample Mod 1.0, revision 1, is installed.\n"
-                                      "/Users/someone/Documents/Open Annihilation/Mods/example-mod";
+    const std::string question_text = std::string(
+        "UPDATE MOD\nExample Mod 1.0, revision 1, is installed.\n/Users/someone/Documents/Open "
+        "Annihilation/Mods/example-mod"
+    );
     check_body(with_ids, 3, "prompt.body", question_text);
     OA_CHECK((with_ids.tab_order == std::vector<kit::ControlId>{0, 1, 2}));
     OA_CHECK(kit::name_problem(with_ids).empty());
@@ -1330,8 +1378,12 @@ void paint_draws_what_draw_notice_draws() {
                 const int32_t rows = height * scale + 6;
                 renderer::Surface drawn = black(width, rows);
                 renderer::Surface painted = black(width, rows);
-                const kit::Canvas draw_on{&drawn, {3, 3, scale, {}}, &fonts(), red_icon()};
-                const kit::Canvas paint_on{&painted, {3, 3, scale, {}}, &fonts(), red_icon()};
+                const kit::Canvas draw_on{
+                    &drawn, {3, 3, scale, {}}, &fonts(), red_icon(), &kit::olive_tones
+                };
+                const kit::Canvas paint_on{
+                    &painted, {3, 3, scale, {}}, &fonts(), red_icon(), &kit::olive_tones
+                };
                 kit::draw_notice(draw_on, notice, look_up);
                 kit::paint(paint_on, kit::notice_list(notice, &fonts(), look_up));
                 same(drawn, painted, notice.title.c_str());
@@ -1434,8 +1486,12 @@ void paint_draws_what_draw_question_draws() {
             const int32_t rows = height * scale + 6;
             renderer::Surface drawn = black(width, rows);
             renderer::Surface painted = black(width, rows);
-            const kit::Canvas draw_on{&drawn, {3, 3, scale, {}}, &fonts(), red_icon()};
-            const kit::Canvas paint_on{&painted, {3, 3, scale, {}}, &fonts(), red_icon()};
+            const kit::Canvas draw_on{
+                &drawn, {3, 3, scale, {}}, &fonts(), red_icon(), &kit::olive_tones
+            };
+            const kit::Canvas paint_on{
+                &painted, {3, 3, scale, {}}, &fonts(), red_icon(), &kit::olive_tones
+            };
             kit::draw_question(draw_on, question);
             kit::paint(paint_on, kit::question_list(question, &fonts()));
             same(drawn, painted, question.title.c_str());
@@ -1538,12 +1594,14 @@ void a_question_reads_as_settings_window() {
         // Drawn, the footer's last row above the edge is the band's colour.
         const int32_t width = placed.width + 6;
         renderer::Surface drawn = black(width, placed.height + 6);
-        const kit::Canvas canvas{&drawn, {3, 3, 1, {}}, &fonts(), red_icon()};
+        const kit::Canvas canvas{&drawn, {3, 3, 1, {}}, &fonts(), red_icon(), &kit::olive_tones};
         kit::draw_question(canvas, question);
         OA_CHECK(pixel(drawn, 3 + placed.width / 2, 3 + placed.height - 2) == kit::colour::band);
         // Painting its list draws the same pixels.
         renderer::Surface painted = black(width, placed.height + 6);
-        const kit::Canvas paint_on{&painted, {3, 3, 1, {}}, &fonts(), red_icon()};
+        const kit::Canvas paint_on{
+            &painted, {3, 3, 1, {}}, &fonts(), red_icon(), &kit::olive_tones
+        };
         kit::paint(paint_on, list);
         same(drawn, painted, "window question");
     }
@@ -1556,7 +1614,7 @@ void a_question_reads_as_settings_window() {
 /// @param fill the fill's colour
 /// @return the columns
 int32_t filled_columns(
-    const renderer::Surface& surface, const kit::Rect& bar, kit::Colour fill = kit::colour::accent
+    const renderer::Surface& surface, const kit::Rect& bar, Ink fill = kit::colour::accent
 ) {
     int32_t filled = 0;
     for (int32_t x = bar.x; x < bar.x + bar.width; ++x)
@@ -1576,50 +1634,54 @@ void the_progress_bar_fills_as_far_as_it_came() {
     }};
     for (const auto& [done, columns] : fills) {
         renderer::Surface drawn = black(380, 12);
-        const kit::Canvas canvas{&drawn, {0, 0, 1, {}}, &fonts(), {}};
+        const kit::Canvas canvas{&drawn, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones};
         kit::draw_progress(canvas, bar, done, kit::question_progress_whole);
         OA_CHECK(filled_columns(drawn, bar) == columns);
         // The rounded ends leave the corners clear; the track past the fill.
-        OA_CHECK(pixel(drawn, bar.x, bar.y) == (kit::Colour{0, 0, 0}));
-        OA_CHECK(pixel(drawn, bar.x + bar.width - 1, bar.y) == (kit::Colour{0, 0, 0}));
+        OA_CHECK(pixel(drawn, bar.x, bar.y) == (Ink{0, 0, 0}));
+        OA_CHECK(pixel(drawn, bar.x + bar.width - 1, bar.y) == (Ink{0, 0, 0}));
         if (columns < 376)
             OA_CHECK(pixel(drawn, bar.x + columns + 4, bar.y + 4) == kit::colour::list_selected);
         if (columns > 0) {
             OA_CHECK(pixel(drawn, bar.x, bar.y + 4) == kit::colour::accent);
             OA_CHECK(pixel(drawn, bar.x + columns - 1, bar.y + 4) == kit::colour::accent);
         }
-        OA_CHECK(pixel(drawn, 0, 0) == (kit::Colour{0, 0, 0}));
+        OA_CHECK(pixel(drawn, 0, 0) == (Ink{0, 0, 0}));
         // A progress item paints the same.
         renderer::Surface painted = black(380, 12);
         kit::DisplayList list;
         kit::add_progress(list, bar, done, kit::question_progress_whole);
-        kit::paint({&painted, {0, 0, 1, {}}, &fonts(), {}}, list);
+        kit::paint({&painted, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones}, list);
         same(drawn, painted, "progress");
     }
     // Paused, the fill is amber, and a paused item paints the same.
     renderer::Surface paused = black(380, 12);
-    kit::draw_progress({&paused, {0, 0, 1, {}}, &fonts(), {}}, bar, 500, 1000, true);
+    kit::draw_progress(
+        {&paused, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones}, bar, 500, 1000, true
+    );
     OA_CHECK(filled_columns(paused, bar, kit::colour::lock) == 188);
     OA_CHECK(filled_columns(paused, bar) == 0);
     renderer::Surface paused_item = black(380, 12);
     kit::DisplayList paused_list;
     kit::add_progress(paused_list, bar, 500, 1000, true);
-    kit::paint({&paused_item, {0, 0, 1, {}}, &fonts(), {}}, paused_list);
+    kit::paint({&paused_item, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones}, paused_list);
     same(paused, paused_item, "paused progress");
     // Past the whole is full, under 0 is empty, and a whole of 0 fills nothing.
     renderer::Surface over = black(380, 12);
-    kit::draw_progress({&over, {0, 0, 1, {}}, &fonts(), {}}, bar, 1500, 1000);
+    kit::draw_progress({&over, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones}, bar, 1500, 1000);
     OA_CHECK(filled_columns(over, bar) == 376);
     renderer::Surface under = black(380, 12);
-    kit::draw_progress({&under, {0, 0, 1, {}}, &fonts(), {}}, bar, -5, 1000);
+    kit::draw_progress({&under, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones}, bar, -5, 1000);
     OA_CHECK(filled_columns(under, bar) == 0);
     renderer::Surface no_whole = black(380, 12);
-    kit::draw_progress({&no_whole, {0, 0, 1, {}}, &fonts(), {}}, bar, 5, 0);
+    kit::draw_progress({&no_whole, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones}, bar, 5, 0);
     OA_CHECK(filled_columns(no_whole, bar) == 0);
     OA_CHECK(pixel(no_whole, bar.x + 4, bar.y + 4) == kit::colour::list_selected);
     // An empty bar draws nothing.
     renderer::Surface empty = black(380, 12);
-    kit::draw_progress({&empty, {0, 0, 1, {}}, &fonts(), {}}, {2, 2, 0, 8}, 500, 1000);
+    kit::draw_progress(
+        {&empty, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones}, {2, 2, 0, 8}, 500, 1000
+    );
     OA_CHECK(empty.rgb == black(380, 12).rgb);
 }
 
@@ -1690,8 +1752,8 @@ void the_work_dialog_has_no_buttons() {
     const int32_t rows = height + 6;
     renderer::Surface drawn = black(width, rows);
     renderer::Surface painted = black(width, rows);
-    const kit::Canvas draw_on{&drawn, {3, 3, 1, {}}, &fonts(), red_icon()};
-    const kit::Canvas paint_on{&painted, {3, 3, 1, {}}, &fonts(), red_icon()};
+    const kit::Canvas draw_on{&drawn, {3, 3, 1, {}}, &fonts(), red_icon(), &kit::olive_tones};
+    const kit::Canvas paint_on{&painted, {3, 3, 1, {}}, &fonts(), red_icon(), &kit::olive_tones};
     kit::draw_work_dialog(draw_on, bar);
     kit::paint(paint_on, kit::work_dialog_list(bar, &fonts()));
     same(drawn, painted, "work dialog");
@@ -1704,9 +1766,13 @@ void the_work_dialog_has_no_buttons() {
     renderer::Surface first = black(width, rows);
     renderer::Surface later = black(width, rows);
     spinning.turn = 0;
-    kit::draw_work_dialog({&later, {3, 3, 1, {}}, &fonts(), red_icon()}, spinning);
+    kit::draw_work_dialog(
+        {&later, {3, 3, 1, {}}, &fonts(), red_icon(), &kit::olive_tones}, spinning
+    );
     spinning.turn = 2;
-    kit::draw_work_dialog({&first, {3, 3, 1, {}}, &fonts(), red_icon()}, spinning);
+    kit::draw_work_dialog(
+        {&first, {3, 3, 1, {}}, &fonts(), red_icon(), &kit::olive_tones}, spinning
+    );
     bool turned = false;
     for (int32_t y = spinning_placed.spinner.y;
          y < spinning_placed.spinner.y + spinning_placed.spinner.height && !turned;

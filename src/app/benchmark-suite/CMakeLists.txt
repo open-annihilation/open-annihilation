@@ -51,9 +51,7 @@ if(BUILD_TESTING)
   # files (its view read by the bench's own parser) and command line, the
   # bench's lines and a battle report read back, the medians, and a result
   # written and read again.
-  add_executable(oa-app-benchmark-suite-test tests/benchmark_suite_test.cpp)
-  target_link_libraries(oa-app-benchmark-suite-test PRIVATE oa-app-benchmark-suite oa-app-bench
-    oa-platform-shims oa-test-support oa-options)
-  add_test(NAME app-benchmark-suite COMMAND oa-app-benchmark-suite-test)
+  oa_add_module_test(app-benchmark-suite tests/benchmark_suite_test.cpp
+    PRIVATE oa-app-benchmark-suite oa-app-bench oa-platform-shims oa-test-support oa-options)
   set_tests_properties(app-benchmark-suite PROPERTIES TIMEOUT 60)
 endif()

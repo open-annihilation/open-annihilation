@@ -12,6 +12,10 @@ defaults (`default_settings`), the preferences keys they are stored under
 (`key::`), reading and writing them (`read_settings`, `write_settings`) and
 the locks a running game puts on them (`settings_locks`).
 
+A second game reads and writes the same keys. `Inputs::own_keys` is the start
+of the key names for the few settings each game has to itself, and `kept_key`
+returns the key a setting is kept under.
+
 | Section | Setting | Range | Default | Key |
 |---|---|---|---|---|
 | (the Library) | Mod | No Mod, or one of the mod folders the game finds | No Mod | `open-annihilation.mod-directory` (the folder's path; absent for No Mod) |
@@ -49,8 +53,7 @@ the locks a running game puts on them (`settings_locks`).
 | | Font shadow | Off, On | On | `open-annihilation.text-shadow` |
 | | Game text background | Off, On | Off | `open-annihilation.text-background` |
 | | Enable Unicode Multiplayer Chat; On, locked, while a language whose pack asks for it is chosen | Off, On | Off | `open-annihilation.unicode-chat` |
-| Graphics | Graphics mode: the heading of the renderer's rows. It keeps no setting, nor do the five headings after it | | | |
-| | Renderer: what draws the game; its two hint lines are its status, saying which renderer is in use and, if not the one chosen, why | Software, Hardware 2D, Legacy 3D, Full 3D | Full 3D with the player's own preferences file on every machine; Software with `--preferences-file` | `open-annihilation.renderer` (`software`, `hardware-2d`, `legacy-3d` or `full-3d`); without it, `open-annihilation.hardware-acceleration`'s `off`, `basic` or `full` reads as Software, Hardware 2D or Full 3D |
+| Graphics, whose rows after Enhanced anti-aliasing stand under five headings that keep no setting | Renderer: what draws the game; its two hint lines are its status, saying which renderer is in use and, if not the one chosen, why | Software, Hardware 2D, Full 3D; of them, those the game draws with (`Dialog::offered_renderers`) | Full 3D with the player's own preferences file on every machine; Software with `--preferences-file` | `open-annihilation.renderer` (`software`, `hardware-2d` or `full-3d`; `legacy-3d`, a renderer of earlier versions, reads as `full-3d`); without it, `open-annihilation.hardware-acceleration`'s `off`, `basic` or `full` reads as Software, Hardware 2D or Full 3D |
 | | Graphics card, from the next start: the card the game asks the system for; its hint names the cards the host found (`set_graphics_cards`), and with one card the row is locked with its name | Automatic, Power saving, High performance | Automatic | `open-annihilation.graphics-card` (`automatic`, `power-saving` or `high-performance`) |
 | | Enhanced anti-aliasing | Off, 2×, 4×, 8×, 16×; a stored level between reads as the one below it, a stored 3 as 2× | Off, a Raspberry Pi and a light machine included | `open-annihilation.anti-aliasing` |
 | | Display: the heading of the window's and the frames' rows | | | |
@@ -58,37 +61,40 @@ the locks a running game puts on them (`settings_locks`).
 | | Native pixel density, from the next start | Off, On; always On where the platform opens every window at native density | Off | `open-annihilation.native-density` |
 | | Maximum frame rate | 30 to 120, steps of 5 | 120; 60 on a Raspberry Pi or a light machine with the player's own preferences file; a Steam Deck's screen rate (60 on the LCD model, 90 on the OLED) on a Deck with the player's own preferences file | `open-annihilation.max-fps` |
 | | Vertical sync | Off, On | Off | `open-annihilation.vertical-sync` |
-| | Smooth motion: whether the frames between two ticks show units, their pieces, projectiles, debris and particles part of the way from one tick to the next, or each frame the latest tick whole | Off, On | On | `open-annihilation.smooth-motion` |
+| | Smooth motion: whether the frames between two ticks show units, their pieces, projectiles, debris and particles part of the way from one tick to the next, or each frame the latest tick whole. A game that keeps its own keys stores the choice apart and starts Off | Off, On | On; Off when the game keeps its own keys | `open-annihilation.smooth-motion`; `open-annihilation.kingdoms.smooth-motion` for Kingdoms |
 | | Camera: the heading of the turned view's rows | | | |
-| | 3D camera: whether the camera may turn away from the classic view; locked "Needs Legacy 3D or Full 3D" with Software and Hardware 2D | Off, On | On | `open-annihilation.allow-full-3d` |
-| | Unlocked camera, locked "Needs Legacy 3D or Full 3D" with Software and Hardware 2D, and "Needs 3D camera" while 3D camera is Off | Off, On | Off | `open-annihilation.unlocked-camera` |
+| | 3D camera: whether the camera may turn away from the classic view; locked "Needs Full 3D" with Software and Hardware 2D | Off, On | On | `open-annihilation.allow-full-3d` |
+| | Unlocked camera, locked "Needs Full 3D" with Software and Hardware 2D, and "Needs 3D camera" while 3D camera is Off | Off, On | Off | `open-annihilation.unlocked-camera` |
 | | Units: the heading of how units are drawn | | | |
 | | Zoomed out units: how units are drawn farther out than After zoom | Rendered, Dots; Icons shown faded, not offered | Dots | `open-annihilation.zoomed-out-units` (`rendered` or `dots`; any other word, `icons` among them, reads as Dots) |
 | | After zoom, a drop-down, locked "Needs Dots" while Zoomed out units is Rendered | Unit size; 2x, 1x, 1/2, 1/3, 1/4, 1/6, 1/8, 1/12, 1/16 of normal size | Unit size | `open-annihilation.zoomed-out-after` (`unit-size`, `2`, `1`, `1/2`, `1/3`, `1/4`, `1/6`, `1/8`, `1/12` or `1/16`) |
 | | Lighter far units: in an Enhanced Mode game, far units use simpler animated bodies on the graphics card. Enhanced Mode Off draws nothing from it | Off, On | Off | `open-annihilation.lighter-far-units` (`0` or `1`; absent stays Off) |
-| | New unit shadows: the shadows of units and wrecks Open Annihilation draws where the graphics card draws the battlefield (Legacy 3D or Full 3D), or the game's own; the processor always draws the game's own | Off, On | On | `open-annihilation.new-unit-shadows` (`0` or `1`) |
+| | New unit shadows: the shadows of units and wrecks Open Annihilation draws where the graphics card draws the battlefield (Full 3D), or the game's own; the processor always draws the game's own | Off, On | On | `open-annihilation.new-unit-shadows` (`0` or `1`) |
 | | Effects: the heading of the light, glow and fog effects | | | |
 | | Explosion flash; a mod's profile may draw the flashes lower still (`ui.explosion-flash`), and the lower of the two is drawn | Off, Reduced, Full | Full | `open-annihilation.explosion-flash` (`off`, `reduced` or `full`) |
-| | Fog of War: how the graphics card draws the fog's edges (Legacy 3D or Full 3D); the processor always draws them Classic | Classic, Smooth | Smooth | `open-annihilation.fog-of-war` (`classic` or `smooth`; any other word reads as Smooth) |
-| | Coloured weapon lighting, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.weapon-lighting.intensity`; without it, an earlier `open-annihilation.weapon-lighting` switch reads as 0% or 100% |
-| | Nanolathe glow, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.nanolathe-lighting.intensity`; without it, an earlier `open-annihilation.nanolathe-lighting` switch reads as 0% or 100% |
-| | Wreck glow, in the classic and the rotated view | 0–200%, steps of 10% | 30% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 30% | `open-annihilation.wreck-glow.intensity`; without it, an earlier `open-annihilation.wreck-glow` switch reads as 0% or 100% |
-| | Heat distortion, in the classic and the rotated view | 0–200%, steps of 10% | 40% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 40% | `open-annihilation.heat-distortion.intensity`; without it, an earlier `open-annihilation.heat-distortion` switch reads as 0% or 100% |
+| | Fog of War: how the graphics card draws the fog's edges (Full 3D); the processor always draws them Classic | Classic, Smooth | Smooth | `open-annihilation.fog-of-war` (`classic` or `smooth`; any other word reads as Smooth) |
+| | Coloured weapon lighting, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.weapon-lighting.intensity`; without it, an earlier `open-annihilation.weapon-lighting` switch reads as 0% or 100% |
+| | Nanolathe glow, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.nanolathe-lighting.intensity`; without it, an earlier `open-annihilation.nanolathe-lighting` switch reads as 0% or 100% |
+| | Wreck glow, in the classic and the rotated view | 0–200%, steps of 10% | 30% with Full 3D, else 0%; leaving them sets 0%, reaching them 30% | `open-annihilation.wreck-glow.intensity`; without it, an earlier `open-annihilation.wreck-glow` switch reads as 0% or 100% |
+| | Heat distortion, in the classic and the rotated view | 0–200%, steps of 10% | 40% with Full 3D, else 0%; leaving them sets 0%, reaching them 40% | `open-annihilation.heat-distortion.intensity`; without it, an earlier `open-annihilation.heat-distortion` switch reads as 0% or 100% |
 | | Water: the heading of the water's effects | | | |
-| | Water ripples, locked "Needs Legacy 3D or Full 3D" with Software and Hardware 2D | 0–200%, steps of 10% | 60% | `open-annihilation.water-ripples.intensity` |
+| | Water ripples, locked "Needs Full 3D" with Software and Hardware 2D | 0–200%, steps of 10% | 60% | `open-annihilation.water-ripples.intensity` |
 | | Coastal waves, locked as Water ripples is | 0–200%, steps of 10% | 30% | `open-annihilation.coastal-waves.intensity` |
 | | Underwater shimmer, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.underwater-shimmer.intensity` |
 | | Naval reflections, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.naval-reflections.intensity` |
+| | Graphics packs: the heading of the installed packs' switches, listed only while the host lists a pack (`Dialog::graphics_packs`) | | | |
+| | One switch for each graphics pack installed for the game in play, labelled with the pack's name over "Version" and its version; never locked, in every renderer and during a game ([Graphics packs](#graphics-packs)) | Off, On | On | `open-annihilation.graphics-pack.<id>`, the pack's id (`0` or `1`; absent is On) |
 | User Interface | Menu scaling | Sharp, Whole steps, Unfiltered | Sharp | `open-annihilation.menu-scaling` (`sharp`, `whole-steps` or `unfiltered`) |
 | | Window frame: whether a window shows its title bar and borders while a game is played; the game menu, a panel it opens and every other screen show them | Hidden in play, Always shown | Hidden in play | `open-annihilation.window-frame` (`hidden-in-play` or `always-shown`) |
 | | HUD scaling: whether a game's side column and bars grow with the window, up to twice the original game's size, or keep its size | Off, On | On | `open-annihilation.hud-scaling` |
 | | Interface size, a drop-down, when OK is pressed: how large Open Annihilation's own screens (Settings, its notices and its prompts) are drawn, held to the largest step at which Compact's dialog fits the window, and in a match Settings no larger than the side column's scale ([Sizes](#sizes)) | Auto (the window's own scale), 100%, 150% (offered only while the dialog shows Use modern fonts for game text On), 200%, 300%, 400% | Auto | `open-annihilation.interface-size` (`automatic`, `100`, `150`, `200`, `300` or `400`; `150` read with the modern fonts Off reads as 100%; any other text, `0` among them, reads as Auto) |
-| | Window size, a drop-down, when OK is pressed: the size class Settings, the Library, the key editor and the pickers take. Auto takes the largest class whose dialog fits the window with 24 points round it; a chosen class shows wherever its dialog fits whole, and is held to the largest that does elsewhere. The OA layer reads the same key (`src/app/window_placement.hpp`) | Auto, Compact, Regular, Large | Auto | `open-annihilation.ui.window-size` (`auto`, `compact`, `regular` or `large`; absent or any other text is Auto) |
+| | Window size, a drop-down, when OK is pressed: the size class Settings, the Library, the key editor and the pickers take. Auto takes the largest class whose dialog fits the window with 24 points round it; a chosen class shows wherever its dialog fits whole, and is held to the largest that does elsewhere. The OA layer reads the same key (`oa/ui/oa_layer/window_placement.hpp`) | Auto, Compact, Regular, Large | Auto | `open-annihilation.ui.window-size` (`auto`, `compact`, `regular` or `large`; absent or any other text is Auto) |
 | | Reset window positions: Reset puts every window the player moved back in the middle, at once (`Dialog::window_reset_asked`); the row then says so (`Dialog::window_places_reset`). Cancel does not move them again | | | none. The host forgets every `open-annihilation.window.*` key |
-| | Escape opens the game menu | Off, On | On on macOS, Off elsewhere and with `--preferences-file` | `open-annihilation.escape-opens-menu` |
-| | Look, as it is chosen, the open dialog among them: the letters of Open Annihilation's own screens and overlays (Settings, the Library, the key editor, the pickers, the notices and prompts, the overlays in a match). Modern draws them in Barlow, tracked titles and headings in Barlow Condensed, at the kit's type scale, with DejaVu Sans, the endonym face and Noto Emoji drawing what Barlow lacks; Classic in the game's own two fonts. The 3.1c game's own screens keep the game's fonts either way. Cancel puts back the look the dialog opened with | Modern, Classic | Modern with the player's own file, one written before the setting existed among them; Classic with `--preferences-file` | `open-annihilation.ui.look` (`modern` or `classic`; absent or any other text is the default) |
+| | Escape opens the game menu | Off, On | On, Off with `--preferences-file`. `escape_step` (`engine_settings/escape.hpp`) is the order both games take Escape in | `open-annihilation.escape-opens-menu` |
+| | Look, as it is chosen, the open dialog among them: the letters of Open Annihilation's own screens and overlays (Settings, the Library, the key editor, the pickers, the notices and prompts, the overlays in a match). Modern draws them in Barlow, tracked titles and headings in Barlow Condensed, at the kit's type scale, with DejaVu Sans, the endonym face and Noto Emoji drawing what Barlow lacks; Classic in the game's own two fonts, which hold the letters of every shipped language; in a language whose letters they lack, the hint says that these stay in the modern fonts. The 3.1c game's own screens keep the game's fonts either way. Cancel puts back the look the dialog opened with | Modern, Classic | Modern with the player's own file, one written before the setting existed among them; Classic with `--preferences-file` | `open-annihilation.ui.look` (`modern` or `classic`; absent or any other text is the default) |
 | | Show Play Any Game: whether Single Player shows Play Any Game, the screen that starts any mission of a campaign, from the start. Off, it shows only once DRDEATH, typed on Single Player, has unlocked every mission, as in 3.1c | Off, On | On | `open-annihilation.play-any-game` |
-| | Cursor size, a drop-down, as it is chosen, the section's last row: how large the game's cursor is drawn, in a match and on every screen, the sprite's hot spot staying on the pointer's point. 100% is the original game's size, and every screen of the original game is drawn as it was at that size | 100%, 150%, 200%, 300%, 400% | 100% | `open-annihilation.cursor-size` (`100`, `150`, `200`, `300` or `400`; absent, or any other text, `0` and `auto` among them, reads as 100%) |
+| | Cursor size, a drop-down, as it is chosen: how large the game's cursor is drawn, in a match and on every screen, the sprite's hot spot staying on the pointer's point. 100% is the original game's size, and every screen of the original game is drawn as it was at that size | 100%, 150%, 200%, 300%, 400% | 100% | `open-annihilation.cursor-size` (`100`, `150`, `200`, `300` or `400`; absent, or any other text, `0` and `auto` among them, reads as 100%) |
+| | Hardware cursor, as it is switched, the section's last row: the system draws the game's cursor as its own pointer, each frame of the cursor's animation a system cursor made once and shown again, at the sprite's own size whatever Cursor size says. Off, the game draws the cursor into each frame, as the original game does. With touch controls the game draws it either way | Off, On | Off | `open-annihilation.hardware-cursor` |
 | Accessibility, listed in every dialog of the engine's settings, after Controls and before Touch, with its practice pad ([The practice pad](#the-practice-pad)) | Colour vision, a drop-down, as it is chosen: the player colours, the minimap, the bars, the war map and the status colours for that eye, on this machine only. A mode other than Off turns Shape cues on; Off leaves them as they are | Off, Protanopia, Deuteranopia, Tritanopia, Achromatopsia | Off | `open-annihilation.access.colour-vision` (`off`, `protanopia`, `deuteranopia`, `tritanopia` or `achromatopsia`) |
 | | Shape cues, as it is chosen: a shape with each player colour, side symbols, notched bars and a mark on every status. Locked on, "Achromatopsia keeps shape cues on", while Colour vision shows Achromatopsia (`Lock::keeps_shapes`) | Off, On | Off | `open-annihilation.access.shape-cues`; Achromatopsia writes `1` |
 | | Preview: the ten player colours, then OK, caution, danger and information, in the mode Colour vision shows, from the colour-vision module (`preview_player_srgb`, `semantic_colours`). Chips and words, no control and no Tab stop | | | none |
@@ -141,7 +147,7 @@ the locks a running game puts on them (`settings_locks`).
 | Replays, listed in every dialog of the engine's settings, after Game Content and before Engine Limits | Record my games: every game the player plays is kept as a replay (campaign missions, skirmish, multiplayer and Boneyards battles). A change made during a game applies from the next game. The dialog reads the Replays keys again from the preferences each time it opens (`read_replays_settings`), so a change another screen wrote shows | Off, On | On | `open-annihilation.replays.record` (`on` or `off`; only `off` turns it off); takes effect at OK, and Cancel and Restore defaults apply |
 | | Keep replays for, a drop-down: how long the replays the game recorded are kept. A replay the player marked Keep stays until the player deletes it. The setting holds the choice; what removes older replays reads it | 30 days, 90 days, A year, Forever | 30 days | `open-annihilation.replays.keep` (`30-days`, `90-days`, `1-year` or `forever`; absent or any other text is `30-days`); takes effect at OK, and Cancel and Restore defaults apply |
 | | Open replay files with Open Annihilation, on Windows, Linux and macOS, where `file_types_switchable` is true. It is not one of System's eight. On Windows and Linux OK registers or withdraws `.oademo` and the offer of `.tad`. On macOS it chooses whether this copy is the default opener of `.oademo` only | Off, On | On | `open-annihilation.replays.open-files` (`on` or `off`; only `off` turns it off); takes effect at OK, and Cancel and Restore defaults apply |
-| System, listed in every dialog of the engine's settings, after Game Content and before Developer | Your files: the player's own folder and buttons that open its Saves, Screenshots and Mods folders | changes no setting | | `open-annihilation.user-folder`, read at start (`src/app/include/oa/app/user_folder.hpp`) |
+| System, listed in every dialog of the engine's settings, after Game Content and before Developer | Your files: the player's own folder and buttons that open its Saves, Screenshots and Mods folders | changes no setting | | `open-annihilation.user-folder`, read at start (`src/app/shell/include/oa/app/shell/user_folder.hpp`) |
 | | File Type Registration, then one switch for each of the eight types, the launch file's last, on Windows, Linux and macOS | Off, On | On | `open-annihilation.file-types.oamod`, `.oamap`, `.oalang`, `.oareg`, `.oamut`, `.oabrain`, `.oakeys`, `.oalaunch` (`on` or `off`; only `off` turns one off). On Windows and Linux OK registers a type turned on and withdraws one turned off, at once; on macOS it changes the default opener of a switch that moved. Each switch acts on its own type alone (`engine_settings/file_types.hpp`) |
 | | File types, the text row on iOS in place of the switches | changes no setting | | none |
 | Developer | Enable Developer Mode | Off, On | Off | `open-annihilation.developer-mode` |
@@ -206,13 +212,13 @@ logical processor, a 32-bit x86 processor without SSE2 (a Pentium III or an
 Athlon XP), or less than 512 MiB of physical memory; with the player's own
 preferences file it starts at 800×600, 60 frames a second and no enhanced
 anti-aliasing, which a machine of the game's own time keeps up with. The
-screen size is read before the window opens (`src/app/screen_size.cpp`): a
+screen size is read before the window opens (`src/app/shell/src/screen_size.cpp`): a
 size other than Desktop opens the window at that size, and full screen
 shows it through the display's mode of that size, or draws the game at it
 and scales it to the screen. A size chosen applies when OK is pressed
-(`src/app/screen_mode.hpp`), never while the slider moves: the dialog holds
+(`src/app/shell/include/oa/app/shell/screen_mode.hpp`), never while the slider moves: the dialog holds
 the setting as it was until then, and Cancel leaves it. The game sets the
-slider's stops once the dialog has opened: Desktop, then the sizes the
+slider's stops once the dialog has opened (`set_screen_sizes`): Desktop, then the sizes the
 display the window is on offers
 ([display modes](../../platform/display-modes/README.md)), and the size
 shown where the display does not offer it, so that the slider shows it
@@ -240,7 +246,9 @@ it down, at the level's samples across, 2, 4, 8 or 16, within what the
 renderer's texture limit and the memory allow at the window's size, and
 the hint says where they allow fewer. The host tells the dialog the factor in use
 (`AccelerationStatus::full_supersample`, 0 outside Full), and the hint
-then says what the level does in Full at that factor, 1:1 at Off.
+then says what the level does in Full at that factor, 1:1 at Off. Kingdoms'
+processor draws no unit finer, so there the hint says outside Full that the
+level works in 3D (`Dialog::smoothed_on_card_only`, which its host sets).
 
 The renderer (`Renderer`) is one of four, each described once in
 `renderer_table` (`renderer_info`): its stored word and caption, the level
@@ -251,16 +259,24 @@ renderer that takes over when it cannot start. Software is the game as it
 always drew: the processor draws and scales every frame, at Off. Hardware
 2D lets the graphics card scale and compose the frames where it is able
 to, at Basic; the processor still draws every pixel the game decides.
-Legacy 3D and Full 3D let the card also draw the battlefield, at Full:
-Legacy 3D draws the turned view as 0.9.3 did, Full 3D places it on the
-card. `EngineSettings::set_renderer` chooses one and keeps
+Full 3D lets the card also draw the battlefield, at Full, and places the
+turned view on the card. Legacy 3D, which earlier versions offered beside
+it, is no longer a renderer: its stored word reads as Full 3D
+(`retired_renderer`), `move_retired_renderer` writes Full 3D's word in its
+place and leaves a note (`key::renderer_note`) until the host has told the
+player once (`RetiredRenderer::notice`, `forget_renderer_note`).
+`EngineSettings::set_renderer` chooses one and keeps
 `EngineSettings::hardware_acceleration` with it; a file without the
 renderer's key reads the hardware acceleration key it had, Off as
 Software, Basic as Hardware 2D and Full as Full 3D, and writing the
-renderer's key erases that one. The Graphics page shows it as a strip of
-four on the line under its label. Rows a renderer cannot use lock from the
-table: the water's effects, 3D camera and Unlocked camera "Needs Legacy 3D
-or Full 3D". Graphics card (`GraphicsCard`) asks the system for a card from
+renderer's key erases that one. The Graphics page shows it as a strip on
+the line under its label, of the renderers the game draws with
+(`Dialog::offered_renderers`): Software, Hardware 2D and Full 3D, in
+both games. A stored renderer a game does not offer shows as the one that
+draws in its place (`shown_renderer`), and stays stored until another is
+chosen. Rows a renderer cannot use lock from the
+table: the water's effects, 3D camera and Unlocked camera "Needs Full
+3D". Graphics card (`GraphicsCard`) asks the system for a card from
 the next start; the host names the cards it found with
 `set_graphics_cards`, and with one the row is locked with its name. With
 two or more, its hint names them, and, as a notice, the card the window is
@@ -307,14 +323,14 @@ it changes nothing a match shares, saves or records.
 
 New unit shadows is never locked, and takes effect at once, in a game too.
 It changes only what the graphics card draws (`ModelFrameInputs::new_unit_shadows`
-in `src/app/runtime_full.hpp`, `renderer_live_scene::Inputs::new_unit_shadows`):
+in `src/present/card-scene/include/oa/present/card_scene/runtime_full.hpp`, `renderer_live_scene::Inputs::new_unit_shadows`):
 On, every unit's, wreck's and shot's shadow is laid on the ground, and
 over the flat features lying on it such as the metal patches, before
 anything stands on it, so that overlapping shadows darken once and a
 unit's shadow lies under the trees and units beside it, and an aircraft's
 shadow has a soft edge; Off, each casts the game's own shadow with its
 unit or shot, a unit's the silhouette the processor blends
-(`ground_shadow` in `src/present/model`), over whatever was drawn before
+(`ground_shadow` in `src/totala/present/model`), over whatever was drawn before
 it, as the trees' and rocks' own shadows are drawn. The processor draws the game's own either
 way, and nothing a match shares, saves or records changes.
 
@@ -348,9 +364,9 @@ above those rows has no automation name.
 
 While the host says the Library can open over the dialog
 (`Dialog::library_link`, which the game sets on the main menu's engine
-settings alone), MORE IN THE LIBRARY… stands right under Language's row, a
-link (`Setting::more_in_library`, named `settings.more-in-library`) whose
-hint says "More languages are in the Library.". Its press sets
+settings alone), More languages stands right under Language's row
+(`Setting::more_in_library`, named `settings.more-in-library`) with a
+button, Open the Library…. Its press sets
 `Dialog::library_tab` to Languages and asks the host for the Library
 (`DialogAction::open_library`); the dialog stays open under it. In a match
 and in Language & Text alone it is not listed, and Language's rows stand as
@@ -364,7 +380,7 @@ three times them; Font outline gives each letter of that text a dark
 outline, Font shadow a dark shadow, and Game text background lays a
 shaded box behind each line. `text_style` turns them into the one record
 the text drawing reads each frame (`oa::present::TextStyle`,
-`oa/present/text_style.hpp`), which the application gives through
+`oa/present/game_text/text_style.hpp`), which the application gives through
 `Runtime::text_style`. They change only what is drawn: the simulation, a
 saved game and what a shared game sends are the same whatever they hold,
 so no game locks them. Modern fonts are On by default with the player's
@@ -398,7 +414,7 @@ zooming toward a smaller group of units.
 Window frame is never locked, and takes effect at once: the application
 shows or hides the window's title bar and borders each frame
 (`Runtime::apply_window_frame`, `window_frame_request` in
-`src/app/include/oa/app/full_screen.hpp`). At Hidden in play a window
+`src/app/shell/include/oa/app/shell/full_screen.hpp`). At Hidden in play a window
 hides them while a game is played and shows them while the game menu or a
 panel it opens is up, and on every other screen, so that the window can
 be moved and closed there; at Always shown it shows them everywhere. Full
@@ -434,19 +450,20 @@ that many times larger, nearest-neighbour, with its hot spot on the pointer's
 point; the screens of the original game's front end no longer take the
 cursor in their 640 by 480 picture, and it is drawn above the picture
 instead, at the picture's scale times the choice
-([The OA layer](../../app/README.md#the-oa-layer)).
+([The OA layer](../../totala/app/README.md#the-oa-layer)).
 
-150% is drawn in the modern fonts, as the game's bitmap fonts take only
-whole steps, so the drop-down offers it, between 100% and 200%, only while
+The drop-down offers 150% between 100% and 200% only while
 the dialog shows Use modern fonts for game text On (the switch, or a
 language that locks it On). Turning the switch Off while 150% is chosen
 sets Interface size to 100% in the dialog, and turning it On again leaves
 100%. A stored `150` read while the modern fonts read Off reads as 100%
-(`interface_size_with_fonts`), and the OA layer draws 150% only while the
+(`interface_size_with_fonts`; Kingdoms reads them as On whatever is stored, as
+its game text does not use them), and the OA layer draws 150% only while the
 modern fonts in effect are On and open. At 150% the screens are laid out
 for the window's points at one and a half and drawn on the kit canvas's
-smooth form: every rectangle's edge on a whole pixel, the text in the
-modern fonts at one and a half times its size (`src/ui/kit/README.md`).
+smooth form. Modern draws text at one and a half times its size. Classic
+keeps the game's bitmap letters and rounds each point's edges to whole
+pixels ([The kit](../kit/README.md)).
 
 A language drawn only in the modern fonts (`TextNeeds::modern_fonts`,
 Simplified Chinese) turns Use modern fonts for game text On when it is
@@ -526,7 +543,12 @@ sections, under a divider that names its owner, in the order it was
 registered. Pages of one owner share that divider. The divider is a margin,
 a one-pixel rule, a margin and the owner's name in the small font. The page
 itself is laid out from its preference rows (`PreferenceRow`), at the
-dialog's size class, the same way the engine's rows are. OK writes each key
+dialog's size class, the same way the engine's rows are: its title heads the
+section in capitals, a hint wraps to the section, a hint that is a folder
+(`RowSpec::hint_is_path`) keeps its end when it is too long, and a button grows
+to its caption. A choice opens
+the drop-down list the engine's rows open, and each item is a control named
+`settings.<page>.<row>.<item>`. OK writes each key
 whose stored text changed and the host calls the page's `applied` once the
 preferences are saved. Cancel drops the changes. Restore defaults puts the
 open registered page's rows back to their defaults. A mod's options dialog
@@ -569,7 +591,8 @@ selected, laid out on Kit 2 ([Sizes](#sizes)):
 - the sections down the left in four groups, a hairline between two: what
   the player plays with (Controls, Accessibility, Touch while the game has
   touch controls, Controller once a gamepad has sent input), how the game
-  looks (Graphics, User Interface, Language & Text), what it holds and
+  looks and sounds (Graphics, Sound in a game whose own options the settings
+  hold, User Interface, Language & Text), what it holds and
   fetches (Game files where the host lists it, Downloads, Updates, Game
   Content, Replays), and the machine and the engine (Engine Limits, System,
   Developer); each entry a line icon (`src/section_icons.cpp`) and its
@@ -578,7 +601,7 @@ selected, laid out on Kit 2 ([Sizes](#sizes)):
   (`Dialog::updates_badge`);
 - the open section's heading and rows: a label, a hint of one or two lines,
   and an Off/On switch, a level strip (Off, 2x, 4x, 8x, 16x for Enhanced
-  anti-aliasing; Software, Hardware 2D, Legacy 3D, Full 3D for Renderer; Automatic,
+  anti-aliasing; Software, Hardware 2D, Full 3D for Renderer; Automatic,
   Box, Scroll for One-finger drag; Stay on, One action for QUEUE and ADD;
   Standard, Large, Larger for Control size; and the Controller section's
   Scheme, Right trackpad, Pointer acceleration, Right stick and Haptics),
@@ -587,8 +610,7 @@ selected, laid out on Kit 2 ([Sizes](#sizes)):
   choice, and Button prompts): a field showing the choice, with an arrow at
   its right; a text row shows only text under its label (Where the files
   are, and Controller's Steam Input notice of up to four lines);
-- the footer, Kit 2's band: RESTORE DEFAULTS at its left, in the small
-  font's tracked capitals as a window's own action keeps them, then how
+- the footer, Kit 2's band: Restore defaults at its left, a button like Cancel, then how
   many settings the dialog shows changed ("1 setting changed", "{count}
   settings changed", `changed_settings_count`; nothing while none did),
   right against Cancel and OK.
@@ -628,28 +650,29 @@ focus, and a press on it leaves the focus where it is. While a press is held
 the wheel and the scroll keys do nothing, so only a drag of the scroll bar
 scrolls then. No scroll changes a setting or moves the focus.
 
-Controls are numbered: the sections' entries 0 to 14, each its place among
+Controls are numbered: the sections' entries 0 to 15, each its place among
 the sections with Touch, Controller, Game files, Downloads, System, Game
-Content, Updates, Accessibility and Replays whether or not the first three
-are listed (Touch 5, Controller 6, Developer 7, Game files 8, Downloads 9,
-System 10, Game Content 11, Updates 12, Accessibility 13, Replays 14, so a
+Content, Updates, Accessibility, Replays and Sound whether or not the first
+three and Sound are listed (Touch 5, Controller 6, Developer 7, Game files 8, Downloads 9,
+System 10, Game Content 11, Updates 12, Accessibility 13, Replays 14, Sound 15, so a
 dialog without Touch has no control 5, one without Controller no control 6,
 and one without Game files no control 8). Touch, Controller and Developer
 keep their numbers in every dialog (a mod's options' 0 to 4). Restore
-defaults is 15, Cancel 16, OK 17, the scroll bar 18, and the open section's
-rows from 19, with no upper end. The list draws its entries by their place
+defaults is 16, Cancel 17, OK 18, the scroll bar 19, and the open section's
+rows from 20, with no upper end. The list draws its entries by their place
 in the list it shows, and the focus walks that list. Downloads, Updates,
 Game Content, Replays, System and Accessibility are always in that list. The
 list stands in four groups, a hairline between each: Controls,
-Accessibility, Touch and Controller; Graphics, User Interface and Language &
-Text; Game files, Downloads, Updates, Game Content and Replays; Engine
+Accessibility, Touch and Controller; Graphics, Sound, User Interface and
+Language & Text; Game files, Downloads, Updates, Game Content and Replays; Engine
 Limits, System and Developer (`geometry::nav_group`, `nav_layout`). Each entry draws its icon
 (`section_icons.cpp`) left of its name, lit while the entry is open or
 under the pointer; where a section's name in the language needs the
 icons' room, the list draws its names without icons, from the icons'
 column, and grows only for what is still missing (`fitted_sizes`). Updates shows `Dialog::updates_badge`, the host's short
 word for an update under way, at its right where the name still fits
-whole. At Compact a list of twelve entries or more is taller than the rail
+whole. In the modern look a list that would scroll by little draws its
+entries closer together and stands whole (`fitted_nav`). At Compact a list of twelve entries or more is taller than the rail
 and scrolls by the wheel, the open entry (or the focused one) kept in view;
 a thin bar between the entries and the list's rule shows that it scrolls,
 its thumb where the list is scrolled to (`nav_bar`).
@@ -673,6 +696,11 @@ by one, and the focus with its row. Its rows: Scheme, Right trackpad,
 Pointer speed, Pointer acceleration, Trackpad glide, Right stick, Magnetism
 (stick pointer), Gyro pointer, Gyro speed, Haptics, Button prompts,
 Left-handed, then Touch's own Control size, Hold delay and QUEUE and ADD.
+
+The Sound section is listed only for a game whose own options the settings
+hold (`Dialog::game_controls`, Kingdoms): after Graphics, with the volumes
+of the effects and the music, in percent, Play music and Unit speech. The
+game keeps its own numbers, 0 to 64 and 0 to 127; the rows' stops are those.
 
 The Game files section is listed, between Controller (or Touch, or User
 Interface) and Downloads, only where the host says so (`Dialog::game_files`, given to
@@ -724,9 +752,8 @@ host's offer (`set_downloads_offer`), not from a fixed list of settings:
   kept. EMPTY acts at once. It is disabled when nothing is kept, and while
   a download is queued, running or paused the value names that the files
   are in use and EMPTY stays disabled.
-- Registries in the Library… (`settings.registries-in-library`), on the
-  main menu only (`Dialog::library_link`): a link whose hint reads
-  "Registries are in the Library." It asks the host to open the Library
+- Registries (`settings.registries-in-library`), on the main menu only
+  (`Dialog::library_link`): its button, Open the Library…, asks the host to open the Library
   on the Registries tab (`DialogAction::open_library`,
   `Dialog::library_tab` set to `LibraryTab::registries`). The registries
   themselves are drawn by the Library (`oa-ui-library`), not by this
@@ -758,7 +785,9 @@ offer (`Dialog::updates`), not from a fixed list of settings:
   (`update_check`, stored as `open-annihilation.update-check`). A change
   takes effect at OK. Cancel puts the opened choice back, and Restore
   defaults sets Automatically. Check now makes no request while the
-  choice showing is Never.
+  choice showing is Never. The hint is the choice's own (`kModeHints`), and
+  while it is Never the rows Download automatically and Install updates are
+  locked (`Lock::needs_update_checks`).
 
 `open_language_text_dialog` opens a dialog of the third kind,
 `DialogKind::language_text`: Language alone, its entry at the top
@@ -829,7 +858,7 @@ thumb at its right edge; the wheel over an open list never scrolls the
 section. Every switch reads
 and sets its value through one table, and every strip through another. Each
 press of Restore defaults, and each time Renderer passes to a later
-renderer, as from Software to Hardware 2D or from Legacy 3D to Full 3D, adds one to
+renderer, as from Software to Hardware 2D or from Hardware 2D to Full 3D, adds one to
 `Dialog::forget_renderer_failures`, the
 player's requests to have the graphics card tried afresh; Restore defaults
 reports a change every time, even when no setting moved, so that the host
@@ -847,7 +876,7 @@ notices and its prompts.
 | Tab | the focus to the next control in the declared order: the section's rows, Restore defaults, Cancel, OK, then the sections, and round to the first |
 | Shift+Tab | the focus to the previous control in that order |
 | Up, Down | the focus to the control above or below |
-| Left, Right | a switch Off or On, a slider, a level strip or a drop-down one step, Your files' mark along its buttons, a row of Developer's list, Show Active Only; from any other control, the focus to the control on that side |
+| Left, Right | a switch Off or On, a slider, a level strip or a drop-down one step, Your files' mark along its buttons, a row of Developer's list, Show active only; from any other control, the focus to the control on that side |
 | Space | flips a switch, presses a button, opens a section or a drop-down's list |
 | Page Down, Page Up | scroll the section a view less three hint lines down or up: 184 pixels at Compact |
 | End, Home | scroll the section to its end or its top |
@@ -860,8 +889,8 @@ dialog open; Tab and Shift+Tab close it and move the focus.
 
 The arrows move the focus by where the controls lie, by the kit's rule
 (`kit::focus_toward`; see [the kit](../kit/README.md)): a control in line
-with the focused one comes first, then the nearest. The open section's rows
-and Developer's list are each a scroll area, searched first from
+with the focused one comes first, then the nearest. The open section's rows,
+Developer's list among them, are a scroll area, searched first from
 a control inside it, rows it does not show included; a move from outside it
 never lands on a row it hides. The sections' entries and the footer lie in
 no scroll area. A row's control lies across the section at its control's
@@ -891,18 +920,31 @@ game.", or "Applies with {mod} only." while the mod played chooses its own,
 `Dialog::key_layout_mod_only`) and how a match shows the keys ("Ctrl+/ in a
 match shows the keys.", Cmd on a Mac). Its buttons, Change layout… and Edit
 keys…, stand right of the words while the words keep at least 120 points,
-and under them where they do not. Change layout… shows only where the
+and under them where they do not, one over the other where they do not fit
+side by side. Change layout… shows only where the
 Library opens over the dialog (`Dialog::library_link`) and opens it on Keys
 (`change_layout_control`); Edit keys… is the row's own control and returns
 `DialogAction::edit_keys`. The host fills the name, the count and where it
 applies each time the dialog opens and after the key editor or the Library
 closes.
 
+### Rows a game leaves out
+
+A game names the rows that do nothing in it (`Dialog::left_out`, from
+`SettingsFacts::left_out`), and no section lists them. A heading goes with the
+last row under it, the practice pad with Slow keys and the Updates section with
+Update channel. Their settings keep what the preferences hold, and Restore
+defaults passes over them.
+
+Developer lists the hacks of the game shown (`list_hacks`, from
+`SettingsFacts::hacks_game` and `profile_hacks`): each game has a registry of
+its own.
+
 ### The practice pad
 
 Accessibility shows a pad (`cards::practice_pad`) where the player tries
-the helpers the section shows: in a column right of the rows at Regular and
-Large (200 and 260 points), and under the last row at Compact. It has the
+the helpers the section shows, under the last row, so that the rows keep the
+section's whole width. It has the
 eyebrow "Try it here", what to try with the helpers that are on (Sticky
 modifiers: "Tap Shift, then press A."), a well with the keys held, latched
 or locked as keycaps, what the last key did (latched, locked, let go,
@@ -932,7 +974,7 @@ pixel of the game's 640 by 480 picture, at one of three size classes
 (`Dialog::size_class`, `kit::Notice::size_class`, `kit::Question::size_class`).
 A host chooses the class from the room it has and draws the dialog at a
 whole scale (`draw_dialog`'s placement); the OA layer chooses both from the
-window ([src/app](../../app/README.md#the-oa-layer)). The classes' sizes are
+window ([src/totala/app](../../totala/app/README.md#the-oa-layer)). The classes' sizes are
 the UI kit's metrics (`kit::compact_metrics`, `kit::regular_metrics`,
 `kit::large_metrics`, picked by `kit::metrics_of`):
 
@@ -960,10 +1002,13 @@ nothing larger fits and the section list needs its room, and Kit 2's 36
 points at Regular and Large (`Sizes::header_height`, given to the kit as
 `HeaderLook::height`); the heading and the first row follow it
 (`Sizes::body_top`, `Sizes::first_row_top`). Every other
-size is the same in all three classes: rows keep their height, and text,
-switches, strips, drop-down fields, buttons and the slider's line keep
-theirs, so a larger dialog shows more rows and scrolls less
-(`scroll_limit`). The content column starts right of the section list and
+size is the same in all three classes in the classic look: rows keep their
+height, and text, switches, strips, drop-down fields, buttons and the
+slider's line keep theirs, so a larger dialog shows more rows and scrolls
+less (`scroll_limit`). In the modern look every section's switches, strips,
+fields and buttons are the class's `control_height`, a hint stands
+`hint_gap` under its label on every row, and a control on a line of its own
+`kit::control_gap` under the hint (`modern_control_heights`). The content column starts right of the section list and
 ends the padding short of the right edge; a section's rows and Developer's
 list take its width, a slider's track running across it, and
 the body between the header's and the footer's rules. The header's mark,
@@ -975,6 +1020,12 @@ break at the class's characters. A drop-down's open list opens over its
 field when it would pass the class's footer line. A notice's or a prompt's
 text wraps at the class's width, through the kit's one wrap, and its
 buttons keep their sizes.
+
+On a phone the host gives the room the dialog fills (`Dialog::phone_room`),
+in either look: the dialog is as large as that room, and its entries, rows,
+buttons, sliders and open lists are laid out with `kit::phone_metrics`, so
+that nothing a finger touches is lower than `kit::touch_target`, 44 points.
+The header is 36 points high, for its close mark is as large.
 
 The OA layer takes the class and the scale from the window
 (`kit::layer_viewport`): the Interface size's whole step, or with Auto the
@@ -1006,15 +1057,16 @@ is Compact at 3×, as 4× does not fit Compact in 1080 rows; on 1280 by 720
 
 In a match the dialog is laid out and drawn at a class and scale of its own
 (`OaLayer::match_dialog`, `window_placement::match_window`,
-[src/app](../../app/README.md#the-oa-layer)), never drawn at 1× and
+[src/totala/app](../../totala/app/README.md#the-oa-layer)), never drawn at 1× and
 enlarged. Its scale is the layer's on the match's canvas, the Interface
-size's or Auto's with Auto's step down, capped by HUD scaling, as the
-dialog always was: above the side column's scale it is the largest whole
-step at or below that scale, and at least 1. The class comes from the
+size's or Auto's with Auto's step down, and no larger than
+the side column can grow in that window, whether or not HUD scaling lets
+it: above that it is the largest whole step at or below it, and at least
+1. HUD scaling changes the battle's panels, not the dialog. The class comes from the
 window's whole safe area at that scale, and the dialog, its class's size
 at the scale, is centred in the window, or centred across the area right
 of the side column where the middle would cover the column and that area
-holds it. With HUD scaling On:
+holds it:
 
 | Window | Scale | Class | The dialog's place, in pixels |
 |---|---|---|---|
@@ -1112,17 +1164,16 @@ the section at its control's line, and its clip, the view narrowed to the
 control's columns, keeps a press to the control where the view shows it.
 The controls that take Left and Right as steps say so (`Control::steps`):
 the rows' switches, strips, sliders and drop-downs, Your files, Developer's
-list's rows and Show Active Only. The scroll groups are the section's rows
-(`section_group`) and Developer's list (`developer_list_group`); the
-entries, the footer, Show Active Only and Restore profile values are in
-none.
+list's rows and Show active only. The scroll group is the section's rows
+(`section_group`), with Developer's list, Show active only and Restore
+profile values; the entries and the footer are in none.
 
 The names: a registered page's entry is `settings.nav.<id>`, its id as
 registered (`settings.nav.check.page`), and its rows `settings.<id>.<row>`
 (`settings.check.page.toggle`, whose halves are `.off` and `.on`). The
 engine's section entries are `settings.nav.<page>` (`controls`,
 `engine-limits`, `language`, `graphics`, `user-interface`, `touch`, `controller`,
-`developer`, `game-files`, `mod-keys`, `mod-patrol`, `mod-guard`,
+`developer`, `game-files`, `sound`, `mod-keys`, `mod-patrol`, `mod-guard`,
 `mod-tools`, `mod-chat`); `settings.restore-defaults`, `settings.cancel`,
 `settings.ok` and `settings.scroll-bar`; each row `settings.<row>`, its
 setting's name (`settings.vertical-sync`), Manage…
@@ -1132,7 +1183,7 @@ Developer's `settings.active-only`,
 `settings.restore-profile-values`, `settings.hack-area.<area>`,
 `settings.hack.<hack id>` and `settings.hack.<hack id>.<parameter>`, with
 `.<value>` for a set's value, `.<n>` for a list's item and `.length` for
-its length; Downloads' Registries in the Library…
+its length; Downloads' Registries
 `settings.registries-in-library`, on the main menu, which opens the
 Library on its Registries tab.
 
@@ -1176,19 +1227,9 @@ dialog's own fonts, colours, switches and sliders:
   that **Update channel**, a strip of Stable and Testing with its hint
   "Testing builds come first and may be unfinished.", which takes changes
   whatever Developer Mode is: five rows
-  with half the clear pixels of a section's rows round them, so that the
-  list has room; at Regular and Large they never scroll. Each takes a label line and one hint
-  line, but the gallery's hint takes two at Compact, where its line holds
-  fewer characters: the list starts 51 points lower than with two rows at
-  Compact, and 39 at Regular and Large, for the gallery, and Performance
-  graph's and Update channel's rows lower again (`developer_rule_for`). Where the
-  rows end lower still, as in a language whose hints take more lines or
-  while hints lie further apart in the modern fonts, the list starts under
-  them (`developer_list_scroll`);
+  with half the clear pixels of a section's rows round them;
 - under them, the list of every standard hack of the registry
-  (`oa::data::mod_profile::standard_hacks`), at Regular and Large in a
-  view of its own that scrolls as a long section does, with its scroll bar
-  in the margin, and
+  (`oa::data::mod_profile::standard_hacks`), from the line under them, with
   two levels of parts that open and close, every one closed at first: an
   area of the registry (`developer_areas`; its title, such as "Interface",
   and how many of its hacks are on), and under it each hack: its title,
@@ -1199,17 +1240,18 @@ dialog's own fonts, colours, switches and sliders:
   follow their titles alphabetically as the language shown writes them;
   the titles are the registry's, in English, and pass through the
   interface catalogue like the dialog's other words;
-- at its foot, which at Regular and Large never scrolls, **Show Active
+- under the list's last row, **Show Active
   Only (X/Y)**, a switch that shows only the hacks that are on and the
   areas that hold one, X the hacks on as the section shows them and Y every
   standard hack (89), and **Restore profile values**, which clears every
   override.
 
-At Compact Developer scrolls as one (`developer_scrolls_as_one`): its
-five rows, the list from the line under them, then Show Active Only and
-Restore profile values under the list's last row, all in the section's
-own view with the section's scroll bar, as a long section scrolls. The
-focus walks from the rows into the list and on to Show Active Only, each
+Developer scrolls as one at every size: its five rows, the list, then Show
+Active Only and Restore profile values, all in the section's own view with
+the section's one scroll bar, as a long section scrolls. In the modern look
+the list's names are drawn in the rows' own font and its switches are as
+tall as theirs (`ListSizes`). The
+focus walks from the rows into the list and on to Show active only, each
 scrolled the least that shows it whole; Page Down, End, the wheel and the
 scroll bar move all of it.
 
@@ -1253,7 +1295,7 @@ filter while the game runs (`DeveloperList`).
 
 Developer's controls are numbered from the open section's first row's:
 Enable Developer Mode 19, Show performance statistics 20, Performance
-graph 21, UI kit gallery 22, Update channel 23, Show Active Only 24,
+graph 21, UI kit gallery 22, Update channel 23, Show active only 24,
 Restore profile values 25, and the list's rows that take input from 26, in
 the list's order. Every header takes the focus and a press, which
 opens or closes it; a press on a hack's switch sets it. Space opens or
@@ -1264,10 +1306,49 @@ section, the wheel over the dialog too; the two rows over it and its
 footer stay where they are. Tab moves the focus through Enable Developer
 Mode, Show performance statistics, Performance graph, UI kit gallery,
 Update channel, the
-list's rows, Show Active Only and,
+list's rows, Show active only and,
 while Developer Mode is on, Restore profile values, then the footer's
 buttons and the sections. Down from the list's last row reaches Show Active
-Only, and Down from there OK, under it.
+Only, and Down from there Restore profile values, under it.
+
+## Graphics packs
+
+Graphics ends with one switch for each graphics pack installed for the game
+in play, under the heading GRAPHICS PACKS. The host lists the packs after
+`open_dialog`, in `Dialog::graphics_packs` (`GraphicsPackRow`: the pack's
+id, name and version); `oa::app::graphics_pack_rows`
+(`oa/app/shell/graphics_packs.hpp`) reads them from the player's Graphics
+folder for both games. With none listed, Graphics shows neither the
+heading nor a row, and its other rows keep their places and their
+controls' numbers. A pack the mod being played carries is not listed.
+
+The rows are `Setting::graphics_pack_1` to `graphics_pack_16`
+(`most_graphics_pack_rows`), each standing for the pack at its place in the
+list: `section_settings` cuts Graphics' rows to the packs listed
+(`RowContext::graphics_packs`). A row's label is the pack's name, or its id
+where it has none, and its hint "Version {version}" where the pack gives
+one. Its control is named `settings.graphics-pack-<n>`, by the row and not
+by the pack.
+
+Only the player's choice is kept: `EngineSettings::graphics_packs_off`
+holds the ids of the packs that are off, in order, and a pack it does not
+name is on (`graphics_pack_on`, `set_graphics_pack`). `read_settings` reads
+it from every `open-annihilation.graphics-pack.<id>` key that holds 0, and
+`write_settings` writes `0` or `1` for a pack whose switch moved. Restore
+defaults turns the listed packs on and leaves the others, another game's
+among them, as they were; OK then erases the key of each pack that went
+back on. No renderer and no game in progress locks a row. The host puts
+the choice in effect (`oa::app::set_graphics_packs_off`), and the picture's
+binding leaves the packs that are off out of the next frame. Total
+Annihilation's host does so in the shared settings step
+(`EngineServices::apply_graphics_packs`) and binds again there
+(`rebind_live_picture_replacements`), since its default view binds only
+after a frame is built. Kingdoms' host does so as Settings closes with OK.
+
+`EngineSettings::shader_packages` (`open-annihilation.shader-packages`, 1 by
+default) has no row, like the sun shadows' key. The hosts put it in effect at
+the same moments (`oa::app::set_shader_packages`). At 0 the standalone shader
+packages are not read; a graphics pack's own shaders are.
 
 ## Mod options
 
@@ -1345,17 +1426,19 @@ its primary one; Left, Up and Shift+Tab mark the one before, Right, Down
 and Tab the one after; a finger's press takes the nearest button within
 reach (`prompt_pointer_*`, `prompt_finger_down`, `prompt_key`).
 
-`add_registry.hpp` is the Add registry window in the same look, over
-Settings or the main menu. At Compact, Regular and Large it is that
-class's notice wide and as tall as its words from the class's least notice
-height to its greatest. A registry comes to it by its address
+`add_registry.hpp` is the Add registry window, over the Library or the main
+menu. Its header, its footer and its buttons are a question's
+(`kit::place_question_window`). At Compact, Regular and Large it is that
+class's notice wide and as tall as its words, at most the class's greatest
+notice height, and its fields are the class's text fields, each under its
+label. Its words are looked up in the language the interface shows. A registry comes to it by its address
 (`AddRegistry::Mode::by_url`), from an `.oareg` file (`from_file`) or as a
 mirror of a registry the player added (`mirror`), and it stands in one of
 four phases. The host makes `ProbeView`, plain strings, from what the
 content service found, and the window shows:
 
 - editing: the title Add registry (Add mirror and the heading "Mirror of
-  {name}" for a mirror), the address field (`add-registry.url`,
+  {name}" for a mirror), the address field under Address (`add-registry.url`,
   "http://…" while it is empty; a file shows "From {file}" in its place),
   and, for an address add only, a Signing key field under it
   (`add-registry.key-field`, "ed25519:…" while it is empty, at most 128
@@ -1396,25 +1479,20 @@ goes back to editing (`add_registry_list`, `add_registry_settle`,
 `add_registry_field`, `add_registry_text`, `add_registry_key`,
 `add_registry_pointer_*`, `add_registry_finger_down`, `draw_add_registry`).
 
-`challenge.hpp` is the download check in the same look. At Compact, Regular
-and Large it is that class's notice wide, 400, 520 or 600 points, and as
-tall as its text from that class's least notice height to its greatest.
-The title is Downloads and the heading is "Check that you're a person".
-The text names the registry and the page, without the page's scheme or
-query. The code sits centred in a framed field in the accent colour, in
-the largest font, with two extra columns after each glyph but the last.
-Under it the window says the check updates by itself, or, once the check
-has run out, that it ran out. CANCEL is always there. OPEN THE CHECK is
-there while the check waits and this computer can open a page; TRY AGAIN
-is there once the check has run out. Focus starts on OPEN THE CHECK, or
-TRY AGAIN, or CANCEL. Enter presses the marked button and Escape is
-CANCEL; a pad's A and B arrive as those keys. A finger within the kit's
-reach holds the nearest button (`challenge_text`, `challenge_height`,
-`challenge_list`, `challenge_settle`, `challenge_key`,
-`challenge_pointer_move`, `challenge_pointer_down`, `challenge_pointer_up`,
-`challenge_finger_down`, `draw_challenge`). The parts automation lists are
-`challenge.code`, `challenge.status`, `challenge.open`,
-`challenge.try-again` and `challenge.cancel`.
+`challenge.hpp` is the download check: `challenge_question` returns a
+question (`prompt.hpp`) for a registry's name, its code and its page, so the
+check has the look, the size and the keys of the Library's questions. The
+title is Downloads and the lead is "Check that you're a person". The text
+names the registry and the page, without the page's scheme or query. The code
+follows in a frame of its own, in a title's size and the accent
+(`kit::PartKind::code`), then the line that says the check updates by itself
+or, once the check has run out, that it ran out. CANCEL is always there. OPEN
+THE CHECK is there while the check waits and this computer can open a page;
+TRY AGAIN is there once the check has run out. The last button is the marked
+one, and Escape is CANCEL. The words are looked up in the language the
+interface shows. The parts automation lists are `challenge.body`,
+`challenge.code`, `challenge.open`, `challenge.try-again` and
+`challenge.cancel`.
 
 ## Dependencies
 
@@ -1425,12 +1503,11 @@ from its display list.
 
 ## Tests
 
-`ui-engine-settings-challenge` checks the words for a check that waits, one
-that has passed and one that has run out, with and without a page that can
-be opened here, the buttons and the starting focus, Enter, Escape, Left
-then Enter, a pointer release and a finger within reach, and that every
-part, including the focus ring, lies inside the window at Compact, Regular
-and Large, with each control named once.
+`ui-engine-settings-challenge` checks the words for a check that waits and
+one that has run out, with and without a page that can be opened here, the
+buttons, the marked one and the one Escape answers, and at Compact, Regular
+and Large that every control lies inside the window, the code in its frame
+and the buttons as tall as the Library's, with each control named once.
 
 `ui-engine-settings-registries` holds the Add registry window: its words,
 fields and buttons in every mode and phase, the Signing key field present
@@ -1463,6 +1540,29 @@ list where the layout has it, and Tab stopping only on the list's
 focusable, enabled controls, each once; and
 Developer with every hack open, an open drop-down's items, and the Tab
 orders of Controls, Graphics and Developer with an area open as literals.
+It holds Graphics' pack switches too: no heading and no row with no pack
+listed, the heading and a switch for each pack with its name and its
+version, a pack without a name shown by its id, Space and a press where
+the switch is drawn, the 0 OK stores, Cancel, the switches unlocked in
+each of the three renderers and under a game's locks, Restore defaults
+turning the listed packs on and keeping another game's pack off, twenty
+packs listed as sixteen, and none in a mod's options.
+
+Two checks work the switches in the running games, by input events alone.
+`app-graphics-pack-switch` starts Total Annihilation twice in one folder
+with the example pack (`src/formats/graphics-pack/examples/example-units`):
+in a match drawn by Full 3D, and again in Software, it opens Settings with
+its shortcut, reaches the pack's row with Tab and the arrows, turns the pack
+off, on and off again, and requires the commander drawn from the game's own
+model, or from the pack's, in the frame after each OK (in Software, off is
+exactly the frame drawn before the pack was installed); the second start
+finds the pack off. `native-kingdoms-graphics-packs`
+(`src/kingdoms/app/tests/check_native_settings.py`) opens Settings over a
+Kingdoms battle: no heading without a pack for Kingdoms and a row for each
+that is. In each renderer it then loads a saved battle with a lodestone
+that a pack gives a model: off and OK stores `0` and the lodestone is the one
+drawn with no pack, which the next start keeps; on and OK stores `1` and
+brings the pack's model back.
 
 `ui-engine-settings-downloads` holds the Downloads section: its place before
 Developer for every combination of Touch, Controller and Game files, its
@@ -1487,6 +1587,13 @@ kit finds no fault in the names, each matches `^oa(\.[a-z0-9-]+)+$`, is
 at most 120 bytes and like no other ignoring case, and the names a journey
 presses (`oa.settings.wheel-zoom.off`, `oa.settings.max-zoom-out.whole-map`,
 `oa.settings.user-folder.saves`, the footer's and others) are among them.
+
+`ui-engine-settings-look` holds the modern look's rules at every size class:
+one kind of button, each in a named row; Game Content's folder; one gap
+between a hint, its label and its control, and a hint wrapped only by its
+row; one heading a group; one scroll on Developer; Accessibility's rows as
+wide as every section's; Sound's rows in percent; and a phone's dialog that
+fills its room with controls at least `kit::touch_target` high.
 
 `ui-engine-settings-pixels` and `ui-engine-settings-pixels-data` hold the
 dialog, its notices, its prompts and the OA button to the pictures they
@@ -1623,9 +1730,9 @@ the list, Show performance statistics and Performance graph taking changes
 whatever Developer Mode is, the list's areas closed at first and opening, the list static
 while Off, a hack turned on and off, a switch, a slider and a set's value
 set through the pointer and the keys, a press on the knob of a hack's
-switch, a parameter's switch and Show Active Only flipping each, each
+switch, a parameter's switch and Show active only flipping each, each
 way, the overrides kept and dropped as the profile's own values come
-back, Restore profile values, Show Active Only and its count, the list's scrolling and focus, and its summaries'
+back, Restore profile values, Show active only and its count, the list's scrolling and focus, and its summaries'
 lines; Controller: listed only once a gamepad has sent input, after
 User Interface and Touch and before Game files, each entry's number kept, the
 focus walking it, `set_controller_section` listing and unlisting it, its
@@ -1712,7 +1819,7 @@ drawn after the rest of the window, with the tracking the item names.
 The arrows' scoring rule is the kit's (`kit::focus_toward`), to be
 revisited after controller playtests (D30). Because a row's control lies
 across its row, Down from a section's last row reaches Cancel even under a
-switch in OK's column, and Down from Show Active Only reaches OK, passing
+switch in OK's column, and Down from Show active only reaches OK, passing
 Restore profile values, which lies off to its left. Each pointer event and
 arrow builds the display list afresh to read its controls; with every area
 and hack of Developer's list open, a pointer move costs about a quarter of
@@ -1723,6 +1830,10 @@ dialog's own; listing them to automation, with
 `oa.` before each and the parts of a switch, a strip, an open drop-down and
 Your files' buttons, is U11's, which also gives a drop-down's items ids of
 their own in place of their numbers.
+
+Graphics lists a switch for the first 16 graphics packs installed for the
+game in play (`most_graphics_pack_rows`). A pack after those has no row
+and keeps the choice the preferences hold for it.
 
 The practice pad answers keys only where the host hands them over
 (`dialog_practice_key`, `dialog_practice_tick`); the OA layer's settings

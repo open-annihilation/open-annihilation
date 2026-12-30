@@ -48,23 +48,24 @@ enum class MarkerKind : uint8_t {
 
 /// One mark the timeline draws and a point can name.
 struct Marker {
-    MarkerKind kind{MarkerKind::chat};          ///< what it marks
-    uint32_t tick{};                            ///< the game tick it happened on
-    uint32_t end_tick{};                        ///< a pause's last tick; otherwise `tick`
-    int number{-1};                             ///< the player's number; -1 for none
-    bool allied{};                              ///< an alliance that was made, rather than broken
-    kit::Colour colour{kit::hud_colour::quiet}; ///< the player's colour
-    std::string name{};                         ///< the player's name
-    std::string line{};                         ///< a chat line
+    MarkerKind kind{MarkerKind::chat};           ///< what it marks
+    uint32_t tick{};                             ///< the game tick it happened on
+    uint32_t end_tick{};                         ///< a pause's last tick; otherwise `tick`
+    int number{-1};                              ///< the player's number; -1 for none
+    bool allied{};                               ///< an alliance that was made, rather than broken
+    kit::Colour colour = kit::hud_colour::quiet; ///< the player's colour
+    std::string name{};                          ///< the player's name
+    std::string line{};                          ///< a chat line
 };
 
 /// One player on the end card.
 struct PlayerRow {
-    std::string name{};                         ///< the name the card shows
-    int32_t kills{};                            ///< units this player destroyed
-    int32_t losses{};                           ///< units this player lost
-    kit::Colour colour{kit::hud_colour::label}; ///< the player's colour
-    bool watcher{};                             ///< a player who only watched; the card skips them
+    std::string name{};                          ///< the name the card shows
+    int32_t kills{};                             ///< units this player destroyed
+    int32_t losses{};                            ///< units this player lost
+    kit::Colour colour = kit::hud_colour::label; ///< the player's colour
+    int colour_index{-1};                        ///< that colour's number, or -1 when none is known
+    bool watcher{};                              ///< a player who only watched; the card skips them
 };
 
 /// One stretch of the recording a keyframe can jump into. Both ends are included.
@@ -110,9 +111,9 @@ enum class CameraMode : uint8_t {
 struct WatchRow {
     int slot{-1};       ///< the live slot, -1 for every player, or below -1 when the seat is gone
     std::string name{}; ///< the name the row shows
-    std::string departed{};                     ///< "Defeated 18:02" or "Left 21:40", or empty
-    kit::Colour colour{kit::hud_colour::label}; ///< the player's colour
-    bool eye{};                                 ///< this is the view on show
+    std::string departed{};                      ///< "Defeated 18:02" or "Left 21:40", or empty
+    kit::Colour colour = kit::hud_colour::label; ///< the player's colour
+    bool eye{};                                  ///< this is the view on show
 };
 
 /// What the bar shows for one frame. The app fills it. The module only reads it.
@@ -125,6 +126,9 @@ struct Model {
     uint32_t asked_milli{1000};   ///< the speed that was asked for, in thousandths
     uint32_t reached_milli{1000}; ///< the speed to write when it is behind
     bool reached_lower{};         ///< the picture is behind the asked speed
+    bool live_figures{};          ///< show the player table during play
+    bool offer_photo{true};       ///< the game has a photo screen
+    bool offer_camera{true};      ///< at least one other camera mode is available
     bool chat_shown{true};        ///< recorded chat is on show
     bool keys_open{};             ///< the shortcut card is open
     bool speed_open{};            ///< the speed menu is open
@@ -187,6 +191,7 @@ enum class Control : int32_t {
 
 /// Where the bar and its cards sit, in points.
 struct Layout {
+    kit::Rect figures{};                    ///< player table during playback
     kit::Rect bar{};                        ///< the bar, along the foot
     kit::Rect back{};                       ///< back ten seconds
     kit::Rect play{};                       ///< play or pause
@@ -331,6 +336,15 @@ speed_caption(uint32_t asked_milli, uint32_t reached_milli, bool reached_lower, 
 /// @return the colour number, or -1 when nothing is known
 [[nodiscard]] int player_colour(int live, int remembered, int recorded, int number) noexcept;
 
+/// The colour a player's square is drawn in.
+///
+/// `player_colour` names which of the ten it is. A number past those ten wraps,
+/// as a seat past the last colour does. Nothing known is the label.
+///
+/// @param colour the colour number; negative is the label
+/// @return the colour
+[[nodiscard]] kit::Colour player_ink(int colour) noexcept;
+
 /// Writes the catch-up line, looked up in the language on show.
 ///
 /// @param percent the whole percent
@@ -424,6 +438,12 @@ void fill_controls(const Layout& layout, const Model& model, kit::DisplayList& l
 /// @param layout the layout
 /// @param model what the bar shows
 void draw(const kit::Canvas& canvas, const Layout& layout, const Model& model);
+
+/// Height of one line of the player figures, including the heading.
+inline constexpr int32_t figures_row = 16;
+
+/// Draws the players' names, kills and losses in the given area.
+void draw_figures(const kit::Canvas& canvas, kit::Rect area, const Model& model);
 
 /// Writes the view button's caption: the row on show, or every player.
 ///

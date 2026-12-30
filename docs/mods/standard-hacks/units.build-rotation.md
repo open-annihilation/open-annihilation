@@ -72,19 +72,19 @@ A facing the type may not take places it facing south.
 
 ### Implementation notes
 
-- The profile record is `rules().units.build_rotation.enabled`, with each type's facings in `unit_type(t).build_facings`. `src/data/defs/src/rule_keys.cpp` reads the `Rotations` key.
-- `Match::keep_unit_rules` in `src/sim/match-runtime/src/unit_rules.cpp` turns the yards. The same file holds `Match::build_facing`, `build_facings`, `build_facing_of_heading`, `unit_build_facing`, `build_yard` and `set_build_facing`.
-- `src/sim/unit-spawn/src/spawn.cpp` swaps the footprint and adds the facing to the heading.
+- The profile record is `rules().units.build_rotation.enabled`, with each type's facings in `unit_type(t).build_facings`. `src/totala/data/defs/src/rule_keys.cpp` reads the `Rotations` key.
+- `Match::keep_unit_rules` in `src/totala/sim/match-runtime/src/unit_rules.cpp` turns the yards. The same file holds `Match::build_facing`, `build_facings`, `build_facing_of_heading`, `unit_build_facing`, `build_yard` and `set_build_facing`.
+- `src/totala/sim/unit-spawn/src/spawn.cpp` swaps the footprint and adds the facing to the heading.
 - The facing is applied in several places:
-  - building sites: `src/sim/match-runtime/src/tick_construction.cpp`;
+  - building sites: `src/totala/sim/match-runtime/src/tick_construction.cpp`;
   - construction: `tick_host_construction.cpp` and `tick_missions_build.cpp`;
   - resurrection: `tick_missions_ground.cpp`;
   - transfers: `tick_damage.cpp`;
-  - remote creation: `src/netgame/match/src/match_binding.cpp`;
-  - loaded saves: `src/app/runtime_saveload.cpp`.
-- The player's build order carries the facing. `Runtime::place_pending_build_at` in `src/app/runtime_match_hud.cpp` gives `Match::issue_mobile_build` (`src/sim/match-runtime/src/tick_orders.cpp`) the facing chosen under [ui.build-preview](ui.build-preview.md), for every site the build cursor places, alone, snapped or along a line or ring. A ground or air builder then builds the building in that facing, and a ground builder whose turned site is blocked under [orders.build-site-kickout](orders.build-site-kickout.md) clears the turned footprint. `Match::set_build_facing` changes the facing of an order already given.
-- `Runtime::pending_build_facings` (`src/app/runtime_view_rules.cpp`) offers the facings `Match::build_facings` lists for the type. `Runtime::lay_build_tool` turns the footprint a ring goes around by `Match::unit_build_facing`.
-- The owner's unit-create record carries the unit's heading (`net_match_send_unit_created` in `src/netgame/match/src/net_match.cpp`).
+  - remote creation: `src/totala/netgame/match/src/match_binding.cpp`;
+  - loaded saves: `src/totala/app/runtime_saveload.cpp`.
+- The player's build order carries the facing. `Runtime::place_pending_build_at` in `src/totala/app/runtime_match_hud.cpp` gives `Match::issue_mobile_build` (`src/totala/sim/match-runtime/src/tick_orders.cpp`) the facing chosen under [ui.build-preview](ui.build-preview.md), for every site the build cursor places, alone, snapped or along a line or ring. A ground or air builder then builds the building in that facing, and a ground builder whose turned site is blocked under [orders.build-site-kickout](orders.build-site-kickout.md) clears the turned footprint. `Match::set_build_facing` changes the facing of an order already given.
+- `Runtime::pending_build_facings` (`src/totala/app/runtime_view_rules.cpp`) offers the facings `Match::build_facings` lists for the type. `Runtime::lay_build_tool` turns the footprint a ring goes around by `Match::unit_build_facing`.
+- The owner's unit-create record carries the unit's heading (`net_match_send_unit_created` in `src/totala/netgame/match/src/net_match.cpp`).
 - Tests: `match-unit-rules` (`buildings_turn_with_the_rule`, with the facings the cursor offers; `builder_builds_in_the_order_facing`, with the facing given with the order and set after it; `kickout_clears_the_turned_footprint`), `net-match-runtime` (`turned_buildings_reach_the_copy`) and `app-view-rules` (`build_facings`, the rotate order).
 
 ## Full configuration schema

@@ -79,14 +79,6 @@ uint64_t RateMeter::bytes_per_second() const noexcept {
 #include <vector>
 
 #if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-
 #include <io.h>
 #else
 #include <unistd.h>
@@ -321,24 +313,13 @@ void remove_download(const fs::path& part, const fs::path& final_path) {
 /// Moves a closed part onto the package.
 ///
 /// The part's handle must already be closed. Windows will not rename a file
-/// that is open, and it will not replace one that is already there unless the
-/// replace is asked for.
+/// that is open, and a virus scanner may open the part as soon as it is whole.
 ///
 /// @param part the part
 /// @param final_path the package
 /// @return false when the package could not take the part's place
 bool store_part(const fs::path& part, const fs::path& final_path) {
-#if defined(_WIN32)
-    return MoveFileExW(
-               part.c_str(), final_path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
-           ) != 0;
-#else
-    std::error_code error;
-    fs::remove(final_path, error);
-    error.clear();
-    fs::rename(part, final_path, error);
-    return !error;
-#endif
+    return !platform::rename_over(part, final_path);
 }
 
 /// Writes one response into the part, one step at a time.

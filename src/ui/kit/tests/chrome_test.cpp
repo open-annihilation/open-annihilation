@@ -6,8 +6,7 @@
 
 #include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/chrome.hpp"
 #include "oa/ui/kit/components.hpp"
 
@@ -62,7 +61,7 @@ const kit::Fonts& fonts() {
 }
 
 kit::Canvas canvas_on(renderer::Surface& surface, int32_t scale = 1) {
-    return {&surface, {0, 0, scale, {}}, &fonts(), {}};
+    return {&surface, {0, 0, scale, {}}, &fonts(), {}, &kit::olive_tones};
 }
 
 renderer::RgbaPicture red_icon() {

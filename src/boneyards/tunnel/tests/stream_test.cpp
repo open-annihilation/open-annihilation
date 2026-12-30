@@ -225,6 +225,10 @@ void take_resend_returns_none_for_acked_seq() {
     std::array<uint8_t, tunnel::stream_header_bytes + tunnel::max_record_bytes> wire{};
     size_t written = 0;
     size_t delivered = 0;
+    // A stream that has sent nothing has nothing to send again.
+    size_t unsent = 3;
+    OA_CHECK(!sender.take_resend(1, wire, unsent));
+    OA_CHECK(unsent == 0);
     OA_CHECK(sender.enqueue(text_bytes("r1"), wire, written));
     OA_CHECK(
         receiver.on_inbound(std::span<const uint8_t>(wire.data(), written), out, delivered) ==

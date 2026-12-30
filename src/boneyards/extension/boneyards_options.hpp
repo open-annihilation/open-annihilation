@@ -99,6 +99,9 @@ struct BoneyardsOptions {
     // With the launch check: the host picks For Fun, so the return offers a
     // share. Without it the host picks Galactic War.
     bool launch_for_fun = false;
+    // With the launch check: the names the host and the joiner log in with,
+    // which both sides' replays carry.
+    LaunchCheckNames launch_names;
     // The Phase 3 screens clicked through as this account in the running
     // game under --boneyards-replay (register_boneyards_features_check); the
     // run needs --frames, which bounds it.
@@ -183,6 +186,6 @@ struct BoneyardsOptionContext {
 /// @param[in,out] table extension table; context, take_option,
 ///        check_options, switch_handler and text are set
 /// @param[in,out] context context the hooks read and write; becomes `table.context`
-void fill_boneyards_option_hooks(Extension& table, BoneyardsOptionContext& context);
+void fill_boneyards_option_hooks(ShellExtension& table, BoneyardsOptionContext& context);
 
 } // namespace oa::app

@@ -28,7 +28,7 @@
 // the full hash is its SHA-256, and the sim hash the SHA-256 of its sim-scope
 // part, which every machine of a network game must share.
 //
-// This layer reads bytes and plain values only and never opens a file.
+// The resolver takes bytes and plain values; mod_profile/files.hpp reads files.
 #pragma once
 
 #include "oa/base/sha256.hpp"
@@ -37,6 +37,7 @@
 #include "oa/data/mod_profile/overrides.hpp"
 #include "oa/data/mod_profile/value.hpp"
 #include "oa/formats/oamod.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <array>
 #include <cstddef>
@@ -59,6 +60,9 @@ using match_rules::FixedText;
 /// one line of plain text, with no line break or other control character.
 inline constexpr size_t max_description_characters = 120;
 
+/// The most packages a profile's bundledPackages list names.
+inline constexpr size_t max_bundled_packages = 16;
+
 /// A registry value a profile seeds for a fresh install, as the game would
 /// find it in its registry.
 struct RegistrySeed {
@@ -80,6 +84,20 @@ struct Packaging {
     std::string packager{}; ///< who made the package
 };
 
+/// The folders, capacities and file key aliases for a Kingdoms mod.
+/// The selected unit set determines which folder supplies the definitions.
+struct KingdomsProfile {
+    std::string units{};
+    std::string unitscb{};
+    std::string canbuild{};
+    limits::KingdomsLimits limits{};
+    std::string max_mana{};
+    std::string mana_recharge_rate{};
+    std::string mana_per_shot{};
+    std::string unit_set{"standard"};
+    std::string unit_directory{};
+};
+
 /// Everything a resolved profile says about a mod.
 ///
 /// A default-constructed ModProfile is base 3.1c.
@@ -95,12 +113,24 @@ struct ModProfile {
     std::vector<std::string> tags{};
     /// The engine requirement as written; empty when the profile has none.
     std::string requires_engine{};
+    /// The base game the profile was resolved for: `ta-3.1c` or `tak-30bb`.
+    /// The sim hash uses an omitted game for the original `ta-3.1c` rules.
+    std::string base_game{std::string{base_game_id}};
     /// Base games the mod runs with. totala when the profile omits supportedGames.
-    std::vector<std::string> supported_games{"totala"};
+    std::vector<std::string> supported_games{std::string{::oa::platform::first_game().id}};
     /// Expansions that must be on. Empty when the profile names none.
     std::vector<std::string> required_expansions{};
+    /// The packages the mod carries, each a folder inside the mod's folder
+    /// that holds one package's manifest, as package paths in the order
+    /// written; empty when the profile names none. A folder holding
+    /// oagfx.yaml is a graphics pack. They enter neither hash.
+    std::vector<std::string> bundled_packages{};
     Author author{};
     Packaging packaging{};
+    /// Set only for Kingdoms. The records from identity through media below
+    /// belong to Total Annihilation and stay at their defaults for Kingdoms,
+    /// but for layout's installation archives and the ui hacks both games have.
+    std::optional<KingdomsProfile> kingdoms{};
     Identity identity{};
     Layout layout{};
     limits::Limits limits{}; ///< the profile's limits block; 3.1c's when it has none
@@ -181,13 +211,16 @@ struct MatchOptionReading {
 
 /// The registry-only reading of a match option, including its normal form.
 ///
-/// The same checks as `match_option_problem`. When the value is accepted,
-/// `normal` is the text the registry stores, so a comment after a number
-/// is not part of the value.
+/// The same checks as `match_option_problem`, against one game's hack
+/// registry. When the value is accepted, `normal` is the text the registry
+/// stores, so a comment after a number is not part of the value. An empty
+/// game reads as Total Annihilation.
 ///
 /// @param option the choice
+/// @param game the base game whose registry is asked, `ta-3.1c` or `tak-30bb`
 /// @return the refusal, or the value's normal form
-[[nodiscard]] MatchOptionReading match_option_reading(const MatchOption& option);
+[[nodiscard]] MatchOptionReading
+match_option_reading(const MatchOption& option, std::string_view game = base_game_id);
 
 /// What resolution takes besides the profile.
 struct ResolveOptions {
@@ -196,6 +229,12 @@ struct ResolveOptions {
     /// Accept hacks this engine does not implement yet, with a warning each,
     /// for development; a player's run refuses them.
     bool accept_unimplemented_hacks{};
+    /// The game this profile is resolved for: `ta-3.1c` or `tak-30bb`. A
+    /// profile whose requires.base names the other game is refused, and the
+    /// message names both games. The default is Total Annihilation, so a
+    /// profile that loads today still loads, with the same hashes. The view
+    /// must outlive the call.
+    std::string_view game{base_game_id};
     /// The player's overrides of standard hacks, laid over the profile after
     /// its own steps and the settings, and before the host's match choices:
     /// each turns its hack on or off and sets the parameters it names. Each
@@ -230,6 +269,14 @@ struct ResolveResult {
     std::vector<Diagnostic> errors{};
     std::vector<Diagnostic> warnings{};
 };
+
+/// Finds the base game a profile names in requires.base, for a tool that
+/// resolves a profile without playing it.
+///
+/// @param text the profile's bytes
+/// @return the id of the game it names; Total Annihilation's when it names
+///         none, names an unknown one or cannot be read
+[[nodiscard]] std::string_view named_base_game(std::span<const uint8_t> text);
 
 /// Reads, validates and resolves a profile.
 ///

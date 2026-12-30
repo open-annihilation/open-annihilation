@@ -3,7 +3,9 @@
 
 // Default services over the installed Boneyards data (--data): fonts, images,
 // text, colours; and the file-name matching, which needs no data.
+#include "oa/ui/toolkit/operations.hpp"
 #include "test_data.hpp"
+#include "oa/test/reference_cases.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::testing;
@@ -435,6 +437,76 @@ Handle drawn_cursor(Toolkit* tk) {
     return g_fake.drawn;
 }
 
+inline constexpr oa::test::ReferenceCases reference_file{
+    "src/boneyards/toolkit/tests/cases/resources_test.txt"
+};
+
+enum CursorPulseBuffer : int8_t { cursor_pulse_handler, cursor_pulse_images, cursor_pulse_owner };
+
+struct CursorPulseCase {
+    const char* name{};
+    oa::test::Ref self{};
+    int32_t handler_frame{};
+    oa::test::Ref handler_start{};
+    oa::test::Ref handler_end{};
+    oa::test::Ref handler_service{};
+    int32_t handler_shown{};
+    int32_t handler_remaining{};
+    int32_t images_first{};
+    int32_t images_second{};
+    int32_t images_third{};
+    /// Index into cursor_pulse_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into cursor_pulse_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+enum CursorPulseCalled : uint8_t { cursor_pulse_calls_delay };
+
+inline const auto& cursor_pulse_cases = reference_file.cases<CursorPulseCase, 10>("cursor_pulse");
+inline const auto& cursor_pulse_changes = reference_file.changes<13>("cursor_pulse");
+inline const auto& cursor_pulse_calls =
+    reference_file.calls<CursorPulseCalled, 2, 4>("cursor_pulse");
+
+void test_cursor_pulses() {
+    for (const auto& test : cursor_pulse_cases) {
+        int32_t frame = test.handler_frame;
+        int32_t remaining = test.handler_remaining;
+        int32_t expected_frame = frame;
+        int32_t expected_remaining = remaining;
+        constexpr uint32_t frame_word = 16;
+        constexpr uint32_t remaining_word = 1041;
+        for (uint32_t i = 0; i < test.change_count; ++i) {
+            const auto& change = cursor_pulse_changes[test.first_change + i];
+            check(change.buffer == cursor_pulse_handler, test.name);
+            const bool timer = change.offset >= remaining_word;
+            const auto index = change.offset - (timer ? remaining_word : frame_word);
+            int32_t& word = timer ? expected_remaining : expected_frame;
+            check(index < sizeof word, test.name);
+            if (index < sizeof word)
+                reinterpret_cast<uint8_t*>(&word)[index] = change.value;
+        }
+        const int32_t images[]{test.images_first, test.images_second, test.images_third};
+        const auto count =
+            static_cast<int32_t>((test.handler_end.offset - test.handler_start.offset) / 4);
+        uint32_t calls = 0;
+        ops::cursor_step_frame(frame, count, remaining, [&](int32_t next) -> int32_t {
+            check(next >= 0 && next < count && calls < test.call_count, test.name);
+            if (next < 0 || next >= count || calls >= test.call_count)
+                return 0;
+            const auto& call = cursor_pulse_calls[test.first_call + calls++];
+            check(call.called == cursor_pulse_calls_delay && call.argument_count == 2, test.name);
+            check(call.arguments[0].buffer == test.handler_service.buffer, test.name);
+            check(call.arguments[1].offset == images[next], test.name);
+            return static_cast<int32_t>(call.result.offset);
+        });
+        check(calls == test.call_count, test.name);
+        check(frame == expected_frame && remaining == expected_remaining, test.name);
+    }
+}
+
 // The cursor manager the toolkit builds: loading takes one image per frame
 // (key 9) or references a loaded cursor, set_default and set pick the default
 // and shown cursors, a step counts the frame delay down and drawing happens
@@ -504,8 +576,8 @@ void test_cursor(Toolkit* tk) {
 } // namespace
 
 int main(int argc, char** argv) {
-    // Only the name matching is self-contained; --data runs the services
-    // over the BY1117a install's by.ccx.
+    test_cursor_pulses();
+    // With --data the services also run over the BY1117a install.
     if (!oa::test::game_data_requested(argc, argv)) {
         test_name_extension();
         test_sounds_focus_and_caret();

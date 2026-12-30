@@ -325,7 +325,7 @@ void add_language_card(
 /// canvas's perspective blit. A card two steps from the centre, the two outer
 /// cards of the five that show, is drawn with no pill: the blit turns those
 /// words into a smear. The centre card and the cards one step out keep the
-/// pill. The chosen card, or with none the card nearest the centre, gets the
+/// pill, unless the look asks the side cards for their names only. The chosen card, or with none the card nearest the centre, gets the
 /// accent border and a one-point accent ring once it faces the player. The
 /// pager is one bar a card, and the bar of the card nearest centre_milli is
 /// lit. The arrows are not part of the carousel.
@@ -492,8 +492,9 @@ void add_setup_controls(
 /// @return the row to move to, held inside the group
 [[nodiscard]] int32_t choice_step(int32_t index, int32_t count, Key pressed) noexcept;
 
-/// Draws a choice card: a radio, a title in the regular font and a hint in
-/// the small font. Chosen fills the radio and draws the accent border.
+/// Draws a choice card: a radio, or a square box when the look asks for one,
+/// a title in the regular font and a hint in the small font. Chosen fills the
+/// mark, ticks a box and draws the accent border.
 /// Disabled draws no accent.
 ///
 /// @param canvas where it is drawn

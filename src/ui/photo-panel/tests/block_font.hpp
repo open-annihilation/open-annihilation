@@ -6,7 +6,7 @@
 #pragma once
 
 #include "oa/formats/fnt.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/text.hpp"
 
 #include <cstddef>

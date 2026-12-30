@@ -18,7 +18,9 @@ bounded before anything is allocated for it.
 The rules, which the header states in full:
 
 - UTF-8 without a byte order mark, at most 256 KiB, one document whose top
-  level is a mapping, at most 16 levels of nesting;
+  level is a mapping, at most 16 levels of nesting; `read_document` with
+  `ReadLimits` takes a longer text or more values, for a format that shares
+  the grammar and holds longer lists (a graphics pack's manifest);
 - block and flow mappings and sequences, freely mixed; plain, single-quoted
   and double-quoted scalars on one line; `#` comments; one optional `---`
   before the document and `...` after it;

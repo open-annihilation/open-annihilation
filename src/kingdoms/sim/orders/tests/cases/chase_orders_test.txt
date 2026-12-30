@@ -1,0 +1,108 @@
+open-annihilation reference cases, format 1
+checksum 41fb31c1285eba8a
+What the game does in fixed cases, for chase_orders_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+attack_chase_order cases 1
+name	unit_ref	order_ref	events	unit_motion	unit_pos_x	unit_pos_y	unit_pos_z	unit_cell_x	unit_cell_z	unit_foot_x	unit_foot_z	unit_definition	unit_flags	target_motion	target_pos_x	target_pos_y	target_pos_z	target_cell_x	target_cell_z	target_foot_x	target_foot_z	target_definition	target_flags	definition_weapon	definition_traits	target_definition_traits	weapon_behavior	weapon_flags	behavior_methods	order_state	order_pieces	order_target	order_x	order_y	order_z	order_count	order_extra	order_limit	order_marks	made_kind	game_units_begin	game_units_end	game_feature_defs	game_feature_count	game_features	game_pointer	random_state	result	random_state_written	random_state_after	first_change	change_count	first_call	call_count
+phase 2 aim covers and the draw is not zero	0:0	9:0	0	7:0	0	0	0	0	0	0	0	2:0	150994945	8:0	0	0	0	0	0	0	0	3:0	16777217	4:0	0	0	5:0	0	6:0	2	0	1:0	0	0	0	0	50	0	0	0	1:0	939529016	8	8	12:0	11:0	1	2	0	0	0	1	0	7
+
+attack_chase_order changes 1
+buffer	offset	value
+9	7	0x07
+
+attack_chase_order calls 7
+called	argument_count	result	arguments
+1	1	0	5:0
+2	1	0	5:0
+3	1	0	5:0
+16	2	1	4:0	1:0
+17	3	0	0:0	1	5
+35	1	1	6
+11	2	0	9:0	4
+
+attack_melee_order cases 1
+name	unit_ref	order_ref	events	unit_motion	unit_pos_x	unit_pos_y	unit_pos_z	unit_cell_x	unit_cell_z	unit_foot_x	unit_foot_z	unit_definition	unit_flags	target_motion	target_pos_x	target_pos_y	target_pos_z	target_cell_x	target_cell_z	target_foot_x	target_foot_z	target_definition	target_flags	definition_weapon	definition_traits	target_definition_traits	weapon_behavior	weapon_flags	behavior_methods	order_state	order_pieces	order_target	order_x	order_y	order_z	order_count	order_extra	order_limit	order_marks	made_kind	game_units_begin	game_units_end	game_feature_defs	game_feature_count	game_features	game_pointer	random_state	result	random_state_written	random_state_after	first_change	change_count	first_call	call_count
+phase 0 can hit	0:0	9:0	0	7:0	0	0	0	0	0	0	0	2:0	150994945	8:0	4	5	6	0	0	0	0	3:0	16777217	4:0	0	0	5:0	0	6:0	0	0	1:0	0	0	0	0	0	0	0	0	1:0	939529016	8	8	12:0	11:0	1	1	0	0	0	3	0	7
+
+attack_melee_order changes 3
+buffer	offset	value
+9	34	0x04
+9	38	0x05
+9	42	0x06
+
+attack_melee_order calls 7
+called	argument_count	result	arguments
+1	1	1	5:0
+16	2	1	4:0	1:0
+21	3	1	0:0	1:0	0
+17	3	0	0:0	1	5
+28	2	0	0:0	0
+25	3	0	0:0	1:0	0
+12	2	0	9:0	0
+
+suppress_order cases 2
+name	unit_ref	order_ref	events	unit_motion	unit_pos_x	unit_pos_y	unit_pos_z	unit_cell_x	unit_cell_z	unit_foot_x	unit_foot_z	unit_definition	unit_flags	target_motion	target_pos_x	target_pos_y	target_pos_z	target_cell_x	target_cell_z	target_foot_x	target_foot_z	target_definition	target_flags	definition_weapon	definition_traits	target_definition_traits	weapon_behavior	weapon_flags	behavior_methods	order_state	order_pieces	order_target	order_x	order_y	order_z	order_count	order_extra	order_limit	order_marks	made_kind	game_units_begin	game_units_end	game_feature_defs	game_feature_count	game_features	game_pointer	random_state	result	random_state_written	random_state_after	first_change	change_count	first_call	call_count
+phase 0 stores the range gap	0:0	9:0	0	7:0	0	0	0	0	0	0	0	2:0	150994945	8:0	0	0	0	0	0	0	0	3:0	16777217	4:0	0	0	5:0	0	6:0	0	0	1:0	0	0	0	0	0	0	0	0	1:0	939529016	8	8	12:0	11:0	1	1	0	0	0	1	0	3
+off the span queues a formation with counter zero	0:0	9:0	0	7:0	0	0	0	0	0	0	0	2:0	150994945	8:0	0	0	0	0	0	0	0	3:0	16777217	4:0	0	0	5:0	0	6:0	0	0	1:0	0	0	0	0	150	5	0	0	1:0	939529016	8	8	12:0	11:0	1	0	0	0	1	2	3	5
+
+suppress_order changes 3
+buffer	offset	value
+9	82	0x05
+9	93	0x08
+10	4	0x03
+
+suppress_order calls 8
+called	argument_count	result	arguments
+17	3	0	0:0	1	4
+20	2	4	0:0	0
+19	2	9	0:0	0
+17	3	1	0:0	1	4
+6	1	10:0	114
+4	2	0	-2:0	-3:0
+7	13	10:0	10:0	-2:0	0	0	0	0	4294967293	0	0	0	0	0	0
+8	2	0	0:0	10:0
+
+opening_selection cases 4
+name	unit_ref	order_ref	events	unit_motion	unit_pos_x	unit_pos_y	unit_pos_z	unit_cell_x	unit_cell_z	unit_foot_x	unit_foot_z	unit_definition	unit_flags	unit_spell0	unit_spell1	unit_spell2	target_motion	target_pos_x	target_pos_y	target_pos_z	target_cell_x	target_cell_z	target_foot_x	target_foot_z	target_definition	target_flags	definition_weapon	definition_traits	target_definition_traits	weapon_behavior	weapon_flags	behavior_methods	order_state	order_pieces	order_target	order_x	order_y	order_z	order_count	order_extra	order_limit	order_marks	made_kind	game_units_begin	game_units_end	game_feature_defs	game_feature_count	game_features	game_pointer	random_state	result	random_state_written	random_state_after	first_change	change_count	first_call	call_count
+first equipped	0:0	9:0	0	7:0	65536	0	131072	0	0	0	0	2:0	150994945	4:0	0	0	8:0	0	0	0	0	0	0	0	3:0	16777217	4:0	0	0	5:0	0	6:0	0	0	1:0	0	0	0	0	0	0	0	0	1:0	939529016	8	8	12:0	11:0	1	1	0	0	0	2	0	5
+second equipped	0:0	9:0	0	7:0	65536	0	131072	0	0	0	0	2:0	150994945	0	4:0	0	8:0	0	0	0	0	0	0	0	3:0	16777217	4:0	0	0	5:0	0	6:0	0	0	1:0	0	0	0	0	0	0	0	0	1:0	939529016	8	8	12:0	11:0	1	1	0	0	2	3	5	5
+third equipped	0:0	9:0	0	7:0	65536	0	131072	0	0	0	0	2:0	150994945	0	0	4:0	8:0	0	0	0	0	0	0	0	3:0	16777217	4:0	0	0	5:0	0	6:0	0	0	1:0	0	0	0	0	0	0	0	0	1:0	939529016	8	8	12:0	11:0	1	1	0	0	5	3	10	5
+automatic selection	0:0	9:0	0	7:0	65536	0	131072	0	0	0	0	2:0	3372220417	0	4:0	0	8:0	0	0	0	0	0	0	0	3:0	16777217	4:0	65536	0	5:0	0	6:0	0	0	1:0	0	0	0	0	0	0	0	0	1:0	939529016	8	8	12:0	11:0	1	1	0	0	8	3	15	5
+
+opening_selection changes 11
+buffer	offset	value
+9	36	0x01
+9	44	0x02
+9	36	0x01
+9	44	0x02
+9	78	0x01
+9	36	0x01
+9	44	0x02
+9	78	0x02
+9	36	0x01
+9	44	0x02
+9	78	0x01
+
+opening_selection calls 20
+called	argument_count	result	arguments
+0	1	0	5:0
+1	1	0	5:0
+2	1	0	5:0
+15	2	1	4:0	1:0
+16	3	0	0:0	1	5
+0	1	0	5:0
+1	1	0	5:0
+2	1	0	5:0
+15	2	1	4:0	1:0
+16	3	0	0:0	1	5
+0	1	0	5:0
+1	1	0	5:0
+2	1	0	5:0
+15	2	1	4:0	1:0
+16	3	0	0:0	1	5
+0	1	0	5:0
+1	1	0	5:0
+2	1	0	5:0
+15	2	1	4:0	1:0
+16	3	0	0:0	1	5

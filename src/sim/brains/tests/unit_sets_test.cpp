@@ -6,7 +6,7 @@
 
 #include "match_fixture.hpp"
 
-#include "lua_networks.hpp"
+#include "oa/sim/brains/detail/lua_networks.hpp"
 
 #include "oa/base/sha256.hpp"
 #include "oa/core/unit.h"

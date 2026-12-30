@@ -5,6 +5,8 @@
 #include "oa/audio/sound_output.hpp"
 #include "oa/formats/smacker.hpp"
 #include "oa/formats/smacker/decoder.hpp"
+#include "oa/media/movie_keys.hpp"
+#include "oa/present/output.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -101,15 +103,14 @@ bool write_snapshot(
         error = "snapshot dimensions are invalid";
         return false;
     }
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        error = "cannot create snapshot: " + utf8_text(path);
-        return false;
-    }
-    output << "P6\n" << width << ' ' << height << "\n255\n";
-    for (int row = 0; row < height; ++row)
-        output.write(reinterpret_cast<const char*>(pixels + row * pitch), width * 3);
-    if (!output) {
+    if (!oa::present::output::write_ppm_snapshot(
+            path,
+            pixels,
+            static_cast<std::size_t>(pitch),
+            width,
+            height,
+            oa::present::output::SnapshotFormat::rgb24
+        )) {
         error = "cannot write snapshot: " + utf8_text(path);
         return false;
     }
@@ -258,7 +259,8 @@ bool skips_movie(const SDL_Event& event) noexcept {
     case SDL_EVENT_FINGER_DOWN:
         return true;
     case SDL_EVENT_KEY_DOWN:
-        return event.key.key == SDLK_ESCAPE;
+        return types_a_character(event.key.key, (event.key.mod & SDL_KMOD_NUM) != 0) &&
+               (event.key.mod & (SDL_KMOD_ALT | SDL_KMOD_GUI)) == 0;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         return event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH ||
                event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST ||

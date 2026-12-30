@@ -8,7 +8,8 @@ add_library(oa-boneyards-screens ${oa_boneyards_screens_sources})
 add_library(oa::boneyards::screens ALIAS oa-boneyards-screens)
 target_include_directories(oa-boneyards-screens PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(oa-boneyards-screens PUBLIC oa-boneyards-toolkit oa-data-languages
-  PRIVATE oa-options oa-platform-shims oa-present-colour-vision oa-ui-screen-registry)
+  PRIVATE oa-base-rand15 oa-base-text oa-boneyards-html oa-options oa-platform-shims
+    oa-present-colour-vision oa-ui-screen-registry)
 target_compile_features(oa-boneyards-screens PUBLIC cxx_std_20)
 target_compile_definitions(oa-boneyards-screens PUBLIC
   OA_BONEYARDS_REGISTRATION_URL="${OA_BONEYARDS_REGISTRATION_URL}")
@@ -26,14 +27,21 @@ if(BUILD_TESTING)
     get_filename_component(test_name "${test_source}" NAME_WE)
     string(REPLACE "_" "-" test_id "${test_name}")
     add_executable(oa-boneyards-screens-${test_id} "${test_source}")
-    target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-boneyards-screens oa-options)
+    target_link_libraries(oa-boneyards-screens-${test_id}
+      PRIVATE oa-boneyards-screens oa-base-rand15 oa-options oa-boneyards-tests-installs
+        oa-boneyards-screens-replies)
     if(TARGET oa-formats-hpi)
       target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-formats-hpi)
     endif()
-    target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-boneyards-tests-installs
-      oa-boneyards-screens-replies)
     if(test_id STREQUAL "lobby-widgets-test")
-      target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-boneyards-toolkit-fixtures)
+      target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-boneyards-toolkit-fixtures
+        oa-present-colour-vision)
+    endif()
+    if(test_id STREQUAL "contents-test")
+      target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-test-support)
+    endif()
+    if(test_id STREQUAL "registration-test")
+      target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-test-support)
     endif()
     if(test_id STREQUAL "after-battle-notice-test")
       target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-ui-library oa-netgame-http

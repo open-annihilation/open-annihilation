@@ -13,10 +13,11 @@
 extern "C" {
 #endif
 
-/// Accepts only the interface version and build floor the game was built against.
+/// Accepts only the interface version and build floor of the active game profile.
 ///
-/// @param iface_version interface version the caller speaks; only OA_ROVER_INTERFACE_VERSION passes
-/// @param build_stamp caller's build stamp, compared signed against OA_ROVER_MINIMUM_BUILD_STAMP
+/// @param iface_version interface version the caller speaks (0x0e for Total Annihilation, 0x0f for
+///     Kingdoms)
+/// @param build_stamp caller's build stamp, compared signed against the active profile's floor
 /// @return 1 when both pass, else 0, in the whole 32-bit result, not only its low byte
 int32_t ROVER_CALL rover_check_version(int32_t iface_version, int32_t build_stamp); /* 0 */
 
@@ -354,11 +355,11 @@ bool ROVER_CALL rover_send_game_settings_fields(
     uint32_t area_id, const char* game_id, RoverPropertyBag* extra_fields
 ); /* 25 */
 
-/// Sends a game's settings; each option holding its usual value is left out.
+/// Sends a game's settings, omitting each option at its usual value.
 ///
-/// The usual values are lockOptions 0, playerlimit 2, deathopt 2, energy and metal 1000, location
-/// 2, los 1, mapping 1, maxunits 250, watching 1, cheats 1 and tournament 0; an empty mission is
-/// left out too.
+/// Leaves out lockOptions 0, playerlimit 2, deathopt 2, energy and metal 1000,
+/// location 2, los 1, mapping 1, maxunits 250, watching 1, cheats 1, tournament 0
+/// and an empty mission.
 ///
 /// @param area_id area of the game
 /// @param game_id game whose settings these are
@@ -820,7 +821,7 @@ void ROVER_CALL rover_request_set_profile(
 ///
 /// An answer still awaited for an earlier name is forgotten. Does nothing while detached.
 ///
-/// @param username user to locate; the handler keeps 15 characters at most, null as ""
+/// @param username user to locate; the handler keeps 16 characters at most, null as ""
 /// @param located called once with the answer, from slot 5
 void ROVER_CALL rover_locate_player(const char* username, RoverLocateFn located); /* 65 */
 
@@ -853,15 +854,16 @@ void ROVER_CALL rover_start_http_login(
     RoverHttpLoginFn complete
 ); /* 67 */
 
-/// Does nothing; 3.1c queues an areas request here.
+/// Asks the chat manager for the chat areas whose ids match under a mask, and arms chat_area with
+/// the game's callback, which stays armed and takes every area from then on.
 ///
-/// The game never uses this slot.
+/// Does nothing while detached.
 ///
-/// @param area_mask area mask; ignored
-/// @param area_id area id; ignored
-/// @param areas callback; ignored
+/// @param area_mask bits of an area's id that are compared
+/// @param area_id value those bits must have
+/// @param areas called with each area
 void ROVER_CALL
-rover_request_areas(uint32_t area_mask, uint32_t area_id, RoverOpaqueFn areas); /* 68 */
+rover_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas); /* 68 */
 
 /// Creates a room in an area: arms room_created with the game's callback and the area and name,
 /// dropping a creation still awaited, then asks the chat manager.
@@ -899,21 +901,33 @@ void ROVER_CALL rover_find_current_area(const char** out_location); /* 71 */
 /// @return the server's name, or null when none matches or while detached
 const char* ROVER_CALL rover_match_area_name(void); /* 72 */
 
-/// Reports failure; 3.1c queues the request and always reports true.
+/// Enters the metagame (Kingdoms): stores the five reply callbacks, arms
+/// handler 45 and queues enter_metagame to the Crusades service.
 ///
-/// The game never uses this slot, and its five arguments are ignored. ? They are the callbacks for
-/// the metagame replies; slot 74's argument is the last of them.
+/// The Total Annihilation game never uses this slot; under its profile the
+/// slot reports false.
 ///
-/// @return false
-bool ROVER_CALL rover_enter_metagame(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t); /* 73 */
+/// @param enter_conf called with the entry confirmation's result and fields
+/// @param allegiance called with the territories' allegiance letters
+/// @param activity called with two activity bytes per contested territory
+/// @param crests called with eight crest characters per territory
+/// @param event called with each metagame event's type and fields
+/// @return false while detached or under the Total Annihilation profile
+bool ROVER_CALL rover_enter_metagame(
+    RoverMetagameEnterConfFn enter_conf,
+    RoverAllegianceFn allegiance,
+    RoverTerritoryActivityFn activity,
+    RoverTerritoryCrestsFn crests,
+    RoverMetaEventFn event
+); /* 73 */
 
-/// Reports failure; 3.1c queues the request and always reports true.
+/// Leaves the metagame (Kingdoms): queues leave_metagame. The callbacks stay
+/// until the reply arrives; it is given to left, and then handler 45 is
+/// disarmed and every metagame callback dropped.
 ///
-/// The game never uses this slot, and its argument is ignored. ? It is the callback for the reply
-/// to leaving the metagame.
-///
-/// @return false
-bool ROVER_CALL rover_leave_metagame(uint32_t); /* 74 */
+/// @param left called with the leave reply's result
+/// @return false while detached or under the Total Annihilation profile
+bool ROVER_CALL rover_leave_metagame(RoverMetagameLeaveConfFn left); /* 74 */
 
 /// Reports failure; 3.1c queues the request and always reports true.
 ///
@@ -959,33 +973,87 @@ bool ROVER_CALL rover_set_house_info(uint32_t, uint32_t house_id, void* extra_fi
 bool ROVER_CALL
 rover_create_house(uint32_t, const char* house_name, uint32_t crest, void* extra_fields); /* 78 */
 
-/// Reports failure; 3.1c queues the command and always reports true.
+/// Queues a service command with extra fields from a property bag (Kingdoms).
 ///
-/// The game never uses this slot.
-///
-/// @param destination service the command is for; ignored
-/// @param command command name; ignored
-/// @param extra_fields extra request fields; ignored
-/// @return false
+/// @param destination name of the service the command is for
+/// @param command command name
+/// @param extra_fields bag whose entries are added to the request, or null
+/// @return false while detached, under the Total Annihilation profile, or
+///     when the destination names no service
 bool ROVER_CALL
 rover_queue_command(const char* destination, const char* command, void* extra_fields); /* 79 */
 
-/// Reports failure; 3.1c keeps the handler for the command and always reports true.
+/// Registers the handler a service command arrives through (Kingdoms).
+/// Handler 45 offers each matching entry to it with a bag of its fields.
 ///
-/// The game never uses this slot.
-///
-/// @param command command name; ignored
-/// @param handler callback; ignored
-/// @return false
-bool ROVER_CALL rover_register_command_handler(const char* command, RoverOpaqueFn handler); /* 80 */
+/// @param command command name
+/// @param handler called for each entry carrying the command
+/// @return false while detached, under the Total Annihilation profile, or
+///     when the handler table is full
+bool ROVER_CALL
+rover_register_command_handler(const char* command, RoverCommandHandlerFn handler); /* 80 */
 
-/// Reports failure; 3.1c drops the command's handler and always reports true.
+/// Drops a command's registered handler (Kingdoms).
 ///
-/// The game never uses this slot.
-///
-/// @param command command name; ignored
-/// @return false
+/// @param command command name
+/// @return false when no handler is registered for the command
 bool ROVER_CALL rover_unregister_command(const char* command); /* 81 */
+
+/// Brings up sockets and the session with a caller-supplied settings bag and yard master port
+/// (Kingdoms slot 2, the 83rd slot).
+///
+/// Stores YardPort in the settings bag and takes ownership of the bag on success; frees it on
+/// detach. Loads serv_sav.byd, else server.byd, else default clusters from the settings bag or the
+/// profile's baked master list.
+///
+/// @param yard_port yard master TCP port to store in the settings bag
+/// @param settings property bag holding profile settings, or null to create an empty one
+/// @return false when the active profile does not support settings attach or bring-up fails
+bool ROVER_CALL rover_attach_with_settings(uint16_t yard_port, RoverPropertyBag* settings);
+
+/// Enters a chat room with the Kingdoms 8-argument room_info callback (Kingdoms slot 11).
+///
+/// @param room_id room to enter
+/// @param area_id area of the room
+/// @param password room password, or null
+/// @param entered called once with the enter result
+/// @param room_info called for each member with an extra-fields property bag
+/// @param room_list called for each room_list row of the area
+/// @param chat_msg called for each line said in the room
+/// @return false while detached, true once the request is queued
+bool ROVER_CALL rover_kingdoms_enter_room(
+    int32_t room_id,
+    int32_t area_id,
+    const char* password,
+    RoverRoomEnteredFn entered,
+    RoverKingdomsRoomInfoFn room_info,
+    RoverRoomUpdateFn room_list,
+    RoverChatMsgFn chat_msg
+);
+
+/// Moves to another chat room with the Kingdoms 8-argument room_info callback (Kingdoms slot 12).
+///
+/// @param room_id room to enter
+/// @param area_id area of the room
+/// @param password room password, or null
+/// @param old_room_id room to leave once the new one is entered
+/// @param old_area_id area of the room to leave
+/// @param entered called once with the enter result
+/// @param room_info member callback with extra-fields bag for the new room
+/// @param room_list room_list callback for the new room's area
+/// @param chat_msg chat callback for the new room
+/// @return false while detached, true once the request is queued
+bool ROVER_CALL rover_kingdoms_switch_room(
+    int32_t room_id,
+    int32_t area_id,
+    const char* password,
+    int32_t old_room_id,
+    int32_t old_area_id,
+    RoverRoomEnteredFn entered,
+    RoverKingdomsRoomInfoFn room_info,
+    RoverRoomUpdateFn room_list,
+    RoverChatMsgFn chat_msg
+);
 
 #ifdef __cplusplus
 }

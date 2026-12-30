@@ -9,73 +9,61 @@
 # their own in the same look (engine_settings/prompt.hpp), the download
 # check (engine_settings/challenge.hpp), the Add registry window
 # (engine_settings/add_registry.hpp) and the missing-language notice
-# (engine_settings/language_notice.hpp), and System's file-type switches as the file types
+# (engine_settings/language_notice.hpp), the bundled fonts in place of a game's
+# (engine_settings/stand_in_text.hpp), and System's file-type switches as the file types
 # they choose (engine_settings/file_types.hpp).
-add_library(oa-ui-engine-settings src/engine_settings.cpp src/dialog.cpp src/dialog_draw.cpp
-  src/developer.cpp src/downloads_page.cpp src/updates_page.cpp src/content_page.cpp src/language_page.cpp
-  src/language_notice.cpp src/notice.cpp src/prompt.cpp src/challenge.cpp
-  src/add_registry.cpp src/registered.cpp src/settings_rows.cpp src/file_types.cpp
-  src/section_icons.cpp src/cards.cpp)
-add_library(oa::ui::engine_settings ALIAS oa-ui-engine-settings)
-target_include_directories(oa-ui-engine-settings PUBLIC include)
-target_compile_features(oa-ui-engine-settings PUBLIC cxx_std_20)
-target_link_libraries(oa-ui-engine-settings PUBLIC oa-platform-preferences oa-platform-file-types
-  oa-data-languages oa-data-limits oa-data-mod-profile oa-ui-pad-controls oa-present
-  oa-present-colour-vision
-  oa-ui-frontend-renderer oa-formats-fnt oa-formats-hpi oa-ui-kit PRIVATE oa-sim-session oa-ui-decoded oa-ui-library oa-formats-url oa-options
-  oa-base-text oa-platform-display-modes oa-data-input-actions)
+oa_add_module_library(oa-ui-engine-settings src/engine_settings.cpp src/dialog.cpp
+  src/dialog_draw.cpp src/developer.cpp src/downloads_page.cpp src/updates_page.cpp
+  src/content_page.cpp src/language_page.cpp src/language_notice.cpp src/notice.cpp src/prompt.cpp
+  src/challenge.cpp src/add_registry.cpp src/registered.cpp src/settings_rows.cpp
+  src/file_types.cpp src/section_icons.cpp src/cards.cpp src/stand_in_text.cpp
+  PUBLIC oa-platform-preferences oa-platform-file-types oa-data-languages oa-data-limits
+    oa-data-mod-profile oa-ui-pad-controls oa-present-game-text oa-present-renderer
+    oa-present-colour-vision oa-formats-fnt oa-formats-hpi oa-ui-kit oa-platform-text-font
+  PRIVATE oa-ui-decoded oa-ui-library oa-formats-url oa-options oa-base-text
+    oa-platform-display-modes oa-data-input-actions)
 
 if(BUILD_TESTING)
-  add_executable(oa-ui-engine-settings-test tests/engine_settings_test.cpp)
-  target_link_libraries(oa-ui-engine-settings-test PRIVATE oa-ui-engine-settings oa-options)
-  add_test(NAME ui-engine-settings COMMAND oa-ui-engine-settings-test)
+  oa_add_module_test(ui-engine-settings tests/engine_settings_test.cpp
+    PRIVATE oa-ui-engine-settings oa-options)
 
   # Prompts of one to three buttons: their layout, keys, pointer and finger.
-  add_executable(oa-ui-engine-settings-prompt-test tests/prompt_test.cpp)
-  target_link_libraries(oa-ui-engine-settings-prompt-test PRIVATE oa-ui-engine-settings
-    oa-test-support oa-options)
-  add_test(NAME ui-engine-settings-prompt COMMAND oa-ui-engine-settings-prompt-test)
+  oa_add_module_test(ui-engine-settings-prompt tests/prompt_test.cpp
+    PRIVATE oa-ui-engine-settings oa-test-support oa-options)
 
   # The missing-language notice: its parts, wrap, greyed Download, focus and reach.
   # With --data, the Chinese body is measured in the fonts it is drawn in.
-  add_executable(oa-ui-engine-settings-language-notice-test tests/language_notice_test.cpp)
-  target_link_libraries(oa-ui-engine-settings-language-notice-test PRIVATE oa-ui-engine-settings
-    oa-platform-text-font oa-test-game-data oa-test-support oa-options)
+  oa_add_module_test(ui-engine-settings-language-notice tests/language_notice_test.cpp
+    PRIVATE oa-ui-engine-settings oa-platform-text-font oa-test-game-data oa-test-support
+      oa-options)
   # The fonts sit beside this program. The directory is its own, so they are
   # not beside the pixel tests, which refuse to draw when fonts are there.
   set_target_properties(oa-ui-engine-settings-language-notice-test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/language-notice")
   oa_copy_text_fonts(oa-ui-engine-settings-language-notice-test
     "$<TARGET_FILE_DIR:oa-ui-engine-settings-language-notice-test>")
-  add_test(NAME ui-engine-settings-language-notice COMMAND oa-ui-engine-settings-language-notice-test)
   oa_add_game_data_test(ui-engine-settings-language-notice-data
     oa-ui-engine-settings-language-notice-test --data)
 
   # The download check: its words, buttons, focus, keys and placement.
-  add_executable(oa-ui-engine-settings-challenge-test tests/challenge_test.cpp)
-  target_link_libraries(oa-ui-engine-settings-challenge-test PRIVATE oa-ui-engine-settings
-    oa-test-support oa-options)
-  add_test(NAME ui-engine-settings-challenge COMMAND oa-ui-engine-settings-challenge-test)
+  oa_add_module_test(ui-engine-settings-challenge tests/challenge_test.cpp
+    PRIVATE oa-ui-engine-settings oa-test-support oa-options)
 
   # System's file-type switches: each chooses its own type, and the launch file's switch
   # registers and withdraws that type alone (XDG in a scratch data folder, or the registry
   # under a scratch key of HKEY_CURRENT_USER) and changes only its default opener on macOS
   # (a stand-in for the system's questions).
-  add_executable(oa-ui-engine-settings-file-types-test tests/file_types_test.cpp)
-  target_link_libraries(oa-ui-engine-settings-file-types-test PRIVATE oa-ui-engine-settings
-    oa-platform-file-types oa-test-support oa-options)
+  oa_add_module_test(ui-engine-settings-file-types tests/file_types_test.cpp
+    PRIVATE oa-ui-engine-settings oa-platform-file-types oa-test-support oa-options)
   if(WIN32)
     target_link_libraries(oa-ui-engine-settings-file-types-test PRIVATE advapi32 shlwapi)
   endif()
-  add_test(NAME ui-engine-settings-file-types COMMAND oa-ui-engine-settings-file-types-test)
   set_tests_properties(ui-engine-settings-file-types PROPERTIES TIMEOUT 60)
 
-  add_executable(oa-ui-engine-settings-dialog-test tests/dialog_test.cpp)
-  target_link_libraries(oa-ui-engine-settings-dialog-test PRIVATE oa-ui-engine-settings
-    oa-platform-file-types oa-test-game-data oa-options)
+  oa_add_module_test(ui-engine-settings-dialog tests/dialog_test.cpp
+    PRIVATE oa-ui-engine-settings oa-platform-file-types oa-test-game-data oa-options)
   # The test places parts through the dialog's own geometry (src/geometry.hpp).
   target_include_directories(oa-ui-engine-settings-dialog-test PRIVATE src)
-  add_test(NAME ui-engine-settings-dialog COMMAND oa-ui-engine-settings-dialog-test)
   # About three quarters of a minute on a Check build (45 s), most of it
   # laying out Developer Mode's list again for each move of the pointer, so
   # it grows faster than the standard hacks do: 92 of them took 32 s, 119
@@ -85,31 +73,36 @@ if(BUILD_TESTING)
   # default 1500 s, which an unset one gets, it cannot scale.
   set_tests_properties(ui-engine-settings-dialog PROPERTIES TIMEOUT 2400)
 
+  # The modern look's promises: one kind of button, one gap round a hint, a
+  # phone's touch targets, one scroll, whole-width rows and Sound in percent.
+  oa_add_module_test(ui-engine-settings-look tests/look_test.cpp
+    PRIVATE oa-ui-engine-settings oa-test-support oa-options)
+  target_include_directories(oa-ui-engine-settings-look-test PRIVATE src)
+
+  # What the rows tell a player, in plain words, and how the rows hold still.
+  oa_add_module_test(ui-engine-settings-plain-words tests/plain_words_test.cpp
+    PRIVATE oa-ui-engine-settings oa-test-support oa-options)
+  target_include_directories(oa-ui-engine-settings-plain-words-test PRIVATE src)
+
   # Downloads: the section list, the check, install IDs and the downloaded files.
-  add_executable(oa-ui-engine-settings-downloads-test tests/downloads_page_test.cpp)
-  target_link_libraries(oa-ui-engine-settings-downloads-test PRIVATE oa-ui-engine-settings
-    oa-test-support oa-options)
+  oa_add_module_test(ui-engine-settings-downloads tests/downloads_page_test.cpp
+    PRIVATE oa-ui-engine-settings oa-test-support oa-options)
   target_include_directories(oa-ui-engine-settings-downloads-test PRIVATE src)
-  add_test(NAME ui-engine-settings-downloads COMMAND oa-ui-engine-settings-downloads-test)
   # Downloads' Registries part and the Add registry window: rows, subtitles,
   # removals, OK's changes, Escape, the locks in a game, the window's texts
   # and buttons in every mode and phase, its focus, and both at every class.
-  add_executable(oa-ui-engine-settings-registries-test tests/registries_page_test.cpp)
-  target_link_libraries(oa-ui-engine-settings-registries-test PRIVATE oa-ui-engine-settings
-    oa-test-support oa-options)
+  oa_add_module_test(ui-engine-settings-registries tests/registries_page_test.cpp
+    PRIVATE oa-ui-engine-settings oa-test-support oa-options)
   target_include_directories(oa-ui-engine-settings-registries-test PRIVATE src)
-  add_test(NAME ui-engine-settings-registries COMMAND oa-ui-engine-settings-registries-test)
   # The dialog's fonts from the installed game, and its texts in them.
   oa_add_game_data_test(ui-engine-settings-dialog-data oa-ui-engine-settings-dialog-test --data)
 
   # Every setting's row as a table of literals: its kind, label, hint lines,
   # stops, levels or choices, and locks; and Graphics card's hint, with the
   # cards the host found and the card the window is drawn on.
-  add_executable(oa-ui-engine-settings-rows-test tests/rows_test.cpp)
-  target_link_libraries(oa-ui-engine-settings-rows-test PRIVATE oa-ui-engine-settings
-    oa-test-support oa-options)
+  oa_add_module_test(ui-engine-settings-rows tests/rows_test.cpp
+    PRIVATE oa-ui-engine-settings oa-test-support oa-options)
   target_include_directories(oa-ui-engine-settings-rows-test PRIVATE src)
-  add_test(NAME ui-engine-settings-rows COMMAND oa-ui-engine-settings-rows-test)
   set_tests_properties(ui-engine-settings-rows PROPERTIES TIMEOUT 30)
 
   # SHA-256 pictures of the dialog, its notices, its prompts and the OA button.
@@ -120,7 +113,12 @@ if(BUILD_TESTING)
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/pixels.txt)
   oa_add_game_data_test(ui-engine-settings-pixels-data oa-ui-engine-settings-pixels-test
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/pixels.txt --data)
-  set_tests_properties(ui-engine-settings-pixels ui-engine-settings-pixels-data PROPERTIES TIMEOUT 60)
+  add_test(NAME ui-engine-settings-pixels-parchment COMMAND oa-ui-engine-settings-pixels-test
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pixels.txt --parchment)
+  oa_add_game_data_test(ui-engine-settings-pixels-parchment-data oa-ui-engine-settings-pixels-test
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/pixels.txt --data --parchment)
+  set_tests_properties(ui-engine-settings-pixels ui-engine-settings-pixels-data
+    ui-engine-settings-pixels-parchment ui-engine-settings-pixels-parchment-data PROPERTIES TIMEOUT 60)
 
   # The manual's pictures: each section alone, unlocked, Compact at 2x.
   # The test writes them into a scratch folder; run the program with

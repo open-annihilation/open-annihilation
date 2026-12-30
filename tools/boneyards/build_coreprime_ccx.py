@@ -11,6 +11,10 @@ QR_Register is rendered from --registration-url (QR version 3, error
 correction M); its sample PNG is checked for size and not copied in. Every
 file under --data is stored at its relative path. The war map is not packed.
 --profile is copied unchanged to oamod.yaml in --output, next to coreprime.ccx.
+
+With --kingdoms-code the program writes one C++ header instead: TA: Kingdoms'
+registration address and its code as frame samples (QR version 2, error
+correction M, alphanumeric).
 """
 
 import argparse
@@ -39,6 +43,13 @@ QR_QUIET = 4
 QR_BORDER = 90
 QR_LIGHT = 81
 QR_DARK = 0
+# TA: Kingdoms' code: version 2 in alphanumeric mode, without a border, in the
+# colours of its registration console.
+KINGDOMS_QR_VERSION = 2
+KINGDOMS_QR_LIGHT = (236, 222, 190)
+KINGDOMS_QR_DARK = (36, 28, 16)
+KINGDOMS_NAMESPACE = "oa::boneyards::kingdoms_ui_screens_by_shell::generated"
+HOST_CHARACTERS = set("abcdefghijklmnopqrstuvwxyz0123456789.-")
 TRANSPARENCY = 9
 GAF_PATH = "anims/BY_New.gaf"
 ARCHIVE_NAME = "coreprime.ccx"
@@ -336,34 +347,86 @@ def load_frame_table(path):
     return rows
 
 
-def render_qr(text):
-    """Returns the side and palette indices of the registration code for `text`."""
+def render_qr(text, version=QR_VERSION, alphanumeric=False, light=QR_LIGHT, dark=QR_DARK, border=QR_BORDER):
+    """Returns the side and the pixels of the registration code for `text`.
+
+    `light`, `dark` and `border` are the values a pixel takes. A border is a
+    frame one pixel wide around the light margin; None draws none.
+    """
     if text == "":
         fail("registration address is empty")
     try:
-        matrix = qr_matrix(text, QR_VERSION)
+        matrix = qr_matrix(text, version, alphanumeric)
     except ValueError as error:
         fail(f"registration address: {error}")
     modules = len(matrix)
     if modules == 0 or any(len(row) != modules for row in matrix):
         fail("registration code matrix is not square")
-    side = (modules + 2 * QR_QUIET) * QR_SCALE + 2
-    pixels = bytearray([QR_LIGHT]) * (side * side)
-    for index in range(side):
-        pixels[index] = QR_BORDER
-        pixels[(side - 1) * side + index] = QR_BORDER
-        pixels[index * side] = QR_BORDER
-        pixels[index * side + (side - 1)] = QR_BORDER
+    edge = 0 if border is None else 1
+    side = (modules + 2 * QR_QUIET) * QR_SCALE + 2 * edge
+    pixels = [light] * (side * side)
+    if border is not None:
+        for index in range(side):
+            pixels[index] = border
+            pixels[(side - 1) * side + index] = border
+            pixels[index * side] = border
+            pixels[index * side + (side - 1)] = border
     for y, row in enumerate(matrix):
-        for x, dark in enumerate(row):
-            if not dark:
+        for x, is_dark in enumerate(row):
+            if not is_dark:
                 continue
-            origin_x = 1 + (x + QR_QUIET) * QR_SCALE
-            origin_y = 1 + (y + QR_QUIET) * QR_SCALE
+            origin_x = edge + (x + QR_QUIET) * QR_SCALE
+            origin_y = edge + (y + QR_QUIET) * QR_SCALE
             for dy in range(QR_SCALE):
                 for dx in range(QR_SCALE):
-                    pixels[(origin_y + dy) * side + origin_x + dx] = QR_DARK
+                    pixels[(origin_y + dy) * side + origin_x + dx] = dark
     return side, pixels
+
+
+def frame_sample(colour):
+    """Returns the 5-5-5 sample TA: Kingdoms' frame stores for red, green and blue."""
+    red, green, blue = colour
+    return (red >> 3) << 10 | (green >> 3) << 5 | blue >> 3
+
+
+def kingdoms_code(registration_url):
+    """Returns the C++ header that holds TA: Kingdoms' registration address and its code.
+
+    The code holds the address in capitals, which a browser reads as the same
+    host. An address with a path is refused, because capitals change a path.
+    """
+    scheme, separator, host = registration_url.partition("://")
+    if separator == "" or scheme not in ("http", "https") or host == "" or not set(host) <= HOST_CHARACTERS:
+        fail(f"{registration_url!r}: the Kingdoms registration address is a scheme and a host, in small letters")
+    light, dark = frame_sample(KINGDOMS_QR_LIGHT), frame_sample(KINGDOMS_QR_DARK)
+    side, samples = render_qr(
+        registration_url.upper(), KINGDOMS_QR_VERSION, alphanumeric=True, light=light, dark=dark, border=None
+    )
+    rows = [", ".join(f"0x{sample:04x}" for sample in samples[start : start + 12]) for start in range(0, len(samples), 12)]
+    return "\n".join(
+        [
+            "// Written by tools/boneyards/build_coreprime_ccx.py; edit that file, not this one.",
+            "#pragma once",
+            "",
+            "#include <cstdint>",
+            "",
+            f"namespace {KINGDOMS_NAMESPACE} {{",
+            "",
+            "/// The page the registration console opens.",
+            f'inline constexpr char registration_address[] = "{registration_url}";',
+            "",
+            "/// Columns and rows of registration_code.",
+            f"inline constexpr int32_t registration_code_side = {side};",
+            "",
+            "/// The address as a QR code, in frame samples, top row first.",
+            "inline constexpr uint16_t registration_code[registration_code_side * registration_code_side] = {",
+            *(f"    {row}," for row in rows),
+            "};",
+            "",
+            f"}} // namespace {KINGDOMS_NAMESPACE}",
+            "",
+        ]
+    )
 
 
 def load_sequence(directory, registration_url):
@@ -382,6 +445,7 @@ def load_sequence(directory, registration_url):
         # The sample PNG shows the default address. The frame is rendered
         # from the address this build was given.
         qr_side, qr_pixels = render_qr(registration_url)
+        qr_pixels = bytearray(qr_pixels)
     frames = []
     for row in table:
         if (row["width"], row["height"]) != (width, height):
@@ -545,16 +609,31 @@ def main(argv):
             "war map is not packed."
         )
     )
-    parser.add_argument("--art", required=True, type=Path, help="directory of sequence folders, each with frames.csv and indexed PNGs")
-    parser.add_argument("--data", required=True, type=Path, help="directory packed at the archive root; each file keeps its relative path")
-    parser.add_argument("--profile", required=True, type=Path, help="mod profile copied beside the archive as oamod.yaml")
+    parser.add_argument("--art", type=Path, help="directory of sequence folders, each with frames.csv and indexed PNGs")
+    parser.add_argument("--data", type=Path, help="directory packed at the archive root; each file keeps its relative path")
+    parser.add_argument("--profile", type=Path, help="mod profile copied beside the archive as oamod.yaml")
     parser.add_argument(
         "--registration-url",
         required=True,
-        help="address rendered as the QR_Register frame (QR version 3, error correction M)",
+        help="address drawn as the QR_Register frame, or in the header --kingdoms-code writes",
     )
-    parser.add_argument("--output", required=True, type=Path, help="directory that receives coreprime.ccx and oamod.yaml")
+    parser.add_argument("--output", type=Path, help="directory that receives coreprime.ccx and oamod.yaml")
+    parser.add_argument(
+        "--kingdoms-code",
+        type=Path,
+        metavar="HEADER",
+        help="write TA: Kingdoms' registration address and code to this C++ header, and no archive",
+    )
     args = parser.parse_args(argv)
+    archive_inputs = (args.art, args.data, args.profile, args.output)
+    if args.kingdoms_code is not None:
+        if any(value is not None for value in archive_inputs):
+            parser.error("--kingdoms-code takes --registration-url alone")
+        args.kingdoms_code.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(args.kingdoms_code, kingdoms_code(args.registration_url).encode("ascii"))
+        return 0
+    if any(value is None for value in archive_inputs):
+        parser.error("an archive needs --art, --data, --profile and --output")
     build(args.art, args.data, args.profile, args.registration_url, args.output)
     return 0
 

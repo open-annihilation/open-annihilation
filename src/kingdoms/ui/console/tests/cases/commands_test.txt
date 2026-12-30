@@ -1,0 +1,1830 @@
+open-annihilation reference cases, format 1
+checksum 6beeeda3a6659568
+What the game does in fixed cases, for commands_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+clear_chat cases 3
+game_write	game_read	match_ref	first_change	change_count
+23	12	0:0	0	2
+259	517	0:0	2	4
+0	0	0:0	6	0
+
+clear_chat changes 6
+buffer	offset	value
+0	12394	0x00
+0	12396	0x00
+0	12394	0x00
+0	12395	0x00
+0	12396	0x00
+0	12397	0x00
+
+chat_line cases 10
+name	text	channel	extra	sender	game_write	game_read	game_local	game_tick	game_phase	prefs_interface_ref	options_lines	source_first	match_ref	settings_ref	copy_proc	first_change	change_count	first_call	call_count
+null	0	58	34609	8	4	2	3	2309689908	3	2:0	5	0	0:0	1:0	198656	0	0	0	0
+empty	3:0	58	34609	8	4	2	3	2309689908	3	2:0	5	0	0:0	1:0	198656	0	0	0	0
+disabled	3:0	58	34609	8	4	2	3	2309689908	3	2:0	0	100	0:0	1:0	198656	0	0	0	0
+hi	3:0	58	34609	8	4	2	3	2309689908	3	2:0	5	104	0:0	1:0	198656	0	12	0	2
+self	3:0	58	34609	3	4	2	3	2309689908	2	2:0	5	115	0:0	1:0	198656	12	14	2	6
+system	3:0	58	34609	10	29	0	3	2309689908	1	2:0	5	115	0:0	1:0	198656	26	17	8	7
+last read	3:0	255	34609	2	28	29	3	2309689908	4	2:0	-1	108	0:0	1:0	198656	43	20	15	8
+wrap	3:0	0	34609	9	29	1	3	2309689908	3	2:0	5	119	0:0	1:0	198656	63	14	23	2
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	3:0	58	34609	255	4	2	3	2309689908	0	2:0	5	120	0:0	1:0	198656	77	307	25	8
+hi	3:0	243	0	0	0	1	4	0	3	2:0	5	104	0:0	1:0	198656	384	13	33	2
+
+chat_line changes 397
+buffer	offset	value
+0	1260	0x68
+0	1261	0x69
+0	1262	0x00
+0	1558	0x34
+0	1559	0x12
+0	1560	0xab
+0	1561	0x89
+0	1562	0x31
+0	1563	0x87
+0	1564	0x08
+0	1565	0xaa
+0	12394	0x05
+0	1260	0x73
+0	1261	0x65
+0	1262	0x6c
+0	1263	0x66
+0	1264	0x00
+0	1558	0x34
+0	1559	0x12
+0	1560	0xab
+0	1561	0x89
+0	1562	0x31
+0	1563	0x87
+0	1564	0x03
+0	1565	0xaa
+0	12394	0x05
+0	8910	0x73
+0	8911	0x79
+0	8912	0x73
+0	8913	0x74
+0	8914	0x65
+0	8915	0x6d
+0	8916	0x00
+0	9208	0x34
+0	9209	0x12
+0	9210	0xab
+0	9211	0x89
+0	9212	0x31
+0	9213	0x87
+0	9214	0x0a
+0	9215	0xaa
+0	12394	0x00
+0	12396	0x01
+0	8604	0x6c
+0	8605	0x61
+0	8606	0x73
+0	8607	0x74
+0	8608	0x20
+0	8609	0x72
+0	8610	0x65
+0	8611	0x61
+0	8612	0x64
+0	8613	0x00
+0	8902	0x34
+0	8903	0x12
+0	8904	0xab
+0	8905	0x89
+0	8906	0x31
+0	8907	0x87
+0	8908	0x02
+0	8909	0xaf
+0	12394	0x1d
+0	12396	0x00
+0	8910	0x77
+0	8911	0x72
+0	8912	0x61
+0	8913	0x70
+0	8914	0x00
+0	9208	0x34
+0	9209	0x12
+0	9210	0xab
+0	9211	0x89
+0	9212	0x31
+0	9213	0x87
+0	9214	0x09
+0	9215	0xa0
+0	12394	0x00
+0	1260	0x78
+0	1261	0x78
+0	1262	0x78
+0	1263	0x78
+0	1264	0x78
+0	1265	0x78
+0	1266	0x78
+0	1267	0x78
+0	1268	0x78
+0	1269	0x78
+0	1270	0x78
+0	1271	0x78
+0	1272	0x78
+0	1273	0x78
+0	1274	0x78
+0	1275	0x78
+0	1276	0x78
+0	1277	0x78
+0	1278	0x78
+0	1279	0x78
+0	1280	0x78
+0	1281	0x78
+0	1282	0x78
+0	1283	0x78
+0	1284	0x78
+0	1285	0x78
+0	1286	0x78
+0	1287	0x78
+0	1288	0x78
+0	1289	0x78
+0	1290	0x78
+0	1291	0x78
+0	1292	0x78
+0	1293	0x78
+0	1294	0x78
+0	1295	0x78
+0	1296	0x78
+0	1297	0x78
+0	1298	0x78
+0	1299	0x78
+0	1300	0x78
+0	1301	0x78
+0	1302	0x78
+0	1303	0x78
+0	1304	0x78
+0	1305	0x78
+0	1306	0x78
+0	1307	0x78
+0	1308	0x78
+0	1309	0x78
+0	1310	0x78
+0	1311	0x78
+0	1312	0x78
+0	1313	0x78
+0	1314	0x78
+0	1315	0x78
+0	1316	0x78
+0	1317	0x78
+0	1318	0x78
+0	1319	0x78
+0	1320	0x78
+0	1321	0x78
+0	1322	0x78
+0	1323	0x78
+0	1324	0x78
+0	1325	0x78
+0	1326	0x78
+0	1327	0x78
+0	1328	0x78
+0	1329	0x78
+0	1330	0x78
+0	1331	0x78
+0	1332	0x78
+0	1333	0x78
+0	1334	0x78
+0	1335	0x78
+0	1336	0x78
+0	1337	0x78
+0	1338	0x78
+0	1339	0x78
+0	1340	0x78
+0	1341	0x78
+0	1342	0x78
+0	1343	0x78
+0	1344	0x78
+0	1345	0x78
+0	1346	0x78
+0	1347	0x78
+0	1348	0x78
+0	1349	0x78
+0	1350	0x78
+0	1351	0x78
+0	1352	0x78
+0	1353	0x78
+0	1354	0x78
+0	1355	0x78
+0	1356	0x78
+0	1357	0x78
+0	1358	0x78
+0	1359	0x78
+0	1360	0x78
+0	1361	0x78
+0	1362	0x78
+0	1363	0x78
+0	1364	0x78
+0	1365	0x78
+0	1366	0x78
+0	1367	0x78
+0	1368	0x78
+0	1369	0x78
+0	1370	0x78
+0	1371	0x78
+0	1372	0x78
+0	1373	0x78
+0	1374	0x78
+0	1375	0x78
+0	1376	0x78
+0	1377	0x78
+0	1378	0x78
+0	1379	0x78
+0	1380	0x78
+0	1381	0x78
+0	1382	0x78
+0	1383	0x78
+0	1384	0x78
+0	1385	0x78
+0	1386	0x78
+0	1387	0x78
+0	1388	0x78
+0	1389	0x78
+0	1390	0x78
+0	1391	0x78
+0	1392	0x78
+0	1393	0x78
+0	1394	0x78
+0	1395	0x78
+0	1396	0x78
+0	1397	0x78
+0	1398	0x78
+0	1399	0x78
+0	1400	0x78
+0	1401	0x78
+0	1402	0x78
+0	1403	0x78
+0	1404	0x78
+0	1405	0x78
+0	1406	0x78
+0	1407	0x78
+0	1408	0x78
+0	1409	0x78
+0	1410	0x78
+0	1411	0x78
+0	1412	0x78
+0	1413	0x78
+0	1414	0x78
+0	1415	0x78
+0	1416	0x78
+0	1417	0x78
+0	1418	0x78
+0	1419	0x78
+0	1420	0x78
+0	1421	0x78
+0	1422	0x78
+0	1423	0x78
+0	1424	0x78
+0	1425	0x78
+0	1426	0x78
+0	1427	0x78
+0	1428	0x78
+0	1429	0x78
+0	1430	0x78
+0	1431	0x78
+0	1432	0x78
+0	1433	0x78
+0	1434	0x78
+0	1435	0x78
+0	1436	0x78
+0	1437	0x78
+0	1438	0x78
+0	1439	0x78
+0	1440	0x78
+0	1441	0x78
+0	1442	0x78
+0	1443	0x78
+0	1444	0x78
+0	1445	0x78
+0	1446	0x78
+0	1447	0x78
+0	1448	0x78
+0	1449	0x78
+0	1450	0x78
+0	1451	0x78
+0	1452	0x78
+0	1453	0x78
+0	1454	0x78
+0	1455	0x78
+0	1456	0x78
+0	1457	0x78
+0	1458	0x78
+0	1459	0x78
+0	1460	0x78
+0	1461	0x78
+0	1462	0x78
+0	1463	0x78
+0	1464	0x78
+0	1465	0x78
+0	1466	0x78
+0	1467	0x78
+0	1468	0x78
+0	1469	0x78
+0	1470	0x78
+0	1471	0x78
+0	1472	0x78
+0	1473	0x78
+0	1474	0x78
+0	1475	0x78
+0	1476	0x78
+0	1477	0x78
+0	1478	0x78
+0	1479	0x78
+0	1480	0x78
+0	1481	0x78
+0	1482	0x78
+0	1483	0x78
+0	1484	0x78
+0	1485	0x78
+0	1486	0x78
+0	1487	0x78
+0	1488	0x78
+0	1489	0x78
+0	1490	0x78
+0	1491	0x78
+0	1492	0x78
+0	1493	0x78
+0	1494	0x78
+0	1495	0x78
+0	1496	0x78
+0	1497	0x78
+0	1498	0x78
+0	1499	0x78
+0	1500	0x78
+0	1501	0x78
+0	1502	0x78
+0	1503	0x78
+0	1504	0x78
+0	1505	0x78
+0	1506	0x78
+0	1507	0x78
+0	1508	0x78
+0	1509	0x78
+0	1510	0x78
+0	1511	0x78
+0	1512	0x78
+0	1513	0x78
+0	1514	0x78
+0	1515	0x78
+0	1516	0x78
+0	1517	0x78
+0	1518	0x78
+0	1519	0x78
+0	1520	0x78
+0	1521	0x78
+0	1522	0x78
+0	1523	0x78
+0	1524	0x78
+0	1525	0x78
+0	1526	0x78
+0	1527	0x78
+0	1528	0x78
+0	1529	0x78
+0	1530	0x78
+0	1531	0x78
+0	1532	0x78
+0	1533	0x78
+0	1534	0x78
+0	1535	0x78
+0	1536	0x78
+0	1537	0x78
+0	1538	0x78
+0	1539	0x78
+0	1540	0x78
+0	1541	0x78
+0	1542	0x78
+0	1543	0x78
+0	1544	0x78
+0	1545	0x78
+0	1546	0x78
+0	1547	0x78
+0	1548	0x78
+0	1549	0x78
+0	1550	0x78
+0	1551	0x78
+0	1552	0x78
+0	1553	0x78
+0	1554	0x78
+0	1555	0x78
+0	1556	0x78
+0	1557	0x00
+0	1558	0x34
+0	1559	0x12
+0	1560	0xab
+0	1561	0x89
+0	1562	0x31
+0	1563	0x87
+0	1564	0xff
+0	1565	0xaa
+0	12394	0x05
+0	36	0x68
+0	37	0x69
+0	38	0x00
+0	334	0x00
+0	335	0x00
+0	336	0x00
+0	337	0x00
+0	338	0x00
+0	339	0x00
+0	340	0x00
+0	341	0xa3
+0	12394	0x01
+0	12396	0x02
+
+chat_line calls 35
+called	argument_count	result	arguments
+0	3	0	0:1260	3:0	298
+1	4	0	-3:0	7	0	127
+0	3	0	0:1260	3:0	298
+2	0	91
+3	1	0	91
+4	2	0	-3:0	-3:0
+2	0	91
+6	1	0	91
+0	3	0	0:8910	3:0	298
+2	0	91
+3	1	0	91
+4	2	135	-3:0	-3:0
+5	3	0	135	3:0	10
+2	0	91
+6	1	0	91
+0	3	0	0:8604	3:0	298
+1	4	0	-3:0	7	0	127
+2	0	91
+3	1	0	91
+4	2	136	-3:0	-3:0
+5	3	0	136	3:0	2
+2	0	91
+6	1	0	91
+0	3	0	0:8910	3:0	298
+1	4	0	-3:0	7	0	127
+0	3	0	0:1260	3:0	298
+1	4	0	-3:0	7	0	127
+2	0	91
+3	1	0	91
+4	2	212	-3:0	-3:0
+5	3	0	212	3:0	255
+2	0	91
+6	1	0	91
+0	3	0	0:36	3:0	298
+1	4	0	-3:0	7	0	127
+
+visits cases 7
+name	input	line_words[5]	line_count	game_count	game_types	game_x	game_z	game_y	game_edge	defs_right	defs_left	defs_tail	defs_third	match_ref	first_call	call_count
+abc 9	0:0	0:512	0:516	0	0	0	2	4	2:0	2097152	55	1048576	80	1048576	-1048576	2097152	0	1:0	0	9
+abc 1	0:0	0:512	0:516	0	0	0	2	4	2:0	2097152	55	1048576	81	1048576	-1048576	2097152	0	1:0	9	9
+abc 10	0:0	0:512	0:516	0	0	0	2	4	2:0	0	55	1048576	64	1048576	-1048576	2097152	0	1:0	18	4
+abc 265	0:0	0:512	0:516	0	0	0	2	4	2:0	-1048576	55	1048576	200	1048576	-1048576	2097152	0	1:0	22	9
+foo 1	0:0	0:512	0:516	0	0	0	2	4	2:0	0	55	1048576	100	1048576	-1048576	2097152	0	1:0	31	4
+abc	0:0	0:512	0	0	0	0	1	4	2:0	0	55	1048576	48	1048575	-1048576	2097152	0	1:0	35	9
+abc 5	0:0	0:512	0:516	0	0	0	2	4	2:0	2097152	55	1048576	80	1048576	-524287	2097152	0	1:0	44	9
+
+visits calls 53
+called	argument_count	result	arguments
+3	2	1	2:708	0:512
+0	2	3	2:676	65538
+1	10	0	9	1	-2:0	196608	1048576	1	1	0	0	1
+3	2	1	2:1384	0:512
+0	2	3	2:1352	720907
+1	10	0	9	2	11534336	196608	11534336	1	1	0	0	1
+3	2	1	2:2060	0:512
+0	2	3	2:2028	1376266
+1	10	0	9	3	10485760	196608	22020096	1	1	0	0	1
+3	2	1	2:708	0:512
+0	2	3	2:676	65538
+1	10	0	1	1	-2:0	196608	1048576	1	1	0	0	1
+3	2	1	2:1384	0:512
+0	2	3	2:1352	65542
+1	10	0	1	2	-3:0	196608	1048576	1	1	0	0	1
+3	2	1	2:2060	0:512
+0	2	3	2:2028	720906
+1	10	0	1	3	10485760	196608	11534336	1	1	0	0	1
+3	2	1	2:708	0:512
+3	2	1	2:1384	0:512
+3	2	1	2:2060	0:512
+2	1	0	-2:0
+3	2	1	2:708	0:512
+0	2	3	2:676	131071
+1	10	0	265	1	4293918720	196608	1048576	1	1	0	0	1
+3	2	1	2:1384	0:512
+0	2	3	2:1352	65539
+1	10	0	265	2	3145728	196608	1048576	1	1	0	0	1
+3	2	1	2:2060	0:512
+0	2	3	2:2028	65543
+1	10	0	265	3	7340032	196608	1048576	1	1	0	0	1
+3	2	0	2:708	0:512
+3	2	0	2:1384	0:512
+3	2	0	2:2060	0:512
+2	1	0	-2:0
+3	2	1	2:708	0:512
+0	2	3	2:676	65536
+1	10	0	0	1	0	196608	1048576	1	1	0	0	1
+3	2	1	2:1384	0:512
+0	2	3	2:1352	65540
+1	10	0	0	2	-3:0	196608	1048576	1	1	0	0	1
+3	2	1	2:2060	0:512
+0	2	3	2:2028	720906
+1	10	0	0	3	10485760	196608	11534336	1	1	0	0	1
+3	2	1	2:708	0:512
+0	2	3	2:676	65538
+1	10	0	5	1	-2:0	196608	1048576	1	1	0	0	1
+3	2	1	2:1384	0:512
+0	2	3	2:1352	720906
+1	10	0	5	2	10485760	196608	11534336	1	1	0	0	1
+3	2	1	2:2060	0:512
+0	2	3	2:2028	1376266
+1	10	0	5	3	10485760	196608	22020096	1	1	0	0	1
+
+announcements cases 3
+name	input	line_words[5]	line_count	selected_units[2]	selected_first	selected_second	selected_owner	selected_another	seat_id	first_change	change_count	first_call	call_count
+name	0:0	0:512	0	0	0	0	1	1:16	1:328	1	2	2:0	2:0	87	0	0	0	6
+name Sea Hawk	0:0	0:512	0:517	0:521	0	0	3	1:16	1:328	1	2	2:0	2:0	87	0	16	6	6
+name abc def ghi	0:0	0:512	0:517	0:521	0:525	0	4	1:16	1:328	1	2	2:0	2:0	87	16	22	12	6
+
+announcements changes 38
+buffer	offset	value
+3	0	0x53
+3	1	0x65
+3	2	0x61
+3	3	0x20
+3	4	0x48
+3	5	0x61
+3	6	0x77
+3	7	0x6b
+3	32	0x53
+3	33	0x65
+3	34	0x61
+3	35	0x20
+3	36	0x48
+3	37	0x61
+3	38	0x77
+3	39	0x6b
+3	0	0x61
+3	1	0x62
+3	2	0x63
+3	3	0x20
+3	4	0x64
+3	5	0x65
+3	6	0x66
+3	7	0x20
+3	8	0x67
+3	9	0x68
+3	10	0x69
+3	32	0x61
+3	33	0x62
+3	34	0x63
+3	35	0x20
+3	36	0x64
+3	37	0x65
+3	38	0x66
+3	39	0x20
+3	40	0x67
+3	41	0x68
+3	42	0x69
+
+announcements calls 18
+called	argument_count	result	arguments
+0	1	0	-2:0
+1	2	3:0	-3:0	1
+3	3	1	87	-2:0	35
+1	2	3:32	-3:0	1
+3	3	1	87	-2:0	35
+2	1	0	1:0
+0	1	0	-2:0
+1	2	3:0	-3:0	9
+3	3	1	87	-2:0	35
+1	2	3:32	-3:0	9
+3	3	1	87	-2:0	35
+2	1	0	1:0
+0	1	0	-2:0
+1	2	3:0	-3:0	12
+3	3	1	87	-2:0	35
+1	2	3:32	-3:0	12
+3	3	1	87	-2:0	35
+2	1	0	1:0
+
+ai_limit cases 4
+name	input	line_words[5]	line_count	game_start	game_squad	game_kind	game_last	game_last_group	game_last_kind	game_middle	game_middle_group	game_middle_kind	match_ref	enabled	enabled_written	enabled_after	first_call	call_count
+set name -3.25	0:0	0:512	0:516	0:521	0	0	3	1	0	2	1	77	2	1	5	1	1:0	1	0	0	0	3
+set	0:0	0:512	0	0	0	0	1	1	0	2	1	77	2	1	5	1	1:0	0	0	0	3	0
+set name 2	0:0	0:512	0:516	0:521	0	0	3	1	0	2	1	77	2	1	5	1	1:0	1	0	0	3	3
+set name	0:0	0:512	0:516	0	0	0	2	1	20	2	0	0	0	0	0	0	1:0	1	0	0	6	2
+
+ai_limit calls 8
+called	argument_count	result	arguments
+0	3	0	-2:0	0:516	-2:0
+1	4	0	0	-2:0	4294967293	1
+1	4	0	9	-2:0	4294967293	1
+0	3	0	-2:0	0:516	-2:0
+1	4	0	0	-2:0	2	1
+1	4	0	9	-2:0	2	1
+0	3	0	-2:0	0:516	-2:0
+1	4	0	0	-2:0	0	1
+
+initial_weight cases 1
+name	command	line_words[3]	line_count	game_start	game_squad	game_kind	game_middle	game_middle_group	game_middle_kind	game_last	game_last_group	game_last_kind	match_ref	first_call	call_count
+weight TARCASTL 42	0:0	0:512	0:519	0:528	3	0	0	0	1	2	2	0	0	0	1:0	0	2
+
+initial_weight calls 2
+called	argument_count	result	arguments
+0	3	0	-2:0	0:519	-2:0
+1	4	0	1	-2:0	1109917696	1
+
+initial_limit cases 1
+name	command	line_words[3]	line_count	game_start	game_squad	game_kind	game_middle	game_middle_group	game_middle_kind	game_last	game_last_group	game_last_kind	match_ref	first_call	call_count
+limit TARCASTL 3	0:0	0:512	0:518	0:527	3	0	0	0	1	2	2	0	0	0	1:0	0	2
+
+initial_limit calls 2
+called	argument_count	result	arguments
+0	3	0	-2:0	0:518	-2:0
+1	4	0	1	-2:0	3	1
+
+ai_weight cases 4
+name	input	line_words[5]	line_count	game_start	game_squad	game_kind	game_last	game_last_group	game_last_kind	game_middle	game_middle_group	game_middle_kind	match_ref	enabled	enabled_written	enabled_after	first_call	call_count
+set name -3.25	0:0	0:512	0:516	0:521	0	0	3	1	0	2	1	77	2	1	5	1	1:0	1	0	0	0	3
+set	0:0	0:512	0	0	0	0	1	1	0	2	1	77	2	1	5	1	1:0	0	0	0	3	0
+set name 2	0:0	0:512	0:516	0:521	0	0	3	1	0	2	1	77	2	1	5	1	1:0	1	0	0	3	3
+set name	0:0	0:512	0:516	0	0	0	2	1	20	2	0	0	0	0	0	0	1:0	1	0	0	6	2
+
+ai_weight calls 8
+called	argument_count	result	arguments
+0	3	0	-2:0	0:516	-2:0
+1	4	0	1	-2:0	3226468352	1
+1	4	0	9	-2:0	3226468352	1
+0	3	0	-2:0	0:516	-2:0
+1	4	0	1	-2:0	1073741824	1
+1	4	0	9	-2:0	1073741824	1
+0	3	0	-2:0	0:516	-2:0
+1	4	0	0	-2:0	0	1
+
+alt cases 7
+name	input	line_words[5]	line_count	root_settings	prefs_table	prefs_flag	options	first_change	change_count	first_call	call_count
+alt	0:0	0:512	0	0	0	0	1	2:0	2:16	0	1:0	0	1	0	1
+alt	0:0	0:512	0	0	0	0	1	2:0	2:16	1	1:0	1	1	1	1
+alt 0	0:0	0:512	0:516	0	0	0	2	2:0	2:16	0	1:0	2	1	2	1
+alt 1	0:0	0:512	0:516	0	0	0	2	2:0	2:16	1	1:0	3	1	3	1
+alt 1	0:0	0:512	0:516	0	0	0	2	2:0	2:16	0	1:0	4	0	4	1
+alt 0	0:0	0:512	0:516	0	0	0	2	2:0	2:16	1	1:0	4	0	5	1
+alt 2 3	0:0	0:512	0:516	0:518	0	0	3	2:0	2:16	1	1:0	4	1	6	1
+
+alt changes 5
+buffer	offset	value
+2	6	0x01
+2	6	0x00
+2	6	0x01
+2	6	0x00
+2	6	0x00
+
+alt calls 7
+called	argument_count	result	arguments
+0	3	0	2:0	0	0
+0	3	0	2:0	0	0
+0	3	0	2:0	0	0
+0	3	0	2:0	0	0
+0	3	0	2:0	0	0
+0	3	0	2:0	0	0
+0	3	0	2:0	0	0
+
+bind cases 4
+name	key	handler	mask	rows_key	rows_handler	rows_mask	begin	end	first_change	change_count	first_call	call_count
+Alpha	1:0	8	99	0:48	15	19	0:0	0:12	0	2	0	2
+alpha	1:0	8	99	0:48	15	19	0:0	0:12	2	2	2	3
+Ab	1:0	8	99	0:48	15	19	0:0	0:12	4	2	5	3
+Beta	1:0	8	99	0:48	15	19	0:0	0:12	6	2	8	3
+
+bind changes 8
+buffer	offset	value
+0	4	0x08
+0	8	0x63
+0	4	0x08
+0	8	0x63
+0	4	0x08
+0	8	0x63
+0	16	0x08
+0	20	0x63
+
+bind calls 11
+called	argument_count	result	arguments
+0	1	2:0	10
+2	1	0	2:0
+0	1	2:0	10
+1	3	0	0:0	1	-2:0
+2	1	0	2:0
+0	1	2:0	7
+1	3	0	0:0	1	-2:0
+2	1	0	2:0
+0	1	2:0	9
+1	3	0	0:12	1	-2:0
+2	1	0	2:0
+
+clear cases 2
+name	input	line_words[5]	line_count	first_change	change_count
+abc def	0:0	0:512	0:516	0	0	0	2	0	1
+case 1	0:0	0	0	0	0	0	0	1	0
+
+clear changes 1
+buffer	offset	value
+0	640	0x00
+
+color_key cases 6
+name	input	line_words[5]	line_count	enabled	enabled_written	enabled_after	first_call	call_count
+set	0:0	0:512	0	0	0	0	1	9	1	0	0	0
+set	0:0	0:512	0	0	0	0	1	0	1	1	0	0
+set OfF	0:0	0:512	0:516	0	0	0	2	9	1	0	0	0
+set on	0:0	0:512	0:516	0	0	0	2	9	1	1	0	0
+set x	0:0	0:512	0:516	0	0	0	2	9	0	0	0	1
+set on off	0:0	0:512	0:516	0:519	0	0	3	9	1	1	1	0
+
+color_key calls 1
+called	argument_count	result	arguments
+0	4	0	-3:0	2	0	10
+
+compression cases 4
+name	input	line_words[5]	line_count	game_flags	game_off	match_ref	first_change	change_count	first_call	call_count
+compress	0:0	0:512	0	0	0	0	1	0	0	1:0	0	0	0	0
+compress	0:0	0:512	0	0	0	0	1	2	1	1:0	0	0	0	0
+compress	0:0	0:512	0	0	0	0	1	1	0	1:0	0	1	0	1
+compress	0:0	0:512	0	0	0	0	1	3	8	1:0	1	1	1	1
+
+compression changes 2
+buffer	offset	value
+1	97248	0x01
+1	97248	0x00
+
+compression calls 2
+called	argument_count	result	arguments
+0	4	0	-2:0	2	0	10
+0	4	0	-2:0	2	0	10
+
+contour cases 5
+name	input	line_words[5]	line_count	first	second	first_written	first_after	second_written	second_after
+contour	0:0	0:512	0	0	0	0	1	13	13	1	0	1	192
+contour -1.127 3.912	0:0	0:512	0:520	0:527	0	0	3	13	13	1	-288	1	1001
+contour -0.001 16777217	0:0	0:512	0:520	0:527	0	0	3	13	13	1	0	1	256
+contour 0.75 -2.5	0:0	0:512	0:520	0:525	0	0	3	13	13	1	192	1	-640
+contour 0.75 -2.5	0:0	0:512	0:520	0:525	0	0	3	192	-640	0	0	0	0
+
+debug cases 4
+name	input	line_words[5]	line_count	root_settings	prefs_developer	prefs_breaks	options
+break	0:0	0:512	0	0	0	0	1	2:0	0	1	1:0
+break	0:0	0:512	0	0	0	0	1	2:0	1	0	1:0
+break 4	0:0	0:512	0:518	0	0	0	2	2:0	1	1	1:0
+break -1	0:0	0:512	0:518	0	0	0	2	2:0	1	1	1:0
+
+decimal cases 6
+name	input	index	fallback	line_words[5]	line_count	result_low	result_high
+a -12.25	0:0	1	0xbf400000	0:512	0:514	0	0	0	2	0xc400000000000000	49154
+xyz	0:0	0	0xbf400000	0:512	0	0	0	0	1	0x0000000000000000	0
+2 3	0:0	-1	0xbf400000	0:512	0:514	0	0	0	2	0xc000000000000000	49150
+4	0:0	1	0xbf400000	0:512	0	0	0	0	1	0xc000000000000000	49150
+7	0:0	2	0xbf400000	0:512	0	0	0	0	1	0xc000000000000000	49150
+2 73.5e1	0:0	1	0xbf400000	0:512	0:514	0	0	0	2	0xb7c0000000000000	16392
+
+directory cases 6
+name	input	line_words[5]	line_count	match_ref	first_change	change_count
+film	0:0	0:512	0	0	0	0	1	1:0	0	0
+film abc	0:0	0:512	0:517	0	0	0	2	1:0	0	4
+film dir//	0:0	0:512	0:517	0	0	0	2	1:0	4	5
+film dir\\	0:0	0:512	0:517	0	0	0	2	1:0	9	4
+film /	0:0	0:512	0:517	0	0	0	2	1:0	13	1
+film xyz/ more	0:0	0:512	0:517	0:522	0	0	3	1:0	14	4
+
+directory changes 18
+buffer	offset	value
+1	97288	0x61
+1	97289	0x62
+1	97290	0x63
+1	97812	0x01
+1	97288	0x64
+1	97289	0x69
+1	97290	0x72
+1	97291	0x2f
+1	97812	0x01
+1	97288	0x64
+1	97289	0x69
+1	97290	0x72
+1	97812	0x01
+1	97812	0x01
+1	97288	0x78
+1	97289	0x79
+1	97290	0x7a
+1	97812	0x01
+
+dispatch cases 8
+name	input	mask	line_words[5]	line_count	rows_key	rows_mask	begin	end	classes	result	classes_written	classes_after	first_call	call_count
+case 0	0:0	31	0	0	0	0	0	0	1:48	19	1:0	1:12	12	0	0	0	0	0
+aLpHa x	0:0	1	0:512	0:518	0	0	0	2	1:48	19	1:0	1:12	12	19	0	0	0	3
+Alpha	0:0	4	0:512	0	0	0	0	1	1:48	19	1:0	1:12	12	12	0	0	3	3
+Alpha	0:0	8	0:512	0	0	0	0	1	1:48	19	1:0	1:12	12	12	0	0	6	3
+a	0:0	4	0:512	0	0	0	0	1	1:48	19	1:0	1:12	12	12	0	0	9	3
+z	0:0	4	0:512	0	0	0	0	1	1:48	19	1:0	1:12	12	12	0	0	12	3
+other	0:0	1	0:512	0	0	0	0	1	1:48	19	1:0	1:12	12	0	0	0	15	2
+Alpha	0:0	0	0:512	0	0	0	0	1	1:48	19	1:0	1:12	12	0	0	0	17	2
+
+dispatch calls 19
+called	argument_count	result	arguments
+0	1	2:0	10
+1	1	0	0:0
+3	1	0	2:0
+0	1	2:0	10
+2	1	0	0:0
+3	1	0	2:0
+0	1	2:0	10
+2	1	0	0:0
+3	1	0	2:0
+0	1	2:0	6
+2	1	0	0:0
+3	1	0	2:0
+0	1	2:0	6
+2	1	0	0:0
+3	1	0	2:0
+0	1	2:0	10
+3	1	0	2:0
+0	1	2:0	10
+3	1	0	2:0
+
+edge cases 4
+name	input	line_words[5]	line_count	game_width	game_height	match_ref	first_change	change_count
+edge	0:0	0:512	0	0	0	0	1	-2147483648	2147483647	1:0	0	8
+edge 3	0:0	0:512	0:517	0	0	0	2	-2147483648	2147483647	1:0	8	8
+edge -1 -2	0:0	0:512	0:517	0:520	0	0	3	-2147483648	2147483647	1:0	16	4
+edge 0 0	0:0	0:512	0:517	0:519	0	0	3	-2147483648	2147483647	1:0	20	5
+
+edge changes 25
+buffer	offset	value
+1	106128	0xe0
+1	106129	0xff
+1	106130	0xff
+1	106131	0x7f
+1	106132	0x7f
+1	106133	0xff
+1	106134	0xff
+1	106135	0x7f
+1	106128	0xfd
+1	106129	0xff
+1	106130	0xff
+1	106131	0x7f
+1	106132	0x7f
+1	106133	0xff
+1	106134	0xff
+1	106135	0x7f
+1	106128	0x01
+1	106131	0x80
+1	106132	0x01
+1	106135	0x80
+1	106131	0x80
+1	106132	0xff
+1	106133	0xff
+1	106134	0xff
+1	106135	0x7f
+
+end_word cases 1
+input	index	fallback	line_words[5]	line_count	result
+0:0	0	0:600	0:639	0	0	0	0	1	0:639
+
+error_rate cases 8
+name	input	line_words[5]	line_count	root_settings	options	first_call	call_count
+error	0:0	0:512	0	0	0	0	1	2:0	1:0	0	0
+error -2	0:0	0:512	0:518	0	0	0	2	2:0	1:0	0	1
+error 0	0:0	0:512	0:518	0	0	0	2	2:0	1:0	1	1
+error 1	0:0	0:512	0:518	0	0	0	2	2:0	1:0	2	1
+error 99	0:0	0:512	0:518	0	0	0	2	2:0	1:0	3	1
+error 100	0:0	0:512	0:518	0	0	0	2	2:0	1:0	4	1
+error 101	0:0	0:512	0:518	0	0	0	2	2:0	1:0	5	1
+error 7 3	0:0	0:512	0:518	0:520	0	0	3	2:0	1:0	6	0
+
+error_rate calls 6
+called	argument_count	result	arguments
+0	2	0	2:0	0
+0	2	0	2:0	0
+0	2	0	2:0	1
+0	2	0	2:0	99
+0	2	0	2:0	100
+0	2	0	2:0	0
+
+expand cases 3
+name	input	caller	line_words[5]	line_count	outer_words[5]	outer_count	first_change	change_count
+case 0	0:0	1:0	0	0	0	0	0	0	1:512	1:517	1:520	0	0	3	0	0
+a %0 %1 %2 %3	0:0	1:0	0:512	0:514	0:517	0:520	0:523	5	1:512	1:517	1:520	0	0	3	0	4
+% %x %-1 %1z %55	0:0	1:0	0:512	0:514	0:517	0:521	0:525	5	1:512	1:517	1:520	0	0	3	4	5
+
+expand changes 9
+buffer	offset	value
+0	4	0x00
+0	5	0x15
+0	9	0x15
+0	13	0x15
+0	1	0x15
+0	4	0x00
+0	5	0x15
+0	12	0x05
+0	13	0x15
+
+fallback cases 2
+handler	mask	callback	classes	callback_written	callback_after	classes_written	classes_after
+7	91	9	3	1	7	1	91
+0	0	9	3	1	0	1	0
+
+fault cases 2
+name	input	line_words[5]	line_count	root_settings	prefs_developer	prefs_breaks	options	first_call	call_count
+break	0:0	0:512	0	0	0	0	1	2:0	1	1	1:0	0	5
+break 0	0:0	0:512	0:518	0	0	0	2	2:0	1	1	1:0	5	5
+
+fault calls 10
+called	argument_count	result	arguments
+0	3	0	0:0	1	0
+0	3	0	0:0	1	0
+0	3	0	0:0	1	0
+0	3	0	0:0	1	0
+1	0	0
+0	3	0	0:0	1	0
+0	3	0	0:0	1	0
+0	3	0	0:0	1	0
+0	3	0	0:0	1	0
+1	0	0
+
+give cases 10
+name	input	line_words[5]	line_count	game_present	game_status	game_seat	match_ref	first_call	call_count
+give 9 2.25	0:0	0:512	0:517	0:519	0	0	3	1	1	9	1:0	0	1
+give 9 2.25	0:0	0:512	0:517	0:519	0	0	3	1	2	9	1:0	1	1
+give 265 2.25	0:0	0:512	0:517	0:521	0	0	3	1	3	9	1:0	2	1
+give 9 2.25	0:0	0:512	0:517	0:519	0	0	3	1	4	9	1:0	3	0
+give 9 2.25	0:0	0:512	0:517	0:519	0	0	3	1	0	9	1:0	3	0
+give 9 2.25	0:0	0:512	0:517	0:519	0	0	3	0	2	9	1:0	3	0
+give 9 2.25	0:0	0:512	0:517	0:519	0	0	3	1	2	10	1:0	3	0
+give 10 2.25	0:0	0:512	0:517	0:520	0	0	3	1	2	9	1:0	3	0
+give -1 2.25	0:0	0:512	0:517	0:520	0	0	3	1	2	9	1:0	3	0
+give 9	0:0	0:512	0:517	0	0	0	2	0	0	0	1:0	3	0
+
+give calls 3
+called	argument_count	result	arguments
+0	3	0	1:9220	1:11668	1074790400
+0	3	0	1:9220	1:11668	1074790400
+0	3	0	1:9220	1:11668	1074790400
+
+history cases 5
+name	start	save	root_debug	prefs_enabled	options	result	first_call	call_count
+echo	2:0	1	1:0	0	0:0	5	0	3
+echo	2:0	0	1:0	1	0:0	5	3	3
+echo	2:0	1	1:0	1	0:0	5	6	5
+debugrepeatlast	2:0	1	1:0	1	0:0	5	11	4
+echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx	2:0	1	1:0	1	0:0	5	15	5
+
+history calls 20
+called	argument_count	result	arguments
+0	3	0	-2:0	2:0	0
+3	1	0	0
+4	2	5	-2:0	17
+0	3	0	-2:0	2:0	0
+3	1	0	0
+4	2	5	-2:0	23
+1	2	1	2:0	-3:0
+2	3	0	-3:0	2:0	200
+0	3	0	-2:0	2:0	0
+3	1	0	0
+4	2	5	-2:0	23
+1	2	0	2:0	-3:0
+0	3	0	-2:0	2:0	0
+3	1	0	0
+4	2	5	-2:0	23
+1	2	1	2:0	-3:0
+2	3	0	-3:0	2:0	200
+0	3	0	-2:0	2:0	0
+3	1	0	0
+4	2	5	-2:0	23
+
+ignore cases 5
+name	input	line_words[5]	line_count	match_ref	first_change	change_count
+ignore	0:0	0:512	0	0	0	0	1	1:0	0	0
+i nEtwork units GUI Profile	0:0	0:512	0:514	0:522	0:528	0:532	5	1:0	0	4
+i Units units	0:0	0:512	0:514	0:520	0	0	3	1:0	4	0
+i Unknown	0:0	0:512	0:514	0	0	0	2	1:0	4	0
+i Network UnitScripts RenderUnits Search	0:0	0:512	0:514	0:522	0:534	0:546	5	1:0	4	4
+
+ignore changes 8
+buffer	offset	value
+1	105600	0x01
+1	105604	0x01
+1	105716	0x01
+1	105768	0x01
+1	105600	0x01
+1	105640	0x01
+1	105692	0x01
+1	105704	0x01
+
+include_script cases 3
+name	input	line_words[5]	line_count	game_x	game_z	game_y	match_ref	first_call	call_count
+foo 1	0:0	0:512	0:516	0	0	0	2	19	22	21	1:0	0	1
+foo 1	0:0	0:512	0:516	0	0	0	2	19	22	21	1:0	1	3
+foo 1	0:0	0:512	0:516	0	0	0	2	19	22	21	1:0	4	5
+
+include_script calls 9
+called	argument_count	result	arguments
+0	1	0	-2:0
+0	1	7	-2:0
+1	3	0	-2:0	7	-2:0
+4	1	0	7
+0	1	7	-2:0
+1	3	2:0	-2:0	7	-2:0
+2	4	0	2:0	4	0:0	4294967295
+3	1	0	2:0
+4	1	0	7
+
+integer cases 6
+name	input	index	fallback	line_words[5]	line_count	result
+a -12.25	0:0	1	-89	0:512	0:514	0	0	0	2	-12
+xyz	0:0	0	-89	0:512	0	0	0	0	1	0
+2 3	0:0	-1	-89	0:512	0:514	0	0	0	2	-89
+4	0:0	1	-89	0:512	0	0	0	0	1	-89
+7	0:0	2	-89	0:512	0	0	0	0	1	-89
+2 73.5e1	0:0	1	-89	0:512	0:514	0	0	0	2	73
+
+interval cases 8
+name	input	line_words[5]	line_count	interval	interval_written	interval_after
+max	0:0	0:512	0	0	0	0	1	0x3f000000	1	0xbf000000
+max 4	0:0	0:512	0:516	0	0	0	2	0x3f000000	1	0x3e800000
+max 15	0:0	0:512	0:516	0	0	0	2	0x3f000000	1	0x3d888889
+max -7	0:0	0:512	0:516	0	0	0	2	0x3f000000	1	0xbd888889
+max 0	0:0	0:512	0:516	0	0	0	2	0x3f000000	1	0xbd888889
+max 1	0:0	0:512	0:516	0	0	0	2	0x3f000000	1	0x3f800000
+max 7 9	0:0	0:512	0:516	0:518	0	0	3	0x3f000000	1	0xbf000000
+max 16777217	0:0	0:512	0:516	0	0	0	2	0x3f000000	1	0x337fffff
+
+kenny cases 8
+name	input	line_words[5]	line_count	root_settings	prefs_level	options	first_change	change_count
+k	0:0	0:512	0	0	0	0	1	2:0	0	1:0	0	1
+k	0:0	0:512	0	0	0	0	1	2:0	27	1:0	1	1
+k 0	0:0	0:512	0:514	0	0	0	2	2:0	15	1:0	2	1
+k -7	0:0	0:512	0:514	0	0	0	2	2:0	3	1:0	3	1
+k 100	0:0	0:512	0:514	0	0	0	2	2:0	0	1:0	4	1
+k 101	0:0	0:512	0:514	0	0	0	2	2:0	42	1:0	5	1
+k 102	0:0	0:512	0:514	0	0	0	2	2:0	0	1:0	6	1
+k 7 9	0:0	0:512	0:514	0:516	0	0	3	2:0	8	1:0	7	1
+
+kenny changes 8
+buffer	offset	value
+2	29	0x65
+2	29	0x00
+2	29	0x00
+2	29	0x00
+2	29	0x64
+2	29	0x65
+2	29	0x65
+2	29	0x07
+
+key cases 25
+name	game_mode	match_ref	first_call	call_count
+27	1	0:0	0	3
+27	2	0:0	3	2
+0	0	0:0	5	1
+7	0	0:0	6	1
+8	0	0:0	7	2
+9	0	0:0	9	2
+10	0	0:0	11	1
+13	0	0:0	12	2
+26	0	0:0	14	1
+27	0	0:0	15	2
+32	0	0:0	17	1
+33	0	0:0	18	2
+126	0	0:0	20	2
+127	0	0:0	22	1
+144	0	0:0	23	1
+145	0	0:0	24	2
+146	0	0:0	26	2
+147	0	0:0	28	1
+160	0	0:0	29	1
+161	0	0:0	30	2
+396	0	0:0	32	2
+397	0	0:0	34	1
+406	0	0:0	35	1
+407	0	0:0	36	2
+408	0	0:0	38	1
+
+key calls 39
+called	argument_count	result	arguments
+0	0	27
+2	0	0
+3	0	0
+0	0	27
+4	0	0
+0	0	0
+0	0	7
+0	0	8
+5	1	0	8
+0	0	9
+5	1	0	9
+0	0	10
+0	0	13
+1	1	0	0
+0	0	26
+0	0	27
+4	0	0
+0	0	32
+0	0	33
+5	1	0	33
+0	0	126
+5	1	0	126
+0	0	127
+0	0	144
+0	0	145
+5	1	0	145
+0	0	146
+5	1	0	146
+0	0	147
+0	0	160
+0	0	161
+5	1	0	161
+0	0	396
+5	1	0	396
+0	0	397
+0	0	406
+0	0	407
+5	1	0	407
+0	0	408
+
+escape_key cases 3
+name	game_mode	game_model	game_flags	game_first	game_last	unit_flags	match_ref	first_change	change_count	first_call	call_count
+mode 1	1	305419896	2780219352	1:0	1:0	16777424	0:0	0	1	0	8
+mode 2	2	305419896	2780219352	1:0	1:0	16777424	0:0	1	6	8	2
+mode 0	0	305419896	2780219352	1:0	1:0	16777424	0:0	7	6	10	2
+
+escape_key changes 13
+buffer	offset	value
+1	304	0x00
+0	95788	0x01
+0	95791	0x00
+0	95792	0x00
+0	95793	0x00
+0	95794	0x00
+0	95795	0x98
+0	95788	0x01
+0	95791	0x00
+0	95792	0x00
+0	95793	0x00
+0	95794	0x00
+0	95795	0x98
+
+escape_key calls 12
+called	argument_count	result	arguments
+0	0	27
+1	0	37
+2	1	0	37
+4	2	45	-3:0	-3:0
+5	5	45	45	0	-3:0	-3:0	0
+6	1	0	45
+1	0	37
+3	1	0	37
+0	0	27
+7	1	0	305419896
+0	0	27
+7	1	0	305419896
+
+lock_step cases 9
+name	input	line_words[5]	line_count	locked	step	locked_written	locked_after	step_written	step_after
+lock	0:0	0:512	0	0	0	0	1	1	13	1	0	0	0
+lock	0:0	0:512	0	0	0	0	1	0	13	1	1	0	0
+lock -1	0:0	0:512	0:517	0	0	0	2	1	13	0	0	1	1
+lock 0	0:0	0:512	0:517	0	0	0	2	1	13	0	0	1	1
+lock 1	0:0	0:512	0:517	0	0	0	2	1	13	0	0	1	1
+lock 2	0:0	0:512	0:517	0	0	0	2	1	13	0	0	1	2
+lock 5	0:0	0:512	0:517	0	0	0	2	1	13	0	0	1	5
+lock 6	0:0	0:512	0:517	0	0	0	2	1	13	0	0	1	5
+lock 3 5	0:0	0:512	0:517	0:519	0	0	3	1	13	0	0	1	3
+
+maximum cases 4
+name	input	line_words[5]	line_count	maximum	maximum_written	maximum_after
+vet	0:0	0:512	0	0	0	0	1	13	0	0
+vet -7	0:0	0:512	0:516	0	0	0	2	13	1	-7
+vet 3 4	0:0	0:512	0:516	0:518	0	0	3	13	1	3
+vet 2147483648	0:0	0:512	0:516	0	0	0	2	13	1	-2147483648
+
+minimum cases 5
+name	input	line_words[5]	line_count	minimum	minimum_written	minimum_after
+fps	0:0	0:512	0	0	0	0	1	0x41500000	1	0x40a00000
+fps -7.75	0:0	0:512	0:516	0	0	0	2	0x41500000	1	0xc0e00000
+fps 0	0:0	0:512	0:516	0	0	0	2	0x41500000	1	0x00000000
+fps 9 4	0:0	0:512	0:516	0:518	0	0	3	0x41500000	1	0x40a00000
+fps 16777219	0:0	0:512	0:516	0	0	0	2	0x41500000	1	0x4b800002
+
+move cases 5
+name	input	line_words[5]	line_count	game_x	game_y	match_ref	first_change	change_count
+mOvE 1 -3	0:0	0:512	0:517	0:519	0	0	3	2147483647	-2147483648	1:0	0	4
+move	0:0	0:512	0	0	0	0	1	2147483647	-2147483648	1:0	4	0
+move 3	0:0	0:512	0:517	0	0	0	2	2147483647	-2147483648	1:0	4	2
+stay 3 4	0:0	0:512	0:517	0:519	0	0	3	2147483647	-2147483648	1:0	6	0
+move 4096 1	0:0	0:512	0:517	0:522	0	0	3	2147483647	-2147483648	1:0	6	1
+
+move changes 7
+buffer	offset	value
+1	95766	0x0f
+1	95767	0x80
+1	95774	0xd0
+1	95775	0x7f
+1	95766	0x2f
+1	95767	0x80
+1	95774	0x10
+
+multiplier cases 4
+name	input	line_words[5]	line_count	multiplier	multiplier_written	multiplier_after
+vet	0:0	0:512	0	0	0	0	1	0x41500000	0	0
+vet -2.375	0:0	0:512	0:516	0	0	0	2	0x41500000	1	0xc0180000
+vet 3 4	0:0	0:512	0:516	0:518	0	0	3	0x41500000	1	0x40400000
+vet 0.1	0:0	0:512	0:516	0	0	0	2	0x41500000	1	0x3dcccccd
+
+name_unit cases 3
+name	input	line_words[5]	line_count	selected_units[2]	first_call	call_count
+name	0:0	0:512	0	0	0	0	1	1:16	1:24	0	4
+name Sea Hawk	0:0	0:512	0:517	0:521	0	0	3	1:16	1:24	4	4
+name abc def ghi	0:0	0:512	0:517	0:521	0:525	0	4	1:16	1:24	8	4
+
+name_unit calls 12
+called	argument_count	result	arguments
+0	1	0	-2:0
+1	3	0	1:16	-2:0	1
+1	3	0	1:24	-2:0	1
+2	1	0	1:0
+0	1	0	-2:0
+1	3	0	1:16	-2:0	1
+1	3	0	1:24	-2:0	1
+2	1	0	1:0
+0	1	0	-2:0
+1	3	0	1:16	-2:0	1
+1	3	0	1:24	-2:0	1
+2	1	0	1:0
+
+placement cases 7
+name	input	line_words[5]	line_count	game_count	game_types	game_x	game_z	game_y	game_edge	defs_right	defs_left	defs_tail	defs_third	match_ref	first_call	call_count
+abc 9	0:0	0:512	0:516	0	0	0	2	4	2:0	2097152	55	1048576	80	1048576	-1048576	2097152	0	1:0	0	6
+abc 1	0:0	0:512	0:516	0	0	0	2	4	2:0	2097152	55	1048576	81	1048576	-1048576	2097152	0	1:0	6	6
+abc 10	0:0	0:512	0:516	0	0	0	2	4	2:0	0	55	1048576	64	1048576	-1048576	2097152	0	1:0	12	1
+abc 265	0:0	0:512	0:516	0	0	0	2	4	2:0	-1048576	55	1048576	200	1048576	-1048576	2097152	0	1:0	13	6
+foo 1	0:0	0:512	0:516	0	0	0	2	4	2:0	0	55	1048576	100	1048576	-1048576	2097152	0	1:0	19	1
+abc	0:0	0:512	0	0	0	0	1	4	2:0	0	55	1048576	48	1048575	-1048576	2097152	0	1:0	20	6
+abc 5	0:0	0:512	0:516	0	0	0	2	4	2:0	2097152	55	1048576	80	1048576	-524287	2097152	0	1:0	26	6
+
+placement calls 32
+called	argument_count	result	arguments
+0	2	3	2:676	65538
+1	10	0	9	1	-2:0	196608	1048576	1	1	0	0	1
+0	2	3	2:1352	720907
+1	10	0	9	2	11534336	196608	11534336	1	1	0	0	1
+0	2	3	2:2028	1376266
+1	10	0	9	3	10485760	196608	22020096	1	1	0	0	1
+0	2	3	2:676	65538
+1	10	0	1	1	-2:0	196608	1048576	1	1	0	0	1
+0	2	3	2:1352	65542
+1	10	0	1	2	-3:0	196608	1048576	1	1	0	0	1
+0	2	3	2:2028	720906
+1	10	0	1	3	10485760	196608	11534336	1	1	0	0	1
+2	1	0	-2:0
+0	2	3	2:676	131071
+1	10	0	265	1	4293918720	196608	1048576	1	1	0	0	1
+0	2	3	2:1352	65539
+1	10	0	265	2	3145728	196608	1048576	1	1	0	0	1
+0	2	3	2:2028	65543
+1	10	0	265	3	7340032	196608	1048576	1	1	0	0	1
+2	1	0	-2:0
+0	2	3	2:676	65536
+1	10	0	0	1	0	196608	1048576	1	1	0	0	1
+0	2	3	2:1352	65540
+1	10	0	0	2	-3:0	196608	1048576	1	1	0	0	1
+0	2	3	2:2028	720906
+1	10	0	0	3	10485760	196608	11534336	1	1	0	0	1
+0	2	3	2:676	65538
+1	10	0	5	1	-2:0	196608	1048576	1	1	0	0	1
+0	2	3	2:1352	720906
+1	10	0	5	2	10485760	196608	11534336	1	1	0	0	1
+0	2	3	2:2028	1376266
+1	10	0	5	3	10485760	196608	22020096	1	1	0	0	1
+
+profile cases 6
+name	input	line_words[5]	line_count	game_marks	game_samples	game_index	match_ref	first_change	change_count
+profile	0:0	0:512	0	0	0	0	1	0	33	42	1:0	0	1
+profile	0:0	0:512	0	0	0	0	1	9	33	42	1:0	1	1
+p 0	0:0	0:512	0:514	0	0	0	2	3	33	42	1:0	2	1
+p 1	0:0	0:512	0:514	0	0	0	2	3	33	42	1:0	3	6
+p -4	0:0	0:512	0:514	0	0	0	2	2	33	42	1:0	9	1
+p 23 55	0:0	0:512	0:514	0:517	0	0	3	0	33	42	1:0	10	6
+
+profile changes 16
+buffer	offset	value
+1	105584	0x01
+1	105584	0x00
+1	105584	0x00
+1	105584	0x01
+1	105592	0x01
+1	105596	0xff
+1	105597	0xff
+1	105598	0xff
+1	105599	0xff
+1	105584	0x00
+1	105584	0x01
+1	105592	0x17
+1	105596	0xff
+1	105597	0xff
+1	105598	0xff
+1	105599	0xff
+
+register_list cases 2
+input	rows_first	rows_start	rows_left	rows_second	rows_finish	rows_right	first_call	call_count
+0:0	0	0	0	0	0	0	0	0
+0:0	0:48	13	9	0:54	15	5	0	2
+
+register_list calls 2
+called	argument_count	result	arguments
+0	3	0	0:48	13	9
+0	3	0	0:54	15	5
+
+script cases 6
+name	start	length	params	mask	outer_words[5]	outer_count	result	first_call	call_count
+case 0	0:0	0	1:0	11	1:512	1:517	0	0	0	2	0	0	0
+\n\n	0:0	2	1:0	11	1:512	1:517	0	0	0	2	0	0	0
+//only	0:0	6	1:0	11	1:512	1:517	0	0	0	2	0	0	0
+  #nothing\n%1 3\n//a\nnext 7	0:0	26	1:0	11	1:512	1:517	0	0	0	2	3	0	2
+/a	0:0	2	1:0	11	1:512	1:517	0	0	0	2	1	2	1
+%0 %1\n%1\n%2	0:0	11	1:0	11	1:512	1:517	0	0	0	2	11	3	3
+
+script calls 6
+called	argument_count	result	arguments
+0	2	1	-2:0	11
+0	2	2	-2:0	11
+0	2	1	-2:0	11
+0	2	1	-2:0	11
+0	2	2	-2:0	11
+0	2	8	-2:0	11
+
+scroll_value cases 5
+name	input	line_words[5]	line_count	root_settings	options	first_change	change_count
+speed	0:0	0:512	0	0	0	0	1	2:0	1:0	0	1
+speed -12	0:0	0:512	0:518	0	0	0	2	2:0	1:0	1	1
+speed 3 9	0:0	0:512	0:518	0:520	0	0	3	2:0	1:0	2	1
+speed 64	0:0	0:512	0:518	0	0	0	2	2:0	1:0	3	1
+speed 65	0:0	0:512	0:518	0	0	0	2	2:0	1:0	4	1
+
+scroll_value changes 5
+buffer	offset	value
+2	16	0x01
+2	16	0x01
+2	16	0x03
+2	16	0x40
+2	16	0x40
+
+share_limit cases 7
+name	input	line_words[5]	line_count	share_limit	share_limit_written	share_limit_after
+mana	0:0	0:512	0	0	0	0	1	0x41500000	0	0
+mana 0	0:0	0:512	0:517	0	0	0	2	0x41500000	1	0x00000000
+mana 1	0:0	0:512	0:517	0	0	0	2	0x41500000	1	0x3f800000
+mana 1.00000001	0:0	0:512	0:517	0	0	0	2	0x41500000	0	0
+mana -0.00001	0:0	0:512	0:517	0	0	0	2	0x41500000	0	0
+mana 0.125	0:0	0:512	0:517	0	0	0	2	0x41500000	1	0x3e000000
+mana 0.9 8	0:0	0:512	0:517	0:521	0	0	3	0x41500000	1	0x3f666666
+
+share_pct cases 7
+name	input	line_words[5]	line_count	share_pct	share_pct_written	share_pct_after
+mana	0:0	0:512	0	0	0	0	1	0x41500000	0	0
+mana 0	0:0	0:512	0:517	0	0	0	2	0x41500000	1	0x00000000
+mana 1	0:0	0:512	0:517	0	0	0	2	0x41500000	1	0x3f800000
+mana 1.00000001	0:0	0:512	0:517	0	0	0	2	0x41500000	0	0
+mana -0.00001	0:0	0:512	0:517	0	0	0	2	0x41500000	0	0
+mana 0.125	0:0	0:512	0:517	0	0	0	2	0x41500000	1	0x3e000000
+mana 0.9 8	0:0	0:512	0:517	0:521	0	0	3	0x41500000	1	0x3f666666
+
+spawn cases 3
+name	input	line_words[5]	line_count	game_x	game_z	game_y	match_ref	first_call	call_count
+foo 1	0:0	0:512	0:516	0	0	0	2	19	22	21	1:0	0	1
+foo 1	0:0	0:512	0:516	0	0	0	2	19	22	21	1:0	1	3
+foo 1	0:0	0:512	0:516	0	0	0	2	19	22	21	1:0	4	5
+
+spawn calls 9
+called	argument_count	result	arguments
+0	1	0	-2:0
+0	1	7	-2:0
+1	3	0	-2:0	7	-2:0
+4	1	0	7
+0	1	7	-2:0
+1	3	2:0	-2:0	7	-2:0
+2	4	0	2:0	4	0:0	4294967295
+3	1	0	2:0
+4	1	0	7
+
+speed cases 5
+name	input	line_words[5]	line_count	match_ref	first_change	change_count
+film	0:0	0:512	0	0	0	0	1	1:0	0	0
+film 0	0:0	0:512	0:517	0	0	0	2	1:0	0	0
+film 1	0:0	0:512	0:517	0	0	0	2	1:0	0	2
+film -1	0:0	0:512	0:517	0	0	0	2	1:0	2	0
+film 30 60	0:0	0:512	0:517	0:520	0	0	3	1:0	2	2
+
+speed changes 4
+buffer	offset	value
+1	97804	0x01
+1	97816	0x01
+1	97804	0x1e
+1	97816	0x01
+
+split cases 10
+name	input	start	end	line_words[5]	line_count	first_change	change_count
+case 0	0:0	1:0	0	0	0	0	0	0	17	0	1
+ a\tb\rc\nd\fef	0:0	1:0	0	0	0	0	0	0	17	1	24
+x# ignored	0:0	1:0	0	0	0	0	0	0	17	25	4
+#foo	0:0	1:0	0	0	0	0	0	0	17	29	1
+a bc	0:0	1:0	1:2	0	0	0	0	0	17	30	4
+  	0:0	1:0	1:1	0	0	0	0	0	17	34	1
+one two	0:0	1:0	1:0	0	0	0	0	0	17	35	1
+t t t t t t t t t t t t t t t t t t t t t t t t t	0:0	1:0	0	0	0	0	0	0	17	36	100
+zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz	0:0	1:0	0	0	0	0	0	0	17	136	129
+a b#c	0:0	1:0	0	0	0	0	0	0	17	265	8
+
+split changes 273
+buffer	offset	value
+0	640	0x00
+0	1	0x12
+0	3	0x38
+0	4	0x02
+0	5	0x12
+0	7	0x38
+0	8	0x04
+0	9	0x12
+0	11	0x38
+0	12	0x06
+0	13	0x12
+0	15	0x38
+0	16	0x08
+0	17	0x12
+0	19	0x38
+0	20	0x0a
+0	21	0x12
+0	23	0x38
+0	512	0x61
+0	514	0x62
+0	516	0x63
+0	518	0x64
+0	520	0x65
+0	522	0x66
+0	640	0x06
+0	1	0x12
+0	3	0x38
+0	512	0x78
+0	640	0x01
+0	640	0x00
+0	1	0x12
+0	3	0x38
+0	512	0x61
+0	640	0x01
+0	640	0x00
+0	640	0x00
+0	1	0x12
+0	3	0x38
+0	4	0x02
+0	5	0x12
+0	7	0x38
+0	8	0x04
+0	9	0x12
+0	11	0x38
+0	12	0x06
+0	13	0x12
+0	15	0x38
+0	16	0x08
+0	17	0x12
+0	19	0x38
+0	20	0x0a
+0	21	0x12
+0	23	0x38
+0	24	0x0c
+0	25	0x12
+0	27	0x38
+0	28	0x0e
+0	29	0x12
+0	31	0x38
+0	32	0x10
+0	33	0x12
+0	35	0x38
+0	36	0x12
+0	37	0x12
+0	39	0x38
+0	40	0x14
+0	41	0x12
+0	43	0x38
+0	44	0x16
+0	45	0x12
+0	47	0x38
+0	48	0x18
+0	49	0x12
+0	51	0x38
+0	52	0x1a
+0	53	0x12
+0	55	0x38
+0	56	0x1c
+0	57	0x12
+0	59	0x38
+0	60	0x1e
+0	61	0x12
+0	63	0x38
+0	64	0x20
+0	65	0x12
+0	67	0x38
+0	68	0x22
+0	69	0x12
+0	71	0x38
+0	72	0x24
+0	73	0x12
+0	75	0x38
+0	76	0x26
+0	77	0x12
+0	79	0x38
+0	80	0x28
+0	81	0x12
+0	83	0x38
+0	84	0x2a
+0	85	0x12
+0	87	0x38
+0	88	0x2c
+0	89	0x12
+0	91	0x38
+0	92	0x2e
+0	93	0x12
+0	95	0x38
+0	96	0x30
+0	97	0x12
+0	99	0x38
+0	512	0x74
+0	514	0x74
+0	516	0x74
+0	518	0x74
+0	520	0x74
+0	522	0x74
+0	524	0x74
+0	526	0x74
+0	528	0x74
+0	530	0x74
+0	532	0x74
+0	534	0x74
+0	536	0x74
+0	538	0x74
+0	540	0x74
+0	542	0x74
+0	544	0x74
+0	546	0x74
+0	548	0x74
+0	550	0x74
+0	552	0x74
+0	554	0x74
+0	556	0x74
+0	558	0x74
+0	560	0x74
+0	640	0x19
+0	1	0x12
+0	3	0x38
+0	512	0x7a
+0	513	0x7a
+0	514	0x7a
+0	515	0x7a
+0	516	0x7a
+0	517	0x7a
+0	518	0x7a
+0	519	0x7a
+0	520	0x7a
+0	521	0x7a
+0	522	0x7a
+0	523	0x7a
+0	524	0x7a
+0	525	0x7a
+0	526	0x7a
+0	527	0x7a
+0	528	0x7a
+0	529	0x7a
+0	530	0x7a
+0	531	0x7a
+0	532	0x7a
+0	533	0x7a
+0	534	0x7a
+0	535	0x7a
+0	536	0x7a
+0	537	0x7a
+0	538	0x7a
+0	539	0x7a
+0	540	0x7a
+0	541	0x7a
+0	542	0x7a
+0	543	0x7a
+0	544	0x7a
+0	545	0x7a
+0	546	0x7a
+0	547	0x7a
+0	548	0x7a
+0	549	0x7a
+0	550	0x7a
+0	551	0x7a
+0	552	0x7a
+0	553	0x7a
+0	554	0x7a
+0	555	0x7a
+0	556	0x7a
+0	557	0x7a
+0	558	0x7a
+0	559	0x7a
+0	560	0x7a
+0	561	0x7a
+0	562	0x7a
+0	563	0x7a
+0	564	0x7a
+0	565	0x7a
+0	566	0x7a
+0	567	0x7a
+0	568	0x7a
+0	569	0x7a
+0	570	0x7a
+0	571	0x7a
+0	572	0x7a
+0	573	0x7a
+0	574	0x7a
+0	575	0x7a
+0	576	0x7a
+0	577	0x7a
+0	578	0x7a
+0	579	0x7a
+0	580	0x7a
+0	581	0x7a
+0	582	0x7a
+0	583	0x7a
+0	584	0x7a
+0	585	0x7a
+0	586	0x7a
+0	587	0x7a
+0	588	0x7a
+0	589	0x7a
+0	590	0x7a
+0	591	0x7a
+0	592	0x7a
+0	593	0x7a
+0	594	0x7a
+0	595	0x7a
+0	596	0x7a
+0	597	0x7a
+0	598	0x7a
+0	599	0x7a
+0	600	0x7a
+0	601	0x7a
+0	602	0x7a
+0	603	0x7a
+0	604	0x7a
+0	605	0x7a
+0	606	0x7a
+0	607	0x7a
+0	608	0x7a
+0	609	0x7a
+0	610	0x7a
+0	611	0x7a
+0	612	0x7a
+0	613	0x7a
+0	614	0x7a
+0	615	0x7a
+0	616	0x7a
+0	617	0x7a
+0	618	0x7a
+0	619	0x7a
+0	620	0x7a
+0	621	0x7a
+0	622	0x7a
+0	623	0x7a
+0	624	0x7a
+0	625	0x7a
+0	626	0x7a
+0	627	0x7a
+0	628	0x7a
+0	629	0x7a
+0	630	0x7a
+0	631	0x7a
+0	632	0x7a
+0	633	0x7a
+0	634	0x7a
+0	635	0x7a
+0	636	0x7a
+0	637	0x7a
+0	640	0x01
+0	1	0x12
+0	3	0x38
+0	4	0x02
+0	5	0x12
+0	7	0x38
+0	512	0x61
+0	514	0x62
+0	640	0x02
+
+stats cases 6
+name	input	line_words[5]	line_count	enabled	enabled_written	enabled_after	first_call	call_count
+set	0:0	0:512	0	0	0	0	1	9	1	0	0	0
+set	0:0	0:512	0	0	0	0	1	0	1	1	0	0
+set OfF	0:0	0:512	0:516	0	0	0	2	9	1	0	0	0
+set on	0:0	0:512	0:516	0	0	0	2	9	1	1	0	0
+set x	0:0	0:512	0:516	0	0	0	2	9	0	0	0	1
+set on off	0:0	0:512	0:516	0:519	0	0	3	9	1	1	1	0
+
+stats calls 1
+called	argument_count	result	arguments
+0	4	0	-3:0	2	0	10
+
+target cases 5
+name	input	line_words[5]	line_count	target	target_written	target_after
+fps	0:0	0:512	0	0	0	0	1	0x41500000	1	0x42340000
+fps -7.75	0:0	0:512	0:516	0	0	0	2	0x41500000	1	0xc0e00000
+fps 0	0:0	0:512	0:516	0	0	0	2	0x41500000	1	0x00000000
+fps 9 4	0:0	0:512	0:516	0:518	0	0	3	0x41500000	1	0x42340000
+fps 16777219	0:0	0:512	0:516	0	0	0	2	0x41500000	1	0x4b800002
+
+typed cases 6
+name	start	save	root_debug	prefs_enabled	options	result	first_call	call_count
+echo	2:0	0	1:0	0	0:0	5	0	2
+other	2:0	0	1:0	0	0:0	5	2	2
+case 2	0	0	1:0	0	0:0	0	4	0
+case 3	0	0	1:0	1	0:0	5	4	2
+DebugRepeatLast	2:0	0	1:0	1	0:0	5	6	2
+last	2:0	0	1:0	1	0:0	5	8	2
+
+typed calls 10
+called	argument_count	result	arguments
+0	1	0	0
+1	2	5	-2:0	17
+0	1	1	0
+1	2	5	-2:0	19
+0	1	0	0
+1	2	5	-2:0	23
+0	1	1	0
+1	2	5	-2:0	23
+0	1	0	0
+1	2	5	-2:0	23
+
+view_default cases 4
+name	input	line_words[5]	line_count	game_start	game_occupied	game_status	game_extra	game_extra_status	match_ref	first_change	change_count
+view	0:0	0:512	0	0	0	0	1	7	1	1	1	2	1:0	0	1
+view 10	0:0	0:512	0:517	0	0	0	2	7	1	1	1	2	1:0	1	0
+view 0	0:0	0:512	0:517	0	0	0	2	7	1	1	1	2	1:0	1	1
+view 1	0:0	0:512	0:517	0	0	0	2	7	1	1	1	2	1:0	2	0
+
+view_default changes 2
+buffer	offset	value
+1	12399	0x00
+1	12399	0x00
+
+view_seat cases 9
+name	input	line_words[5]	line_count	game_present	game_status	game_seat	match_ref	first_change	change_count
+view 9	0:0	0:512	0:517	0	0	0	2	1	1	9	1:0	0	1
+view 9	0:0	0:512	0:517	0	0	0	2	1	2	9	1:0	1	1
+view 265	0:0	0:512	0:517	0	0	0	2	1	3	9	1:0	2	1
+view 9	0:0	0:512	0:517	0	0	0	2	1	4	9	1:0	3	0
+view 9	0:0	0:512	0:517	0	0	0	2	1	0	9	1:0	3	0
+view 9	0:0	0:512	0:517	0	0	0	2	0	2	9	1:0	3	0
+view 9	0:0	0:512	0:517	0	0	0	2	1	2	10	1:0	3	0
+view 10	0:0	0:512	0:517	0	0	0	2	1	2	9	1:0	3	0
+view -1	0:0	0:512	0:517	0	0	0	2	1	2	9	1:0	3	0
+
+view_seat changes 3
+buffer	offset	value
+1	12399	0x09
+1	12399	0x09
+1	12399	0x09
+
+water cases 6
+name	input	line_words[5]	line_count	frequency	amplitude	enabled	frequency_written	frequency_after	amplitude_written	amplitude_after	enabled_written	enabled_after
+water	0:0	0:512	0	0	0	0	1	0x402a000000000000	13	0	0	0	0	0	1	1
+water Freq	0:0	0:512	0:518	0	0	0	2	0x402a000000000000	13	0	0	0	0	0	0	0
+water freq 0.125	0:0	0:512	0:518	0:523	0	0	3	0x402a000000000000	13	0	1	0x3fc0000000000000	0	0	0	0
+water AMP -7	0:0	0:512	0:518	0:522	0	0	3	0x402a000000000000	13	0	0	0	1	-7	0	0
+water xxx 5	0:0	0:512	0:518	0:522	0	0	3	0x402a000000000000	13	0	0	0	0	0	0	0
+water Freq 0.123456789 4	0:0	0:512	0:518	0:523	0:535	0	4	0x402a000000000000	13	0	1	0x3fbf9add3739635f	0	0	0	0
+
+weights cases 11
+name	input	line_words[5]	line_count	game_present	game_status	game_seat	match_ref	first_call	call_count
+print 9 abc	0:0	0:512	0:518	0:520	0	0	3	1	1	9	1:0	0	3
+print 9 abc	0:0	0:512	0:518	0:520	0	0	3	1	2	9	1:0	3	3
+print 265 abc	0:0	0:512	0:518	0:522	0	0	3	1	3	9	1:0	6	3
+print 9 abc	0:0	0:512	0:518	0:520	0	0	3	1	4	9	1:0	9	0
+print 9 abc	0:0	0:512	0:518	0:520	0	0	3	1	0	9	1:0	9	0
+print 9 abc	0:0	0:512	0:518	0:520	0	0	3	0	2	9	1:0	9	0
+print 9 abc	0:0	0:512	0:518	0:520	0	0	3	1	2	10	1:0	9	0
+print 10 abc	0:0	0:512	0:518	0:521	0	0	3	1	2	9	1:0	9	0
+print -1 abc	0:0	0:512	0:518	0:521	0	0	3	1	2	9	1:0	9	0
+print 9	0:0	0:512	0:518	0	0	0	2	0	0	0	1:0	9	0
+print 9 nofile	0:0	0:512	0:518	0:520	0	0	3	1	2	0	1:0	9	1
+
+weights calls 10
+called	argument_count	result	arguments
+0	2	7	0:520	-3:0
+1	2	0	9	7
+2	1	0	7
+0	2	7	0:520	-3:0
+1	2	0	9	7
+2	1	0	7
+0	2	7	0:522	-3:0
+1	2	0	265	7
+2	1	0	7
+0	2	0	0:520	-3:0
+
+word cases 6
+name	input	index	fallback	line_words[5]	line_count	result
+a -12.25	0:0	1	0:600	0:512	0:514	0	0	0	2	0:514
+xyz	0:0	0	0:600	0:512	0	0	0	0	1	0:512
+2 3	0:0	-1	0:600	0:512	0:514	0	0	0	2	0:600
+4	0:0	1	0:600	0:512	0	0	0	0	1	0:600
+7	0:0	2	0:600	0:512	0	0	0	0	1	0:600
+2 73.5e1	0:0	1	0:600	0:512	0:514	0	0	0	2	0:514

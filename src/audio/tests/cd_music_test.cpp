@@ -218,10 +218,8 @@ void disc_cache() {
     cd_load_disc_cache(*cache, settings);
     require(cache->records[3].track_types[0] == 0, "missing setting clears the cache");
 
-    oa::Game game{};
-    game.music_flags = music_flag_enabled;
-    game.cd_mode = static_cast<uint8_t>(CdPlayMode::by_kind);
-    cd_handle_disc_change(m, *cache, game);
+    constexpr auto by_kind = static_cast<int32_t>(CdPlayMode::by_kind);
+    cd_handle_disc_change(m, *cache, 1, by_kind, false);
     require(
         cd_track_type(m, 1) == 1 && cd_track_type(m, 7) == 1 && cd_track_type(m, 8) == 0,
         "unknown 16-track data disc gets the default kinds"
@@ -245,17 +243,15 @@ void disc_cache() {
     // A second disc pushes the first down; reinserting moves it back.
     rig.music.disc = 0xbeef;
     cd_refresh_tracks(m);
-    cd_handle_disc_change(m, *cache, game);
+    cd_handle_disc_change(m, *cache, 1, by_kind, false);
     require(
         cache->records[1].disc_id[0] == 0xfe && cache->records[0].disc_id[0] == 0xef,
         "most recent first"
     );
     rig.music.disc = 0xcafe;
     cd_refresh_tracks(m);
-    game.session_flags = 4;
-    game.mode = 6;
     rig.music.playing = false;
-    cd_handle_disc_change(m, *cache, game);
+    cd_handle_disc_change(m, *cache, 1, by_kind, true);
     require(
         cache->records[0].disc_id[0] == 0xfe && cache->records[1].disc_id[0] == 0xef,
         "known disc moved to the front"

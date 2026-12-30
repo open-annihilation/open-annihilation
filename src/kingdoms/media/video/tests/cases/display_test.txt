@@ -1,0 +1,158 @@
+open-annihilation reference cases, format 1
+checksum bbe97efccd6d2503
+What the game does in fixed cases, for display_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+rate cases 2
+screen_elapsed	screen_last	screen_frames	screen_rate	active	frequency_fn	counter_fn	result	first_change	change_count	first_call	call_count
+0	250	10	29	0:0	14634000	15119632	29	0	5	0	2
+0	249	41	29	0:0	14634000	15119632	42	5	5	2	2
+
+rate changes 10
+buffer	offset	value
+0	300	0xe8
+0	301	0x03
+0	304	0xe2
+0	305	0x04
+0	308	0x0b
+0	300	0x01
+0	304	0xe2
+0	305	0x04
+0	308	0x00
+0	312	0x2a
+
+rate calls 4
+called	argument_count	result	arguments
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+
+reset cases 1
+screen_scale	active	count	last	period0	period1	period2	period3	period4	period5	period6	period7	period8	period9	frequency_fn	counter_fn	count_written	count_after	last_written	last_after	period0_written	period0_after	period1_written	period1_after	period2_written	period2_after	period3_written	period3_after	period4_written	period4_after	period5_written	period5_after	period6_written	period6_after	period7_written	period7_after	period8_written	period8_after	period9_written	period9_after	first_call	call_count
+2779096485	0:0	7	100	11	12	13	14	15	16	17	18	19	20	14634000	15119632	1	0	1	3537031	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	0	2
+
+reset calls 2
+called	argument_count	result	arguments
+0	1	1	-2:0
+1	1	1	-2:0
+
+scale cases 6
+screen_scale	active	frequency_fn	counter_fn	result	first_call	call_count
+0	0:0	14634000	15119632	0	0	2
+1	0:0	14634000	15119632	1	2	2
+43	0:0	14634000	15119632	53	4	2
+1000	0:0	14634000	15119632	1250	6	2
+4294967295	0:0	14634000	15119632	4294966	8	2
+2147483663	0:0	14634000	15119632	18	10	2
+
+scale calls 12
+called	argument_count	result	arguments
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+
+speed cases 2
+speed	screen_scale	active	count	last	period0	period1	period2	period3	period4	period5	period6	period7	period8	period9	frequency_fn	counter_fn	count_written	count_after	last_written	last_after	period0_written	period0_after	period1_written	period1_after	period2_written	period2_after	period3_written	period3_after	period4_written	period4_after	period5_written	period5_after	period6_written	period6_after	period7_written	period7_after	period8_written	period8_after	period9_written	period9_after	first_change	change_count	first_call	call_count
+45	2779096485	0:0	7	100	11	12	13	14	15	16	17	18	19	20	14634000	15119632	1	0	1	56	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	0	4	0	2
+0	2779096485	0:0	7	100	11	12	13	14	15	16	17	18	19	20	14634000	15119632	1	0	1	0	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	1	4294967295	4	4	2	2
+
+speed changes 8
+buffer	offset	value
+0	72	0x2d
+0	73	0x00
+0	74	0x00
+0	75	0x00
+0	72	0x00
+0	73	0x00
+0	74	0x00
+0	75	0x00
+
+speed calls 4
+called	argument_count	result	arguments
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+
+window cases 7
+arg_screen	screen_elapsed	screen_last	screen_frames	screen_rate	frequency_fn	counter_fn	first_change	change_count	first_call	call_count
+0:0	0	250	10	29	14634000	15119632	0	5	0	2
+0:0	0	249	41	29	14634000	15119632	5	5	2	2
+0:0	900	150	17	29	14634000	15119632	10	5	4	2
+0:0	901	150	18	29	14634000	15119632	15	4	6	2
+0:0	5	1300	23	29	14634000	15119632	19	7	8	2
+0:0	4294967295	200	4294967295	29	14634000	15119632	26	11	10	2
+0:0	2147483647	1249	27	29	14634000	15119632	37	6	12	2
+
+window changes 43
+buffer	offset	value
+0	300	0xe8
+0	301	0x03
+0	304	0xe2
+0	305	0x04
+0	308	0x0b
+0	300	0x01
+0	304	0xe2
+0	305	0x04
+0	308	0x00
+0	312	0x2a
+0	300	0xe8
+0	304	0xe2
+0	305	0x04
+0	308	0x00
+0	312	0x12
+0	300	0xe8
+0	304	0xe2
+0	305	0x04
+0	308	0x13
+0	300	0xd3
+0	301	0xff
+0	302	0xff
+0	303	0xff
+0	304	0xe2
+0	305	0x04
+0	308	0x18
+0	300	0x31
+0	301	0x00
+0	302	0x00
+0	303	0x00
+0	304	0xe2
+0	305	0x04
+0	308	0x00
+0	309	0x00
+0	310	0x00
+0	311	0x00
+0	312	0x00
+0	300	0x00
+0	301	0x00
+0	302	0x00
+0	303	0x80
+0	304	0xe2
+0	308	0x1c
+
+window calls 14
+called	argument_count	result	arguments
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0

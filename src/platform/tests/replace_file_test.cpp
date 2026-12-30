@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Replacing a file: a new file, a file written over, a name outside ASCII,
-// and a folder that is left untouched when the replace is refused.
+// Replacing a file: a new file, a file written over, one that another program
+// reads, a name outside ASCII, and a folder that is left untouched when the replace is refused.
 
 #include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
@@ -14,6 +14,8 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -84,6 +86,59 @@ void existing_file_is_replaced() {
     OA_CHECK(!temporary_left(scratch.path));
 }
 
+/// Another program reads the file for a moment, as a second copy of the game or
+/// a virus scanner does. The replace waits for it, and so does a whole file
+/// whose new bytes are read.
+void a_file_that_is_being_read_is_replaced() {
+    const Scratch scratch;
+    const auto file = scratch.path / "registries.yaml";
+    const auto fresh = scratch.path / "registries.yaml.new";
+    write_text(file, "old\n");
+    write_text(fresh, "newer\n");
+    const auto read_for_a_moment = [](const std::filesystem::path& path) {
+        std::ifstream reader(path, std::ios::binary);
+        OA_CHECK(reader.is_open());
+        return std::thread([held = std::move(reader)]() mutable {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            held.close();
+        });
+    };
+    std::string error;
+    std::thread reader = read_for_a_moment(file);
+    OA_CHECK(oa::platform::replace_file(file, bytes_of("new\n"), &error));
+    reader.join();
+    OA_CHECK(error.empty());
+    OA_CHECK(read_text(file) == "new\n");
+    reader = read_for_a_moment(fresh);
+    OA_CHECK(!oa::platform::rename_over(fresh, file));
+    reader.join();
+    OA_CHECK(read_text(file) == "newer\n");
+    OA_CHECK(!std::filesystem::exists(fresh));
+    OA_CHECK(!temporary_left(scratch.path));
+}
+
+/// A file that stays open is given up on Windows: the old bytes stay and the reason is told.
+/// Elsewhere it is replaced under its reader.
+void a_file_that_stays_open_is_not_waited_for_long() {
+    const Scratch scratch;
+    const auto file = scratch.path / "registries.yaml";
+    write_text(file, "old\n");
+    std::ifstream reader(file, std::ios::binary);
+    std::string error;
+    const auto started = std::chrono::steady_clock::now();
+    const bool replaced = oa::platform::replace_file(file, bytes_of("new\n"), &error);
+    OA_CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(10));
+    OA_CHECK(replaced == error.empty());
+    reader.close();
+#if defined(_WIN32)
+    OA_CHECK(!replaced);
+#else
+    OA_CHECK(replaced);
+#endif
+    OA_CHECK(read_text(file) == (replaced ? "new\n" : "old\n"));
+    OA_CHECK(!temporary_left(scratch.path));
+}
+
 /// A name outside ASCII is written and read back.
 void name_outside_ascii_is_written() {
     const Scratch scratch;
@@ -114,6 +169,8 @@ void folder_target_is_left_untouched() {
 int main() {
     new_file_is_created();
     existing_file_is_replaced();
+    a_file_that_is_being_read_is_replaced();
+    a_file_that_stays_open_is_not_waited_for_long();
     name_outside_ascii_is_written();
     folder_target_is_left_untouched();
     return oa::test::check_exit_status();

@@ -37,7 +37,8 @@ keys::Chord comparable(keys::Chord chord) {
 ///
 /// Primary is read as the key it means on the editor's platform, as the clash
 /// list reads it: Primary+5 is Ctrl+5 where Primary is Ctrl, and a chord that
-/// names Primary and Ctrl together is Ctrl+5 there too.
+/// names Primary and Ctrl together is Ctrl+5 there too. A key of the game's own
+/// table is also the symbol Shift types on it.
 ///
 /// @param editor the keyboard and the platform
 /// @param bound a chord in use
@@ -45,12 +46,18 @@ keys::Chord comparable(keys::Chord chord) {
 /// @return true when they are one key
 bool matches(const Editor& editor, const keys::Chord& bound, const keys::Chord& wanted) {
     const keys::Platform platform = editor.platform();
-    return chords_match(
-        keys::pressed_chord(bound, platform),
-        keys::pressed_chord(wanted, platform),
-        editor.keyboard(),
-        platform
-    );
+    const auto same = [&](const keys::Chord& asked) {
+        return chords_match(
+            keys::pressed_chord(bound, platform),
+            keys::pressed_chord(asked, platform),
+            editor.keyboard(),
+            platform
+        );
+    };
+    if (same(wanted))
+        return true;
+    const std::optional<keys::Chord> key = editor.table_key(wanted);
+    return key && same(*key);
 }
 
 /// The chords an action would keep after one chord is dropped.
@@ -157,6 +164,9 @@ ApplyResult apply_capture(Editor& editor, const Capture& capture, ClashChoice ch
         const Details other = editor.details(partner);
         if (other.id.empty() || other.read_only)
             return result;
+        // The other action cannot use the chord it would get, so it only loses its own.
+        if (!editor.takes(partner, replaced))
+            return apply_capture(editor, capture, ClashChoice::replace);
         std::vector<keys::Chord> swapped;
         bool found = false;
         swapped.reserve(other.chords.size());
@@ -192,12 +202,21 @@ ApplyResult apply_capture(Editor& editor, const Capture& capture, ClashChoice ch
     if (!losers.empty())
         first_remain = remain_for_replace(editor, losers.front(), chord);
     const EditStep step(editor);
+    // A command of the game's table takes the key from whoever had it there or
+    // by default, so only a layout that still binds the key is changed. Any
+    // other action takes it once the losers have dropped it.
+    const bool table = editor.of_table(capture.action);
+    if (table && !editor.set_chords(capture.action, next))
+        return result;
     for (std::size_t index = 0; index < losers.size(); ++index) {
-        std::vector<keys::Chord> remain =
-            index == 0 ? std::move(first_remain) : remain_for_replace(editor, losers[index], chord);
-        editor.set_chords(losers[index], std::move(remain));
+        std::vector<keys::Chord> remain = index == 0 && !table
+                                              ? std::move(first_remain)
+                                              : remain_for_replace(editor, losers[index], chord);
+        if (table && remain.size() == editor.details(losers[index]).chords.size())
+            continue;
+        editor.set_chords(losers[index], std::move(remain), chord);
     }
-    if (!editor.set_chords(capture.action, std::move(next)))
+    if (!table && !editor.set_chords(capture.action, std::move(next)))
         return result;
     result.applied = true;
     if (partners.empty())
@@ -225,7 +244,7 @@ bool settle(Editor& editor, const keys::Clash& clash, Settle which) {
     // returns to the layout under it.
     if (had_own && !own_remains)
         return editor.clear_chords(loser);
-    return editor.set_chords(loser, std::move(remain));
+    return editor.set_chords(loser, std::move(remain), clash.chord);
 }
 
 std::vector<ChordUse> find_by_chord(const Editor& editor, const keys::Chord& chord) {

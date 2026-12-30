@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // pack: a folder with one manifest becomes a .oamod, a .oalang, a .oamap,
-// a .oaexp, a .oamut, a .oabrain or a .oakeys.
+// a .oaexp, a .oamut, a .oabrain, a .oakeys or a .oagfx.
 // A mod or a language is written here. A map is handed to pack_map. The
 // manifest is written first, then every other file in byte order of its
 // path, stored or deflated by a fixed rule, with the writer's fixed times.
@@ -18,13 +18,16 @@
 #include "expansion.hpp"
 #include "pack_map.hpp"
 #include "pack_names.hpp"
+#include "package_entries.hpp"
 
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oamod.hpp"
+#include "oa/app/package_install/prompts.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/data/languages/language_pack.hpp"
 #include "oa/data/mod_profile.hpp"
+#include "oa/formats/graphics_pack.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamut/manifest.hpp"
@@ -64,14 +67,14 @@ enum class Kind : uint8_t {
     language, ///< language.yaml
 };
 
-/// How an entry the walk met is left out of the package.
-enum class Omit : uint8_t {
-    none,  ///< packed
-    entry, ///< this entry is left out; a folder is still entered
-    tree,  ///< this entry and everything under it are left out
-};
-
-using Item = detail::Item;
+using detail::bytes_before;
+using detail::folded;
+using detail::Item;
+using detail::method_of;
+using detail::Omit;
+using detail::omit_of;
+using detail::relative_of;
+using detail::utf8_of;
 
 /// A file opened for a positioned read or write.
 struct FilePos {
@@ -121,27 +124,6 @@ class RemoveUnless {
     fs::path path_{};
 };
 
-/// Returns a path's UTF-8 spelling, with '/' between parts.
-///
-/// @param path the path
-/// @return its UTF-8 spelling
-std::string utf8_of(const fs::path& path) {
-    const auto text = path.generic_u8string();
-    return {text.begin(), text.end()};
-}
-
-/// Returns a text with its ASCII letters lowered.
-///
-/// @param text the text
-/// @return the text
-std::string folded(std::string_view text) {
-    std::string lowered(text);
-    for (char& character : lowered)
-        if (character >= 'A' && character <= 'Z')
-            character = static_cast<char>(character - 'A' + 'a');
-    return lowered;
-}
-
 /// Tells whether two texts are equal with ASCII letters folded.
 ///
 /// @param left one text
@@ -161,19 +143,6 @@ bool same_ascii(std::string_view left, std::string_view right) {
     return true;
 }
 
-/// Tells whether left sorts before right in unsigned byte order.
-///
-/// @param left one path
-/// @param right the other
-/// @return true when left comes first
-bool bytes_before(std::string_view left, std::string_view right) {
-    const auto* left_bytes = reinterpret_cast<const uint8_t*>(left.data());
-    const auto* right_bytes = reinterpret_cast<const uint8_t*>(right.data());
-    return std::lexicographical_compare(
-        left_bytes, left_bytes + left.size(), right_bytes, right_bytes + right.size()
-    );
-}
-
 /// Returns the name an item has in the package. A folder's ends in '/'.
 ///
 /// @param item the item
@@ -183,123 +152,6 @@ std::string entry_name(const Item& item) {
     if (item.folder)
         name.push_back('/');
     return name;
-}
-
-/// Returns the first '/'-separated part of a relative path.
-///
-/// @param path the path
-/// @return its first part
-std::string_view first_part(std::string_view path) {
-    return path.substr(0, path.find('/'));
-}
-
-/// Returns the last '/'-separated part of a relative path.
-///
-/// @param path the path
-/// @return its last part
-std::string_view last_part(std::string_view path) {
-    const std::size_t slash = path.rfind('/');
-    return slash == std::string_view::npos ? path : path.substr(slash + 1);
-}
-
-/// Tells whether any part of a path is `folded_name`.
-///
-/// @param path the path, '/' between parts
-/// @param folded_name the part, already folded
-/// @return true when a part is that name
-bool any_part_is(std::string_view path, std::string_view folded_name) {
-    std::size_t start = 0;
-    while (start < path.size()) {
-        const std::size_t slash = path.find('/', start);
-        const std::string_view part = slash == std::string_view::npos
-                                          ? path.substr(start)
-                                          : path.substr(start, slash - start);
-        if (folded(part) == folded_name)
-            return true;
-        if (slash == std::string_view::npos)
-            return false;
-        start = slash + 1;
-    }
-    return false;
-}
-
-/// Says whether a relative path is one the package leaves out.
-///
-/// __MACOSX and .backup are left out only as the first part, which is where
-/// the installer leaves them out. .DS_Store and AppleDouble names are left
-/// out at any depth. .git and .oa-origin.yaml are left out at any depth:
-/// a package never carries them.
-///
-/// @param relative the path inside the folder
-/// @return how it is left out
-Omit omit_of(std::string_view relative) {
-    const std::string first = folded(first_part(relative));
-    if (first == "__macosx" || first == ".backup")
-        return Omit::tree;
-    if (any_part_is(relative, ".git") || any_part_is(relative, ".oa-origin.yaml"))
-        return Omit::tree;
-    const std::string last = folded(last_part(relative));
-    if (last == ".ds_store" || last.starts_with("._"))
-        return Omit::entry;
-    return Omit::none;
-}
-
-/// Returns the path of an entry inside the folder, or refuses one that is not.
-///
-/// @param folder the folder being packed
-/// @param path the entry's path
-/// @return the relative path, '/' between parts
-std::string relative_of(const fs::path& folder, const fs::path& path) {
-    const std::string text = utf8_of(path.lexically_relative(folder));
-    if (text.empty() || text == "." || text == ".." || text.starts_with("../") ||
-        text.starts_with("/"))
-        throw Failure("the folder holds a path outside it");
-    return text;
-}
-
-/// Tells whether a file's extension is one that is stored, without case.
-///
-/// A name whose only dot is its first character has no extension.
-///
-/// @param name the file's path inside the package
-/// @return true for the stored extensions
-bool stored_extension(std::string_view name) {
-    const std::string_view base = last_part(name);
-    const std::size_t dot = base.rfind('.');
-    if (dot == std::string_view::npos || dot == 0 || dot + 1 >= base.size())
-        return false;
-    const std::string extension = folded(base.substr(dot + 1));
-    static constexpr std::string_view stored[] = {
-        "png",
-        "jpg",
-        "jpeg",
-        "gif",
-        "ogg",
-        "mp3",
-        "zip",
-        "gz",
-        "bz2",
-        "xz",
-        "7z",
-        "oamod",
-        "oalang",
-        "oamap",
-    };
-    for (const std::string_view one : stored)
-        if (extension == one)
-            return true;
-    return false;
-}
-
-/// Returns how an item is stored. Empty files and the stored extensions are
-/// stored; every other file is deflated. A folder is stored.
-///
-/// @param item the item
-/// @return the method
-zip::Method method_of(const Item& item) {
-    if (item.folder || item.bytes == 0 || stored_extension(item.name))
-        return zip::Method::stored;
-    return zip::Method::deflated;
 }
 
 /// Writes bytes at an offset, seeking with the 64-bit file boundary.
@@ -623,7 +475,9 @@ void verify_language(const fs::path& path) {
 /// @param path the .oamod
 /// @param output where the manifest's diagnostics are printed
 void verify_mod(const fs::path& path, Output& output) {
-    const install::PackageResult result = install::open_package(path);
+    install::PackageOptions options{};
+    options.mod_own_game = true;
+    const install::PackageResult result = install::open_package(path, options);
     if (result.package)
         return;
     for (const std::string& line : result.problem.lines)
@@ -745,7 +599,11 @@ bool read_folder(
 /// @param path the package
 /// @param output where the refusal is printed
 void verify_mutator(const fs::path& path, Output& output) {
-    const install::PackageResult result = install::open_package(path);
+    // A graphics pack is checked as a package, not installed into the game
+    // this tool happens to be playing. Other kinds do not read the flag.
+    install::PackageOptions options{};
+    options.graphics_any_game = true;
+    const install::PackageResult result = install::open_package(path, options);
     if (result.package)
         return;
     const install::PackageKind* kind = install::kind_for_file(path);
@@ -1058,6 +916,102 @@ int pack_keys(const fs::path& folder, const std::string& out_path, bool force, O
     return exit_done;
 }
 
+/// Packs a folder whose top holds oagfx.yaml.
+///
+/// The manifest is read before anything is written. The installer then reads
+/// the package back, and a refusal deletes it. --game-dir is not used.
+///
+/// @param items the folder's files
+/// @param manifest_name the manifest's name, as the folder spells it
+/// @param out_path the --out path; empty for the default name
+/// @param force an existing output may be replaced
+/// @param output where the result and the diagnostics are printed
+/// @return exit_done
+int pack_graphics(
+    std::vector<Item> items,
+    const std::string& manifest_name,
+    const std::string& out_path,
+    bool force,
+    Output& output
+) {
+    std::sort(items.begin(), items.end(), [&](const Item& left, const Item& right) {
+        const bool left_manifest = !left.folder && left.name == manifest_name;
+        const bool right_manifest = !right.folder && right.name == manifest_name;
+        if (left_manifest != right_manifest)
+            return left_manifest;
+        return bytes_before(entry_name(left), entry_name(right));
+    });
+    detail::check_names(items);
+
+    const Item* manifest_item = nullptr;
+    std::size_t file_count = 0;
+    for (const Item& item : items) {
+        if (!item.folder)
+            ++file_count;
+        if (!item.folder && item.name == manifest_name)
+            manifest_item = &item;
+    }
+    if (manifest_item == nullptr)
+        throw Failure("the folder holds no oagfx.yaml");
+    if (manifest_item->bytes > oa::formats::oamod::max_input_bytes)
+        throw Failure(manifest_name + " is larger than 256 KiB");
+    const std::vector<uint8_t> manifest_bytes =
+        read_capped(manifest_item->path, manifest_item->bytes, manifest_name);
+
+    oa::formats::graphics_pack::Manifest manifest;
+    std::vector<oa::formats::graphics_pack::Problem> manifest_problems;
+    if (!oa::formats::graphics_pack::read_manifest(manifest_bytes, manifest, manifest_problems)) {
+        for (const oa::formats::graphics_pack::Problem& one : manifest_problems)
+            output.err << oa::formats::graphics_pack::describe(one) << '\n';
+        throw Failure("oagfx.yaml has errors");
+    }
+
+    fs::path destination;
+    if (!out_path.empty()) {
+        destination = fs::path(std::u8string(out_path.begin(), out_path.end()));
+    } else {
+        const std::string name =
+            manifest.id + "-" + oa::formats::oamut::version_text(manifest.version) + ".oagfx";
+        if (name.find('/') != std::string::npos || name.find('\\') != std::string::npos ||
+            !install::portable_name_problem(name).empty())
+            throw Failure("the package's name is not a file name");
+        destination = name;
+    }
+    const std::string destination_name = folded(utf8_of(destination.filename()));
+    if (!ends_with_extension(destination_name, ".oagfx"))
+        throw Failure("a graphics pack folder is packed as a .oagfx file");
+
+    std::error_code error;
+    if (!destination.parent_path().empty() &&
+        !fs::is_directory(fs::symlink_status(destination.parent_path(), error)))
+        throw Failure("cannot write " + utf8_of(destination));
+    const fs::file_status existing = fs::symlink_status(destination, error);
+    if (!error && fs::exists(existing)) {
+        if (fs::is_directory(existing))
+            throw Failure("the output is a folder: " + utf8_of(destination));
+        if (!force)
+            throw Failure("the output already exists: " + utf8_of(destination));
+    }
+
+    fs::path part = destination;
+    part += ".part";
+    RemoveUnless part_file(part);
+    const uint64_t written = write_part(part, items);
+    replace_output(part, destination);
+    part_file.release();
+    RemoveUnless output_file(destination);
+    verify_mutator(destination, output);
+    const sha256::Digest digest = digest_file(destination, written);
+    output_file.release();
+
+    const auto hex = sha256::to_hex(digest);
+    output.out << "packed " << utf8_of(destination) << ": " << file_count << " files, " << written
+               << " bytes, sha256 ";
+    output.out.write(hex.data(), static_cast<std::streamsize>(hex.size()));
+    output.out << '\n';
+    return exit_done;
+}
+
 /// Packs one folder.
 ///
 /// @param folder the folder
@@ -1081,6 +1035,7 @@ int pack_folder(
     std::string mutator_name;
     std::string brain_name;
     std::string keys_name;
+    std::string graphics_name;
     for (const Item& item : items) {
         if (item.folder || item.name.find('/') != std::string::npos)
             continue;
@@ -1098,17 +1053,36 @@ int pack_folder(
             brain_name = item.name;
         else if (same_ascii(item.name, "oakeys.yaml"))
             keys_name = item.name;
+        else if (same_ascii(item.name, "oagfx.yaml"))
+            graphics_name = item.name;
     }
     const int manifests = (mod_name.empty() ? 0 : 1) + (language_name.empty() ? 0 : 1) +
                           (map_name.empty() ? 0 : 1) + (expansion_name.empty() ? 0 : 1) +
                           (mutator_name.empty() ? 0 : 1) + (brain_name.empty() ? 0 : 1) +
-                          (keys_name.empty() ? 0 : 1);
+                          (keys_name.empty() ? 0 : 1) + (graphics_name.empty() ? 0 : 1);
     if (manifests == 0)
         throw Failure(
             "the folder holds no oamod.yaml or language.yaml or oamap.yaml or oaexp.yaml or "
-            "oamut.yaml or oabrain.yaml or oakeys.yaml"
+            "oamut.yaml or oabrain.yaml or oakeys.yaml or oagfx.yaml"
         );
     if (manifests > 1) {
+        if (!graphics_name.empty() && manifests == 2) {
+            if (!mod_name.empty())
+                throw Failure("the folder holds both oagfx.yaml and oamod.yaml");
+            if (!language_name.empty())
+                throw Failure("the folder holds both oagfx.yaml and language.yaml");
+            if (!map_name.empty())
+                throw Failure("the folder holds both oagfx.yaml and oamap.yaml");
+            if (!expansion_name.empty())
+                throw Failure("the folder holds both oagfx.yaml and oaexp.yaml");
+            if (!mutator_name.empty())
+                throw Failure("the folder holds both oagfx.yaml and oamut.yaml");
+            if (!brain_name.empty())
+                throw Failure("the folder holds both oagfx.yaml and oabrain.yaml");
+            throw Failure("the folder holds both oagfx.yaml and oakeys.yaml");
+        }
+        if (!graphics_name.empty())
+            throw Failure("the folder holds more than one manifest");
         if (!keys_name.empty() && manifests == 2) {
             if (!mod_name.empty())
                 throw Failure("the folder holds both oakeys.yaml and oamod.yaml");
@@ -1189,6 +1163,13 @@ int pack_folder(
         }
         return pack_keys(folder, out_path, force, output);
     }
+    if (!graphics_name.empty()) {
+        if (game_dir.has_value()) {
+            report_usage(output, "--game-dir is not for a graphics pack");
+            return exit_usage;
+        }
+        return pack_graphics(std::move(items), graphics_name, out_path, force, output);
+    }
     if (game_dir.has_value()) {
         report_usage(output, "--game-dir is only for a map pack");
         return exit_usage;
@@ -1224,7 +1205,10 @@ int pack_folder(
     oa::data::mod_profile::ModProfile profile{};
     languages::PackManifest language{};
     if (kind == Kind::mod) {
-        const auto resolved = oa::data::mod_profile::resolve_profile(manifest_bytes, manifest_name);
+        oa::data::mod_profile::ResolveOptions options{};
+        options.game = oa::data::mod_profile::named_base_game(manifest_bytes);
+        const auto resolved =
+            oa::data::mod_profile::resolve_profile(manifest_bytes, manifest_name, options);
         print_diagnostics(output, resolved.errors);
         print_diagnostics(output, resolved.warnings);
         if (!resolved.resolution)

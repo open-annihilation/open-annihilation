@@ -7,10 +7,11 @@
 // then from the game's files when a reader is set, then from the expansion
 // folder when the file is there, and otherwise from the game folder,
 // matching names without regard to case. boneyards/server.byd is the
-// exception, in any spelling: only the player's copy is read. The
-// expansion's copy and the game folder's copy are the 1998 list, so they
-// are absent and Rover uses the list baked into the build. A relative path is
-// created only under the player's folder, with http.log in its Boneyards
+// exception, in any spelling: only the player's copy and the expansion's are
+// read. A server list, saved or not, that names a server of the closed original service is absent
+// wherever it lies, the player's folder included, since that may be the
+// game's own folder. With no list left, Rover uses the one baked into the
+// build. A relative path is created only under the player's folder, with http.log in its Boneyards
 // directory. A relative name whose first folder is boneyards in any case is
 // that directory: the player's folder spells it Boneyards. A boneyards
 // directory left by an earlier build is read while Boneyards is absent, and
@@ -33,9 +34,11 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <new>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -46,9 +49,11 @@ namespace fs = std::filesystem;
 
 // The saved server list Rover reads first, under boneyards/.
 constexpr const char* kSavedServerList = "boneyards/serv_sav.byd";
-// The list Rover reads next. Only the player's copy is opened.
+// The list Rover reads next: the player's copy, then the expansion's.
 constexpr const char* kRoverServerListFile = "boneyards/server.byd";
 constexpr const char* kServerListExtension = ".byd";
+// The domain of the original service, which closed. A list's second field.
+constexpr std::string_view kClosedServiceDomain = "boneyards.net";
 // The fetch worker's log. It is created as http.log and kept under boneyards/.
 constexpr const char* kFetchLogFile = "http.log";
 constexpr const char* kFetchLogStored = "boneyards/http.log";
@@ -58,8 +63,6 @@ constexpr const char* kPlayerBoneyardsFolder = "Boneyards";
 // Room for a folder path the query copies, including the terminating NUL.
 constexpr std::size_t kPlayerFolderCapacity = 4096;
 
-// Rover dials every yard master on this port.
-constexpr uint16_t kYardMasterPort = 9110;
 // Longest host a server list entry holds (its name field is 0xff bytes).
 constexpr std::size_t kHostCapacity = 0xfe;
 // A host list's line: the bare host (a domain of one space), a cluster size
@@ -254,6 +257,40 @@ bool regular_under(const std::string& base, const std::string& relative, std::st
     return true;
 }
 
+bool is_server_list(const std::string& relative) {
+    return same_name(relative, kSavedServerList) || same_name(relative, kRoverServerListFile);
+}
+
+// Whether a server list has a row whose domain is the closed service's.
+bool names_closed_service(std::string_view list) {
+    while (!list.empty()) {
+        const std::size_t end = list.find('\n');
+        const std::string_view row = list.substr(0, end);
+        list.remove_prefix(end == std::string_view::npos ? list.size() : end + 1);
+        const std::size_t host = row.find('\t');
+        if (host == std::string_view::npos)
+            continue;
+        const std::string_view domain = row.substr(host + 1, row.find('\t', host + 1) - host - 1);
+        if (same_name(std::string(domain), std::string(kClosedServiceDomain)))
+            return true;
+    }
+    return false;
+}
+
+// Whether `path` is a file that may be read as `relative`: any regular file,
+// but not a server list of the closed service.
+bool readable_as(const std::string& path, const std::string& relative) {
+    const fs::path file = oa::platform::path_from_utf8(path);
+    std::error_code error;
+    if (path.empty() || !fs::is_regular_file(file, error))
+        return false;
+    if (!is_server_list(relative))
+        return true;
+    std::ifstream list(file, std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(list), std::istreambuf_iterator<char>()};
+    return !names_closed_service(text);
+}
+
 // http.log is kept under boneyards/; every other relative path stays as named.
 std::string stored_relative(const std::string& relative) {
     if (same_name(relative, kFetchLogFile))
@@ -358,8 +395,10 @@ std::string under_player(const std::string& relative) {
 // The native disk path a file is read from. The configured server list
 // stands in for the saved one. Otherwise the player's copy is preferred,
 // then the expansion folder when the file is there, and the game folder's
-// path is named when neither has it. boneyards/server.byd names the
-// player's copy or, when the player has none, a path that is not a file.
+// path is named when neither has it. boneyards/server.byd is never the game
+// folder's: with no copy to read it names a path that is not a file, or
+// nothing. A
+// server list of the closed service names nothing.
 std::string read_path(const char* path) {
     if (!is_relative(path))
         return path;
@@ -367,19 +406,25 @@ std::string read_path(const char* path) {
     if (!g_server_list.empty() && same_name(relative, kSavedServerList))
         return g_server_list;
     const std::string in_player = under_player(stored_relative(relative));
-    if (!in_player.empty()) {
-        std::error_code error;
-        if (fs::is_regular_file(oa::platform::path_from_utf8(in_player), error))
-            return in_player;
-    }
-    if (same_name(relative, kRoverServerListFile))
+    if (readable_as(in_player, relative))
         return in_player;
     std::string in_expansion;
-    if (regular_under(expansion_folder_now(), relative, &in_expansion))
+    if (regular_under(expansion_folder_now(), relative, &in_expansion) &&
+        readable_as(in_expansion, relative))
         return in_expansion;
+    if (same_name(relative, kRoverServerListFile)) {
+        std::error_code error;
+        return fs::exists(oa::platform::path_from_utf8(in_player), error) ? std::string()
+                                                                          : in_player;
+    }
     if (g_install_dir.empty())
         return path;
-    return place(g_install_dir, relative).string();
+    const std::string in_game = place(g_install_dir, relative).string();
+    std::error_code error;
+    if (is_server_list(relative) && !readable_as(in_game, relative) &&
+        fs::exists(oa::platform::path_from_utf8(in_game), error))
+        return {};
+    return in_game;
 }
 
 // Where a file is created. An absolute path is the caller's. A relative path
@@ -432,14 +477,10 @@ RoverFile* open_placed(const char* path) {
     if (!g_server_list.empty() && same_name(relative, kSavedServerList))
         return open_disk(g_server_list.c_str());
     const std::string in_player = under_player(stored_relative(relative));
-    if (!in_player.empty()) {
-        std::error_code error;
-        if (fs::is_regular_file(oa::platform::path_from_utf8(in_player), error))
-            return open_disk(in_player.c_str());
-    }
-    if (same_name(relative, kRoverServerListFile))
-        return nullptr;
-    if (g_virtual_read != nullptr) {
+    if (readable_as(in_player, relative))
+        return open_disk(in_player.c_str());
+    const bool game_copy = !same_name(relative, kRoverServerListFile);
+    if (game_copy && g_virtual_read != nullptr) {
         std::vector<uint8_t> bytes;
         bool found = false;
         try {
@@ -447,15 +488,22 @@ RoverFile* open_placed(const char* path) {
         } catch (...) {
             found = false;
         }
-        if (found)
+        if (found && !(is_server_list(relative) &&
+                       names_closed_service(std::string(bytes.begin(), bytes.end()))))
             return open_memory(std::move(bytes));
     }
     std::string in_expansion;
-    if (regular_under(expansion_folder_now(), relative, &in_expansion))
+    if (regular_under(expansion_folder_now(), relative, &in_expansion) &&
+        readable_as(in_expansion, relative))
         return open_disk(in_expansion.c_str());
+    if (!game_copy)
+        return nullptr;
     if (g_install_dir.empty())
         return open_disk(path);
-    return open_disk(place(g_install_dir, relative).string().c_str());
+    const std::string in_game = place(g_install_dir, relative).string();
+    if (is_server_list(relative) && !readable_as(in_game, relative))
+        return nullptr;
+    return open_disk(in_game.c_str());
 }
 
 int32_t read_placed(RoverFile* file, void* buffer, int32_t capacity) {
@@ -663,6 +711,12 @@ const RoverPlatform* rover_session_platform() {
 }
 
 std::string rover_session_server_list(const std::string& server, std::string* error) {
+    return rover_session_server_list(server, oa::rover::totala_profile(), error);
+}
+
+std::string rover_session_server_list(
+    const std::string& server, const oa::rover::GameProfile& profile, std::string* error
+) {
     std::error_code status;
     if (fs::is_regular_file(server, status))
         return server;
@@ -673,9 +727,10 @@ std::string rover_session_server_list(const std::string& server, std::string* er
     std::string host = server;
     const std::size_t colon = host.find(':');
     if (colon != std::string::npos) {
-        if (host.substr(colon + 1) != std::to_string(kYardMasterPort)) {
-            *error = "Rover dials the yard master on port " + std::to_string(kYardMasterPort) +
-                     " only: " + server;
+        // Rover dials every yard master of a game on that game's port.
+        const std::string port = std::to_string(profile.default_yard_port);
+        if (host.substr(colon + 1) != port) {
+            *error = "Rover dials the yard master on port " + port + " only: " + server;
             return {};
         }
         host.erase(colon);

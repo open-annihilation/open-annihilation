@@ -42,7 +42,7 @@ All machines must use the same setting; it is part of the profile hash.
 
 ### Implementation notes
 
-- `Match::spawn_corpse` in `src/sim/match-runtime/src/tick_damage.cpp`.
+- `Match::spawn_corpse` in `src/totala/sim/match-runtime/src/tick_damage.cpp`.
 - Test: `match-mod-rules` (`airborne_wrecks_fall`).
 
 ## Full configuration schema

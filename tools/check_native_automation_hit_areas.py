@@ -15,7 +15,7 @@ size no earlier pair gave, every press goes to the centre of the control's
 window rectangle, where the control is drawn:
 
 - Settings opens from the main menu's Settings button and Tab shows the
-  focus; each section's entry shows its section;
+  focus; scroll to each section's entry and check it shows its section;
 - in each section, from its top and then a few wheel notches at a time to
   its end, each control that shows and takes a press, the footer's and the
   title bar's included, takes the focus where it is pressed, and the press
@@ -36,12 +36,13 @@ window rectangle, where the control is drawn:
 A control that does not answer where it is drawn fails the check, with the
 look, the Interface size, the Window size and the control named.
 """
-import argparse
 from pathlib import Path
 import sys
 import tempfile
 import time
-import native_offline
+
+import native_check
+from native_offline import preferences_text
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_native_automation as automation  # noqa: E402
@@ -254,8 +255,11 @@ def close_settings(client):
 
 def show_section(client, entry):
     """Shows a section by its entry, scrolling the list where it hides it."""
-    click_named(client, entry)
-    wait_for(client, f"{entry} did not show its section",
+    control = section_control(client, entry)
+    if control is None or not control.get("visible") or not has_room(control):
+        raise AutomationFailure(f"{entry} does not show")
+    click(client, control)
+    wait_for(client, f"{entry} clicked at {centre(control)} did not show its section",
              lambda found: (named(found, entry) or {}).get("checked"))
 
 
@@ -270,8 +274,10 @@ def bring_into_view(client, name):
         if bar is None:
             break
         x, y, _, height = bar["window_rect"]
-        send(client, [{"kind": "wheel", "dx": 0, "dy": -1, "x": x - 4, "y": y + height // 2,
-                       "space": "window"}], "the wheel")
+        point = x - 4, y + height // 2
+        direction = 1 if control and centre(control)[1] < y else -1
+        send(client, [at_window("pointer_move", point),
+                      at_window("wheel", point, dx=0, dy=direction)], f"scrolling to {name}")
     raise AutomationFailure(f"{name} never came into view")
 
 
@@ -432,6 +438,24 @@ def walk_section(client, walk, frame_done):
             return
 
 
+def section_control(client, entry):
+    """Scroll the section list until the whole entry can take a click."""
+    for _ in range(MOST_WHEEL_STEPS):
+        entries = [c for c in listed(client) if c["name"].startswith("oa.settings.nav.")]
+        target = named(entries, entry)
+        if target is None or (target.get("visible") and has_room(target)):
+            return target
+        showing = [c for c in entries if c.get("visible") and has_room(c)]
+        if not showing:
+            break
+        middle = showing[len(showing) // 2]
+        direction = 1 if entries.index(target) < entries.index(middle) else -1
+        send(client, [at_window("pointer_move", centre(middle)),
+                      at_window("wheel", centre(middle), dx=0, dy=direction)],
+             f"scrolling the section list to {entry}")
+    return named(listed(client), entry)
+
+
 def walk_settings(client, walk):
     """Walks every section of Settings, then closes it with Cancel."""
     open_settings(client)
@@ -442,15 +466,9 @@ def walk_settings(client, walk):
         raise AutomationFailure("Settings lists no section's entry")
     frame_done = set()
     for entry in entries:
-        control = named(listed(client), entry)
-        if control is None or not control.get("visible") or not has_room(control):
-            walk.fail(f"{entry} does not show")
-            continue
-        click(client, control)
-        walk.pressed += 1
         try:
-            wait_for(client, f"{entry} clicked at {centre(control)} did not show its section",
-                     lambda found: (named(found, entry) or {}).get("checked"))
+            show_section(client, entry)
+            walk.pressed += 1
         except AutomationFailure as failure:
             walk.fail(str(failure))
             continue
@@ -534,13 +552,9 @@ def walk_key_editor(client, walk):
 
 def preferences_for(look):
     """The preferences file a look's run starts with."""
-    return ("open-annihilation-preferences 1\n"
-            '"open-annihilation.language" "en"\n'
-            '"open-annihilation.first-run" "done"\n'
-            '"open-annihilation.content-updates" "never"\n'
-            '"open-annihilation.update-check" "never"\n'
-            '"open-annihilation.modern-fonts" "1"\n'
-            f'"open-annihilation.ui.look" "{look}"\n')
+    return preferences_text(
+        ("open-annihilation.language", "en"), ("open-annihilation.first-run", "done"),
+        ("open-annihilation.modern-fonts", "1"), ("open-annihilation.ui.look", look))
 
 
 def check_look(native, game_dir, workdir, look, interface_sizes=INTERFACE_SIZES,
@@ -600,36 +614,25 @@ def check_look(native, game_dir, workdir, look, interface_sizes=INTERFACE_SIZES,
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", required=True, type=Path, help="the game's executable")
-    parser.add_argument("--game-dir", required=True, type=Path, help="the installed game")
-    parser.add_argument("--scratch-root", type=Path, help="where the check's own folders are made")
-    parser.add_argument("--look", choices=LOOKS, action="append",
-                        help="walk only this look; may be given twice")
-    parser.add_argument("--interface-size", choices=INTERFACE_SIZES, action="append",
-                        help="walk only this Interface size; may be given again")
-    parser.add_argument("--window-size", choices=WINDOW_SIZES, action="append",
-                        help="walk only this Window size; may be given again")
-    args = parser.parse_args(argv)
-    if args.scratch_root:
-        args.scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(
+        __doc__,
+        look={"choices": LOOKS, "action": "append", "help": "walk only this look; may be given twice"},
+        interface_size={"choices": INTERFACE_SIZES, "action": "append",
+                        "help": "walk only this Interface size; may be given again"},
+        window_size={"choices": WINDOW_SIZES, "action": "append",
+                     "help": "walk only this Window size; may be given again"})
     failures = []
     for look in args.look or LOOKS:
         with tempfile.TemporaryDirectory(dir=args.scratch_root) as scratch:
-            try:
-                failures.extend(check_look(args.native, args.game_dir, Path(scratch), look,
-                                           args.interface_size or INTERFACE_SIZES,
-                                           args.window_size or WINDOW_SIZES))
-            except AutomationFailure as failure:
-                print(f"native-automation-hit-areas: {failure}", file=sys.stderr)
-                return 1
+            failures.extend(check_look(args.native, args.game_dir, Path(scratch), look,
+                                       args.interface_size or INTERFACE_SIZES,
+                                       args.window_size or WINDOW_SIZES))
     for failure in failures:
         print(f"native-automation-hit-areas: {failure}", file=sys.stderr)
     if failures:
         return 1
     print("native-automation-hit-areas: every control answered where it is drawn")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-automation-hit-areas")

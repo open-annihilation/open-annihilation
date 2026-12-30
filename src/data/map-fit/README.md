@@ -21,11 +21,22 @@ The pack layer is never part of that game.
   reads the store's mounted pack layer, and borrows the store.
   `layer_files` lists the paths the store would show: the OTA and the TNT at
   `maps/<stem>@<id>.ota` and `.tnt`, and every other file at its own path.
+- `versions_for` answers the terrain versions a pack's supported games
+  accept: Kingdoms when every id is Kingdoms or its demo, Total
+  Annihilation otherwise. `check_map` and `uses_of` take that answer. They
+  have no default, so a caller cannot leave the pack's game out.
 - `uses_of` names the features and units the map places, and where each name
   was written. `features_from` is parallel to the feature names ("the TNT"
   or "Schema 2's features"). `units_from` is parallel to the unit names
-  ("Schema 2's units"). `references_of` names the sprite, the model, the
-  burn weapon and the linked sections of one feature section.
+  ("Schema 2's units", "the map's units" or "the scenario"). The caller
+  passes the terrain versions the pack's game accepts. Kingdoms accepts
+  version 0x4000 only, and then Map Data units, the scenario flag and the
+  terrain pictures `terrain/<8 hex digits>.jpg` are uses. A scenario file's
+  unit types are uses when its bytes are passed; a map that names a scenario
+  and has no file fails. Total Annihilation accepts the versions it accepted
+  before, and its OTA is read from its schemas only. `first_word` is the
+  file's first little-endian word. `references_of` names the sprite, the
+  model, the burn weapon and the linked sections of one feature section.
 
 ## State
 

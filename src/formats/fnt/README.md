@@ -30,6 +30,20 @@ the rows the game draws every FNT glyph above the pen row it is given:
 `row_lift` returns it and `raster_text` applies it, so the messages, the
 clock, the panel labels and the briefings sit on the rows 3.1c puts them on.
 A GAF-backed font has no such word and draws from its glyph origins alone.
+
+A Kingdoms text font is the same 256-frame GAF, plus the kerning table and
+palette that sit beside it. `load_text_font` reads the picture with Kingdoms'
+frame formats, then `<name>.tdf` and the sibling palette picture. With no sibling picture it uses `palettes/guipal.pal`
+when that file is present. The table's section holds `Tracking`,
+`NumeralTracking` and four pair sections. `picture_palette` is that palette
+rule on its own, for an interface picture as for a font: the sibling picture's
+colour map, else a sibling 1024-byte `pal`, else `palettes/guipal.pal`. A font
+`parse_gaf` reads keeps each glyph frame's transparency index
+(`transparency_indices`), the index a drawing of the glyph leaves unwritten. `layout_width` is the width of a
+caption: each glyph adds its width and the size of its x origin, a digit adds
+numeral tracking and every other glyph adds tracking, and each character then
+adds the pair it forms with the next. `measure_text` stays the sum of glyph
+widths the 3.1c labels use.
 Parsing rejects out-of-range dimensions, offsets, truncated bitmaps, and
 files over the component's named input limit. The parsers and loaders return
 `oa::base::bytes::Decoded` values: the font, or the error's code, file

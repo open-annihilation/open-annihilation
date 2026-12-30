@@ -4,17 +4,22 @@
 // SingleEdit: one-line entry with a selection, word movement, a password
 // mask and an optional scrolling view over text wider than the box.
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
+#include <iterator>
+#include <string>
 
+#include "draw_access.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/boneyards/utf8.hpp"
+#include "oa/ui/toolkit/edits.hpp"
+#include "oa/ui/toolkit/operations.hpp"
+#include "oa/ui/toolkit/routing.hpp"
 #include "ops_defaults.hpp"
 
 namespace oa::boneyards {
 namespace {
 
-constexpr int32_t k_default_padding = 6;
-constexpr int32_t k_default_blink_period = 0x10;
 constexpr int32_t k_entry_line = 0xe;
 constexpr int32_t k_entry_grown = 0x11;
 // A grown line sits two pixels higher than the 14-pixel line, and one lower.
@@ -22,7 +27,6 @@ constexpr int32_t k_entry_lift = 2;
 constexpr int32_t k_caret_width = 2;
 constexpr int32_t k_caret_inset = 2;
 constexpr int32_t k_state_disabled = 0;
-constexpr int32_t k_state_enabled = 1;
 const char* const k_state_names[] = {"Disabled", "Enabled"};
 
 SingleEdit* as_single_edit(Window* w) {
@@ -143,10 +147,10 @@ int32_t composition_width(const SingleEdit* edit) {
 
 // The visible slice, with characters being composed at the caret. The caller
 // frees it.
-char* visible_text(const SingleEdit* edit) {
+char* visible_text(const SingleEdit* edit, int32_t first, int32_t last) {
     const char* body = edit->text != nullptr ? edit->text : "";
-    const int32_t from_byte = utf8::offset(body, edit->first_visible);
-    const int32_t to_byte = utf8::offset(body, edit->last_visible);
+    const int32_t from_byte = utf8::offset(body, first);
+    const int32_t to_byte = utf8::offset(body, last);
     const bool splice = composition_in_view(edit);
     const char* extra = splice ? edit->composition : "";
     const int32_t mid = splice ? utf8::offset(body, edit->caret) : to_byte;
@@ -169,11 +173,6 @@ char* visible_text(const SingleEdit* edit) {
     }
     out[left + extra_bytes + right] = '\0';
     return out;
-}
-
-void clear_selection(SingleEdit* edit) {
-    edit->selection_end = 0;
-    edit->selection_start = 0;
 }
 
 bool has_selection(const SingleEdit* edit) {
@@ -218,7 +217,7 @@ void adjust_view(SingleEdit* edit) {
 /// @param ch key code from the message
 /// @return true for a character the player can type
 bool is_editable_char(int32_t ch) {
-    if (ch >= key::del && ch <= key::system) {
+    if (key_in_nav_span(ch, toolkit_keys())) {
         return false;
     }
     return ch >= 0 && utf8::taken(static_cast<char32_t>(ch));
@@ -256,12 +255,12 @@ void draw_caret_bar(SingleEdit* edit) {
 
 // The visible text, left-aligned inside the padding. A marked entry uses the
 // modern faces while they are on, centred on their line.
-void draw_entry_text(SingleEdit* edit, const char* shown) {
+void draw_entry_text(SingleEdit* edit, const char* shown, ops::FrameRect rect, int32_t style) {
     const Window& box = edit->base;
-    const int32_t x = box.x + edit->padding;
-    const int32_t width = box.width + edit->padding * -2;
+    const int32_t x = rect.x;
+    const int32_t width = rect.width;
     if (!entry_modern(edit)) {
-        text_draw_string(box.font, x, box.y, width, box.height, shown, text_style::left);
+        text_draw_string(box.font, x, box.y, width, box.height, shown, style);
         return;
     }
     const ModernChatLine* line = modern_chat_line();
@@ -275,6 +274,58 @@ void draw_entry_text(SingleEdit* edit, const char* shown) {
     }
     modern_chat_paint(shown, x, top + line->ascent, box.modern_ink, x, box.y, width, box.height);
 }
+
+/// Measures and draws character spans using the edit's font and input method.
+struct EntryDrawAccess : detail::DrawAccess {
+    int32_t counter(SingleEdit* edit) const { return edit->blink_counter; }
+
+    void set_counter(SingleEdit* edit, int32_t value) const { edit->blink_counter = value; }
+
+    int32_t period(SingleEdit* edit) const { return edit->blink_period; }
+
+    bool blinks(SingleEdit* edit) const { return edit->blink != 0; }
+
+    bool caret_visible(SingleEdit* edit) const { return edit->caret_visible != 0; }
+
+    int32_t caret_height(SingleEdit* edit) const { return edit->caret_height; }
+
+    int32_t inset(SingleEdit* edit) const { return edit->padding; }
+
+    int32_t first_visible(SingleEdit* edit) const { return edit->first_visible; }
+
+    int32_t last_visible(SingleEdit* edit) const { return edit->last_visible; }
+
+    int32_t selection_color(SingleEdit* edit) const { return edit->selection_color; }
+
+    int32_t line_height(Handle font) const { return font_line_height(font); }
+
+    int32_t span_width(SingleEdit* edit, int32_t first, int32_t last) const {
+        return boneyards::span_width(edit, first, last);
+    }
+
+    void draw_edit_caret(SingleEdit* edit) const { draw_caret_bar(edit); }
+
+    bool has_text(SingleEdit* edit) const { return edit->length > 0 || composing(edit); }
+
+    void draw_entry(
+        SingleEdit* edit, ops::FrameRect rect, int32_t first, int32_t last, int32_t style
+    ) const {
+        if (edit->mask != '\0') {
+            int32_t count = std::max(0, last - first);
+            if (composition_in_view(edit)) {
+                count += utf8::characters(edit->composition);
+            }
+            if (count > 0) {
+                const std::string shown(static_cast<size_t>(count), edit->mask);
+                draw_entry_text(edit, shown.c_str(), rect, style);
+            }
+        } else {
+            char* shown = visible_text(edit, first, last);
+            draw_entry_text(edit, shown, rect, style);
+            std::free(shown);
+        }
+    }
+};
 
 /// Draws a SingleEdit and advances its caret blink.
 ///
@@ -292,92 +343,77 @@ void draw_entry_text(SingleEdit* edit, const char* shown) {
 ///     advances
 /// @return true (handled)
 bool single_edit_draw(Window* self) {
-    if (!window_is_shown(self)) {
-        window_draw_children(self);
-        return true;
-    }
-    SingleEdit* edit = as_single_edit(self);
-    ++edit->blink_counter;
-    const int32_t state = self->states.current;
-    const Handle image =
-        state >= 0 && state < self->states.count ? self->states.images[state] : k_no_handle;
-    if (image >= 0) {
-        image_draw(self->x, self->y, self->width, self->height, image);
-    }
-    if (self->font >= 0) {
-        if (has_selection(edit)) {
-            int32_t height = edit->selection_height;
-            if (height == -1) {
-                height = edit->caret_height;
-                if (height == -1) {
-                    height = font_line_height(self->font) - 2;
-                }
-            }
-            const int32_t left = span_width(edit, edit->first_visible, edit->selection_start);
-            const int32_t end =
-                edit->last_visible < edit->selection_end ? edit->last_visible : edit->selection_end;
-            const int32_t right = span_width(edit, edit->first_visible, end);
-            if (right - left > 0) {
-                color_fill(
-                    edit->padding + self->x + left,
-                    (self->height - height) / 2 + self->y,
-                    right - left,
-                    height,
-                    edit->selection_color
-                );
-            }
-        }
-        const bool show_text = edit->length > 0 || composing(edit);
-        if (show_text) {
-            int32_t count = edit->last_visible - edit->first_visible;
-            if (count < 0) {
-                count = 0;
-            }
-            if (composition_in_view(edit)) {
-                count += utf8::characters(edit->composition);
-            }
-            if (edit->mask != '\0') {
-                if (count > 0) {
-                    constexpr int32_t k_stack = 128;
-                    char stack[k_stack + 1];
-                    char* shown = stack;
-                    char* heap = nullptr;
-                    if (count > k_stack) {
-                        heap = static_cast<char*>(std::malloc(static_cast<size_t>(count) + 1));
-                        if (heap == nullptr) {
-                            std::abort();
-                        }
-                        shown = heap;
-                    }
-                    std::memset(
-                        shown, static_cast<unsigned char>(edit->mask), static_cast<size_t>(count)
-                    );
-                    shown[count] = '\0';
-                    draw_entry_text(edit, shown);
-                    std::free(heap);
-                }
-            } else {
-                char* shown = visible_text(edit);
-                draw_entry_text(edit, shown);
-                std::free(shown);
-            }
-        }
-        if (self->focused != 0) {
-            if (edit->focus_frame != 0) {
-                draw_focus_frame(self->x, self->y, self->width, self->height);
-            }
-            const bool lit = edit->blink == 0 || edit->blink_counter > edit->blink_period / 2;
-            if (lit && edit->caret_visible != 0) {
-                draw_caret_bar(edit);
-            }
-        }
-    }
-    if (edit->blink_period <= edit->blink_counter) {
-        edit->blink_counter = 0;
-    }
-    window_draw_children(self);
-    return true;
+    return ops::single_edit_draw(as_single_edit(self), EntryDrawAccess{});
 }
+
+/// Field and service calls for single_edit_key_down. Shift and Control are read
+/// only from the key branches that use them.
+struct SingleEditKeyAccess {
+    int32_t state(const Window& self) const { return self.states.current; }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
+
+    bool is_composing(Window* self) const { return composing(as_single_edit(self)); }
+
+    bool character_taken(int32_t key) const { return utf8::taken(static_cast<char32_t>(key)); }
+
+    bool selected(Window* self) const { return has_selection(as_single_edit(self)); }
+
+    void erase_selection(Window* self) const { single_edit_erase_selection(as_single_edit(self)); }
+
+    void insert_char(Window* self, int32_t key) const {
+        single_edit_insert(as_single_edit(self), key);
+    }
+
+    bool wants_change(Window* self) const { return as_single_edit(self)->notify_changes != 0; }
+
+    void notify_changed(Window* self) const {
+        SingleEdit* edit = as_single_edit(self);
+        if (edit->on_changed != nullptr) {
+            edit->on_changed(edit);
+        }
+    }
+
+    void move_end(Window* self, bool extend) const {
+        single_edit_move_end(as_single_edit(self), extend);
+    }
+
+    void erase_char(Window* self, bool forward) const {
+        single_edit_erase(as_single_edit(self), forward);
+    }
+
+    void move_home(Window* self, bool extend) const {
+        single_edit_move_home(as_single_edit(self), extend);
+    }
+
+    bool key_is_down(int32_t key) const { return input_key_down(key); }
+
+    void move_word_left(Window* self, bool extend) const {
+        single_edit_move_word_left(as_single_edit(self), extend);
+    }
+
+    void move_left(Window* self, bool extend) const {
+        single_edit_move_left(as_single_edit(self), extend);
+    }
+
+    void move_word_right(Window* self, bool extend) const {
+        single_edit_move_word_right(as_single_edit(self), extend);
+    }
+
+    void move_right(Window* self, bool extend) const {
+        single_edit_move_right(as_single_edit(self), extend);
+    }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    void desktop_focus(Window* self) const { services_desktop_focus(self); }
+
+    bool key_down(Window* self, const Message* msg) const { return self->ops->key_down(self, msg); }
+};
 
 /// Handles typing, deletion and caret keys in a SingleEdit.
 ///
@@ -393,67 +429,73 @@ bool single_edit_draw(Window* self) {
 /// @param msg key_down message; null is not handled
 /// @return true for the keys above, otherwise the default key_down result
 bool single_edit_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    SingleEdit* edit = as_single_edit(self);
-    if (self->states.current == k_state_disabled) {
-        return window_default_key_down(self, msg);
-    }
-    const int32_t k = msg->key;
-    if (composing(edit) && k != key::escape) {
-        return true;
-    }
-    if (is_editable_char(k)) {
-        if (has_selection(edit)) {
-            single_edit_erase_selection(edit);
-        }
-        single_edit_insert(edit, k);
-        if (edit->notify_changes != 0 && edit->on_changed != nullptr) {
-            edit->on_changed(edit);
-        }
-        return true;
-    }
-    switch (k) {
-    case key::end:
-        single_edit_move_end(edit, input_key_down(key::shift));
-        return true;
-    case key::backspace:
-        if (has_selection(edit)) {
-            single_edit_erase_selection(edit);
-        } else {
-            single_edit_erase(edit, false);
-        }
-        return true;
-    case key::del:
-        if (has_selection(edit)) {
-            single_edit_erase_selection(edit);
-        } else {
-            single_edit_erase(edit, true);
-        }
-        return true;
-    case key::home:
-        single_edit_move_home(edit, input_key_down(key::shift));
-        return true;
-    case key::left:
-        if (input_key_down(key::control)) {
-            single_edit_move_word_left(edit, input_key_down(key::shift));
-        } else {
-            single_edit_move_left(edit, input_key_down(key::shift));
-        }
-        return true;
-    case key::right:
-        if (input_key_down(key::control)) {
-            single_edit_move_word_right(edit, input_key_down(key::shift));
-        } else {
-            single_edit_move_right(edit, input_key_down(key::shift));
-        }
-        return true;
-    default:
-        break;
-    }
-    return window_default_key_down(self, msg);
+    return ops::single_edit_key_down(
+        self,
+        msg,
+        toolkit_keys(),
+        k_state_disabled,
+        ops::TextKeyRules{.skip_when_disabled = true, .hold_composition = true},
+        SingleEditKeyAccess{}
+    );
 }
+
+/// Binds selection, scrolling and the lifetime of a toolkit edit.
+struct EntryAccess : EntryDrawAccess {
+    int32_t text_length(SingleEdit* edit) const { return edit->length; }
+
+    void erase_char(SingleEdit* edit, bool forward) const { single_edit_erase(edit, forward); }
+
+    void adjust_view(SingleEdit* edit) const { boneyards::adjust_view(edit); }
+
+    int32_t char_at(SingleEdit* edit, int32_t index) const {
+        return boneyards::char_at(edit, index);
+    }
+
+    Handle caret_color(SingleEdit* edit) const { return edit->caret_color; }
+
+    void set_caret_color(SingleEdit* edit, Handle color) const { edit->caret_color = color; }
+
+    void set_selection_color(SingleEdit* edit, Handle color) const {
+        edit->selection_color = color;
+    }
+
+    void release_color(Handle color) const { color_release(color); }
+
+    Handle create_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a) const {
+        return color_create(r, g, b, a);
+    }
+
+    void init_edit(SingleEdit* edit, int32_t padding, int32_t period) const {
+        window_init(&edit->base, &k_single_edit_ops);
+        reserve(edit, 0);
+        edit->text[0] = '\0';
+        edit->caret_height = -1;
+        edit->padding = padding;
+        edit->blink_period = period;
+        edit->blink = 1;
+        edit->caret_visible = 1;
+    }
+
+    void edit_states(SingleEdit* edit, int32_t count, int32_t state) const {
+        window_set_state_count(&edit->base, count);
+        window_set_state(&edit->base, state);
+    }
+
+    Window* as_window(SingleEdit* edit) const { return &edit->base; }
+
+    void set_color(Window& window, Handle color) const { window.color = color; }
+
+    // Derived edits retain their own handlers throughout teardown.
+    void install_edit(SingleEdit*) const {}
+
+    void release_edit_text(SingleEdit* edit) const {
+        std::free(edit->text);
+        std::free(edit->composition);
+        std::free(edit->shown);
+    }
+
+    void release_edit_base(SingleEdit* edit) const { detail::window_plain_destroy(&edit->base); }
+};
 
 /// Looks up a SingleEdit state name ("Disabled", "Enabled").
 ///
@@ -461,15 +503,9 @@ bool single_edit_key_down(Window* self, const Message* msg) {
 /// @param name state name, compared case-sensitively; may be null
 /// @return the state index, or -1 for a null or unknown name
 int32_t single_edit_state_index(Window* self, const char* name) {
-    if (name == nullptr) {
-        return -1;
-    }
-    for (int32_t i = 0; i < self->states.count && i < 2; ++i) {
-        if (std::strcmp(k_state_names[i], name) == 0) {
-            return i;
-        }
-    }
-    return -1;
+    return ops::window_plain_state_index(
+        self, name, k_state_names, std::size(k_state_names), EntryAccess{}
+    );
 }
 
 /// Returns the name of a SingleEdit state.
@@ -478,10 +514,9 @@ int32_t single_edit_state_index(Window* self, const char* name) {
 /// @param state state index
 /// @return "Disabled" or "Enabled", or null outside the edit's states
 const char* single_edit_state_name(Window* self, int32_t state) {
-    if (state < 0 || state >= self->states.count || state >= 2) {
-        return nullptr;
-    }
-    return k_state_names[state];
+    return ops::window_plain_state_name(
+        self, state, k_state_names, std::size(k_state_names), EntryAccess{}
+    );
 }
 
 /// Tests whether a class name is "SingleEdit".
@@ -489,7 +524,7 @@ const char* single_edit_state_name(Window* self, int32_t state) {
 /// @param name class name to test; may be null
 /// @return true when `name` is "SingleEdit"
 bool single_edit_is_class(const char* name) {
-    return names_equal(name, class_name::single_edit);
+    return ops::is_class_named(name, class_name::single_edit);
 }
 
 /// Returns the SingleEdit class's type code, which nothing in the engine
@@ -507,14 +542,7 @@ int32_t single_edit_type_code() {
 ///
 /// @param self edit (a SingleEdit record) to free
 void single_edit_destroy(Window* self) {
-    SingleEdit* edit = as_single_edit(self);
-    color_release(edit->selection_color);
-    color_release(edit->caret_color);
-    std::free(edit->text);
-    std::free(edit->composition);
-    std::free(edit->shown);
-    window_release(self);
-    std::free(self);
+    ops::single_edit_destroy(as_single_edit(self), EntryAccess{});
 }
 
 void shift_children(Window* self, int32_t dy) {
@@ -627,37 +655,15 @@ SingleEdit* single_edit_create() {
     if (edit == nullptr) {
         std::abort();
     }
-    window_init(&edit->base, &k_single_edit_ops);
-    reserve(edit, 0);
-    edit->text[0] = '\0';
-    edit->caret_color = k_no_handle;
-    edit->caret_height = -1;
-    edit->selection_color = k_no_handle;
-    edit->selection_height = -1;
-    edit->padding = k_default_padding;
-    edit->blink_period = k_default_blink_period;
-    edit->blink = 1;
-    edit->caret_visible = 1;
-    window_set_state_count(&edit->base, 2);
-    window_set_state(&edit->base, k_state_enabled);
-    window_set_color(&edit->base, 0xFF, 0xFF, 0xFF, 0xFF);
-    single_edit_set_selection_color(edit, 0, 0, 0xFF, 0xFF);
-    single_edit_set_caret_color(edit, 0xFF, 0xFF, 0xFF, 0xFF);
-    return edit;
+    return ops::single_edit_create(edit, EntryAccess{});
 }
 
 void single_edit_set_selection_color(SingleEdit* edit, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-    if (edit->selection_color > k_no_handle) {
-        color_release(edit->selection_color);
-    }
-    edit->selection_color = color_create(r, g, b, a);
+    ops::single_edit_set_selection_color(edit, r, g, b, a, EntryAccess{});
 }
 
 void single_edit_set_caret_color(SingleEdit* edit, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-    if (edit->caret_color > k_no_handle) {
-        color_release(edit->caret_color);
-    }
-    edit->caret_color = color_create(r, g, b, a);
+    ops::single_edit_set_caret_color(edit, r, g, b, a, EntryAccess{});
 }
 
 void single_edit_set_text(SingleEdit* edit, const char* text) {
@@ -675,7 +681,7 @@ void single_edit_set_text(SingleEdit* edit, const char* text) {
     edit->last_visible = slice.chars;
     edit->caret = slice.chars;
     edit->length = slice.chars;
-    clear_selection(edit);
+    ops::clear_edit_selection(edit);
     while (available_width(edit) < span_width(edit, edit->first_visible, edit->length)) {
         if (edit->scroll == 0) {
             single_edit_erase(edit, false);
@@ -800,26 +806,11 @@ void single_edit_erase(SingleEdit* edit, bool forward) {
 }
 
 void single_edit_erase_selection(SingleEdit* edit) {
-    int32_t count = edit->selection_end - edit->selection_start;
-    edit->caret = edit->selection_start;
-    for (; count > 0; --count) {
-        single_edit_erase(edit, true);
-    }
-    clear_selection(edit);
+    ops::single_edit_erase_selection(edit, EntryAccess{});
 }
 
 void single_edit_select(SingleEdit* edit, int32_t from, int32_t to) {
-    if (from == to) {
-        clear_selection(edit);
-        return;
-    }
-    if (to < from) {
-        edit->selection_end = edit->length < from ? edit->length : from;
-        edit->selection_start = to < 0 ? 0 : to;
-        return;
-    }
-    edit->selection_start = from < 0 ? 0 : from;
-    edit->selection_end = edit->length < to ? edit->length : to;
+    ops::single_edit_select(edit, from, to, EntryAccess{});
 }
 
 void single_edit_set_caret(SingleEdit* edit, int32_t caret) {
@@ -853,116 +844,27 @@ int32_t single_edit_caret_offset(const SingleEdit* edit) {
 }
 
 void single_edit_move_left(SingleEdit* edit, bool extend) {
-    const int32_t caret = edit->caret;
-    if (caret == 0) {
-        if (!extend) {
-            clear_selection(edit);
-        }
-        return;
-    }
-    if (!extend) {
-        clear_selection(edit);
-        edit->caret = caret - 1;
-    } else if (edit->selection_start != edit->selection_end && edit->selection_start < caret) {
-        edit->caret = caret - 1;
-        edit->selection_end = caret - 1;
-    } else {
-        if (edit->selection_start == edit->selection_end) {
-            edit->selection_end = caret;
-        }
-        edit->caret = caret - 1;
-        edit->selection_start = caret - 1;
-    }
-    adjust_view(edit);
+    ops::single_edit_move_left(edit, extend, EntryAccess{});
 }
 
 void single_edit_move_right(SingleEdit* edit, bool extend) {
-    const int32_t caret = edit->caret;
-    if (edit->length <= caret) {
-        if (!extend) {
-            clear_selection(edit);
-        }
-        return;
-    }
-    if (!extend) {
-        clear_selection(edit);
-        edit->caret = caret + 1;
-    } else if (edit->selection_start != edit->selection_end && caret < edit->selection_end) {
-        edit->caret = caret + 1;
-        edit->selection_start = caret + 1;
-    } else {
-        if (edit->selection_start == edit->selection_end) {
-            edit->selection_start = caret;
-        }
-        edit->caret = caret + 1;
-        edit->selection_end = caret + 1;
-    }
-    adjust_view(edit);
+    ops::single_edit_move_right(edit, extend, EntryAccess{});
 }
 
 void single_edit_move_word_left(SingleEdit* edit, bool extend) {
-    if (edit->caret != 0 && char_at(edit, edit->caret - 1) == ' ') {
-        single_edit_move_left(edit, extend);
-    }
-    while (edit->caret != 0) {
-        if (char_at(edit, edit->caret - 1) == ' ') {
-            return;
-        }
-        single_edit_move_left(edit, extend);
-    }
+    ops::single_edit_move_word_left(edit, extend, EntryAccess{});
 }
 
 void single_edit_move_word_right(SingleEdit* edit, bool extend) {
-    while (edit->caret < edit->length && char_at(edit, edit->caret) != ' ') {
-        single_edit_move_right(edit, extend);
-    }
-    while (edit->caret < edit->length && char_at(edit, edit->caret) == ' ') {
-        single_edit_move_right(edit, extend);
-    }
+    ops::single_edit_move_word_right(edit, extend, EntryAccess{});
 }
 
 void single_edit_move_home(SingleEdit* edit, bool extend) {
-    const int32_t caret = edit->caret;
-    if (caret == 0) {
-        if (!extend) {
-            clear_selection(edit);
-        }
-        return;
-    }
-    if (!extend) {
-        edit->selection_end = 0;
-    } else if (edit->selection_start == edit->selection_end) {
-        edit->selection_end = caret;
-    } else if (edit->selection_end == caret) {
-        edit->selection_end = edit->selection_start;
-    }
-    edit->selection_start = 0;
-    edit->caret = 0;
-    adjust_view(edit);
+    ops::single_edit_move_home(edit, extend, EntryAccess{});
 }
 
 void single_edit_move_end(SingleEdit* edit, bool extend) {
-    const int32_t caret = edit->caret;
-    const int32_t length = edit->length;
-    if (caret == length) {
-        if (!extend) {
-            clear_selection(edit);
-        }
-        return;
-    }
-    if (!extend) {
-        clear_selection(edit);
-    } else if (edit->selection_start == edit->selection_end) {
-        edit->selection_start = caret;
-        edit->selection_end = length;
-    } else {
-        if (edit->selection_start == caret) {
-            edit->selection_start = edit->selection_end;
-        }
-        edit->selection_end = length;
-    }
-    edit->caret = length;
-    adjust_view(edit);
+    ops::single_edit_move_end(edit, extend, EntryAccess{});
 }
 
 void single_edit_set_composition(SingleEdit* edit, const char* text) {

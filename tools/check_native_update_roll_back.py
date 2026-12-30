@@ -7,22 +7,18 @@
 
 import argparse
 import json
+from pathlib import Path
 import subprocess
 import sys
-from pathlib import Path
-import native_offline
+
+from native_offline import preferences_text
 
 
 def preferences(path):
     """Writes the preferences one start opens with."""
-    lines = [
-        "open-annihilation-preferences 1",
-        '"open-annihilation.update-check" "never"',
-        '"open-annihilation.content-updates" "never"',
-        '"open-annihilation.language" "en"',
-        '"open-annihilation.first-run" "done"',
-    ]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    path.write_text(
+        preferences_text(("open-annihilation.language", "en"), ("open-annihilation.first-run", "done")),
+        encoding="utf-8")
 
 
 def engine_version(native):

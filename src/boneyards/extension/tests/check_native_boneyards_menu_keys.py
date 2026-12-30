@@ -13,7 +13,7 @@
 #
 # Return and Space on the strip's Credits start the credits film, and so
 # does Tab, Down, Down, Return. After the first Tab, B opens the services
-# question, and a pointer move then Return, Return opens Single player.
+# question, and a pointer move then Return opens Single player.
 # In button mode a click under the plate starts nothing. A player who never
 # presses Tab never meets a Credits the menu does not draw: four fresh
 # games walk those keys and the tree never names that button.
@@ -622,7 +622,12 @@ def open_services(session, enter_name, after):
     tab_until(session, enter_name, "main_menu")
     tap(session, chord="Return")
     until_dialog(session, SERVICES, True)
+    expect_focus(session, f"{SERVICES}.turn-on", True)
+    tap(session, chord="Tab")
+    expect_focus(session, f"{SERVICES}.cancel", True)
     tap(session, chord="Escape")
+    expect_focus(session, f"{SERVICES}.cancel", True)
+    tap(session, chord="Return")
     body = until_dialog(session, SERVICES, False)
     require(
         body.get("screen") == "main_menu",
@@ -711,10 +716,7 @@ def walk_tab_then_b(session):
 
 
 def walk_tab_pointer_return(session):
-    """After Tab, a pointer move, Return gives the panel focus and opens nothing.
-
-    The next Return opens Single player.
-    """
+    """After Tab and a pointer move, the first Return opens Single player."""
     wait_screen(session, "main_menu")
     tap(session, action="ui.menu-focus-next")
     expect_focus(session, "MultiBtn", True)
@@ -725,12 +727,6 @@ def walk_tab_pointer_return(session):
     require(
         body.get("screen") == "main_menu" and not body.get("focus_shown"),
         f"the pointer move left the ring; {where(body)}",
-    )
-    tap(session, chord="Return")
-    body = shown(session)
-    require(
-        body.get("screen") == "main_menu" and SERVICES not in dialogs_of(body),
-        f"the first Return left the menu; {where(body)}",
     )
     tap(session, chord="Return")
     wait_screen(session, "single_player")
@@ -824,7 +820,9 @@ def walk_notab_letters(session):
     tap(session, chord="B")
     until_dialog(session, SERVICES, True)
     assert_notab(session, shown(session))
-    tap(session, chord="Escape")
+    tap(session, chord="Right")
+    expect_focus(session, f"{SERVICES}.cancel", True)
+    tap(session, chord="Space")
     body = until_dialog(session, SERVICES, False)
     require(body.get("screen") == "main_menu", f"B's question left {where(body)}")
     assert_notab(session, body)
@@ -952,6 +950,10 @@ def walk_pill(session):
     tap(session, chord="F5")
     until_dialog(session, CENTRE, True)
     tap(session, chord="Escape")
+    expect_focus(session, f"{CENTRE}.when-i-quit", True)
+    tap(session, chord="Left")
+    expect_focus(session, f"{CENTRE}.keep-ready", True)
+    tap(session, chord="Space")
     until_dialog(session, CENTRE, False)
     tap(session, chord="Enter")
     body = shown(session)
@@ -962,7 +964,9 @@ def walk_pill(session):
     tab_until(session, PILL, "main_menu", chord="F7")
     tap(session, chord="F6")
     until_dialog(session, CENTRE, True)
-    tap(session, chord="Escape")
+    tap(session, chord="Left")
+    expect_focus(session, f"{CENTRE}.keep-ready", True)
+    tap(session, chord="Return")
     until_dialog(session, CENTRE, False)
 
 

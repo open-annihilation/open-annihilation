@@ -29,7 +29,7 @@
 
 #include "oa/formats/png.hpp"
 #include "oa/platform/text_font.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 
 #include <algorithm>
 #include <array>
@@ -44,6 +44,7 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -183,11 +184,13 @@ void add_update_action(Dialog& dialog, std::string id, std::string caption) {
     dialog.updates.actions.push_back(std::move(action));
 }
 
-/// Sets Look from the fonts: Modern while they hold Barlow, otherwise Classic.
+/// Sets Look from the fonts, Modern while they hold Barlow, otherwise Classic,
+/// and gives the dialog the fonts, which its scroll limit is measured in.
 ///
 /// @param dialog the dialog
-/// @param fonts the fonts the picture is drawn in
+/// @param fonts the fonts the picture is drawn in; they outlive the dialog
 void apply_look(Dialog& dialog, const settings::DialogFonts& fonts) {
+    dialog.drawn_fonts = &fonts;
     dialog.chosen.look =
         oa::ui::kit::modern_look(fonts) ? settings::Look::modern : settings::Look::classic;
 }
@@ -195,9 +198,9 @@ void apply_look(Dialog& dialog, const settings::DialogFonts& fonts) {
 /// Fills the rows a host supplies, at the defaults the manual shows.
 /// Updates is the card: Installed 0.8.7, Up to date, Check now.
 void dress(Dialog& dialog) {
-    // The main menu lists More in the Library… and Registries in the Library….
+    // The main menu lists More languages and Registries.
     dialog.library_link = true;
-    dialog.user_folder = "/Users/player/Documents/Open Annihilation";
+    dialog.user_folder = std::string("/Users/player/Documents/Open Annihilation");
     dialog.game_files_summary = "3.1c · Core Contingency · Battle Tactics · music";
     dialog.game_files_sizes = "1.1 GB · 37 GB free on this tablet";
     dialog.game_files_location = "In the file manager: Open Annihilation \u203A Total Annihilation";
@@ -296,7 +299,9 @@ bool draw_section(
     surface.width = static_cast<uint32_t>(width);
     surface.height = static_cast<uint32_t>(height);
     surface.rgb.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3, 0);
-    settings::draw_dialog(surface, {0, 0, kScale}, dialog, drawn, icon);
+    settings::draw_dialog(
+        {&surface, {0, 0, kScale}, &drawn, icon, &oa::ui::kit::olive_tones}, dialog
+    );
     if (dialog.size_class == oa::ui::kit::SizeClass::compact &&
         (surface.width != 960 || surface.height != 648)) {
         std::cerr << "pictures: " << path.filename().string() << " is " << surface.width << " by "
@@ -331,12 +336,13 @@ bool draw_classes(
     }};
     bool ok = true;
     for (const auto& [size_class, word] : classes) {
+        settings::DialogFonts sized = fonts;
+        sized.size_class = size_class;
         for (const Page page :
              settings::dialog_pages(settings::DialogKind::engine, true, true, true)) {
             Dialog dialog = section_dialog(page);
             settings::set_dialog_size_class(dialog, size_class);
-            dialog.chosen.look =
-                oa::ui::kit::modern_look(fonts) ? settings::Look::modern : settings::Look::classic;
+            apply_look(dialog, sized);
             dialog.key_layout_name = "OA default";
             dialog.key_layout_changes = 4;
             dialog.chosen.sticky_modifiers = true;
@@ -436,11 +442,11 @@ int main(int argc, char** argv) {
                 ok = false;
         }
         // Controls, Engine Limits, Graphics, Downloads, System and
-        // Accessibility scrolled to their ends: Window edge and Edge
-        // stickiness, Weapon types and Sides under Set by the mod, the
-        // water sliders down to Naval reflections, the downloads' last
-        // rows, the file-type switches down to Launch files, and Edge
-        // scrolling.
+        // Accessibility scrolled to their ends: When the window loses focus
+        // and Group keys centre the view, Weapon types and Sides under Set
+        // by the game, the water sliders down to Naval reflections, the
+        // downloads' last rows, the file-type switches down to Launch
+        // files, and the practice pad.
         if (page == Page::controls || page == Page::common_tweaks || page == Page::graphics ||
             page == Page::downloads || page == Page::system || page == Page::accessibility) {
             dialog.scroll[static_cast<std::size_t>(page)] = settings::scroll_limit(dialog);

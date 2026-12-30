@@ -419,6 +419,22 @@ actions:
     kind: press
     source: [OA]
     words: {name: "Cancel order", description: "Takes back an armed order or a placement only"}
+  order.factory-repeat:
+    area: orders
+    order: 22
+    context: [play]
+    kind: press
+    source: [orders.factory-repeat]
+    gadget: REPEAT
+    words: {name: "Factory repeat", description: "Repeats the units a factory builds"}
+  order.factory-pause:
+    area: orders
+    order: 23
+    context: [play]
+    kind: press
+    source: [orders.factory-repeat]
+    gadget: PAUSE
+    words: {name: "Factory pause", description: "Holds a factory's production"}
   pointer.select:
     area: mouse
     order: 1

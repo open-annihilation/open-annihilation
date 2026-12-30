@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The brain seat picker's choice: which brain, at which level, with which
-// options. A level is one the brain has. An option value is one the mutator
-// picker's rules allow.
+// options. A level is one the brain has. An option value is one the option
+// allows, compared as written.
 #include "oa/ui/brain_picker/model.hpp"
 
 #include "internal.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,8 +23,8 @@ namespace detail {
 /// @param brain the brain
 /// @param id the option's id
 /// @return the option
-const mutator_picker::OptionSpec* find_option(const Brain& brain, std::string_view id) {
-    for (const mutator_picker::OptionSpec& spec : brain.options) {
+const picker_screen::OptionSpec* find_option(const Brain& brain, std::string_view id) {
+    for (const picker_screen::OptionSpec& spec : brain.options) {
         if (spec.id == id)
             return &spec;
     }
@@ -105,6 +106,12 @@ opened_built_in_level(bool fixed, data::brain_library::Difficulty setup, std::st
     return std::string(difficulty_id(setup));
 }
 
+bool built_in_has_levels(const Inputs& inputs) {
+    return std::ranges::any_of(inputs.built_in_level_names, [](const std::string& name) {
+        return !name.empty();
+    });
+}
+
 std::string built_in_level_name(const Inputs& inputs, std::string_view level) {
     std::size_t index = 1;
     if (level == "easy")
@@ -145,9 +152,9 @@ std::string level_name(const Brain& brain, std::string_view level) {
 }
 
 std::optional<std::string>
-kept_option(const mutator_picker::OptionSpec& spec, std::string_view value) {
-    if (spec.type == mutator_picker::OptionSpec::Type::number) {
-        for (const std::string& allowed : mutator_picker::number_values(spec)) {
+kept_option(const picker_screen::OptionSpec& spec, std::string_view value) {
+    if (spec.type == picker_screen::OptionSpec::Type::number) {
+        for (const std::string& allowed : picker_screen::number_values(spec)) {
             if (allowed == value)
                 return allowed;
         }
@@ -160,9 +167,9 @@ kept_option(const mutator_picker::OptionSpec& spec, std::string_view value) {
     return std::nullopt;
 }
 
-std::string default_option(const mutator_picker::OptionSpec& spec) {
-    if (spec.type == mutator_picker::OptionSpec::Type::number) {
-        const std::vector<std::string> values = mutator_picker::number_values(spec);
+std::string default_option(const picker_screen::OptionSpec& spec) {
+    if (spec.type == picker_screen::OptionSpec::Type::number) {
+        const std::vector<std::string> values = picker_screen::number_values(spec);
         for (const std::string& allowed : values) {
             if (allowed == spec.fallback)
                 return allowed;
@@ -185,7 +192,7 @@ std::vector<std::pair<std::string, std::string>> normalize_options(
 ) {
     std::vector<std::pair<std::string, std::string>> options;
     options.reserve(brain.options.size());
-    for (const mutator_picker::OptionSpec& spec : brain.options) {
+    for (const picker_screen::OptionSpec& spec : brain.options) {
         std::string value = default_option(spec);
         for (const auto& [option_id, stored] : given) {
             if (option_id != spec.id)
@@ -257,7 +264,8 @@ bool select(Picker& picker, std::string_view id) {
 
 bool set_level(Picker& picker, std::string_view level) {
     if (picker.choice.brain.empty()) {
-        if (picker.inputs.built_in_level_fixed || !detail::built_in_level(level))
+        if (picker.inputs.built_in_level_fixed || !detail::built_in_has_levels(picker.inputs) ||
+            !detail::built_in_level(level))
             return false;
         if (picker.choice.level == level)
             return false;
@@ -277,7 +285,7 @@ bool set_option(Picker& picker, std::string_view option, std::string_view value)
     const Brain* brain = detail::find_brain(picker, picker.choice.brain);
     if (brain == nullptr)
         return false;
-    const mutator_picker::OptionSpec* spec = detail::find_option(*brain, option);
+    const picker_screen::OptionSpec* spec = detail::find_option(*brain, option);
     if (spec == nullptr)
         return false;
     std::optional<std::string> kept = detail::kept_option(*spec, value);

@@ -12,11 +12,12 @@
 // and what is locked come from the model.
 #pragma once
 
-#include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/mutator_picker/model.hpp"
+#include "oa/ui/picker_screen/state.hpp"
+#include "oa/ui/picker_screen/window.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -25,6 +26,19 @@
 #include <vector>
 
 namespace oa::ui::mutator_picker {
+
+// The window's size, its rows' heights, its badges, its drawing and what a
+// screen keeps of the pointer, the panes and the drop-down are the ones both
+// pickers have.
+using picker_screen::compact_row_height;
+using picker_screen::details_badge_side;
+using picker_screen::draw_picker;
+using picker_screen::large_row_height;
+using picker_screen::Menu;
+using picker_screen::PointerKind;
+using picker_screen::regular_row_height;
+using picker_screen::row_badge_side;
+using picker_screen::window_size;
 
 /// The picker's name on the OA layer. Its controls' dialog is oa. and it.
 inline constexpr std::string_view screen_name = "mutator-picker";
@@ -97,29 +111,11 @@ inline constexpr int32_t regular_search_width = 220;
 inline constexpr int32_t large_search_width = 280;
 /// Compact's filter drop-down's width, in points.
 inline constexpr int32_t compact_filter_width = 128;
-/// A row's height at Compact, in points.
-inline constexpr int32_t compact_row_height = 32;
-/// A row's height at Regular, in points.
-inline constexpr int32_t regular_row_height = 34;
-/// A row's height at Large, in points.
-inline constexpr int32_t large_row_height = 36;
 /// The least width of the number column at Regular and Large, in points.
 /// A layout widens it to the widest On number it shows.
 inline constexpr int32_t number_column = 12;
 /// The least width of the number column at Compact, in points.
 inline constexpr int32_t compact_number_column = 9;
-/// A row's badge, in points. A square.
-inline constexpr int32_t row_badge_side = 20;
-/// The details' badge, in points. A square.
-inline constexpr int32_t details_badge_side = 40;
-
-/// Which drop-down is open. One menu is open at a time.
-enum class Menu : uint8_t {
-    none,   ///< no menu
-    filter, ///< Compact's filter drop-down
-    tags,   ///< TAGS
-    choice, ///< one option's drop-down; menu_option names it
-};
 
 /// A row being dragged, as the screen draws it. The input fills it while a
 /// grip is held. The layout does not move the model.
@@ -149,13 +145,6 @@ struct ScreenResult {
     bool redraw{}; ///< lay the screen out and draw it again
 };
 
-/// What a pointer did, as the OA layer passes it to a screen.
-enum class PointerKind : uint8_t {
-    move, ///< it moved
-    down, ///< a button or a finger pressed
-    up,   ///< a button or a finger let go
-};
-
 /// The picker's own keys and controller buttons, beyond the kit's keys. A
 /// host maps the platform's keys and buttons to these. The controller's
 /// D-pad and left stick are the kit's arrows, its A is Space, and its right
@@ -167,51 +156,12 @@ enum class ScreenCommand : uint8_t {
     use,  ///< the controller's Menu: use the set, when USE THESE is enabled
 };
 
-/// What the picker's screen keeps between layouts, beside the model.
-struct ScreenState {
-    kit::Interaction interaction{};  ///< the hover, the press and the focus
-    int32_t list_scroll{};           ///< how far the list is scrolled, in points
-    int32_t details_scroll{};        ///< how far the details are scrolled, in points
-    kit::WheelCarry list_wheel{};    ///< the wheel's turn the list has not scrolled yet
-    kit::WheelCarry details_wheel{}; ///< the wheel's turn the details have not scrolled yet
+/// What the picker's screen keeps between layouts, beside the model and what
+/// both pickers keep.
+struct ScreenState : picker_screen::ScreenState {
     /// The search field's text and caret. The input keeps its text the same
     /// as the model's query.
     kit::TextField search{};
-    Menu menu{Menu::none};     ///< which drop-down is open
-    std::string menu_option{}; ///< the option, when menu is choice
-    int32_t menu_first{};      ///< the first item the open menu shows
-    int32_t menu_marked{-1};   ///< the item the pointer or the keys mark; -1 is none
-    /// Compact shows the selected mutator's details on their own page.
-    bool details_page{false};
-    /// Which scroll bar a press holds.
-    enum class Bar : uint8_t {
-        none,    ///< none
-        list,    ///< the list's
-        details, ///< the details'
-    };
-    Bar bar{Bar::none}; ///< the held scroll bar
-    int32_t bar_grab{}; ///< where on the thumb the pointer took hold, from its top
-
-    /// A press that is not the scroll bar: a grip, a finger in a pane, or a
-    /// slider's knob. Empty of kind while nothing is held.
-    struct PointerHold {
-        /// What the press is becoming.
-        enum class Kind : uint8_t {
-            none,   ///< nothing held
-            grip,   ///< a row's drag handle
-            finger, ///< a finger in the list or the details, which may scroll
-            slider, ///< a number option's knob
-        };
-        Kind kind{Kind::none}; ///< what is held
-        kit::Point from{};     ///< where it pressed, in window points
-        int32_t offset{};      ///< how far the pane was scrolled when it pressed
-        bool scrolling{};      ///< the finger moved past its reach and presses nothing
-        bool in_details{};     ///< the finger pressed in the details, not the list
-        kit::ControlId control{kit::no_control}; ///< the slider, while kind is slider
-        int32_t grab{}; ///< where on the dragged row the pointer took hold, from its top
-    };
-
-    PointerHold hold{}; ///< the press, beside a held scroll bar
     /// Set while a row is being dragged. Empty when none is.
     std::optional<DragShown> drag{};
     /// Why USE THESE's summary waits. Empty when the summary reads the model's
@@ -248,13 +198,6 @@ struct ScreenState {
     }
     return true;
 }
-
-/// Returns the window's size for a frame: the size class's dialog size
-/// (kit::metrics_of), no larger than the frame's area.
-///
-/// @param frame the frame the layer gives
-/// @return the width and height, in points
-[[nodiscard]] kit::Point window_size(const kit::Frame& frame) noexcept;
 
 /// Lays the picker out for a frame.
 ///
@@ -300,14 +243,6 @@ struct ScreenState {
 [[nodiscard]] kit::DisplayList details_page_layout(
     const Picker& picker, const ScreenState& state, const kit::Frame& frame, const kit::Fonts& fonts
 );
-
-/// Draws the picker: the window's face, the display list, then the window's
-/// edge (the kit's chrome), from the canvas's origin.
-///
-/// @param canvas where it is drawn
-/// @param list what picker_layout or details_page_layout gave
-/// @param size the window's size, as window_size gave it
-void draw_picker(const kit::Canvas& canvas, const kit::DisplayList& list, kit::Point size);
 
 /// Returns the search field while it has the focus, over which a host keeps
 /// the system's text input started.

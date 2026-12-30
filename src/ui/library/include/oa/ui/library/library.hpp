@@ -12,6 +12,7 @@
 #include "oa/data/replays/content.hpp"
 #include "oa/data/replays/replays.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/library/export.hpp"
 #include "oa/ui/library/share.hpp"
 
@@ -36,12 +37,14 @@ namespace oa::ui::library {
 
 /// What kind of package an entry is.
 enum class Kind : uint8_t {
-    mod,        ///< an .oamod
-    map_pack,   ///< an .oamap
-    language,   ///< an .oalang
-    mutator,    ///< an .oamut
-    brain,      ///< an .oabrain
-    key_layout, ///< an .oakeys
+    mod,           ///< an .oamod
+    map_pack,      ///< an .oamap
+    language,      ///< an .oalang
+    mutator,       ///< an .oamut
+    brain,         ///< an .oabrain
+    key_layout,    ///< an .oakeys
+    graphics_pack, ///< an .oagfx
+    shader,        ///< an .oashader
 };
 
 /// One signing key a registry's catalogue is checked against.
@@ -80,7 +83,7 @@ struct Registry {
     /// Where the registry was read from: the address it was added from, or
     /// its catalogue's address when it was not added from one.
     std::string address{};
-    std::size_t packages{}; ///< the packages the catalogue kept for it lists
+    std::size_t packages{}; ///< the listings for this game after refresh
     /// How long ago a refresh last found a usable catalogue, in seconds.
     /// None when no refresh ever has.
     std::optional<int64_t> checked_ago{};
@@ -91,7 +94,7 @@ struct Registry {
     /// The keys its signatures are checked against, in the descriptor's order.
     std::vector<SigningKey> keys{};
     /// The descriptor's author. A built-in registry shows a maker's mark
-    /// when this is Open Annihilation or Cavedog Entertainment.
+    /// when this is Open Annihilation or the developer.
     std::string author{};
     /// The registry's icon, when the app has it. The lettermark shows while
     /// this is empty. A display list's picture points into these pixels,
@@ -103,6 +106,8 @@ struct Registry {
     /// True when the card shows the logo the game ships. A catalogue icon
     /// does not replace it, and a picture request skips this registry.
     bool shipped_logo{};
+    /// Player-added addresses when the host offers individual removal.
+    std::vector<std::string> mirror_addresses{};
 };
 
 /// A map's minimap, 8-bit RGBA, rows top to bottom. It keeps its own shape:
@@ -117,7 +122,7 @@ struct MapPicture {
 struct MapLine {
     std::string name{}; ///< the title a player sees
     int32_t players{};  ///< how many players it is for
-    std::string size{}; ///< its size as the catalogue writes it, such as "16x16"
+    std::string size{}; ///< the size shown in the Library, such as "16x16"
     /// The manifest's description; empty when the catalogue lists the map,
     /// which names none, and when the manifest leaves it unwritten.
     std::string description{};
@@ -357,11 +362,14 @@ struct Listing {
     std::optional<double> coverage{};    ///< a language pack's coverage, 0 to 1
     std::vector<MapLine> maps{};         ///< a map pack's maps
     std::optional<Badge> badge{};        ///< the badge, when the app has it
+    /// Resolved against the address that served this catalogue.
+    std::string badge_url{};
     /// The day this release was published, `YYYY-MM-DD` as the catalogue
     /// writes it; empty when the catalogue names none.
     std::string published{};
     /// Base games the package runs with, as the catalogue's supportedGames
-    /// names them. Empty when the catalogue omits the key.
+    /// names them. Empty when the catalogue omits the key, except for a
+    /// language pack, which then holds every base game.
     std::vector<std::string> supported_games{};
     /// Expansions that must be on, as requiredExpansions names them. Empty
     /// when the catalogue omits the key, and empty when it names none.
@@ -410,6 +418,9 @@ struct Installed {
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
+    /// How many graphics packs a mod carries in its folder; 0 for every
+    /// other kind. A mod that carries any says so in its details.
+    std::size_t bundled_packages{};
     /// A mutator's facts, from the installed manifest. Names may be empty
     /// until the host resolves them. When set, these win over the listing's
     /// for works-with, prerequisites, conflicts, layers and options.
@@ -417,6 +428,8 @@ struct Installed {
     /// A brain's facts, from the installed manifest. When set, these win
     /// over the listing's.
     std::optional<BrainFacts> brain{};
+    /// The installed manifest's icon, when named. Mods use their fixed badge name.
+    std::filesystem::path icon_file{};
     /// A key layout's facts, from the installed manifest. When set, these
     /// win over the listing's.
     std::optional<KeyLayoutFacts> keys{};
@@ -563,6 +576,10 @@ struct ContentSnapshot {
     std::vector<std::string> mod_required{};
     /// `--content` named the choice. Pills do not change it.
     bool locked{};
+    /// The game plays every expansion its folder holds and cannot turn one
+    /// off. The Active tab then shows only the expansions in `enabled`, each
+    /// as a part of the game that takes no press.
+    bool fixed{};
     /// The stored note says a mod was cleared because an expansion it needs
     /// went off. The Active tab says so, and refresh keeps that for the run.
     bool expansion_cleared{};
@@ -751,6 +768,20 @@ struct ReplayInputs {
 #else
     bool open_file{false};
 #endif
+    /// Watch from is available to viewers that can seek.
+    bool resume_offered{true};
+    /// Export… is on the card. Off for a game whose recordings are not exported.
+    bool export_offered{true};
+    /// The switch over the list offers Core Prime's replays, and the empty
+    /// section offers Browse Core Prime. Off, the section is this computer's.
+    bool core_prime_offered{true};
+    /// The game whose recordings the list holds. One whose list names it shares
+    /// the file on disk, with Core Prime's privacy notice.
+    platform::GameId game{};
+    /// Off while waiting for Core Prime to confirm this game's list.
+    bool share_available{true};
+    /// The player signed in or out this run.
+    bool core_account_changed{};
     /// How many days a recorded replay is kept, from the day it was recorded.
     /// 30 unless the player's setting says 90 or a year. Ignored while
     /// `keep_forever`.
@@ -853,6 +884,99 @@ enum class ReplayPick : uint8_t {
     extend, ///< Shift: every row from the anchor to this one
 };
 
+/// A choice on Games, by its place in display order: each game of
+/// platform::known_games(), then its demo (slot_of).
+enum class GameSlot : uint8_t {};
+
+/// How many choices Games has.
+inline constexpr std::size_t slot_count = 2 * platform::game_count;
+
+/// Returns a game's choice on Games.
+///
+/// @param game the game
+/// @param demo true for its demo
+/// @return the choice
+[[nodiscard]] constexpr GameSlot slot_of(platform::GameId game, bool demo) noexcept {
+    return static_cast<GameSlot>(2 * static_cast<int>(game) + (demo ? 1 : 0));
+}
+
+/// Returns the game a choice on Games belongs to.
+///
+/// @param slot a full game's choice or a demo's
+/// @return the game
+[[nodiscard]] constexpr platform::GameId game_of(GameSlot slot) noexcept {
+    return static_cast<platform::GameId>(static_cast<int>(slot) / 2);
+}
+
+/// Tells a demo's choice on Games from its full game's.
+///
+/// @param slot the choice
+/// @return true for a demo's
+[[nodiscard]] constexpr bool is_demo(GameSlot slot) noexcept {
+    return static_cast<int>(slot) % 2 != 0;
+}
+
+/// The check a registry asks for before it hands out a game's demo.
+struct GameCheck {
+    std::string registry_name{}; ///< the registry's name
+    std::string code{};          ///< the code the player enters
+    std::string page{};          ///< the page to open
+    bool expired{};              ///< it ran out, and the download stopped
+
+    /// Compares what the check's window shows.
+    bool operator==(const GameCheck&) const = default;
+};
+
+/// The files for one game and any installation in progress.
+struct GameRow {
+    bool installed{};
+    bool playing{};
+    std::string version{}; ///< empty when the release is unknown
+    bool installing{};
+    int percent{-1};                  ///< 0 through 100, negative while the size is unknown
+    std::string status{};             ///< short progress message in the player's language
+    std::string error{};              ///< why installation failed, in the player's language
+    std::string verification{};       ///< address and code for the verification page
+    std::optional<GameCheck> check{}; ///< the same check, for the window that shows it
+
+    /// Compares the fields that determine the Games screen.
+    bool operator==(const GameRow&) const = default;
+};
+
+/// The running game, where it is none of GameSlot.
+struct UnlistedGame {
+    std::string id{};   ///< the id packages name it by; empty when the running game has a row
+    std::string name{}; ///< its name, as the player sees it
+
+    /// Compares the fields that determine the Games screen.
+    bool operator==(const UnlistedGame&) const = default;
+};
+
+/// The Games section, as supplied by the running game.
+struct Games {
+    std::array<GameRow, slot_count> rows{}; ///< indexed by GameSlot
+    /// The game being played when no row is. Games shows it above the rows.
+    UnlistedGame running{};
+    bool command_line_chose{}; ///< the launch fixed the game for this run
+    bool only_section{};       ///< the host has no package or replay sections
+
+    /// Compares the fields that determine the Games screen.
+    bool operator==(const Games&) const = default;
+};
+
+/// The id packages name Total Annihilation 3.1c by: the base game a package
+/// that names none is made for, and the one Inputs::base_game starts as.
+inline constexpr std::string_view supported_base = "ta-3.1c";
+
+/// An installed package being removed or rolled back while another program
+/// holds its files, which the host tries again for a while.
+struct PackageChange {
+    std::string registry{}; ///< the entry's registry; empty for the player's own
+    Kind kind{Kind::mod};
+    std::string key{};
+    bool removes{}; ///< it is uninstalled; false rolls it back
+};
+
 /// Everything the Library is built from.
 struct Inputs {
     std::vector<Registry> registries{};
@@ -862,6 +986,9 @@ struct Inputs {
     std::vector<Installed> installed{};
     std::vector<UpdateNote> updates{};
     std::vector<QueueItem> queue{}; ///< in the order the items were queued
+    /// The change under way. Its entry says so and offers nothing, and no
+    /// entry is uninstalled or rolled back until it has ended.
+    std::optional<PackageChange> changing{};
     /// Moves on whenever the installed packages are read again. 0 means the
     /// inputs do not say which reading this is. A finished queue item then
     /// hides an update by its release alone. Once this names a reading, a
@@ -890,6 +1017,7 @@ struct Inputs {
     /// The default brain's id. Empty means the built-in computer player,
     /// and so does an id no installed brain has.
     std::string default_brain{};
+    bool brain_lab_offered{true};           ///< the host can open the Brain Lab
     LanguageInUse language{};               ///< the language the game shows its words in
     std::vector<InstalledMaps> map_packs{}; ///< every installed map pack, with its maps
     /// Why the last change of a registry was refused, in the player's words.
@@ -925,10 +1053,15 @@ struct Inputs {
     std::string player_pointer{};
     /// The Replays section's replays, and what it shows about them.
     ReplayInputs replays{};
+    Games games{};
+    /// The id packages name the base game in play by. A works-with entry of
+    /// this id fits while no mod is played, and shows that game's name.
+    std::string base_game{supported_base};
 };
 
 /// One of the Library's tabs, in the order they are shown.
 enum class Tab : uint8_t {
+    games,   ///< the four games, their state and their actions
     active,  ///< the mod being played, the language in use and the installed maps; no list
     replays, ///< the replays on this computer, with their own filters; no list of packages
     mods,
@@ -937,12 +1070,13 @@ enum class Tab : uint8_t {
     brains,   ///< every brain the player has or a registry lists
     keys,     ///< every key layout the player has or a registry lists
     languages,
+    graphics,   ///< graphics packs installed or offered for this game
     updates,    ///< every kind, opening on the entries with an update
     registries, ///< every registry, with its switch; no list of packages
 };
 
 /// How many tabs there are.
-inline constexpr std::size_t tab_total = 10;
+inline constexpr std::size_t tab_total = 12;
 
 /// Which entries a tab shows, apart from its kind, in the order the filters are shown.
 enum class Filter : uint8_t {
@@ -1207,14 +1341,14 @@ struct Entry {
 enum class PackageMaker : uint8_t {
     none,              ///< no mark
     open_annihilation, ///< the OA badge
-    cavedog,           ///< the bone
+    developer,         ///< the bone
 };
 
 /// Matches an author name to a maker.
 ///
 /// ASCII case is ignored, and space or tab at either end is ignored. Open
 /// Annihilation is "OpenAnnihilation", "Open Annihilation" or "OA team".
-/// The bone is "Cavedog Entertainment". Any other name matches none. The
+/// The bone marks the game developer. Any other name matches none. The
 /// publisher is not a name this matches unless it is passed as the author.
 ///
 /// @param author the author, as a manifest or a descriptor writes it
@@ -1360,6 +1494,8 @@ struct BaseUse {
     BaseUseKind kind{BaseUseKind::none};
     /// The marked base game, when `kind` is `needs_source`.
     std::string id{};
+    /// A game with fixed expansions switches editions through Games.
+    std::optional<GameSlot> game{};
 };
 
 /// What opening the chooser did, and which control takes the focus.
@@ -1427,11 +1563,13 @@ struct KeyUseResult {
 struct Library {
     Inputs inputs{};
     std::vector<Entry> entries{};
-    Tab tab{Tab::active}; ///< the tab shown; Active until another is asked for
+    Tab tab{Tab::games}; ///< the tab shown when the Library opens
     /// Each tab's own filter, by Tab's order: Updates starts on Updates and
-    /// the others on All. Active, Replays and Registries have no such
+    /// the others on All. Games, Active, Replays and Registries have no such
     /// filters and ignore their own; Replays keeps its own in `replays`.
     std::array<Filter, tab_total> filters{
+        Filter::all,
+        Filter::all,
         Filter::all,
         Filter::all,
         Filter::all,
@@ -1485,13 +1623,11 @@ inline constexpr std::size_t max_query_bytes = 64;
 /// How many missing hacks a text names before it counts the rest.
 inline constexpr std::size_t named_missing_hacks = 3;
 
-/// The base game every Open Annihilation plays.
-inline constexpr std::string_view supported_base = "ta-3.1c";
-
 /// Tells whether a mutator works with the mod being played.
 ///
-/// An empty works-with list works with any mod, and so does `*`. `ta-3.1c`
-/// works while no mod is played. A mod id works when it is the played mod
+/// An empty works-with list works with any mod, and so does `*`. The base
+/// game in play (`Inputs::base_game`) works while no mod is played. A mod id
+/// works when it is the played mod
 /// and its range, read by the mutator manifest's matcher, holds the played
 /// version. A range that does not parse does not match.
 ///
@@ -1512,8 +1648,9 @@ struct BrainWorksWith {
 
 /// Reads a brain's works-with list against the mod being played.
 ///
-/// An empty list and `*` work with any mod. `ta-3.1c` works while no mod is
-/// played. A mod id works when the mutator manifest's matcher holds the
+/// An empty list and `*` work with any mod. The base game in play
+/// (`Inputs::base_game`) works while no mod is played, and is named by
+/// base_game_words. A mod id works when the mutator manifest's matcher holds the
 /// played version. A range that does not parse does not match. The engine
 /// requirement and the expansions are not part of this reading.
 ///
@@ -1523,6 +1660,17 @@ struct BrainWorksWith {
 /// @return whether it fits, and the names the fact joins
 [[nodiscard]] BrainWorksWith
 brain_works_with(const Inputs& inputs, const BrainFacts& facts, const TextHooks& text = {});
+
+/// The words a works-with entry of the base game in play shows.
+///
+/// Total Annihilation's are words::base_supported. Another game's are the
+/// name its game record gives the id a mod profile names it by, and an id
+/// no record has shows as written.
+///
+/// @param inputs the Library's inputs; `base_game` is the id
+/// @param text how texts are looked up; empty shows English
+/// @return the words
+[[nodiscard]] std::string base_game_words(const Inputs& inputs, const TextHooks& text = {});
 
 /// Returns why a brain does not fit the game being played.
 ///
@@ -1559,7 +1707,8 @@ brain_unfit_reason(const Inputs& inputs, const BrainFacts& facts, const TextHook
 
 /// Tells whether a layout's works-with list fits the mod being played.
 ///
-/// An empty list and `*` fit any mod. `ta-3.1c` fits while no mod is played.
+/// An empty list and `*` fit any mod. The base game in play
+/// (`Inputs::base_game`) fits while no mod is played.
 /// A mod id fits when the mutator manifest's matcher holds the played version.
 ///
 /// @param inputs the Library's inputs
@@ -1751,6 +1900,12 @@ inline constexpr std::string_view world_tag_prefix = "world-";
     return world_tag(tag) ? tag.substr(world_tag_prefix.size()) : tag;
 }
 
+/// Returns the tags used for a package's chips, details and filters.
+///
+/// @param entry the package
+/// @return its manifest or listing tags, or null when neither supplies them
+[[nodiscard]] const std::vector<std::string>* tags_of(const Entry& entry);
+
 /// Lists the tags of the entries a tab shows under its filter, with how many have each.
 ///
 /// The tag and the search are not applied. A mutator's tags are its listing's
@@ -1772,9 +1927,9 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 /// Mods, Maps, Mutators, Brains and Languages hold their kind and Updates
 /// every kind; All keeps them all, New the newest_count listings with the
 /// latest published day, Installed those installed, playing or with an
-/// update, and Updates those with an update. The Active tab holds none. The
-/// base game entry, the built-in languages and the built-in computer player
-/// are never counted, on any tab or filter.
+/// update, and Updates those with an update. Games and Active hold none. The
+/// base game entry, built-in languages, computer player and default key
+/// layout count on their own tabs under All and Installed.
 ///
 /// @param library the Library
 /// @param filter the filter
@@ -1783,11 +1938,12 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 
 /// Counts what a tab lists under All, before the tag and the search, whichever tab is open.
 ///
-/// Mods, Maps, Mutators, Brains and Languages count their kind. Replays
+/// Mods, Maps, Mutators, Brains and Languages count their kind, and Keys its
+/// layouts, OA default among them. Replays
 /// counts this month's replays (replay_filter_count). Updates counts the
-/// updates that can be installed (update_count). Active counts none. Registries counts the registries listed, not the packages. The
-/// base game, the built-in languages and the built-in computer player are
-/// left out, as they are from the filters' counts.
+/// updates that can be installed (update_count). Games and Active count none.
+/// Registries counts the registries listed. Built-in rows count on their
+/// own tabs as they do in the filters.
 ///
 /// @param library the Library
 /// @param tab the tab
@@ -1809,7 +1965,7 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 /// @return how many
 [[nodiscard]] std::size_t added_package_count(const Inputs& inputs);
 
-/// Names a filter with its count, as the filter column shows it.
+/// Names a filter with its count, as the filters over the list show it.
 ///
 /// @param library the Library
 /// @param filter the filter
@@ -1961,6 +2117,9 @@ struct ExpansionPill {
     /// while that is the one reason a press is refused: never during a match,
     /// while `--content` locked the run, or on a pill that is off.
     bool locked{};
+    /// The expansion is part of the game (ContentSnapshot::fixed). The pill is
+    /// on, keeps its full colour and takes no press.
+    bool fixed{};
 };
 
 /// What the Active tab shows of the base game and its expansions.
@@ -1986,8 +2145,11 @@ struct ActiveContent {
     /// under the pills: "The command line chose this run's mod, which needs
     /// Campaign." It names every locked pill. Empty when none is locked.
     std::string lock{};
-    /// CHANGE… takes a press. Off during a match, while `--content` locked the
-    /// run, and while the command line chose the mod.
+    /// The tile has CHANGE… when another edition can be chosen.
+    bool change_offered{true};
+    /// CHANGE… takes a press. Off while it is not offered, during a match,
+    /// while `--content` locked the run, and while the command line chose the
+    /// mod.
     bool change_enabled{true};
 };
 
@@ -2164,7 +2326,7 @@ enum class Action : uint8_t {
     /// ADD MIRROR… on a registry the player added. `ScreenResult::registry` names it.
     add_mirror,
     /// REMOVE on a registry the player added. `ScreenResult::registry` names it.
-    /// The host removes it at once.
+    /// With a mirror address the host removes only that address.
     remove_registry,
     /// A registry's switch. `ScreenResult::registry` names it and
     /// `ScreenResult::registry_on` is the half that was chosen.
@@ -2496,26 +2658,34 @@ struct Fact {
 
 /// Describes an entry in one line under its name.
 ///
-/// Its queue item's phase while queued, else why it is blocked, else the
+/// What is being done to it (Inputs::changing), else its queue item's phase
+/// while queued, else why it is blocked, else the
 /// update offered, Installed, Playing, or Not installed with its size. An
 /// update is "Revision 4 available" only for a revision above 0 of the
 /// version installed, "Version 4.9 available" for another version, and
 /// "Update available" when it keeps the version and names no revision. A
-/// built-in language says "Built into the game". A mutator that is not
-/// installed names its version instead of its size ("Not installed · 2.0 ·
-/// rev 1", including a revision of 1).
+/// built-in language describes what it covers. A mutator that is not
+/// installed names its version instead of its size ("Not installed ·
+/// version 2.0 · rev 1", including a revision of 1).
 ///
 /// @param library the Library
 /// @param entry one of its entries
 /// @return the line
 [[nodiscard]] std::string status_line(const Library& library, const Entry& entry);
 
+/// Formats an author's credit in the language shown.
+///
+/// @param author the author from a listing or installed manifest
+/// @param text how texts are looked up
+/// @return the byline, empty when the author is empty
+[[nodiscard]] std::string author_byline(std::string_view author, const TextHooks& text);
+
 /// Names who made an entry's package: "by" its author, else its publisher.
 ///
 /// @param entry the entry
 /// @param text how texts are looked up
-/// @return the line; empty for the player's own packages, and when the
-///         listing names no one
+/// @return the shader manifest's credit or the listing's credit, empty
+///         for other packages without a registry or when no one is named
 [[nodiscard]] std::string byline(const Entry& entry, const TextHooks& text = {});
 
 /// Says how an update of one mod meets the mod being played, and, on an

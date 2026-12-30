@@ -72,7 +72,6 @@ kit::Rect place_one(
             {room.x, target.y + target.height + gap, card_w, card_h},
             {target.x, target.y - gap - card_h, card_w, card_h},
             {target.x + target.width - card_w, target.y - gap - card_h, card_w, card_h},
-            {room.x + room.width - card_w, target.y - gap - card_h, card_w, card_h},
         };
         for (const kit::Rect& candidate : beside) {
             if (fits(candidate))
@@ -94,7 +93,22 @@ kit::Rect place_one(
                 if (fits(candidate))
                     return candidate;
             }
+            // A button in the bottom corner has its card over the other card.
+            const int32_t above = other.y - gap - card_h;
+            const kit::Rect raised[] = {
+                {room.x + room.width - card_w, above, card_w, card_h},
+                {target.x + target.width - card_w, above, card_w, card_h},
+            };
+            for (const kit::Rect& candidate : raised) {
+                if (fits(candidate))
+                    return candidate;
+            }
         }
+        const kit::Rect corner{
+            room.x + room.width - card_w, target.y - gap - card_h, card_w, card_h
+        };
+        if (fits(corner))
+            return corner;
         for (int32_t row = 1; row <= 6; ++row) {
             const int32_t below = target.y + target.height + gap + row * (card_h + gap);
             const kit::Rect lowered[] = {
@@ -151,7 +165,9 @@ CoachCards place_coaches(
     CoachCards cards;
     const kit::Rect library_avoid[] = {blocked, settings_button};
     cards.library = place_one(room, library_button, card_width, library_height, library_avoid, 2);
-    const kit::Rect settings_avoid[] = {blocked, library_button, cards.library};
+    // The first of these it meets is the first it is placed under, so it stands
+    // right below the Library card, not below the taller panel.
+    const kit::Rect settings_avoid[] = {cards.library, library_button, blocked};
     cards.settings =
         place_one(room, settings_button, card_width, settings_height, settings_avoid, 3);
     return cards;

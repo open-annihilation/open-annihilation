@@ -10,13 +10,14 @@
 // b % 3 is 0. Text in a box 12 rows high starts one row down, in a box 16
 // rows high three rows down. The widths below are sums of those columns.
 
+#include "ink.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/text.hpp"
+#include "oa/ui/paint/painter.hpp"
 
 #include <array>
 #include <cstddef>
@@ -31,6 +32,7 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace renderer = oa::ui::frontend_renderer;
 
 renderer::Surface black(int32_t width, int32_t height) {
@@ -71,18 +73,18 @@ const kit::Fonts& fonts() {
 }
 
 kit::Canvas canvas_on(renderer::Surface& surface, int32_t scale = 1) {
-    return {&surface, {0, 0, scale, {}}, &fonts(), {}};
+    return {&surface, {0, 0, scale, {}}, &fonts(), {}, &kit::olive_tones};
 }
 
 /// The colour a surface holds at a pixel.
-kit::Colour pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
+Ink pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
     const std::size_t at =
         (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3;
     return {surface.rgb[at], surface.rgb[at + 1], surface.rgb[at + 2]};
 }
 
 /// Checks that a pixel holds a colour, and says which when it does not.
-void expect(const renderer::Surface& surface, int32_t x, int32_t y, kit::Colour colour) {
+void expect(const renderer::Surface& surface, int32_t x, int32_t y, Ink colour) {
     const auto width = static_cast<int32_t>(surface.width);
     const auto height = static_cast<int32_t>(surface.height);
     if (x < 0 || y < 0 || x >= width || y >= height) {
@@ -90,7 +92,7 @@ void expect(const renderer::Surface& surface, int32_t x, int32_t y, kit::Colour 
         OA_CHECK(false);
         return;
     }
-    const kit::Colour got = pixel(surface, x, y);
+    const Ink got = pixel(surface, x, y);
     if (got != colour) {
         std::fprintf(
             stderr,
@@ -108,10 +110,10 @@ void expect(const renderer::Surface& surface, int32_t x, int32_t y, kit::Colour 
     }
 }
 
-constexpr kit::Colour kBlack{0, 0, 0};
+constexpr Ink kBlack{0, 0, 0};
 
 /// The colour a blend of a token over another colour leaves.
-kit::Colour blended(kit::Colour under, kit::Colour over, uint32_t opacity) {
+Ink blended(Ink under, Ink over, uint32_t opacity) {
     renderer::Surface one = black(1, 1);
     renderer::fill_source_rect(one, {0, 0, 1, {}}, {0, 0, 1, 1}, kit::rgb(under));
     renderer::blend_source_rect(one, {0, 0, 1, {}}, {0, 0, 1, 1}, kit::rgb(over), opacity);
@@ -139,7 +141,7 @@ void same(const renderer::Surface& left, const renderer::Surface& right) {
 struct OneColourPicture {
     std::array<uint8_t, 16> pixels{};
 
-    explicit OneColourPicture(kit::Colour colour) {
+    explicit OneColourPicture(Ink colour) {
         for (std::size_t at = 0; at < pixels.size(); at += 4) {
             pixels[at] = colour.r;
             pixels[at + 1] = colour.g;
@@ -341,7 +343,7 @@ void a_blank_badge_and_tags() {
 /// Draws a GET-wide chip of a state and checks that it is a pill, its
 /// corners clear, its border at its top and its left end, its face inside,
 /// and its text.
-void pin_chip(const kit::ChipLook& look, kit::Colour border, kit::Colour face, kit::Colour text) {
+void pin_chip(const kit::ChipLook& look, Ink border, Ink face, Ink text) {
     renderer::Surface surface = black(40, 30);
     kit::draw_chip(canvas_on(surface), {10, 10, 18, 12}, look);
     expect(surface, 10, 10, kBlack);
@@ -426,7 +428,7 @@ void pills_are_rounded_and_stepped_at_1x() {
     OA_CHECK(kit::pill_height() == 14);
 
     const kit::Rect pill{10, 10, 40, 12};
-    const auto pin = [&](kit::PillState state, kit::Colour ground) {
+    const auto pin = [&](kit::PillState state, Ink ground) {
         renderer::Surface surface = black(60, 32);
         kit::draw_pill(canvas_on(surface), pill, {"", state});
         expect(surface, 10, 10, kBlack);
@@ -541,7 +543,7 @@ void a_trimmed_name_keeps_a_gap_before_the_maker() {
         look.badge_text = "AL";
         look.badge_colour = kit::colour::lock;
         look.title = std::move(title);
-        look.by = "by Cavedog Entertainment";
+        look.by = "by the developer";
         renderer::Surface surface = black(360, 80);
         kit::Canvas canvas = canvas_on(surface);
         kit::draw_list_row(canvas, rect, look);
@@ -561,7 +563,7 @@ void a_trimmed_name_keeps_a_gap_before_the_maker() {
     bool saw_maker = false;
     for (int32_t y = 0; y < static_cast<int32_t>(plain.height); ++y) {
         for (int32_t x = 0; x < static_cast<int32_t>(plain.width); ++x) {
-            const kit::Colour ink = pixel(plain, x, y);
+            const Ink ink = pixel(plain, x, y);
             if (ink == kit::colour::text)
                 OA_CHECK(x < by_left);
             if (ink == kit::colour::hint) {
@@ -605,7 +607,7 @@ bool black_outside(const renderer::Surface& surface, const kit::Rect& inside) {
 /// ring and the download arrow its shaft where the design puts them.
 void state_icons_are_drawn_at_their_own_pixels() {
     using Icon = kit::StateIcon;
-    const kit::Colour ink = kit::colour::accent;
+    const Ink ink = kit::colour::accent;
     for (const Icon icon :
          {Icon::circled_check, Icon::circled_up_arrow, Icon::download_arrow, Icon::key}) {
         renderer::Surface one = black(30, 30);
@@ -621,7 +623,7 @@ void state_icons_are_drawn_at_their_own_pixels() {
         bool finer = false;
         for (int32_t y = 6; y < 34; ++y)
             for (int32_t x = 6; x < 34; ++x) {
-                const kit::Colour got = pixel(two, x, y);
+                const Ink got = pixel(two, x, y);
                 whole = whole || got == ink;
                 mixed = mixed || (got != ink && got != kBlack);
                 const int32_t left = x - (x - 6) % 2;
@@ -663,7 +665,7 @@ void chips_show_state_icons() {
     OA_CHECK(at.x == 10 + 300 - kit::compact_metrics.list_row_inset - side);
     OA_CHECK(at.y == 10 + (row.height - side) / 2 && at.width == side && at.height == side);
 
-    const auto pin = [&](const kit::ChipLook& look, Icon icon, kit::Colour ink, kit::Colour face) {
+    const auto pin = [&](const kit::ChipLook& look, Icon icon, Ink ink, Ink face) {
         renderer::Surface chip = black(30, 30);
         kit::draw_chip(canvas_on(chip, 2), {1, 1, side, side}, look);
         renderer::Surface direct = black(30, 30);
@@ -746,15 +748,25 @@ void a_search_field_shows_its_placeholder_and_magnifier() {
     expect(surface, 10, 10, kBlack);
     expect(surface, 70, 10, kit::colour::control_border);
     expect(surface, 11, 18, kit::colour::well);
-    // The magnifier 4 points in, centred down the field.
-    expect(surface, 14, 14, kit::colour::well);
-    expect(surface, 15, 14, kit::colour::hint);
-    expect(surface, 18, 15, kit::colour::hint);
-    expect(surface, 20, 20, kit::colour::hint);
+    // The magnifier 4 points in, centred down the field: its glass and its
+    // handle span nearly the whole of its 12 points, both ways.
+    const kit::Rect mark{14, 12, 12, 12};
+    kit::Rect ink{mark.x + mark.width, mark.y + mark.height, 0, 0};
+    int32_t last_x = 0;
+    int32_t last_y = 0;
+    for (int32_t y = mark.y; y < mark.y + mark.height; ++y)
+        for (int32_t x = mark.x; x < mark.x + mark.width; ++x)
+            if (pixel(surface, x, y) != kit::colour::well) {
+                ink.x = std::min(ink.x, x);
+                ink.y = std::min(ink.y, y);
+                last_x = std::max(last_x, x);
+                last_y = std::max(last_y, y);
+            }
+    OA_CHECK(last_x - ink.x + 1 >= 10 && last_y - ink.y + 1 >= 10);
     // The placeholder after the mark.
     const kit::Rect text = kit::field_text_rect(rect, look);
-    OA_CHECK(text.x == 25 && text.y == 10 && text.width == 101 && text.height == 16);
-    expect(surface, 25, 13, kit::colour::hint);
+    OA_CHECK(text.x == 30 && text.y == 10 && text.width == 96 && text.height == 16);
+    expect(surface, 30, 13, kit::colour::hint);
 
     look.hovered = true;
     surface = black(140, 40);
@@ -790,29 +802,94 @@ void a_focused_field_shows_its_text_and_caret() {
     expect(surface, 70, 7, kBlack);
     expect(surface, 10, 10, kit::colour::field_ring);
     // r's first column is empty; its second is set.
-    expect(surface, 25, 13, kit::colour::well);
-    expect(surface, 26, 13, kit::colour::text);
+    expect(surface, 30, 13, kit::colour::well);
+    expect(surface, 31, 13, kit::colour::text);
     // The caret after the 17 columns of "ridge", over the capitals' 8 rows.
-    expect(surface, 42, 13, kit::colour::well);
-    expect(surface, 42, 14, kit::colour::text);
-    expect(surface, 42, 21, kit::colour::text);
-    expect(surface, 42, 22, kit::colour::well);
-    expect(surface, 43, 14, kit::colour::well);
+    expect(surface, 47, 13, kit::colour::well);
+    expect(surface, 47, 14, kit::colour::text);
+    expect(surface, 47, 21, kit::colour::text);
+    expect(surface, 47, 22, kit::colour::well);
+    expect(surface, 48, 14, kit::colour::well);
 
     // Without the focus there is no caret, and no ring.
     look.focused = false;
     surface = black(140, 40);
     kit::draw_search(canvas_on(surface), rect, look);
-    expect(surface, 42, 14, kit::colour::well);
+    expect(surface, 47, 14, kit::colour::well);
     expect(surface, 70, 9, kBlack);
 
-    // Focused on an empty field: the placeholder, and the caret at the start.
+    // Focused on an empty field: the placeholder as it is without the focus,
+    // and the caret before its first letter, a point clear of it.
     look.field = {};
+    renderer::Surface rest = black(140, 40);
+    kit::draw_search(canvas_on(rest), rect, look);
     look.focused = true;
     surface = black(140, 40);
     kit::draw_search(canvas_on(surface), rect, look);
-    expect(surface, 25, 14, kit::colour::text);
-    expect(surface, 25, 13, kit::colour::hint);
+    expect(surface, 28, 14, kit::colour::text);
+    expect(surface, 29, 14, kit::colour::well);
+    for (int32_t y = 12; y < 24; ++y)
+        for (int32_t x = 30; x < 125; ++x)
+            OA_CHECK(pixel(surface, x, y) == pixel(rest, x, y));
+}
+
+/// A row's Get stands in a square button with a face, its icon in the
+/// middle. An icon that takes no press stands in the same place without one,
+/// and a maker's mark left of the square.
+void an_icon_button_has_a_face_while_it_acts() {
+    using Icon = kit::StateIcon;
+    const kit::Rect row{0, 0, 300, 50};
+    kit::ListRowLook look;
+    look.title = "Ridge";
+    look.icon_button = 30;
+    look.chip =
+        kit::ChipLook{"GET", kit::ChipState::get, false, false, false, Icon::download_arrow};
+    look.maker = kit::MakerMark::open_annihilation;
+    const kit::Rect button = kit::list_row_icon_rect(fonts(), row, look);
+    OA_CHECK(button.width == 30 && button.height == 30);
+    OA_CHECK(
+        button.y == 10 && button.x + button.width == 300 - kit::compact_metrics.list_row_inset
+    );
+    const kit::Rect mark = kit::list_row_maker_rect(row, look);
+    OA_CHECK(mark.width > 0 && mark.x + mark.width < button.x);
+    renderer::Surface acts = black(300, 50);
+    kit::draw_list_row(canvas_on(acts), row, look);
+    look.chip->state = kit::ChipState::installed;
+    look.chip->icon = Icon::circled_check;
+    OA_CHECK(kit::list_row_icon_rect(fonts(), row, look).x == button.x);
+    renderer::Surface still = black(300, 50);
+    kit::draw_list_row(canvas_on(still), row, look);
+    // Inside the square's edge, clear of the icon.
+    OA_CHECK(pixel(acts, button.x + 5, button.y + 5) != kBlack);
+    OA_CHECK(pixel(still, button.x + 5, button.y + 5) == kBlack);
+}
+
+/// A title too wide for its line takes a second, breaks between words, and
+/// leaves its byline out. A row too low for everything gives up the line
+/// under it, never the title.
+void a_wide_title_takes_two_lines() {
+    kit::ListRowLook look;
+    look.title = "Total Annihilation Enhanced Battlefields";
+    look.lines = {"1.0"};
+    look.spacing = kit::RowSpacing{2, 12, 4, 16, 8, 4};
+    look.title_lines = 2;
+    const int32_t whole = kit::text_width(fonts(), kit::FontRole::regular, look.title);
+    const std::vector<std::string> one = kit::list_row_title_lines(fonts(), look, whole);
+    OA_CHECK(one.size() == 1 && one.front() == look.title);
+    const std::vector<std::string> two = kit::list_row_title_lines(fonts(), look, whole - 20);
+    OA_CHECK(two.size() == 2 && two[0] + " " + two[1] == look.title);
+    look.title_lines = 1;
+    OA_CHECK(kit::list_row_title_lines(fonts(), look, whole - 20).size() == 1);
+    // In 40 points two lines of the title fill the row and nothing is under them.
+    look.title_lines = 2;
+    look.show_badge = false;
+    const kit::Rect row{0, 0, whole - 10, 40};
+    renderer::Surface with_line = black(whole, 40);
+    kit::draw_list_row(canvas_on(with_line), row, look);
+    look.lines.clear();
+    renderer::Surface alone = black(whole, 40);
+    kit::draw_list_row(canvas_on(alone), row, look);
+    OA_CHECK(with_line.rgb == alone.rgb);
 }
 
 void a_long_text_scrolls_so_its_caret_shows() {
@@ -850,9 +927,9 @@ void typing_moves_the_caret_drawn() {
     OA_CHECK(look.field.text == "ridXge" && look.field.caret == 4);
     renderer::Surface surface = black(140, 100);
     kit::draw_search(canvas_on(surface), {10, 70, 120, 16}, look);
-    // The caret after "ridX", 11 columns from the text's left at 25.
-    expect(surface, 36, 74, kit::colour::text);
-    expect(surface, 37, 74, kit::colour::well);
+    // The caret after "ridX", 11 columns from the text's left at 30.
+    expect(surface, 41, 74, kit::colour::text);
+    expect(surface, 42, 74, kit::colour::well);
     OA_CHECK(kit::edit_text(look.field, kit::Key::backspace));
     OA_CHECK(look.field.text == "ridge" && look.field.caret == 3);
 }
@@ -1205,6 +1282,28 @@ void a_greyed_card_fades_into_the_panel() {
     kit::add_card(list, rect, look, 3, "maps.card.isle");
     OA_CHECK(list.controls.size() == 1u && list.controls[0].enabled);
     OA_CHECK(kit::hit(list, {20, 20}) == 3);
+}
+
+/// A button scrolled partly out of its pane lies where the rest of it shows:
+/// the arrows move from it to the footer's button beside its hidden part.
+void the_arrows_leave_a_button_that_shows_in_part() {
+    kit::DisplayList list;
+    kit::Control cut;
+    cut.id = 1;
+    cut.name = "pane.cut";
+    cut.rect = {10, 90, 60, 28};
+    cut.clip = {0, 0, 200, 100};
+    cut.enabled = true;
+    cut.focusable = true;
+    kit::Control close = cut;
+    close.id = 2;
+    close.name = "footer.close";
+    close.rect = {120, 104, 60, 28};
+    close.clip = {};
+    list.controls = {cut, close};
+    list.tab_order = {1, 2};
+    OA_CHECK(kit::focus_toward(list, 1, kit::Direction::down) == 2);
+    OA_CHECK(kit::focus_toward(list, 2, kit::Direction::up) == 1);
 }
 
 void the_arrows_move_through_a_grid_of_cards() {
@@ -1581,18 +1680,17 @@ void paint_matches_each_direct_draw(int32_t scale) {
 /// are passed, and at 2x are finer than a doubled bitmap. On a row the mark
 /// sits under the state icon without moving a row that has no mark.
 void maker_marks_sit_under_the_icon() {
-    constexpr kit::Colour kPlate{0x3c, 0x40, 0x38};
-    constexpr kit::Colour kGold = kit::colour::brand;
-    constexpr kit::Colour kOutline{0x0c, 0x0a, 0x08};
-    constexpr kit::Colour kBone{0xf4, 0xef, 0xe0};
-    const auto count_ink =
-        [](const renderer::Surface& surface, const kit::Rect& box, kit::Colour ink) {
-            int found = 0;
-            for (int32_t y = box.y; y < box.y + box.height; ++y)
-                for (int32_t x = box.x; x < box.x + box.width; ++x)
-                    found += pixel(surface, x, y) == ink ? 1 : 0;
-            return found;
-        };
+    constexpr Ink kPlate{0x3c, 0x40, 0x38};
+    const Ink kGold = kit::colour::brand;
+    constexpr Ink kOutline{0x0c, 0x0a, 0x08};
+    constexpr Ink kBone{0xf4, 0xef, 0xe0};
+    const auto count_ink = [](const renderer::Surface& surface, const kit::Rect& box, Ink ink) {
+        int found = 0;
+        for (int32_t y = box.y; y < box.y + box.height; ++y)
+            for (int32_t x = box.x; x < box.x + box.width; ++x)
+                found += pixel(surface, x, y) == ink ? 1 : 0;
+        return found;
+    };
 
     renderer::Surface badge = black(20, 20);
     kit::draw_state_icon(canvas_on(badge), {1, 1, 14, 14}, kit::StateIcon::oa, kit::colour::danger);
@@ -1616,7 +1714,7 @@ void maker_marks_sit_under_the_icon() {
         bool finer = false;
         for (int32_t y = 6; y < 34; ++y)
             for (int32_t x = 6; x < 34; ++x) {
-                const kit::Colour got = pixel(two, x, y);
+                const Ink got = pixel(two, x, y);
                 mixed = mixed || (got != kBlack && got != kPlate && got != kGold && got != kBone &&
                                   got != kOutline);
                 const int32_t left = x - (x - 6) % 2;
@@ -1685,6 +1783,255 @@ void a_disabled_control_takes_no_press() {
     OA_CHECK(kit::hit(list, {5, 25}) == kit::no_control);
 }
 
+/// Checks draw_picture_cover cropping, top-corner rounding and draw_art_card
+/// layout and painting on both crisp and smooth canvases.
+void art_card_and_cover_picture_draw_cleanly() {
+    // 20x10 two-band picture: top half red, bottom half blue.
+    std::vector<uint8_t> rgba(20U * 10U * 4U, 0);
+    for (uint32_t y = 0; y < 10; ++y) {
+        for (uint32_t x = 0; x < 20; ++x) {
+            const std::size_t at = (static_cast<std::size_t>(y) * 20U + x) * 4U;
+            rgba[at + 0] = y < 5 ? uint8_t{220} : uint8_t{20};
+            rgba[at + 1] = uint8_t{40};
+            rgba[at + 2] = y < 5 ? uint8_t{20} : uint8_t{220};
+            rgba[at + 3] = uint8_t{255};
+        }
+    }
+    const renderer::RgbaPicture picture{20, 10, rgba};
+
+    // Smooth canvas: cover-crop into a rounded box keeps the corner pixel as
+    // the background colour while filling the centre with picture pixels.
+    auto pixels = oa::ui::paint::make_canvas(240, 260);
+    oa::ui::paint::Painter painter(pixels);
+    kit::Canvas smooth{.tones = &kit::olive_tones};
+    smooth.fonts = &fonts();
+    smooth.smooth.painter = &painter;
+    smooth.smooth.scale_percent = 100;
+    kit::fill_rect(smooth, {0, 0, 240, 260}, kit::colour::band);
+
+    kit::ArtCardLook look;
+    look.picture = picture;
+    look.title = "Sample Game";
+    look.detail = "Found at /games/sample/very/long/install/folder/path";
+    look.show_detail_dot = true;
+    look.detail_dot_filled = true;
+    look.art_height = 100;
+    look.size_class = kit::SizeClass::large;
+    const kit::Rect card{10, 10, 220, 240};
+    const kit::ArtCardLayout laid = kit::art_card_layout(card, look);
+    OA_CHECK(
+        laid.art.x == 11 && laid.art.y == 11 && laid.art.width == 218 && laid.art.height == 100
+    );
+    OA_CHECK(laid.title.y > laid.art.y + laid.art.height);
+    OA_CHECK(laid.detail.y > laid.title.y + laid.title.height);
+    OA_CHECK(laid.controls.y > laid.detail.y + laid.detail.height);
+    OA_CHECK(laid.controls.y + laid.controls.height == card.y + card.height - 20);
+
+    kit::draw_art_card(smooth, card, look);
+    // Top-left exterior corner pixel stays band colour; art interior carries red/blue picture ink.
+    const auto corner = oa::ui::paint::pixel_at(pixels, card.x, card.y);
+    OA_CHECK(corner.r == Ink{kit::colour::band}.r && corner.g == Ink{kit::colour::band}.g);
+    const auto art_mid = oa::ui::paint::pixel_at(pixels, laid.art.x + 100, laid.art.y + 10);
+    OA_CHECK(art_mid.r > 150 && art_mid.b < 80);
+    // The filled status mark before the detail, in the accent.
+    const int32_t dot_line = laid.detail.height / 2;
+    const auto dot =
+        oa::ui::paint::pixel_at(pixels, laid.detail.x + 3, laid.detail.y + (dot_line - 6) / 2 + 3);
+    OA_CHECK(dot.r == Ink{kit::colour::accent}.r && dot.g == Ink{kit::colour::accent}.g);
+    OA_CHECK(dot.b == Ink{kit::colour::accent}.b);
+
+    // A card with no width or no height has no regions.
+    const kit::ArtCardLayout narrow = kit::art_card_layout({10, 10, 0, 240}, look);
+    OA_CHECK(narrow.title.y == 0 && narrow.controls.y == 0 && narrow.art.height == 0);
+    const kit::ArtCardLayout flat = kit::art_card_layout({10, 10, 220, 0}, look);
+    OA_CHECK(flat.title.y == 0 && flat.controls.y == 0 && flat.art.width == 0);
+
+    // A card art_height + art_card_body_height tall leaves its controls
+    // exactly the height asked for.
+    const int32_t body_h = kit::art_card_body_height(look, 96);
+    const kit::Rect sized{10, 10, 220, look.art_height + body_h};
+    const kit::ArtCardLayout sized_laid = kit::art_card_layout(sized, look);
+    OA_CHECK(sized_laid.controls.height == 96);
+    OA_CHECK(kit::art_card_body_height(look, 0) == body_h - 96);
+
+    // Empty art card draws the neutral well with its message in the middle,
+    // cleanly on a crisp surface too.
+    renderer::Surface surface = black(240, 260);
+    const kit::Canvas crisp{&surface, {0, 0, 1, {}}, &fonts(), {}, &kit::olive_tones};
+    kit::fill_rect(crisp, {0, 0, 240, 260}, kit::colour::band);
+    kit::ArtCardLook empty_look = look;
+    empty_look.picture = {};
+    empty_look.detail_dot_filled = false;
+    kit::draw_art_card(crisp, card, empty_look);
+    const auto well_ink = [&surface, &laid] {
+        int ink = 0;
+        for (int32_t y = laid.art.y + 30; y < laid.art.y + 70; ++y) {
+            for (int32_t x = laid.art.x + 30; x < laid.art.x + laid.art.width - 30; ++x) {
+                if (!(pixel(surface, x, y) == kit::colour::band))
+                    ++ink;
+            }
+        }
+        return ink;
+    };
+    OA_CHECK(well_ink() == 0);
+    empty_look.placeholder = "Point at the folder";
+    kit::draw_art_card(crisp, card, empty_look);
+    OA_CHECK(well_ink() > 0);
+    OA_CHECK(pixel(surface, laid.art.x + 5, laid.art.y + 50) == kit::colour::band);
+    OA_CHECK(pixel(surface, card.x + 5, card.y + 160) == kit::colour::panel);
+
+    // Cover picture also rounds corners on a crisp surface and honours vertical bias.
+    std::vector<uint8_t> tall_rgba(10U * 40U * 4U, 0);
+    for (uint32_t y = 0; y < 40; ++y) {
+        for (uint32_t x = 0; x < 10; ++x) {
+            const std::size_t at = (static_cast<std::size_t>(y) * 10U + x) * 4U;
+            tall_rgba[at + 0] = y < 20 ? uint8_t{200} : uint8_t{10};
+            tall_rgba[at + 1] = uint8_t{20};
+            tall_rgba[at + 2] = y < 20 ? uint8_t{10} : uint8_t{200};
+            tall_rgba[at + 3] = uint8_t{255};
+        }
+    }
+    const renderer::RgbaPicture tall{10, 40, tall_rgba};
+    kit::draw_picture_cover(crisp, {20, 20, 40, 20}, tall, 6, 0);
+    OA_CHECK(pixel(surface, 40, 30).r > 150);
+    kit::draw_picture_cover(crisp, {20, 20, 40, 20}, tall, 6, 100);
+    OA_CHECK(pixel(surface, 40, 30).b > 150);
+}
+
+/// A cover picture crops where it is asked to: the middle by default, a
+/// fifth of the way down on an art card; its corners stay square unless
+/// rounded, and rounded top corners show what was under them.
+void cover_pictures_crop_where_asked_and_round_their_tops() {
+    // 100 by 1000, each row its own colour: red the low byte of the row,
+    // green the high byte.
+    std::vector<uint8_t> rows(100U * 1000U * 4U, 0);
+    for (uint32_t y = 0; y < 1000; ++y) {
+        for (uint32_t x = 0; x < 100; ++x) {
+            const std::size_t at = (static_cast<std::size_t>(y) * 100U + x) * 4U;
+            rows[at + 0] = static_cast<uint8_t>(y & 0xFFU);
+            rows[at + 1] = static_cast<uint8_t>(y >> 8U);
+            rows[at + 2] = 77;
+            rows[at + 3] = 255;
+        }
+    }
+    const renderer::RgbaPicture tall{100, 1000, rows};
+    const auto row_colour = [](uint32_t row) {
+        return Ink{static_cast<uint8_t>(row & 0xFFU), static_cast<uint8_t>(row >> 8U), 77};
+    };
+
+    // Into 100 by 10: rows 495 to 504 by default, the corner pixel square.
+    renderer::Surface surface = black(120, 40);
+    const kit::Canvas crisp = canvas_on(surface);
+    kit::draw_picture_cover(crisp, {0, 0, 100, 10}, tall);
+    OA_CHECK(pixel(surface, 0, 0) == row_colour(495));
+    OA_CHECK(pixel(surface, 50, 9) == row_colour(504));
+
+    // An art card's banner sits a fifth of the way down: from row 198.
+    renderer::Surface card_surface = black(120, 200);
+    const kit::Canvas card_canvas = canvas_on(card_surface);
+    kit::ArtCardLook look;
+    look.picture = tall;
+    look.art_height = 10;
+    look.size_class = kit::SizeClass::large;
+    kit::draw_art_card(card_canvas, {0, 0, 102, 190}, look);
+    OA_CHECK(pixel(card_surface, 51, 1) == row_colour(198));
+
+    // Rounded top corners on a smooth canvas leave the corner pixel as the
+    // band under it, and the top row is whole picture from 7 pixels in.
+    std::vector<uint8_t> red(60U * 30U * 4U, 0);
+    for (std::size_t i = 0; i < 60U * 30U; ++i) {
+        red[i * 4U + 0U] = 220;
+        red[i * 4U + 3U] = 255;
+    }
+    const renderer::RgbaPicture solid{60, 30, red};
+    auto pixels = oa::ui::paint::make_canvas(120, 60);
+    oa::ui::paint::Painter painter(pixels);
+    kit::Canvas smooth{.tones = &kit::olive_tones};
+    smooth.fonts = &fonts();
+    smooth.smooth.painter = &painter;
+    smooth.smooth.scale_percent = 100;
+    kit::fill_rect(smooth, {0, 0, 120, 60}, kit::colour::band);
+    // Square by default: the corner pixel is picture.
+    kit::draw_picture_cover(smooth, {80, 10, 30, 30}, solid);
+    const auto square = oa::ui::paint::pixel_at(pixels, 80, 10);
+    OA_CHECK(square.r == 220 && square.g == 0 && square.b == 0);
+    kit::draw_picture_cover(smooth, {10, 10, 60, 30}, solid, 8);
+    const auto corner = oa::ui::paint::pixel_at(pixels, 10, 10);
+    OA_CHECK(corner.r == Ink{kit::colour::band}.r && corner.g == Ink{kit::colour::band}.g);
+    int first_whole = -1;
+    for (int x = 10; x < 70 && first_whole < 0; ++x) {
+        const auto at = oa::ui::paint::pixel_at(pixels, x, 10);
+        if (at.r == 220 && at.g == 0 && at.b == 0)
+            first_whole = x;
+    }
+    OA_CHECK(first_whole == 17);
+    // Every pixel of the top row from there to the other corner is picture.
+    int whole = 0;
+    for (int x = 17; x < 53; ++x) {
+        const auto at = oa::ui::paint::pixel_at(pixels, x, 10);
+        whole += at.r == 220 && at.g == 0 && at.b == 0 ? 1 : 0;
+    }
+    OA_CHECK(whole == 53 - 17);
+    const auto below = oa::ui::paint::pixel_at(pixels, 40, 20);
+    OA_CHECK(below.r == 220 && below.g == 0);
+}
+
+/// A new line in an art card's detail starts its second line, under the
+/// first.
+void a_new_line_starts_the_details_second_line() {
+    const kit::Rect card{0, 0, 220, 200};
+    kit::ArtCardLook look;
+    look.art_height = 60;
+    look.size_class = kit::SizeClass::large;
+    const kit::ArtCardLayout laid = kit::art_card_layout(card, look);
+    const auto second_line_ink = [&](const char* detail) {
+        renderer::Surface surface = black(220, 200);
+        look.detail = detail;
+        kit::draw_art_card(canvas_on(surface), card, look);
+        int ink = 0;
+        for (int32_t y = laid.detail.y + laid.detail.height / 2;
+             y < laid.detail.y + laid.detail.height;
+             ++y)
+            for (int32_t x = laid.detail.x; x < laid.detail.x + laid.detail.width; ++x)
+                ink += pixel(surface, x, y) == kit::colour::panel ? 0 : 1;
+        return ink;
+    };
+    OA_CHECK(second_line_ink("Not found") == 0);
+    OA_CHECK(second_line_ink("Not found\nPoint") > 0);
+}
+
+/// An empty well too short for more than one line sets its message on one
+/// line.
+void a_short_well_keeps_its_message_to_one_line() {
+    renderer::Surface surface = black(240, 140);
+    const kit::Canvas crisp = canvas_on(surface);
+    kit::fill_rect(crisp, {0, 0, 240, 140}, kit::colour::band);
+    kit::ArtCardLook look;
+    look.placeholder = "Point at your installed game folder, or play the demo, or both";
+    look.art_height = 70;
+    look.size_class = kit::SizeClass::large;
+    const kit::Rect card{0, 0, 220, 130};
+    kit::draw_art_card(crisp, card, look);
+    const kit::ArtCardLayout laid = kit::art_card_layout(card, look);
+    // From the first inked row to the last, no taller than one line.
+    int first_row = -1;
+    int last_row = -1;
+    for (int32_t y = laid.art.y; y < laid.art.y + laid.art.height; ++y) {
+        bool inked = false;
+        for (int32_t x = laid.art.x + 30; x < laid.art.x + laid.art.width - 30 && !inked; ++x) {
+            const Ink at = pixel(surface, x, y);
+            inked = !(at == kit::colour::band) && !(at == kit::colour::list_selected);
+        }
+        if (inked) {
+            first_row = first_row < 0 ? y : first_row;
+            last_row = y;
+        }
+    }
+    const kit::Metrics& metrics = kit::metrics_of(kit::SizeClass::large);
+    OA_CHECK(first_row >= 0);
+    OA_CHECK(last_row - first_row + 1 <= metrics.body_size + 8);
+}
+
 } // namespace
 
 int main() {
@@ -1701,6 +2048,8 @@ int main() {
     the_aside_keeps_a_whole_version();
     a_search_field_shows_its_placeholder_and_magnifier();
     a_focused_field_shows_its_text_and_caret();
+    an_icon_button_has_a_face_while_it_acts();
+    a_wide_title_takes_two_lines();
     a_long_text_scrolls_so_its_caret_shows();
     typing_moves_the_caret_drawn();
     tabs_draw_with_a_count_and_with_none();
@@ -1710,6 +2059,7 @@ int main() {
     cards_lie_in_a_grid();
     a_card_shows_its_placeholder_chips_and_lines();
     a_greyed_card_fades_into_the_panel();
+    the_arrows_leave_a_button_that_shows_in_part();
     the_arrows_move_through_a_grid_of_cards();
     a_hover_card_shows_its_header_rows_and_block();
     a_hover_card_points_its_arrow_from_each_side();
@@ -1720,5 +2070,9 @@ int main() {
     paint_matches_each_direct_draw(2);
     a_disabled_control_takes_no_press();
     maker_marks_sit_under_the_icon();
+    art_card_and_cover_picture_draw_cleanly();
+    cover_pictures_crop_where_asked_and_round_their_tops();
+    a_new_line_starts_the_details_second_line();
+    a_short_well_keeps_its_message_to_one_line();
     return oa::test::check_exit_status();
 }

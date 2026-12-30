@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/sim/unit_movement/movement.hpp"
+#include "oa/base/game_math/wrap.hpp"
+#include "oa/base/game_math.hpp"
+#include "oa/sim/air_flight_shared.hpp"
+#include "oa/sim/air_flight_shared/steering.hpp"
+#include <bit>
+#include <optional>
+
+namespace oa::sim::unit_movement {
+namespace {
+constexpr int fraction_bits = 16;
+namespace flight = oa::sim::air_flight_shared;
+using flight::cell_for;
+
+Fixed bits(uint32_t v) noexcept {
+    return std::bit_cast<Fixed>(v);
+}
+
+using oa::base::game_math::wrap_neg;
+
+Fixed low(int64_t a) noexcept {
+    return bits(static_cast<uint32_t>(a));
+}
+
+int16_t narrow16(uint32_t a) noexcept {
+    return std::bit_cast<int16_t>(static_cast<uint16_t>(a));
+}
+
+struct Occupancy {
+    Unit& unit;
+    Host& host;
+    bool local_simulation{};
+
+    /// Tests only units controlled by this machine.
+    bool local() const { return local_simulation; }
+
+    /// Checks the proposed origin and layer.
+    bool can_occupy(flight::Cell cell, uint8_t mode) const {
+        return host.can_occupy(unit, cell, mode);
+    }
+
+    /// Removes the old footprint.
+    void clear() const { host.remove_occupancy(unit); }
+
+    /// Registers the new footprint.
+    void link() const { host.insert_occupancy(unit); }
+
+    /// Refreshes sight after the move.
+    void update() const { host.update_spatial_membership(unit); }
+
+    /// Returns the type limit in 16.16.
+    Fixed speed_limit() const { return unit.type.maximum_speed; }
+};
+} // namespace
+
+Fixed sine_scaled(uint16_t heading, Fixed magnitude) noexcept {
+    return oa::base::game_math::sine_scaled(heading, magnitude);
+}
+
+Fixed cosine_scaled(uint16_t heading, Fixed magnitude) noexcept {
+    return oa::base::game_math::cosine_scaled(heading, magnitude);
+}
+
+std::array<Fixed, 3> aim_velocity(uint16_t heading, uint16_t pitch, Fixed speed) noexcept {
+    const auto vertical = sine_scaled(pitch, speed);
+    const auto level = cosine_scaled(pitch, speed);
+    return {
+        wrap_neg(sine_scaled(heading, level)), vertical, wrap_neg(cosine_scaled(heading, level))
+    };
+}
+
+void turn(Unit& u, Movement& m, int16_t requested) noexcept {
+    m.turn = flight::turn_heading(u, requested, u.type.maximum_turn, position_dirty);
+}
+
+void accelerate(Unit& u, Movement& m, Fixed acceleration, uint8_t sea_level) noexcept {
+    const auto limit = [&](int32_t percent) {
+        // The game narrows the product to 32 bits between its two 64-bit operations.
+        Fixed maximum = low(int64_t(u.type.maximum_speed) * percent) / 100;
+        const auto height = narrow16(uint32_t(u.position[1]) >> fraction_bits);
+        if (height < sea_level && (u.type.flags & water_speed_exemption_mask) == 0)
+            maximum >>= 1;
+        return maximum;
+    };
+    flight::change_speed(u, m, acceleration, flight::ArrayFields{}, limit);
+}
+
+bool facing_toward(
+    int32_t from_x, int32_t from_z, int32_t to_x, int32_t to_z, uint16_t facing
+) noexcept {
+    const auto bearing = oa::base::game_math::direction(to_x - from_x, to_z - from_z);
+    constexpr Fixed scale = static_cast<Fixed>(0x140000);
+    const auto high_neg = [](Fixed value) {
+        return oa::base::game_math::high_word(oa::base::game_math::wrap_neg(value));
+    };
+    const auto sin_facing = high_neg(sine_scaled(facing, scale));
+    const auto cos_facing = high_neg(cosine_scaled(facing, scale));
+    const auto sin_bearing = high_neg(sine_scaled(bearing, scale));
+    const auto cos_bearing = high_neg(cosine_scaled(bearing, scale));
+    const auto dot = static_cast<int16_t>(sin_facing * sin_bearing + cos_facing * cos_bearing);
+    return dot > 0;
+}
+
+AimAngles aim_angles(std::array<Fixed, 3> from, std::array<Fixed, 3> to) noexcept {
+    const auto dx = bits(static_cast<uint32_t>(from[0]) - static_cast<uint32_t>(to[0]));
+    const auto dy = bits(static_cast<uint32_t>(from[1]) - static_cast<uint32_t>(to[1]));
+    const auto dz = bits(static_cast<uint32_t>(from[2]) - static_cast<uint32_t>(to[2]));
+    const auto horizontal = oa::base::game_math::distance(dx, dz);
+    const auto dy_high = narrow16(static_cast<uint32_t>(dy) >> 16);
+    const auto range_high = narrow16(horizontal >> 16);
+    return {
+        oa::base::game_math::direction(dx, dz),
+        oa::base::game_math::direction(
+            -static_cast<int32_t>(dy_high), static_cast<int32_t>(range_high)
+        )
+    };
+}
+
+std::optional<int64_t> braking_distance(Fixed speed, Fixed deceleration) noexcept {
+    return flight::stopping_distance(speed, deceleration);
+}
+
+void integrate_unattached(Unit& u, Movement& m, uint32_t tick, bool local_simulation, Host& host) {
+    constexpr flight::GroundRules rules{position_dirty, 0, 0, 2};
+    flight::integrate_unattached(
+        u, m, tick, rules, flight::ArrayFields{}, Occupancy{u, host, local_simulation}
+    );
+}
+
+void write_position(
+    Unit& u, Movement&, std::array<Fixed, 3> position, uint8_t occupancy, Host& host
+) {
+    occupancy = static_cast<uint8_t>(occupancy & occupancy_mask);
+    const std::array<int16_t, 2> cell{
+        cell_for(position[0], u.footprint[0]), cell_for(position[2], u.footprint[1])
+    };
+    if (cell == u.cell && occupancy == (u.flags & occupancy_mask))
+        u.position = position;
+    else {
+        host.remove_occupancy(u);
+        u.position = position;
+        u.cell = cell;
+        u.flags = (u.flags & ~occupancy_mask) | occupancy;
+        host.insert_occupancy(u);
+        host.update_spatial_membership(u);
+    }
+    u.flags |= position_dirty;
+}
+} // namespace oa::sim::unit_movement

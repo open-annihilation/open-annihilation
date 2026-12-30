@@ -1,0 +1,31 @@
+open-annihilation reference cases, format 1
+checksum a18074a3714013ce
+What the game does in fixed cases, for game_sound_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+acknowledgement cases 3
+index	priority	repeat	volume	game_device	game_first	game_sample	game_other	game_last	root_gate	root_settings	gate_armed	gate_mark	match	owner	failed	result	first_call	call_count
+2	7	0	127	93	101	334	456	998	2:0	0	32	1	0:0	1:0	0	1	0	1
+2	7	0	127	93	101	334	456	998	2:0	0	32	0	0:0	1:0	0	0	1	0
+2	7	0	127	93	101	334	456	998	2:0	0	0	1	0:0	1:0	0	0	1	0
+
+acknowledgement calls 1
+called	argument_count	result	arguments
+0	6	1	93	334	127	7	64	0
+
+gate_impact cases 1
+index	priority	place	point_x	point_y	point_z	game_pitch	game_rows	game_sample	game_left	game_top	game_device	game_width	game_height	game_sight	root_settings	root_gate	gate_armed	gate_mark	match	owner	failed	result	first_call	call_count
+2	4	0:0	147849216	4128768	37748736	192	192	85	192	2408	305419896	32	27	5:0	3:0	4:0	32	1	1:0	2:0	0	9	0	2
+
+gate_impact calls 2
+called	argument_count	result	arguments
+0	2	1	141	36
+1	6	9	305419896	85	64	4	127	0
+
+chapter_cue cases 1
+sound_ref	kind	match	result	first_call	call_count
+0:0	4	1:0	0	0	1
+
+chapter_cue calls 1
+called	argument_count	result	arguments
+0	4	0	0:0	4	0	127

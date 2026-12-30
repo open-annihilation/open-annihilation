@@ -7,7 +7,8 @@
 
 #include "check_map.hpp"
 
-#include "oa/app/game_directory.hpp"
+#include "oa/app/game_files/game_directory.hpp"
+#include "oa/app/profile_data_layout.hpp"
 #include "oa/app/package_install/origin.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/map_fit/map_fit.hpp"
@@ -551,7 +552,15 @@ bool check_target(
                     layer.on = true;
                     const std::unique_ptr<map_fit::MapFiles> files =
                         map_fit::mounted_map_files(store);
-                    fit = map_fit::check_map(store, names, *files, map, id, layout);
+                    fit = map_fit::check_map(
+                        store,
+                        names,
+                        *files,
+                        map,
+                        id,
+                        layout,
+                        map_fit::TerrainVersions::total_annihilation
+                    );
                 }
             }
             if (base && !fit.fits()) {
@@ -627,6 +636,14 @@ bool check_map_fit(
     map_pack::Manifest manifest;
     if (!read_manifest_bytes(request.pack, bytes) ||
         !read_pack_manifest(bytes, manifest, problems)) {
+        return false;
+    }
+    // A Kingdoms pack is not checked here. The rows kingdoms and
+    // kingdoms+iron-plague are left to the list that knows that game. This
+    // check would otherwise treat the pack as Total Annihilation and print
+    // a ta-3.1c row.
+    if (map_pack::kingdoms_pack(manifest.supported_games)) {
+        problems.push_back("checking a Kingdoms pack is not there yet");
         return false;
     }
     std::vector<MapOutcome> maps(manifest.maps.size());

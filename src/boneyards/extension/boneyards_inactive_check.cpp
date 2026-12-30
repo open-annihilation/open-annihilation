@@ -9,7 +9,7 @@
 #include "console_state.hpp"
 
 #include "oa/app/extension.hpp"
-#include "oa/app/frame_coordinates.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
 #include "oa/boneyards/screens/login.hpp"
 

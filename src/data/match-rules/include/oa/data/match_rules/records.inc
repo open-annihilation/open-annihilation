@@ -346,6 +346,15 @@ struct OrdersFactoryPrequeue {
     bool operator==(const OrdersFactoryPrequeue&) const = default;
 };
 
+/// orders.factory-repeat: A factory can repeat the units it builds, putting each finished unit back
+/// on its queue ahead of its rally orders, and pause production so the unit it has started stays as
+/// it is (3.1c builds the queue once and does not hold a factory).
+struct OrdersFactoryRepeat {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const OrdersFactoryRepeat&) const = default;
+};
+
 /// orders.patrol-reclaim-thresholds: Patrolling builders reclaim while a resource is below a share
 /// of storage that each player may set, with +setreclaimmetal and +setreclaimenergy, instead of
 /// 3.1c's fixed 20%; energy's share also decides when they stop repairing.
@@ -370,6 +379,7 @@ struct OrdersRules {
     OrdersConPatrolGuardOptions con_patrol_guard_options{};
     OrdersGroundGuardsAircraft ground_guards_aircraft{};
     OrdersFactoryPrequeue factory_prequeue{};
+    OrdersFactoryRepeat factory_repeat{};
     OrdersPatrolReclaimThresholds patrol_reclaim_thresholds{};
     /// Compares every field.
     bool operator==(const OrdersRules&) const = default;

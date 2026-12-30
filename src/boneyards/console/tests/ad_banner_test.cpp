@@ -19,6 +19,7 @@
 #include "oa/boneyards_test/installs.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/png.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -150,11 +151,11 @@ bool parse_one(const char* text, ParsedBanner* banner) {
 void test_parser() {
     ParsedBanner banner{};
     const char* golden =
-        "{[Ads<S:command=banner><I:id=1><S:file=/boneyards/ta/ads/cavedog.png><I:seconds=30>"
+        "{[Ads<S:command=banner><I:id=1><S:file=/boneyards/ta/ads/banner.png><I:seconds=30>"
         "<I:weight=2><S:link=https%6//example.com/a%7b%5c>]}";
     check(parse_one(golden, &banner), "the admin console's banner line parses");
     check(
-        banner.id == 1 && std::strcmp(banner.file, "/boneyards/ta/ads/cavedog.png") == 0 &&
+        banner.id == 1 && std::strcmp(banner.file, "/boneyards/ta/ads/banner.png") == 0 &&
             banner.seconds == 30 && banner.pulses == 900 && banner.weight == 2 &&
             std::strcmp(banner.link, "https://example.com/a=b>c") == 0,
         "id, file, thirty seconds, weight and the escaped link"
@@ -436,11 +437,8 @@ void test_png_map() {
 }
 
 void test_session_override() {
-    const std::filesystem::path root =
-        std::filesystem::temp_directory_path() / "L11-ad-banner-session";
+    const std::filesystem::path root = oa::test::make_scratch_directory("L11-ad-banner-session");
     std::error_code error;
-    std::filesystem::remove_all(root, error);
-    std::filesystem::create_directories(root, error);
     rover_session_configure(root.string().c_str(), "");
     char url[260];
     char params[260];
@@ -596,9 +594,8 @@ void test_local_strip(Data* data) {
 }
 
 void test_suppressed_and_bad(Data* data) {
-    const std::filesystem::path root = std::filesystem::temp_directory_path() / "L11-ad-banner";
+    const std::filesystem::path root = oa::test::make_scratch_directory("L11-ad-banner");
     std::error_code error;
-    std::filesystem::remove_all(root, error);
     std::filesystem::create_directories(root / "install", error);
     std::filesystem::create_directories(root / "player", error);
     rover_session_configure((root / "install").string().c_str(), "");
@@ -642,9 +639,8 @@ void test_suppressed_and_bad(Data* data) {
 }
 
 void test_server_rotation(Data* data) {
-    const std::filesystem::path root = std::filesystem::temp_directory_path() / "L11-ad-banner";
+    const std::filesystem::path root = oa::test::make_scratch_directory("L11-ad-banner");
     std::error_code error;
-    std::filesystem::remove_all(root, error);
     std::filesystem::create_directories(root / "install", error);
     std::filesystem::create_directories(root / "player", error);
     rover_session_configure((root / "install").string().c_str(), "");

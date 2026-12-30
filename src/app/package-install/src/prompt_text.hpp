@@ -91,6 +91,7 @@ inline settings::NoticeParagraph shown_path(const fs::path& folder) {
 inline constexpr std::string_view cancel_caption = "Cancel";
 inline constexpr std::string_view ok_caption = "OK";
 inline constexpr std::string_view open_folder_caption = "Open folder";
+inline constexpr std::string_view install_caption = "Install";
 inline constexpr std::string_view replace_caption = "Replace";
 inline constexpr std::string_view alongside_caption = "Install alongside";
 inline constexpr std::string_view reinstall_caption = "Reinstall";

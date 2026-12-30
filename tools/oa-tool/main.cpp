@@ -13,7 +13,7 @@
 #if __has_include("oa_engine_build.hpp")
 #include "oa_engine_build.hpp"
 #endif
-#include "oa/app/version_line.hpp"
+#include "oa/app/shell/version_line.hpp"
 
 int main(int argc, char** argv) {
     // The same line as the game, before any command reads a file. Only as the

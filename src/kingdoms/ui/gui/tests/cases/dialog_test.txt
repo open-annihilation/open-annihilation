@@ -1,0 +1,194 @@
+open-annihilation reference cases, format 1
+checksum b3a6538bb70dfb18
+What the game does in fixed cases, for dialog_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+close_window cases 9
+name	window_ref	window_shown	window_backdrop	shown_count	cover_count	shown_count_written	shown_count_after	cover_count_written	cover_count_after	first_change	change_count	first_call	call_count
+both counts drop	0:0	7	1	4	2	1	3	1	1	0	1	0	2
+hidden then covering	0:0	7	1	4	2	0	0	1	1	1	1	2	2
+shown then not covering	0:0	7	1	4	2	1	3	0	0	2	1	4	2
+no backdrop	0:0	7	0	4	2	1	3	0	0	3	1	6	1
+hidden no backdrop	0:0	7	0	4	2	0	0	0	0	4	1	7	1
+counts pass zero	0:0	1	2	0	0	1	-1	1	-1	5	1	8	2
+high byte of the first result	0:0	3	255	9	8	0	0	1	7	6	1	10	2
+high byte of the second result	0:0	3	128	9	8	1	8	0	0	7	1	12	2
+low byte set above 255	0:0	3	1	1	-5	1	0	1	-6	8	1	14	2
+
+close_window changes 9
+buffer	offset	value
+0	20	0x00
+0	20	0x00
+0	20	0x00
+0	20	0x00
+0	20	0x00
+0	20	0x00
+0	20	0x00
+0	20	0x00
+0	20	0x00
+
+close_window calls 16
+called	argument_count	result	arguments
+0	1	1	0:0
+0	1	1	0:0
+0	1	0	0:0
+0	1	1	0:0
+0	1	1	0:0
+0	1	0	0:0
+0	1	1	0:0
+0	1	0	0:0
+0	1	1	0:0
+0	1	1	0:0
+0	1	256	0:0
+0	1	1	0:0
+0	1	1	0:0
+0	1	256	0:0
+0	1	257	0:0
+0	1	257	0:0
+
+close_frame cases 5
+name	window_ref	window_shown	window_parent	window_filled	parent_shown	shown_count	cover_count	shown_count_written	shown_count_after	cover_count_written	cover_count_after	first_change	change_count
+already clear	0:0	0	0	1	0	6	6	0	0	0	0	0	0
+hidden by parent	0:0	7	1:0	1	0	4	2	0	0	0	0	0	1
+shown through parent	0:0	7	1:0	128	2	4	2	1	3	1	1	1	1
+plain	0:0	1	0	0	0	1	0	1	0	0	0	2	1
+wrap	0:0	255	0	255	0	-2147483648	-2147483648	1	2147483647	1	2147483647	3	1
+
+close_frame changes 4
+buffer	offset	value
+0	20	0x00
+0	20	0x00
+0	20	0x00
+0	20	0x00
+
+dialog_left cases 5
+name	self	event	window_calls	table_contains	message_code	message_key	message_x	message_y	message_buttons	result	first_call	call_count
+inside	0:0	2:0	1:0	16754960	513	42	-19	351	3	1	0	1
+outside	0:0	2:0	1:0	16754960	513	42	2147483647	-2147483648	3	1	1	2
+low byte clear	0:0	2:0	1:0	16754960	513	42	58	-46	3	1	3	2
+low byte set	0:0	2:0	1:0	16754960	513	42	0	9	3	1	5	1
+upper byte retained	0:0	2:0	1:0	16754960	513	42	0	9	3	257	6	1
+
+dialog_left calls 7
+called	argument_count	result	arguments
+0	3	1	0:0	4294967277	351
+0	3	0	0:0	2147483647	2147483648
+1	0	0
+0	3	256	0:0	58	4294967250
+1	0	0
+0	3	255	0:0	0	9
+0	3	257	0:0	0	9
+
+dialog_right cases 5
+name	self	event	window_calls	table_contains	message_code	message_key	message_x	message_y	message_buttons	result	first_call	call_count
+inside	0:0	2:0	1:0	16754960	516	42	-19	351	3	1	0	1
+outside	0:0	2:0	1:0	16754960	516	42	2147483647	-2147483648	3	1	1	2
+low byte clear	0:0	2:0	1:0	16754960	516	42	58	-46	3	1	3	2
+low byte set	0:0	2:0	1:0	16754960	516	42	0	9	3	1	5	1
+upper byte retained	0:0	2:0	1:0	16754960	516	42	0	9	3	257	6	1
+
+dialog_right calls 7
+called	argument_count	result	arguments
+0	3	1	0:0	4294967277	351
+0	3	0	0:0	2147483647	2147483648
+1	0	0
+0	3	256	0:0	58	4294967250
+1	0	0
+0	3	255	0:0	0	9
+0	3	257	0:0	0	9
+
+dialog_middle cases 5
+name	self	event	window_calls	table_contains	message_code	message_key	message_x	message_y	message_buttons	result	first_call	call_count
+inside	0:0	2:0	1:0	16754960	519	42	-19	351	3	1	0	1
+outside	0:0	2:0	1:0	16754960	519	42	2147483647	-2147483648	3	1	1	2
+low byte clear	0:0	2:0	1:0	16754960	519	42	58	-46	3	1	3	2
+low byte set	0:0	2:0	1:0	16754960	519	42	0	9	3	1	5	1
+upper byte retained	0:0	2:0	1:0	16754960	519	42	0	9	3	257	6	1
+
+dialog_middle calls 7
+called	argument_count	result	arguments
+0	3	1	0:0	4294967277	351
+0	3	0	0:0	2147483647	2147483648
+1	0	0
+0	3	256	0:0	58	4294967250
+1	0	0
+0	3	255	0:0	0	9
+0	3	257	0:0	0	9
+
+desktop_clock cases 7
+name	self	ui_desktop	ui_cursor	ui_graphics	ui_previous	first_change	change_count	first_call	call_count
+same	0:0	1:0	2:0	3:0	41	0	0	0	3
+one	0:0	1:0	2:0	3:0	41	0	1	3	5
+four	0:0	1:0	2:0	3:0	41	1	1	8	11
+five	0:0	1:0	2:0	3:0	41	2	1	19	13
+six	0:0	1:0	2:0	3:0	41	3	1	32	13
+backward	0:0	1:0	2:0	3:0	41	4	1	45	13
+wrap	0:0	1:0	2:0	3:0	4294967295	5	4	58	7
+
+desktop_clock calls 65
+called	argument_count	result	arguments
+0	0	41
+1	1	0	0:0
+4	1	0	1:0
+0	0	42
+1	1	0	0:0
+2	1	0	1:0
+3	1	0	2:0
+4	1	0	1:0
+0	0	45
+1	1	0	0:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+4	1	0	1:0
+0	0	46
+1	1	0	0:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+4	1	0	1:0
+0	0	47
+1	1	0	0:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+4	1	0	1:0
+0	0	40
+1	1	0	0:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+4	1	0	1:0
+0	0	1
+1	1	0	0:0
+2	1	0	1:0
+3	1	0	2:0
+2	1	0	1:0
+3	1	0	2:0
+4	1	0	1:0

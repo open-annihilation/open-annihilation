@@ -50,10 +50,12 @@ A held key repeats only for a command the game marks as a repeat: panning
 the camera, the zoom keys, the build pages, the game's speed, and the
 focus keys (Next button, Previous button, the focus arrows, the list
 keys, and Page up, Page down, Go to start and Go to end), and, while
-those hacks are on, a building line's spacing and the rotate key. A held
-focus key follows Key repeat delay and Key repeat rate only on the
-multiplayer screens and in the lobby's consoles. On every other screen it
-repeats at the system's pace.
+those hacks are on, a building line's spacing and the rotate key. These
+commands follow Key repeat delay and Key repeat rate in battle and in
+menus, including Settings and the Library. Leave both at System to use
+your keyboard's repeat. If you set only the delay, the key repeats 10
+times a second. If you set only the rate, the first repeat comes after
+500 ms.
 
 The [default keys](#the-default-keys) are what Open Annihilation ships,
 with no mod hack changing them. A hack's own commands, and the chords a
@@ -137,7 +139,9 @@ Edit keys… and Edit keys… open there, on the All filter. A draft that
 already has a clash, or a chord taken from another command, opens on
 Clashes, across every area. Choose…, beside Hold keys that latch, opens
 on Latchable. The other areas follow Common commands, and All actions
-comes last. The filters are All, Changed, Clashes, Unbound and Latchable.
+comes last. It leaves out the menu buttons, which have a list of their
+own, until you search for one or choose Changed or Clashes. The filters
+are All, Changed, Clashes, Unbound and Latchable.
 The search finds commands by name, description, area and a 3.1c order
 word. In Common commands a search reaches every action, the common ones
 first.
@@ -160,10 +164,11 @@ changes the card counts as yours.
 
 **Keyboard** draws the keyboard, ANSI, ISO or JIS, from the system or from
 the choice beside it. Holding Shift, Ctrl, Alt or Cmd (where Primary is
-Command) shows that layer. A click on a key only shows what it does. The
-inspector offers **Change {command}'s key…** and **Use {key} for
-{command}…**, and those open the capture. **Show as list** lists every
-key that does something in the layer.
+Command) shows that layer. A click on a key only shows what it does, in
+the inspector under the keyboard. The inspector offers
+**Change {command}'s key…** and **Use {key} for {command}…**, and those
+open the capture. **Show as list** lists every key that does something in
+the layer.
 
 ![The mouse, with what each button does, and whether clicks give orders with the right or the left button.](images/keys/key-editor-mouse-regular.png)
 
@@ -177,7 +182,10 @@ Change… or + Add a key opens "New key for {command}" and listens. Press
 the key, with its modifiers, or click or turn the wheel in the well.
 Escape tapped cancels. Escape held for a second binds Escape. A line
 under the well then says the chord is free, or names the commands that
-already use it, or says why it is refused.
+already use it, or says why it is refused. A command only the mouse
+works takes no key: Select takes a button, and Zoom in a turn of the
+wheel. Zoom in key is the one that takes a key. A layout saved with such
+a key still loads, and the key does nothing.
 
 ![A finished chord in the capture, with Use this key still to press.](images/keys/key-editor-capture-complete-regular.png)
 
@@ -241,8 +249,8 @@ Menus, for a mod's own menu keys, follow the played mod.
 ## Keys for a unit's tags
 
 Every word of the loaded units' Category lines can take a key. The editor
-lists them under Tags, in the mod's name (or "Tags" when no mod is
-named). The first press selects your units on screen that carry the word.
+lists them under Tags, below the mod's name when a mod is named. The
+first press selects your units on screen that carry the word.
 The second press selects them on the whole map. A Ctrl+letter selection
 stays map-wide, as it is today. It does not use the two-press rule.
 
@@ -298,6 +306,34 @@ you chose for every game. The choice is
 `open-annihilation.keys.layout.<mod id>`, and `same` means the shared
 one. A layout made for that mod is marked made for it.
 
+In a Kingdoms battle the layout lies over the game's own key table,
+`keys.tdf`. A command the layout or your own changes move leaves every key
+the table gave it, and a key they take no longer runs its row there. Every
+other row of the table keeps its key. With no layout chosen and no changes
+of your own, the table alone decides. **Edit keys…** under Settings ›
+Controls opens the same key editor in both games, and what you save there
+applies in both. So does a layout you put in effect with **Use** in
+either game's [Library](library.md).
+In Kingdoms the D-gun's command is **Special weapon**, the table's
+Ctrl+F3, and the words the table selects units by read as **Select
+attackers**, **Select boats** and so on.
+
+### Kingdoms' own keys
+
+A command that only Kingdoms' table has, such as SaveGame on Ctrl+S, is in
+the editor too, in Kingdoms alone. These commands stand together under
+**Kingdoms key bindings**, by the names the game gives them, and the button
+of that name on Settings › Games opens the editor there. Their clashes are
+settled like any other, and **Reset** gives back the keys the game came
+with.
+
+Save changes writes their keys to `Kingdoms/keys/Keys.tdf` in your Open
+Annihilation folder. Only the lines of the keys you changed are written; the
+rest of the file stays as it is. The file holds a letter, a digit, a sign or a
+named key such as F6 or Home, some of them with Ctrl, Alt or Shift. For any
+other key, for a mouse button and for a double press or a hold, the editor
+asks for another key.
+
 Your own changes are a layout of their own, `Keys/own-<id>/`, whose base
 is the layout you changed. The card counts them ("4 changes of your
 own"). They sit on top of the chosen layout: a command you have named
@@ -325,7 +361,8 @@ changed, the line says so and both cards' buttons are off.
   this version. **Apply** writes it into the draft. A chord that is
   already in use stays where it is and is listed as a clash, which holds
   Save changes until it is settled. A command this version does not know
-  is kept for a version that has it. A clipboard that holds no key layout
+  is kept for a version that has it. A key for a command only the mouse
+  works is left out and listed as a problem. A clipboard that holds no key layout
   is refused, with what to do instead.
 
 Nothing in Share, Paste or Import is in use until you save.
@@ -394,7 +431,9 @@ at the head of Groups.
 The helpers are Settings › Accessibility. Each takes effect at once. A
 layout may ask for some of them; USE shows the ones it asks for and lets
 you leave any of them off. The practice pad on that section tries a key
-without it reaching the game.
+without it reaching the game. In Kingdoms the same helpers apply in a
+battle and in the menus. Hold to confirm waits out the long press, drawing
+the ring that fills, and then runs the command.
 
 | Helper | What it does | Default |
 | --- | --- | --- |
@@ -407,7 +446,7 @@ without it reaching the game.
 | Order wheel | Holding the right button, or the middle, opens the order wheel at the pointer. A wedge gives that order, the same order the button would | Off |
 | Pointer keys | The numpad moves the pointer. 5 clicks, 0 right-clicks, and the other pointer commands in the Pointer table do what they say | Off |
 | Double press | How close two presses must be to count as a double press, and two clicks as a double click | System, the system's double-click time (or 200 to 1000 ms, steps of 50) |
-| Key repeat delay | How soon a held repeat command starts repeating | System (or 150 to 1000 ms, steps of 50) |
+| Key repeat delay | How long you hold a repeat command before it repeats | System (or 150 to 1000 ms, steps of 50) |
 | Key repeat rate | How fast it then repeats | System (or 2 to 30 a second) |
 | Drag threshold | How far a press may move and still be a click | 32 px (32 to 96, steps of 8) |
 | Edge scrolling | Off, the view does not scroll while the pointer rests at the window's edge. The arrow keys still move it | On |
@@ -432,6 +471,8 @@ under **This mod**. Its key is **Keys overlay** (`ui.keys-overlay`), and
 it moves in the editor like any other. Edit keys… opens the editor.
 Escape, or the same chord again, closes the panel. The match keeps
 running, and a click or a key the panel does not use goes to the match.
+The panel works the same way in a Kingdoms battle, and lists the commands
+Kingdoms has.
 
 ![The keys panel beside the side column, with the layout's name and a latched QUEUE on its On line.](images/keys/keys-overlay-regular.png)
 
@@ -508,7 +549,9 @@ These are `oa-default`, with no hack on. A dash means the command has no
 default chord. The chords are the text the game stores: a place is `@`
 and the key's name, Primary is Command on a Mac and Ctrl elsewhere, and
 `:double` is a double press. Developer is listed while Developer Mode is
-on.
+on. The editor lists only what the game being played answers: it leaves
+out **Edge scroll** and **No**, which no key works, and in Kingdoms
+**Yes** and **Information** too.
 
 ### Orders
 
@@ -572,7 +615,18 @@ on.
 battlefield shows, or every one on the map, as **Double-click selects**
 in [Settings › Controls](settings.md#controls) says. On screen is the
 default; On the map is 3.1c's double click. **Select same type**
-(Ctrl+Z) selects the selected types on the whole map either way.
+(Ctrl+Z) selects the selected types on the whole map either way. Bound to
+another button, it selects them there and the select button's double click
+is an ordinary one.
+
+**Build add** and **Build remove** are the clicks on a build button, on
+whichever buttons they are bound to. The queue modifiers work with both.
+**Megamap jump** closes the megamap on the button it is bound to; where it
+shares a double click with **Select type**, a double click on one of your
+own units selects its type.
+
+**Mouse look** drags the view while its button is held. Only the
+left-click scheme has it, so the editor lists it only there.
 
 **Minimap scroll** and **Minimap jump** move the view from the minimap.
 Both start on the button that gives no orders: the left button, or the
@@ -732,6 +786,11 @@ keep the way their names say.
 | Open chat | `Enter` | `chat.open` |
 | Open allies chat | — | `chat.open-allies` |
 
+In Total Annihilation, H opens Share in a multiplayer game. Escape or a
+pad's B closes it without sending anything, and the battle keeps running.
+In Kingdoms, H is Heal. D opens Diplomacy in a network battle, and Escape
+cancels it.
+
 ### Photo mode
 
 These answer only while photo mode is open, except Photo mode itself, which
@@ -850,6 +909,15 @@ These answer only while a [Brain Lab](brains/brain-lab.md) match plays. Pause st
 | Previous tab | `Ctrl+Shift+Tab` | `ui.screen-previous-tab` |
 
 ### Menus
+
+At the end of a battle, **Cancel menu** (Escape) or a pad's B first goes to
+the results: past a mission's picture and the counting score bars in Total
+Annihilation, and past **Victory** or **Defeat** in Kingdoms.
+
+On a Total Annihilation mission's results it returns to the main menu.
+Skirmish and multiplayer scores stay open. On a Kingdoms chapter's results,
+Escape chooses **Main Menu** and Enter chooses **Proceed**. After the last
+chapter of a campaign, Escape plays the ending on its way to the main menu.
 
 Next button, Previous button, the focus arrows and the list keys follow
 this layout on the original menus, the multiplayer screens, the battle

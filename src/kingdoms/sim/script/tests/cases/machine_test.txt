@@ -1,0 +1,594 @@
+open-annihilation reference cases, format 1
+checksum 3f619e2608160729
+What the game does in fixed cases, for machine_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+lookup cases 5
+self	query	machine_active	result
+0:0	4:0	0	0
+0:0	4:12	0	1
+0:0	4:24	0	0
+0:0	4:36	0	-1
+0:0	4:48	0	-1
+
+claim_name cases 3
+self	query	machine_program	machine_active	result	first_change	change_count
+0:0	4:12	1:0	15	15	0	8
+0:0	4:36	1:0	0	-1	8	0
+0:0	4:0	0	0	-1	8	0
+
+claim_name changes 8
+buffer	offset	value
+0	2495	0x01
+0	2496	0x01
+0	2500	0xff
+0	2501	0xff
+0	2502	0xff
+0	2503	0xff
+0	2520	0x01
+0	2656	0x10
+
+claim_index cases 5
+self	index	machine_active	result	first_change	change_count
+0:0	1	0	0	0	8
+0:0	0	15	15	8	7
+0:0	0	16	-1	15	0
+0:0	-1	0	-1	15	0
+0:0	3	0	-1	15	0
+
+claim_index changes 15
+buffer	offset	value
+0	35	0x01
+0	36	0x01
+0	40	0xff
+0	41	0xff
+0	42	0xff
+0	43	0xff
+0	60	0x01
+0	2656	0x01
+0	2495	0x01
+0	2500	0xff
+0	2501	0xff
+0	2502	0xff
+0	2503	0xff
+0	2520	0x01
+0	2656	0x10
+
+start_name cases 3
+self	query	callback	immediate	machine_active	result	first_change	change_count
+0:0	4:12	0	0	0	1	0	8
+0:0	4:12	0	1	1	1	8	8
+0:0	4:36	0	1	0	0	16	0
+
+start_name changes 16
+buffer	offset	value
+0	35	0x01
+0	36	0x01
+0	40	0xff
+0	41	0xff
+0	42	0xff
+0	43	0xff
+0	60	0x01
+0	2656	0x01
+0	35	0x00
+0	200	0x01
+0	204	0xff
+0	205	0xff
+0	206	0xff
+0	207	0xff
+0	224	0x01
+0	2656	0x00
+
+start_index cases 3
+self	index	callback	immediate	machine_active	result	first_change	change_count
+0:0	1	0	0	0	1	0	8
+0:0	1	0	1	1	1	8	8
+0:0	3	0	1	0	0	16	0
+
+start_index changes 16
+buffer	offset	value
+0	35	0x01
+0	36	0x01
+0	40	0xff
+0	41	0xff
+0	42	0xff
+0	43	0xff
+0	60	0x01
+0	2656	0x01
+0	35	0x00
+0	200	0x01
+0	204	0xff
+0	205	0xff
+0	206	0xff
+0	207	0xff
+0	224	0x01
+0	2656	0x00
+
+invoke_name cases 2
+self	query	callback	immediate	count	local0	local1	local2	local3	machine_active	result	first_change	change_count
+0:0	4:12	0	0	2	12	-25	42	91	0	1	0	12
+0:0	4:0	0	1	4	12	-25	42	91	0	1	12	9
+
+invoke_name changes 21
+buffer	offset	value
+0	35	0x01
+0	36	0x01
+0	40	0x01
+0	60	0x01
+0	68	0x0c
+0	72	0xe7
+0	73	0xff
+0	74	0xff
+0	75	0xff
+0	76	0x2a
+0	80	0x5b
+0	2656	0x01
+0	40	0x03
+0	60	0x01
+0	68	0x0c
+0	72	0xe7
+0	73	0xff
+0	74	0xff
+0	75	0xff
+0	76	0x2a
+0	80	0x5b
+
+invoke_index cases 2
+self	index	callback	immediate	count	local0	local1	local2	local3	machine_active	result	first_change	change_count
+0:0	1	0	0	2	12	-25	42	91	0	1	0	12
+0:0	0	0	1	4	12	-25	42	91	0	1	12	9
+
+invoke_index changes 21
+buffer	offset	value
+0	35	0x01
+0	36	0x01
+0	40	0x01
+0	60	0x01
+0	68	0x0c
+0	72	0xe7
+0	73	0xff
+0	74	0xff
+0	75	0xff
+0	76	0x2a
+0	80	0x5b
+0	2656	0x01
+0	40	0x03
+0	60	0x01
+0	68	0x0c
+0	72	0xe7
+0	73	0xff
+0	74	0xff
+0	75	0xff
+0	76	0x2a
+0	80	0x5b
+
+query_name cases 2
+self	query	a	b	c	d	machine_active	values_words[4]	result	first_change	change_count
+0:0	4:0	6:0	0	6:8	6:12	0	15	22	81	-9	1	0	11
+0:0	4:36	6:0	0	6:8	6:12	0	15	22	81	-9	0	11	0
+
+query_name changes 11
+buffer	offset	value
+0	36	0x08
+0	40	0x03
+0	60	0x01
+0	76	0x6b
+0	80	0xf7
+0	81	0xff
+0	82	0xff
+0	83	0xff
+0	84	0x6b
+6	0	0x00
+6	8	0x6b
+
+query_index cases 2
+self	index	a	b	c	d	machine_active	values_words[4]	result	first_change	change_count
+0:0	0	6:0	0	6:8	6:12	0	15	22	81	-9	1	0	11
+0:0	3	6:0	0	6:8	6:12	0	15	22	81	-9	0	11	0
+
+query_index changes 11
+buffer	offset	value
+0	36	0x08
+0	40	0x03
+0	60	0x01
+0	76	0x6b
+0	80	0xf7
+0	81	0xff
+0	82	0xff
+0	83	0xff
+0	84	0x6b
+6	0	0x00
+6	8	0x6b
+
+schedule cases 2
+self	elapsed	machine_active	first_change	change_count
+0:0	3	16	0	17
+0:0	3	0	17	0
+
+schedule changes 17
+buffer	offset	value
+0	35	0x00
+0	199	0x00
+0	363	0x00
+0	527	0x00
+0	691	0x00
+0	855	0x00
+0	1019	0x00
+0	1183	0x00
+0	1347	0x00
+0	1511	0x00
+0	1675	0x00
+0	1839	0x00
+0	2003	0x00
+0	2167	0x00
+0	2331	0x00
+0	2495	0x00
+0	2656	0x00
+
+execute cases 3
+self	thread	elapsed	machine_active	code_words[28]	first_change	change_count	first_call	call_count
+0:0	15	0	16	268570625	4294967283	268570625	33	268668928	268570625	34	268673024	268570625	4	268677120	268472320	2	268476416	1	268570625	75	268902400	1	268906496	0	2	268910592	2	1	268914688	1	268849152	0	9	0	6
+0:0	15	0	16	536866816	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	2	6	0
+0:0	15	0	16	268570625	155	268513280	268849152	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	5	6	0
+
+execute changes 16
+buffer	offset	value
+0	2495	0x00
+0	2496	0x1b
+0	2500	0x00
+0	2501	0x00
+0	2502	0x00
+0	2503	0x00
+0	2528	0x52
+0	2532	0x2f
+0	2656	0x0f
+0	2495	0x00
+0	2656	0x0f
+0	2494	0x40
+0	2495	0x02
+0	2496	0x03
+0	2504	0x04
+0	2528	0x9b
+
+execute calls 6
+called	argument_count	result	arguments
+0	3	0	0:0	2	1
+0	3	0	0:0	1	0
+1	3	47	0:0	222	75
+2	4	82	0:0	111	2	-2:0
+3	3	0	0:0	2	222
+4	2	99	0:0	1
+
+motion cases 3
+self	elapsed	machine_active	first_change	change_count	first_call	call_count
+0:0	0	0	0	0	0	0
+0:0	2	0	0	1	0	4
+0:0	5	0	1	4	4	4
+
+motion changes 5
+buffer	offset	value
+7	40	0x03
+0	28	0x00
+7	0	0x00
+7	16	0x00
+7	40	0x00
+
+motion calls 8
+called	argument_count	result	arguments
+0	3	11	0:0	0	0
+1	4	0	0:0	0	0	17
+2	3	65530	0:0	0	0
+3	4	0	0:0	0	0	0
+0	3	11	0:0	0	0
+1	4	0	0:0	0	0	20
+2	3	65530	0:0	0	0
+3	4	0	0:0	0	0	4
+
+save_machine cases 1
+self	stream_arg	machine_active	stream_size	first_change	change_count	first_call	call_count
+0:0	9:0	16	2744	0	124	0	9
+
+save_machine changes 124
+buffer	offset	value
+10	0	0x09
+10	1	0x03
+10	7	0x01
+10	12	0xff
+10	13	0xff
+10	14	0xff
+10	15	0xff
+10	32	0x01
+10	171	0x01
+10	176	0xff
+10	177	0xff
+10	178	0xff
+10	179	0xff
+10	196	0x01
+10	335	0x01
+10	340	0xff
+10	341	0xff
+10	342	0xff
+10	343	0xff
+10	360	0x01
+10	499	0x01
+10	504	0xff
+10	505	0xff
+10	506	0xff
+10	507	0xff
+10	524	0x01
+10	663	0x01
+10	668	0xff
+10	669	0xff
+10	670	0xff
+10	671	0xff
+10	688	0x01
+10	827	0x01
+10	832	0xff
+10	833	0xff
+10	834	0xff
+10	835	0xff
+10	852	0x01
+10	991	0x01
+10	996	0xff
+10	997	0xff
+10	998	0xff
+10	999	0xff
+10	1016	0x01
+10	1155	0x01
+10	1160	0xff
+10	1161	0xff
+10	1162	0xff
+10	1163	0xff
+10	1180	0x01
+10	1319	0x01
+10	1324	0xff
+10	1325	0xff
+10	1326	0xff
+10	1327	0xff
+10	1344	0x01
+10	1483	0x01
+10	1488	0xff
+10	1489	0xff
+10	1490	0xff
+10	1491	0xff
+10	1508	0x01
+10	1647	0x01
+10	1652	0xff
+10	1653	0xff
+10	1654	0xff
+10	1655	0xff
+10	1672	0x01
+10	1811	0x01
+10	1816	0xff
+10	1817	0xff
+10	1818	0xff
+10	1819	0xff
+10	1836	0x01
+10	1975	0x01
+10	1980	0xff
+10	1981	0xff
+10	1982	0xff
+10	1983	0xff
+10	2000	0x01
+10	2139	0x01
+10	2144	0xff
+10	2145	0xff
+10	2146	0xff
+10	2147	0xff
+10	2164	0x01
+10	2303	0x01
+10	2308	0xff
+10	2309	0xff
+10	2310	0xff
+10	2311	0xff
+10	2328	0x01
+10	2467	0x01
+10	2468	0x01
+10	2492	0x01
+10	2500	0x49
+10	2628	0x10
+10	2632	0x7b
+10	2636	0x01
+10	2640	0x02
+10	2644	0x03
+10	2648	0x04
+10	2652	0x05
+10	2656	0x06
+10	2660	0x07
+10	2664	0x08
+10	2668	0x09
+10	2672	0x0a
+10	2676	0x0b
+10	2680	0x0c
+10	2684	0x0d
+10	2688	0x0e
+10	2692	0x0f
+10	2696	0x10
+10	2700	0x11
+10	2704	0x12
+10	2708	0x0b
+10	2712	0x0c
+10	2716	0x0d
+10	2720	0x0e
+10	2724	0x0f
+10	2728	0x10
+10	2732	0x01
+10	2740	0x01
+
+save_machine calls 9
+called	argument_count	result	arguments
+0	2	1	0:0	0
+1	2	0	0:0	0
+2	2	1	0:0	0
+3	3	11	0:0	0	0
+4	3	14	0:0	0	0
+3	3	12	0:0	0	1
+4	3	15	0:0	0	1
+3	3	13	0:0	0	2
+4	3	16	0:0	0	2
+
+load_machine cases 4
+self	stream_arg	machine_active	stream_size	payload_token	result	first_change	change_count	first_call	call_count
+0:0	9:0	0	2744	777	1	0	116	0	11
+0:0	9:0	0	2743	777	0	116	0	11	0
+0:0	9:0	0	2745	777	0	116	0	11	0
+0:0	9:0	0	2744	778	0	116	0	11	0
+
+load_machine changes 116
+buffer	offset	value
+0	28	0x01
+0	35	0x01
+0	40	0xff
+0	41	0xff
+0	42	0xff
+0	43	0xff
+0	60	0x01
+0	199	0x01
+0	204	0xff
+0	205	0xff
+0	206	0xff
+0	207	0xff
+0	224	0x01
+0	363	0x01
+0	368	0xff
+0	369	0xff
+0	370	0xff
+0	371	0xff
+0	388	0x01
+0	527	0x01
+0	532	0xff
+0	533	0xff
+0	534	0xff
+0	535	0xff
+0	552	0x01
+0	691	0x01
+0	696	0xff
+0	697	0xff
+0	698	0xff
+0	699	0xff
+0	716	0x01
+0	855	0x01
+0	860	0xff
+0	861	0xff
+0	862	0xff
+0	863	0xff
+0	880	0x01
+0	1019	0x01
+0	1024	0xff
+0	1025	0xff
+0	1026	0xff
+0	1027	0xff
+0	1044	0x01
+0	1183	0x01
+0	1188	0xff
+0	1189	0xff
+0	1190	0xff
+0	1191	0xff
+0	1208	0x01
+0	1347	0x01
+0	1352	0xff
+0	1353	0xff
+0	1354	0xff
+0	1355	0xff
+0	1372	0x01
+0	1511	0x01
+0	1516	0xff
+0	1517	0xff
+0	1518	0xff
+0	1519	0xff
+0	1536	0x01
+0	1675	0x01
+0	1680	0xff
+0	1681	0xff
+0	1682	0xff
+0	1683	0xff
+0	1700	0x01
+0	1839	0x01
+0	1844	0xff
+0	1845	0xff
+0	1846	0xff
+0	1847	0xff
+0	1864	0x01
+0	2003	0x01
+0	2008	0xff
+0	2009	0xff
+0	2010	0xff
+0	2011	0xff
+0	2028	0x01
+0	2167	0x01
+0	2172	0xff
+0	2173	0xff
+0	2174	0xff
+0	2175	0xff
+0	2192	0x01
+0	2331	0x01
+0	2336	0xff
+0	2337	0xff
+0	2338	0xff
+0	2339	0xff
+0	2356	0x01
+0	2495	0x01
+0	2496	0x01
+0	2520	0x01
+0	2528	0x49
+0	2656	0x10
+7	0	0x01
+7	4	0x01
+7	8	0x02
+7	12	0x03
+7	16	0x04
+7	20	0x05
+7	24	0x06
+7	28	0x07
+7	32	0x08
+7	36	0x09
+7	40	0x0a
+7	44	0x0b
+7	48	0x0c
+7	52	0x0d
+7	56	0x0e
+7	60	0x0f
+7	64	0x10
+7	68	0x11
+7	72	0x12
+8	0	0x7b
+
+load_machine calls 11
+called	argument_count	result	arguments
+0	2	11:0	-3:0	108
+1	3	0	0:0	0	1
+2	3	0	0:0	0	0
+3	3	0	0:0	0	1
+4	4	0	0:0	0	0	11
+5	4	0	0:0	0	0	14
+4	4	0	0:0	0	1	12
+5	4	0	0:0	0	1	15
+4	4	0	0:0	0	2	13
+5	4	0	0:0	0	2	16
+6	1	0	11:0
+
+failed_start cases 2
+self	index	callback	immediate	count	local0	local1	local2	local3	machine_active	result	first_call	call_count
+0:0	-1	6:0	1	0	0	0	0	0	0	0	0	1
+0:0	1	6:0	1	0	0	0	0	0	16	0	1	1
+
+failed_start calls 2
+called	argument_count	result	arguments
+0	2	0	6:0	0
+0	2	0	6:0	0
+
+script_event cases 5
+actor	query	machine_active	first_call	call_count
+0:0	5:0	0	0	1
+0:0	5:12	0	1	1
+0:0	5:24	0	2	1
+0:0	5:36	0	3	1
+0:0	5:48	0	4	1
+
+script_event calls 5
+called	argument_count	result	arguments
+0	7	0	0:0	0	0	0	0	0	0
+0	7	0	0:0	1	0	0	0	0	0
+0	7	0	0:0	0	0	0	0	0	0
+0	7	0	0:0	4294967295	0	0	0	0	0
+0	7	0	0:0	4294967295	0	0	0	0	0

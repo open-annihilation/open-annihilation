@@ -31,22 +31,6 @@ constexpr float build_picture_points = 56.0f;
 /// Pi, for the wedge angles.
 constexpr double pi = 3.14159265358979323846;
 
-/// The item each slot holds, clockwise from the top; slot 3 shows blast or load.
-constexpr std::array<RadialItem, radial_slot_count> slot_items{
-    RadialItem::move,
-    RadialItem::patrol,
-    RadialItem::attack,
-    RadialItem::blast,
-    RadialItem::capture,
-    RadialItem::stop,
-    RadialItem::info,
-    RadialItem::type,
-    RadialItem::reclaim,
-    RadialItem::repair,
-    RadialItem::unload,
-    RadialItem::guard,
-};
-
 /// Returns a viewport's pixels per point, never below a sliver above 0.
 ///
 /// @param viewport the canvas
@@ -118,6 +102,10 @@ bool item_available(RadialItem item, const RadialAvailability& availability) noe
         return availability.info;
     if (item == RadialItem::type)
         return availability.type;
+    if (item == RadialItem::special)
+        return availability.special;
+    if (item == RadialItem::cloak)
+        return availability.cloak;
     const auto order = radial_order(item);
     return order.has_value() && availability.orders[static_cast<std::size_t>(*order)];
 }
@@ -151,8 +139,25 @@ std::optional<Order> radial_order(RadialItem item) noexcept {
         return Order::unload;
     case RadialItem::guard:
         return Order::guard;
+    case RadialItem::special:
+    case RadialItem::cloak:
+        return std::nullopt;
+    case RadialItem::heal:
+        return Order::heal;
     }
     return std::nullopt;
+}
+
+RadialAvailability
+radial_availability(bool selected, void* context, bool (*can)(void* context, Order order)) {
+    RadialAvailability availability{};
+    if (!selected)
+        return availability;
+    for (std::size_t index = 0; index < order_count; ++index)
+        availability.orders[index] = can(context, static_cast<Order>(index));
+    availability.blast_slot_shows_blast =
+        availability.orders[static_cast<std::size_t>(Order::blast)];
+    return availability;
 }
 
 Radial make_radial(
@@ -172,7 +177,8 @@ Radial make_radial(
     for (std::size_t slot = 0; slot < radial_slot_count; ++slot) {
         const double angle = static_cast<double>(slot) * slot_degrees * pi / 180.0;
         RadialWedge& wedge = radial.wedges[slot];
-        wedge.item = slot_items[slot];
+        wedge.item = viewport.profile->ring_slots[slot];
+        // A blast slot shows load when the selection has no D-gun.
         if (wedge.item == RadialItem::blast && !availability.blast_slot_shows_blast)
             wedge.item = RadialItem::load;
         wedge.available = item_available(wedge.item, availability);
@@ -187,6 +193,13 @@ Radial make_radial(
         };
     }
     return radial;
+}
+
+std::optional<std::size_t> radial_slot(const Radial& radial, RadialItem item) noexcept {
+    for (std::size_t slot = 0; slot < radial.wedges.size(); ++slot)
+        if (radial.wedges[slot].item == item)
+            return slot;
+    return std::nullopt;
 }
 
 std::optional<RadialItem>

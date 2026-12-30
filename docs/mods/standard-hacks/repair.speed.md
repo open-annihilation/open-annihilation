@@ -54,7 +54,7 @@ The machine that simulates the repairing unit runs the step.
 
 ### Implementation notes
 
-- `recover_health` and `recover_health_exactly` in `src/sim/unit-health/src/unit_health.cpp`.
+- `recover_health` and `recover_health_exactly` in `src/totala/sim/unit-health/src/unit_health.cpp`.
 - Tests: `unit-health-repair-rate`.
 
 ## Full configuration schema

@@ -173,7 +173,11 @@ bool sample_process_memory(void*, MemorySample* out) noexcept {
             sizeof counters
         ))
         return false;
-    out->mapped = counters.PrivateUsage;
+    // PrivateUsage is the process's private commit charge. Where that counter
+    // stays zero, PagefileUsage is the same charge. Both zero is not a report.
+    const auto committed =
+        counters.PrivateUsage != 0 ? counters.PrivateUsage : counters.PagefileUsage;
+    out->mapped = committed;
     out->working_set = counters.WorkingSetSize;
     out->peak_mapped = counters.PeakPagefileUsage;
     out->peak_working_set = counters.PeakWorkingSetSize;

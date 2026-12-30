@@ -196,7 +196,7 @@ void add_row(
     uint32_t column,
     std::vector<keys::Chord> chords
 ) {
-    if (chords.empty())
+    if (chords.empty() || (acts::find(action) != nullptr && !editor.accepts_binding(action)))
         return;
     PasteRow row;
     row.action = std::move(action);
@@ -254,6 +254,10 @@ void take_binding(
                 action,
                 std::string{keys::chord_error_text(error.reason)}
             );
+            continue;
+        }
+        if (editor.accepts_binding(action) && !editor.takes(action, *parsed)) {
+            add_problem(preview, text.line, text.column, action, refused_trigger(editor, action));
             continue;
         }
         chords.push_back(*parsed);

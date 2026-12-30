@@ -20,12 +20,26 @@ declared stable (D31): its headers change whenever a screen needs them to
 ## Entry points
 
 Every header below is public, and each is part of the extension table's
-contract from version 15 (`src/app/include/oa/app/extension.hpp`).
+contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
 
 - `theme.hpp`: Kit 2's tokens and scales, and the metrics of the three
   size classes worked out from them.
-  - The colours (`colour`): a ramp of five surfaces, the bars and wells
-    (`band`, s0 121410), panels and lists (`list`, s1 171a15), raised
+  - The colours (`colour`, `screen_colour`, `hud_colour`) are names. A
+    `Colour` is one of them or a colour of its own, and a table (`Tones`)
+    gives each name its value. The canvas carries the table (`Canvas::tones`),
+    so a layout names colours and only drawing reads them; code that needs
+    red, green and blue asks the canvas (`Canvas::rgba`). A game's record
+    names its table, and no part of the kit asks which game runs. The kit
+    has three: `olive_tones`, `parchment_tones`, letter bronze on light
+    parchment, and `grey_tones`, which a canvas draws in until it is handed
+    another. An alias names another token's tone, so the two cannot drift
+    apart. A tint is a tone laid over the raised surface (`mixed`), at
+    `badge_tint` or `field_ring_tint`. The OA badge's plate, the bone, and
+    absolute black and white are the same in every table. The touch controls
+    keep their own tones (`hud_colour`), also where a byte matches a screen
+    token.
+    The olive bytes are: a ramp of five surfaces, the bars and
+    wells (`band`, s0 121410), panels and lists (`list`, s1 171a15), raised
     surfaces such as the dialog and cards (`panel`, s2 1d2119), hover
     (`hover`, s3 252a21) and selected (`list_selected`, s4 2c3227); the
     rule, the control border and the strong edge (`strong_edge`, 4f5747);
@@ -39,11 +53,16 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
     tinted fills of badges and chips (`ok_tint`, `caution_tint`,
     `danger_tint`, `information_tint`, `brand_tint`: each colour laid over
     the raised surface at `badge_tint`, 16 percent, by `mixed`) and a
-    focused field's soft ring (`field_ring`); and the keys' category tints,
-    kept. The Game files screen's and the folder chooser's tokens
+    focused field's soft ring (`field_ring`); the setup's own marks, a chosen
+    card and it under the pointer (`chosen_card`, `chosen_card_hover`), a step
+    still to come (`step_coming`) and the ring and line at a button it points
+    out (`spot_ring`), which the parchment needs lighter than the other
+    tables' borders; and the keys' category tints.
+    The Game files screen's and the folder chooser's tokens
     (`screen_colour`) are the dialog's: the raised surface behind, the
     hover surface for cards, and the dialog's text, tertiary text, line,
-    lime, amber, red, ink and button text, each a value of its own. The touch controls keep their own (`hud_colour`).
+    accent, lock, danger, ink and button text. `ui-kit-theme` pins every
+    token of every set. `ui-kit-tone-frames` pins a gallery picture of each.
   - The type scale (`TextLevel`: title, label, body and small) and its
     sizes in each class (`Metrics::title_size` and the rest,
     `text_size`); the classic look, the game's bitmap fonts at their two
@@ -79,6 +98,9 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
     screens' own layouts (Settings, the Library, the key editor, the
     pickers) are built on those sizes and do not hold Kit 2's yet: each
     moves to Kit 2's sizes as its shell is rebuilt.
+  - `phone_metrics`: Compact's text and spacing for a window that fills a
+    phone's room (`Frame::phone`, `metrics_in`), with everything a finger
+    touches at least `touch_target`, 44 points, high.
 - `state_colours.hpp`: ok, caution, danger and information, and their
   tinted fills. With colour vision off they are the tokens above. A mode
   substitutes that mode's kit colours. Chips, pills, callouts, line marks,
@@ -105,7 +127,8 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   ideographs, Noto Emoji): `modern_width` is a line's width in points, each
   character's advance at 1x and the tracking; `modern_line` draws it at a
   scale, each character at its 1x pen times the scale, so a line is as wide
-  at every scale as its measure; `modern_capitals` gives its capitals' rows.
+  at every scale as its measure, and letters that are shaped together
+  (Bengali's, Devanagari's) in one piece; `modern_capitals` gives its capitals' rows.
   `text_width`, `tracked_width`, `capitals`, `draw_text` and
   `draw_boxed_text` take that path, the text antialiased with no outline or
   shadow, and `with_stand_ins` leaves the text as it is.
@@ -212,7 +235,8 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   state, `TextField`, is its text and its caret. A picture item draws its
   `PictureLook`'s picture, such as a mod's badge, or else the canvas's icon.
   `StateIcon` names the state icons: a circled check, a circled up-arrow,
-  a download arrow, a key, and the two maker's marks (the OA badge and
+  a download arrow, a key, a magnifier, a globe, a picture, two shelves, and
+  the two maker's marks (the OA badge and
   the bone). `MakerMark` on a list row draws one of those marks under the
   row's state icon. `TagIcon` (`tag_icon.hpp`, which `looks.hpp` includes)
   names the eight catalogue tag icons, `statistics`, `economy`,
@@ -233,6 +257,8 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   rectangles, `fill_corner_rect`, `blend_corner_rect` and
   `ring_corner_rect`, work out each corner from 16 samples a pixel; the
   straight runs between the corners take the share of their first pixel.
+  `blend_outside_corners` blends a colour over the four corners such a shape
+  leaves free.
   A drawing thread keeps each rounded shape's coverage at its size, up to
   512 shapes in 16 MiB, and each state, tag, tool and close icon's, up to
   64 in 1 MiB, the one drawn longest ago making room for a new one, so a
@@ -362,7 +388,10 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   - a list row, in its full form (`list_row_height`, a 28-point badge) and
     its short form (`short_list_row_height`, the Mods row's), with a badge
     picture, letters or a blank badge, a title and its byline, lines cut
-    with "...", an aside, a chip and tags;
+    with "...", an aside, a chip and tags. `icon_button` stands the state
+    icon in a square button, with a face while it can be pressed, and
+    `title_lines` lets a title too wide for its line take more
+    (`list_row_title_lines`);
   - chips in seven states, each a pill: get (outlined), installed, update,
     online and a problem (their colour's tinted fill under words in that
     colour), playing (the accent filled) and a filter, a label such as a
@@ -396,11 +425,18 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
     square and gap as the state icon at the right, and a pill with neither
     is unchanged;
   - a text field, and with the magnifier the search field, its text moved
-    so its caret shows;
+    so its caret shows. Over the hint of an empty field the caret stands
+    before the first letter;
   - tabs with a count, `tab_rects`;
   - cards with a square preview or a placeholder, chips on the preview, a
     title and a subtitle, greyed or not, `card_height` and `card_cells`, a
-    grid of as many columns as fit or of a fixed number;
+    grid of as many columns as fit or of a fixed number; and art cards
+    (`ArtCardLook`, `art_card_layout`, `draw_art_card`) with a wide
+    cover-cropped art banner (`draw_picture_cover`), a neutral framed well
+    holding a wrapped placeholder message when no art is given, a heading in
+    `TextLevel::label`, a wrapped detail line in `TextLevel::small`, and room
+    below for the caller's own controls, `art_card_body_height` giving the
+    body's height for a given height of controls;
   - a hover card with the OA mark (the logo when the canvas carries the icon,
     otherwise the one-bit mark), a title and an aside, label and value
     rows, a quiet block and an arrow from any edge, `hover_card_size`,
@@ -437,9 +473,11 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
     picture keeps keys large enough for their legends. No legend is cut,
     in either picture: one too wide for the regular font is drawn in the
     small font when that fits it whole, a point nearer the key's sides
-    where it needs that, and a named key whose legend still does not fit
+    where it needs that, or in the modern look's narrow letters, and a
+    named key whose legend still does not fit
     takes its geometry's own label (Ent for a long Enter), then a shorter
-    one (Cap for Caps, PU for PgUp, PS for Prt), or none. A Mac's modifier
+    one (Cap for Caps, PU for PgUp, PS for Prt), or none. The arrow keys
+    show arrows in the modern look, whose fonts have them. A Mac's modifier
     key that the look names with its symbol (⌘ Cmd, ⌥ Option) keeps the
     symbol alone where the name does not fit, and a command key the look
     names for its platform (Cmd) never takes the geometry's Win. A
@@ -448,14 +486,19 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
     `keyboard_size(look)` gives either picture's size and `keyboard_draws`
     tells whether it draws a key; each key keeps its control;
   - a mouse picture (`MouseLook`, `draw_mouse`, `add_mouse`, role
-    `mouse_picture`): the body, the buttons and the wheel, and the extra
-    buttons when the look asks;
+    `mouse_picture`): a mouse from above, its front the left and the right
+    button with the grooved wheel and the middle button between them, the
+    side buttons, and the extra buttons when the look asks. A button takes
+    some of its category's tint and shows its mark;
   - a hold ring (`HoldRingLook`, `draw_hold_ring`, `add_hold_ring`, role
     `hold_ring`): filled clockwise from the top, in quarters while
     `reduced_motion` is set.
 
   Each has a draw function and an `add_*` that puts it in a display list
   with its name, kind and Tab place; `paint` draws them.
+- `question_input.hpp` supplies `question_control_key` for questions made of
+  controls. Tab and arrows walk their order. Enter and Space press the
+  marked control. Left and Right can also step a switch.
 - `components_more.hpp`: the notice and the question (the settings
   dialog's notice and prompt): their models, placement at their size class
   (`Notice::size_class`, `Question::size_class`), display lists, pointer,
@@ -478,7 +521,8 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   `progress` and its one control is `<progress>.body`, the same kind of
   area. The spinner is drawn directly and is not a role of the display list.
   A question's `parts` (`QuestionPart`) follow its paragraphs and items in
-  order: a paragraph in the small font in the secondary colour, a callout
+  order: a paragraph in the small font in the secondary colour, a code in a
+  title's size and a frame, both in the accent (`<word>.code`), a callout
   tinted in its tone (`CalloutTone`: ok, caution, danger, information)
   with its mark, or one box across or two side by side (`QuestionBox`), a
   heading over lines each marked done, failed, a bullet or nothing
@@ -632,6 +676,71 @@ whole bar drawn from its `ProgressLook`), `progress_busy`, `backdrop` and
 `sheet`. Their painter is the screen's own; `paint` draws nothing for them on either
 form of the canvas.
 
+## Drawing without the game's art
+
+The kit draws on an RGB `Surface` through `kit::artless`. Its
+`blend_rect` blends a colour over a rectangle. Each
+channel of each pixel becomes the opacity's share of the colour, in 256ths,
+and the rest of the pixel, rounded to the nearest. The rectangle is clipped
+to the surface. An opacity of 0 leaves the pixels and `blend_opaque` paints
+the colour, so it fills as well as tints. The match's "+stats" panel darkens
+the battlefield under it this way. `frontend-renderer` tests it.
+
+`oa/ui/kit/artless.hpp` draws the Open Annihilation settings
+dialog and its OA button on the RGB surface in flat colours. Everything is
+given in source pixels (the 640x480 screen) and drawn through a `Placement`,
+which puts source pixel (0, 0) at a surface pixel and draws each source pixel
+as a square block of `scale` surface pixels; a scale below 1 draws nothing.
+Every primitive clips to the surface, and to the placement's `clip`, a
+rectangle of source pixels, when it is not empty; the settings dialog clips
+the rows of a section that scrolls this way. A surface whose pixels do not
+fill its size is left as it is.
+
+- `fill_source_rect` and `blend_source_rect` fill or blend a rectangle as
+  `blend_rect` does; a fill one pixel high or wide is a hairline, and a
+  blend darkens what lies under the dialog.
+- `draw_bevel` draws a one-pixel raised edge inside a rectangle: light along
+  the top and left, dark along the whole bottom and right, so the top right
+  and bottom left corners are dark. `draw_outline` draws a one-pixel ring.
+- `draw_text` draws text with a game font's glyphs, placed as
+  `oa::formats::fnt::raster_text` places them, in one colour, and returns
+  the pen column after it; `text_width` measures it. Given a plain `Font`,
+  every glyph pixel is drawn in the colour, which suits a one-bit FNT font.
+  Given a `TextFont` from `text_font`, each glyph pixel is blended by its
+  palette colour's brightness: the colour that rings most glyph edges, and
+  anything darker, draws nothing; the brightest colour draws the text
+  colour; the colours between draw in proportion. The game's shaded GUI
+  fonts (`hattfont12`, `hattfont11`) so keep their shading and lose their
+  dark outline, which on a flat panel would thicken every letter into a
+  block. Their glyphs at 0xD7 and 0xB7 are empty boxes.
+- `draw_mark` draws a one-bit picture. `oa_mark_thin` (9x5, strokes one
+  pixel wide) and `oa_mark_bold` (13x7, uprights two pixels wide) hold the
+  letters "OA" of the OA mark.
+- `draw_picture` draws an RGBA picture (`RgbaPicture`), such as the Open
+  Annihilation icon, scaled to fill a rectangle at the surface's own
+  resolution, not in source pixel blocks: each surface pixel shows the
+  alpha-weighted mean of the picture's pixels its share covers, laid over
+  the surface by their mean alpha, so a large picture shrinks smoothly and
+  its clear parts leave the surface as it is.
+
+`load_game_fonts` uses `fnt_font_characters` from `oa/ui/kit/text.hpp`
+to find the bytes each font can draw. For a GUI font read from a GAF, a
+glyph that repeats the box at slot zero counts as missing. The modern
+fonts draw those characters instead. Before that it makes the seventeen
+letters of French, Italian and their neighbours the fonts lack, such as
+À, È and Ê, from the bare letter and another letter's mark, and makes the
+crosses high over the small font's umlauts two dots on their letters.
+`with_stand_ins` writes œ as "oe". No shipped line needs whole-line
+fallback for a missing letter (`ui-kit-game-fonts-data`). Individual
+symbols such as German quotation marks may use the bundled font. At
+fractional scales their advance comes from that face at its drawn size.
+
+The placement rules in `oa/ui/kit/menu_buttons.hpp` put Library and
+Settings together on either game's main menu. The two 48-pixel squares
+sit 12 pixels apart and 12 pixels from the edges of the 640 by 480
+picture. When an overlay covers the bottom corner, the pair moves to
+the top corner on the same side.
+
 ## The canvas's two forms
 
 A `Canvas` draws in one of two forms, and the components keep one set of
@@ -645,9 +754,10 @@ only the primitives know the form.
   100%, 200%, 300% and 400%.
 - The smooth form, a canvas whose `smooth` has a painter, draws with the
   painter of `oa/ui/paint` into an RGBA canvas at a scale in percent
-  (`SmoothCanvas::scale_percent`), in the bundled modern fonts
-  (`SmoothCanvas::fonts`). The OA layer draws with it at 150%, which the
-  game's bitmap fonts cannot take: they are never scaled by a fraction.
+  (`SmoothCanvas::scale_percent`). At 150% Classic keeps the game's glyphs
+  and their widths in points. Each covered point takes the whole pixels
+  between its rounded edges. The bundled fonts (`SmoothCanvas::fonts`)
+  draw missing characters and text in the modern look.
 
 Places stay in points on both. On the smooth form a point's edge is
 `lround(point * scale)` (`to_canvas`, a half away from zero), each edge of
@@ -659,7 +769,7 @@ their first edge. A one-bit mark is a fill of each set point. A coverage
 map is one byte a pixel the form draws at: on the crisp form a rectangle's
 points times the whole scale, on the smooth form the pixels its rounded
 edges cover; so a state icon is worked out at 2x or 1.5x as finely as the
-pixels allow, never scaled up from 1x. Text is drawn
+pixels allow, never scaled up from 1x. Without game fonts, text is drawn
 antialiased at `lround(smooth_text_points * scale)` pixels per em: 12 points
 for the regular font, drawn bold as the game's heavy title, label and value
 font is, and 10 for the small one, so 18 and 15 pixels at 1.5x; tracking is
@@ -754,7 +864,7 @@ takes ([docs/extensions/ui-kit.md](../../../docs/extensions/ui-kit.md#the-galler
   the whole window, on the main menu or in a match; Escape or CLOSE goes
   back to Developer. The automation endpoint names it `oa.gallery`. The
   native check `native-kit-gallery` and a stage's `gallery` line open it
-  too ([src/app/README.md](../../app/README.md)).
+  too ([src/totala/app/README.md](../../totala/app/README.md)).
 
 ## State
 
@@ -809,7 +919,8 @@ the carousel slides flat and the call to action holds a steady ring.
   anywhere on it, the knob included, flips it, as Space does; Left turns
   it Off and Right On. Its Off and On words name its halves to automation
   and are not drawn.
-- Every token's value is pinned by `ui-kit-theme`.
+- Every token of every table is pinned by `ui-kit-theme`, and a gallery
+  picture in each table by `ui-kit-tone-frames`.
 - One wrap. Its rules are the only differences between its callers.
 - The kit never looks text up in the interface catalogue, and it forces no
   case on a word: callers pass what to show, and the words decide whether
@@ -866,7 +977,9 @@ the carousel slides flat and the call to action holds a steady ring.
   the regular font's measure: a caption the fonts draw wider than the
   estimate, as the modern fonts draw Cyrillic capitals, widens its button,
   and one they draw narrower keeps the estimate's place. A row wider than
-  the room between the box's paddings is narrowed from its widest buttons. The pointer and
+  the room between the box's paddings is narrowed from its widest buttons
+  while every caption keeps a space either side; past that the buttons that
+  do not fit beside the last stand in a row above it. The pointer and
   finger functions take the fonts the question is drawn in, so a press
   lands where a button is drawn. Their
   events hit and reach through `hit` and `reach` over the same controls
@@ -940,7 +1053,8 @@ first, including rows the area does not show. The focus leaves that area only
 when nothing in it lies that way, and a move from outside never lands on a
 row the area hides. A control in no scroll area, such as a footer button or
 an entry of a section list, has no area of its own: every control that shows
-is searched at once. Given the scroll areas (`focus_toward` with `areas`),
+is searched at once. For a move out of an area, a control it shows in part
+lies where that part does. Given the scroll areas (`focus_toward` with `areas`),
 the arrows judge every control where it lies with the areas laid out whole:
 a row moved back by its area's offset, a control under an area's view moved
 down by its limit, every row a candidate whether its area shows it or not,
@@ -969,14 +1083,20 @@ it, and the ring shows again there.
 
 ## Tests
 
-`ui-kit-theme` checks every token against Kit 2's value (the screens'
-tokens against the dialog's, the category tints against the values they
-keep, and the tinted fills against their mix), the sizes every class
+`ui-kit-theme` checks every token of the olive table against
+Kit 2's value (the screens' tokens against the dialog's, the category
+tints against the values they keep, and the tinted fills against their
+mix), then the parchment and grey tables against their own bytes, and that
+an alias names its target and a tint is mixed in each table. It also
+checks the sizes every class
 shares (Kit 2's focus ring, window bands, switch and badge, and the
 screens' sizes, 0.7.3's), each class's steps on Kit 2's type, spacing and
 shape scales and what follows from them, the design's table of dialog
 sizes, that Regular and Large differ from Compact in nothing else, and
 that each class's dialog and notices fit the least window of their class.
+`ui-kit-tone-frames` draws the gallery at Compact, 640 by 480 at 1x, in the
+classic look's synthetic font, once in each table of colours, and checks that
+picture against a stored digest.
 `ui-kit-state-colours` checks each mode's good, mid and bad palette indices
 and each state colour, and that the focus ring stays the accent's light.
 `ui-kit-text` checks the UTF-8
@@ -1119,10 +1239,11 @@ one-letter key's legend, in the small font where the regular one is too
 wide, as the whole keyboard at the same size does, where no named key's
 legend is cut: each is drawn whole, shorter, or not at all.
 
-The module's ctests are those fourteen: `ui-kit-theme`, `ui-kit-text`,
-`ui-kit-layout`, `ui-kit-input`, `ui-kit-components`, `ui-kit-chrome`,
-`ui-kit-controls`, `ui-kit-tag-icons`, `ui-kit-keys`, `ui-kit-notices`,
-`ui-kit-smooth`, `ui-kit-rows`, `ui-kit-gallery` and `ui-kit-first-run`,
+The module's ctests are those fifteen: `ui-kit-theme`, `ui-kit-tone-frames`,
+`ui-kit-text`, `ui-kit-layout`, `ui-kit-input`, `ui-kit-components`,
+`ui-kit-chrome`, `ui-kit-controls`, `ui-kit-tag-icons`, `ui-kit-keys`,
+`ui-kit-notices`, `ui-kit-smooth`, `ui-kit-rows`, `ui-kit-gallery` and
+`ui-kit-first-run`,
 none of which needs the game's
 data. Others guard the
 kit from its users: `ui-engine-settings-pixels` and
@@ -1146,7 +1267,7 @@ screens need it to, and the rework that follows is expected, in the
 engine's screens and in any extension that uses it. Each header says so in
 its first comment. From version 15 its public headers are part of the
 extension table's contract (`OA_EXTENSION_API_VERSION`, in
-`src/app/include/oa/app/extension.hpp`): a change to one before 0.8.0, the
+`src/totala/app/include/oa/app/extension.hpp`): a change to one before 0.8.0, the
 first release that carries version 15, keeps 15 and updates the engine's
 own followers and test extensions in the same change; from 0.8.0 on, any
 change to a kit header raises the version.

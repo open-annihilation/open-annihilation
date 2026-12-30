@@ -245,6 +245,10 @@ struct Placement {
     Face face{};
     int32_t pen{};     ///< the pen's column, counted from the line's start
     int32_t advance{}; ///< pixels the pen moves past it, letter spacing included
+    uint32_t start{};  ///< the character's first byte in the line's text
+    /// shaped with the character before it: drawn apart from it, its letters
+    /// neither join nor stand in their places
+    bool joined{};
 };
 
 /// One glyph of a shaped run, in the order it is drawn.
@@ -328,8 +332,18 @@ struct ShapedGlyph {
 /// @return true when a program this one starts would still hold the file
 [[nodiscard]] bool font_file_reaches_a_started_program(const std::filesystem::path& path);
 
+/// Is told a line of text that a font stack is asked to draw, UTF-8.
+using LineObserver = void (*)(std::string_view line);
+
+/// Sets what is told every line that any font stack draws from now on.
+///
+/// For a report of the texts on the screens. Set it before other threads draw.
+///
+/// @param observer the observer, or null for none
+void observe_lines(LineObserver observer) noexcept;
+
 /// The fonts of the stack, opened from one folder, with the glyphs drawn so
-/// far kept for the lines that draw them again.
+/// far, and the runs shaped so far, kept for the lines that draw them again.
 ///
 /// The fonts are read from their files as glyphs are needed. In the Windows
 /// 95 build each file is read whole when the stack opens and then closed.
@@ -352,7 +366,8 @@ class FontStack {
     ///         cannot read a file that is there
     [[nodiscard]] static std::unique_ptr<FontStack> open(const std::filesystem::path& directory);
 
-    /// Adds a pack face, after the ones added already.
+    /// Adds a pack face, after the ones added already, and forgets every
+    /// shaped run.
     ///
     /// @param file the font file
     /// @param role how the face is drawn
@@ -361,7 +376,7 @@ class FontStack {
     ///     scalable font; true when the face was added
     [[nodiscard]] bool add_face(const std::filesystem::path& file, FaceRole role);
 
-    /// Drops every pack face and every glyph drawn from one.
+    /// Drops every pack face, every glyph drawn from one and every shaped run.
     ///
     /// The base faces stay. A face added afterwards may reuse a pack face's
     /// index; the glyphs of the face that left are not drawn for it.
@@ -540,6 +555,25 @@ class FontStack {
     /// The most drawn glyphs a stack keeps; past it, the glyph used longest
     /// ago is forgotten first.
     static constexpr std::size_t kept_glyphs = 4096;
+
+    /// Tells how many runs the stack has shaped since it opened: stretches of
+    /// Bengali or Devanagari letters with nothing between them, a word each as
+    /// a rule. A run drawn or measured again is not shaped again while the
+    /// store holds it.
+    ///
+    /// @return runs shaped; 0 in a build that does not shape
+    [[nodiscard]] std::size_t shaped_runs() const noexcept;
+
+    /// Tells how much memory the shaped runs the stack keeps take, their text
+    /// and the store's own entries counted.
+    ///
+    /// @return bytes, at most kept_shaping_bytes; 0 in a build that does not
+    ///         shape
+    [[nodiscard]] std::size_t cached_shaping_bytes() const noexcept;
+
+    /// The most bytes of shaped runs a stack keeps, room for about two thousand
+    /// words; past it, the runs used longest ago are forgotten first.
+    static constexpr std::size_t kept_shaping_bytes = std::size_t{1024} * 1024;
 
   private:
 

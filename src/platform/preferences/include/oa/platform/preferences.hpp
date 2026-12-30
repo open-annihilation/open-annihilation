@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "oa/platform/preferences/identity.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -46,9 +48,63 @@ std::filesystem::path data_directory();
 /// @param application_support the Application Support folder
 /// @return the folder to use; it need not exist
 std::filesystem::path apple_data_directory(const std::filesystem::path& application_support);
+/// Returns Local AppData's folder for this game: publisher, then the player's folder name.
+///
+/// @param local_appdata the Local AppData folder
+/// @return the folder; it need not exist
+[[nodiscard]] std::filesystem::path
+windows_data_directory(const std::filesystem::path& local_appdata);
+/// Returns the preferences file in a Windows data folder.
+///
+/// @param local_appdata the Local AppData folder
+/// @return the file; it need not exist
+[[nodiscard]] std::filesystem::path
+windows_preferences_file(const std::filesystem::path& local_appdata);
+/// Returns the XDG data folder: `data_home` and the record's XDG folder name.
+///
+/// @param data_home `$XDG_DATA_HOME`, or `$HOME/.local/share`
+/// @return the folder; it need not exist
+[[nodiscard]] std::filesystem::path xdg_data_directory(const std::filesystem::path& data_home);
+/// Returns the preferences file in an XDG config folder.
+///
+/// @param config_home `$XDG_CONFIG_HOME`, or `$HOME/.config`
+/// @return the file; it need not exist
+[[nodiscard]] std::filesystem::path xdg_preferences_file(const std::filesystem::path& config_home);
+/// Which machine's folders default_file, data_directory and documents_directory resolve.
+enum class LocationLayout : uint8_t {
+    host,    ///< this machine
+    apple,   ///< Application Support under LocationRoots::application_support
+    windows, ///< Local AppData under LocationRoots::local_appdata
+    linux,   ///< the XDG folders, and Documents from LocationRoots::home
+};
+
+/// The roots a copied home folder stands in for, while use_location_roots is set.
+struct LocationRoots {
+    /// A macOS Application Support folder.
+    std::filesystem::path application_support{};
+    /// A Windows Local AppData folder.
+    std::filesystem::path local_appdata{};
+    /// `$XDG_CONFIG_HOME`, or the `.config` folder of a copied home.
+    std::filesystem::path config_home{};
+    /// `$XDG_DATA_HOME`, or the `.local/share` folder of a copied home.
+    std::filesystem::path data_home{};
+    /// The home folder. Documents is `home/Documents`, unless a Linux
+    /// user-dirs.dirs under config_home names another.
+    std::filesystem::path home{};
+};
+
+/// Points default_file, data_directory and documents_directory at a copied home.
+///
+/// `LocationLayout::host` uses this machine again. The game never calls this:
+/// a check of a release's folder does, so the same lookups that find a
+/// player's files can be aimed at a copy, on each platform's layout.
+///
+/// @param layout which platform's folders to resolve
+/// @param roots the copy those folders are taken from; ignored for the host
+void use_location_roots(LocationLayout layout, const LocationRoots& roots = {});
 /// The name of the player's own folder, which holds their saved games,
 /// screenshots, films, recordings and mods, inside their Documents folder.
-inline constexpr std::string_view user_folder_name = "Open Annihilation";
+inline constexpr std::string_view user_folder_name = ::oa::platform::application().user_folder;
 /// Returns the player's Documents folder, as the system names it.
 ///
 /// On macOS it is the user's Documents directory as Foundation resolves it.
@@ -85,7 +141,7 @@ std::filesystem::path default_user_folder();
 /// Reads a preferences file.
 ///
 /// Its lines may end in LF or CR LF. Throws std::runtime_error for an unreadable, oversized, corrupt or
-/// duplicate-key file.
+/// duplicate-key file. Choices kept by hold() are read as if the file had them.
 ///
 /// @param file preferences file
 /// @return the key/value map; empty when the file is missing
@@ -105,7 +161,8 @@ enum class SyncFolder : uint8_t {
 /// the disk either way; elsewhere SyncFolder::yes also syncs the folder after
 /// the rename, and a folder that cannot be synced is left as the system keeps
 /// it, the file replaced. Throws std::runtime_error on failure or when the
-/// values exceed the size limits.
+/// values exceed the size limits. A save that succeeds ends what hold() keeps
+/// for the file.
 ///
 /// @param file preferences file
 /// @param values key/value map to store
@@ -113,6 +170,16 @@ enum class SyncFolder : uint8_t {
 void save(
     const std::filesystem::path& file, const Values& values, SyncFolder sync = SyncFolder::no
 );
+/// Keeps choices that save() could not store, for the rest of the run.
+///
+/// Every later load() of the file returns them in place of what the file
+/// still has, so no part of the program goes back to the old choice, and the
+/// next save() of what load() returned stores them. The file is not written.
+/// Throws std::runtime_error when the file cannot be read.
+///
+/// @param file preferences file
+/// @param values what the save was given; the keys that differ from the file are kept
+void hold(const std::filesystem::path& file, const Values& values);
 /// Rewrites a preferences file in place, for a small file that is rewritten often.
 ///
 /// Writes the same format as save(), but straight into the file: no
@@ -151,4 +218,33 @@ struct MusicOptions {
 /// @param[in,out] options music settings; musicvol becomes 0x20 and cdmode 4,
 ///        and bit 0 of the flag word is set when clear, every other bit kept
 void restore_music_defaults(MusicOptions& options) noexcept;
+
+/// The shared key that names the game played last: a game's id or its demo's.
+inline constexpr std::string_view last_game_key = "open-annihilation.last-game";
+
+/// Writes the game played last.
+///
+/// A word that is not the id of a known game or of its demo is ignored.
+///
+/// @param[in,out] values the preferences
+/// @param game_id a game's id or its demo's, such as "totala" or "kingdoms-demo"
+void remember_last_game(Values& values, std::string_view game_id);
+
+/// Reads the game played last.
+///
+/// @param values the preferences
+/// @return a game's id or its demo's, or nullopt when the key is absent or another word
+[[nodiscard]] std::optional<std::string> last_game(const Values& values);
+
+/// The folder one game keeps the player's files in.
+///
+/// Total Annihilation uses `root` unchanged, so saved games stay where they
+/// are. Another game uses the folder its record names inside `root`.
+///
+/// @param root the player's Open Annihilation folder
+/// @param game which game
+/// @return that game's folder
+[[nodiscard]] std::filesystem::path
+game_files_folder(const std::filesystem::path& root, GameId game);
+
 } // namespace oa::platform::preferences

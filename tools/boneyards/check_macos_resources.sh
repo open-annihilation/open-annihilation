@@ -31,8 +31,9 @@ check_macos_resources() {
     expected="$(printf '%s\n' "${names[@]}" | LC_ALL=C sort | tr '\n' ' ')"
     [[ "$resources" == "$expected" ]] || fail "unexpected files in Contents/Resources: $resources"
     if [[ -n "$shipped_brains" ]]; then
-        [[ "$(ls -A "$app/Contents/Resources/brains")" == "classic.oabrain" ]] \
-            || fail "Contents/Resources/brains holds more than classic.oabrain"
+        [[ "$(ls -A "$app/Contents/Resources/brains" | LC_ALL=C sort | tr '\n' ' ')" \
+            == "classic-kingdoms.oabrain classic.oabrain " ]] \
+            || fail "Contents/Resources/brains does not hold classic.oabrain and classic-kingdoms.oabrain alone"
     fi
     cmp -s "$repo_dir/registries/coreprime.yaml" "$app/Contents/Resources/registries/coreprime.yaml" \
         || fail "Contents/Resources/registries/coreprime.yaml differs from the source"

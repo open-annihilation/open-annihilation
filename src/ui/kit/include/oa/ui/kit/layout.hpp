@@ -8,7 +8,7 @@
 // draws. Hit testing reads the list's controls. Drawing reads its items.
 #pragma once
 
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/theme.hpp"
@@ -202,7 +202,18 @@ struct Frame {
     /// default, turns a carousel and pulses a call to action. On, the
     /// carousel slides flat and the call to action holds a steady ring.
     bool reduced_motion{false};
+    /// The area is a phone's: a window fills it, and its controls are as tall
+    /// as a finger needs (phone_metrics).
+    bool phone{false};
 };
+
+/// Returns the metrics a window is laid out with in a frame.
+///
+/// @param frame the frame
+/// @return its class's metrics, or a phone's
+[[nodiscard]] constexpr const Metrics& metrics_in(const Frame& frame) noexcept {
+    return frame.phone ? phone_metrics : metrics_of(frame.size_class);
+}
 
 /// Returns the frame of a viewport.
 ///
@@ -794,7 +805,18 @@ struct Control {
     /// drop-down's items. A part without one is named by its place from 1;
     /// a switch's halves are always off and on (automation_parts).
     std::vector<std::string> parts{};
+    /// Where it is drawn, when `rect` is wider for the arrows' sake, as a
+    /// Settings row's is; empty means `rect` (drawn_rect).
+    Rect drawn{};
 };
+
+/// Returns where a control is drawn, scrolled out of view or not.
+///
+/// @param control the control
+/// @return its own rectangle, not the row's it stands in
+[[nodiscard]] constexpr Rect drawn_rect(const Control& control) noexcept {
+    return control.drawn.width > 0 && control.drawn.height > 0 ? control.drawn : control.rect;
+}
 
 /// How a composite's parts are arranged, and which arrows move among them.
 enum class CompositeAxis : uint8_t {
@@ -889,6 +911,15 @@ hit(const DisplayList& list, Point point, DisabledControl disabled) noexcept;
 /// @return the control, or null when the list has none of that number; the first when it has several
 [[nodiscard]] const Control* control_of(const DisplayList& list, ControlId id) noexcept;
 
+/// Tells whether a press on a control sounds like one of the game's own
+/// buttons: a button, a tab, a link, a switch, a drop-down and a strip do. A
+/// slider, a text field, a scroll bar, a list and its rows, and a control that
+/// takes no press now stay silent.
+///
+/// @param control the control
+/// @return true when its press clicks
+[[nodiscard]] bool clicks(const Control& control) noexcept;
+
 /// A temporary list would be freed before its control is read: name the list.
 const Control* control_of(DisplayList&& list, ControlId id) = delete;
 
@@ -922,10 +953,10 @@ struct Typesetter {
 
 /// A modern-font text's look.
 struct Lettering {
-    float points{};                     ///< its size, in points
-    bool bold{};                        ///< bold
-    Colour colour{screen_colour::text}; ///< its colour
-    TextStyle style{TextStyle::body};   ///< the part it plays
+    float points{};                      ///< its size, in points
+    bool bold{};                         ///< bold
+    Colour colour = screen_colour::text; ///< its colour
+    TextStyle style{TextStyle::body};    ///< the part it plays
 };
 
 /// How a text part's rectangle sits in the room it is given.

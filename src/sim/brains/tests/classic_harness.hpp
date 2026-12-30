@@ -5,6 +5,8 @@
 // The built-in player and Classic each keep a log of section markers and of
 // the squad assigns that happen while the sort section is running.
 #pragma once
+#include "oa/sim/match_brains/detail/match_internal.hpp"
+#include "oa/sim/match_brains/detail/match_seat_hooks.hpp"
 
 #include "oa/sim/brains/seat.hpp"
 #include "oa/sim/match_runtime/seat_hooks.hpp"
@@ -712,8 +714,10 @@ inline oa::sim::brains::ToolSeat open_classic(
 ) {
     oa::sim::brains::ToolSeatSpec spec;
     spec.spec = classic_spec(package);
-    spec.calls = oa::sim::brains::seat_calls_from_computer_host(host);
-    spec.calls.section = note_classic_section;
+    oa::sim::brains::MatchBinding binding;
+    auto& calls = binding.calls;
+    calls = oa::sim::brains::seat_calls_from_computer_host(host);
+    calls.section = note_classic_section;
     knowledge_link = {};
     if (bind != nullptr) {
         if (bind->use_player)
@@ -722,23 +726,36 @@ inline oa::sim::brains::ToolSeat open_classic(
             spec.spec.difficulty = bind->difficulty;
         if (bind->use_level && bind->level != nullptr)
             spec.spec.level = bind->level;
-        spec.calls.build_runs = bind->build_runs;
-        spec.calls.build_run_length = bind->build_run_length;
-        spec.calls.build_kept = bind->build_kept;
+        calls.build_runs = bind->build_runs;
+        calls.build_run_length = bind->build_run_length;
+        calls.build_kept = bind->build_kept;
         if (bind->knowledge_fake != nullptr && bind->knowledge_players != nullptr) {
             knowledge_link.fake = bind->knowledge_fake;
             knowledge_link.players = bind->knowledge_players;
-            spec.calls.knowledge = fake_knowledge;
+            calls.knowledge = fake_knowledge;
         }
         if (bind->install_builds_held)
-            spec.calls.builds_held_until = fake_builds_held_until;
+            calls.builds_held_until = fake_builds_held_until;
     }
     spec.facts = facts;
-    if (!definitions.empty()) {
-        spec.definitions = definitions.data();
-        spec.definition_count = definitions.size();
+    binding.definitions = definitions;
+    if (setup) {
+        binding.setup = *setup;
+        spec.setup_stream = setup->stream_state;
     }
-    spec.setup = setup;
+    spec.binding = &binding;
+    spec.bind = [](oa::sim::brains::Seat& seat, void* context) {
+        using namespace oa::sim::brains;
+        auto& source = *static_cast<MatchBinding*>(context);
+        seat.binding = std::make_shared<MatchBinding>();
+        seat.binding->calls = source.calls;
+        seat.binding->definitions = source.definitions;
+        seat.handed_over = source.setup.handed_over;
+        for (uint8_t i = 0; i < source.setup.draw_count; ++i)
+            seat.binding->draws[i] = source.setup.draws[i].value;
+        seat.setup_draws = {seat.binding->draws.data(), source.setup.draw_count};
+        seat.hooks = world_seat_hooks(seat);
+    };
     oa::data::script_host::ScriptError error;
     std::optional<oa::sim::brains::ToolSeat> opened = oa::sim::brains::ToolSeat::open(spec, error);
     if (!opened)
@@ -749,7 +766,7 @@ inline oa::sim::brains::ToolSeat open_classic(
 /// Runs one Classic tick and throws when the script fails.
 inline void play_classic(oa::sim::brains::ToolSeat& seat, uint32_t turn) {
     oa::data::script_host::ScriptError error;
-    if (!seat.tick(turn, error))
+    if (seat.tick(turn, error) != oa::sim::brains::ToolTurn::played)
         throw std::runtime_error(oa::data::script_host::describe(error));
 }
 

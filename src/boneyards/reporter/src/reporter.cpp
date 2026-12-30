@@ -3,6 +3,8 @@
 
 #include "oa/boneyards/reporter.hpp"
 
+#include "oa/netgame/match_records/report_timer.hpp"
+#include "oa/netgame/match_records/score_report.hpp"
 #include "oa/data/campaign/campaign_file.hpp"
 #include "oa/sim/simulation_state.hpp"
 #include "oa/ui/frontend_multiplayer/connect.hpp"
@@ -93,11 +95,7 @@ bool remote_defeated(const World& world, const Player& player) noexcept {
 // Truncates toward zero to a 64-bit integer and keeps the low 32 bits; NaN
 // and values outside the 64-bit range give 0 (the low half of INT64_MIN).
 int32_t truncated_low32(double value) noexcept {
-    if (!(value > -9.2233720368547758e18 && value < 9.2233720368547758e18))
-        return 0;
-    return static_cast<int32_t>(
-        static_cast<uint32_t>(static_cast<uint64_t>(static_cast<int64_t>(value)))
-    );
+    return oa::netgame::match_records::truncated_low32(value);
 }
 
 // Copies at most size - 1 characters and always terminates; `limit` bounds
@@ -446,27 +444,39 @@ void upload_event(
     const uint8_t local =
         world.game.local_player_index < OA_PLAYER_COUNT ? world.game.local_player_index : 0;
     const bool host = (reporter.players[local].flags & player_flag::host) != 0;
-    if (event == event::game_launched && host) {
-        if (hooks.upload_settings != nullptr)
-            hooks.upload_settings(hooks.context, settings_upload(reporter));
-        for (int32_t index = 0; index < count; ++index) {
-            const ReportPlayer& player = reporter.players[index];
-            if (hooks.upload_player != nullptr)
-                hooks.upload_player(
-                    hooks.context,
-                    PlayerUpload{player.net_id, player.name, player.side, team_code(player.team)}
-                );
-        }
-        reporter.upload_countdown = upload_interval;
+    if (event == event::game_launched) {
+        oa::netgame::match_records::dispatch_listed_launch(
+            host,
+            count,
+            [&] {
+                if (hooks.upload_settings != nullptr)
+                    hooks.upload_settings(hooks.context, settings_upload(reporter));
+            },
+            [&](int32_t index) {
+                const ReportPlayer& player = reporter.players[index];
+                if (hooks.upload_player != nullptr)
+                    hooks.upload_player(
+                        hooks.context,
+                        PlayerUpload{
+                            player.net_id, player.name, player.side, team_code(player.team)
+                        }
+                    );
+            },
+            [&] {
+                reporter.upload_stamp = std::chrono::steady_clock::now();
+                reporter.upload_countdown = upload_interval;
+            }
+        );
     }
     const bool winner = reporter.boards[local].lines[score_line::winner].value != 0;
-    if ((event == event::interval && host) || (event == event::game_ended && winner))
-        for (int32_t index = 0; index < count; ++index)
+    oa::netgame::match_records::dispatch_listed_scores(
+        host, winner, event, count, [&](int32_t index, bool last) {
             if (hooks.upload_score != nullptr)
                 hooks.upload_score(
-                    hooks.context,
-                    score_upload(reporter, static_cast<uint32_t>(index), event == event::game_ended)
+                    hooks.context, score_upload(reporter, static_cast<uint32_t>(index), last)
                 );
+        }
+    );
     if (event == event::game_ended || event == event::session_closed) {
         reporter.upload_countdown = upload_off;
         world.game.password[0] = '\0';
@@ -507,6 +517,7 @@ int32_t alloc_report_tables(Reporter& reporter) noexcept {
 
 void shutdown_reporter(Reporter& reporter, const Hooks& hooks) noexcept {
     reporter.active = 0;
+    reporter.upload_countdown = upload_off;
     if (reporter.library_loaded) {
         if (hooks.close_session != nullptr)
             hooks.close_session(hooks.context);
@@ -589,7 +600,11 @@ int32_t build_score_report(
     int32_t count = 0;
     for (uint32_t index = 0; index < OA_PLAYER_COUNT; ++index) {
         const Player& player = world.game.players[index];
-        if (player.in_use == 0 && player.units_created == 0)
+        if (!oa::netgame::match_records::score_seat_listed(
+                player,
+                [](const Player& row) { return row.in_use != 0; },
+                [](const Player& row) { return row.units_created; }
+            ))
             continue;
         ++count;
         fill_player(reporter, world, index);
@@ -605,7 +620,9 @@ int32_t report_event(
 ) noexcept {
     if (!simulation_permitted(hooks))
         return result::refused;
-    if (reporter.active == 0 && !reporter.library_loaded)
+    if (!oa::netgame::match_records::has_report_destination(
+            reporter.active, reporter.library_loaded
+        ))
         return result::unavailable;
     if (!reporter.buffers)
         return result::no_buffers;
@@ -661,19 +678,29 @@ report_chat(Reporter& reporter, World& world, const char* line, const Hooks& hoo
     return reporter.library.report_chat(reporter.library.context, reporter.players[local], line);
 }
 
-void step_reporter(Reporter& reporter, World& world, const Hooks& hooks) noexcept {
+void step_reporter(
+    Reporter& reporter, World& world, const Hooks& hooks, std::chrono::steady_clock::time_point now
+) noexcept {
     if (!simulation_permitted(hooks))
         return;
-    if (reporter.library_loaded)
-        reporter.library.interval_timer(reporter.library.context);
-    if (!uploads_online(hooks) || reporter.upload_countdown < 0)
-        return;
-    if (reporter.upload_countdown == 0) {
-        report_event(reporter, world, event::interval, route_all, hooks);
-        reporter.upload_countdown = upload_interval;
-        return;
+    using Seconds = std::chrono::seconds;
+    Seconds elapsed{};
+    if (reporter.upload_countdown >= 0 && now > reporter.upload_stamp) {
+        elapsed = std::chrono::duration_cast<Seconds>(now - reporter.upload_stamp);
+        reporter.upload_stamp += elapsed;
     }
-    --reporter.upload_countdown;
+    oa::netgame::match_records::step_report_timer(
+        upload_interval,
+        [&] {
+            if (reporter.library_loaded)
+                reporter.library.interval_timer(reporter.library.context);
+        },
+        [&] { return uploads_online(hooks); },
+        [&] { return reporter.upload_countdown; },
+        [&](int32_t value) { reporter.upload_countdown = value; },
+        [&] { report_event(reporter, world, event::interval, route_all, hooks); },
+        elapsed.count()
+    );
 }
 
 bool reporter_library_loaded(const Reporter& reporter) noexcept {

@@ -29,28 +29,16 @@ bands at zoom 1 (where every tile row can start one) and in at least two
 elsewhere. (The frame's conversion for the window, which a headless run
 does not make, is checked by app-xrgb-conversion.)
 """
-import argparse
 import concurrent.futures
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import fail
+
 
 SEED = 20261001
-# A preferences file's first line, and the enhanced anti-aliasing setting.
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-    '"open-annihilation.content-updates" "never"'
-)
 ANTI_ALIASING_KEY = "open-annihilation.anti-aliasing"
 # The views: window size, zoom, ticks, units each side, frames a second,
 # whether the scroll is held, the anti-aliasing level (1 for off) and
@@ -68,7 +56,7 @@ VIEWS = (
     ("1920x1080", "1", 180, 24, 30, False, 4, True),
 )
 # One drawing thread, then counts that split the rows unevenly and evenly.
-THREAD_COUNTS = (1, 2, 3, 4, 7)
+THREAD_COUNTS = (1, 2, 3, 4, 7, 16)
 # Runs played at once.
 WORKERS = 3
 
@@ -83,27 +71,15 @@ def run(native, game_dir, workdir, view, threads):
     resolution, zoom, ticks, units, frame_rate, scroll, anti_aliasing, busy = view
     name = (f"{resolution}-zoom-{zoom}-ticks-{ticks}-aa-{anti_aliasing}"
             f"{'-busy' if busy else ''}-threads-{threads}")
-    preferences = workdir / f"{name}.conf"
-    if anti_aliasing != 1:
-        preferences.write_text(
-            f'{PREFERENCES_HEADER}\n"{ANTI_ALIASING_KEY}" "{anti_aliasing}"\n'
-        )
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--preferences-file", str(preferences),
-         "--match-ticks", str(ticks), "--combat", str(units), "--seed", str(SEED),
-         *(["--busy-combat"] if busy else []),
-         "--frame-rate", str(frame_rate), *(["--scroll-camera"] if scroll else []),
-         "--resolution", resolution, "--zoom", zoom, "--draw-threads", str(threads)],
-        cwd=workdir, timeout=900, check=False, capture_output=True, text=True,
-    )
-    if result.returncode != 0:
-        print(result.stdout + result.stderr, end="")
-        raise SystemExit(f"{name}: the run exited with {result.returncode}")
+    result = native_check.play(
+        native, game_dir, workdir, name, "--headless-check", "--match-ticks", ticks, "--combat", units,
+        "--seed", SEED, *(["--busy-combat"] if busy else []), "--frame-rate", frame_rate,
+        *(["--scroll-camera"] if scroll else []), "--resolution", resolution, "--zoom", zoom,
+        "--draw-threads", threads,
+        rows=None if anti_aliasing == 1 else [(ANTI_ALIASING_KEY, anti_aliasing)])
     match = RUN_LINE.search(result.stdout)
     if match is None:
-        print(result.stdout + result.stderr, end="")
-        raise SystemExit(f"{name}: the run printed no frame run line")
+        fail(result, f"{name}: the run printed no frame run line")
     if int(match[3]) != threads:
         raise SystemExit(f"{name}: drew on {match[3]} threads, not {threads}")
     bands = int(match[4])
@@ -116,16 +92,10 @@ def run(native, game_dir, workdir, view, threads):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="native-draw-threads-",
-                                     dir=args.scratch_root.resolve()) as temporary:
+    args = native_check.arguments(__doc__)
+    native = args.native
+    game_dir = args.game_dir
+    with tempfile.TemporaryDirectory(prefix="native-draw-threads-", dir=args.scratch_root) as temporary:
         workdir = Path(temporary)
         with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
             futures = {(view, threads): pool.submit(run, native, game_dir, workdir, view, threads)
@@ -152,4 +122,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "draw threads")

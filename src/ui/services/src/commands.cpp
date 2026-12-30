@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/ui/services/commands.hpp"
-#include "oa/base/text.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -23,6 +22,8 @@ bool is_digit(char c) noexcept {
     return c >= '0' && c <= '9';
 }
 
+} // namespace
+
 char lower_ascii(char c) noexcept {
     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
 }
@@ -38,37 +39,47 @@ bool equal_nocase(const char* a, const char* b) noexcept {
     }
 }
 
-const CommandEntry* find_command(const CommandTable* table, const char* name) noexcept {
-    for (std::size_t i = 0; i < table->count; ++i) {
-        if (equal_nocase(table->entries[i].name, name)) {
-            return &table->entries[i];
-        }
+int compare_nocase(const char* a, const char* b) noexcept {
+    auto left = static_cast<unsigned char>(lower_ascii(*a));
+    auto right = static_cast<unsigned char>(lower_ascii(*b));
+    while (*a != '\0' && left == right) {
+        ++a;
+        ++b;
+        left = static_cast<unsigned char>(lower_ascii(*a));
+        right = static_cast<unsigned char>(lower_ascii(*b));
     }
-    return nullptr;
+    return static_cast<int>(left) - static_cast<int>(right);
 }
-
-} // namespace
 
 void token_line_clear(TokenLine* line) noexcept {
     line->count = 0;
 }
 
 void token_line_parse(TokenLine* line, const char* begin, const char* end) noexcept {
+    line->count = split_token_line(line->tokens, line->text, begin, end);
+}
+
+int32_t split_token_line(
+    std::span<const char*> words,
+    char (&text)[token_text_limit + 2],
+    const char* begin,
+    const char* end
+) noexcept {
     if (end == nullptr) {
         end = begin + std::strlen(begin);
     }
     std::size_t used = 0;
-    line->count = 0;
+    int32_t count = 0;
     while (begin != end) {
         while (begin != end && is_space(*begin)) {
             ++begin;
         }
         if (begin == end || *begin == comment_marker) {
-            return;
+            return count;
         }
-        if (line->count < token_slot_count) {
-            line->tokens[line->count] = &line->text[used];
-            ++line->count;
+        if (static_cast<std::size_t>(count) < words.size()) {
+            words[count] = &text[used];
+            ++count;
         }
         bool buffer_full = false;
         while (begin != end && !is_space(*begin) && *begin != comment_marker) {
@@ -76,13 +87,14 @@ void token_line_parse(TokenLine* line, const char* begin, const char* end) noexc
                 buffer_full = true;
                 break;
             }
-            line->text[used++] = *begin++;
+            text[used++] = *begin++;
         }
-        line->text[used++] = '\0';
+        text[used++] = '\0';
         if (buffer_full) {
-            return;
+            return count;
         }
     }
+    return count;
 }
 
 const char* token_line_get(const TokenLine* line, int32_t index, const char* fallback) noexcept {
@@ -108,14 +120,18 @@ double token_line_get_double(const TokenLine* line, int32_t index, float fallbac
 
 void token_line_expand_arguments(TokenLine* line, const TokenLine* arguments) noexcept {
     for (int32_t i = 0; i < line->count; ++i) {
-        if (line->tokens[i][0] != argument_marker) {
-            continue;
-        }
-        const int32_t index = parse_int(line->tokens[i] + 1);
-        if (arguments != nullptr && index > -1 && index < arguments->count) {
+        const auto index = token_argument_index(line->tokens[i], arguments ? arguments->count : 0);
+        if (index >= 0) {
             line->tokens[i] = arguments->tokens[index];
         }
     }
+}
+
+int32_t token_argument_index(const char* word, int32_t count) noexcept {
+    if (*word != argument_marker)
+        return -1;
+    const int32_t index = parse_int(word + 1);
+    return index >= 0 && index < count ? index : -1;
 }
 
 int32_t parse_int(const char* text) noexcept {
@@ -185,25 +201,6 @@ std::size_t text_line_offset(const char* text, std::size_t length, int32_t line)
     return offset;
 }
 
-bool command_table_set(
-    CommandTable* table, const char* name, CommandHandler handler, uint32_t mask
-) noexcept {
-    if (std::strlen(name) >= command_name_capacity) {
-        return false;
-    }
-    CommandEntry* entry = const_cast<CommandEntry*>(find_command(table, name));
-    if (entry == nullptr) {
-        if (table->count >= command_table_capacity) {
-            return false;
-        }
-        entry = &table->entries[table->count++];
-        oa::base::text::copy_terminated(entry->name, name);
-    }
-    entry->handler = handler;
-    entry->mask = mask;
-    return true;
-}
-
 bool command_table_register(CommandTable* table, const CommandRegistration* list) noexcept {
     bool all = true;
     for (; list->name != nullptr; ++list) {
@@ -225,19 +222,29 @@ void command_table_clear_fallback(CommandTable* table) noexcept {
 }
 
 uint32_t command_dispatch(const CommandTable* table, TokenLine* line, uint32_t mask) noexcept {
-    if (line->count <= 0) {
-        return 0;
-    }
-    const CommandEntry* entry = find_command(table, token_line_get(line, 0, ""));
-    if (entry != nullptr && (mask & entry->mask) != 0) {
-        entry->handler(line);
-        return entry->mask;
-    }
-    if (table->fallback != nullptr && (mask & table->fallback_mask) != 0) {
-        table->fallback(line);
-        return table->fallback_mask;
-    }
-    return 0;
+    return command_dispatch_choice<CommandHandler>(
+        line->count <= 0,
+        mask,
+        [&](CommandChoice<CommandHandler>& chosen) {
+            const CommandEntry* entry = find_command(table, token_line_get(line, 0, ""));
+            if (entry == nullptr)
+                return false;
+            chosen.handler = entry->handler;
+            chosen.mask = entry->mask;
+            return true;
+        },
+        [&](CommandChoice<CommandHandler>& chosen) {
+            if (table->fallback == nullptr)
+                return false;
+            chosen.handler = table->fallback;
+            chosen.mask = table->fallback_mask;
+            return true;
+        },
+        [&](const CommandChoice<CommandHandler>& chosen) {
+            chosen.handler(line);
+            return true;
+        }
+    );
 }
 
 uint32_t command_run_script(

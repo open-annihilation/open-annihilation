@@ -57,6 +57,24 @@ struct Thresholds {
     OneFingerDrag one_finger_drag{OneFingerDrag::box}; ///< a drag begun without a hold
 };
 
+/// The last completed tap. Only a single tap can begin a double tap.
+struct LastTap {
+    float x{};          ///< canvas pixels
+    float y{};          ///< canvas pixels
+    uint64_t lift_ns{}; ///< time the finger lifted
+    uint8_t taps{};     ///< 0 without a tap, 1 or 2 otherwise
+
+    /// Counts a tap at a point, also usable at landing before the finger lifts.
+    ///
+    /// @param rules the time and distance limits
+    /// @param at_x column in canvas pixels
+    /// @param at_y row in canvas pixels
+    /// @param down_ns when the finger landed, in nanoseconds
+    /// @return 2 for a second quick tap nearby, 1 otherwise
+    [[nodiscard]] uint8_t
+    count(const Thresholds& rules, float at_x, float at_y, uint64_t down_ns) const noexcept;
+};
+
 /// What a gesture is.
 enum class GestureKind : uint8_t {
     press,          ///< first finger landed at x,y
@@ -104,7 +122,7 @@ struct Gesture {
     float turn{};       ///< twist_moved: degrees since the previous twist event
     float velocity_x{}; ///< pan_ended: canvas pixels per second
     float velocity_y{}; ///< pan_ended: canvas pixels per second
-    uint8_t taps{};     ///< tap: 1, or 2 for a double tap
+    uint8_t taps{};     ///< tap count at landing (press) or lift (tap)
     DragRole role{DragRole::box}; ///< drag_*: what the drag does
     bool from_hold{};             ///< drag_began after hold_started (always role box)
     uint64_t time_ns{};           ///< when it happened, on the samples' clock
@@ -267,10 +285,7 @@ class Recogniser {
     DragRole drag_role_{DragRole::box};         ///< the running drag's role
     float drag_x_{};                            ///< canvas pixels at the previous drag event
     float drag_y_{};                            ///< canvas pixels at the previous drag event
-    bool tap_chain_{};                          ///< the previous tap may start a double tap
-    float tap_x_{};                             ///< canvas pixels of the previous tap
-    float tap_y_{};                             ///< canvas pixels of the previous tap
-    uint64_t tap_lift_ns_{};                    ///< when the previous tap lifted
+    LastTap last_tap_{};                        ///< the previous tap, cleared by a drag or hold
     float pair_start_x_{};                      ///< the pair's centroid at the second landing
     float pair_start_y_{};                      ///< the pair's centroid at the second landing
     float pair_start_spread_{};                 ///< the pair's spread at the second landing
@@ -290,6 +305,24 @@ class Recogniser {
     std::array<PanSample, pan_history> pan_samples_{}; ///< ring of recent centroids
     uint8_t pan_sample_count_{};                       ///< samples held, up to pan_history
     uint8_t pan_sample_next_{};                        ///< the ring slot written next
+};
+
+/// The map's own motion after two fingers dragged it: it goes on at their speed and slows down.
+struct Coast {
+    float x{}; ///< canvas pixels per second, as Gesture::velocity_x
+    float y{}; ///< canvas pixels per second
+
+    /// Moves time on and slows the motion, which stops once it is slow.
+    ///
+    /// @param seconds the time since the last call
+    /// @param px_per_point canvas pixels per point
+    /// @return the canvas pixels moved on each axis, as Gesture::dx and dy
+    std::array<float, 2> step(double seconds, float px_per_point) noexcept;
+
+    /// Tells whether it still moves.
+    ///
+    /// @return true until it stops
+    [[nodiscard]] bool moving() const noexcept { return x != 0.0F || y != 0.0F; }
 };
 
 } // namespace oa::ui::touch_gestures

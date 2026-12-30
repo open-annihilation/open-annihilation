@@ -144,6 +144,8 @@ SENTENCES = {
         "Ground units can be told to guard an aircraft, and help it build and repair.",
     "orders.factory-prequeue":
         "Factories take builds and move orders while they are still being built.",
+    "orders.factory-repeat":
+        "Factories can repeat the units they build, and pause production without losing the unit they have started.",
     "orders.patrol-reclaim-thresholds":
         "Each player sets how low metal and energy must run before patrolling builders reclaim.",
     "air.no-repair-retreat-flag":
@@ -319,6 +321,10 @@ SENTENCES = {
         "The health bar under a unit changes through five colours instead of three.",
     "ui.unit-counters":
         "Shows a unit's stockpiled shots and a transport's load above its health bar.",
+    "ui.self-destruct-countdown":
+        "Shows the count a self-destructing unit has left as a number above it.",
+    "ui.select-commander-at-start":
+        "Selects your commander, or in Kingdoms your monarch, when a battle starts.",
     "ui.aircraft-repair-spray":
         "A repairing aircraft sprays nanolathe only while the repair goes on.",
     "ui.chat-layout":
@@ -365,6 +371,8 @@ SENTENCES = {
         "Sets how many weapon ids a mod may number. Raised past 256, the profile plays only on Open Annihilation.",
     "limits.sides":
         "Sets how many sides the game loads. Raised past five, the profile plays only on Open Annihilation.",
+    "limits.map-side":
+        "Sets how many attribute cells a map may have on a side. Raised past 1,280, the profile plays only on Open Annihilation.",
 }
 
 # The heading of a limit's page. The registry gives a limit no title.
@@ -378,6 +386,7 @@ LIMIT_TITLES = {
     "limits.category-mask-types": "Category Mask Types",
     "limits.weapon-types": "Weapon Types",
     "limits.sides": "Sides",
+    "limits.map-side": "Map Side",
 }
 
 # What each script extension gives a unit script: the title of its page,

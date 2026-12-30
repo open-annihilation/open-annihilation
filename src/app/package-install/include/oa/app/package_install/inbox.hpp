@@ -17,6 +17,10 @@
 #include <string>
 #include <vector>
 
+namespace oa::app {
+struct StartOptions;
+} // namespace oa::app
+
 namespace oa::app::package_install {
 
 /// A package waiting to be installed, and where it came from.
@@ -38,8 +42,10 @@ void post_package_file(const std::filesystem::path& file, const Origin& origin =
 /// Takes the next package, oldest first, and notes it as the one being
 /// installed until finish_package_file.
 ///
+/// @param origin when set, leave the other queue to its own handler
 /// @return the package; nothing when none waits
-[[nodiscard]] std::optional<OpenedPackage> take_package_file();
+[[nodiscard]] std::optional<OpenedPackage>
+take_package_file(std::optional<OriginKind> origin = std::nullopt);
 
 /// Returns the next package, oldest first, without taking it or noting it
 /// as the one being installed.
@@ -86,9 +92,8 @@ void finish_package_file();
 /// @return true while one does
 [[nodiscard]] bool package_files_waiting();
 
-/// Tells whether a file is one of the seven the game installs or adds: a .oamod, .oalang,
-/// .oamap, .oamut, .oabrain, .oakeys or .oareg file, by its extension, without case. A .oalaunch launch file, which the
-/// game also opens, is not one of them.
+/// Recognises installed file types and package kinds by extension without case.
+/// Network launch files and replays have their own handlers.
 ///
 /// @param file the file
 /// @return true when the extension is one of those
@@ -112,14 +117,14 @@ void post_registry_file(const std::filesystem::path& file);
 /// @return true while one does
 [[nodiscard]] bool registry_files_waiting();
 
-/// Tells whether a file is a replay the game opens: a .oademo or a .tad file, by its
+/// Tells whether a file is a replay the game opens: a .oademo, .tad or .tkd file, by its
 /// extension, without case. It is not one of the seven opens_file names.
 ///
 /// @param file the file
 /// @return true when the extension is one of those
 [[nodiscard]] bool opens_replay(const std::filesystem::path& file);
 
-/// Queues a .oademo or a .tad file to be copied into Replays once the main menu shows.
+/// Queues a .oademo, .tad or .tkd file to be copied into Replays once the main menu shows.
 /// A path already queued is not queued again: it is made absolute, then canonical as
 /// far as it exists, then lexically normal, before it is compared.
 ///
@@ -136,8 +141,13 @@ void post_replay_file(const std::filesystem::path& file);
 /// @return true while one does
 [[nodiscard]] bool replay_files_waiting();
 
+/// Queues files a second start handed to this process.
+///
+/// @return true when the window should be brought forward
+[[nodiscard]] bool collect_handed_files();
+
 /// Queues a file the game was opened with. A .oareg file, in any case, goes to the
-/// add-registry queue (post_registry_file); a .oademo or a .tad file goes to the
+/// add-registry queue (post_registry_file); a .oademo, .tad or .tkd file goes to the
 /// replay queue (post_replay_file); anything else goes to the package queue
 /// (post_package_file). This is the only place that chooses the queue.
 ///
@@ -234,5 +244,19 @@ void set_handoff_folder(const std::filesystem::path& folder);
 ///
 /// @return the folder; nothing when the process holds no instance lock
 [[nodiscard]] std::optional<std::filesystem::path> handoff_folder();
+
+/// Refuses the files a start opens itself (--open, or named on their own)
+/// in a run nobody watches: on SDL's dummy or offscreen video driver, or
+/// under CI (unattended_environment). Each is asked about before it
+/// installs, and that question never shows there, so the files would wait
+/// in the inbox for good. A replay (.oademo or .tad) asks nothing and is
+/// let through. --check-mod-install answers the questions itself, and a
+/// start that hands its files to the copy already running does not open
+/// them. Headless and unattended runs are refused by parse_options.
+///
+/// @param options the parsed command line
+/// @param nobody_watches the run is on such a driver or under CI
+/// @throws std::runtime_error naming the file and why it was refused
+void refuse_files_nobody_answers(const StartOptions& options, bool nobody_watches);
 
 } // namespace oa::app::package_install

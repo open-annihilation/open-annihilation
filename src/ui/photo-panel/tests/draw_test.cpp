@@ -17,7 +17,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/photo_panel/crop.hpp"
@@ -50,7 +50,7 @@ namespace png = oa::formats::png;
 namespace sha256 = oa::base::sha256;
 
 /// The battlefield this test fills before the panel is drawn.
-constexpr kit::Colour kSand{0xc4, 0xa8, 0x74};
+constexpr oa::ui::paint::Rgba kSand{0xc4, 0xa8, 0x74, 0xff};
 
 /// One picture.
 struct Scene {
@@ -262,7 +262,7 @@ renderer::Surface draw_scene(const Scene& scene, kit::Fonts fonts) {
         static_cast<std::size_t>(scene.width) * static_cast<std::size_t>(scene.height) * 3U, 0
     );
     fill_sand(surface);
-    kit::Canvas canvas;
+    kit::Canvas canvas{.tones = &kit::olive_tones};
     canvas.surface = &surface;
     canvas.placement = {0, 0, 1, {}};
     canvas.fonts = &fonts;

@@ -1,0 +1,274 @@
+open-annihilation reference cases, format 1
+checksum 1b3d3cd80874573d
+What the game does in fixed cases, for picture_copies_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+clipped cases 8
+name	dst_arg	src_arg	x	y	dst_width	dst_height	dst_pitch	dst_pixels	src_width	src_height	src_pitch	src_pixels	first_change	change_count
+aligned	0:0	1:0	0	1	10	6	12	2:0	8	4	10	3:0	0	32
+trim left and top	0:0	1:0	-3	-2	10	6	12	2:0	8	4	10	3:0	32	10
+trim far edges	0:0	1:0	7	4	10	6	12	2:0	8	4	10	3:0	42	6
+last pixel	0:0	1:0	9	5	10	6	12	2:0	8	4	10	3:0	48	1
+above	0:0	1:0	1	-4	10	6	12	2:0	8	4	10	3:0	49	0
+left	0:0	1:0	-8	1	10	6	12	2:0	8	4	10	3:0	49	0
+right	0:0	1:0	10	2	10	6	12	2:0	8	4	10	3:0	49	0
+below	0:0	1:0	0	6	10	6	12	2:0	8	4	10	3:0	49	0
+
+clipped changes 49
+buffer	offset	value
+2	12	0x50
+2	13	0xff
+2	14	0x23
+2	15	0x4e
+2	16	0x4f
+2	17	0x00
+2	18	0x51
+2	19	0xac
+2	24	0xfe
+2	25	0x23
+2	26	0x50
+2	27	0x4f
+2	28	0x4e
+2	29	0xff
+2	30	0x23
+2	31	0x55
+2	36	0x23
+2	37	0x52
+2	38	0x23
+2	39	0x00
+2	40	0x51
+2	41	0xcb
+2	42	0x4f
+2	43	0x4e
+2	48	0x12
+2	49	0x55
+2	50	0x4f
+2	51	0x4e
+2	52	0x23
+2	53	0x7a
+2	54	0xff
+2	55	0x23
+2	0	0x00
+2	1	0x51
+2	2	0xcb
+2	3	0x4f
+2	4	0x4e
+2	12	0x4e
+2	13	0x23
+2	14	0x7a
+2	15	0xff
+2	16	0x23
+2	55	0x50
+2	56	0xff
+2	57	0x23
+2	67	0xfe
+2	68	0x23
+2	69	0x50
+2	69	0x50
+
+plain_rows cases 8
+name	out_arg	pitch	pos_arg	stream_arg	area_arg	pos_x1	pos_y1	pos_x2	pos_y2	area_x1	area_y1	area_x2	area_y2	first_change	change_count
+literal skip fill and empty row	0:0	17	1:0	2:0	3:0	2	1	-7	-8	0	0	11	2	0	16
+inside literal to inside fill	0:0	17	1:0	2:0	3:0	2	1	-7	-8	1	0	8	0	16	5
+inside skip	0:0	17	1:0	2:0	3:0	2	1	-7	-8	5	0	10	0	21	4
+inside fill	0:0	17	1:0	2:0	3:0	2	1	-7	-8	8	0	11	0	25	3
+skip two rows and trim literal	0:0	17	1:0	2:0	3:0	2	1	-7	-8	2	2	7	2	28	4
+at command boundary	0:0	17	1:0	2:0	3:0	2	1	-7	-8	3	2	9	2	32	5
+empty width	0:0	17	1:0	2:0	3:0	2	1	-7	-8	4	0	3	0	37	0
+empty height	0:0	17	1:0	2:0	3:0	2	1	-7	-8	1	1	8	0	37	0
+
+plain_rows changes 37
+buffer	offset	value
+0	19	0x4f
+0	20	0x4e
+0	21	0xff
+0	22	0x23
+0	26	0x51
+0	27	0x51
+0	28	0x51
+0	29	0x51
+0	53	0x50
+0	54	0x50
+0	55	0x50
+0	58	0x59
+0	59	0x4e
+0	60	0xff
+0	61	0x4f
+0	62	0x23
+0	19	0x4e
+0	20	0xff
+0	21	0x23
+0	25	0x51
+0	26	0x51
+0	21	0x51
+0	22	0x51
+0	23	0x51
+0	24	0x51
+0	19	0x51
+0	20	0x51
+0	21	0x51
+0	19	0x50
+0	22	0x59
+0	23	0x4e
+0	24	0xff
+0	21	0x59
+0	22	0x4e
+0	23	0xff
+0	24	0x4f
+0	25	0x23
+
+overlap_clipped cases 1
+name	dst_arg	src_arg	x	y	dst_width	dst_height	dst_pitch	dst_pixels	src_width	src_height	src_pitch	src_pixels	first_change	change_count
+one byte forward	0:0	1:0	0	0	8	1	12	2:4	8	1	12	2:3	0	8
+
+overlap_clipped changes 8
+buffer	offset	value
+2	4	0x54
+2	5	0x65
+2	6	0x76
+2	7	0x87
+2	8	0x87
+2	9	0xa9
+2	10	0xba
+2	11	0xcb
+
+widths_clipped cases 6
+name	dst_arg	src_arg	x	y	dst_width	dst_height	dst_pitch	dst_pixels	src_width	src_height	src_pitch	src_pixels	first_change	change_count
+unaligned four	0:0	1:0	0	0	4	2	12	2:5	4	2	12	2:4	0	8
+six pixels	0:0	1:0	0	0	6	2	12	2:4	6	2	12	2:3	8	12
+odd width	0:0	1:0	0	0	5	2	12	2:4	5	2	12	2:3	20	10
+two pixels	0:0	1:0	0	0	2	1	12	2:6	2	1	12	2:5	30	2
+four after trim	0:0	1:0	-1	0	5	1	12	2:4	5	1	12	2:2	32	4
+aligned first row only	0:0	1:0	0	0	4	2	11	2:4	4	2	11	2:3	36	8
+
+widths_clipped changes 44
+buffer	offset	value
+2	5	0x65
+2	6	0x65
+2	7	0x65
+2	8	0x65
+2	17	0x31
+2	18	0x31
+2	19	0x31
+2	20	0x31
+2	4	0x54
+2	5	0x54
+2	6	0x54
+2	7	0x54
+2	8	0x54
+2	9	0x54
+2	16	0x20
+2	17	0x20
+2	18	0x20
+2	19	0x20
+2	20	0x20
+2	21	0x20
+2	4	0x54
+2	5	0x54
+2	6	0x54
+2	7	0x54
+2	8	0x54
+2	16	0x20
+2	17	0x20
+2	18	0x20
+2	19	0x20
+2	20	0x20
+2	6	0x76
+2	7	0x76
+2	4	0x54
+2	5	0x65
+2	6	0x76
+2	7	0x87
+2	4	0x54
+2	5	0x65
+2	6	0x76
+2	7	0x87
+2	15	0x0f
+2	16	0x20
+2	17	0x31
+2	18	0x42
+
+short_plain_rows cases 1
+name	out_arg	pitch	pos_arg	stream_arg	area_arg	pos_x1	pos_y1	pos_x2	pos_y2	area_x1	area_y1	area_x2	area_y2	first_change	change_count
+literal extends past row length	0:0	17	1:0	2:0	3:0	2	1	-7	-8	0	0	3	0	0	4
+
+short_plain_rows changes 4
+buffer	offset	value
+0	19	0x4f
+0	20	0x4e
+0	21	0xff
+0	22	0x23
+
+pairs cases 4
+name	out_arg	pitch	pos_arg	stream_arg	area_arg	pos_x1	pos_y1	pos_x2	pos_y2	area_x1	area_y1	area_x2	area_y2	first_change	change_count
+odd clipped pairs	1:0	15	0:0	1:0	2:0	4	0	12	0	0	0	4	0	0	5
+inside literal	1:0	15	0:0	1:0	2:0	5	0	12	0	1	0	4	0	5	4
+one pixel	1:0	15	0:0	1:0	2:0	4	0	12	0	0	0	0	0	9	1
+even pairs	1:0	15	0:0	1:0	2:0	4	0	12	0	0	0	3	0	10	4
+
+pairs changes 14
+buffer	offset	value
+1	4	0x01
+1	5	0x02
+1	6	0x02
+1	7	0x04
+1	8	0x04
+1	5	0x02
+1	6	0x03
+1	7	0x03
+1	8	0x05
+1	4	0x01
+1	4	0x01
+1	5	0x02
+1	6	0x02
+1	7	0x04
+
+edge_rows cases 11
+name	out_arg	pitch	pos_arg	stream_arg	area_arg	pos_x1	pos_y1	pos_x2	pos_y2	area_x1	area_y1	area_x2	area_y2	first_change	change_count
+length locates next row	0:0	17	1:0	2:0	3:0	2	1	-7	-8	0	0	3	1	0	8
+start second row	0:0	17	1:0	2:0	3:0	2	1	-7	-8	0	1	3	1	8	4
+empty then fill	0:0	17	1:0	2:0	3:0	2	1	-7	-8	0	0	2	1	12	3
+negative column	0:0	17	1:0	2:0	3:0	2	1	-7	-8	-2	0	0	0	15	3
+last of repeat	0:0	17	1:0	2:0	3:0	2	1	-7	-8	2	0	2	0	18	1
+first two repeat	0:0	17	1:0	2:0	3:0	2	1	-7	-8	0	0	1	0	19	2
+last of literal	0:0	17	1:0	2:0	3:0	2	1	-7	-8	3	0	3	0	21	1
+end in skip	0:0	17	1:0	2:0	3:0	2	1	-7	-8	3	0	4	0	22	0
+skip then single	0:0	17	1:0	2:0	3:0	2	1	-7	-8	3	0	3	0	22	1
+zero run and literal	0:0	17	1:0	2:0	3:0	2	1	-7	-8	0	0	0	0	23	1
+exact skip	0:0	17	1:0	2:0	3:0	2	1	-7	-8	0	0	2	0	24	0
+
+edge_rows changes 24
+buffer	offset	value
+0	19	0x0d
+0	20	0x02
+0	21	0x00
+0	22	0x0e
+0	36	0x39
+0	37	0x39
+0	38	0x39
+0	39	0x39
+0	19	0x39
+0	20	0x39
+0	21	0x39
+0	22	0x39
+0	36	0x52
+0	37	0x52
+0	38	0x52
+0	19	0x52
+0	20	0x52
+0	21	0x52
+0	19	0x52
+0	19	0x52
+0	20	0x52
+0	19	0x04
+0	19	0xce
+0	19	0xab
+
+outside cases 6
+name	dst_arg	src_arg	x	y	dst_width	dst_height	dst_pitch	dst_pixels	src_width	src_height	src_pitch	src_pixels
+above	0:0	1:0	1	-4	10	6	12	0	8	4	10	0
+left	0:0	1:0	-8	1	10	6	12	0	8	4	10	0
+right	0:0	1:0	10	2	10	6	12	0	8	4	10	0
+below	0:0	1:0	0	6	10	6	12	0	8	4	10	0
+beyond right	0:0	1:0	11	1	10	6	12	0	8	4	10	0
+beyond top	0:0	1:0	1	-6	10	6	12	0	8	4	10	0

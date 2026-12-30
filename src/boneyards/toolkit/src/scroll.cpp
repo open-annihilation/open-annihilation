@@ -6,8 +6,10 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "draw_access.hpp"
 #include "list.hpp"
 #include "oa/boneyards/toolkit.hpp"
+#include "oa/ui/toolkit/scroll.hpp"
 #include "ops_defaults.hpp"
 
 namespace oa::boneyards {
@@ -15,190 +17,167 @@ namespace {
 
 constexpr int32_t k_slider_default_range = 100;
 constexpr int32_t k_slider_default_index = 50;
-constexpr int32_t k_slider_repeat_delay = 15; // pulses before auto-repeat
-constexpr int32_t k_list_default_capacity = 500;
-const char* const k_dec_button = "decbutton";
-const char* const k_inc_button = "incbutton";
-const char* const k_thumb = "sbutton";
-const char* const k_list_slider = "slider";
 
 void destroy_record(Window* self) {
     window_release(self);
     std::free(self);
 }
 
-bool horizontal(const Window* w) {
-    return w->height < w->width;
-}
-
-// Background image or colour, focus frame, then children.
-bool draw_body(Window* self, bool focus_frame) {
-    const int32_t state = self->states.current;
-    const Handle image =
-        state >= 0 && state < self->states.count ? self->states.images[state] : k_no_handle;
-    if (image < 0) {
-        if (self->color >= 0) {
-            color_fill(self->x, self->y, self->width, self->height, self->color);
-        }
-    } else {
-        image_draw(self->x, self->y, self->width, self->height, image);
-    }
-    if (focus_frame && self->focused != 0) {
-        draw_focus_frame(self->x, self->y, self->width, self->height);
-    }
-    return true;
-}
-
-// ---------------------------------------------------------------------------
-// Slider
-
 Slider* as_slider(Window* w) {
     return reinterpret_cast<Slider*>(w);
 }
 
-/// Tests whether the slider counts backwards: its "incbutton" lies before its
-/// "decbutton" (left of it when horizontal, above it when vertical).
-///
-/// @param self slider to test
-/// @return true when reversed; false without both arrow buttons
-bool slider_reversed(Window* self) {
-    Window* inc = window_find_named(self, k_inc_button, nullptr);
-    Window* dec = window_find_named(self, k_dec_button, nullptr);
-    if (inc == nullptr || dec == nullptr) {
-        return false;
-    }
-    return horizontal(self) ? inc->x < dec->x : inc->y < dec->y;
-}
+/// Native windows, their slider and row fields, and the desktop services.
+struct ScrollAccess : detail::DrawAccess {
+    static constexpr ops::ScrollRules scroll_rules{
+        ops::SliderRange::count,
+        ops::ListPage::visible_rows,
+        true,
+        true,
+        false,
+        button_any,
+        static_cast<int32_t>(NotifyCode::activated),
+        static_cast<int32_t>(NotifyCode::changed),
+        static_cast<int32_t>(NotifyCode::dragged),
+        static_cast<int32_t>(NotifyCode::scroll_released)
+    };
 
-/// Computes the pixel range the thumb's centre moves along.
-///
-/// The track runs between the inner edges of the two arrow buttons, or along
-/// the whole slider without both of them, inset at each end by half the
-/// "sbutton" thumb's length. A slider wider than tall is horizontal.
-///
-/// @param self slider to measure
-/// @param[out] low first thumb-centre coordinate (x when horizontal, else y)
-/// @param[out] high last thumb-centre coordinate
-void slider_track(Window* self, int32_t* low, int32_t* high) {
-    Window* inc = window_find_named(self, k_inc_button, nullptr);
-    Window* dec = window_find_named(self, k_dec_button, nullptr);
-    Window* thumb = window_find_named(self, k_thumb, nullptr);
-    const bool across = horizontal(self);
-    int32_t half = 0;
-    const int32_t thumb_size = thumb == nullptr ? 0 : (across ? thumb->width : thumb->height);
-    if (thumb_size != 0) {
-        half = thumb_size / 2;
-    }
-    const int32_t origin = across ? self->x : self->y;
-    const int32_t length = across ? self->width : self->height;
-    if (inc == nullptr || dec == nullptr) {
-        *low = half + origin;
-        *high = (length - half) + origin;
-        return;
-    }
-    const int32_t inc_pos = across ? inc->x : inc->y;
-    const int32_t dec_pos = across ? dec->x : dec->y;
-    const int32_t inc_size = across ? inc->width : inc->height;
-    const int32_t dec_size = across ? dec->width : dec->height;
-    if (dec_pos <= inc_pos) {
-        *low = dec_size + dec_pos + half;
-        *high = inc_pos - half;
-        return;
-    }
-    *low = inc_size + inc_pos + half;
-    *high = dec_pos - half;
-}
+    const char* name(const Window& w) const { return w.name; }
 
-/// Converts a slider index to the track coordinate of the thumb's centre.
-///
-/// @param self slider (a Slider record) to measure
-/// @param index slider position; mirrored when the slider is reversed
-/// @return the rounded coordinate along the track (x when horizontal, else
-///     y); the track start when the range is below 2
-int32_t slider_position(Window* self, int32_t index) {
-    Slider* s = as_slider(self);
-    if (slider_reversed(self)) {
-        index = (s->range - index) - 1;
+    bool is_class(Window* w, const char* name) const { return w->ops->is_class(name); }
+
+    void set_state(Window& w, int32_t i) const { w.states.current = i; }
+
+    void set_x(Window& w, int32_t x) const { w.x = x; }
+
+    void set_y(Window& w, int32_t y) const { w.y = y; }
+
+    void set_shown(Window& w, uint8_t value) const { w.visible = value; }
+
+    void capture(Window* w) const { services_desktop_capture(w); }
+
+    Window* captured() const { return services_desktop_captured(); }
+
+    void release_capture() const { services_desktop_release_capture(); }
+
+    bool track_pressed(Window* w) const { return detail::window_is_pressed(w); }
+
+    bool contains(Window* w, int32_t x, int32_t y) const { return w->ops->contains(w, x, y); }
+
+    int32_t message_x(const Message* msg) const { return msg->x; }
+
+    int32_t message_y(const Message* msg) const { return msg->y; }
+
+    uint32_t message_buttons(const Message* msg) const { return msg->buttons; }
+
+    const Message* drag_message(const Notify* n) const { return n->message; }
+
+    const Message* null_message() const { return nullptr; }
+
+    int32_t notify_code(const Notify* n) const { return static_cast<int32_t>(n->code); }
+
+    Window* notify_source(const Notify* n) const { return n->source; }
+
+    void deliver_notify(
+        Window* parent, Window* source, int32_t code, int32_t value, const Message* msg
+    ) const {
+        Notify note{static_cast<NotifyCode>(code), source, value, msg};
+        parent->ops->on_notify(parent, &note);
     }
-    int32_t low = 0;
-    int32_t high = 0;
-    slider_track(self, &low, &high);
-    if (s->range < 2) {
-        return low;
+
+    Slider* as_slider(Window* w) const { return boneyards::as_slider(w); }
+
+    int32_t slider_range(const Slider* s) const { return s->range; }
+
+    int32_t slider_index(const Slider* s) const { return s->index; }
+
+    void set_index(Slider& s, int32_t i) const { s.index = i; }
+
+    int32_t page_step(Slider* s) const { return s->page_step; }
+
+    void set_page_step(Slider& s, int32_t i) const { s.page_step = i; }
+
+    int32_t repeat_count(Slider* s) const { return s->repeat_count; }
+
+    int32_t repeat_delay(Slider* s) const { return s->repeat_delay; }
+
+    void set_repeat_count(Slider* s, int32_t i) const { s->repeat_count = i; }
+
+    int32_t press_x(Slider* s) const { return s->press_x; }
+
+    int32_t press_y(Slider* s) const { return s->press_y; }
+
+    void set_press(Slider* s, int32_t x, int32_t y) const {
+        s->press_x = x;
+        s->press_y = y;
     }
-    const int32_t steps = s->range - 1;
-    return (steps / 2 + (high - low) * index) / steps + low;
-}
+
+    void set_list_range(Slider* s, int32_t count) const { slider_set_range(s, count, false); }
+
+    void init_list(ListBox* list, const WindowOps* table) const { window_init(&list->base, table); }
+
+    void prepare_list_release(ListBox*) const {}
+
+    void release_list(ListBox* list) const { destroy_record(&list->base); }
+
+    void release_color(Handle h) const { color_release(h); }
+
+    Handle create_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a) const {
+        return color_create(r, g, b, a);
+    }
+
+    void set_highlight(ListBox* list, Handle h) const { list->highlight = h; }
+
+    void set_focused_highlight(ListBox* list, Handle h) const { list->focused_highlight = h; }
+
+    int32_t list_limit(ListBox* list) const { return list->capacity; }
+
+    int32_t list_count(ListBox* list) const { return list->count; }
+
+    void set_list_limit(ListBox* list, int32_t i) const { list->capacity = i; }
+
+    void set_list_count(ListBox* list, int32_t i) const { list->count = i; }
+
+    void set_list_page(ListBox* list, int32_t i) const { list->page = i; }
+
+    void set_list_top(ListBox* list, int32_t i) const { list->top = i; }
+
+    void set_list_last(ListBox* list, int32_t i) const { list->last = i; }
+
+    void set_list_selected(ListBox* list, int32_t i) const { list->selected = i; }
+
+    void list_select(ListBox* list, int32_t i) const { list_box_select(list, i); }
+
+    bool bottom_align(ListBox* list) const { return list->bottom_align != 0; }
+
+    bool hide_slider(ListBox* list) const { return list->keep_slider != 0; }
+
+    bool can_select(ListBox* list) const { return list->log_mode == 0; }
+
+    void move_item(Window* w, int32_t x, int32_t y) const { window_move_to(w, x, y); }
+
+    void attach_item(Window* w, Window* parent, int32_t position) const {
+        window_set_parent(w, parent, position);
+    }
+
+    void set_parent(Window& w, Window* parent) const { w.parent = parent; }
+
+    void remove_child_at(Window* w, int32_t i) const { list_remove_at(&w->children, i); }
+
+    void destroy_window(Window* w) const { window_destroy(w); }
+};
 
 } // namespace
 
 void slider_enable(Window* self) {
-    window_set_state(self, button_state::unpressed);
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        window_set_state(self->children.items[i], button_state::unpressed);
-    }
+    ops::slider_enable(self, ScrollAccess{});
 }
 
 void slider_disable(Window* self) {
-    window_set_state(self, button_state::disabled);
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        window_set_state(self->children.items[i], button_state::disabled);
-    }
+    ops::slider_disable(self, ScrollAccess{});
 }
 
 namespace {
-
-/// Pages the slider by its page step so the thumb moves towards the last
-/// track press.
-///
-/// Nothing happens while the press lies within the thumb or no further than
-/// the neighbouring position.
-///
-/// @param[in,out] self slider (a Slider record) to page
-void slider_page_towards_press(Window* self) {
-    Slider* s = as_slider(self);
-    Window* thumb = window_find_named(self, k_thumb, nullptr);
-    int32_t half = 0;
-    int32_t pressed = 0;
-    if (horizontal(self)) {
-        half = thumb != nullptr ? thumb->width / 2 : 0;
-        pressed = s->press_x;
-    } else {
-        half = thumb != nullptr ? thumb->height / 2 : 0;
-        pressed = s->press_y;
-    }
-    if (pressed < slider_position(self, s->index) - half &&
-        pressed < slider_position(self, s->index - 1)) {
-        if (!slider_reversed(self)) {
-            slider_set_value(s, slider_index(s) - s->page_step);
-            return;
-        }
-    } else {
-        if (pressed <= slider_position(self, s->index) + half) {
-            return;
-        }
-        if (pressed <= slider_position(self, s->index + 1)) {
-            return;
-        }
-        if (slider_reversed(self)) {
-            slider_set_value(s, slider_index(s) - s->page_step);
-            return;
-        }
-    }
-    slider_set_value(s, slider_index(s) + s->page_step);
-}
-
-// Steps from an arrow button, with auto-repeat after the delay.
-void slider_arrow(Slider* s, int32_t step) {
-    if (s->repeat_delay < s->repeat_count) {
-        slider_set_value(s, slider_index(s) + step);
-        return;
-    }
-    if (s->repeat_count == 0) {
-        slider_set_value(s, slider_index(s) + step);
-    }
-    ++s->repeat_count;
-}
 
 /// Handles events from the slider's own buttons.
 ///
@@ -211,42 +190,7 @@ void slider_arrow(Slider* s, int32_t step) {
 /// @param[in,out] self slider (a Slider record) receiving the event
 /// @param notify event from a child; null is ignored
 void slider_on_notify(Window* self, const Notify* notify) {
-    if (notify == nullptr || self->states.current == button_state::disabled) {
-        return;
-    }
-    Slider* s = as_slider(self);
-    if (notify->code == NotifyCode::scroll_released) {
-        s->repeat_count = 0;
-    }
-    if (window_is_named(notify->source, k_dec_button)) {
-        if (notify->code == NotifyCode::activated) {
-            slider_arrow(s, -1);
-        }
-        return;
-    }
-    if (window_is_named(notify->source, k_inc_button)) {
-        if (notify->code == NotifyCode::activated) {
-            slider_arrow(s, 1);
-        }
-        return;
-    }
-    if (!window_is_named(notify->source, k_thumb) || notify->code != NotifyCode::dragged ||
-        notify->message == nullptr) {
-        return;
-    }
-    int32_t low = 0;
-    int32_t high = 0;
-    slider_track(self, &low, &high);
-    if (high - low == 0) {
-        return;
-    }
-    const int32_t pos = horizontal(self) ? notify->message->x : notify->message->y;
-    const int32_t span = (high - low) - 1;
-    int32_t index = ((pos - low) * (s->range - 1) + span / 2) / span;
-    if (slider_reversed(self)) {
-        index = (s->range - index) - 1;
-    }
-    slider_set_value(s, index);
+    ops::slider_on_notify(as_slider(self), notify, ScrollAccess{});
 }
 
 /// Draws a slider: its state image or background colour, the focus frame
@@ -257,11 +201,7 @@ void slider_on_notify(Window* self, const Notify* notify) {
 /// @param self slider to draw
 /// @return true (handled)
 bool slider_draw(Window* self) {
-    if (window_is_shown(self)) {
-        draw_body(self, true);
-        window_draw_children(self);
-    }
-    return true;
+    return ops::slider_draw(self, detail::DrawAccess{});
 }
 
 /// Moves the slider from the keyboard: Page Up and Page Down by the page
@@ -274,30 +214,45 @@ bool slider_draw(Window* self) {
 /// @param msg key message; null, a code other than key_down, or a disabled
 ///     slider is not handled
 /// @return true for the keys above, otherwise the default key_down result
+struct SliderKeyAccess {
+    int32_t state(const Window& self) const { return self.states.current; }
+
+    int32_t message_code(const Message* msg) const { return static_cast<int32_t>(msg->code); }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
+
+    int32_t slider_index(Window* self) const {
+        return oa::boneyards::slider_index(as_slider(self));
+    }
+
+    int32_t page_step(Window* self) const { return as_slider(self)->page_step; }
+
+    void set_slider_value(Window* self, int32_t value) const {
+        slider_set_value(as_slider(self), value);
+    }
+
+    bool key_is_down(int32_t key) const { return input_key_down(key); }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    void desktop_focus(Window* self) const { services_desktop_focus(self); }
+
+    bool key_down(Window* self, const Message* msg) const { return self->ops->key_down(self, msg); }
+};
+
 bool slider_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr || self->states.current == button_state::disabled ||
-        msg->code != MessageCode::key_down) {
-        return false;
-    }
-    Slider* s = as_slider(self);
-    switch (msg->key) {
-    case key::page_up:
-        slider_set_value(s, slider_index(s) + s->page_step);
-        return true;
-    case key::page_down:
-        slider_set_value(s, slider_index(s) - s->page_step);
-        return true;
-    case key::left:
-    case key::down:
-        slider_set_value(s, slider_index(s) - 1);
-        return true;
-    case key::up:
-    case key::right:
-        slider_set_value(s, slider_index(s) + 1);
-        return true;
-    default:
-        return window_default_key_down(self, msg);
-    }
+    return ops::slider_key_down(
+        self,
+        msg,
+        toolkit_keys(),
+        button_state::disabled,
+        static_cast<int32_t>(MessageCode::key_down),
+        SliderKeyAccess{}
+    );
 }
 
 /// Presses the track: records the press point and, unless the track is
@@ -311,19 +266,7 @@ bool slider_key_down(Window* self, const Message* msg) {
 ///     handled
 /// @return true, or false for a null message or a disabled slider
 bool slider_left_down(Window* self, const Message* msg) {
-    if (msg == nullptr || self->states.current == button_state::disabled) {
-        return false;
-    }
-    Slider* s = as_slider(self);
-    s->repeat_count = 0;
-    s->press_x = msg->x;
-    s->press_y = msg->y;
-    if (!detail::window_is_pressed(self)) {
-        services_desktop_capture(self);
-        window_set_state(self, button_state::pressed);
-        slider_page_towards_press(self);
-    }
-    return true;
+    return ops::slider_left_down(as_slider(self), msg, ScrollAccess{});
 }
 
 /// Releases the track: drops the pointer capture, shows Unpressed and resets
@@ -333,13 +276,7 @@ bool slider_left_down(Window* self, const Message* msg) {
 /// @param msg pointer message (unused)
 /// @return true, or false for a disabled slider
 bool slider_left_up(Window* self, const Message* /*msg*/) {
-    if (self->states.current == button_state::disabled) {
-        return false;
-    }
-    services_desktop_release_capture();
-    window_set_state(self, button_state::unpressed);
-    as_slider(self)->repeat_count = 0;
-    return true;
+    return ops::slider_left_up(as_slider(self), ScrollAccess{});
 }
 
 /// Tracks a held pointer the slider has captured: over the slider it records
@@ -350,20 +287,7 @@ bool slider_left_up(Window* self, const Message* /*msg*/) {
 ///     null is not handled
 /// @return true, or false for a null message
 bool slider_mouse_move(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if (self->states.current != button_state::disabled && (msg->buttons & button_any) != 0 &&
-        services_desktop_captured() == self) {
-        if (self->ops->contains(self, msg->x, msg->y)) {
-            as_slider(self)->press_x = msg->x;
-            as_slider(self)->press_y = msg->y;
-            window_set_state(self, button_state::pressed);
-            return true;
-        }
-        window_set_state(self, button_state::unpressed);
-    }
-    return true;
+    return ops::slider_mouse_move(as_slider(self), msg, ScrollAccess{});
 }
 
 /// Repeats track paging while the track stays Pressed, once the auto-repeat
@@ -372,14 +296,7 @@ bool slider_mouse_move(Window* self, const Message* msg) {
 /// @param[in,out] self slider (a Slider record) being pulsed; its repeat
 ///     count advances
 void slider_pulse(Window* self) {
-    Slider* s = as_slider(self);
-    if (detail::window_is_pressed(self)) {
-        if (s->repeat_delay < s->repeat_count) {
-            slider_page_towards_press(self);
-            return;
-        }
-        ++s->repeat_count;
-    }
+    ops::slider_pulse(as_slider(self), ScrollAccess{});
 }
 
 /// Tests whether a class name is "Slider".
@@ -387,7 +304,7 @@ void slider_pulse(Window* self) {
 /// @param name class name to test; may be null
 /// @return true when `name` is "Slider"
 bool slider_is_class(const char* name) {
-    return names_equal(name, class_name::slider);
+    return ops::is_class_named(name, class_name::slider);
 }
 
 int32_t zero_type_code() {
@@ -418,8 +335,7 @@ ListBox* as_list(Window* w) {
 }
 
 Slider* list_slider(Window* self) {
-    Window* found = window_find_named(self, k_list_slider, class_name::slider);
-    return found != nullptr ? as_slider(found) : nullptr;
+    return ops::list_slider(self, ScrollAccess{});
 }
 
 /// Lays the list out from its top item and updates its slider.
@@ -437,67 +353,7 @@ Slider* list_slider(Window* self) {
 ///
 /// @param[in,out] self list (a ListBox record) to lay out
 void list_layout(Window* self) {
-    ListBox* list = as_list(self);
-    Slider* slider = nullptr;
-    int32_t hidden = 0;
-    for (;;) {
-        int32_t top_height = self->height;
-        int32_t offset = 0;
-        hidden = 0;
-        slider = list_slider(self);
-        for (int32_t i = 0; i < self->children.count; ++i) {
-            Window* item = self->children.items[i];
-            if (i == 0 || slider == nullptr || item == nullptr) {
-                continue;
-            }
-            window_move_to(item, self->x, self->y + offset);
-            if (i == list->top) {
-                top_height = item->height;
-            }
-            if (i < list->top + 1 || self->height <= offset + item->height) {
-                item->visible = 0;
-                ++hidden;
-            } else {
-                item->visible = 1;
-                list->last = i - 1;
-                offset += item->height;
-            }
-        }
-        if (list->bottom_align != 0) {
-            const int32_t shift = self->height - offset;
-            for (int32_t i = 0; i < self->children.count; ++i) {
-                Window* item = self->children.items[i];
-                if (!window_is_named(item, k_list_slider) && window_is_shown(item)) {
-                    window_move_to(item, item->x, item->y + shift);
-                }
-            }
-        }
-        if (hidden == 0 || list->top < 1 || self->height <= top_height + offset) {
-            break;
-        }
-        --list->top;
-    }
-    Slider* bar = list_slider(self);
-    if (bar != nullptr) {
-        slider_set_range(bar, hidden + 1, false);
-        slider_set_index(bar, hidden - list->top);
-        if (hidden == 0) {
-            if (list->keep_slider != 0) {
-                bar->base.visible = 0;
-            } else {
-                slider_disable(&bar->base);
-            }
-        } else {
-            if (bar->base.states.current == button_state::disabled) {
-                slider_enable(&bar->base);
-            }
-            bar->base.visible = 1;
-        }
-    }
-    list->page = list->last != list->top ? (list->last - list->top) + 1 : 0;
-    if (slider != nullptr) {
-        slider->page_step = list->page;
-    }
+    ops::list_layout(as_list(self), ScrollAccess{});
 }
 
 /// Scrolls the selected item into view and lays the list out again.
@@ -506,17 +362,7 @@ void list_layout(Window* self) {
 ///
 /// @param[in,out] self list (a ListBox record) to scroll
 void list_reveal_selection(Window* self) {
-    ListBox* list = as_list(self);
-    if (list->log_mode != 0) {
-        return;
-    }
-    const int32_t selected = list->selected;
-    if (selected < list->top) {
-        list->top = selected;
-    } else if (list->last < selected) {
-        list->top = (list->top - list->last) + selected;
-    }
-    list_layout(self);
+    ops::list_reveal_selection(as_list(self), ScrollAccess{});
 }
 
 /// Handles events from the list's slider and items.
@@ -529,38 +375,7 @@ void list_reveal_selection(Window* self) {
 /// @param[in,out] self list (a ListBox record) receiving the event
 /// @param notify event from a child; null is ignored
 void list_on_notify(Window* self, const Notify* notify) {
-    if (notify == nullptr) {
-        return;
-    }
-    ListBox* list = as_list(self);
-    if (window_is_named(notify->source, k_list_slider)) {
-        if (notify->code == NotifyCode::activated) {
-            const Slider* bar = as_slider(notify->source);
-            const int32_t top = (slider_range(bar) - slider_index(bar)) - 1;
-            if (list->top != top) {
-                list->top = top;
-                list_layout(self);
-            }
-        }
-        return;
-    }
-    if ((notify->code != NotifyCode::activated && notify->code != NotifyCode::changed) ||
-        self->children.count == 0) {
-        return;
-    }
-    if (list->log_mode == 0) {
-        for (int32_t i = 1; i < self->children.count; ++i) {
-            const int32_t item = i - 1;
-            if (notify->source == self->children.items[i] && list->top <= item &&
-                item <= list->last) {
-                list_box_select(list, item);
-                break;
-            }
-        }
-    }
-    if (notify->code == NotifyCode::changed) {
-        window_notify_parent(self, NotifyCode::changed, 0);
-    }
+    ops::list_on_notify(as_list(self), notify, ScrollAccess{});
 }
 
 /// Draws a list: its state image or background colour, the selection colour
@@ -574,24 +389,7 @@ void list_on_notify(Window* self, const Notify* notify) {
 /// @param self list (a ListBox record) to draw
 /// @return true (handled)
 bool list_draw(Window* self) {
-    if (!window_is_shown(self)) {
-        return true;
-    }
-    ListBox* list = as_list(self);
-    draw_body(self, false);
-    if (list->no_highlight == 0) {
-        const int32_t selected = list_box_selected(list);
-        if (selected + 1 < self->children.count && list->top <= list->selected &&
-            list->selected <= list->last) {
-            Window* item = self->children.items[selected + 1];
-            if (item != nullptr && list->highlight >= 0) {
-                const Handle color = self->focused != 0 ? list->focused_highlight : list->highlight;
-                color_fill(item->x, item->y, item->width, item->height, color);
-            }
-        }
-    }
-    window_draw_children(self);
-    return true;
+    return ops::list_draw(as_list(self), detail::DrawAccess{});
 }
 
 /// Lays the list out again after a geometry change (the refresh slot),
@@ -618,19 +416,19 @@ bool list_refresh(Window* self) {
 /// @return the child's hit, or null when the list is hidden, missed or no
 ///     child is hit
 Window* list_child_at(Window* self, int32_t x, int32_t y) {
-    if (!self->ops->contains(self, x, y) || !window_is_shown(self)) {
-        return nullptr;
-    }
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        Window* child = self->children.items[i];
-        if (child != nullptr) {
-            Window* hit = child->ops->child_at(child, x, y);
-            if (hit != nullptr) {
-                return hit;
-            }
-        }
-    }
-    return nullptr;
+    return child_at_over(
+        self,
+        x,
+        y,
+        [](Window* window, int32_t px, int32_t py) {
+            return window->ops->contains(window, px, py) && window_is_shown(window);
+        },
+        ChildMiss::null,
+        HitOrder::first,
+        [](const Window* window) { return window->children.count; },
+        [](Window* window, int32_t index) { return window->children.items[index]; },
+        [](Window* child, int32_t px, int32_t py) { return child->ops->child_at(child, px, py); }
+    );
 }
 
 /// Moves the selection from the keyboard, or scrolls in log mode.
@@ -643,71 +441,46 @@ Window* list_child_at(Window* self, int32_t x, int32_t y) {
 /// @param msg key message; null is not handled
 /// @return true for the keys above (also when nothing moves), otherwise the
 ///     default key_down result
+struct ListKeyAccess {
+    int32_t message_code(const Message* msg) const { return static_cast<int32_t>(msg->code); }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
+
+    int32_t log_mode(Window* self) const { return as_list(self)->log_mode; }
+
+    int32_t list_top(Window* self) const { return as_list(self)->top; }
+
+    int32_t list_selected(Window* self) const { return as_list(self)->selected; }
+
+    int32_t list_count(Window* self) const { return as_list(self)->count; }
+
+    int32_t list_last(Window* self) const { return as_list(self)->last; }
+
+    int32_t list_page(Window* self) const { return as_list(self)->page; }
+
+    void list_scroll(Window* self, int32_t delta) const { list_box_scroll(as_list(self), delta); }
+
+    void list_scroll_to_end(Window* self) const { list_box_scroll_to_end(as_list(self)); }
+
+    void list_select(Window* self, int32_t index) const { list_box_select(as_list(self), index); }
+
+    bool key_is_down(int32_t key) const { return input_key_down(key); }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    void desktop_focus(Window* self) const { services_desktop_focus(self); }
+
+    bool key_down(Window* self, const Message* msg) const { return self->ops->key_down(self, msg); }
+};
+
 bool list_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    ListBox* list = as_list(self);
-    const bool log = list->log_mode != 0;
-    if (msg->code == MessageCode::key_down) {
-        switch (msg->key) {
-        case key::home:
-            if (log) {
-                if (list->top != 0) {
-                    list_box_scroll(list, -list->top);
-                }
-            } else if (list->selected != 0) {
-                list_box_select(list, 0);
-            }
-            return true;
-        case key::end:
-            if (log) {
-                list_box_scroll_to_end(list);
-            } else if (list->selected != list->count - 1) {
-                list_box_select(list, list->count - 1);
-            }
-            return true;
-        case key::page_up:
-            if (log) {
-                if (list->top > 0) {
-                    list_box_scroll(list, -list->page);
-                }
-            } else if (list->selected > 0) {
-                list_box_select(list, list->selected - list->page);
-            }
-            return true;
-        case key::page_down:
-            if (log) {
-                if (list->last < list->count - 1) {
-                    list_box_scroll(list, list->page);
-                }
-            } else if (list->selected < list->count - 1) {
-                list_box_select(list, list->page + list->selected);
-            }
-            return true;
-        case key::up:
-            if (log) {
-                if (list->top > 0) {
-                    list_box_scroll(list, -1);
-                }
-            } else if (list->selected > 0) {
-                list_box_select(list, list->selected - 1);
-            }
-            return true;
-        case key::down:
-            if (log) {
-                if (list->last < list->count - 1) {
-                    list_box_scroll(list, 1);
-                }
-            } else if (list->selected < list->count - 1) {
-                list_box_select(list, list->selected + 1);
-            }
-            return true;
-        default:
-            break;
-        }
-    }
-    return window_default_key_down(self, msg);
+    return ops::list_key_down(
+        self, msg, toolkit_keys(), static_cast<int32_t>(MessageCode::key_down), ListKeyAccess{}
+    );
 }
 
 /// Frees a ListBox: releases the selection colours that are set, runs the
@@ -717,12 +490,7 @@ bool list_key_down(Window* self, const Message* msg) {
 ///
 /// @param self list (a ListBox record) to free
 void list_destroy(Window* self) {
-    ListBox* list = as_list(self);
-    if (list->highlight > k_no_handle)
-        color_release(list->highlight);
-    if (list->focused_highlight > k_no_handle)
-        color_release(list->focused_highlight);
-    destroy_record(self);
+    ops::list_destroy(as_list(self), ScrollAccess{});
 }
 
 /// Tests whether a class name is "ListBox".
@@ -730,7 +498,7 @@ void list_destroy(Window* self) {
 /// @param name class name to test; may be null
 /// @return true when `name` is "ListBox"
 bool list_is_class(const char* name) {
-    return names_equal(name, class_name::list_box);
+    return ops::is_class_named(name, class_name::list_box);
 }
 
 constexpr WindowOps make_list_ops() {
@@ -752,14 +520,83 @@ constexpr WindowOps make_list_ops() {
 constinit const WindowOps k_slider_ops = make_slider_ops();
 constinit const WindowOps k_list_box_ops = make_list_ops();
 
+struct SliderInitAccess {
+    void init_window(Slider* self, const WindowOps* ops) const { window_init(&self->base, ops); }
+
+    void set_range(Slider& self, int32_t value) const { self.range = value; }
+
+    void set_index(Slider& self, int32_t value) const { self.index = value; }
+
+    void set_page_step(Slider& self, int32_t value) const { self.page_step = value; }
+
+    void set_repeat_delay(Slider& self, int32_t pulses) const { self.repeat_delay = pulses; }
+
+    int32_t state_count(const Slider& self) const { return self.base.states.count; }
+
+    void set_state_count(Slider& self, int32_t value) const { self.base.states.count = value; }
+
+    void set_state(Slider& self, int32_t value) const { self.base.states.current = value; }
+
+    int32_t empty_handle() const { return k_no_handle; }
+
+    int32_t image_at(const Slider& self, int32_t index) const {
+        return self.base.states.images[index];
+    }
+
+    void set_image_at(Slider& self, int32_t index, int32_t value) const {
+        self.base.states.images[index] = value;
+    }
+
+    int32_t text_at(const Slider& self, int32_t index) const {
+        return self.base.states.texts[index];
+    }
+
+    void set_text_at(Slider& self, int32_t index, int32_t value) const {
+        self.base.states.texts[index] = value;
+    }
+
+    int32_t sound_at(const Slider& self, int32_t index) const {
+        return self.base.states.sounds[index];
+    }
+
+    void set_sound_at(Slider& self, int32_t index, int32_t value) const {
+        self.base.states.sounds[index] = value;
+    }
+
+    void release_image(int32_t handle) const { image_release(handle); }
+
+    void release_text(int32_t handle) const { text_release(handle); }
+
+    void release_sound(int32_t handle) const { sound_release(handle); }
+
+    void resize_images(Slider& self, int32_t old_count, int32_t count) const {
+        self.base.states.images =
+            ops::resize_handle_row(self.base.states.images, old_count, count, k_no_handle);
+    }
+
+    void resize_texts(Slider& self, int32_t old_count, int32_t count) const {
+        self.base.states.texts =
+            ops::resize_handle_row(self.base.states.texts, old_count, count, k_no_handle);
+    }
+
+    void resize_sounds(Slider& self, int32_t old_count, int32_t count) const {
+        self.base.states.sounds =
+            ops::resize_handle_row(self.base.states.sounds, old_count, count, k_no_handle);
+    }
+};
+
 void slider_init(Slider* slider, const WindowOps* ops) {
-    window_init(&slider->base, ops);
-    slider->range = k_slider_default_range;
-    slider->index = k_slider_default_index;
-    slider->page_step = 1;
-    slider->repeat_delay = k_slider_repeat_delay;
-    window_set_state_count(&slider->base, 3);
-    window_set_state(&slider->base, button_state::unpressed);
+    ops::slider_init(
+        slider,
+        ops,
+        k_slider_default_range,
+        k_slider_default_index,
+        1,
+        toolkit_slider_repeat_delay,
+        3,
+        button_state::unpressed,
+        SliderInitAccess{}
+    );
 }
 
 Slider* slider_create() {
@@ -772,11 +609,11 @@ Slider* slider_create() {
 }
 
 int32_t slider_range(const Slider* slider) {
-    return slider->range;
+    return ops::slider_range(slider, ScrollAccess{});
 }
 
 int32_t slider_index(const Slider* slider) {
-    return slider->index;
+    return ops::slider_index(slider, ScrollAccess{});
 }
 
 void slider_set_range(Slider* slider, int32_t range, bool keep_position) {
@@ -789,44 +626,24 @@ void slider_set_range(Slider* slider, int32_t range, bool keep_position) {
         return;
     }
     if (old_steps == 0) {
-        slider_set_index(slider, slider_reversed(&slider->base) ? range - 1 : 0);
+        const ScrollAccess access{};
+        const bool reversed = ops::slider_reversed(&slider->base, access);
+        slider_set_index(slider, reversed ? ops::slider_maximum(slider, access) : 0);
         return;
     }
     slider_set_index(slider, (old_steps / 2 + slider->index * (range - 1)) / old_steps);
 }
 
 void slider_set_index(Slider* slider, int32_t index) {
-    if (index < 0) {
-        slider->index = 0;
-    } else if (index < slider->range) {
-        slider->index = index;
-    } else {
-        slider->index = slider->range - 1;
-    }
-    Window* self = &slider->base;
-    Window* thumb = window_find_named(self, k_thumb, nullptr);
-    if (thumb == nullptr) {
-        return;
-    }
-    if (horizontal(self)) {
-        thumb->x = slider_position(self, slider->index) - thumb->width / 2;
-        return;
-    }
-    thumb->y = slider_position(self, slider->index) - thumb->height / 2;
+    ops::slider_set_index(slider, index, ScrollAccess{});
 }
 
 void slider_set_value(Slider* slider, int32_t index) {
-    slider_set_index(slider, index);
-    window_notify_parent(&slider->base, NotifyCode::activated, 0);
+    ops::slider_set_value(slider, index, ScrollAccess{});
 }
 
 void list_box_init(ListBox* list, const WindowOps* ops) {
-    window_init(&list->base, ops);
-    list->capacity = k_list_default_capacity;
-    list->highlight = k_no_handle;
-    list->focused_highlight = k_no_handle;
-    list_box_set_highlight(list, 0x9E, 0x6E, 0x2D, 0x4B);
-    list_box_set_focused_highlight(list, 0x6F, 0x00, 0xCE, 0x64);
+    ops::list_box_init(list, ops, ScrollAccess{});
 }
 
 void list_box_set_highlight(ListBox* list, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
@@ -857,96 +674,19 @@ void list_box_add(ListBox* list, Window* item) {
 }
 
 void list_box_insert(ListBox* list, Window* item, int32_t position) {
-    if (item == nullptr) {
-        return;
-    }
-    Window* self = &list->base;
-    window_move_to(item, self->x, self->y);
-    item->visible = 0;
-    window_set_parent(item, self, position);
-    const int32_t count = list->count + 1;
-    if (list->capacity < count) {
-        if (self->children.count > 0) {
-            const int32_t first = list_slider(self) != nullptr ? 1 : 0;
-            if (first < self->children.count && self->children.items[first] != nullptr) {
-                window_destroy(self->children.items[first]);
-            }
-        }
-    } else {
-        list->count = count;
-    }
-    list_layout(self);
+    ops::list_box_insert(list, item, position, ScrollAccess{});
 }
 
 void list_box_remove(ListBox* list, Window* item) {
-    Window* self = &list->base;
-    int32_t index = 0;
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        Window* child = self->children.items[i];
-        if (child->ops->is_class(class_name::slider)) {
-            continue;
-        }
-        if (child == item) {
-            --list->count;
-            if (index <= list->selected && list->selected != 0) {
-                --list->selected;
-            }
-            if (index <= list->top && list->top != 0) {
-                --list->top;
-                --list->last;
-            }
-            list_remove_at(&self->children, i);
-            item->parent = nullptr;
-            list_layout(self);
-            return;
-        }
-        ++index;
-    }
+    ops::list_box_remove(list, item, ScrollAccess{});
 }
 
 void list_box_clear(ListBox* list) {
-    Window* self = &list->base;
-    for (;;) {
-        int32_t first = 0;
-        if (first < self->children.count &&
-            self->children.items[first]->ops->is_class(class_name::slider)) {
-            ++first;
-        }
-        if (first >= self->children.count) {
-            break;
-        }
-        window_destroy(self->children.items[first]);
-    }
-    list->count = 0;
-    list->top = 0;
-    list->selected = 0;
-    list->last = 0;
-    list->page = 0;
-    list_layout(self);
+    ops::list_box_clear(list, ScrollAccess{});
 }
 
 void list_box_select(ListBox* list, int32_t index) {
-    if (list->log_mode != 0) {
-        return;
-    }
-    if (index < 0) {
-        index = 0;
-    }
-    if (list->count <= index) {
-        index = list->count - 1;
-    }
-    if (list->selected == index) {
-        return;
-    }
-    list->selected = index;
-    if (index <= list->top) {
-        list->top = index;
-    }
-    if (list->last <= index) {
-        list->top += index - list->last;
-    }
-    list_layout(&list->base);
-    window_notify_parent(&list->base, NotifyCode::activated, 0);
+    ops::list_box_select(list, index, ScrollAccess{});
 }
 
 int32_t list_box_selected(const ListBox* list) {
@@ -954,11 +694,7 @@ int32_t list_box_selected(const ListBox* list) {
 }
 
 Window* list_box_item(ListBox* list, int32_t index) {
-    const int32_t child = index + 1;
-    if (child < 0 || child >= list->base.children.count) {
-        return nullptr;
-    }
-    return list->base.children.items[child];
+    return ops::list_box_item(list, index, ScrollAccess{});
 }
 
 int32_t list_box_index_of(ListBox* list, const Window* item) {

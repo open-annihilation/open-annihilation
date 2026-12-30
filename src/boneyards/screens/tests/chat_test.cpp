@@ -306,8 +306,65 @@ void test_whisper() {
     CHECK_STR(f.r.boxes.back().c_str(), "Usage:\n\n+whisper username msg ...");
     f.submit("+w nobody hi");
     CHECK_STR(f.r.boxes.back().c_str(), "User 'nobody' not found in this chat room.");
-    f.submit("+w abcdefghijklmnop hi");
+    f.submit("+w abcdefghijklmnopq hi");
     CHECK_STR(f.r.boxes.back().c_str(), "Usage:\n\nUser name too long");
+
+    // Names of fifteen and sixteen letters, alike but for the last, are two players.
+    chat_update_player(&f.console, PlayerListChange::joined, 15, "oa_longname_abc", 1, 1);
+    chat_update_player(&f.console, PlayerListChange::joined, 16, "oa_longname_abcd", 1, 1);
+    chat_update_player(&f.console, PlayerListChange::joined, 17, "oa_longname_abce", 1, 1);
+    f.submit("+w oa_longname_abce five");
+    CHECK_STR(f.r.chats.back().c_str(), "70/7/17:<Whispered> five");
+    f.submit("+w oa_longname_abcd four");
+    CHECK_STR(f.r.chats.back().c_str(), "70/7/16:<Whispered> four");
+    f.submit("+w oa_longname_abc three");
+    CHECK_STR(f.r.chats.back().c_str(), "70/7/15:<Whispered> three");
+}
+
+bool game_command(ChatConsole* c, const char* word) {
+    if (std::strcmp(word, "+sort") != 0)
+        return false;
+    chat_print_line(c, "sorted", 9, false);
+    return true;
+}
+
+// Another game's rules: its own whisper text and commands, no lock notices, no page echo and
+// members of any icon.
+void test_another_games_rules() {
+    static constexpr ChatRules kRules{"<Eg95> ", 2, true, true, game_command};
+    Fixture f;
+    f.console.rules = &kRules;
+    chat_update_player(&f.console, PlayerListChange::joined, 9, "Elsin", 2, 0);
+    f.submit("+w elsin are you  there");
+    CHECK_STR(f.r.chats.back().c_str(), "70/7/9:<Eg95> are you  there");
+    CHECK_STR(f.r.lines.back().text.c_str(), "<You whispered to elsin> are you  there");
+    CHECK(f.r.lines.back().color == 2);
+
+    const std::size_t lines = f.r.lines.size();
+    chat_set_whisper_lock(&f.console, 9, true);
+    CHECK(f.r.lines.size() == lines);
+    f.submit(" psst");
+    CHECK_STR(f.r.chats.back().c_str(), "70/7/9:<Eg95> psst");
+    CHECK_STR(f.r.lines.back().text.c_str(), "<You whispered to Elsin> psst");
+    f.submit(std::string(255, 'x').c_str());
+    CHECK(f.r.chats.back() == "70/7/9:<Eg95> " + std::string(255, 'x'));
+    chat_set_whisper_lock(&f.console, 9, false);
+    CHECK(f.r.lines.size() == lines + 2);
+
+    f.session.account_flags = kAccountUnregistered;
+    f.submit("+p Elsin come here");
+    CHECK_STR(f.r.pages.back().c_str(), "Elsin:come here");
+    CHECK(f.r.lines.size() == lines + 2);
+    f.submit("+sort");
+    CHECK_STR(f.r.lines.back().text.c_str(), "sorted");
+    f.submit("+goto Main");
+    CHECK_STR(f.r.chats.back().c_str(), "70/7/0:+goto Main");
+
+    f.session.pending_room_id = 71;
+    std::snprintf(f.session.pending_room_name, sizeof f.session.pending_room_name, "Hall");
+    chat_enter_pending_room(&f.console);
+    CHECK(f.session.room_id == 71 && f.session.pending_room_id == 0);
+    CHECK_STR(f.session.pending_room_name, "");
 }
 
 void test_whisper_lock() {
@@ -320,6 +377,9 @@ void test_whisper_lock() {
     // Plain text is now rewritten into a whisper to Carol.
     f.submit("psst");
     CHECK_STR(f.r.chats.back().c_str(), "70/7/3:<Whispered> psst");
+    // The whisper command takes nine characters of the longest line.
+    f.submit(std::string(255, 'x').c_str());
+    CHECK(f.r.chats.back() == "70/7/3:<Whispered> " + std::string(246, 'x'));
     // Switching the lock clears the previous row.
     f.submit("+wl bob");
     CHECK(!chat_find_player(&f.console, 3)->whisper_locked);
@@ -1288,6 +1348,7 @@ int main() {
     test_help_summary();
     test_whisper();
     test_whisper_lock();
+    test_another_games_rules();
     test_muzzle();
     test_receive_colours();
     test_server_line_rank_and_sysop();

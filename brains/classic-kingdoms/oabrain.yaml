@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+oabrain: 1
+id: classic-kingdoms
+name: Classic Kingdoms
+description: "The engine's own computer player for Total Annihilation: Kingdoms, written in Lua: it plays exactly as the built-in computer player does."
+version: "1.0.1"
+author:
+  name: The Open Annihilation Authors
+tags: [classic, teaching]
+works-with: ["tak-30bb"]
+requires:
+  engine: ">= 0.9.14"
+levels:
+  - id: standard
+    name: Standard
+    difficulty: medium
+fullAwareness: true
+entry: brain.lua

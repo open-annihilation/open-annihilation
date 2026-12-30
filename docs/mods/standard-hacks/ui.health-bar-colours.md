@@ -50,7 +50,7 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `unit_health_bar` in `src/ui/hud/src/health_bar.cpp` picks the colour.
+- `unit_health_bar` in `src/totala/ui/hud/src/health_bar.cpp` picks the colour.
 - Test: `ui-hud-health-bar` (`five_colours`).
 
 ## Full configuration schema

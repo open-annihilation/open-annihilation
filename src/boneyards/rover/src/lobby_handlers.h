@@ -52,6 +52,7 @@ struct RoverRoomInfoHandler {
     int32_t room_id{};
     int32_t area_id{};
     RoverRoomInfoFn callback{};
+    RoverKingdomsRoomInfoFn kingdoms_callback{};
 };
 
 struct RoverRoomLeftHandler {
@@ -77,6 +78,7 @@ struct RoverEnteredRoomHandler {
     int32_t old_room_id{};
     int32_t old_area_id{};
     RoverRoomInfoFn room_info{};
+    RoverKingdomsRoomInfoFn kingdoms_room_info{};
     RoverRoomUpdateFn room_list{};
     RoverChatMsgFn chat_msg{};
 };
@@ -153,13 +155,13 @@ struct RoverDebriefingHandler {
     int32_t remaining{};
 };
 
-// A name as the user_located handler keeps it: at most 15 characters.
-constexpr int32_t kRoverLocateNameLimit = 0xf;
+// Most bytes of an account's name.
+constexpr int32_t kRoverUserNameLimit = 16;
 
 // user_located (handler 40), armed by slot 65 for the answer about one name.
 struct RoverUserLocatedHandler {
     RoverLocateFn callback{};
-    char name[kRoverLocateNameLimit + 1]{};
+    char name[kRoverUserNameLimit + 1]{};
 };
 
 // game_located (handler 41), armed by slot 66. It keeps no name: every
@@ -206,6 +208,7 @@ struct RoverLobbyHandlers {
     RoverActivityFn activity{};                            // 39
     RoverUserLocatedHandler user_located{};                // 40
     RoverGameLocatedHandler game_located{};                // 41
+    RoverAreaListFn chat_area{};                           // 43
     RoverRoomCreatedHandler room_created{};                // 44
 };
 
@@ -245,7 +248,7 @@ bool rover_accept_http_complete(
 );
 
 /// Bytes, terminator included, of a matchmaking offer id or game id.
-inline constexpr int32_t kRoverMatchmakingIdBytes = 16;
+inline constexpr int32_t kRoverMatchmakingIdBytes = kRoverGameIdLimit + 1;
 
 /// Bytes, terminator included, of a matchmaking opponent or battle name.
 inline constexpr int32_t kRoverMatchmakingNameBytes = 48;
@@ -337,7 +340,7 @@ bool rover_matchmaking_cancel();
 
 /// Sends matchmaking_answer. accept is 1 for Yes and 0 for No.
 ///
-/// @param offer_id the offer being answered; null or empty omits the id
+/// @param offer_id the offer being answered, at most 36 bytes; null or empty omits the id
 /// @param accept 1 to take the battle, 0 to refuse it
 /// @return true when the record was queued
 bool rover_matchmaking_answer(const char* offer_id, int32_t accept);
@@ -345,12 +348,27 @@ bool rover_matchmaking_answer(const char* offer_id, int32_t accept);
 /// Takes matchmaking_status, matchmaking_found and matchmaking_go.
 ///
 /// Called from dispatch before the armed handlers. A matchmaking command is consumed even when the
-/// callbacks are null. Any other command is left for the handlers.
+/// callbacks are null. Replies with an oversized id are consumed without calling the screen.
+/// Any other command is left for the handlers.
 ///
 /// @param command the entry's command field
 /// @param entry the entry's fields
 /// @return true when the command is one of the three matchmaking replies
 bool rover_matchmaking_offer(const RoverField& command, const RoverEntry& entry);
+
+/// Takes one metagame entry for handler 45: the entry confirmation, the
+/// allegiance letters, the activity bytes, the crests and events go to the
+/// callbacks slot 73 stored, the leave confirmation goes to the one slot 74
+/// stored and then drops them all, and every other command goes to the
+/// handler slot 80 registered for it.
+///
+/// @param handlers handler set holding the metagame callbacks
+/// @param command the entry's command field
+/// @param entry the entry's fields
+/// @return true when the command is a metagame command or a registered one
+bool rover_accept_metagame(
+    RoverHandlerSet& handlers, const RoverField& command, const RoverEntry& entry
+);
 
 /// Bytes, terminator included, of a QuickPlay planet name.
 inline constexpr int32_t kRoverQuickPlayPlanetBytes = 16;
@@ -369,6 +387,8 @@ struct RoverQuickPlayQuery {
     int32_t side{};
     int32_t prefer_favorite{};
     char favorite[kRoverQuickPlayMapBytes]{};
+    int32_t players{};  // 0 is not sent
+    int32_t on_death{}; // 0 is not sent
     uint32_t area_id{};
     bool area_known{};
 };
@@ -448,7 +468,7 @@ void rover_quickplay_set_handlers(
 );
 
 /// Sends quickplay_join. area_id is omitted unless the query says it is known. favorite is omitted
-/// unless prefer_favorite is set and the name is not empty.
+/// unless prefer_favorite is set and the name is not empty, players and on_death while they are 0.
 ///
 /// @param query filters; null sends nothing
 /// @return true when the record was queued
@@ -461,7 +481,7 @@ bool rover_quickplay_cancel();
 
 /// Sends quickplay_answer. accept is 1 for Yes and 0 for No.
 ///
-/// @param offer_id the offer being answered; null or empty omits the id
+/// @param offer_id the offer being answered, at most 36 bytes; null or empty omits the id
 /// @param accept 1 to take the battle, 0 to refuse it
 /// @return true when the record was queued
 bool rover_quickplay_answer(const char* offer_id, int32_t accept);
@@ -469,9 +489,85 @@ bool rover_quickplay_answer(const char* offer_id, int32_t accept);
 /// Takes quickplay_status, quickplay_scan, quickplay_found and quickplay_withdrawn.
 ///
 /// Called from dispatch before the armed handlers. A QuickPlay command is consumed even when the
-/// callbacks are null. Any other command is left for the handlers.
+/// callbacks are null. Replies with an oversized id are consumed without calling the screen.
+/// Any other command is left for the handlers.
 ///
 /// @param command the entry's command field
 /// @param entry the entry's fields
 /// @return true when the command is one of the QuickPlay replies
 bool rover_quickplay_offer(const RoverField& command, const RoverEntry& entry);
+
+/// Installs the house reply callback. Null is allowed, and a house reply is still taken.
+/// This is not a handler slot.
+///
+/// The bag holds every field but the command, each as the text the server sent whatever its type:
+/// a house's number is hexadecimal. It lives only for the call.
+///
+/// @param reply called with the command and the fields of each house reply
+void rover_house_set_handler(RoverCommandHandlerFn reply);
+
+/// Sends a house_info_req for one kind of house information. Only the Kingdoms game has houses;
+/// under another profile nothing is sent.
+///
+/// @param type core_info, overview, members or history
+/// @param house_id house the request is for
+/// @return true when the record was queued
+bool rover_house_info_req(const char* type, uint32_t house_id);
+
+/// Sends set_house_member_info for one member action, under the Kingdoms profile only.
+///
+/// @param type the action text: Accept, SetChampion, Boot or Nominate
+/// @param user_id member the action is for
+/// @param house_id house the member belongs to
+/// @return true when the record was queued
+bool rover_set_house_member_info(const char* type, uint32_t user_id, uint32_t house_id);
+
+/// Asks the houses service for the default crest closest to one, under the Kingdoms profile only.
+///
+/// @param crest the crest's number
+/// @return true when the record was queued
+bool rover_find_house_default_crest(uint32_t crest);
+
+/// Asks the houses service for a new house, under the Kingdoms profile only. The crest is sent as
+/// text, in hexadecimal.
+///
+/// @param name the house's name; an empty one is refused
+/// @param crest the crest's number
+/// @param side 1 for honour, 2 for terror; any other is refused
+/// @return true when the record was queued
+bool rover_create_house(const char* name, uint32_t crest, int32_t side);
+
+/// Sends set_house_info with the texts a house's leader wrote, under the Kingdoms profile only.
+/// A text that is empty or null is left out, and with none of them nothing is sent.
+///
+/// @param house_id the house
+/// @param orders its orders of the day
+/// @param creed its creed
+/// @param contact_info how to reach it
+/// @param house_desc its description
+/// @return true when the record was queued
+bool rover_set_house_info(
+    uint32_t house_id,
+    const char* orders,
+    const char* creed,
+    const char* contact_info,
+    const char* house_desc
+);
+
+/// Sends set_affiliation, the player's choice of a side in the Crusades, to the users service.
+/// Under a profile whose game has no houses nothing is sent.
+///
+/// @param side 1 for honour, 2 for terror; any other is refused
+/// @return true when the record was queued
+bool rover_set_affiliation(int32_t side);
+
+/// Takes the house replies and the affiliation confirmation.
+///
+/// Called from dispatch before the armed handlers. A house command is consumed even when the
+/// callback is null. Any other command is left for the handlers, and so is a house command
+/// under a profile whose game has no houses.
+///
+/// @param command the entry's command field
+/// @param entry the entry's fields
+/// @return true when the command is one of the house replies
+bool rover_house_offer(const RoverField& command, const RoverEntry& entry);

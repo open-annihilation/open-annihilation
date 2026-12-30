@@ -13,6 +13,7 @@
 #include "oa/audio/sound_output.hpp"
 #include "oa/media/intro_player.hpp"
 #include "smacker_test_movie.hpp"
+#include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <SDL3/SDL.h>
@@ -43,8 +44,6 @@ constexpr auto kStalledSoundBound = std::chrono::seconds(30);
 // The bytes of the movie's six 16-bit samples, all in its first frame.
 constexpr std::size_t kMovieSampleBytes = movie::kFirstAudioSamples.size() * sizeof(int16_t);
 
-int failures = 0;
-
 /// Reports a failed check with its line and counts it.
 ///
 /// @param condition the check
@@ -54,10 +53,8 @@ int failures = 0;
 bool check(
     bool condition, const char* what, std::source_location where = std::source_location::current()
 ) {
-    if (!condition) {
-        std::fprintf(stderr, "%s:%u: FAIL: %s\n", where.file_name(), where.line(), what);
-        ++failures;
-    }
+    if (!condition)
+        oa::test::report_failed_check(where.file_name(), static_cast<int>(where.line()), what);
     return condition;
 }
 
@@ -394,8 +391,27 @@ void test_skip_events() {
         return event;
     };
     check(oa::media::skips_movie(key(SDLK_ESCAPE)), "Escape skips a movie");
-    check(!oa::media::skips_movie(key(SDLK_RETURN)), "Enter does not skip a movie");
-    check(oa::media::skips_movie(event_of(SDL_EVENT_MOUSE_BUTTON_DOWN)), "a click skips a movie");
+    for (const auto code :
+         {SDLK_RETURN, SDLK_SPACE, SDLK_A, SDLK_B, SDLK_7, SDLK_TAB, SDLK_KP_ENTER})
+        check(oa::media::skips_movie(key(code)), "a key that types a character skips a movie");
+    for (const auto code :
+         {SDLK_LSHIFT, SDLK_LCTRL, SDLK_LALT, SDLK_F5, SDLK_LEFT, SDLK_DELETE, SDLK_UNKNOWN})
+        check(!oa::media::skips_movie(key(code)), "a key that types nothing skips no movie");
+    SDL_Event keypad_digit = key(SDLK_KP_4);
+    check(!oa::media::skips_movie(keypad_digit), "a keypad arrow skips no movie");
+    keypad_digit.key.mod = SDL_KMOD_NUM;
+    check(oa::media::skips_movie(keypad_digit), "a keypad digit skips a movie");
+    for (const auto held : {SDL_KMOD_LALT, SDL_KMOD_LGUI}) {
+        SDL_Event window_key = key(SDLK_RETURN);
+        window_key.key.mod = static_cast<SDL_Keymod>(held);
+        check(!oa::media::skips_movie(window_key), "a key the window answers skips no movie");
+    }
+    for (const auto which : {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT}) {
+        SDL_Event press = event_of(SDL_EVENT_MOUSE_BUTTON_DOWN);
+        press.button.button = static_cast<uint8_t>(which);
+        check(oa::media::skips_movie(press), "a mouse button skips the movie");
+    }
+    check(!oa::media::skips_movie(event_of(SDL_EVENT_MOUSE_WHEEL)), "the wheel skips no movie");
     check(oa::media::skips_movie(event_of(SDL_EVENT_FINGER_DOWN)), "a touch skips a movie");
     check(!oa::media::skips_movie(event_of(SDL_EVENT_FINGER_UP)), "a lifted finger does not");
     for (const auto which :
@@ -426,8 +442,7 @@ int main(int argc, char** argv) {
     test_without_sound(scratch);
     test_stalled_sound(scratch);
     test_skip_events();
-    if (failures != 0)
-        return 1;
-    std::printf("intro player plays Smacker movies\n");
-    return 0;
+    if (oa::test::failed_checks() == 0)
+        std::printf("intro player plays Smacker movies\n");
+    return oa::test::check_exit_status();
 }

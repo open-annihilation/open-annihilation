@@ -1,0 +1,17 @@
+open-annihilation reference cases, format 1
+checksum ead7ed66f41c9f4e
+What the game does in fixed cases, for vtol_goal_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+keep_vtol_goal cases 10
+self	goal_flags	goal_target	result
+0:0	0	0	0
+0:0	1	0	0
+0:0	0	1	0
+0:0	1	1	1
+0:0	2	1	0
+0:0	65534	4294967295	0
+0:0	65535	0	0
+0:0	129	2147483648	1
+0:0	17	65536	1
+0:0	256	256	0

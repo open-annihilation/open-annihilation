@@ -2,14 +2,15 @@
 
 Some of the Boneyards' behaviour in 3.1c, its overlay on the main menu and a
 game it launched, needed something the engine or its network play did not
-offer. The module reaches the rest of the engine only through its extension table
-(`src/app/include/oa/app/extension.hpp`), the check host
-(`src/app/include/oa/app/check_host.hpp`), the screens'
+offer. The module reaches the rest of the engine only through its extension tables
+(`src/app/shell/include/oa/app/shell/extension.hpp` and
+`src/totala/app/include/oa/app/extension.hpp`), the check host
+(`src/totala/app/include/oa/app/check_host.hpp`), the screens'
 `ScreenServices`
 (`src/ui/screen-registry/include/oa/ui/screen_registry.hpp`) and
 the engine's other declared headers, and network play only through its API
 for the extensions built on it
-(`src/app/netgame/include/oa/app/netgame/extension_api.hpp`) and the
+(`src/totala/app/netgame/include/oa/app/netgame/extension_api.hpp`) and the
 engine's other public headers. Each section below gives the behaviour 3.1c
 has, what the engine or its network play offers for it, and how the
 module uses it. Every follow-up in the table below is done. The sources
@@ -19,7 +20,7 @@ records the additions made for them.
 ## Versions
 
 The module checks the version of the engine's extension table
-(`OA_EXTENSION_API_VERSION`, now 22) and
+(`OA_EXTENSION_API_VERSION`, now 27) and
 of network play's API (`OA_NET_EXTENSION_API_VERSION`, now 4) with
 `static_assert` in
 `src/boneyards/extension/boneyards_extension.cpp` (`kExtensionApiVersionFollowed`,
@@ -160,12 +161,13 @@ has `stop_sounds` and `play_sound_alternate` beside `play_sound`, which
 the console binds to the kept services. `console_stop_sounds` and
 `console_play_background` sound the Main Frame build, both slides
 (`main_frame_present_screen`, `main_frame_release_map`), the chat console's
-reopening, the return from a battle (a stop only), the "Host not found"
+reopening, the return from a battle (a stop, then `BGM`), the "Host not found"
 path (`boneyards_join_failed` in `src/boneyards/extension/boneyards_launch.cpp`, a
 stop only) and Profile APPLY (`ProfileConsole::background_sound`). The
 drone plays while the chat session's `background_sound` is on, which the
 navigation reads from `BYStopThatIncessantDroning` and Profile APPLY
-updates.
+updates. Playing `BGM` again on the return is a difference from 3.1c, where
+the Boneyards stays silent from the battle room until the next slide.
 
 ## The launcher's label in the match menus
 

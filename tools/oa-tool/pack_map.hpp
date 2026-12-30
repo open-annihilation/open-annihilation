@@ -27,7 +27,9 @@ struct PackMapRequest {
 /// and TNT, writes a palette preview from the game at game_dir, and packs the
 /// manifest, the maps' files and the previews. `players` is the largest whole
 /// number in the OTA's numplayers when every number is from 2 to 10, and
-/// otherwise the most start positions of a Network schema. The folder may set
+/// otherwise the most start positions of a Network schema, or of a Kingdoms
+/// map's StartPos specials. A Kingdoms preview uses that kingdom's palette
+/// picture. The folder may set
 /// a map's name, description or players; size, preview and files are computed.
 /// Prints each map's name, a line when numplayers is not used or lists more
 /// players than the start positions, what the map needs from the game, the

@@ -7,6 +7,7 @@
 
 #include "oa/formats/tdf.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -23,7 +24,12 @@ struct ArenaChunk {
 
 namespace detail {
 
+/// The largest chunk the arena asks for when one allocation does not need more.
 inline constexpr uint32_t arena_chunk_bytes = 64u * 1024u;
+/// The smallest such chunk. A chunk is as large as everything the arena already
+/// holds, between these two, so a small file's document stays small and a large
+/// one still takes few chunks.
+inline constexpr uint32_t arena_first_chunk_bytes = 4u * 1024u;
 inline constexpr uint32_t arena_alignment = alignof(std::max_align_t);
 
 /// Rounds a size up to the arena's alignment.
@@ -52,7 +58,9 @@ inline void* arena_alloc(Arena* arena, std::size_t size) noexcept {
     const auto need = align_up(static_cast<uint32_t>(size));
     ArenaChunk* chunk = arena->head;
     if (chunk == nullptr || chunk->capacity - chunk->used < need) {
-        const auto capacity = need > arena_chunk_bytes ? need : arena_chunk_bytes;
+        const auto grown =
+            std::clamp(arena->used_bytes, arena_first_chunk_bytes, arena_chunk_bytes);
+        const auto capacity = need > grown ? need : grown;
         if (arena->used_bytes + capacity > max_arena_bytes)
             return nullptr;
         auto* raw = static_cast<unsigned char*>(std::malloc(chunk_header_bytes() + capacity));

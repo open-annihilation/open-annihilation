@@ -3,21 +3,17 @@
 
 # The world the graphics card draws: card-ready data built from the game's
 # assets, one library whose parts each have their own header, source and
-# test, so that a part lands and is tested alone. Nothing draws from them
-# yet.
-add_library(oa-present-gpu-world src/terrain_atlas.cpp src/sprite_pages.cpp src/model_meshes.cpp
-  src/card_rotation.cpp)
+# test, so that a part lands and is tested alone. A unit frame can be drawn
+# here when a truecolour picture stands in for a palette frame.
+add_library(oa-present-gpu-world src/terrain_atlas.cpp src/terrain_pictures.cpp src/sprite_pages.cpp
+  src/sprite_pictures.cpp src/model_meshes.cpp src/face_textures.cpp src/card_rotation.cpp
+  src/sun_shadows.cpp)
 add_library(oa::present::gpu_world ALIAS oa-present-gpu-world)
 target_include_directories(oa-present-gpu-world PUBLIC include)
-# The terrain atlas reads a parsed TNT map and the palette bytes; the sprite
-# pages read rendered GAF frames and the present layer's surfaces; the model
-# meshes read loaded 3DO models with the primitives the model library
-# prepares for them, and place corners as the model runtime transforms a
-# piece's vertices; the card rotation writes a model instance's pieces as the
-# card's records and turns them as the game's arithmetic does.
+# The shared stages read mesh faces, piece records and palette frames.
 target_link_libraries(oa-present-gpu-world
-  PUBLIC oa-present oa-present-model oa-formats-gaf oa-formats-hpi oa-formats-objects3d oa-formats-tnt
-    oa-core-types oa-sim-model-runtime
+  PUBLIC oa-present-surface oa-present-model-pipeline oa-present-materials oa-present-renderer
+    oa-present-scene oa-formats-gaf oa-formats-hpi oa-formats-objects3d oa-formats-tnt oa-base-layout
   PRIVATE oa-base-geometry oa-base-game-math oa-options)
 target_compile_features(oa-present-gpu-world PUBLIC cxx_std_20)
 
@@ -54,7 +50,7 @@ if(BUILD_TESTING)
   # --data, every frame of the installed game's GAF files against today's
   # sprite drawers.
   add_executable(oa-present-gpu-world-sprite-pages-test tests/sprite_pages_test.cpp)
-  target_link_libraries(oa-present-gpu-world-sprite-pages-test PRIVATE oa-present-gpu-world
+  target_link_libraries(oa-present-gpu-world-sprite-pages-test PRIVATE oa-present-gpu-world oa-present
     oa-formats-hpi oa-test-game-data oa-test-support oa-options)
   add_test(NAME present-gpu-world-sprite-pages COMMAND oa-present-gpu-world-sprite-pages-test)
   set_tests_properties(present-gpu-world-sprite-pages PROPERTIES TIMEOUT 120)
@@ -68,11 +64,46 @@ if(BUILD_TESTING)
   # images, at rest and turned, with its texture archives and palette.
   add_executable(oa-present-gpu-world-model-meshes-test tests/model_meshes_test.cpp)
   target_link_libraries(oa-present-gpu-world-model-meshes-test PRIVATE oa-present-gpu-world
-    oa-sim-model-runtime oa-formats-hpi oa-formats-tdf oa-test-game-data oa-test-support oa-options)
+    oa-present-model oa-sim-model-runtime oa-formats-hpi oa-formats-tdf oa-test-game-data oa-test-support oa-options)
   add_test(NAME present-gpu-world-model-meshes COMMAND oa-present-gpu-world-model-meshes-test)
   set_tests_properties(present-gpu-world-model-meshes PROPERTIES TIMEOUT 120)
   oa_add_game_data_test(present-gpu-world-model-meshes-data oa-present-gpu-world-model-meshes-test --data)
   set_tests_properties(present-gpu-world-model-meshes-data PROPERTIES TIMEOUT 300)
+
+  # Truecolour faces: a replacement of any size in place of a palette frame,
+  # team frames kept, and the classic model image left unchanged.
+  add_executable(oa-present-gpu-world-face-textures-test tests/face_textures_test.cpp)
+  target_link_libraries(oa-present-gpu-world-face-textures-test PRIVATE oa-present-gpu-world
+    oa-present-card-model oa-present-model oa-app-package-install oa-formats-zip oa-formats-gltf oa-present-model-binding
+    oa-base-sha256 ZLIB::ZLIB oa-test-support)
+  target_compile_definitions(oa-present-gpu-world-face-textures-test PRIVATE
+    "OA_GRAPHICS_PACK_EXAMPLES=\"${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units\"")
+  add_test(NAME present-gpu-world-face-textures COMMAND oa-present-gpu-world-face-textures-test)
+  set_tests_properties(present-gpu-world-face-textures PROPERTIES TIMEOUT 60)
+
+  # Truecolour sprites: a feature and an explosion drawn from pictures with
+  # their own alpha, held to stored frames, on the original animation's clock.
+  add_executable(oa-present-gpu-world-sprite-pictures-test tests/sprite_pictures_test.cpp)
+  target_link_libraries(oa-present-gpu-world-sprite-pictures-test PRIVATE oa-present-gpu-world
+    oa-sim-sprite-animation oa-test-support)
+  add_test(NAME present-gpu-world-sprite-pictures COMMAND oa-present-gpu-world-sprite-pictures-test)
+  set_tests_properties(present-gpu-world-sprite-pictures PROPERTIES TIMEOUT 60)
+
+  # Truecolour terrain: a replacement picture sharper than the tiles, the
+  # stored frame, and the byte budget of the largest shipped map.
+  add_executable(oa-present-gpu-world-terrain-pictures-test tests/terrain_pictures_test.cpp)
+  target_link_libraries(oa-present-gpu-world-terrain-pictures-test PRIVATE oa-present-gpu-world
+    oa-test-support)
+  add_test(NAME present-gpu-world-terrain-pictures COMMAND oa-present-gpu-world-terrain-pictures-test)
+  set_tests_properties(present-gpu-world-terrain-pictures PROPERTIES TIMEOUT 60)
+
+  # Sun shadows: a stored frame of two volumes on a height grid, the same
+  # brightness bytes for both pictures, and a wide crop that grows its cell.
+  add_executable(oa-present-gpu-world-sun-shadows-test tests/sun_shadows_test.cpp)
+  target_link_libraries(oa-present-gpu-world-sun-shadows-test PRIVATE oa-present-gpu-world
+    oa-test-support)
+  add_test(NAME present-gpu-world-sun-shadows COMMAND oa-present-gpu-world-sun-shadows-test)
+  set_tests_properties(present-gpu-world-sun-shadows PROPERTIES TIMEOUT 60)
 
   # The card rotation: the angle table against the game's sines and cosines,
   # the pair turn against rotate_pair and llrint for every angle word and for
@@ -81,7 +112,7 @@ if(BUILD_TESTING)
   # game in random poses.
   add_executable(oa-present-gpu-world-card-rotation-test tests/card_rotation_test.cpp)
   target_link_libraries(oa-present-gpu-world-card-rotation-test PRIVATE oa-present-gpu-world
-    oa-sim-model-runtime oa-base-game-math oa-formats-hpi oa-test-game-data oa-test-support)
+    oa-present-card-model oa-base-game-math oa-formats-hpi oa-test-game-data oa-test-support)
   add_test(NAME present-gpu-world-card-rotation COMMAND oa-present-gpu-world-card-rotation-test)
   set_tests_properties(present-gpu-world-card-rotation PROPERTIES TIMEOUT 120)
   oa_add_game_data_test(present-gpu-world-card-rotation-data oa-present-gpu-world-card-rotation-test --data)

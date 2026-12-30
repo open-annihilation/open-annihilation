@@ -46,19 +46,16 @@ loopback, give and records (the navigation check). --navigation-group runs
 the records part's navigation check as that group alone (--check-navigation
 GROUP). Without --part every check runs, over one mod folder.
 """
-import argparse
 import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
-import sys
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import Failure
+from native_pictures import read_ppm
+from native_sides import extract, mount_order, section
+
 # The installation's commanders and the names the mod folder gives them.
 COMMANDERS = {"ARMCOM": "CAPTAIN", "CORCOM": "MARSHAL"}
 # The build pages each installation commander has.
@@ -129,31 +126,6 @@ NAVIGATION_GROUPS = ("screens", "orders", "outcomes", "zoom", "zoom-1366x768", "
 RECORDS_GROUP = "outcomes"
 
 
-class CommanderFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-def extract(oa_tool, game_dir, archives, entry, output):
-    """Writes an installation file, read in the game's mount order, to `output`."""
-    result = subprocess.run([*RUNNER, str(oa_tool), "asset-extract", str(game_dir), entry,
-                             str(output), *map(str, archives)],
-                            check=False, capture_output=True, text=True, errors="replace")
-    if result.returncode != 0:
-        raise CommanderFailure(f"cannot read {entry}: {result.stdout}{result.stderr}")
-    return output.read_bytes()
-
-
-def mount_order(game_dir):
-    """The installation's archives, the first to mount first."""
-    files = sorted((path for path in game_dir.iterdir() if path.is_file()),
-                   key=lambda path: path.name.lower())
-    groups = ([path for path in files if path.name.lower() == "rev31.gp3"],
-              [path for path in files if path.suffix.lower() == ".ccx"],
-              [path for path in files if path.suffix.lower() == ".ufo"],
-              [path for path in files if path.suffix.lower() == ".hpi"])
-    return [path for group in groups for path in group]
-
-
 def rename_unit(text, old, new):
     """The unit file `text` under the name `new`, without the commander keys."""
     lines = []
@@ -169,28 +141,12 @@ def rename_unit(text, old, new):
     return "".join(lines)
 
 
-def section(text, name):
-    """The start and end of the top-level section `name` of a TDF text."""
-    header = re.search(rf"\[\s*{name}\s*\]", text, flags=re.I)
-    if header is None:
-        raise CommanderFailure(f"SIDEDATA has no [{name}]")
-    depth = 0
-    for index in range(text.index("{", header.end()), len(text)):
-        if text[index] == "{":
-            depth += 1
-        elif text[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return header.start(), index + 1
-    raise CommanderFailure(f"SIDEDATA's [{name}] is not closed")
-
-
 def set_key(text, key, value):
     """The section `text` with its first `key` set to `value`."""
     text, count = re.subn(rf"(\b{key}\s*=\s*)[^;]*;", rf"\g<1>{value};", text, count=1,
                           flags=re.I)
     if count != 1:
-        raise CommanderFailure(f"a SIDEDATA side has no {key}")
+        raise Failure(f"a SIDEDATA side has no {key}")
     return text
 
 
@@ -210,7 +166,7 @@ def make_mod(oa_tool, game_dir, mod_dir, scratch):
                                   flags=re.I)
         sidedata, listed = re.subn(rf"\[\s*{old}\s*\]", f"[{new}]", sidedata, flags=re.I)
         if named != 1 or listed != 1:
-            raise CommanderFailure(f"SIDEDATA names {old} {named} times and lists it {listed} times")
+            raise Failure(f"SIDEDATA names {old} {named} times and lists it {listed} times")
         unit = extract(oa_tool, game_dir, archives, f"units/{old}.fbi",
                        scratch / f"{old}.fbi").decode("latin-1")
         (mod_dir / "units" / f"{new}.FBI").write_text(rename_unit(unit, old, new),
@@ -241,32 +197,14 @@ def make_mod(oa_tool, game_dir, mod_dir, scratch):
     return [tuple(palette[index * 4:index * 4 + 3]) for index in range(256)]
 
 
-def preferences(workdir, name, rule, local_side, enemy_side):
-    """A preferences file for a skirmish under `rule` between the two sides."""
-    path = workdir / f"{name}.conf"
-    path.write_text("open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n"
-                    f"\"Total Annihilation|SkirmishCommanderDeath\" \"{rule}\"\n"
-                    f"\"Total Annihilation\\\\Skirmish|Player0Side\" \"{local_side}\"\n"
-                    f"\"Total Annihilation\\\\Skirmish|Player1Side\" \"{enemy_side}\"\n")
-    return path
-
-
-def run(native, game_dir, workdir, name, arguments, mod_dir=None):
+def run(native, game_dir, workdir, name, arguments, mod_dir=None, rows=None):
     """Runs the game headless; returns its output, which must report no failure."""
-    command = [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-               "--headless-check", *arguments]
-    if mod_dir is not None:
-        command += ["--mod-dir", str(mod_dir)]
-    environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
-    result = subprocess.run(command, cwd=workdir, env=environment, timeout=RUN_TIMEOUT, check=False,
-                            capture_output=True, text=True, errors="replace")
-    output = result.stdout + result.stderr
-    if result.returncode != 0:
-        print(output, end="")
-        raise CommanderFailure(f"open-annihilation exited with {result.returncode} on the {name} run")
+    output = native_check.printed(native_check.play(
+        native, game_dir, workdir, name, "--headless-check", *arguments, rows=rows, mod_dir=mod_dir,
+        timeout=RUN_TIMEOUT))
     if any(line.startswith("simulation error") for line in output.splitlines()):
         print(output, end="")
-        raise CommanderFailure(f"the {name} run reported a simulation error")
+        raise Failure(f"the {name} run reported a simulation error")
     return output
 
 
@@ -274,20 +212,21 @@ def skirmish(native, game_dir, mod_dir, workdir, name, rule, ticks, stage=None, 
              enemy_side=1, snapshot=None):
     """Plays the headless skirmish; returns its output and the saved unit counts by type."""
     arguments = ["--seed", str(SEED), "--match-ticks", str(ticks), "--save-after", str(ticks),
-                 "--save-file", str(workdir / f"{name}.sav"),
-                 "--preferences-file",
-                 str(preferences(workdir, name, rule, local_side, enemy_side))]
+                 "--save-file", str(workdir / f"{name}.sav")]
+    rows = [("Total Annihilation|SkirmishCommanderDeath", rule),
+            (r"Total Annihilation\Skirmish|Player0Side", local_side),
+            (r"Total Annihilation\Skirmish|Player1Side", enemy_side)]
     if stage is not None:
         stage_file = workdir / f"{name}.stage"
         stage_file.write_text(stage)
         arguments += ["--stage", str(stage_file)]
     if snapshot is not None:
         arguments += ["--snapshot", str(snapshot)]
-    output = run(native, game_dir, workdir, name, arguments, mod_dir)
+    output = run(native, game_dir, workdir, name, arguments, mod_dir, rows)
     types = TYPES.findall(output)
     if len(types) != 1:
         print(output, end="")
-        raise CommanderFailure(f"the {name} run saved {len(types)} unit lists instead of one")
+        raise Failure(f"the {name} run saved {len(types)} unit lists instead of one")
     counts = {key: int(value) for key, value in
               (pair.split("=") for pair in types[0].split())}
     return output, counts
@@ -297,28 +236,11 @@ def require_commanders(counts, name, expected):
     """The expected counts of the new commanders, and no installation commander."""
     for old in COMMANDERS:
         if counts.get(old, 0) != 0:
-            raise CommanderFailure(f"the {name} run has {counts[old]} {old}")
+            raise Failure(f"the {name} run has {counts[old]} {old}")
     for new in COMMANDERS.values():
         if counts.get(new, 0) != expected.get(new, 0):
-            raise CommanderFailure(f"the {name} run ends with {counts.get(new, 0)} {new}, "
-                                   f"not {expected.get(new, 0)}")
-
-
-def read_ppm(path):
-    """The width, height and RGB bytes of a binary PPM."""
-    data = path.read_bytes()
-    fields = []
-    at = 0
-    while len(fields) < 4:
-        while data[at:at + 1].isspace():
-            at += 1
-        start = at
-        while not data[at:at + 1].isspace():
-            at += 1
-        fields.append(data[start:at])
-    if fields[0] != b"P6" or fields[3] != b"255":
-        raise CommanderFailure(f"{path.name} is not a binary PPM")
-    return int(fields[1]), int(fields[2]), data[at + 1:]
+            raise Failure(f"the {name} run ends with {counts.get(new, 0)} {new}, "
+                          f"not {expected.get(new, 0)}")
 
 
 def pixel(image, x, y):
@@ -366,14 +288,14 @@ def check_art(native, game_dir, mod_dir, workdir, palette):
         other = chrome_share(image, references[1 - side["panels"]])
         shares.append(f"SIDE{index} {own:.3f}/{other:.3f}")
         if own < SAME_ART or other > OTHER_ART:
-            raise CommanderFailure(f"SIDE{index}'s HUD shares {own:.3f} of its chrome with the "
-                                   f"installation's {('ARM', 'CORE')[side['panels']]} HUD and "
-                                   f"{other:.3f} with the other")
+            raise Failure(f"SIDE{index}'s HUD shares {own:.3f} of its chrome with the "
+                          f"installation's {('ARM', 'CORE')[side['panels']]} HUD and "
+                          f"{other:.3f} with the other")
         for bar, (x1, y1, _, _) in BARS.items():
             drawn = pixel(image, x1, y1)
             if drawn != palette[side[bar]]:
-                raise CommanderFailure(f"SIDE{index}'s {bar} bar is drawn in {drawn}, not in its "
-                                       f"own colour {side[bar]} {palette[side[bar]]}")
+                raise Failure(f"SIDE{index}'s {bar} bar is drawn in {drawn}, not in its "
+                              f"own colour {side[bar]} {palette[side[bar]]}")
     return shares
 
 
@@ -385,103 +307,91 @@ def check_commander_rule(native, game_dir, mod_dir, workdir):
     outcome = OUTCOME.findall(output)
     if not outcome or outcome[0][0] != "victory" or int(outcome[0][1]) <= KILL_TICK:
         print(output, end="")
-        raise CommanderFailure(f"the commander's death ended the game in {outcome}, "
-                               "not in a victory")
+        raise Failure(f"the commander's death ended the game in {outcome}, "
+                      "not in a victory")
     if counts.get(EXTRA_TYPE, 0) != 0:
-        raise CommanderFailure(f"{counts[EXTRA_TYPE]} {EXTRA_TYPE} outlived their commander")
+        raise Failure(f"{counts[EXTRA_TYPE]} {EXTRA_TYPE} outlived their commander")
     output, counts = skirmish(native, game_dir, mod_dir, workdir, "continues", RULE_CONTINUES,
                               STAGE_TICKS, STAGE)
     require_commanders(counts, "continues", {COMMANDERS["ARMCOM"]: 1})
     if OUTCOME.search(output):
         print(output, end="")
-        raise CommanderFailure("a game that continues after its commander ended")
+        raise Failure("a game that continues after its commander ended")
     if counts.get(EXTRA_TYPE, 0) != EXTRA_COUNT:
-        raise CommanderFailure(f"{counts.get(EXTRA_TYPE, 0)} {EXTRA_TYPE} stand, "
-                               f"not {EXTRA_COUNT}")
+        raise Failure(f"{counts.get(EXTRA_TYPE, 0)} {EXTRA_TYPE} stand, "
+                      f"not {EXTRA_COUNT}")
     _, counts = skirmish(native, game_dir, mod_dir, workdir, "builds", RULE_ENDS, BUILD_TICKS)
     require_commanders(counts, "builds", {new: 1 for new in COMMANDERS.values()})
     built = {key: value for key, value in counts.items() if key not in COMMANDERS.values()}
     if not built:
-        raise CommanderFailure("the computer player built nothing with its commander")
+        raise Failure("the computer player built nothing with its commander")
     return built
 
 
 def check_give(native, game_dir, mod_dir, workdir):
     """A network game in which the host's player gives every unit, its commander too."""
     output = run(native, game_dir, workdir, "network give",
-                 ["--net-loopback-check", str(GIVE_TICKS),
-                  "--preferences-file", str(workdir / "give.conf")], mod_dir)
+                 ["--net-loopback-check", str(GIVE_TICKS)], mod_dir)
     digests = DIGESTS.search(output)
     if digests is None or digests.group(1) != digests.group(2):
         print(output, end="")
-        raise CommanderFailure("the machines of the network give ended with digests "
-                               f"{digests.groups() if digests else None}")
+        raise Failure("the machines of the network give ended with digests "
+                      f"{digests.groups() if digests else None}")
     if COMMANDER_GIVEN not in output:
         print(output, end="")
-        raise CommanderFailure("the host's commander did not go with every unit it gave")
+        raise Failure("the host's commander did not go with every unit it gave")
 
 
 def check_records(native, game_dir, mod_dir, workdir, group):
     """The navigation check, or its group `group`, passes and reads each side's commander."""
     navigation = ["--check-navigation", *([group] if group else [])]
     output = run(native, game_dir, workdir, "navigation",
-                 [*navigation, "--preferences-file", str(workdir / "navigation.conf")], mod_dir)
+                 navigation, mod_dir)
     records = PLAYER_CHECK.findall(output)
     wanted = ["/".join(COMMANDERS.values())] if group in (None, RECORDS_GROUP) else []
     if records != wanted:
         print(output, end="")
-        raise CommanderFailure(f"the player records check read Game.sides {records}, "
-                               f"not {wanted[0] if wanted else 'nothing'}")
+        raise Failure(f"the player records check read Game.sides {records}, "
+                      f"not {wanted[0] if wanted else 'nothing'}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True, help="open-annihilation")
-    parser.add_argument("--oa-tool", type=Path, required=True, help="oa-tool")
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    parser.add_argument("--part", choices=PARTS, help="the check to run; every check without")
-    parser.add_argument("--navigation-group", choices=NAVIGATION_GROUPS,
-                        help="the records part's navigation group; the whole check without")
-    args = parser.parse_args()
+    args = native_check.arguments(
+        __doc__,
+        oa_tool={"type": Path, "required": True, "help": "oa-tool"},
+        part={"choices": PARTS, "help": "the check to run; every check without"},
+        navigation_group={"choices": NAVIGATION_GROUPS,
+                          "help": "the records part's navigation group; the whole check without"})
     if args.navigation_group and args.part != "records":
-        parser.error("--navigation-group needs --part records")
+        raise Failure("--navigation-group needs --part records")
     parts = [args.part] if args.part else list(PARTS)
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
+    native = args.native
+    game_dir = args.game_dir
     passed = []
-    with tempfile.TemporaryDirectory(prefix="native-side-commanders-",
-                                     dir=args.scratch_root.resolve()) as scratch:
+    with tempfile.TemporaryDirectory(prefix="native-side-commanders-", dir=args.scratch_root) as scratch:
         workdir = Path(scratch)
         mod_dir = workdir / "mod"
-        try:
-            palette = make_mod(args.oa_tool.resolve(), game_dir, mod_dir, workdir)
-            if "art" in parts:
-                shares = check_art(native, game_dir, mod_dir, workdir, palette)
-                passed.append(f"the HUD chrome shares (own/other) {', '.join(shares)}")
-            if "rule" in parts:
-                built = check_commander_rule(native, game_dir, mod_dir, workdir)
-                passed.append("the death of the computer player's commander ends the game under "
-                              f"the rule; the computer player built {built}")
-            if "loopback" in parts:
-                run(native, game_dir, workdir, "network loopback",
-                    ["--net-loopback-check", str(LOOPBACK_TICKS), "--net-loopback-computer",
-                     "--preferences-file", str(workdir / "loopback.conf")], mod_dir)
-                passed.append("the network loopback check found the commanders")
-            if "give" in parts:
-                check_give(native, game_dir, mod_dir, workdir)
-                passed.append("a network game gives CAPTAIN away with the other units")
-            if "records" in parts:
-                check_records(native, game_dir, mod_dir, workdir, args.navigation_group)
-                group = f" (navigation group {args.navigation_group})" if args.navigation_group else ""
-                passed.append(f"the player records check found the commanders{group}")
-        except CommanderFailure as failure:
-            print(f"FAIL {failure}")
-            return 1
+        palette = make_mod(args.oa_tool, game_dir, mod_dir, workdir)
+        if "art" in parts:
+            shares = check_art(native, game_dir, mod_dir, workdir, palette)
+            passed.append(f"the HUD chrome shares (own/other) {', '.join(shares)}")
+        if "rule" in parts:
+            built = check_commander_rule(native, game_dir, mod_dir, workdir)
+            passed.append("the death of the computer player's commander ends the game under "
+                          f"the rule; the computer player built {built}")
+        if "loopback" in parts:
+            run(native, game_dir, workdir, "network loopback",
+                ["--net-loopback-check", str(LOOPBACK_TICKS), "--net-loopback-computer"], mod_dir)
+            passed.append("the network loopback check found the commanders")
+        if "give" in parts:
+            check_give(native, game_dir, mod_dir, workdir)
+            passed.append("a network game gives CAPTAIN away with the other units")
+        if "records" in parts:
+            check_records(native, game_dir, mod_dir, workdir, args.navigation_group)
+            group = f" (navigation group {args.navigation_group})" if args.navigation_group else ""
+            passed.append(f"the player records check found the commanders{group}")
     print(f"the side commanders check passed: {'; '.join(passed)}")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "side commanders")

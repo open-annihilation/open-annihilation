@@ -266,6 +266,70 @@ bool rover_call_join_game(
     RoverDebriefingFn debriefing
 );
 
+/// Starts following an area's battle list, each battle with a bag of its other fields (slot 14).
+///
+/// @param area_id area whose battles are listed
+/// @param entered callback with the result
+/// @param battle_info battle list feed
+/// @param intel_msg intelligence line feed
+/// @return true when Rover accepted the request
+bool rover_call_enter_battles_fields(
+    uint32_t area_id,
+    RoverBattlesDoneFn entered,
+    RoverBattleInfoKvFn battle_info,
+    RoverIntelMsgFn intel_msg
+);
+
+/// Asks for one battle's intelligence and reports, each with a bag of its other fields (slot 18).
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param battle_intel callback with the battle's intelligence
+/// @param battle_report callback with each player's report
+/// @return true when Rover accepted the request
+bool rover_call_get_battle_fields(
+    uint32_t area_id,
+    const char* game_id,
+    RoverBattleIntelKvFn battle_intel,
+    RoverBattleReportKvFn battle_report
+);
+
+/// Hosts a battle whose settings are the fields of a bag (slot 20).
+///
+/// @param area_id area the battle is listed in
+/// @param game_type game type
+/// @param name battle name
+/// @param password battle password; null for an open battle
+/// @param fields the settings sent with the request; still the caller's
+/// @param launch callback that launches the game
+/// @param debriefing callback after the game
+/// @return true when Rover accepted the request
+bool rover_call_host_game_fields(
+    uint32_t area_id,
+    int32_t game_type,
+    const char* name,
+    const char* password,
+    RoverPropertyBag* fields,
+    RoverLaunchGameKvFn launch,
+    RoverDebriefingFn debriefing
+);
+
+/// Joins a battle, the launch arriving with a bag of its other fields (slot 22).
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param password battle password; null for an open battle
+/// @param launch callback that launches the game
+/// @param debriefing callback after the game
+/// @return true when Rover accepted the request
+bool rover_call_join_game_fields(
+    uint32_t area_id,
+    const char* game_id,
+    const char* password,
+    RoverLaunchGameKvFn launch,
+    RoverDebriefingFn debriefing
+);
+
 /// Reports that the player left a battle (slot 24).
 ///
 /// @param area_id area of the battle
@@ -312,6 +376,16 @@ bool rover_call_send_game_settings(
     int32_t tournament
 );
 
+/// Sends a battle's settings as the fields of a property bag.
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param fields the settings; still the caller's
+/// @return true when Rover accepted the request
+bool rover_call_send_game_settings_fields(
+    uint32_t area_id, const char* game_id, RoverPropertyBag* fields
+);
+
 /// Sends one player's entry in a battle (slot 28).
 ///
 /// @param area_id area of the battle
@@ -328,6 +402,18 @@ bool rover_call_send_player_info(
     const char* name,
     const char* allegiance,
     int32_t team
+);
+
+/// Sends one player's entry in a battle with the fields of a property bag.
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param dpid player id in the game session
+/// @param name player name
+/// @param fields the player's other fields; still the caller's
+/// @return true when Rover accepted the request
+bool rover_call_send_player_info_fields(
+    uint32_t area_id, const char* game_id, uint32_t dpid, const char* name, RoverPropertyBag* fields
 );
 
 /// Sends one player's score report after a battle (slot 30).
@@ -362,6 +448,18 @@ bool rover_call_send_score_report(
     int32_t score,
     bool victory,
     bool last
+);
+
+/// Sends one player's score report as the fields of a property bag.
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param dpid player id in the game session
+/// @param props numbered fields of the report; still the caller's
+/// @param last whether this is the last report of the battle
+/// @return true when Rover accepted the request
+bool rover_call_send_score_report_props(
+    uint32_t area_id, const char* game_id, uint32_t dpid, RoverPropertyBag* props, bool last
 );
 
 /// Sends a player's message with the score reports (slot 31).
@@ -466,6 +564,12 @@ void rover_call_get_file_server(int32_t server_type, RoverFileServer* out_server
 /// @param message text of the page
 void rover_call_send_page_by_name(const char* user_name, const char* message);
 
+/// Pages a user by id (slot 42), as a reply to a page does.
+///
+/// @param user_id user paged
+/// @param message text of the page
+void rover_call_send_page_by_id(int32_t user_id, const char* message);
+
 /// Sets the latency reply flags (slot 43).
 ///
 /// @param flags flag bits; only bits 0..7 are used
@@ -512,6 +616,14 @@ bool rover_call_get_field_uint(RoverPropertyBag* bag, const char* key, uint32_t*
 /// @param[out] out_value string assigned the field's text; release it with rover_string_release
 /// @return false when the bag has no such field or no table is bound
 bool rover_call_get_field_string(RoverPropertyBag* bag, const char* key, RoverString* out_value);
+
+/// Stores a signed field in a property bag (slot 49).
+///
+/// @param bag bag to write
+/// @param key field name
+/// @param value value stored
+/// @return false when the field was not stored or no table is bound
+bool rover_call_set_field_int(RoverPropertyBag* bag, const char* key, int32_t value);
 
 /// Stores a text field in a property bag (slot 51).
 ///
@@ -560,6 +672,13 @@ void rover_call_locate_player(const char* username, RoverLocateFn located);
 /// @param name text the battles' names are searched for
 /// @param located callback with each answer
 void rover_call_locate_game(const char* name, RoverGameLocatedFn located);
+
+/// Asks for the chat areas whose ids match under a mask (slot 68).
+///
+/// @param area_mask bits of an area's id that are compared
+/// @param area_id value those bits must have
+/// @param areas callback with each area
+void rover_call_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas);
 
 /// Creates a chat room (slot 69).
 ///

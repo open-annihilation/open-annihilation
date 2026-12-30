@@ -1,0 +1,18 @@
+open-annihilation reference cases, format 1
+checksum aa3f95da27c6422a
+What the game does in fixed cases, for pieces_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+cob_chain_has_id cases 11
+name	machine	query	vm_object	table_unit	carrier_slot	carrier_head	front_slot	front_next	back_slot	back_next	result
+empty	0:0	77	1:0	2:0	11	0	77	4:0	65535	0	0
+carrier id	0:0	11	1:0	2:0	11	3:0	77	4:0	65535	0	0
+first	0:0	77	1:0	2:0	11	3:0	77	4:0	65535	0	1
+last	0:0	65535	1:0	2:0	11	3:0	77	4:0	65535	0	1
+full width	0:0	65613	1:0	2:0	11	3:0	77	4:0	65535	0	0
+missing	0:0	9	1:0	2:0	11	3:0	77	4:0	65535	0	0
+single	0:0	65535	1:0	2:0	11	4:0	77	4:0	65535	0	1
+unlinked	0:0	65535	1:0	2:0	11	3:0	77	0	65535	0	0
+zero id	0:0	0	1:0	2:0	11	3:0	0	4:0	65535	0	1
+no truncation	0:0	4294967295	1:0	2:0	11	3:0	77	4:0	65535	0	0
+high bit	0:0	32768	1:0	2:0	11	3:0	128	4:0	32768	0	1

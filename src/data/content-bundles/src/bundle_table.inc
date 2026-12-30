@@ -7,7 +7,7 @@
 constexpr std::string_view k_src_rev31_gp3[]{"rev31.gp3"};
 constexpr oa::base::sha256::Digest k_dig_rev31_gp3[]{oa::base::sha256::parse_hex(
     "fa0da77b8fb4400ce606995703dec42eeab5b05d04ca8c0e43be324f04ce0441").value()};
-constexpr std::string_view k_src_totala1_hpi[]{"totala1.hpi"};
+constexpr std::string_view k_src_totala1_hpi[]{oa::platform::total_annihilation().marker_file};
 constexpr oa::base::sha256::Digest k_dig_totala1_hpi[]{oa::base::sha256::parse_hex(
     "c3890a78e627e6e334f671f65ec418cd40d15ad2ad4110e931bb3dfced0814c3").value()};
 constexpr std::string_view k_src_totala2_hpi[]{"totala2.hpi"};
@@ -151,7 +151,8 @@ constexpr oa::base::sha256::Digest k_dig_TADemo_hpi[]{oa::base::sha256::parse_he
 
 constexpr ContentFile k_files_totala[]{
     ContentFile{"rev31.gp3", k_src_rev31_gp3, 5481280, k_dig_rev31_gp3},
-    ContentFile{"totala1.hpi", k_src_totala1_hpi, 32311035, k_dig_totala1_hpi},
+    ContentFile{oa::platform::total_annihilation().marker_file, k_src_totala1_hpi, 32311035,
+                k_dig_totala1_hpi},
     ContentFile{"totala2.hpi", k_src_totala2_hpi, 98009698, k_dig_totala2_hpi},
     ContentFile{"Data/1.zrb", k_src_Data_1_ZRB, 6919100, k_dig_Data_1_ZRB},
     ContentFile{"Data/2.zrb", k_src_Data_2_zrb, 41229000, k_dig_Data_2_zrb},
@@ -204,7 +205,7 @@ constexpr ContentFile k_files_music[]{
     ContentFile{"music/17.mp3", k_src_music_17_mp3, 3112356, k_dig_music_17_mp3},
 };
 
-constexpr ContentFile k_files_cavedog_units[]{
+constexpr ContentFile k_files_developer_units[]{
     ContentFile{"afark.ufo", k_src_AFark_ufo, 29354, k_dig_AFark_ufo},
     ContentFile{"aflea.ufo", k_src_AFlea_ufo, 27388, k_dig_AFlea_ufo},
     ContentFile{"ascarab.ufo", k_src_AScarab_ufo, 33520, k_dig_AScarab_ufo},
@@ -213,7 +214,7 @@ constexpr ContentFile k_files_cavedog_units[]{
     ContentFile{"corplas.ufo", k_src_corplas_ufo, 33758, k_dig_corplas_ufo},
 };
 
-constexpr ContentFile k_files_cavedog_tilesets[]{
+constexpr ContentFile k_files_developer_tilesets[]{
     ContentFile{"worlds.hpi", k_src_worlds_hpi, 79967143, k_dig_worlds_hpi},
 };
 
@@ -664,37 +665,74 @@ constexpr ContentFile k_files_boneyards[]{
     ContentFile{"Boneyards/server.byd", k_src_Boneyards_server_byd, 46, k_dig_Boneyards_server_byd},
 };
 
+#include "kingdoms_files.inc"
+
+// Kingdoms supplies its own console. The package carries a version line
+// ("1" or "2" followed by LF), checked like every other expansion file, and
+// the list of servers, which the package may change without a new engine.
+constexpr std::string_view k_version_names[]{"Boneyards/version.txt"};
+constexpr oa::base::sha256::Digest k_version_hashes[]{
+    oa::base::sha256::parse_hex("4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865").value(),
+    oa::base::sha256::parse_hex("53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3").value(),
+};
+constexpr std::string_view k_server_list_names[]{"Boneyards/server.byd"};
+constexpr uint64_t k_most_server_list_bytes = 4096;
+constexpr ContentFile k_files_kingdoms_boneyards[]{
+    ContentFile{k_version_names[0], k_version_names, 2, k_version_hashes},
+    ContentFile{k_server_list_names[0], k_server_list_names, k_most_server_list_bytes, {}, true},
+};
+
 constexpr std::string_view k_extends_campaign[]{"totala"};
 constexpr std::string_view k_extends_core_contingency[]{"totala"};
 constexpr std::string_view k_needs_core_contingency[]{"campaign"};
 constexpr std::string_view k_extends_battle_tactics[]{"totala"};
 constexpr std::string_view k_needs_battle_tactics[]{"campaign"};
 constexpr std::string_view k_extends_music[]{"totala"};
-constexpr std::string_view k_extends_cavedog_units[]{"totala"};
-constexpr std::string_view k_needs_cavedog_units[]{"core-contingency"};
-constexpr std::string_view k_extends_cavedog_tilesets[]{"totala"};
+constexpr std::string_view k_extends_developer_units[]{"totala"};
+constexpr std::string_view k_needs_developer_units[]{"core-contingency"};
+constexpr std::string_view k_extends_developer_tilesets[]{"totala"};
 constexpr std::string_view k_extends_boneyards[]{"totala"};
+constexpr std::string_view k_extends_kingdoms[]{oa::platform::kingdoms().id};
 
 constexpr Bundle k_bundles[]{
     Bundle{"totala", "Total Annihilation 3.1c", Kind::base_game, {}, {}, k_files_totala},
-    Bundle{"totala-demo", "Total Annihilation demo", Kind::base_game, {}, {}, k_files_totala_demo},
+    Bundle{oa::platform::total_annihilation().demo_bundle_id, "Total Annihilation demo",
+           Kind::base_game, {}, {}, k_files_totala_demo},
     Bundle{"campaign", "Campaign", Kind::expansion, k_extends_campaign, {}, k_files_campaign},
     Bundle{"core-contingency", "Core Contingency", Kind::expansion, k_extends_core_contingency, k_needs_core_contingency, k_files_core_contingency},
     Bundle{"battle-tactics", "Battle Tactics", Kind::expansion, k_extends_battle_tactics, k_needs_battle_tactics, k_files_battle_tactics},
     Bundle{"music", "Music", Kind::expansion, k_extends_music, {}, k_files_music},
-    Bundle{"cavedog-units", "Cavedog units", Kind::expansion, k_extends_cavedog_units, k_needs_cavedog_units, k_files_cavedog_units},
-    Bundle{"cavedog-tilesets", "Cavedog tilesets", Kind::expansion, k_extends_cavedog_tilesets, {}, k_files_cavedog_tilesets},
+    Bundle{oa::formats::content_needs::developer_units_id, "Units from the developer", Kind::expansion, k_extends_developer_units, k_needs_developer_units, k_files_developer_units},
+    Bundle{oa::formats::content_needs::developer_tilesets_id, "Tilesets from the developer", Kind::expansion, k_extends_developer_tilesets, {}, k_files_developer_tilesets},
     Bundle{"boneyards", "The Boneyards", Kind::expansion, k_extends_boneyards, {}, k_files_boneyards},
+    Bundle{oa::platform::kingdoms().id, oa::platform::kingdoms().name, Kind::base_game, {}, {},
+           k_files_kingdoms},
+    Bundle{oa::platform::kingdoms().expansions[0].id, oa::platform::kingdoms().expansions[0].name,
+           Kind::expansion, k_extends_kingdoms, {}, k_files_iron_plague},
+    Bundle{oa::platform::kingdoms().demo_bundle_id, oa::platform::kingdoms().demo_name,
+           Kind::base_game, {}, {}, k_files_kingdoms_demo},
+    Bundle{"kingdoms-boneyards", "The Boneyards", Kind::expansion, k_extends_kingdoms, {},
+           k_files_kingdoms_boneyards},
 };
 constexpr size_t k_bundle_count = sizeof k_bundles / sizeof k_bundles[0];
 
+constexpr Installer installer_of(std::string_view role, InstallerKind kind) {
+    const oa::platform::HashedInstaller* hashed =
+        oa::platform::installer_with_role(oa::platform::total_annihilation(), role);
+    if (hashed == nullptr)
+        return {};
+    return Installer{
+        hashed->file.file_name,
+        kind,
+        hashed->file.size_bytes,
+        oa::base::sha256::parse_hex(hashed->file.sha256_hex).value(),
+    };
+}
+
 constexpr Installer k_installers[]{
-    Installer{"setup_total_annihilation_commander_pack_3.1_(22139).exe", InstallerKind::windows, 1093885504,
-        oa::base::sha256::parse_hex("6cff1971d413049e7712e11142ac6cfb73dc98c4faa7d34667a2f45234295b43").value()},
-    Installer{"total_annihilation__commander_pack_en_1_3_15733.pkg", InstallerKind::macos, 2559350261,
-        oa::base::sha256::parse_hex("e7c20739768a7e8195020ba60b1a812ffa62598b42b9c651090beabe523d9bcc").value()},
-    Installer{"total_annihilation_commander_pack_2.0.0.10.dmg", InstallerKind::older_mac, 1144736288,
-        oa::base::sha256::parse_hex("a7c401f8df653f6718a3df97ee6e745edf09135ebefc3df885f84241c3593771").value()},
+    installer_of("windows_pack", InstallerKind::windows),
+    installer_of("macos_pack", InstallerKind::macos),
+    installer_of("older_mac_pack", InstallerKind::older_mac),
 };
 constexpr size_t k_installer_count = sizeof k_installers / sizeof k_installers[0];
 

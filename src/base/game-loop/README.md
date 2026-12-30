@@ -9,7 +9,12 @@ clock units into pending simulation steps: it scales them by the actual game
 speed, slows down while another player's simulation lags, carries the fraction,
 limits a frame to five steps and adapts the actual speed to the load. The
 expression runs with a 53-bit significand by default, which gives 3.1c's
-results; a 64-bit significand is also available. `run_ticks` runs each
+results; a 64-bit significand is also available. `update_timing` also takes a
+`TimingRules` value with the lag threshold and cap, the lag and below-rate
+flag bits, an optional heavy-lag flag and the floor the actual speed is
+lowered to, so another game paces through the same code over its own view of
+its state; `raised_game_speed` and `lowered_game_speed` hold the one-step
+speed changes both games use. `run_ticks` runs each
 simulation step's subsystems in their fixed order and updates the tick counters.
 `run_frame` covers the live, inhibited, inactive, presentation and periodic
 frame-capture branches around it.

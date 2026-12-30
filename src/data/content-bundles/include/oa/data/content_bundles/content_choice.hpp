@@ -6,6 +6,8 @@
 // The preferences and the one-run option are stored by the caller.
 #pragma once
 
+#include "oa/platform/preferences/identity.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -16,7 +18,7 @@
 namespace oa::data::content_bundles {
 
 /// The base game a player with no stored choice plays.
-inline constexpr std::string_view default_base_game_id = "totala";
+inline constexpr std::string_view default_base_game_id = ::oa::platform::game_in_play().id;
 
 /// Preference value set when a mod was cleared because an expansion it needs
 /// went off. The sentence the player reads is chosen with that note.

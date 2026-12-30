@@ -19,6 +19,7 @@
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/replays.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -31,8 +32,7 @@ namespace oa::ui::library {
 /// One of the Library's drop-downs, which can be open.
 enum class MenuKind : uint8_t {
     none,          ///< no drop-down is open
-    filter,        ///< Compact's filter: the filters, then each tag of the tab (library.filter)
-    tags,          ///< the tags that do not fit as chips or in the filter pane (library.tags)
+    tags,          ///< the tab's tags, after the filters over the list (library.tags)
     more,          ///< the Compact details page's actions after its first three (library.action)
     replay_kind,   ///< the Replays section's kind menu (library.replays.kind)
     replay_sort,   ///< the Replays section's sort menu (library.replays.sort)
@@ -44,8 +44,8 @@ enum class Pane : uint8_t {
     none, ///< none of them
     list, ///< the list of entries
     details, ///< the selected entry's details: the pane at Regular and Large, the page's body at Compact
-    maps,    ///< the Active tab's maps, under the MAPS heading; the mod and the language stay put
-    filters, ///< Large's filter pane: the filters, the tags and the worlds, under their headings
+    maps,     ///< the Active tab's maps, under the MAPS heading; the mod and the language stay put
+    sections, ///< the section list, while the window cannot hold every tab
 };
 
 /// A finger's press in a pane, which becomes a drag that scrolls the pane
@@ -94,25 +94,19 @@ struct ScreenState {
     mutable int32_t reveal_row{-1};
     kit::WheelCarry list_wheel{};    ///< the wheel's turn the list has not scrolled yet
     kit::WheelCarry details_wheel{}; ///< the wheel's turn the details have not scrolled yet
-    /// How far Large's filter pane is scrolled, in points. The layout writes
-    /// it to bring the chosen entry into view when another is chosen, and
-    /// the focused entry when the focus moves onto it.
-    mutable int32_t filters_scroll{};
-    kit::WheelCarry filters_wheel{}; ///< the wheel's turn the filter pane has not scrolled yet
-    /// The filter pane's chosen entry when it was last laid out: the tab, the
-    /// filter and the tag, as one word. Empty before the first layout. When
-    /// another entry is chosen the layout brings that one into view.
-    mutable std::string filters_chosen{};
-    /// The filter or tag the keys return to when the focus has left that
-    /// group: the one that last had the focus there, so Shift+Tab from the
-    /// list comes back to it. The layout writes it, and forgets it when
-    /// another entry is chosen; none returns to the chosen entry.
-    mutable kit::ControlId filters_stop{kit::no_control};
+    /// How far the section list is scrolled, in points. The layout writes it
+    /// to bring the open tab into view when another opens, and the focused
+    /// one when the focus moves onto it.
+    mutable int32_t sections_scroll{};
+    kit::WheelCarry sections_wheel{}; ///< the wheel's turn the section list has not scrolled yet
+    /// The tab the section list was last laid out with open; none before the
+    /// first layout. When another opens the layout brings it into view.
+    mutable std::optional<Tab> section_shown{};
     /// The control that had the focus when the section list was last laid
     /// out. When the focus moves onto one of its entries the layout brings
     /// that entry into view once, so the wheel, the scroll bar and a finger
     /// can then scroll past it.
-    mutable kit::ControlId filters_focused{kit::no_control};
+    mutable kit::ControlId section_focused{kit::no_control};
     /// The search field's text and caret. Its text is the model's query: the
     /// input keeps them the same.
     kit::TextField search{};
@@ -122,6 +116,15 @@ struct ScreenState {
     /// How far the Active tab is scrolled, in points: its maps pane, or the
     /// whole page when the tiles leave the maps fewer than four rows.
     int32_t maps_scroll{};
+
+    /// Tab can reach a map whose row is not drawn yet. The layout keeps
+    /// each matching link and the nearest offset showing its whole row.
+    struct MapStop {
+        kit::ControlId link{};
+        int32_t offset{};
+    };
+
+    mutable std::vector<MapStop> map_stops{};
     kit::WheelCarry maps_wheel{}; ///< the wheel's turn that scroll has not taken yet
     /// The pane whose scroll bar the pointer holds; none while it holds none.
     /// The Registries tab's bar and the Compact details page's are the
@@ -130,6 +133,9 @@ struct ScreenState {
     int32_t bar_grab{};            ///< where on the thumb the pointer took hold, from its top
     MenuKind menu{MenuKind::none}; ///< the open drop-down
     int32_t menu_first{};          ///< the open drop-down's first item shown, from 0
+    /// The most items an open drop-down shows at once. The layout writes it:
+    /// a phone's window holds fewer.
+    mutable int32_t menu_most{kit::MenuRows{}.most};
     int32_t menu_marked{}; ///< the open drop-down's item the keys or the pointer mark, from 0
     /// Compact shows the selected entry's details page. It shows while this
     /// and the model's details_open are both set: a refresh that closes the
@@ -167,7 +173,48 @@ struct ScreenState {
     /// Compact shows the selected replay's details page: the Replays
     /// section's own, beside the catalogue's details_page.
     bool replay_page{};
+    /// After a restart, wait for the catalogue to name the selected entry's
+    /// registry. A different choice by the player ends the wait.
+    std::optional<EntryId> kept_selection{};
+    std::optional<EntryId> kept_selection_shown{};
 };
+
+/// The player's place in the Library across a change of mod. Only values
+/// survive the restart, so no entry refers to the previous game's files.
+struct LibraryPlace {
+    Tab tab{Tab::games};
+    std::array<Filter, tab_total> filters{};
+    std::string tag{};
+    std::string query{};
+    std::optional<EntryId> selected{};
+    int32_t selected_row{-1}; ///< from 0 among visible entries, -1 for none
+    int32_t list_scroll{};    ///< in points
+    bool details_open{};
+    bool details_page{}; ///< Compact showed the details on their own page
+    /// The Replays section's filter, kind and order.
+    ReplayFilter replay_filter{ReplayFilter::this_month};
+    std::string replay_kind{}; ///< empty for every kind
+    ReplaySort replay_sort{ReplaySort::newest};
+
+    /// Keeps the tab, filters, search, selection and scroll for the next run.
+    ///
+    /// @param model the Library before the switch
+    /// @param state its screen
+    void keep(const Library& model, const ScreenState& state);
+
+    /// Returns to the same entry, bringing it into view if its row moved.
+    ///
+    /// @param[in,out] model the new run's Library, opened on the kept tab
+    /// @param[in,out] state its screen
+    void restore(Library& model, ScreenState& state) const;
+};
+
+/// Refreshes the screen's entries, retrying a selection waiting for its registry.
+///
+/// @param[in,out] model the Library
+/// @param[in,out] state its screen
+/// @param inputs the new lists
+void refresh_screen(Library& model, ScreenState& state, Inputs inputs);
 
 /// One registry's refresh, as the inputs name it for one step of the marks.
 struct RegistryPulse {
@@ -209,6 +256,8 @@ struct ScreenResult {
     /// The registry a Registries-tab action names, or the registry an expansion's
     /// download uses.
     std::string registry{};
+    /// For REMOVE, the player's mirror address or empty for the whole registry.
+    std::string mirror{};
     /// The switch's new state, for Action::set_registry.
     bool registry_on{};
     /// The expansion ADD FROM…, a download arrow, or the expansion-off question names.
@@ -227,6 +276,12 @@ struct ScreenResult {
     /// True when KEEP keeps them; false when KEPT stops keeping them.
     bool keep{};
     bool redraw{}; ///< what the screen shows changed: lay it out and draw it again
+    /// A page, a tab, a switch, a drop-down or a button was pressed and did
+    /// something: the host plays the click of the game's own buttons.
+    bool clicked{};
+    /// The game whose action was pressed. The host checks its state again
+    /// before playing it, locating files, installing a demo or cancelling.
+    std::optional<GameSlot> game{};
 };
 
 /// What a pointer did, as the OA layer passes it to a screen.
@@ -279,12 +334,14 @@ enum class ScreenCommand : uint8_t {
 /// @param state the hover, press, focus, scroll, search and open drop-down
 /// @param frame the room, its size class and its scale
 /// @param fonts the fonts its texts are measured in
+/// @param tones the colours it is drawn in, for the edges of the minimaps it fits
 /// @return what the screen draws and where its controls are
 [[nodiscard]] kit::DisplayList library_layout(
     const Library& library,
     const ScreenState& state,
     const kit::Frame& frame,
-    const kit::Fonts& fonts
+    const kit::Fonts& fonts,
+    const kit::Tones& tones
 );
 
 /// Lays out Compact's details page of the selected entry: its name and
@@ -296,12 +353,14 @@ enum class ScreenCommand : uint8_t {
 /// @param state the hover, press, focus, scroll and open drop-down
 /// @param frame the room; the page takes its class's window size
 /// @param fonts the fonts its texts are measured in
+/// @param tones the colours it is drawn in, for the edges of the minimaps it fits
 /// @return what the page draws and where its controls are
 [[nodiscard]] kit::DisplayList details_page_layout(
     const Library& library,
     const ScreenState& state,
     const kit::Frame& frame,
-    const kit::Fonts& fonts
+    const kit::Fonts& fonts,
+    const kit::Tones& tones
 );
 
 /// Draws a laid-out Library through the kit's painter (kit::paint).
@@ -392,20 +451,22 @@ entry_row_shown(const Library& library, const kit::DisplayList& list, const Entr
 
 /// Returns the letters a badge shows when its package has no picture: a
 /// name of one word gives its first three characters, a name of more its
-/// words' first characters, at most three; letters a to z in capitals.
+/// words' first characters, at most three. Brackets and underscores also
+/// separate words. Letters a to z appear in capitals.
 ///
 /// @param name the name, in UTF-8
 /// @return the letters, such as "RID" for "Ridge" and "TZ" for "TA Zero"
 [[nodiscard]] std::string badge_letters(std::string_view name);
 
-/// Gives the open tab's search field the text focus, shown: the maps search
+/// Focuses the Games entry on Games and the search where present: the maps search
 /// on the Active tab, the catalogue search on a catalogue tab. The Registries
-/// tab has no search, and the focus stays where it is. A host calls it as it
+/// tab, an empty catalogue and Active with no installed maps have no search. The
+/// focus stays where it is. A host calls it as it
 /// opens the Library; a tab opened inside the Library does it itself.
 ///
 /// @param library the model, its tab open
 /// @param[in,out] state the screen's state; its focus changes
-void focus_tab_search(const Library& library, ScreenState& state) noexcept;
+void focus_tab_search(const Library& library, ScreenState& state);
 
 /// Returns the search field while it has the focus, over which a host keeps
 /// the system's text input started. On the Active tab that field is the maps
@@ -427,7 +488,9 @@ focused_field(const ScreenState& state, const kit::DisplayList& list) noexcept;
 /// press on a pane's scroll bar, the mouse's or a finger's, holds it: on the
 /// thumb it grabs the thumb at the row pressed, on the well the thumb's
 /// middle jumps to the pointer, and the thumb then follows the pointer until
-/// the release. A press outside an open drop-down closes it.
+/// the release. A press outside an open drop-down closes it. The later
+/// presses of a double click do nothing on a game's button, because the first
+/// one may have put Cancel where Install stood.
 ///
 /// @param[in,out] library the model
 /// @param[in,out] state the screen's state
@@ -437,6 +500,7 @@ focused_field(const ScreenState& state, const kit::DisplayList& list) noexcept;
 /// @param at the pointer, in the window's points; it may lie outside the window
 /// @param finger_reach how far a finger's press may lie from a control, in
 ///     points; 0 for a mouse
+/// @param clicks how many presses landed as one; 1 for a single click
 /// @return what the host is to do
 ScreenResult library_pointer(
     Library& library,
@@ -445,7 +509,8 @@ ScreenResult library_pointer(
     PointerKind kind,
     uint8_t button,
     kit::Point at,
-    int32_t finger_reach
+    int32_t finger_reach,
+    uint8_t clicks = 1
 );
 
 /// Takes a key, as the kit names it.

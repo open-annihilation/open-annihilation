@@ -13,15 +13,12 @@ glow and heat distortion. Without --effects that file is not written.
 import argparse
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import preferences_text, RUNNER
+
 
 # Wall-time limit per game run; generous because a loaded machine stretches
 # the headless checks without extra CPU work. OA_TEST_TIMEOUT_SCALE, a
@@ -38,11 +35,6 @@ EFFECT_KEYS = (
     "open-annihilation.wreck-glow.intensity",
     "open-annihilation.heat-distortion.intensity",
 )
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-    '"open-annihilation.content-updates" "never"'
-)
 
 
 def effects_percent(text):
@@ -56,29 +48,18 @@ def effects_percent(text):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    parser.add_argument("--group", choices=GROUPS, help="the group to run; every group without")
-    parser.add_argument(
-        "--effects",
-        type=effects_percent,
-        metavar="PERCENT",
-        help="percent for the four effect intensities, from 0 to 200",
-    )
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    scratch_root = args.scratch_root.resolve()
-    scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(
+        __doc__,
+        group={"choices": GROUPS, "help": "the group to run; every group without"},
+        effects={"type": effects_percent, "metavar": "PERCENT",
+                 "help": "percent for the four effect intensities, from 0 to 200"})
+    native = args.native
+    game_dir = args.game_dir
+    scratch_root = args.scratch_root
     with tempfile.TemporaryDirectory(prefix="native-check-", dir=scratch_root) as temporary:
         profile = Path(temporary) / "preferences.conf"
         if args.effects is not None:
-            lines = [PREFERENCES_HEADER]
-            for key in EFFECT_KEYS:
-                lines.append(f'"{key}" "{args.effects}"')
-            profile.write_text("\n".join(lines) + "\n")
+            profile.write_text(preferences_text(*((key, str(args.effects)) for key in EFFECT_KEYS)))
         group = [args.group] if args.group else []
         result = subprocess.run(
             [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
@@ -90,4 +71,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    native_check.run(main, "navigation")

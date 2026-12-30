@@ -101,6 +101,7 @@ int32_t column_of(const kit::Rect& track, uint32_t tick, uint32_t length) noexce
 /// @param text its caption
 /// @param checked whether it is on
 /// @param enabled a press reaches it
+/// @param row a menu item’s own focus stop
 void add_control(
     kit::DisplayList& list,
     Control id,
@@ -109,12 +110,13 @@ void add_control(
     kit::ControlKind kind,
     std::string text,
     bool checked,
-    bool enabled = true
+    bool enabled = true,
+    kit::ControlId row = kit::no_control
 ) {
     if (!live(rect))
         return;
     kit::Control control;
-    control.id = static_cast<kit::ControlId>(id);
+    control.id = row == kit::no_control ? static_cast<kit::ControlId>(id) : row;
     control.rect = rect;
     control.name = std::string("replay-viewer.") + std::string(name);
     control.kind = kind;
@@ -127,7 +129,7 @@ void add_control(
     const bool focusable = control.focusable;
     const kit::ControlId control_id = control.id;
     list.controls.push_back(std::move(control));
-    if (focusable)
+    if (focusable && enabled)
         list.tab_order.push_back(control_id);
 }
 
@@ -167,7 +169,7 @@ void fill_flag(const kit::Canvas& canvas, kit::Point at, kit::Colour ink) {
 /// @param lit the button is on
 /// @param enabled a press reaches it
 void draw_face(const kit::Canvas& canvas, const kit::Rect& rect, bool lit, bool enabled) {
-    kit::Colour fill = lit ? kit::hud_colour::lit : kit::hud_colour::panel;
+    oa::ui::paint::Rgba fill = canvas.rgba(lit ? kit::hud_colour::lit : kit::hud_colour::panel);
     // Opaque, so the whole face is the fill even where the bar already painted.
     fill.a = 255;
     if (!enabled)
@@ -427,17 +429,31 @@ void draw_hover(const kit::Canvas& canvas, const Layout& layout, const Model& mo
         line = time_text(tick_at(layout.timeline, at.x, model.length), model.length);
     if (line.empty())
         return;
-    const int32_t tip_width = std::min(std::max(layout.bar.width / 3, int32_t{120}), int32_t{360});
+    const int32_t tip_width =
+        std::min(kit::measure_text(canvas, kit::FontRole::small, line) + 16, layout.bar.width);
     int32_t left = at.x - tip_width / 2;
     if (left < layout.bar.x)
         left = layout.bar.x;
     if (left + tip_width > layout.bar.x + layout.bar.width)
         left = std::max(layout.bar.x + layout.bar.width - tip_width, layout.bar.x);
-    const kit::Rect tip{left, std::max(at.y - 22, int32_t{0}), tip_width, 18};
+    // Above the timeline, so it covers neither the playhead nor the marks.
+    const kit::Rect tip{left, std::max(layout.timeline.y - 20, int32_t{0}), tip_width, 18};
     kit::fill_corner_rect(canvas, tip, 3, card_fill);
     kit::box_text(
         canvas, kit::FontRole::small, line, tip, kit::Align::centre, kit::hud_colour::label
     );
+}
+
+/// Who the end card says won, or that the recording has no result.
+///
+/// @param model what the bar shows
+/// @return the card's title
+std::string result_title(const Model& model) {
+    if (!model.winner.empty())
+        return fill(shown(words::winner), {{"name", model.winner}});
+    if (model.no_result)
+        return shown(words::no_result);
+    return shown(words::undecided);
 }
 
 /// Draws the end card.
@@ -449,11 +465,7 @@ void draw_end(const kit::Canvas& canvas, const Layout& layout, const Model& mode
     if (!live(layout.end))
         return;
     draw_card(canvas, layout.end);
-    std::string title = shown(words::undecided);
-    if (!model.winner.empty())
-        title = fill(shown(words::winner), {{"name", model.winner}});
-    else if (model.no_result)
-        title = shown(words::no_result);
+    const std::string title = result_title(model);
     kit::box_text(
         canvas,
         kit::FontRole::regular,
@@ -470,62 +482,15 @@ void draw_end(const kit::Canvas& canvas, const Layout& layout, const Model& mode
         kit::Align::left,
         kit::hud_colour::quiet
     );
-    int32_t row = layout.end.y + 58;
-    const int32_t row_h = 16;
-    kit::box_text(
-        canvas,
-        kit::FontRole::small,
-        shown(words::kills),
-        {layout.end.x + layout.end.width - 120, row, 50, row_h},
-        kit::Align::right,
-        kit::hud_colour::quiet
-    );
-    kit::box_text(
-        canvas,
-        kit::FontRole::small,
-        shown(words::losses),
-        {layout.end.x + layout.end.width - 64, row, 48, row_h},
-        kit::Align::right,
-        kit::hud_colour::quiet
-    );
-    row += row_h;
     int32_t notes = 0;
     if (model.damaged)
         notes += 18;
     if (!model.can_export)
         notes += 18;
-    for (const PlayerRow& player : model.players) {
-        if (player.watcher)
-            continue;
-        if (row + row_h > layout.watch_again.y - 8 - notes)
-            break;
-        kit::fill_rect(canvas, {layout.end.x + 16, row + 4, 8, 8}, player.colour);
-        kit::box_text(
-            canvas,
-            kit::FontRole::small,
-            player.name,
-            {layout.end.x + 30, row, layout.end.width - 160, row_h},
-            kit::Align::left,
-            kit::hud_colour::label
-        );
-        kit::box_text(
-            canvas,
-            kit::FontRole::small,
-            std::to_string(player.kills),
-            {layout.end.x + layout.end.width - 120, row, 50, row_h},
-            kit::Align::right,
-            kit::hud_colour::label
-        );
-        kit::box_text(
-            canvas,
-            kit::FontRole::small,
-            std::to_string(player.losses),
-            {layout.end.x + layout.end.width - 64, row, 48, row_h},
-            kit::Align::right,
-            kit::hud_colour::label
-        );
-        row += row_h;
-    }
+    const int32_t top = layout.end.y + 58;
+    draw_figures(
+        canvas, {layout.end.x, top, layout.end.width, layout.watch_again.y - 8 - notes - top}, model
+    );
     int32_t note_y = layout.watch_again.y;
     if (!model.can_export) {
         note_y -= 18;
@@ -845,6 +810,28 @@ int player_colour(int live, int remembered, int recorded, int number) noexcept {
     return wrapped < 0 ? wrapped + 10 : wrapped;
 }
 
+kit::Colour player_ink(int colour) noexcept {
+    // The ten player colours, in colour-number order. The library draws the
+    // same swatches for a recording's dots.
+    static constexpr kit::Colour swatches[] = {
+        {0x1f, 0x4f, 0xd6},
+        {0xd6, 0x2c, 0x1f},
+        {0xe8, 0xe8, 0xe8},
+        {0x23, 0xa0, 0x3a},
+        {0x1b, 0x2d, 0x8c},
+        {0x8e, 0x3f, 0xb8},
+        {0xe8, 0xd2, 0x1f},
+        {0x2b, 0x2b, 0x2b},
+        {0x9f, 0xd4, 0xe8},
+        {0xb0, 0x7a, 0x3a},
+    };
+    if (colour < 0)
+        return kit::hud_colour::label;
+    const int wrapped = colour % static_cast<int>(std::size(swatches));
+    const int index = wrapped < 0 ? wrapped + static_cast<int>(std::size(swatches)) : wrapped;
+    return swatches[index];
+}
+
 /// A chat line without the `<name>` the recording puts in front of it.
 ///
 /// The hover already names the player, so the prefix would say the name twice.
@@ -895,6 +882,15 @@ std::string damaged_caption(uint32_t tick) {
 Layout lay_out(int32_t width, int32_t height, const Model& model, bool shown) {
     Layout layout;
     layout.shown = shown;
+    if (model.live_figures && !model.end_card) {
+        constexpr int32_t table_width = 254;
+        layout.figures = {
+            width - table_width - 8,
+            8,
+            table_width,
+            figures_row * (1 + static_cast<int32_t>(model.players.size()))
+        };
+    }
     layout.export_enabled = model.can_export;
     const bool compact = height < 700;
     const int32_t icon = compact ? 26 : 30;
@@ -940,7 +936,10 @@ Layout lay_out(int32_t width, int32_t height, const Model& model, bool shown) {
     // to what its text needs, then the speed button to its full caption, its
     // brief caption and the asked speed alone. Only past all of those do both
     // shrink to their least.
-    const int32_t fixed = pad * 2 + icon * 6 + play_w + view_w + camera_w + gap * 10;
+    const int32_t icons = model.offer_photo ? 6 : 5;
+    const int32_t gaps = icons + 3 + (model.offer_camera ? 1 : 0);
+    const int32_t fixed =
+        pad * 2 + icon * icons + play_w + view_w + (model.offer_camera ? camera_w : 0) + gap * gaps;
     int32_t spare = safe_width - fixed - time_w - speed_w;
     const auto give = [&spare](int32_t& from, int32_t floor) {
         if (spare >= 0)
@@ -980,11 +979,10 @@ Layout lay_out(int32_t width, int32_t height, const Model& model, bool shown) {
     // Ten gaps. Pull them in only by what still sticks out past the bar.
     int32_t row_gap = gap;
     if (spare < -pad) {
-        constexpr int32_t kRowGaps = 10;
         const int32_t stick = -spare - pad;
-        const int32_t per = std::min(gap, (stick + kRowGaps - 1) / kRowGaps);
+        const int32_t per = std::min(gap, (stick + gaps - 1) / gaps);
         row_gap = gap - per;
-        spare += per * kRowGaps;
+        spare += per * gaps;
     }
     // The view and the camera never shrink below the slot they were given.
     // They grow only into width the row still has, and never past the caption.
@@ -994,7 +992,7 @@ Layout lay_out(int32_t width, int32_t height, const Model& model, bool shown) {
         view_w += taken;
         room -= taken;
     }
-    if (camera_need > camera_w && room > 0) {
+    if (model.offer_camera && camera_need > camera_w && room > 0) {
         const int32_t taken = std::min(room, camera_need - camera_w);
         camera_w += taken;
         room -= taken;
@@ -1023,10 +1021,14 @@ Layout lay_out(int32_t width, int32_t height, const Model& model, bool shown) {
     x += speed_w + row_gap + grow;
     layout.view = {x, row_y, view_w, control_h};
     x += view_w + row_gap;
-    layout.camera = {x, row_y, camera_w, control_h};
-    x += camera_w + row_gap;
-    layout.photo = {x, icon_y, icon, icon};
-    x += icon + row_gap;
+    if (model.offer_camera) {
+        layout.camera = {x, row_y, camera_w, control_h};
+        x += camera_w + row_gap;
+    }
+    if (model.offer_photo) {
+        layout.photo = {x, icon_y, icon, icon};
+        x += icon + row_gap;
+    }
     layout.chat = {x, icon_y, icon, icon};
     x += icon + row_gap;
     layout.keys = {x, icon_y, icon, icon};
@@ -1253,8 +1255,17 @@ void fill_controls(const Layout& layout, const Model& model, kit::DisplayList& l
             false,
             layout.export_enabled
         );
+        std::string card = result_title(model);
+        card.push_back('\n');
+        card += clock_text(model.length);
         add_control(
-            list, Control::end_card, layout.end, "end-card", kit::ControlKind::area, {}, false
+            list,
+            Control::end_card,
+            layout.end,
+            "end-card",
+            kit::ControlKind::area,
+            std::move(card),
+            false
         );
     }
     if (layout.shown && model.speed_open) {
@@ -1295,6 +1306,8 @@ void fill_controls(const Layout& layout, const Model& model, kit::DisplayList& l
             false
         );
     }
+    // Menu rows need their own focus stops, separate from their buttons.
+    constexpr auto first_row = static_cast<kit::ControlId>(Control::photo) + 1;
     if (layout.shown && model.view_open) {
         for (std::size_t index = 0; index < layout.view_items.size() && index < model.watch.size();
              ++index) {
@@ -1311,7 +1324,9 @@ void fill_controls(const Layout& layout, const Model& model, kit::DisplayList& l
                 "view-item." + std::to_string(index),
                 kit::ControlKind::button,
                 std::move(caption),
-                static_cast<int>(index) == model.viewed
+                static_cast<int>(index) == model.viewed,
+                true,
+                first_row + static_cast<kit::ControlId>(index)
             );
         }
     }
@@ -1326,9 +1341,39 @@ void fill_controls(const Layout& layout, const Model& model, kit::DisplayList& l
                 "camera-item." + std::to_string(index),
                 kit::ControlKind::button,
                 camera_button_caption(layout.camera_modes[index]),
-                layout.camera_modes[index] == model.camera
+                layout.camera_modes[index] == model.camera,
+                true,
+                first_row + static_cast<kit::ControlId>(model.watch.size() + index)
             );
         }
+    }
+    if (live(layout.figures)) {
+        auto row = layout.figures;
+        row.height = figures_row;
+        int32_t seat = 0;
+        for (const auto& player : model.players) {
+            ++seat;
+            row.y += row.height;
+            auto& item = list.controls.emplace_back();
+            item.id = first_row + static_cast<int32_t>(layout.camera_items.size()) +
+                      static_cast<int32_t>(model.watch.size()) + seat;
+            item.name = "replay-viewer.player." + std::to_string(seat);
+            item.rect = row;
+            item.kind = kit::ControlKind::area;
+            item.focusable = false;
+            item.label = player.name;
+            item.text = player.name + " " + std::to_string(player.kills) + " / " +
+                        std::to_string(player.losses);
+            if (player.colour_index >= 0)
+                item.description = "colour " + std::to_string(player.colour_index);
+        }
+    }
+    if (layout.shown && live(layout.bar)) {
+        auto& bar = list.controls.emplace_back();
+        bar.name = "replay-viewer.bar";
+        bar.rect = layout.bar;
+        bar.kind = kit::ControlKind::area;
+        bar.focusable = false;
     }
     if (!layout.shown)
         return;
@@ -1433,7 +1478,65 @@ void fill_controls(const Layout& layout, const Model& model, kit::DisplayList& l
     );
 }
 
+void draw_figures(const kit::Canvas& canvas, kit::Rect area, const Model& model) {
+    int32_t row = area.y;
+    const int32_t row_h = figures_row;
+    kit::box_text(
+        canvas,
+        kit::FontRole::small,
+        shown(words::kills),
+        {area.x + area.width - 120, row, 50, row_h},
+        kit::Align::right,
+        kit::hud_colour::quiet
+    );
+    kit::box_text(
+        canvas,
+        kit::FontRole::small,
+        shown(words::losses),
+        {area.x + area.width - 64, row, 48, row_h},
+        kit::Align::right,
+        kit::hud_colour::quiet
+    );
+    row += row_h;
+    for (const PlayerRow& player : model.players) {
+        if (player.watcher)
+            continue;
+        if (row + row_h > area.y + area.height)
+            break;
+        kit::fill_rect(canvas, {area.x + 16, row + 4, 8, 8}, player.colour);
+        kit::box_text(
+            canvas,
+            kit::FontRole::small,
+            player.name,
+            {area.x + 30, row, area.width - 160, row_h},
+            kit::Align::left,
+            kit::hud_colour::label
+        );
+        kit::box_text(
+            canvas,
+            kit::FontRole::small,
+            std::to_string(player.kills),
+            {area.x + area.width - 120, row, 50, row_h},
+            kit::Align::right,
+            kit::hud_colour::label
+        );
+        kit::box_text(
+            canvas,
+            kit::FontRole::small,
+            std::to_string(player.losses),
+            {area.x + area.width - 64, row, 48, row_h},
+            kit::Align::right,
+            kit::hud_colour::label
+        );
+        row += row_h;
+    }
+}
+
 void draw(const kit::Canvas& canvas, const Layout& layout, const Model& model) {
+    if (live(layout.figures)) {
+        kit::fill_rect(canvas, layout.figures, card_fill);
+        draw_figures(canvas, layout.figures, model);
+    }
     if (layout.shown) {
         kit::fill_rect(canvas, layout.bar, kit::hud_colour::panel);
         kit::fill_rect(
@@ -1462,10 +1565,12 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const Model& model) {
             canvas, layout.speed, fitted_speed_caption(model, layout.speed_form), model.speed_open
         );
         draw_menu_button(canvas, layout.view, view_button_caption(model), model.view_open);
-        draw_menu_button(
-            canvas, layout.camera, camera_button_caption(model.camera), model.camera_open
-        );
-        draw_icon_button(canvas, layout.photo, kit::ToolIcon::camera, layout.glyph, false);
+        if (model.offer_camera)
+            draw_menu_button(
+                canvas, layout.camera, camera_button_caption(model.camera), model.camera_open
+            );
+        if (model.offer_photo)
+            draw_icon_button(canvas, layout.photo, kit::ToolIcon::camera, layout.glyph, false);
         draw_icon_button(
             canvas,
             layout.chat,

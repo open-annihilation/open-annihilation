@@ -1,0 +1,1162 @@
+open-annihilation reference cases, format 1
+checksum a251d23e20e67a3c
+What the game does in fixed cases, for toolkit_access_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+select_state cases 6
+self	index	window_current	window_count	first_change	change_count
+0:0	-1	7	3	0	0
+0:0	0	7	3	0	1
+0:0	2	7	3	1	1
+0:0	3	7	3	2	0
+0:0	0	7	0	2	0
+0:0	1	7	-1	2	0
+
+select_state changes 2
+buffer	offset	value
+0	60	0x00
+0	60	0x02
+
+shown cases 8
+self	window_visible	window_parent	parent_visible	parent_parent	root_visible	result
+0:0	0	0	0	0	0	0
+0:0	1	0	0	0	0	1
+0:0	2	0	0	0	0	2
+0:0	0	1:0	1	0	0	0
+0:0	1	1:0	0	0	0	0
+0:0	1	1:0	1	2:0	0	0
+0:0	1	1:0	1	2:0	1	1
+0:0	2	1:0	2	2:0	1	1
+
+state_text cases 6
+name	self	state	text	style	window_count	window_texts	row_handles[3]	first_change	change_count	first_call	call_count
+replaces a text	0:0	1	2:0	3	3	1:0	4	5	6	0	1	0	2
+an empty text stores none	0:0	0	2:0	3	3	1:0	4	5	6	1	4	2	1
+no old text	0:0	2	2:0	3	3	1:0	4	5	-1	5	4	3	1
+no text releases the old one	0:0	1	0	3	3	1:0	4	5	6	9	4	4	1
+state past the count	0:0	3	2:0	3	3	1:0	4	5	6	13	0	5	0
+negative state	0:0	-1	2:0	3	3	1:0	4	5	6	13	0	5	0
+
+state_text changes 13
+buffer	offset	value
+1	4	0x09
+1	0	0xff
+1	1	0xff
+1	2	0xff
+1	3	0xff
+1	8	0x09
+1	9	0x00
+1	10	0x00
+1	11	0x00
+1	4	0xff
+1	5	0xff
+1	6	0xff
+1	7	0xff
+
+state_text calls 5
+called	argument_count	result	arguments
+0	1	0	5
+1	2	9	2:0	3
+0	1	0	4
+1	2	9	2:0	3
+0	1	0	5
+
+draw_background cases 4
+name	self	window_visible	window_brush	window_count	window_images	window_parent	frames_id	parent_visible	result	first_call	call_count
+hidden parent, shown child does not paint	0:0	1	7	1	1:0	2:0	4	0	1	0	0
+shown parent, image	0:0	1	7	1	1:0	2:0	4	1	1	0	1
+shown parent, no image, brush	0:0	1	7	1	1:0	2:0	-1	1	1	1	1
+shown parent, hidden child	0:0	0	7	1	1:0	2:0	4	1	1	2	0
+
+draw_background calls 2
+called	argument_count	result	arguments
+0	5	0	0	0	0	0	4
+1	5	0	0	0	0	0	7
+
+anim_button_release cases 5
+name	self	msg_ref	button_calls	button_parent	button_state	button_count	button_sounds	table_contains	parent_calls	ptable_notify	sounds_handles[4]	msg_x	msg_y	result	first_change	change_count	first_call	call_count
+pressed 1, released inside	0:0	5:0	1:0	2:0	1	5	4:0	8900624	3:0	15416336	70	71	72	73	11	12	1	0	1	0	4
+pressed 3, released outside	0:0	5:0	1:0	2:0	3	5	4:0	8900624	3:0	15416336	70	71	72	73	11	12	1	1	1	4	2
+state 2 is not pressed	0:0	5:0	1:0	2:0	2	5	4:0	8900624	3:0	15416336	70	71	72	73	11	12	1	2	0	6	1
+state 4 is not pressed	0:0	5:0	1:0	2:0	4	5	4:0	8900624	3:0	15416336	70	71	72	73	11	12	1	2	0	7	1
+no message	0:0	0	1:0	2:0	1	5	4:0	8900624	3:0	15416336	70	71	72	73	11	12	2863267840	2	0	8	0
+
+anim_button_release changes 2
+buffer	offset	value
+0	60	0x04
+0	60	0x04
+
+anim_button_release calls 8
+called	argument_count	result	arguments
+0	0	0
+1	3	1	0:0	11	12
+2	1	0	72
+3	2	0	2:0	-2:0
+0	0	0
+1	3	0	0:0	11	12
+0	0	0
+0	0	0
+
+button_release cases 3
+name	self	msg_ref	button_calls	button_parent	button_state	button_count	button_sounds	table_contains	parent_calls	ptable_notify	sounds_handles[4]	msg_x	msg_y	result	first_change	change_count	first_call	call_count
+pressed 1, released inside	0:0	5:0	1:0	2:0	1	5	4:0	8900624	3:0	15416336	70	71	72	73	11	12	1	0	1	0	4
+state 3 is not pressed	0:0	5:0	1:0	2:0	3	5	4:0	8900624	3:0	15416336	70	71	72	73	11	12	1	1	0	4	1
+pressed 1, released outside	0:0	5:0	1:0	2:0	1	5	4:0	8900624	3:0	15416336	70	71	72	73	11	12	1	1	1	5	2
+
+button_release changes 2
+buffer	offset	value
+0	60	0x02
+0	60	0x02
+
+button_release calls 7
+called	argument_count	result	arguments
+0	0	0
+1	3	1	0:0	11	12
+2	1	0	72
+3	2	0	2:0	-2:0
+0	0	0
+0	0	0
+1	3	0	0:0	11	12
+
+slider_construct cases 1
+name	slider	store_maximum	store_value	store_step	store_track_start	store_track_end	store_repeat_count	store_repeat_delay	result	first_change	change_count	first_call	call_count
+fresh	0:0	9	9	9	9	9	9	9	939528192	0	10	0	3
+
+slider_construct changes 10
+buffer	offset	value
+0	0	0x10
+0	1	0xf7
+0	2	0xc2
+0	121	0x64
+0	125	0x32
+0	129	0x01
+0	133	0x00
+0	137	0x00
+0	141	0x00
+0	145	0x1e
+
+slider_construct calls 3
+called	argument_count	result	arguments
+0	1	0	0:0
+1	2	0	0:0	3
+2	2	0	0:0	2
+
+key_down cases 6
+self	event	box_state	box_states	box_maximum	box_value	box_step	box_press	box_count	box_delay	msg_code	msg_key	msg_x	msg_y	msg_buttons	result	first_call	call_count
+0:0	1:0	2	0	0	10	4	0	0	0	6	401	0	0	0	1	0	1
+0:0	1:0	2	0	0	10	4	0	0	0	6	402	0	0	0	1	1	1
+0:0	1:0	2	0	0	10	4	0	0	0	6	403	0	0	0	1	2	1
+0:0	1:0	2	0	0	10	4	0	0	0	6	404	0	0	0	1	3	1
+0:0	1:0	2	0	0	10	4	0	0	0	6	405	0	0	0	1	4	1
+0:0	1:0	2	0	0	10	4	0	0	0	6	406	0	0	0	1	5	1
+
+key_down calls 6
+called	argument_count	result	arguments
+0	2	0	0:0	14
+0	2	0	0:0	6
+0	2	0	0:0	9
+0	2	0	0:0	11
+0	2	0	0:0	11
+0	2	0	0:0	9
+
+single_edit_key cases 12
+name	self	msg_ref	edit_calls	edit_selection_start	edit_selection_end	edit_notifies_typing	table_changed	table_takes	msg_code	msg_key	result	first_call	call_count
+letter over a selection, typing noticed	0:0	2:0	1:0	1	3	1	15416336	8900624	6	65	1	0	4
+letter, nothing selected	0:0	2:0	1:0	2	2	0	15416336	8900624	6	66	1	4	2
+end with shift	0:0	2:0	1:0	0	0	0	15416336	8900624	6	400	1	6	3
+left with control	0:0	2:0	1:0	0	0	0	15416336	8900624	6	403	1	9	4
+right without control	0:0	2:0	1:0	0	0	0	15416336	8900624	6	405	1	13	4
+backspace, nothing selected	0:0	2:0	1:0	2	2	0	15416336	8900624	6	8	1	17	2
+delete over a selection	0:0	2:0	1:0	0	2	0	15416336	8900624	6	398	1	19	2
+home without shift	0:0	2:0	1:0	0	0	0	15416336	8900624	6	399	1	21	3
+a key the edit leaves	0:0	2:0	1:0	0	0	0	15416336	8900624	6	31	0	24	2
+left without control	0:0	2:0	1:0	0	0	0	15416336	8900624	6	403	1	26	4
+right with control	0:0	2:0	1:0	0	0	0	15416336	8900624	6	405	1	30	4
+no message	0:0	0	1:0	0	0	0	15416336	8900624	6	65	2863267840	34	0
+
+single_edit_key calls 34
+called	argument_count	result	arguments
+0	2	1	0:0	65
+2	1	0	0:0
+3	2	0	0:0	65
+1	1	0	0:0
+0	2	1	0:0	66
+3	2	0	0:0	66
+0	2	0	0:0	400
+4	1	1	408
+5	2	0	0:0	1
+0	2	0	0:0	403
+4	1	1	409
+4	1	0	408
+9	2	0	0:0	0
+0	2	0	0:0	405
+4	1	0	409
+4	1	1	408
+10	2	0	0:0	1
+0	2	0	0:0	8
+6	2	0	0:0	0
+0	2	0	0:0	398
+2	1	0	0:0
+0	2	0	0:0	399
+4	1	0	408
+7	2	0	0:0	0
+0	2	0	0:0	31
+12	2	0	0:0	2:0
+0	2	0	0:0	403
+4	1	0	409
+4	1	1	408
+8	2	0	0:0	1
+0	2	0	0:0	405
+4	1	1	409
+4	1	0	408
+11	2	0	0:0	0
+
+edit_box_caption cases 4
+name	self	text	box_width	box_text	box_length	box_caret	box_inset	first_change	change_count	first_call	call_count
+two-byte character then x	0:0	1:0	200	2:0	0	0	0	0	130	0	1
+empty text that does not fit	0:0	1:0	50	2:0	0	0	0	130	3	1	3
+null text	0:0	0	200	2:0	0	0	0	133	0	4	0
+fits with the inset on both sides	0:0	1:0	170	2:0	0	0	30	133	130	4	1
+
+edit_box_caption changes 263
+buffer	offset	value
+0	125	0x03
+0	129	0x03
+2	0	0xc3
+2	1	0xa9
+2	2	0x78
+2	3	0x00
+2	4	0x00
+2	5	0x00
+2	6	0x00
+2	7	0x00
+2	8	0x00
+2	9	0x00
+2	10	0x00
+2	11	0x00
+2	12	0x00
+2	13	0x00
+2	14	0x00
+2	15	0x00
+2	16	0x00
+2	17	0x00
+2	18	0x00
+2	19	0x00
+2	20	0x00
+2	21	0x00
+2	22	0x00
+2	23	0x00
+2	24	0x00
+2	25	0x00
+2	26	0x00
+2	27	0x00
+2	28	0x00
+2	29	0x00
+2	30	0x00
+2	31	0x00
+2	32	0x00
+2	33	0x00
+2	34	0x00
+2	35	0x00
+2	36	0x00
+2	37	0x00
+2	38	0x00
+2	39	0x00
+2	40	0x00
+2	41	0x00
+2	42	0x00
+2	43	0x00
+2	44	0x00
+2	45	0x00
+2	46	0x00
+2	47	0x00
+2	48	0x00
+2	49	0x00
+2	50	0x00
+2	51	0x00
+2	52	0x00
+2	53	0x00
+2	54	0x00
+2	55	0x00
+2	56	0x00
+2	57	0x00
+2	58	0x00
+2	59	0x00
+2	60	0x00
+2	61	0x00
+2	62	0x00
+2	63	0x00
+2	64	0x00
+2	65	0x00
+2	66	0x00
+2	67	0x00
+2	68	0x00
+2	69	0x00
+2	70	0x00
+2	71	0x00
+2	72	0x00
+2	73	0x00
+2	74	0x00
+2	75	0x00
+2	76	0x00
+2	77	0x00
+2	78	0x00
+2	79	0x00
+2	80	0x00
+2	81	0x00
+2	82	0x00
+2	83	0x00
+2	84	0x00
+2	85	0x00
+2	86	0x00
+2	87	0x00
+2	88	0x00
+2	89	0x00
+2	90	0x00
+2	91	0x00
+2	92	0x00
+2	93	0x00
+2	94	0x00
+2	95	0x00
+2	96	0x00
+2	97	0x00
+2	98	0x00
+2	99	0x00
+2	100	0x00
+2	101	0x00
+2	102	0x00
+2	103	0x00
+2	104	0x00
+2	105	0x00
+2	106	0x00
+2	107	0x00
+2	108	0x00
+2	109	0x00
+2	110	0x00
+2	111	0x00
+2	112	0x00
+2	113	0x00
+2	114	0x00
+2	115	0x00
+2	116	0x00
+2	117	0x00
+2	118	0x00
+2	119	0x00
+2	120	0x00
+2	121	0x00
+2	122	0x00
+2	123	0x00
+2	124	0x00
+2	125	0x00
+2	126	0x00
+2	127	0x00
+0	12	0xe8
+0	13	0x03
+2	0	0x00
+0	125	0x04
+0	129	0x04
+2	0	0x61
+2	1	0x62
+2	2	0x63
+2	3	0x64
+2	4	0x00
+2	5	0x00
+2	6	0x00
+2	7	0x00
+2	8	0x00
+2	9	0x00
+2	10	0x00
+2	11	0x00
+2	12	0x00
+2	13	0x00
+2	14	0x00
+2	15	0x00
+2	16	0x00
+2	17	0x00
+2	18	0x00
+2	19	0x00
+2	20	0x00
+2	21	0x00
+2	22	0x00
+2	23	0x00
+2	24	0x00
+2	25	0x00
+2	26	0x00
+2	27	0x00
+2	28	0x00
+2	29	0x00
+2	30	0x00
+2	31	0x00
+2	32	0x00
+2	33	0x00
+2	34	0x00
+2	35	0x00
+2	36	0x00
+2	37	0x00
+2	38	0x00
+2	39	0x00
+2	40	0x00
+2	41	0x00
+2	42	0x00
+2	43	0x00
+2	44	0x00
+2	45	0x00
+2	46	0x00
+2	47	0x00
+2	48	0x00
+2	49	0x00
+2	50	0x00
+2	51	0x00
+2	52	0x00
+2	53	0x00
+2	54	0x00
+2	55	0x00
+2	56	0x00
+2	57	0x00
+2	58	0x00
+2	59	0x00
+2	60	0x00
+2	61	0x00
+2	62	0x00
+2	63	0x00
+2	64	0x00
+2	65	0x00
+2	66	0x00
+2	67	0x00
+2	68	0x00
+2	69	0x00
+2	70	0x00
+2	71	0x00
+2	72	0x00
+2	73	0x00
+2	74	0x00
+2	75	0x00
+2	76	0x00
+2	77	0x00
+2	78	0x00
+2	79	0x00
+2	80	0x00
+2	81	0x00
+2	82	0x00
+2	83	0x00
+2	84	0x00
+2	85	0x00
+2	86	0x00
+2	87	0x00
+2	88	0x00
+2	89	0x00
+2	90	0x00
+2	91	0x00
+2	92	0x00
+2	93	0x00
+2	94	0x00
+2	95	0x00
+2	96	0x00
+2	97	0x00
+2	98	0x00
+2	99	0x00
+2	100	0x00
+2	101	0x00
+2	102	0x00
+2	103	0x00
+2	104	0x00
+2	105	0x00
+2	106	0x00
+2	107	0x00
+2	108	0x00
+2	109	0x00
+2	110	0x00
+2	111	0x00
+2	112	0x00
+2	113	0x00
+2	114	0x00
+2	115	0x00
+2	116	0x00
+2	117	0x00
+2	118	0x00
+2	119	0x00
+2	120	0x00
+2	121	0x00
+2	122	0x00
+2	123	0x00
+2	124	0x00
+2	125	0x00
+2	126	0x00
+2	127	0x00
+
+edit_box_caption calls 5
+called	argument_count	result	arguments
+0	4	0	0	-2:0	-2:0	2:0
+0	4	0	0	-2:0	-2:0	2:0
+1	2	0	0:0	0
+0	4	0	0	-2:0	-2:0	2:0
+0	4	0	0	-2:0	-2:0	2:0
+
+edit_box_key cases 6
+name	self	msg_ref	box_width	box_text	box_length	box_caret	box_inset	msg_code	msg_key	result	first_call	call_count
+byte e9	0:0	1:0	0	0	4	2	0	0	233	1	0	1
+letter A	0:0	1:0	0	0	4	2	0	0	65	1	1	1
+space	0:0	1:0	0	0	4	2	0	0	32	1	2	1
+below space	0:0	1:0	0	0	4	2	0	0	31	7	3	1
+top byte	0:0	1:0	0	0	4	2	0	0	256	1	4	1
+above byte	0:0	1:0	0	0	4	2	0	0	257	7	5	1
+
+edit_box_key calls 6
+called	argument_count	result	arguments
+0	2	0	0:0	233
+0	2	0	0:0	65
+0	2	0	0:0	32
+3	2	7	0:0	1:0
+0	2	0	0:0	256
+3	2	7	0:0	1:0
+
+dialog_focus_target cases 6
+name	self	from	backwards	dialog_calls	dialog_enabled	dialog_hittable	dialog_parent	dialog_children_begin	dialog_children_end	kids_entries[3]	a_calls	b_calls	c_calls	parent_calls	parent_enabled	atable_focus	btable_focus	ctable_focus	ptable_focus	result	first_call	call_count
+shown, forwards from the second child	0:0	3:0	0	0	1	1	5:0	1:0	939528460	2:0	3:0	4:0	6:0	7:0	8:0	9:0	1	8900624	15416336	10342672	10615824	4:0	0	1
+shown, backwards from the second child	0:0	3:0	1	0	1	1	5:0	1:0	939528460	2:0	3:0	4:0	6:0	7:0	8:0	9:0	1	8900624	15416336	10342672	10615824	2:0	1	1
+shown, wraps forwards to the first child	0:0	3:0	0	0	1	1	5:0	1:0	939528460	2:0	3:0	4:0	6:0	7:0	8:0	9:0	1	8900624	15416336	10342672	10615824	2:0	2	2
+shown, no child answers	0:0	3:0	0	0	1	1	5:0	1:0	939528460	2:0	3:0	4:0	6:0	7:0	8:0	9:0	1	8900624	15416336	10342672	10615824	0:0	4	3
+shown, from no child, backwards	0:0	0	1	0	1	1	5:0	1:0	939528460	2:0	3:0	4:0	6:0	7:0	8:0	9:0	1	8900624	15416336	10342672	10615824	3:0	7	2
+hidden, asks the parent forwards	0:0	3:0	1	0	0	1	5:0	1:0	939528460	2:0	3:0	4:0	6:0	7:0	8:0	9:0	1	8900624	15416336	10342672	10615824	5:0	9	1
+
+dialog_focus_target calls 10
+called	argument_count	result	arguments
+2	3	4:0	4:0	0:0	0
+0	3	2:0	2:0	0:0	1
+2	3	0	4:0	0:0	0
+0	3	2:0	2:0	0:0	0
+2	3	0	4:0	0:0	0
+0	3	0	2:0	0:0	0
+1	3	0	3:0	0:0	0
+2	3	0	4:0	0:0	1
+1	3	3:0	3:0	0:0	1
+3	3	5:0	5:0	0:0	0
+
+dialog_click cases 2
+name	self	msg_ref	dialog_calls	table_contains	msg_x	msg_y	result	first_call	call_count
+inside	0:0	2:0	1:0	8900624	5	6	1	0	1
+outside beeps	0:0	2:0	1:0	8900624	500	600	1	1	2
+
+dialog_click calls 3
+called	argument_count	result	arguments
+0	3	1	0:0	5	6
+0	3	0	0:0	500	600
+1	0	0
+
+desktop_route cases 5
+name	self	message	desk_focus	desk_capture	desk_hover	msg_code	msg_key	msg_x	msg_y	wa_table	wb_table	table_focus_slot	table_enter_slot	table_leave_slot	result	first_change	change_count	first_call	call_count
+key down, focus does not take it	0:0	1:0	2:0	0	0	6	406	0	0	4:0	4:0	9805072	8523280	9531152	0	0	0	0	1
+key up, focus takes it	0:0	1:0	2:0	0	0	7	406	0	0	4:0	4:0	9805072	8523280	9531152	1	0	0	1	1
+move onto a new window	0:0	1:0	0	0	3:0	512	0	5	6	4:0	4:0	9805072	8523280	9531152	1	0	1	2	4
+press gives the focus to the target	0:0	1:0	0	0	0	513	0	7	8	4:0	4:0	9805072	8523280	9531152	1	1	0	6	4
+press on the focus	0:0	1:0	2:0	0	0	514	0	7	8	4:0	4:0	9805072	8523280	9531152	1	1	0	10	2
+
+desktop_route changes 1
+buffer	offset	value
+0	25	0x12
+
+desktop_route calls 12
+called	argument_count	result	arguments
+0	2	0	2:0	1:0
+0	2	1	2:0	1:0
+1	3	2:0	0:0	5	6
+6	1	0	3:0
+0	2	1	2:0	1:0
+5	1	0	2:0
+2	3	2:0	0:0	7	8
+4	3	2:0	2:0	0	0
+3	2	0	0:0	2:0
+0	2	1	2:0	1:0
+2	3	2:0	0:0	7	8
+0	2	1	2:0	1:0
+
+desktop_set_focus cases 5
+name	self	window	desk_focus	desk_capture	desk_hover	first_change	change_count	first_call	call_count
+focus to a window	0:0	1:0	0	0	0	0	2	0	1
+focus moves	0:0	1:0	2:0	0	0	2	1	1	2
+focus cleared	0:0	0	2:0	0	0	3	2	3	1
+focus already there	0:0	1:0	1:0	0	0	5	0	4	0
+nothing to nothing	0:0	0	0	0	0	5	0	4	0
+
+desktop_set_focus changes 5
+buffer	offset	value
+0	17	0x11
+0	19	0x38
+0	17	0x11
+0	17	0x00
+0	19	0x00
+
+desktop_set_focus calls 4
+called	argument_count	result	arguments
+0	2	1	1:0	-2:0
+0	2	1	2:0	-2:0
+0	2	1	1:0	-2:0
+0	2	1	2:0	-2:0
+
+desktop_destroy_owned cases 4
+name	self	desk_begin	desk_end	tops_items[3]	wa_table	wa_owned	wb_table	wb_owned	wc_table	wc_owned	table_destroy_slot	first_change	change_count	first_call	call_count
+the last window is owned	0:0	1:0	1:12	2:0	3:0	4:0	5:0	0	5:0	0	5:0	1	8523280	0	1	0	4
+no window is owned	0:0	1:0	1:12	2:0	3:0	4:0	5:0	0	5:0	0	5:0	0	8523280	1	0	4	3
+one window, owned	0:0	1:0	1:4	2:0	3:0	4:0	5:0	1	5:0	0	5:0	0	8523280	1	1	7	2
+two windows, the second owned	0:0	1:0	1:8	2:0	3:0	4:0	5:0	0	5:0	1	5:0	0	8523280	2	1	9	3
+
+desktop_destroy_owned changes 3
+buffer	offset	value
+0	36	0x08
+0	36	0x00
+0	36	0x04
+
+desktop_destroy_owned calls 12
+called	argument_count	result	arguments
+0	1	0	4:0
+1	2	0	4:0	1
+2	1	0	2:0
+2	1	0	3:0
+2	1	0	2:0
+2	1	0	3:0
+2	1	0	4:0
+0	1	0	2:0
+1	2	0	2:0	1
+0	1	0	3:0
+1	2	0	3:0	1
+2	1	0	2:0
+
+check_box_right_up cases 1
+name	box	message	widget_calls	table_release	first_call	call_count
+forwards the event	0:0	2:0	1:0	10742032	0	1
+
+check_box_right_up calls 1
+called	argument_count	result	arguments
+0	2	7	0:0	2:0
+
+dialog_class_name cases 8
+name	class_name	result
+exact	0:0	1
+longer	0:0	4294967040
+shorter	0:0	0
+lower	0:0	4294967040
+empty	0:0	0
+after	0:0	4294967040
+before	0:0	0
+absent	0	0
+
+frame_release cases 2
+name	self	frame_dragging	frame_anchor_x	result	first_change	change_count	first_call	call_count
+dragging	0:0	1	40	1	0	1	0	1
+not dragging	0:0	0	40	1	1	0	1	1
+
+frame_release changes 1
+buffer	offset	value
+0	154	0x00
+
+frame_release calls 2
+called	argument_count	result	arguments
+0	0	0
+0	0	0
+
+frame_minimize cases 2
+name	self	frame_left	frame_top	frame_width	frame_height	frame_state	frame_count	frame_stored[8]	frame_filled	first_change	change_count	first_call	call_count
+open	0:0	100	110	120	130	1	3	11	12	13	14	21	22	23	24	0	0	8	0	3
+already minimised	0:0	100	110	120	130	2	3	11	12	13	14	21	22	23	24	1	8	0	3	0
+
+frame_minimize changes 8
+buffer	offset	value
+0	4	0x15
+0	8	0x16
+0	60	0x02
+0	121	0x64
+0	125	0x6e
+0	129	0x78
+0	133	0x82
+0	153	0x01
+
+frame_minimize calls 3
+called	argument_count	result	arguments
+0	2	0	0:0	23
+1	2	0	0:0	24
+2	1	0	0:0
+
+frame_restore cases 2
+name	self	frame_left	frame_top	frame_width	frame_height	frame_state	frame_count	frame_stored[8]	frame_filled	first_change	change_count	first_call	call_count
+minimised	0:0	100	110	120	130	2	3	11	12	13	14	21	22	23	24	1	0	8	0	3
+already open	0:0	100	110	120	130	1	3	11	12	13	14	21	22	23	24	0	8	0	3	0
+
+frame_restore changes 8
+buffer	offset	value
+0	4	0x0b
+0	8	0x0c
+0	60	0x01
+0	137	0x64
+0	141	0x6e
+0	145	0x78
+0	149	0x82
+0	153	0x00
+
+frame_restore calls 3
+called	argument_count	result	arguments
+0	2	0	0:0	13
+1	2	0	0:0	14
+2	1	0	0:0
+
+frame_drag cases 3
+name	self	msg_ref	frame_calls	frame_dragging	frame_anchor_x	frame_anchor_y	table_contains	msg_x	msg_y	result	first_change	change_count	first_call	call_count
+press inside	0:0	2:0	1:0	0	3	4	8900624	31	41	1	0	3	0	2
+press outside	0:0	2:0	1:0	0	3	4	8900624	31	41	1	3	0	2	1
+no message	0:0	0	1:0	0	0	0	8900624	0	0	0	3	0	3	0
+
+frame_drag changes 3
+buffer	offset	value
+0	154	0x01
+0	155	0x1f
+0	159	0x29
+
+frame_drag calls 3
+called	argument_count	result	arguments
+0	3	1	0:0	31	41
+1	1	0	0:0
+0	3	0	0:0	31	41
+
+window_dispatch cases 22
+name	self	event	window_table	message_code	ops_draw	ops_reserved_2	ops_reserved_3	ops_focus_gained	ops_focus_lost	ops_key_down	ops_key_up	ops_mouse_move	ops_left_down	ops_left_up	ops_left_double	ops_right_down	ops_right_up	ops_right_double	ops_middle_down	ops_middle_up	ops_middle_double	ops_wheel	result	first_call	call_count
+code 1	0:0	1:0	2:0	1	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	0	1
+code 2	0:0	1:0	2:0	2	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	1	1
+code 3	0:0	1:0	2:0	3	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	2	1
+code 4	0:0	1:0	2:0	4	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	3	1
+code 5	0:0	1:0	2:0	5	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	4	1
+code 6	0:0	1:0	2:0	6	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	5	1
+code 7	0:0	1:0	2:0	7	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	6	1
+code 512	0:0	1:0	2:0	512	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	7	1
+code 513	0:0	1:0	2:0	513	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	8	1
+code 514	0:0	1:0	2:0	514	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	9	1
+code 515	0:0	1:0	2:0	515	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	10	1
+code 516	0:0	1:0	2:0	516	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	11	1
+code 517	0:0	1:0	2:0	517	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	12	1
+code 518	0:0	1:0	2:0	518	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	13	1
+code 519	0:0	1:0	2:0	519	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	14	1
+code 520	0:0	1:0	2:0	520	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	15	1
+code 521	0:0	1:0	2:0	521	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	16	1
+code 522	0:0	1:0	2:0	522	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	1	17	1
+code 0	0:0	1:0	2:0	0	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	0	18	0
+code 8	0:0	1:0	2:0	8	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	0	18	0
+code 511	0:0	1:0	2:0	511	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	0	18	0
+code 523	0:0	1:0	2:0	523	8900624	15416336	10342672	10615824	9348112	10551056	11516176	9720336	9111312	16726288	9564432	14372880	11035408	14123536	16581392	8862736	12852496	15656976	0	18	0
+
+window_dispatch calls 18
+called	argument_count	result	arguments
+0	1	1	0:0
+1	1	1	0:0
+2	1	1	0:0
+3	1	1	0:0
+4	1	1	0:0
+5	2	1	0:0	1:0
+6	2	1	0:0	1:0
+7	2	1	0:0	1:0
+8	2	1	0:0	1:0
+9	2	1	0:0	1:0
+10	2	1	0:0	1:0
+11	2	1	0:0	1:0
+12	2	1	0:0	1:0
+13	2	1	0:0	1:0
+14	2	1	0:0	1:0
+15	2	1	0:0	1:0
+16	2	1	0:0	1:0
+17	2	1	0:0	1:0
+
+panel_focus cases 3
+name	self	from	backwards	panel_begin	panel_end	kids_items[3]	first_table	second_table	third_table	table_focus_slot	result	first_call	call_count
+forwards wraps to the first	0:0	4:0	0	1:0	1:12	2:0	3:0	4:0	5:0	5:0	5:0	9805072	2:0	0	1
+backwards before the second	0:0	3:0	1	1:0	1:12	2:0	3:0	4:0	5:0	5:0	5:0	9805072	2:0	1	1
+nobody takes it, forwards	0:0	3:0	0	1:0	1:12	2:0	3:0	4:0	5:0	5:0	5:0	9805072	6:0	2	4
+
+panel_focus calls 6
+called	argument_count	result	arguments
+0	3	2:0	2:0	0:0	0
+0	3	2:0	2:0	0:0	1
+0	3	0	4:0	0:0	0
+0	3	0	2:0	0:0	0
+0	3	0	3:0	0:0	0
+1	3	6:0	0:0	3:0	0
+
+select_page cases 3
+self	new_page	pages_selected	first_visible	second_visible	first_change	change_count
+0:0	2:0	1:0	1	0	0	3
+0:0	0	1:0	1	0	3	3
+0:0	1:0	1:0	1	0	6	0
+
+select_page changes 6
+buffer	offset	value
+0	122	0x12
+1	20	0x00
+2	20	0x01
+0	122	0x00
+0	124	0x00
+1	20	0x00
+
+page_for cases 6
+name	self	tab	pages_begin	pages_end	slots_pairs[3]	pairs_links[4]	result
+the first tab	0:0	4:0	1:0	1:12	2:0	0	2:8	3:0	4:0	5:0	6:0	3:0
+the third entry's tab	0:0	6:0	1:0	1:12	2:0	0	2:8	3:0	4:0	5:0	6:0	5:0
+no tab	0:0	0	1:0	1:12	2:0	0	2:8	3:0	4:0	5:0	6:0	0
+a page is not a tab	0:0	3:0	1:0	1:12	2:0	0	2:8	3:0	4:0	5:0	6:0	0
+past the end	0:0	6:0	1:0	1:8	2:0	0	2:8	3:0	4:0	5:0	6:0	0
+an empty list	0:0	4:0	1:0	1:0	2:0	0	2:8	3:0	4:0	5:0	6:0	0
+
+single_edit_takes cases 5
+name	self	key	result
+below space	0	31	0
+space	0	32	1
+top byte	0	255	1
+one past the byte	0	256	0
+delete	0	398	0
+
+window_default_key cases 3
+name	self	msg_ref	window_calls	window_parent	parent_calls	table_focus	table_key_down	msg_code	msg_key	result	first_call	call_count
+code 0x197 with a parent	0:0	3:0	2:0	1:0	2:0	15416336	8900624	6	407	5	0	1
+code 13 with a parent	0:0	3:0	2:0	1:0	2:0	15416336	8900624	6	13	5	1	1
+code 0x197 without a parent	0:0	3:0	2:0	0	0	15416336	8900624	6	407	939528960	2	0
+
+window_default_key calls 2
+called	argument_count	result	arguments
+0	2	5	1:0	3:0
+0	2	5	1:0	3:0
+
+gui_desktop_width cases 2
+name	desktop_x	desktop_y	desktop_width	desktop_height	desktop_focus	desktop_capture	desktop_hover	result
+absent	4294967260	17	1280	720	2271560481	305432421	1366460772	0
+present	4294967260	17	1280	720	2271560481	305432421	1366460772	1280
+
+gui_desktop_height cases 2
+name	desktop_x	desktop_y	desktop_width	desktop_height	desktop_focus	desktop_capture	desktop_hover	result
+absent	4294967260	17	1280	720	2271560481	305432421	1366460772	0
+present	4294967260	17	1280	720	2271560481	305432421	1366460772	720
+
+gui_desktop_captured_window cases 2
+name	desktop_x	desktop_y	desktop_width	desktop_height	desktop_focus	desktop_capture	desktop_hover	result
+absent	4294967260	17	1280	720	2271560481	305432421	1366460772	0
+present	4294967260	17	1280	720	2271560481	305432421	1366460772	305432421
+
+gui_desktop_hover_window cases 2
+name	desktop_x	desktop_y	desktop_width	desktop_height	desktop_focus	desktop_capture	desktop_hover	result
+absent	4294967260	17	1280	720	2271560481	305432421	1366460772	0
+present	4294967260	17	1280	720	2271560481	305432421	1366460772	1366460772
+
+gui_desktop_release_capture cases 2
+name	desktop_x	desktop_y	desktop_width	desktop_height	desktop_focus	desktop_capture	desktop_hover	first_change	change_count
+absent	4294967260	17	1280	720	2271560481	305432421	1366460772	0	0
+present	4294967260	17	1280	720	2271560481	305432421	1366460772	0	4
+
+gui_desktop_release_capture changes 4
+buffer	offset	value
+0	20	0x00
+0	21	0x00
+0	22	0x00
+0	23	0x00
+
+desktop_capture cases 3
+name	window	first_call	call_count
+absent	2270577441	0	0
+present	2270577441	0	1
+zero arguments	0	1	1
+
+desktop_capture calls 2
+called	argument_count	result	arguments
+0	2	0	0:0	2270577441
+0	2	0	0:0	0
+
+desktop_focus cases 3
+name	window	first_call	call_count
+absent	2270577441	0	0
+present	2270577441	0	1
+zero arguments	0	1	1
+
+desktop_focus calls 2
+called	argument_count	result	arguments
+0	2	0	0:0	2270577441
+0	2	0	0:0	0
+
+index_read cases 3
+self	slider_maximum	slider_value	result
+0:0	99	16	16
+0:0	71	0	0
+0:0	1	-1	-1
+
+slider_name cases 6
+text	label_letters[9]	result
+0:0	83	108	105	100	101	114	0	0	0	1
+0:0	115	108	105	100	101	114	0	0	0	0
+0:0	83	108	105	100	101	0	0	0	0	0
+0:0	83	108	105	100	101	114	115	0	0	0
+0:0	0	0	0	0	0	0	0	0	0	0
+0	0	0	0	0	0	0	0	0	0	0
+
+listbox_name cases 6
+text	label_letters[9]	result
+0:0	76	105	115	116	66	111	120	0	0	1
+0:0	108	105	115	116	98	111	120	0	0	0
+0:0	76	105	115	116	66	111	0	0	0	0
+0:0	76	105	115	116	66	111	120	115	0	0
+0:0	0	0	0	0	0	0	0	0	0	0
+0	0	0	0	0	0	0	0	0	0	0
+
+send_notice cases 2
+self	box_parent	parent_calls	first_call	call_count
+0:0	1:0	16465168	0	1
+0:0	0	0	1	0
+
+send_notice calls 1
+called	argument_count	result	arguments
+0	2	0	1:0	-2:0
+
+desktop_tick cases 1
+self	desktop_first	desktop_last	list_first	list_last	first_ops	last_ops	ops_tick	first_call	call_count
+0:0	1:0	939528460	2:0	3:0	4:0	4:0	10574608	0	2
+
+desktop_tick calls 2
+called	argument_count	result	arguments
+0	1	0	2:0
+0	1	0	3:0
+
+desktop_pulse cases 1
+self	desktop_first	desktop_last	list_first	list_last	first_ops	last_ops	ops_tick	first_call	call_count
+0:0	1:0	939528460	2:0	3:0	4:0	4:0	10574608	0	2
+
+desktop_pulse calls 2
+called	argument_count	result	arguments
+0	1	0	2:0
+0	1	0	3:0
+
+pressed cases 6
+self	window_state	result
+0:0	0	0
+0:0	1	1
+0:0	2	0
+0:0	-1	0
+0:0	256	0
+0:0	-2147483648	0
+
+scroll_class cases 5
+key	text_chars[9]	result
+0:0	83	66	117	116	116	111	110	0	0	1
+0:0	83	116	97	103	101	66	116	110	0	0
+0:0	115	98	117	116	116	111	110	0	0	0
+0:0	83	116	97	103	101	98	116	110	0	0
+0	0	0	0	0	0	0	0	0	0	0
+
+edit_box_label cases 6
+text	label_letters[9]	result
+0:0	69	100	105	116	66	111	120	0	0	1
+0:0	101	100	105	116	98	111	120	0	0	0
+0:0	69	100	105	116	66	111	0	0	0	0
+0:0	69	100	105	116	66	111	120	115	0	0
+0:0	0	0	0	0	0	0	0	0	0	0
+0	0	0	0	0	0	0	0	0	0	0
+
+iwindow_label cases 6
+text	label_letters[9]	result
+0:0	73	87	105	110	100	111	119	0	0	1
+0:0	105	119	105	110	100	111	119	0	0	0
+0:0	73	87	105	110	100	111	0	0	0	0
+0:0	73	87	105	110	100	111	119	115	0	0
+0:0	0	0	0	0	0	0	0	0	0	0
+0	0	0	0	0	0	0	0	0	0	0
+
+panel_label cases 6
+text	label_letters[9]	result
+0:0	80	97	110	101	108	0	0	0	0	1
+0:0	112	97	110	101	108	0	0	0	0	0
+0:0	80	97	110	101	0	0	0	0	0	0
+0:0	80	97	110	101	108	115	0	0	0	0
+0:0	0	0	0	0	0	0	0	0	0	0
+0	0	0	0	0	0	0	0	0	0	0
+
+page_notify cases 5
+name	self	note_ref	control_parent	control_current_page	control_pages_begin	control_pages_end	slots_entries[2]	pair_page	pair_tab	page_a_shown	page_b_shown	note_code	note_source	parent_obj_calls	table_notify	first_change	change_count	first_call	call_count
+no event	0:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+tab shows its page	0:0	6:0	0	4:0	1:0	1:8	0	2:0	3:0	5:0	0	1	1	5:0	0	0	0	3	0	0
+unknown tab	0:0	6:0	0	4:0	1:0	1:8	0	2:0	3:0	4:0	0	1	1	5:0	0	0	3	0	0	0
+other event to the parent	0:0	6:0	7:0	0	0	0	0	0	0	0	0	0	2	5:0	8:0	8900624	3	0	0	1
+other event and no parent	0:0	6:0	0	0	0	0	0	0	0	0	0	0	2	5:0	0	0	3	0	1	0
+
+page_notify changes 3
+buffer	offset	value
+0	122	0x13
+3	20	0x01
+4	20	0x00
+
+page_notify calls 1
+called	argument_count	result	arguments
+0	2	0	7:0	6:0
+
+iwnd_focus cases 6
+name	self	from	flag	frame_shown	frame_focusable	frame_parent	frame_children_begin	frame_children_end	frame_minimized	slots_entries[2]	kid_a_calls	kid_b_calls	parent_obj_calls	table_focus	result	first_call	call_count
+forward from none	0:0	0	0	0	0	0	1:0	1:8	0	2:0	3:0	5:0	5:0	0	8900624	3:0	0	2
+backward from the first wraps	0:0	2:0	1	0	0	0	1:0	1:8	0	2:0	3:0	5:0	5:0	0	8900624	3:0	2	1
+forward from the last wraps	0:0	3:0	0	0	0	0	1:0	1:8	0	2:0	3:0	5:0	5:0	0	8900624	2:0	3	1
+all decline, shown and focusable	0:0	0	0	1	1	0	1:0	1:8	0	2:0	0	5:0	0	0	8900624	0:0	4	1
+minimised asks the parent forwards	0:0	0	1	0	0	4:0	1:0	1:8	1	2:0	3:0	0	0	5:0	8900624	4:0	5	1
+no children and no parent	0:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6	0
+
+iwnd_focus calls 6
+called	argument_count	result	arguments
+0	3	0	2:0	0:0	0
+0	3	3:0	3:0	0:0	0
+0	3	3:0	3:0	0:0	1
+0	3	2:0	2:0	0:0	0
+0	3	0	2:0	0:0	0
+0	3	4:0	4:0	0:0	0
+
+iwnd_minimize cases 5
+name	self	note_ref	frame_minimized	source_name	note_code	note_source	first_call	call_count
+no event	0:0	0	0	0	0	0	0	0
+button activated	0:0	3:0	0	2:0	1	1:0	0	1
+button other code	0:0	3:0	0	2:0	2	1:0	1	0
+already minimised	0:0	3:0	1	2:0	1	1:0	1	0
+another child	0:0	3:0	0	2:0	1	1:0	1	0
+
+iwnd_minimize calls 1
+called	argument_count	result	arguments
+0	1	0	0:0
+
+drag cases 6
+name	self	msg_ref	frame_left	frame_top	frame_width	frame_height	frame_minimized	frame_dragging	frame_anchor_x	frame_anchor_y	msg_x	msg_y	result	first_change	change_count	first_call	call_count
+no message	0:0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0
+not dragging	0:0	1:0	10	20	100	50	0	0	1	2	30	40	1	0	0	0	0
+open frame moves	0:0	1:0	10	20	100	50	0	1	100	100	130	90	1	0	4	0	2
+open frame keeps five pixels	0:0	1:0	500	400	100	50	0	1	100	100	700	600	1	4	7	2	2
+open frame keeps five pixels at the start	0:0	1:0	10	20	100	50	0	1	300	300	0	0	1	11	12	4	2
+icon stays on the desktop	0:0	1:0	10	400	32	32	1	1	50	50	20	200	1	23	4	6	2
+
+drag changes 27
+buffer	offset	value
+0	4	0x28
+0	8	0x0a
+0	155	0x82
+0	159	0x5a
+0	4	0x7b
+0	5	0x02
+0	8	0xdb
+0	155	0xbc
+0	156	0x02
+0	159	0x58
+0	160	0x02
+0	4	0xa1
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0xd3
+0	9	0xff
+0	10	0xff
+0	11	0xff
+0	155	0x00
+0	156	0x00
+0	159	0x00
+0	160	0x00
+0	4	0x00
+0	8	0xc0
+0	155	0x14
+0	159	0xc8
+
+drag calls 8
+called	argument_count	result	arguments
+0	0	640
+1	0	480
+0	0	640
+1	0	480
+0	0	640
+1	0	480
+1	0	480
+1	0	480
+
+handle_enter cases 5
+name	self	msg_ref	frame_minimized	msg_key	result	first_call	call_count
+no message	0:0	0	0	0	0	0	0
+enter on an open frame	0:0	1:0	0	13	939528448	0	0
+enter restores	0:0	1:0	1	13	1	0	1
+another key	0:0	1:0	0	65	1	1	1
+another key not handled	0:0	1:0	1	27	0	2	1
+
+handle_enter calls 3
+called	argument_count	result	arguments
+1	1	0	0:0
+0	2	1	0:0	1:0
+0	2	0	0:0	1:0
+
+group_cycle cases 10
+name	self	origin	backwards	box_parent	box_begin	box_end	parent_calls	first_calls	middle_calls	last_calls	slots_children[4]	result	first_call	call_count
+forward from first	0:0	2:0	0	1:0	6:0	6:16	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	5:0	0	1
+back from last	0:0	4:0	1	1:0	6:0	6:16	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	5:0	1	2
+forward past last	0:0	4:0	0	1:0	6:0	6:16	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	5:0	3	1
+back past first	0:0	2:0	1	1:0	6:0	6:16	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	5:0	4	1
+parent asks	0:0	1:0	0	1:0	6:0	6:16	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	0	5	3
+start from outside	0:0	5:0	1	1:0	6:0	6:16	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	2:0	8	2
+children decline	0:0	2:0	0	1:0	6:0	6:16	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	5:0	10	3
+no parent	0:0	4:0	0	0	6:0	6:16	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	0	13	0
+empty	0:0	2:0	1	1:0	6:0	6:0	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	5:0	13	1
+no children or parent	0:0	2:0	1	0	6:0	6:0	7:0	7:0	7:0	7:0	2:0	0	3:0	4:0	0	14	0
+
+group_cycle calls 14
+called	argument_count	result	arguments
+0	3	5:0	3:0	0:0	0
+0	3	0	3:0	0:0	1
+0	3	5:0	2:0	0:0	1
+0	3	5:0	1:0	0:0	0
+0	3	5:0	1:0	0:0	1
+0	3	0	2:0	0:0	0
+0	3	0	3:0	0:0	0
+0	3	0	4:0	0:0	0
+0	3	0	4:0	0:0	1
+0	3	2:0	3:0	0:0	1
+0	3	0	3:0	0:0	0
+0	3	0	4:0	0:0	0
+0	3	5:0	1:0	0:0	0
+0	3	5:0	1:0	0:0	1
+
+draw_all cases 3
+name	desktop	desk_focus	desk_capture	desk_hover	desk_begin	desk_end	slots_items[3]	msg_code	msg_x	msg_y	first_call	call_count
+empty	0:0	0	0	0	0	0	0	0	0	0	0	0	0	0
+holes	0:0	0	0	0	1:0	1:12	2:0	0	3:0	0	0	0	0	2
+one	0:0	0	0	0	1:0	1:4	3:0	0	0	0	0	0	2	1
+
+draw_all calls 3
+called	argument_count	result	arguments
+0	2	0	2:0	-2:0
+0	2	1	3:0	-2:0
+0	2	1	3:0	-2:0
+
+cycle_child cases 15
+name	self	from_window	backwards	dialog_shown	dialog_parent	dialog_begin	dialog_end	slots_a	slots_b	slots_c	table_focus	first_calls	first_shown	second_calls	second_shown	third_calls	third_shown	parent_calls	parent_shown	result	first_call	call_count
+no list	0:0	0	0	1	0	0	0	0	0	0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	0:0	0	0
+empty list	0:0	3:0	1	1	0	1:0	1:0	0	0	0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	0:0	0	0
+forward from last	0:0	5:0	0	1	0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	3:0	0	1
+back from first	0:0	3:0	1	1	0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	4:0	1	1
+skip null and wrap	0:0	3:0	0	1	0	1:0	1:12	3:0	0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	5:0	2	2
+backward after refusal	0:0	5:0	1	1	0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	3:0	4	2
+unknown caller forward	0:0	6:0	0	1	0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	5:0	6	1
+unknown caller backward	0:0	0	1	1	0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	5:0	7	1
+no target forwards	0:0	4:0	0	1	0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	0:0	8	3
+no target backwards	0:0	4:0	1	1	0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	0:0	11	3
+hidden root	0:0	0	1	0	0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	0	14	0
+hidden child asks forwards	0:0	4:0	1	0	6:0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	1	3:0	14	1
+hidden parent refuses	0:0	5:0	1	1	6:0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	0	0	15	1
+parent asked first	0:0	6:0	1	0	6:0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	1	0	16	0
+shown parent	0:0	3:0	0	1	6:0	1:0	1:12	3:0	4:0	5:0	14673936	2:0	1	2:0	1	2:0	1	2:0	1	4:0	16	1
+
+cycle_child calls 17
+called	argument_count	result	arguments
+0	3	3:0	3:0	0:0	0
+0	3	4:0	5:0	0:0	1
+0	3	0	5:0	0:0	0
+0	3	5:0	3:0	0:0	0
+0	3	0	4:0	0:0	1
+0	3	3:0	3:0	0:0	1
+0	3	5:0	3:0	0:0	0
+0	3	5:0	5:0	0:0	1
+0	3	0	5:0	0:0	0
+0	3	0	3:0	0:0	0
+0	3	0	4:0	0:0	0
+0	3	0	3:0	0:0	1
+0	3	0	5:0	0:0	1
+0	3	0	4:0	0:0	1
+0	3	3:0	6:0	0:0	0
+0	3	0	6:0	0:0	0
+0	3	4:0	4:0	0:0	0

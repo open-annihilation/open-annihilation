@@ -1,0 +1,22 @@
+# A join offer and its withdrawal at each game id length.
+delay 0
+answer quickplay_join {[Rover<U:area_id=709><S:command=quickplay_found><S:game_id=c0ffee0a11b223><S:offer_id=a1b2c3d4e5f607><I:role=0>]}
+then {[Rover<S:command=quickplay_withdrawn><S:game_id=c0ffee0a11b223><S:offer_id=a1b2c3d4e5f607>]}
+answer quickplay_join {[Rover<U:area_id=709><S:command=quickplay_found><S:game_id=0c0ffee0d15ea50><S:offer_id=a1b2c3d4e5f6078><I:role=0>]}
+then {[Rover<S:command=quickplay_withdrawn><S:game_id=0c0ffee0d15ea50><S:offer_id=a1b2c3d4e5f6078>]}
+answer quickplay_join {[Rover<U:area_id=709><S:command=quickplay_found><S:game_id=0c0ffee0d15ea501><S:offer_id=a1b2c3d4e5f60789><I:role=0>]}
+then {[Rover<S:command=quickplay_withdrawn><S:game_id=0c0ffee0d15ea501><S:offer_id=a1b2c3d4e5f60789>]}
+answer quickplay_join {[Rover<U:area_id=709><S:command=quickplay_found><S:game_id=0c0ffee0-d15e-a501-1234-56789abcdef0><S:offer_id=a1b2c3d4-e5f6-0789-0123-456789abcdef><I:role=0>]}
+then {[Rover<S:command=quickplay_withdrawn><S:game_id=0c0ffee0-d15e-a501-1234-56789abcdef0><S:offer_id=a1b2c3d4-e5f6-0789-0123-456789abcdef>]}
+
+answer matchmaking_join {[Rover<S:command=matchmaking_found><S:offer_id=a1b2c3d4-e5f6-0789-0123-456789abcdef>]}
+answer matchmaking_answer {[Rover<U:area_id=709><S:command=matchmaking_go><S:game_id=0c0ffee0-d15e-a501-1234-56789abcdef0><S:offer_id=a1b2c3d4-e5f6-0789-0123-456789abcdef><I:result=0><I:role=0>]}
+
+# Nothing with a 37-byte id can name the offer or battle at its 36-byte prefix.
+answer quickplay_join {[Rover<S:command=quickplay_found><S:game_id=0c0ffee0-d15e-a501-1234-56789abcdef01><S:offer_id=a1>]}
+then {[Rover<S:command=quickplay_found><S:game_id=ab><S:offer_id=a1b2c3d4-e5f6-0789-0123-456789abcdef0>]}
+then {[Rover<S:command=quickplay_withdrawn><S:game_id=0c0ffee0-d15e-a501-1234-56789abcdef01><S:offer_id=a1>]}
+then {[Rover<S:command=quickplay_withdrawn><S:offer_id=a1b2c3d4-e5f6-0789-0123-456789abcdef0>]}
+answer matchmaking_join {[Rover<S:command=matchmaking_found><S:offer_id=a1b2c3d4-e5f6-0789-0123-456789abcdef0>]}
+then {[Rover<S:command=matchmaking_go><S:game_id=0c0ffee0-d15e-a501-1234-56789abcdef01><S:offer_id=a1>]}
+then {[Rover<S:command=matchmaking_go><S:game_id=ab><S:offer_id=a1b2c3d4-e5f6-0789-0123-456789abcdef0>]}

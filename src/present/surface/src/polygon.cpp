@@ -1,0 +1,295 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/present/surface/polygon.hpp"
+
+#include "oa/base/game_math/wrap.hpp"
+#include "oa/present/surface.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+
+namespace oa::present {
+
+namespace {
+
+// Initial extremes of the vertex bounding pass.
+constexpr int32_t bound_low = 999999;
+constexpr int32_t bound_high = -999999;
+
+constexpr unsigned fixed_shift = 16;
+constexpr int32_t shade_row_bytes = 256;
+
+using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_mul;
+using oa::base::game_math::wrap_sub;
+
+// Signed division truncated toward zero; callers guarantee a positive divisor.
+int32_t divide(int32_t a, int32_t b) noexcept {
+    if (a == std::numeric_limits<int32_t>::min() && b == -1)
+        return a;
+    return a / b;
+}
+
+uint8_t depth_byte(int32_t fixed) noexcept {
+    return static_cast<uint8_t>(fixed >> fixed_shift);
+}
+
+// Per-thread span table. Rows no edge reaches (non-convex input) read as
+// empty. A polygon writes and reads only the rows from its top to its
+// bottom, so only those are cleared, or all of them where that span is not
+// a count of rows the table holds.
+PolygonSpanRow* cleared_span_table(int32_t used) noexcept {
+    static thread_local PolygonSpanRow rows[polygon_span_rows];
+    const int32_t cleared = used >= 0 && used < polygon_span_rows ? used : polygon_span_rows;
+    for (int32_t row = 0; row < cleared; ++row)
+        rows[row] = PolygonSpanRow{};
+    return rows;
+}
+
+using Bounds = drawing::PolygonBounds;
+
+/// Starts the outline search at limits beyond any surface's coordinates.
+template <class Vertex>
+Bounds polygon_bounds(const Vertex* vertices, int32_t count) noexcept {
+    return drawing::polygon_bounds(vertices, count, {bound_low, bound_high, bound_low, bound_high});
+}
+
+/// Uses signed integer steps for the depth and shade columns.
+template <class Vertex>
+void scan_polygon(
+    PolygonSpanRow* rows,
+    const Vertex* vertices,
+    int32_t count,
+    const Bounds& b,
+    int32_t top,
+    int32_t bottom
+) noexcept {
+    drawing::scan_polygon(
+        {rows, polygon_span_rows}, vertices, count, b, top, bottom, [](int32_t height) {
+            return [height](int32_t delta) { return divide(delta, height); };
+        }
+    );
+}
+
+// Rows handed to a span writer: [first, last) clipped to the table.
+template <typename Span>
+void emit_rows(
+    PolygonSpanRow* rows, int32_t first, int32_t last, Sprite& target, uint8_t color, Span span
+) noexcept {
+    for (int32_t y = first, r = 0; y < last && r < polygon_span_rows; ++y, ++r) {
+        PolygonSpanRow& row = rows[r];
+        if (wrap_sub(row.right, row.left) > 0)
+            span(y, row, target, color);
+    }
+}
+
+std::ptrdiff_t sprite_offset(const Sprite& sprite, int32_t x, int32_t y) noexcept {
+    return static_cast<std::ptrdiff_t>(
+        wrap_add(wrap_mul(static_cast<int32_t>(sprite.width), y), x)
+    );
+}
+
+// Vertical extent check shared by the sprite-clipped fills; narrows
+// [min_y, max_y] to [0, height - 1]. False when nothing can be drawn.
+bool clip_to_sprite(const Sprite& target, Bounds& b, int32_t& last_row) noexcept {
+    if (b.min_x > static_cast<int32_t>(target.width) - 1 || b.max_y < 0)
+        return false;
+    last_row = static_cast<int32_t>(target.height) - 1;
+    if (b.min_y > last_row)
+        return false;
+    if (b.min_y < 0)
+        b.min_y = 0;
+    if (b.max_y > last_row)
+        b.max_y = last_row;
+    return b.max_y != b.min_y;
+}
+
+// Plots one end of a span row, depth tested when the sprite has a depth
+// plane; an end outside the sprite is left out.
+void plot_span_end(Sprite& target, int32_t x, int32_t y, int32_t depth, uint8_t color) noexcept {
+    if (x < 0 || x >= static_cast<int32_t>(target.width) || y < 0 ||
+        y >= static_cast<int32_t>(target.height))
+        return;
+    const std::ptrdiff_t offset = sprite_offset(target, x, y);
+    uint8_t* pixel = static_cast<uint8_t*>(target.data) + offset;
+    if (target.aux == nullptr) {
+        *pixel = color;
+        return;
+    }
+    uint8_t* stored = static_cast<uint8_t*>(target.aux) + offset;
+    const uint8_t value = depth_byte(depth);
+    if (*stored <= value) {
+        *pixel = color;
+        *stored = value;
+    }
+}
+
+} // namespace
+
+int32_t fill_polygon(
+    Surface& target, const PolygonVertex* vertices, int32_t count, uint8_t color
+) noexcept {
+    Bounds b = polygon_bounds(vertices, count);
+    const Rect32 clip = surface_clip(target);
+    // The rows the clip gives are worked out whole; a band (surface_band)
+    // only leaves the rows outside it unwritten.
+    const SurfaceRows band = surface_band(target);
+    int32_t drawn = 0;
+    if (b.max_x >= clip.x1 && b.min_x <= clip.x2 && b.max_y >= clip.y1 && b.min_y <= clip.y2) {
+        if (b.min_y < clip.y1)
+            b.min_y = clip.y1;
+        if (b.max_y > clip.y2)
+            b.max_y = clip.y2;
+        if (b.max_y != b.min_y) {
+            const int32_t first_row = b.min_y < band.first ? band.first : b.min_y;
+            const int32_t end_row = b.max_y > band.end ? band.end : b.max_y;
+            if (first_row >= end_row)
+                return 1;
+            PolygonSpanRow* rows = cleared_span_table(wrap_sub(b.max_y, b.min_y));
+            scan_polygon(rows, vertices, count, b, clip.y1, clip.y2);
+            for (int32_t y = first_row, r = first_row - b.min_y;
+                 y < end_row && r < polygon_span_rows;
+                 ++y, ++r) {
+                PolygonSpanRow& row = rows[r];
+                if (row.right > clip.x2)
+                    row.right = clip.x2;
+                if (row.left < clip.x1)
+                    row.left = clip.x1;
+                const int32_t width = wrap_sub(row.right, row.left);
+                if (width <= 0)
+                    continue;
+                uint8_t* first = target.pixels + wrap_add(wrap_mul(target.pitch, y), row.left);
+                for (int32_t i = 0; i < width; ++i)
+                    first[i] = color;
+            }
+            drawn = 1;
+        }
+    }
+    return drawn;
+}
+
+void plot_span_ends(int32_t y, const PolygonSpanRow& row, Sprite& target, uint8_t color) noexcept {
+    if (wrap_sub(row.right, row.left) <= 0)
+        return;
+    plot_span_end(target, row.left, y, row.left_depth, color);
+    plot_span_end(target, row.right, y, row.right_depth, color);
+}
+
+int32_t outline_depth_polygon(
+    Sprite& target, const DepthVertex* vertices, int32_t count, uint8_t color
+) noexcept {
+    if (count <= 0)
+        return 0;
+    const Bounds b = polygon_bounds(vertices, count);
+    if (b.max_y == b.min_y)
+        return 0;
+    PolygonSpanRow* rows = cleared_span_table(wrap_sub(b.max_y, b.min_y));
+    scan_polygon(
+        rows,
+        vertices,
+        count,
+        b,
+        std::numeric_limits<int32_t>::min(),
+        std::numeric_limits<int32_t>::max()
+    );
+    emit_rows(rows, b.min_y, b.max_y, target, color, plot_span_ends);
+    return 1;
+}
+
+void fill_depth_span(int32_t y, PolygonSpanRow& row, Sprite& target, uint8_t color) noexcept {
+    const auto offset = sprite_offset(target, 0, y);
+    drawing::fill_depth_span(
+        row,
+        static_cast<uint8_t*>(target.data) + offset,
+        target.aux ? static_cast<uint8_t*>(target.aux) + offset : nullptr,
+        static_cast<int32_t>(target.width) - 1,
+        color
+    );
+}
+
+int32_t fill_depth_polygon(
+    Sprite& target, const DepthVertex* vertices, int32_t count, uint8_t color
+) noexcept {
+    Bounds b = polygon_bounds(vertices, count);
+    int32_t last_row = 0;
+    if (!clip_to_sprite(target, b, last_row))
+        return 0;
+    PolygonSpanRow* rows = cleared_span_table(wrap_sub(b.max_y, b.min_y));
+    scan_polygon(rows, vertices, count, b, 0, last_row);
+    emit_rows(rows, b.min_y, b.max_y, target, color, fill_depth_span);
+    return 1;
+}
+
+void fill_shaded_span(
+    int32_t y, PolygonSpanRow& row, Sprite& target, uint8_t color, const uint8_t* shade_table
+) noexcept {
+    const int32_t width = wrap_sub(row.right, row.left);
+    const int32_t depth_step = divide(wrap_sub(row.right_depth, row.left_depth), width);
+    const int32_t shade_step = divide(wrap_sub(row.right_shade, row.left_shade), width);
+    if (row.left < 0) {
+        row.left_depth = wrap_sub(row.left_depth, wrap_mul(row.left, depth_step));
+        row.left_shade = wrap_sub(row.left_shade, wrap_mul(row.left, shade_step));
+        row.left = 0;
+    }
+    const int32_t last = static_cast<int32_t>(target.width) - 1;
+    if (row.right > last)
+        row.right = last;
+    const int32_t span = wrap_sub(row.right, row.left);
+    if (span <= 0 || shade_table == nullptr)
+        return;
+    auto shaded = [&](int32_t shade) {
+        const int32_t index = wrap_add(wrap_mul(shade >> fixed_shift, shade_row_bytes), color);
+        return shade_table[static_cast<std::ptrdiff_t>(index)];
+    };
+    const std::ptrdiff_t offset = sprite_offset(target, row.left, y);
+    uint8_t* pixel = static_cast<uint8_t*>(target.data) + offset;
+    int32_t shade = row.left_shade;
+    if (target.aux == nullptr) {
+        for (int32_t i = 0; i < span; ++i) {
+            pixel[i] = shaded(shade);
+            shade = wrap_add(shade, shade_step);
+        }
+        return;
+    }
+    uint8_t* depth = static_cast<uint8_t*>(target.aux) + offset;
+    int32_t z = row.left_depth;
+    for (int32_t i = 0; i < span; ++i) {
+        const uint8_t d = depth_byte(z);
+        if (depth[i] <= d) {
+            pixel[i] = shaded(shade);
+            depth[i] = d;
+        }
+        shade = wrap_add(shade, shade_step);
+        z = wrap_add(z, depth_step);
+    }
+}
+
+int32_t fill_shaded_polygon(
+    Sprite& target,
+    const ShadedVertex* vertices,
+    int32_t count,
+    uint8_t color,
+    const uint8_t* shade_table
+) noexcept {
+    Bounds b = polygon_bounds(vertices, count);
+    int32_t last_row = 0;
+    if (!clip_to_sprite(target, b, last_row))
+        return 0;
+    PolygonSpanRow* rows = cleared_span_table(wrap_sub(b.max_y, b.min_y));
+    scan_polygon(rows, vertices, count, b, 0, last_row);
+    emit_rows(
+        rows,
+        b.min_y,
+        b.max_y,
+        target,
+        color,
+        [shade_table](int32_t y, PolygonSpanRow& row, Sprite& sprite, uint8_t ink) {
+            fill_shaded_span(y, row, sprite, ink, shade_table);
+        }
+    );
+    return 1;
+}
+
+} // namespace oa::present

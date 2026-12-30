@@ -862,6 +862,79 @@ void test_content_needs() {
     );
 }
 
+/// An omitted supportedGames is Total Annihilation's id for every kind but a
+/// language pack. The reader keeps an expansion of that game, leaves out an
+/// expansion of Kingdoms, and keeps the same expansion when the entry names
+/// kingdoms.
+void test_omitted_supported_games_mean_total_annihilation() {
+    const auto pin = [](std::string_view kind, std::string_view id) {
+        const auto kept =
+            read_ok(catalogue_of(bare(kind, id, "\"requiredExpansions\":[\"core-contingency\"]")));
+        OA_CHECK(kept.problems.empty());
+        OA_CHECK(kept.packages.size() == 1);
+        if (!kept.packages.empty()) {
+            OA_CHECK(kept.packages[0].id == id);
+            OA_CHECK(kept.packages[0].supported_games.empty());
+            OA_CHECK(
+                kept.packages[0].required_expansions == std::vector<std::string>{"core-contingency"}
+            );
+        }
+
+        const auto plague = read_ok(catalogue_of(
+            bare(kind, id, "\"requiredExpansions\":[\"iron-plague\"]") + "," +
+            bare("oamod", "keeper")
+        ));
+        OA_CHECK(plague.packages.size() == 1);
+        if (!plague.packages.empty())
+            OA_CHECK(plague.packages[0].id == "keeper");
+        OA_CHECK(plague.problems.size() == 1);
+        if (!plague.problems.empty()) {
+            OA_CHECK(plague.problems[0].find("packages[0]") != std::string::npos);
+            OA_CHECK(plague.problems[0].find("iron-plague") != std::string::npos);
+        }
+
+        const auto named = read_ok(catalogue_of(bare(
+            kind, id, "\"supportedGames\":[\"kingdoms\"],\"requiredExpansions\":[\"iron-plague\"]"
+        )));
+        OA_CHECK(named.problems.empty());
+        OA_CHECK(named.packages.size() == 1);
+        if (!named.packages.empty()) {
+            OA_CHECK(named.packages[0].id == id);
+            OA_CHECK(named.packages[0].supported_games == std::vector<std::string>{"kingdoms"});
+            OA_CHECK(
+                named.packages[0].required_expansions == std::vector<std::string>{"iron-plague"}
+            );
+        }
+    };
+    pin("oamod", "ridge");
+    pin("oamap", "ridge-maps");
+}
+
+/// A language pack that omits supportedGames is for every base game, as its
+/// manifest is, so an expansion of either game is one of its own. A known
+/// requires.base still names the one game, and a written list is kept.
+void test_a_language_pack_without_games_is_for_every_game() {
+    using Games = std::vector<std::string>;
+    const auto games_of = [](std::string_view tail) {
+        const auto read = read_ok(catalogue_of(bare("oalang", "fr", tail)));
+        OA_CHECK(read.problems.empty());
+        OA_CHECK(read.packages.size() == 1);
+        return read.packages.empty() ? Games{} : read.packages.front().supported_games;
+    };
+    const Games every{"totala", "totala-demo", "kingdoms", "kingdoms-demo"};
+    OA_CHECK(games_of({}) == every);
+    OA_CHECK(games_of(R"("requiredExpansions":["core-contingency"])") == every);
+    OA_CHECK(games_of(R"("requiredExpansions":["iron-plague"])") == every);
+    OA_CHECK(games_of(R"("requires":{"base":"ta-3.1c"})") == Games{"totala"});
+    OA_CHECK(games_of(R"("supportedGames":["totala"])") == Games{"totala"});
+    OA_CHECK(games_of(R"("supportedGames":["kingdoms"])") == Games{"kingdoms"});
+    // The pack is held to the games it names.
+    skips_one(
+        bare("oalang", "fr", R"("supportedGames":["totala"],"requiredExpansions":["iron-plague"])"),
+        "iron-plague"
+    );
+}
+
 /// An expansion entry. The file's last segment ends `.oaexp`.
 ///
 /// @param id the package id
@@ -872,7 +945,7 @@ std::string expansion_entry(std::string_view id, bool with_version, std::string_
     const std::string hash = hex_of(std::string("expansion/") + std::string(id));
     std::string json = "{\"kind\":\"expansion\",\"id\":\"";
     json += id;
-    json += "\",\"name\":\"Cavedog units\"";
+    json += "\",\"name\":\"Core Contingency\"";
     if (with_version)
         json += ",\"version\":\"1\"";
     json += ",\"release\":1,\"size\":4,\"sha256\":\"";
@@ -889,7 +962,8 @@ std::string expansion_entry(std::string_view id, bool with_version, std::string_
 }
 
 void test_expansion() {
-    const std::string accepted = expansion_entry("cavedog-units", true, "\"extends\":[\"totala\"]");
+    const std::string accepted =
+        expansion_entry("core-contingency", true, "\"extends\":[\"totala\"]");
     const auto out = read_ok(catalogue_of(accepted));
     OA_CHECK(out.packages.size() == 1);
     OA_CHECK(out.problems.empty());
@@ -898,7 +972,7 @@ void test_expansion() {
         OA_CHECK(package.kind == catalogue::Kind::expansion);
         OA_CHECK(std::string(catalogue::kind_name(package.kind)) == "expansion");
         OA_CHECK(std::string(catalogue::package_extension(package.kind)) == "oaexp");
-        OA_CHECK(package.id == "cavedog-units");
+        OA_CHECK(package.id == "core-contingency");
         OA_CHECK(package.version == "1");
         OA_CHECK(package.extends == std::vector<std::string>{"totala"});
         OA_CHECK(
@@ -915,16 +989,19 @@ void test_expansion() {
         OA_CHECK(lobby_out.packages[0].id == "boneyards");
         OA_CHECK(lobby_out.packages[0].extends == std::vector<std::string>{"totala"});
     }
-    skips_one(expansion_entry("cavedog-units", true, "\"extends\":[\"totala-demo\"]"), "extends");
+    skips_one(
+        expansion_entry("core-contingency", true, "\"extends\":[\"totala-demo\"]"), "extends"
+    );
     skips_one(expansion_entry("ridge", true, "\"extends\":[\"totala\"]"), "not an expansion");
-    std::string wrong_suffix = expansion_entry("cavedog-units", true, "\"extends\":[\"totala\"]");
+    std::string wrong_suffix =
+        expansion_entry("core-contingency", true, "\"extends\":[\"totala\"]");
     const auto suffix = wrong_suffix.rfind(".oaexp");
     OA_CHECK(suffix != std::string::npos);
     if (suffix != std::string::npos)
         wrong_suffix.replace(suffix, 6, ".expansion");
     skips_one(wrong_suffix, "file not named");
-    skips_one(expansion_entry("cavedog-units", false, "\"extends\":[\"totala\"]"), "version");
-    skips_one(expansion_entry("cavedog-units", true, {}), "extends");
+    skips_one(expansion_entry("core-contingency", false, "\"extends\":[\"totala\"]"), "version");
+    skips_one(expansion_entry("core-contingency", true, {}), "extends");
 }
 
 /// One mutator entry. `version_member` is a JSON member such as `"version":"1"`, or empty to omit it.
@@ -2077,9 +2154,60 @@ void test_releases_member() {
     );
 }
 
+void test_oagfx() {
+    OA_CHECK(std::string(catalogue::kind_name(catalogue::Kind::oagfx)) == "oagfx");
+    OA_CHECK(std::string(catalogue::package_extension(catalogue::Kind::oagfx)) == "oagfx");
+    OA_CHECK(catalogue::valid_package_key(catalogue::Kind::oagfx, "example-units"));
+    OA_CHECK(!catalogue::valid_package_key(catalogue::Kind::oagfx, "Example"));
+
+    skips_one(bare("oagfx", "example-units"), "version");
+    skips_one(bare("oagfx", "example-units", "\"version\":\"v1\""), "mutator version");
+    const std::string hash(64, 'a');
+    skips_one(
+        bare("oagfx", "example-units", "\"version\":\"1.0\",\"sim_hash\":\"" + hash + "\""),
+        "not part of what network play compares"
+    );
+    skips_one(
+        bare("oagfx", "example-units", "\"version\":\"1.0\",\"hacks\":{\"sim\":0,\"view\":0}"),
+        "not part of what network play compares"
+    );
+
+    const auto out = read_ok(catalogue_of(bare("oagfx", "example-units", "\"version\":\"1.0\"")));
+    OA_CHECK(out.problems.empty());
+    OA_CHECK(out.packages.size() == 1);
+    if (!out.packages.empty()) {
+        OA_CHECK(out.packages[0].kind == catalogue::Kind::oagfx);
+        OA_CHECK(out.packages[0].id == "example-units");
+        OA_CHECK(out.packages[0].version == "1.0");
+    }
+}
+
+void test_installers() {
+    for (const std::string id : {"totala-demo", "kingdoms-demo"}) {
+        const std::string fields = "\"version\":\"1\",\"supportedGames\":[\"" + id + "\"]";
+        // A reader that does not know this kind keeps the next package.
+        skips_one(bare("future-installer", id, fields), "unknown kind");
+        const auto entry = bare("installer", id, fields);
+        const auto parsed = read_ok(catalogue_of(entry));
+        OA_CHECK(parsed.problems.empty() && parsed.packages.size() == 1);
+        if (!parsed.packages.empty()) {
+            OA_CHECK(parsed.packages.front().kind == catalogue::Kind::installer);
+            OA_CHECK(parsed.packages.front().id == id);
+        }
+        skips_one(replace_token(entry, "/v1/p/", "p/"), "file not named by sha256");
+        skips_one(bare("installer", id), "version");
+        skips_one(bare("installer", id, "\"version\":\"1\""), "supportedGames");
+        skips_one(bare("installer", "totala", fields), "installer id");
+        skips_one(
+            bare("installer", id, R"("version":"1","supportedGames":["totala"])"), "supportedGames"
+        );
+    }
+}
+
 } // namespace
 
 int main() {
+    test_installers();
     test_sample();
     test_registry_icon();
     test_releases_member();
@@ -2090,9 +2218,12 @@ int main() {
     test_utc_time();
     test_published();
     test_content_needs();
+    test_omitted_supported_games_mean_total_annihilation();
+    test_a_language_pack_without_games_is_for_every_game();
     test_expansion();
     test_mutator();
     test_brain();
     test_oakeys();
+    test_oagfx();
     return oa::test::check_exit_status();
 }

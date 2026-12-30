@@ -56,20 +56,17 @@ slot 1 won and slot 2 lost, with the tick that decided it and the deciding
 alliance named. Without the recording the check is skipped.
 """
 
-import argparse
 import json
-import os
 from pathlib import Path
-import shutil
 import re
-import shlex
+import shutil
 import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import require
+from native_offline import RUNNER
+
 
 TICKS = 3000
 # The tick the stopping brain raises at.
@@ -416,18 +413,6 @@ return hooks
 """
 
 
-class ScriptFailure(Exception):
-    """A play that did not do what the check asked."""
-
-
-def require(condition, output, message):
-    """Stops the check when a play did not do what it should."""
-    if condition:
-        return
-    print(output, end="" if output.endswith("\n") or output == "" else "\n")
-    raise ScriptFailure(message)
-
-
 def plant(folder, script=SCRIPT):
     """Writes replay-grid: a manifest and brain.lua."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -496,53 +481,12 @@ def play(native, game_dir, recording, work, name, extra, ticks=TICKS, mod_dir=No
     user = work / f"{name}-user"
     user.mkdir(parents=True, exist_ok=True)
     install_map_packs(user, map_packs)
-    preferences = work / f"{name}.conf"
-    preferences.write_text(
-        "open-annihilation-preferences 1\n"
-        '"open-annihilation.update-check" "never"\n'
-        '"open-annihilation.content-updates" "never"\n',
-        encoding="utf-8",
-    )
-    data = work / f"{name}-data"
-    data.mkdir(parents=True, exist_ok=True)
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--preferences-file",
-        str(preferences),
-        "--data-dir",
-        str(data),
-        "--user-folder",
-        str(user),
-        "--headless-check",
-        "--play-demo",
-        str(recording),
-        "--match-ticks",
-        str(ticks),
-        *extra,
-    ]
-    if mod_dir is not None:
-        command[command.index("--play-demo"):command.index("--play-demo")] = [
-            "--mod-dir",
-            str(mod_dir),
-            "--accept-unimplemented-hacks",
-        ]
-    environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
-    result = subprocess.run(
-        command,
-        cwd=work,
-        env=environment,
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout, result.stdout + result.stderr
+    unimplemented = ["--accept-unimplemented-hacks"] if mod_dir is not None else []
+    result = native_check.play(
+        native, game_dir, work, name, *unimplemented, "--headless-check", "--play-demo", recording,
+        "--match-ticks", ticks, *extra, user_folder=user, mod_dir=mod_dir, status=None,
+        timeout=RUN_TIMEOUT_SECONDS)
+    return result.returncode, result.stdout, native_check.printed(result)
 
 
 def demo_lines(stdout):
@@ -845,26 +789,21 @@ def check_record(path, stdout, output, names):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--oa-tool", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--recording", default="")
-    parser.add_argument("--fixed-recording", action="append", default=[])
-    parser.add_argument("--fixed-mod-dir", default="")
-    parser.add_argument("--fixed-maps", action="append", default=[])
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
+    arguments = native_check.arguments(
+        __doc__,
+        oa_tool={"type": Path, "required": True},
+        recording={"default": ""},
+        fixed_recording={"action": "append", "default": []},
+        fixed_mod_dir={"default": ""},
+        fixed_maps={"action": "append", "default": []})
     recording = Path(arguments.recording) if arguments.recording else None
     if recording is None or not recording.is_file():
         print("replay brain playback check: skipped: the fixture recording is not here")
         raise SystemExit(77)
-    native = arguments.native.resolve()
-    tool = arguments.oa_tool.resolve()
-    game_dir = arguments.game_dir.resolve()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="F01-replay-playback-", dir=arguments.scratch_root) as scratch:
+    native = arguments.native
+    tool = arguments.oa_tool
+    game_dir = arguments.game_dir
+    with tempfile.TemporaryDirectory(prefix="replay-playback-", dir=arguments.scratch_root) as scratch:
         work = Path(scratch)
         folder = work / "brains" / BRAIN
         plant(folder)
@@ -1058,8 +997,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except ScriptFailure as failure:
-        print(f"replay brain playback check failed: {failure}")
-        raise SystemExit(1) from None
+    native_check.run(main, "replay brain playback")

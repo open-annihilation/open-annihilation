@@ -30,6 +30,9 @@ constexpr std::array kKindNames = {
     NamedKind{"button_down", InputKind::button_down},
     NamedKind{"button_up", InputKind::button_up},
     NamedKind{"wheel", InputKind::wheel},
+    NamedKind{"pad_down", InputKind::pad_down},
+    NamedKind{"pad_up", InputKind::pad_up},
+    NamedKind{"pad_stick", InputKind::pad_stick},
     NamedKind{"finger_down", InputKind::finger_down},
     NamedKind{"finger_move", InputKind::finger_move},
     NamedKind{"finger_up", InputKind::finger_up},
@@ -82,6 +85,48 @@ class EventReader {
         case InputKind::key_down:
         case InputKind::key_up:
             return read_key(value, event);
+        case InputKind::pad_down:
+        case InputKind::pad_up: {
+            const std::string* button = string_member(value, "button");
+            if (!button)
+                return fail("has no gamepad button");
+            constexpr std::pair<std::string_view, PadButton> buttons[] = {
+                {"a", PadButton::a},
+                {"b", PadButton::b},
+                {"y", PadButton::y},
+                {"back", PadButton::back},
+                {"start", PadButton::start},
+                {"lb", PadButton::lb},
+                {"rb", PadButton::rb},
+                {"up", PadButton::up},
+                {"down", PadButton::down},
+                {"left", PadButton::left},
+                {"right", PadButton::right},
+            };
+            for (const auto& [name, code] : buttons) {
+                if (name == *button) {
+                    event.pad = code;
+                    return true;
+                }
+            }
+            return fail("has an unknown gamepad button: " + *button);
+        }
+        case InputKind::pad_stick: {
+            int64_t lx = 0;
+            int64_t ly = 0;
+            int64_t rx = 0;
+            int64_t ry = 0;
+            if (!read_integer(value, "lx", -1000, 1000, lx) ||
+                !read_integer(value, "ly", -1000, 1000, ly) ||
+                !read_integer(value, "rx", -1000, 1000, rx) ||
+                !read_integer(value, "ry", -1000, 1000, ry))
+                return false;
+            event.stick_lx = static_cast<int16_t>(lx);
+            event.stick_ly = static_cast<int16_t>(ly);
+            event.stick_rx = static_cast<int16_t>(rx);
+            event.stick_ry = static_cast<int16_t>(ry);
+            return true;
+        }
         case InputKind::text:
             return read_text(value, event);
         case InputKind::pointer_move:

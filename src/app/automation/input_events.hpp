@@ -56,6 +56,9 @@ enum class InputKind : uint8_t {
     button_down,  ///< a pointer button goes down
     button_up,    ///< a pointer button comes up
     wheel,        ///< the wheel turns
+    pad_down,     ///< a gamepad button goes down
+    pad_up,       ///< a gamepad button comes up
+    pad_stick,    ///< a gamepad's sticks, in thousandths; not an SDL event
     finger_down,  ///< a finger touches the screen
     finger_move,  ///< a finger moves on the screen
     finger_up,    ///< a finger leaves the screen
@@ -65,6 +68,21 @@ enum class InputKind : uint8_t {
 enum class PointSpace : uint8_t {
     game,   ///< the game's canvas: the 640x480 screen on the menus, the window's pixels in a match
     window, ///< the window's own pixels
+};
+
+/// The menu buttons of a gamepad. Values match SDL's gamepad buttons.
+enum class PadButton : uint8_t {
+    a = 0,
+    b = 1,
+    y = 3,
+    back = 4,
+    start = 6,
+    lb = 9,
+    rb = 10,
+    up = 11,
+    down = 12,
+    left = 13,
+    right = 14
 };
 
 /// A pointer button.
@@ -85,10 +103,15 @@ struct InputEvent {
     int32_t y{};         ///< the point's row
     PointSpace space{};  ///< what x and y are measured in
     PointerButton button{};
-    uint8_t clicks{1}; ///< the presses in a row a press or release counts
-    int32_t wheel_x{}; ///< the wheel's turn across, in notches, positive to the right
-    int32_t wheel_y{}; ///< the wheel's turn, in notches, positive away from the player
-    uint8_t finger{};  ///< which finger
+    uint8_t clicks{1};  ///< the presses in a row a press or release counts
+    int32_t wheel_x{};  ///< the wheel's turn across, in notches, positive to the right
+    int32_t wheel_y{};  ///< the wheel's turn, in notches, positive away from the player
+    PadButton pad{};    ///< the gamepad button pressed or released
+    uint8_t finger{};   ///< which finger
+    int16_t stick_lx{}; ///< left stick across, thousandths, -1000 to 1000, y down
+    int16_t stick_ly{}; ///< left stick down, thousandths
+    int16_t stick_rx{}; ///< right stick across, thousandths
+    int16_t stick_ry{}; ///< right stick down, thousandths
 };
 
 /// Why an input request's events cannot be read.
@@ -105,6 +128,8 @@ struct InputError {
 /// pointer_move, button_down, button_up, wheel and the finger events take
 /// `x` and `y` (both or neither, optional but for pointer_move and the
 /// finger events) and `space` (`game`, the default, or `window`);
+/// pad_down and pad_up take `button` (`a`, `b`, `start`, `lb`, `rb`, `left`, `right`, `up`, `down`);
+/// pad_stick takes optional `lx`, `ly`, `rx` and `ry`, whole thousandths from -1000 to 1000;
 /// button_down and button_up take `button` (`left`, the default, `right`
 /// or `middle`) and `clicks` (1 to max_clicks, 1 by default); wheel takes
 /// `dx` and `dy`; the finger events take `finger` (0 to max_finger, 0 by

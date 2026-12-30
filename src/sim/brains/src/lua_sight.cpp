@@ -4,21 +4,14 @@
 // Sight, radar and the full-awareness search. Nothing here reads the seat's
 // match when it is null, and nothing reads the viewpoint's radar bits.
 
-#include "sight.hpp"
+#include "oa/sim/brains/detail/sight.hpp"
 
-#include "handles_internal.hpp"
-#include "internal.hpp"
-#include "lua_game.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
+#include "oa/sim/brains/detail/lua_game.hpp"
 
-#include "oa/core/player.h"
-#include "oa/core/unit.h"
-#include "oa/core/world.h"
 #include "oa/data/script_host/fixed.hpp"
 #include "oa/data/script_host/script_host.hpp"
-#include "oa/sim/detection.hpp"
-#include "oa/sim/match_runtime.hpp"
-#include "oa/sim/simulation_state.hpp"
-#include "oa/sim/visibility_state.hpp"
 
 #include "lua.hpp"
 
@@ -130,62 +123,17 @@ bool read_cell(lua_State* lua, int index, int32_t* cell) {
     return true;
 }
 
-const sim::detection::Sightings* seen_list(const Seat& seat) noexcept {
-    if (seat.player >= OA_PLAYER_COUNT)
-        return nullptr;
-    if (seat.calls.host.sightings != nullptr) {
-        try {
-            return seat.calls.host.sightings(seat.calls.host.context, seat.player);
-        } catch (...) {
-            return nullptr;
-        }
-    }
-    if (seat.match == nullptr)
-        return nullptr;
-    try {
-        return &seat.match->sightings(seat.player);
-    } catch (...) {
-        return nullptr;
-    }
-}
-
 bool seat_sees(const Seat& seat, UnitRef ref) noexcept {
-    if (seat.full_awareness)
-        return true;
-    if (seat.match == nullptr)
-        return false;
-    try {
-        return seat.match->seat_sees_unit(seat.player, ref.slot);
-    } catch (...) {
-        return false;
-    }
+    return seat.full_awareness || seat.hooks.sees_unit(seat.hooks.context, ref.slot, true);
 }
 
 bool enemy_contact_at(
     const Seat& seat, std::span<const uint8_t> bits, uint32_t slot, ContactEntry* out
 ) noexcept {
-    if (seat.match == nullptr || slot >= bits.size() || slot > 65535u)
-        return false;
-    const uint8_t picture = bits[slot];
-    if ((picture & (sim::detection::picture_radar | sim::detection::picture_sonar)) == 0)
-        return false;
-    const oa::World& world = seat.match->state();
-    if (slot >= world.unit_slot_count)
-        return false;
-    const oa::Unit& unit = world.units[slot];
-    if (unit.type_index == 0 || !oa::unit_is_live_target(unit.flags))
-        return false;
-    if (unit.owner_index >= OA_PLAYER_COUNT)
-        return false;
-    if (seat.match->allied(seat.player, unit.owner_index))
-        return false;
-    if (out != nullptr) {
-        out->unit = static_cast<uint16_t>(slot);
-        out->generation = unit_generation(*seat.match, static_cast<uint16_t>(slot));
-        out->sonar = (picture & sim::detection::picture_sonar) != 0;
-        out->radar = (picture & sim::detection::picture_radar) != 0;
-    }
-    return true;
+    return slot < bits.size() && slot <= 65535u &&
+           seat.hooks.enemy_contact(
+               seat.hooks.context, static_cast<uint16_t>(slot), bits[slot], out
+           );
 }
 
 uint32_t write_enemy_contacts(
@@ -207,19 +155,11 @@ uint32_t write_enemy_contacts(
 }
 
 bool contact_still(const Seat& seat, uint16_t slot, uint32_t generation) noexcept {
-    if (seat.match == nullptr)
-        return false;
-    const auto bits = seat.match->player_contact_bits(seat.player);
+    const auto bits = seat.hooks.contacts(seat.hooks.context);
     ContactEntry entry;
     if (!enemy_contact_at(seat, bits, slot, &entry))
         return false;
     return entry.generation == generation;
-}
-
-const oa::Unit* contact_unit(const Seat& seat, uint16_t slot) noexcept {
-    if (seat.match == nullptr)
-        return nullptr;
-    return oa::world_unit_at(&seat.match->state(), slot);
 }
 
 void ensure_cache(lua_State* lua) {
@@ -258,12 +198,12 @@ const GridBody* grid_body(lua_State* lua) {
     return static_cast<const GridBody*>(lua_touserdata(lua, 1));
 }
 
-bool cell_on_grid(const sim::visibility_state::PlayerSightGrid& grid, int32_t cx, int32_t cz) {
+bool cell_on_grid(const SightSize& grid, int32_t cx, int32_t cz) {
     return cx >= 0 && cz >= 0 && static_cast<uint32_t>(cx) < static_cast<uint32_t>(grid.width) &&
            static_cast<uint32_t>(cz) < static_cast<uint32_t>(grid.height);
 }
 
-std::size_t cell_index(const sim::visibility_state::PlayerSightGrid& grid, int32_t cx, int32_t cz) {
+std::size_t cell_index(const SightSize& grid, int32_t cx, int32_t cz) {
     return static_cast<std::size_t>(cz) * static_cast<std::size_t>(grid.width) +
            static_cast<std::size_t>(cx);
 }
@@ -278,7 +218,8 @@ int contact_index(lua_State* lua) {
         return 0;
     const Seat* seat = seat_of(lua);
     const bool live = seat != nullptr && contact_still(*seat, body->slot, body->generation);
-    const oa::Unit* unit = live ? contact_unit(*seat, body->slot) : nullptr;
+    oa::FixedVec3 position{};
+    const bool placed = live && seat->hooks.unit_place(seat->hooks.context, body->slot, &position);
     if (names(lua, 2, "sonar")) {
         push_bool(lua, body->sonar != 0);
         return 1;
@@ -292,24 +233,24 @@ int contact_index(lua_State* lua) {
         return 1;
     }
     if (names(lua, 2, "x") || names(lua, 2, "y") || names(lua, 2, "z")) {
-        if (unit == nullptr) {
+        if (!placed) {
             push_nil(lua);
             return 1;
         }
-        int32_t component = unit->position.x;
+        int32_t component = position.x;
         if (names(lua, 2, "y"))
-            component = unit->position.y;
+            component = position.y;
         else if (names(lua, 2, "z"))
-            component = unit->position.z;
+            component = position.z;
         script_host::push_fixed(lua, component);
         return 1;
     }
     if (names(lua, 2, "position")) {
-        if (unit == nullptr) {
+        if (!placed) {
             push_nil(lua);
             return 1;
         }
-        push_position(lua, unit->position);
+        push_position(lua, position);
         return 1;
     }
     return 0;
@@ -328,23 +269,12 @@ int grid_at(lua_State* lua) {
     const GridBody* body = grid_body(lua);
     const Seat* seat = seat_of(lua);
     bool on = false;
-    if (body != nullptr && seat != nullptr && seat->match != nullptr) {
-        const sim::visibility_state::PlayerSightGrid& grid = seat->match->sight();
-        if (cell_on_grid(grid, cx, cz)) {
-            const std::size_t cell = cell_index(grid, cx, cz);
-            if (body->kind == grid_sight) {
-                const auto coverage = seat->match->seat_coverage(seat->player);
-                if (cell < coverage.size()) {
-                    on = sim::visibility_state::count_in_sight(
-                        coverage[cell], sim::visibility_state::SightReading::simulation
-                    );
-                }
-            } else if (seat->player < OA_PLAYER_COUNT) {
-                const auto mapped = seat->match->seat_mapped(seat->player);
-                const auto mask = static_cast<uint16_t>(uint16_t{1} << seat->player);
-                on = cell < mapped.size() && (mapped[cell] & mask) != 0;
-            }
-        }
+    if (body && seat) {
+        const auto grid = seat->hooks.grid_size(seat->hooks.context);
+        if (cell_on_grid(grid, cx, cz))
+            on = seat->hooks.grid_cell(
+                seat->hooks.context, cell_index(grid, cx, cz), body->kind == grid_explored
+            );
     }
     push_bool(lua, on);
     return 1;
@@ -358,11 +288,7 @@ int grid_cell_of(lua_State* lua) {
         return 0;
     charge_one(lua);
     const Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    const sim::visibility_state::PlayerSightGrid& grid = seat->match->sight();
+    const auto grid = seat ? seat->hooks.grid_size(seat->hooks.context) : SightSize{};
     const auto cx = static_cast<int32_t>(low_half(static_cast<uint32_t>(x) >> 16)) >> 5;
     const auto cz = static_cast<int32_t>(low_half(static_cast<uint32_t>(z) >> 16)) >> 5;
     if (!cell_on_grid(grid, cx, cz)) {
@@ -391,12 +317,7 @@ int grid_index(lua_State* lua) {
         return 1;
     }
     const Seat* seat = seat_of(lua);
-    int32_t width = 0;
-    int32_t height = 0;
-    if (seat != nullptr && seat->match != nullptr) {
-        width = seat->match->sight().width;
-        height = seat->match->sight().height;
-    }
+    const auto [width, height] = seat ? seat->hooks.grid_size(seat->hooks.context) : SightSize{};
     if (names(lua, 2, "width")) {
         charge_one(lua);
         lua_pushinteger(lua, static_cast<lua_Integer>(width));
@@ -420,9 +341,8 @@ int units_each(lua_State* lua) {
     Seat* seat = seat_of(lua);
     std::unique_ptr<UnitRef[]> held;
     uint32_t found = 0;
-    if (seat != nullptr && seat->match != nullptr) {
-        const oa::World& world = seat->match->state();
-        const uint32_t slots = world.unit_slot_count;
+    if (seat) {
+        const uint32_t slots = seat->hooks.world_slots(seat->hooks.context);
         if (slots > 0) {
             try {
                 held = std::make_unique<UnitRef[]>(slots);
@@ -430,9 +350,10 @@ int units_each(lua_State* lua) {
                 return luaL_error(lua, "out of memory");
             }
             for (uint32_t slot = 0; slot < slots; ++slot) {
-                if (slot > 65535u || world.units[slot].type_index == 0)
+                if (slot > 65535u ||
+                    !seat->hooks.occupied(seat->hooks.context, static_cast<uint16_t>(slot), -1))
                     continue;
-                held[found] = unit_ref(*seat->match, static_cast<uint16_t>(slot));
+                held[found] = seat_unit_ref(*seat, static_cast<uint16_t>(slot));
                 ++found;
             }
         }
@@ -457,39 +378,28 @@ int units_list(lua_State* lua) {
         player_filter = static_cast<int>(which);
     }
     Seat* seat = seat_of(lua);
-    const oa::World* world = nullptr;
-    uint32_t slots = 0;
-    if (seat != nullptr && seat->match != nullptr) {
-        world = &seat->match->state();
-        slots = world->unit_slot_count;
-    }
+    const uint32_t slots = seat ? seat->hooks.world_slots(seat->hooks.context) : 0;
     uint32_t found = 0;
     for (uint32_t slot = 0; slot < slots; ++slot) {
         if (slot > 65535u)
             continue;
-        const oa::Unit& unit = world->units[slot];
-        if (unit.type_index == 0)
-            continue;
-        if (player_filter >= 0 && unit.owner_index != static_cast<uint8_t>(player_filter))
+        if (!seat->hooks.occupied(seat->hooks.context, static_cast<uint16_t>(slot), player_filter))
             continue;
         ++found;
     }
     charge_sequence(lua, found);
     const int hint = found > 1000000u ? 0 : static_cast<int>(found);
     lua_createtable(lua, hint, 0);
-    if (world == nullptr || seat == nullptr || found == 0)
+    if (seat == nullptr || found == 0)
         return 1;
     const int sequence = lua_gettop(lua);
     lua_Integer row = 0;
     for (uint32_t slot = 0; slot < slots; ++slot) {
         if (slot > 65535u)
             continue;
-        const oa::Unit& unit = world->units[slot];
-        if (unit.type_index == 0)
+        if (!seat->hooks.occupied(seat->hooks.context, static_cast<uint16_t>(slot), player_filter))
             continue;
-        if (player_filter >= 0 && unit.owner_index != static_cast<uint8_t>(player_filter))
-            continue;
-        push_unit(lua, *seat, unit_ref(*seat->match, static_cast<uint16_t>(slot)));
+        push_unit(lua, *seat, seat_unit_ref(*seat, static_cast<uint16_t>(slot)));
         lua_rawseti(lua, sequence, ++row);
     }
     return 1;
@@ -523,20 +433,20 @@ int getter_seen(lua_State* lua) {
     const uint16_t* slots = nullptr;
     uint32_t count = 0;
     if (seat != nullptr) {
-        const sim::detection::Sightings* sight = seen_list(*seat);
-        if (sight != nullptr && sight->seen != nullptr) {
-            slots = sight->seen;
-            count = sight->seen_count;
+        const auto sight = seat->hooks.sightings(seat->hooks.context);
+        if (sight.known) {
+            slots = sight.seen;
+            count = sight.seen_count;
         }
     }
     charge_sequence(lua, count);
     const int hint = count > 1000000u ? 0 : static_cast<int>(count);
     lua_createtable(lua, hint, 0);
-    if (slots == nullptr || seat == nullptr || seat->match == nullptr || count == 0)
+    if (slots == nullptr || count == 0)
         return 1;
     const int sequence = lua_gettop(lua);
     for (uint32_t index = 0; index < count; ++index) {
-        push_unit(lua, *seat, unit_ref(*seat->match, slots[index]));
+        push_unit(lua, *seat, seat_unit_ref(*seat, slots[index]));
         lua_rawseti(lua, sequence, static_cast<lua_Integer>(index + 1));
     }
     return 1;
@@ -549,20 +459,20 @@ int getter_seen_tick(lua_State* lua) {
         push_nil(lua);
         return 1;
     }
-    const sim::detection::Sightings* sight = seen_list(*seat);
-    if (sight == nullptr) {
+    const auto sight = seat->hooks.sightings(seat->hooks.context);
+    if (!sight.known) {
         push_nil(lua);
         return 1;
     }
-    lua_pushinteger(lua, static_cast<lua_Integer>(sight->refreshed_tick));
+    lua_pushinteger(lua, static_cast<lua_Integer>(sight.refreshed_tick));
     return 1;
 }
 
 int getter_radar(lua_State* lua) {
     Seat* seat = seat_of(lua);
     std::span<const uint8_t> bits;
-    if (seat != nullptr && seat->match != nullptr)
-        bits = seat->match->player_contact_bits(seat->player);
+    if (seat)
+        bits = seat->hooks.contacts(seat->hooks.context);
     uint32_t found = 0;
     if (seat != nullptr)
         found = write_enemy_contacts(*seat, bits, nullptr, 0xffffffffu);
@@ -587,11 +497,11 @@ int getter_radar(lua_State* lua) {
 int getter_radar_tick(lua_State* lua) {
     charge_one(lua);
     const Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr) {
+    uint32_t tick{};
+    if (seat && seat->hooks.contacts_tick(seat->hooks.context, &tick))
+        lua_pushinteger(lua, tick);
+    else
         push_nil(lua);
-        return 1;
-    }
-    lua_pushinteger(lua, static_cast<lua_Integer>(seat->match->player_contacts_tick(seat->player)));
     return 1;
 }
 
@@ -608,24 +518,7 @@ int method_sees(lua_State* lua) {
     }
     script_host::charge_work(lua, geometry_charge);
     const Seat* seat = seat_of(lua);
-    bool visible = false;
-    if (seat != nullptr && seat->calls.host.point_visible != nullptr) {
-        const oa::FixedVec3 at{x, y, z};
-        try {
-            visible = seat->calls.host.point_visible(seat->calls.host.context, seat->player, &at);
-        } catch (...) {
-            visible = false;
-        }
-    } else if (seat != nullptr && seat->match != nullptr) {
-        const std::array<uint32_t, 3> point = {
-            static_cast<uint32_t>(x), static_cast<uint32_t>(y), static_cast<uint32_t>(z)
-        };
-        try {
-            visible = seat->match->seat_sees_point(seat->player, point);
-        } catch (...) {
-            visible = false;
-        }
-    }
+    const bool visible = seat && seat->hooks.sees_point(seat->hooks.context, {x, y, z});
     push_bool(lua, visible);
     return 1;
 }
@@ -636,19 +529,8 @@ int method_sees_unit(lua_State* lua) {
         return 0;
     script_host::charge_work(lua, geometry_charge);
     const Seat* seat = seat_of(lua);
-    bool visible = false;
-    if (seat != nullptr && seat->match != nullptr && unit_current(*seat->match, ref)) {
-        try {
-            if (seat->calls.host.unit_visible != nullptr) {
-                visible =
-                    seat->calls.host.unit_visible(seat->calls.host.context, seat->player, ref.slot);
-            } else {
-                visible = seat->match->seat_sees_unit(seat->player, ref.slot);
-            }
-        } catch (...) {
-            visible = false;
-        }
-    }
+    const bool visible = seat && unit_current_for_seat(*seat, ref) &&
+                         seat->hooks.sees_unit(seat->hooks.context, ref.slot, false);
     push_bool(lua, visible);
     return 1;
 }
@@ -656,7 +538,7 @@ int method_sees_unit(lua_State* lua) {
 int push_grid(lua_State* lua, uint8_t kind) {
     charge_one(lua);
     const Seat* seat = seat_of(lua);
-    if (seat == nullptr || seat->match == nullptr || seat->match->sight().width == 0) {
+    if (seat == nullptr || seat->hooks.grid_size(seat->hooks.context).width == 0) {
         push_nil(lua);
         return 1;
     }
@@ -685,15 +567,16 @@ int method_nearest_enemy(lua_State* lua) {
     int32_t z = 0;
     if (!read_plane(lua, 2, message, &x) || !read_plane(lua, 3, message, &z))
         return 0;
-    sim::simulation_state::CandidateFilter filter{};
+    bool widened = false;
+    bool skip_submerged = false;
     if (lua_gettop(lua) >= 4 && lua_type(lua, 4) != LUA_TNIL) {
         if (lua_type(lua, 4) != LUA_TTABLE)
             return luaL_error(lua, "nearest_enemy expects a filter table");
         lua_getfield(lua, 4, "widened");
-        filter.widened_flags = lua_toboolean(lua, -1) != 0;
+        widened = lua_toboolean(lua, -1) != 0;
         lua_pop(lua, 1);
         lua_getfield(lua, 4, "skip_submerged");
-        filter.skip_submerged = lua_toboolean(lua, -1) != 0;
+        skip_submerged = lua_toboolean(lua, -1) != 0;
         lua_pop(lua, 1);
     }
     script_host::charge_work(lua, search_charge);
@@ -702,52 +585,11 @@ int method_nearest_enemy(lua_State* lua) {
         push_nil(lua);
         return 1;
     }
-    // A tool seat has no match. The engine search is still the host callback.
-    if (seat->calls.nearest_enemy != nullptr) {
-        uint16_t slot = 0;
-        bool found = false;
-        try {
-            found = seat->calls.nearest_enemy(
-                &seat->calls.host,
-                seat->player,
-                x,
-                z,
-                filter.widened_flags,
-                filter.skip_submerged,
-                &slot
-            );
-        } catch (...) {
-            found = false;
-        }
-        if (!found) {
-            push_nil(lua);
-            return 1;
-        }
+    uint16_t slot{};
+    if (seat->hooks.nearest(seat->hooks.context, x, z, widened, skip_submerged, &slot))
         push_unit(lua, *seat, seat_unit_ref(*seat, slot));
-        return 1;
-    }
-    if (seat->match == nullptr) {
+    else
         push_nil(lua);
-        return 1;
-    }
-    uint8_t relation[OA_PLAYER_COUNT + 1]{};
-    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player) {
-        const bool allied = seat->match->allied(seat->player, player);
-        relation[player] = allied ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
-    }
-    relation[OA_PLAYER_COUNT] = static_cast<uint8_t>(1);
-    oa::Unit* found =
-        sim::simulation_state::nearest_candidate_unit(seat->match->state(), relation, x, z, filter);
-    if (found == nullptr) {
-        push_nil(lua);
-        return 1;
-    }
-    const uint32_t slot = oa::world_unit_slot(&seat->match->state(), found);
-    if (slot > 65535u) {
-        push_nil(lua);
-        return 1;
-    }
-    push_unit(lua, *seat, unit_ref(*seat->match, static_cast<uint16_t>(slot)));
     return 1;
 }
 
@@ -756,10 +598,10 @@ int method_seen_raw(lua_State* lua) {
     const uint16_t* slots = nullptr;
     uint32_t count = 0;
     if (seat != nullptr) {
-        const sim::detection::Sightings* sight = seen_list(*seat);
-        if (sight != nullptr && sight->seen != nullptr) {
-            slots = sight->seen;
-            count = sight->seen_count;
+        const auto sight = seat->hooks.sightings(seat->hooks.context);
+        if (sight.known && sight.seen != nullptr) {
+            slots = sight.seen;
+            count = sight.seen_count;
         }
     }
     charge_sequence(lua, count);
@@ -767,27 +609,23 @@ int method_seen_raw(lua_State* lua) {
     lua_createtable(lua, hint, 0);
     if (slots == nullptr || seat == nullptr || count == 0)
         return 1;
-    const oa::World* world = seat_world(*seat);
-    if (world == nullptr)
-        return 1;
     const int sequence = lua_gettop(lua);
     for (uint32_t index = 0; index < count; ++index) {
         const uint16_t slot = slots[index];
-        const oa::Unit* unit = oa::world_unit_at(world, slot);
+        uint16_t type_index{};
+        oa::FixedVec3 position{};
+        if (!seat->hooks.raw_sighting(seat->hooks.context, slot, &type_index, &position))
+            return 1;
         lua_createtable(lua, 0, 5);
         lua_pushinteger(lua, static_cast<lua_Integer>(slot));
         lua_setfield(lua, -2, "slot");
-        const uint16_t type_index = unit != nullptr ? unit->type_index : 0;
         lua_pushinteger(lua, static_cast<lua_Integer>(type_index));
         lua_setfield(lua, -2, "type_index");
-        const int32_t x = unit != nullptr ? unit->position.x : 0;
-        const int32_t y = unit != nullptr ? unit->position.y : 0;
-        const int32_t z = unit != nullptr ? unit->position.z : 0;
-        script_host::push_fixed(lua, x);
+        script_host::push_fixed(lua, position.x);
         lua_setfield(lua, -2, "x");
-        script_host::push_fixed(lua, y);
+        script_host::push_fixed(lua, position.y);
         lua_setfield(lua, -2, "y");
-        script_host::push_fixed(lua, z);
+        script_host::push_fixed(lua, position.z);
         lua_setfield(lua, -2, "z");
         lua_rawseti(lua, sequence, static_cast<lua_Integer>(index + 1));
     }
@@ -813,9 +651,7 @@ void install_type(lua_State* lua, const char* name, lua_CFunction index, lua_CFu
 } // namespace
 
 uint32_t collect_enemy_contacts(lua_State* lua, Seat& seat) {
-    if (seat.match == nullptr)
-        return 0;
-    const auto bits = seat.match->player_contact_bits(seat.player);
+    const auto bits = seat.hooks.contacts(seat.hooks.context);
     const auto span = static_cast<uint32_t>(bits.size());
     if (seat.contact_capacity == 0 && span > 0) {
         try {
@@ -878,8 +714,7 @@ void remember_contacts(lua_State* lua, Seat& seat) {
 
 void install_sight(lua_State* lua, Seat& seat) {
     store_seat(lua, seat);
-    if (seat.match != nullptr)
-        seat.match->keep_player_contacts(seat.player, true);
+    seat.hooks.keep_contacts(seat.hooks.context);
     seat_may_see = seat_sees;
     install_type(lua, "oa.brain.contact", contact_index, contact_newindex);
     install_type(lua, "oa.brain.grid", grid_index, grid_newindex);

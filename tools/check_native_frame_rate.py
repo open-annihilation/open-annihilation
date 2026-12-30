@@ -47,22 +47,16 @@ the runs from 0, the match stepping on through the turn: at 30 frames a
 second every frame runs a tick but the first past the turn, which runs none,
 and at 120 no more than one tick's frames are added.
 """
-import argparse
 import csv
 import math
-import os
 from pathlib import Path
 import re
-import shlex
 import statistics
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import fail
+
 
 TICKS = 150
 LOG_TICKS = 120
@@ -88,13 +82,6 @@ MOST_DRAWN_STEP_SHARE = 0.5
 # The whole pixels of the screen a tracked unit may be drawn at: one.
 FOLLOW_SCREEN_PIXELS = 1
 
-# A preferences file's first line, and the line that turns Smooth motion Off.
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-    '"open-annihilation.content-updates" "never"'
-)
-SMOOTH_MOTION_OFF = '"open-annihilation.smooth-motion" "0"'
 
 # The millisecond at which the steady clock's low 32 bits, and with them the
 # match clock's reading, turn over to 0; and how long before it the runs
@@ -114,24 +101,15 @@ def run(native, game_dir, workdir, name, rate, *extra, smooth=True):
 
     With smooth False the run's preferences file holds Smooth motion Off.
     """
-    if not smooth:
-        (workdir / f"{name}.conf").write_text(f"{PREFERENCES_HEADER}\n{SMOOTH_MOTION_OFF}\n")
     trace = workdir / f"{name}.trace"
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--preferences-file", str(workdir / f"{name}.conf"),
-         "--match-ticks", str(extra[0] if extra else TICKS), "--combat", str(COMBAT_UNITS),
-         "--march", "--seed", str(SEED), "--trace-digest", str(trace), "--frame-rate", str(rate),
-         *map(str, extra[1:])],
-        cwd=workdir, timeout=900, check=False, capture_output=True, text=True,
-    )
-    if result.returncode != 0:
-        print(result.stdout + result.stderr, end="")
-        raise SystemExit(f"the {rate} frames a second run exited with {result.returncode}")
+    result = native_check.play(
+        native, game_dir, workdir, name, "--headless-check", "--match-ticks", extra[0] if extra else TICKS,
+        "--combat", COMBAT_UNITS, "--march", "--seed", SEED, "--trace-digest", trace,
+        "--frame-rate", rate, *extra[1:],
+        rows=None if smooth else [("open-annihilation.smooth-motion", "0")])
     match = RUN_LINE.search(result.stdout)
     if match is None:
-        print(result.stdout + result.stderr, end="")
-        raise SystemExit(f"the {rate} frames a second run printed no frame run line")
+        fail(result, f"the {rate} frames a second run printed no frame run line")
     frames, ticks, between, digest = (int(match[2]), int(match[3]), int(match[4]), match[5])
     return frames, ticks, between, digest, trace.read_bytes()
 
@@ -316,16 +294,10 @@ def check_turn_log(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="native-frame-rate-",
-                                     dir=args.scratch_root.resolve()) as temporary:
+    args = native_check.arguments(__doc__)
+    native = args.native
+    game_dir = args.game_dir
+    with tempfile.TemporaryDirectory(prefix="native-frame-rate-", dir=args.scratch_root) as temporary:
         workdir = Path(temporary)
         results = {rate: run(native, game_dir, workdir, f"rate-{rate}", rate) for rate in RATES}
         reference = results[RATES[0]]
@@ -393,4 +365,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "frame rate")

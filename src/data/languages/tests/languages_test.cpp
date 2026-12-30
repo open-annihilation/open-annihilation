@@ -223,8 +223,13 @@ void tags_and_game_words_are_found_without_regard_to_case() {
     OA_CHECK(tag_of(languages::find_by_game_name("")) == "none");
 }
 
+// A span into a temporary chain would dangle before the first loop iteration.
+template <class Chain>
+concept TemporaryView = requires { Chain{}.view(); };
+
 /// Every chain ends in English, which is its own whole chain.
 void fallback_chains_end_in_english() {
+    OA_CHECK(!TemporaryView<languages::FallbackChain>);
     clear_pack_languages();
     const auto english_chain = languages::fallback_chain(languages::english());
     OA_CHECK(english_chain.count == 1);

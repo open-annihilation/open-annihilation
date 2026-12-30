@@ -28,12 +28,12 @@ and once in a 1920x1080 one, where the menus are drawn larger. In each:
   goes back to the main menu with no Library, since none was under it;
 - every oa. control's window rectangle lies in the window hello reports.
 """
-import argparse
 from pathlib import Path
 import sys
 import tempfile
 import time
-import native_offline
+
+import native_check
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_native_automation as automation  # noqa: E402
@@ -257,22 +257,11 @@ def check_at(native, game_dir, workdir, resolution):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", required=True, type=Path, help="the game's executable")
-    parser.add_argument("--game-dir", required=True, type=Path, help="the installed game")
-    parser.add_argument("--scratch-root", type=Path, help="where the check's own folders are made")
-    args = parser.parse_args(argv)
-    if args.scratch_root:
-        args.scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(__doc__)
     for resolution in RESOLUTIONS:
         with tempfile.TemporaryDirectory(dir=args.scratch_root) as scratch:
-            try:
-                check_at(args.native, args.game_dir, Path(scratch), resolution)
-            except automation.AutomationFailure as failure:
-                print(f"native-automation-settings: {failure}", file=sys.stderr)
-                return 1
-    return 0
+            check_at(args.native, args.game_dir, Path(scratch), resolution)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-automation-settings")

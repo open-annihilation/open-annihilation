@@ -33,14 +33,12 @@ target_link_libraries(oa-platform-file-types PRIVATE oa-platform-shims oa-option
 if(BUILD_TESTING)
   # The texts written; the XDG files in a scratch data folder with recording tools on a
   # scratch PATH, or the registry values under a scratch key of HKEY_CURRENT_USER.
-  add_executable(oa-platform-file-types-test tests/file_types_test.cpp)
+  oa_add_module_test(platform-file-types tests/file_types_test.cpp
+    PRIVATE oa-platform-file-types oa-test-support oa-options)
   target_compile_definitions(oa-platform-file-types-test PRIVATE
     OA_PROCESS_SPAWNING=$<BOOL:${OA_PROCESS_SPAWNING}>)
-  target_link_libraries(oa-platform-file-types-test PRIVATE oa-platform-file-types oa-test-support
-    oa-options)
   if(WIN32)
     target_link_libraries(oa-platform-file-types-test PRIVATE advapi32 shlwapi)
   endif()
-  add_test(NAME platform-file-types COMMAND oa-platform-file-types-test)
   set_tests_properties(platform-file-types PROPERTIES TIMEOUT 60)
 endif()

@@ -66,6 +66,12 @@ std::string_view difficulty_id(data::brain_library::Difficulty difficulty);
 std::string
 opened_built_in_level(bool fixed, data::brain_library::Difficulty setup, std::string_view current);
 
+/// Tells whether the game gives its built-in player levels.
+///
+/// @param inputs the host's inputs
+/// @return false when the inputs name none of the three
+bool built_in_has_levels(const Inputs& inputs);
+
 /// The name the built-in player shows for `level`.
 ///
 /// The three names are the inputs' Easy, Medium and Hard. Any other id is
@@ -109,7 +115,7 @@ std::string level_name(const Brain& brain, std::string_view level);
 /// @param value the value as given
 /// @return the text to keep, or nothing when the value is refused
 std::optional<std::string>
-kept_option(const mutator_picker::OptionSpec& spec, std::string_view value);
+kept_option(const picker_screen::OptionSpec& spec, std::string_view value);
 
 /// The default an option starts from, one the option allows when it has one.
 ///
@@ -119,7 +125,7 @@ kept_option(const mutator_picker::OptionSpec& spec, std::string_view value);
 ///
 /// @param spec the option
 /// @return the default
-std::string default_option(const mutator_picker::OptionSpec& spec);
+std::string default_option(const picker_screen::OptionSpec& spec);
 
 /// The options a brain holds, in its order.
 ///

@@ -28,19 +28,15 @@ symbolic links nor, for files, by hard links, or the system cannot make a
 folder DEEP_LENGTH characters deep, the check prints one line and exits
 with 77, which ctest reports as skipped.
 """
-import argparse
 import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
-import sys
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import fail
+from native_offline import Failure, preferences_text, RUNNER
+
 # ctest's SKIP_RETURN_CODE.
 SKIP = 77
 RUN_TIMEOUT = 900
@@ -57,10 +53,6 @@ SAVE_TICK = 20
 MAIN_MENU = "native check: main menu open, 0 dialogs over it"
 SAVED = re.compile(r"^saveload: saved (.+) at tick (\d+); save failures 0$", re.M)
 DIGEST = re.compile(r"^saveload: tick (\d+) units (\d+) digest ([0-9a-f]{16})$", re.M)
-
-
-class LongPathFailure(Exception):
-    """A behaviour that differs from the expected one."""
 
 
 class CannotPrepare(Exception):
@@ -103,15 +95,12 @@ def link_installation(game_dir, folder):
 
 def run(native, arguments, environment, workdir, what):
     """Runs open-annihilation headless and returns its output."""
-    result = subprocess.run(
-        [*RUNNER, str(native), "--skip-intro", "--mute", "--headless-check", *arguments],
-        cwd=workdir, env=environment, timeout=RUN_TIMEOUT, check=False, capture_output=True,
-        text=True, errors="replace")
-    output = result.stdout + result.stderr
+    result = native_check.finished(
+        [*RUNNER, native, "--skip-intro", "--mute", "--headless-check", *arguments],
+        cwd=workdir, timeout=RUN_TIMEOUT, environment=environment)
     if result.returncode != 0:
-        print(output, end="")
-        raise LongPathFailure(f"open-annihilation exited with {result.returncode} {what}")
-    return output
+        fail(result, f"open-annihilation exited with {result.returncode} {what}")
+    return native_check.printed(result)
 
 
 def check_depth(native, game_dir, workdir, length, label):
@@ -121,7 +110,7 @@ def check_depth(native, game_dir, workdir, length, label):
     preferences_folder = deep_folder(workdir / f"{label}-preferences", length)
     mod = deep_folder(workdir / f"{label}-mod", length)
     preferences = preferences_folder / "p.conf"
-    preferences.write_text("open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n")
+    preferences.write_text(preferences_text())
     user = "u" * USER_NAME_LENGTH
     environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
                        USER=user, USERNAME=user)
@@ -130,22 +119,22 @@ def check_depth(native, game_dir, workdir, length, label):
     menu = run(native, [*common, "--frames", "60"], environment, workdir, where)
     if MAIN_MENU not in menu.splitlines():
         print(menu, end="")
-        raise LongPathFailure(f"the main menu did not open {where}")
+        raise Failure(f"the main menu did not open {where}")
     played = run(native, [*common, "--match-ticks", str(SAVE_TICK), "--seed", "7",
                           "--save-after", str(SAVE_TICK)], environment, workdir, where)
     saved = SAVED.search(played)
     digests = DIGEST.findall(played)
     if saved is None or not digests:
         print(played, end="")
-        raise LongPathFailure(f"the skirmish did not save {where}")
+        raise Failure(f"the skirmish did not save {where}")
     save = Path(saved.group(1))
     if not save.is_file() or preferences_folder not in save.parents:
-        raise LongPathFailure(f"the save is not beside the preferences file {where}: {save}")
+        raise Failure(f"the save is not beside the preferences file {where}: {save}")
     loaded = run(native, [*common, "--load", str(save), "--match-ticks", "0"], environment, workdir,
                  where)
     if DIGEST.findall(loaded)[:1] != digests[-1:]:
         print(played + loaded, end="")
-        raise LongPathFailure(f"the saved world did not load back {where}")
+        raise Failure(f"the saved world did not load back {where}")
     print(f"{label}: the main menu opened and a save loaded back from folders {length} characters "
           f"deep, with a user name of {USER_NAME_LENGTH} characters")
 
@@ -159,16 +148,10 @@ def longest_path(folder):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True, help="open-annihilation")
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="native-long-paths-",
-                                     dir=args.scratch_root.resolve()) as scratch:
+    args = native_check.arguments(__doc__)
+    native = args.native
+    game_dir = args.game_dir
+    with tempfile.TemporaryDirectory(prefix="native-long-paths-", dir=args.scratch_root) as scratch:
         workdir = Path(scratch)
         try:
             check_depth(native, game_dir, workdir, DEEP_LENGTH, "deep")
@@ -181,7 +164,7 @@ def main():
         except CannotPrepare as reason:
             print(f"skipped the long path check: {reason}")
             return SKIP
-        except LongPathFailure as failure:
+        except Failure as failure:
             print(f"FAIL {failure}")
             return 1
     print("the long path check passed")
@@ -189,4 +172,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "long paths")

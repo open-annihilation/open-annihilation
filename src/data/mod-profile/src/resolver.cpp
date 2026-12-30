@@ -11,7 +11,10 @@
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/registry.hpp"
 #include "oa/data/content_bundles/content_needs.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
+#include "oa/formats/graphics_pack/names.hpp"
+#include "oa/formats/oamut/shared.hpp"
 
 #ifndef OA_ENGINE_VERSION
 #error                                                                                             \
@@ -68,6 +71,8 @@ std::string_view limits_error_name(limits::LimitsError error) {
         return "weapon_types";
     case limits::LimitsError::sides:
         return "sides";
+    case limits::LimitsError::map_side:
+        return "map_side";
     }
     return "unknown";
 }
@@ -86,7 +91,7 @@ using registry::ValueSpec;
 using registry::ValueType;
 
 /// The top-level keys a profile may hold.
-constexpr std::array<std::string_view, 21> top_keys{
+constexpr std::array<std::string_view, 22> top_keys{
     "oamod",
     "id",
     "name",
@@ -108,6 +113,7 @@ constexpr std::array<std::string_view, 21> top_keys{
     "settings",
     "supportedGames",
     "requiredExpansions",
+    "bundledPackages",
 };
 /// The top-level keys whose values the effective profile carries as written.
 /// None of them enters the sim hash except oamod. supportedGames and
@@ -149,8 +155,6 @@ constexpr std::array<std::string_view, 8> map_blocks{
     "media",
     "settings",
 };
-/// The base game every profile builds on.
-constexpr std::string_view base_game = base_game_id;
 /// The grammar version a profile is written in.
 constexpr int64_t grammar_version = 1;
 /// The settings key that holds registry seeds rather than a binding.
@@ -453,13 +457,20 @@ formats::oamod::EngineVersion this_build_version() {
 
 /// The entry and parameter a settings or match path names: ENTRY.PARAM,
 /// or an entry with a shorthand parameter.
-std::pair<const Entry*, int> bound_parameter(std::string_view path) {
-    if (const Entry* entry = registry::find_entry(path); entry != nullptr && entry->shorthand >= 0)
+///
+/// @param rules the game's registry
+/// @param path ENTRY.PARAM, or an entry with a shorthand parameter
+/// @return the entry and the parameter's index; null and -1 when the path
+///     names nothing in that registry
+std::pair<const Entry*, int>
+bound_parameter(const registry::Registry& rules, std::string_view path) {
+    if (const Entry* entry = registry::find_entry(path, rules);
+        entry != nullptr && entry->shorthand >= 0)
         return {entry, entry->shorthand};
     const size_t dot = path.rfind('.');
     if (dot == std::string_view::npos)
         return {nullptr, -1};
-    const Entry* entry = registry::find_entry(path.substr(0, dot));
+    const Entry* entry = registry::find_entry(path.substr(0, dot), rules);
     if (entry == nullptr || (entry->kind != EntryKind::limit && entry->kind != EntryKind::hack))
         return {nullptr, -1};
     return {entry, registry::find_parameter(*entry, path.substr(dot + 1))};
@@ -512,7 +523,17 @@ class Resolver {
     /// @param options settings, match options and the unimplemented-hack choice
     /// @param result receives diagnostics
     Resolver(std::string_view source, const ResolveOptions& options, ResolveResult& result)
-        : source_{source}, options_{options}, result_{result} {}
+        : source_{source}, options_{options},
+          rules_{registry::registry_for(options.game.empty() ? base_game_id : options.game)},
+          result_{result} {}
+
+    /// Finds an entry in the game this profile is resolved for.
+    ///
+    /// @param id the entry's id
+    /// @return the entry, or null when that game's registry has none
+    const Entry* find_entry(std::string_view id) const noexcept {
+        return registry::find_entry(id, rules_);
+    }
 
     /// Resolves a profile's tree.
     ///
@@ -582,8 +603,13 @@ class Resolver {
         }
         check_description(root);
         check_requires(root);
+        // A profile for the other game stops here, so the refusal is the
+        // base, not a list of hacks that game's registry does not have.
+        if (other_game_)
+            return;
         check_package_keys(root);
         check_content_needs(root);
+        check_bundled_packages(root);
         check_author(root);
         check_packaging(root);
         for (const Node& entry : root.children) {
@@ -639,10 +665,39 @@ class Resolver {
             );
     }
 
+    /// The sentence that says a profile belongs to one game and is being
+    /// resolved for the other.
+    ///
+    /// @param named the game the profile names
+    /// @param playing the game it is resolved for
+    /// @return the message
+    static std::string other_game_message(const BaseGame& named, const BaseGame& playing) {
+        return "this profile is for " + std::string{named.name} + " (" + std::string{named.id} +
+               "); this game is " + std::string{playing.name} + " (" + std::string{playing.id} +
+               ")";
+    }
+
     void check_requires(const Node& root) {
-        const Node* requires_node = formats::oamod::find_entry(root, "requires");
-        if (requires_node == nullptr)
+        const std::string_view playing = options_.game.empty() ? base_game_id : options_.game;
+        const BaseGame* playing_game = find_base_game(playing);
+        if (playing_game == nullptr) {
+            error({}, "requires", "unknown game '" + std::string{playing} + "'");
+            other_game_ = true;
             return;
+        }
+        const Node* requires_node = formats::oamod::find_entry(root, "requires");
+        if (requires_node == nullptr) {
+            if (playing != base_game_id) {
+                error(
+                    {},
+                    "requires.base",
+                    "requires.base is omitted, which means " +
+                        other_game_message(*find_base_game(base_game_id), *playing_game)
+                );
+                other_game_ = true;
+            }
+            return;
+        }
         bool shape = requires_node->kind == NodeKind::mapping;
         for (const Node& entry : requires_node->children) {
             shape = shape && entry.key.kind == KeyKind::string &&
@@ -655,21 +710,39 @@ class Resolver {
         }
         const Node* base = formats::oamod::find_entry(*requires_node, "base");
         const Node* catalogue = formats::oamod::find_entry(*requires_node, "catalogue");
-        int64_t catalogue_number = registry::table().catalogue;
-        const bool base_ok =
-            base == nullptr || (base->kind == NodeKind::string && base->text == base_game);
+        int64_t catalogue_number = rules_.catalogue;
+        const bool base_omitted = base == nullptr;
+        const BaseGame* named = nullptr;
+        if (base != nullptr && base->kind == NodeKind::string)
+            named = find_base_game(base->text);
+        const bool base_known = named != nullptr;
         const bool catalogue_ok =
             catalogue == nullptr ||
             (catalogue->kind == NodeKind::number &&
              formats::oamod::integer_value(catalogue->number, catalogue_number) &&
-             catalogue_number == registry::table().catalogue);
-        if (!base_ok || !catalogue_ok)
+             catalogue_number == rules_.catalogue);
+        if (base_known && named->id != playing) {
+            error(base->position, "requires.base", other_game_message(*named, *playing_game));
+            other_game_ = true;
+            return;
+        }
+        if (base_omitted && playing != base_game_id) {
+            error(
+                requires_node->position,
+                "requires.base",
+                "requires.base is omitted, which means " +
+                    other_game_message(*find_base_game(base_game_id), *playing_game)
+            );
+            other_game_ = true;
+            return;
+        }
+        if ((!base_known && !base_omitted) || !catalogue_ok)
             error(
                 requires_node->position,
                 "requires",
                 "requires " + value_text(value_from_node(*requires_node)) +
-                    " does not match base " + std::string{base_game} + ", catalogue " +
-                    std::to_string(registry::table().catalogue)
+                    " does not match base " + std::string{playing} + ", catalogue " +
+                    std::to_string(rules_.catalogue)
             );
     }
 
@@ -707,7 +780,8 @@ class Resolver {
 
     /// Checks supportedGames and requiredExpansions. requires.base of ta-3.1c
     /// stays a constraint of its own; with supportedGames omitted it reads as
-    /// totala, and it does not warn.
+    /// totala, and it does not warn. A list that names only the other title
+    /// is refused, and the message names both games.
     ///
     /// @param root the profile's top-level mapping
     void check_content_needs(const Node& root) {
@@ -719,12 +793,102 @@ class Resolver {
         oa::data::content_bundles::read_content_needs(
             root,
             requires_block,
-            oa::data::content_bundles::GamesWhenOmitted::totala,
+            oa::data::content_bundles::GamesWhenOmitted::default_game,
             content_needs_,
             problems
         );
         for (const formats::oamod::KeyProblem& problem : problems)
             error(problem.position, problem.path, problem.message);
+        if (!problems.empty())
+            return;
+        const std::string_view playing = options_.game.empty() ? base_game_id : options_.game;
+        std::string_view playing_bundle = playing;
+        if (const oa::platform::GameIdentity* known = oa::platform::find_game(playing)) {
+            playing_bundle = playing == known->demo_bundle_id ? known->demo_bundle_id : known->id;
+        }
+        const std::string refusal = oa::data::content_bundles::package_game_refusal(
+            content_needs_.supported_games, playing_bundle
+        );
+        if (!refusal.empty()) {
+            const Node* games = formats::oamod::find_entry(root, "supportedGames");
+            error(games != nullptr ? games->position : TextPosition{}, "supportedGames", refusal);
+        }
+    }
+
+    /// Checks bundledPackages, when the profile has it: a list of 1 to
+    /// max_bundled_packages package paths of folders inside the mod's folder,
+    /// each at most as long as a graphics pack's own file path, with no colon,
+    /// and none naming the same folder as an earlier one under the fold a
+    /// pack's file paths use. The list is kept for the profile; it is not part of the
+    /// effective profile, so neither hash reads it.
+    ///
+    /// @param root the profile's top-level mapping
+    void check_bundled_packages(const Node& root) {
+        const Node* packs = formats::oamod::find_entry(root, "bundledPackages");
+        if (packs == nullptr)
+            return;
+        const std::string most = std::to_string(max_bundled_packages);
+        if (packs->kind != NodeKind::sequence) {
+            error(
+                packs->position,
+                "bundledPackages",
+                "bundledPackages must be a list of 1 to " + most + " package paths"
+            );
+            return;
+        }
+        if (packs->children.empty()) {
+            error(
+                packs->position,
+                "bundledPackages",
+                "bundledPackages must list 1 to " + most + " packages; leave the key out instead"
+            );
+            return;
+        }
+        if (packs->children.size() > max_bundled_packages) {
+            error(
+                packs->position,
+                "bundledPackages",
+                "bundledPackages lists " + std::to_string(packs->children.size()) +
+                    " packages; at most " + most
+            );
+            return;
+        }
+        namespace names = formats::graphics_pack;
+        const std::string longest = std::to_string(names::max_archive_name_bytes);
+        std::vector<std::string> read;
+        bool passed = true;
+        for (size_t index = 0; index < packs->children.size(); ++index) {
+            const Node& item = packs->children[index];
+            const std::string path = "bundledPackages[" + std::to_string(index) + "]";
+            if (item.kind == NodeKind::string && item.text.find(':') != std::string::npos) {
+                // A colon is refused before the path is joined onto a folder.
+                error(item.position, path, path + " must not contain a colon");
+                passed = false;
+                continue;
+            }
+            if (item.kind != NodeKind::string || !formats::oamut::shared::package_path(item.text) ||
+                item.text.size() > names::max_archive_name_bytes) {
+                error(
+                    item.position,
+                    path,
+                    path + " must be a package path of 1 to " + longest + " bytes"
+                );
+                passed = false;
+                continue;
+            }
+            const bool repeated =
+                std::any_of(read.begin(), read.end(), [&item](const std::string& earlier) {
+                    return names::archive_names_equal(earlier, item.text);
+                });
+            if (repeated) {
+                error(item.position, path, path + " repeats " + item.text);
+                passed = false;
+                continue;
+            }
+            read.push_back(item.text);
+        }
+        if (passed)
+            bundled_packages_ = std::move(read);
     }
 
     /// Checks that a block is a mapping of known keys, and reports each other key.
@@ -835,8 +999,8 @@ class Resolver {
     }
 
     /// Finds the identity, layout, string or media entry of a profile key.
-    static const Entry* value_entry(EntryKind kind, std::string_view key) {
-        for (const Entry& entry : registry::table().entries) {
+    const Entry* value_entry(EntryKind kind, std::string_view key) {
+        for (const Entry& entry : rules_.entries) {
             if (entry.kind == kind && entry.key == key)
                 return &entry;
         }
@@ -849,9 +1013,9 @@ class Resolver {
     /// @param kind the block's kind of entry
     /// @param group the group's key
     /// @return the nested keys, comma separated; empty when the key is no group
-    static std::string nested_keys(EntryKind kind, std::string_view group) {
+    std::string nested_keys(EntryKind kind, std::string_view group) {
         std::string names;
-        for (const Entry& entry : registry::table().entries) {
+        for (const Entry& entry : rules_.entries) {
             if (entry.kind != kind || entry.key.size() <= group.size() + 1 ||
                 entry.key.compare(0, group.size(), group) != 0 || entry.key[group.size()] != '.')
                 continue;
@@ -941,9 +1105,20 @@ class Resolver {
             const std::string path = std::string{block} + "." + key;
             const Entry* entry = node.key.kind != KeyKind::string
                                      ? nullptr
-                                     : registry::find_entry(limits ? "limits." + key : key);
+                                     : find_entry(limits ? "limits." + key : key);
             if (entry == nullptr || entry->kind != (limits ? EntryKind::limit : EntryKind::hack)) {
-                error(node.key.position, path, limits ? "unknown limit" : "unknown hack");
+                std::string message = limits ? "unknown limit" : "unknown hack";
+                const BaseGame* game = find_base_game(options_.game);
+                if (!limits && game != nullptr && game->id != base_game_id) {
+                    const Entry* other = registry::find_entry(key);
+                    if (other != nullptr && other->kind == EntryKind::hack) {
+                        const BaseGame& owner = *find_base_game(base_game_id);
+                        message += " for " + std::string{game->name} + " (" +
+                                   std::string{game->id} + "), available only in " +
+                                   std::string{owner.name} + " (" + std::string{owner.id} + ")";
+                    }
+                }
+                error(node.key.position, path, message);
                 continue;
             }
             WrittenEntry written{};
@@ -1091,14 +1266,14 @@ class Resolver {
 
     void read_mounts(std::string_view direction, const Node& node) {
         const std::string path = "script-extensions." + std::string{direction};
-        const auto& table = registry::table();
+        const auto& table = rules_;
         std::vector<std::pair<WrittenMount, TextPosition>> items;
         if (node.kind == NodeKind::null_value) {
             // An empty block mounts nothing.
         } else if (node.kind == NodeKind::sequence) {
             for (const Node& item : node.children) {
                 const Entry* entry =
-                    item.kind == NodeKind::string ? registry::find_entry(item.text) : nullptr;
+                    item.kind == NodeKind::string ? find_entry(item.text) : nullptr;
                 if (entry == nullptr || entry->kind != EntryKind::script_extension) {
                     error(
                         item.position,
@@ -1171,7 +1346,7 @@ class Resolver {
                 return;
             }
             if (mount.extension) {
-                const Entry* entry = registry::find_entry(*mount.extension);
+                const Entry* entry = find_entry(*mount.extension);
                 const std::string where = path + "." + std::to_string(mount.index);
                 if (entry == nullptr || entry->kind != EntryKind::script_extension) {
                     error(position, where, "unknown script extension '" + *mount.extension + "'");
@@ -1214,8 +1389,7 @@ class Resolver {
                     keys.emplace_back(key.key.text, std::nullopt);
                     continue;
                 }
-                const Entry* entry =
-                    key.kind == NodeKind::string ? registry::find_entry(key.text) : nullptr;
+                const Entry* entry = key.kind == NodeKind::string ? find_entry(key.text) : nullptr;
                 const registry::DataFile want =
                     name == "unit" ? registry::DataFile::unit : registry::DataFile::weapon;
                 if (entry == nullptr || entry->kind != EntryKind::data_key || entry->file != want) {
@@ -1226,6 +1400,19 @@ class Resolver {
                     );
                     continue;
                 }
+                // Disabled keys have no meaning and do not compete with an active binding.
+                if (rules_.data_key_once) {
+                    const auto bound =
+                        std::find_if(keys.begin(), keys.end(), [&](const auto& item) {
+                            return item.second == key.text;
+                        });
+                    if (bound != keys.end()) {
+                        error(
+                            key.position, where, key.text + " is already bound to " + bound->first
+                        );
+                        continue;
+                    }
+                }
                 keys.emplace_back(key.key.text, key.text);
             }
         }
@@ -1233,8 +1420,8 @@ class Resolver {
 
     /// The entry and parameter a settings or match path names: ENTRY.PARAM,
     /// or an entry with a shorthand parameter.
-    static std::pair<const Entry*, int> binding_target(std::string_view path) {
-        return bound_parameter(path);
+    std::pair<const Entry*, int> binding_target(std::string_view path) const {
+        return bound_parameter(rules_, path);
     }
 
     void normalise_settings(const Node& root) {
@@ -1378,7 +1565,7 @@ class Resolver {
             const auto& given = given_values_[static_cast<size_t>(kind)];
             const std::string block{value_block(kind)};
             Value out = make_map();
-            for (const Entry& entry : registry::table().entries) {
+            for (const Entry& entry : rules_.entries) {
                 if (entry.kind != kind)
                     continue;
                 const Value* written = nullptr;
@@ -1388,7 +1575,8 @@ class Resolver {
                 }
                 provenance_[block + "." + std::string{entry.key}] =
                     written ? "profile" : "baseline";
-                Value value = written ? *written : registry::literal_value(entry.value.baseline);
+                Value value =
+                    written ? *written : registry::literal_value(entry.value.baseline, rules_);
                 // A dotted key nests: directories.units sits under directories.
                 Value* node = &out;
                 std::string_view key = entry.key;
@@ -1407,7 +1595,7 @@ class Resolver {
     }
 
     void resolve_entries() {
-        for (const Entry& entry : registry::table().entries) {
+        for (const Entry& entry : rules_.entries) {
             if (entry.kind != EntryKind::limit)
                 continue;
             const std::string key{entry.id.substr(std::string_view{"limits."}.size())};
@@ -1432,7 +1620,9 @@ class Resolver {
         const bool on = written != nullptr && !written->off;
         for (const Parameter& parameter : parameters) {
             resolved.values.push_back(
-                registry::literal_value(on ? parameter.default_value : parameter.value.baseline)
+                registry::literal_value(
+                    on ? parameter.default_value : parameter.value.baseline, rules_
+                )
             );
             resolved.sources.emplace_back(on ? "default" : "baseline");
         }
@@ -1442,11 +1632,11 @@ class Resolver {
                 for (const auto& preset : registry::presets_of(entry)) {
                     if (preset.name != written->preset)
                         continue;
-                    const auto values = registry::table().preset_values.subspan(
-                        preset.first_value, preset.value_count
-                    );
+                    const auto values =
+                        rules_.preset_values.subspan(preset.first_value, preset.value_count);
                     for (const auto& value : values) {
-                        resolved.values[value.parameter] = registry::literal_value(value.literal);
+                        resolved.values[value.parameter] =
+                            registry::literal_value(value.literal, rules_);
                         resolved.sources[value.parameter] =
                             "preset " + written->preset + " (" + profile_id_ + ")";
                     }
@@ -1503,7 +1693,7 @@ class Resolver {
                 }
                 resolved.values[index] = normal;
                 resolved.sources[index] =
-                    values_equal(normal, registry::literal_value(parameter.default_value))
+                    values_equal(normal, registry::literal_value(parameter.default_value, rules_))
                         ? "default"
                         : "default-from";
             }
@@ -1766,7 +1956,7 @@ class Resolver {
                                   : std::string{entry.id};
             ResolvedEntry made{&entry, limit, std::move(key), {}, {}};
             for (const Parameter& parameter : parameters) {
-                made.values.push_back(registry::literal_value(parameter.default_value));
+                made.values.push_back(registry::literal_value(parameter.default_value, rules_));
                 made.sources.emplace_back("default");
             }
             resolved_.push_back(std::move(made));
@@ -1776,7 +1966,9 @@ class Resolver {
             existing->values.reserve(parameters.size());
             existing->sources.reserve(parameters.size());
             for (const Parameter& parameter : parameters) {
-                existing->values.push_back(registry::literal_value(parameter.default_value));
+                existing->values.push_back(
+                    registry::literal_value(parameter.default_value, rules_)
+                );
                 existing->sources.emplace_back("default");
             }
         }
@@ -1825,7 +2017,7 @@ class Resolver {
     void apply_enhanced_unit_capacity() {
         if (!present_.contains("setup.enhanced-mode"))
             return;
-        const Entry* mode = registry::find_entry("setup.enhanced-mode");
+        const Entry* mode = find_entry("setup.enhanced-mode");
         const ResolvedEntry* mode_resolved = mode != nullptr ? find_resolved(mode) : nullptr;
         if (mode_resolved == nullptr)
             return;
@@ -1843,7 +2035,7 @@ class Resolver {
         }
         if (!names_capacity)
             return;
-        const Entry* entry = registry::find_entry("limits.units-per-player");
+        const Entry* entry = find_entry("limits.units-per-player");
         ResolvedEntry* resolved = find_resolved(entry);
         if (resolved == nullptr)
             return;
@@ -1867,7 +2059,7 @@ class Resolver {
             for (const auto& [key, meaning] : written) {
                 if (!meaning)
                     continue;
-                const Entry* entry = registry::find_entry(*meaning);
+                const Entry* entry = find_entry(*meaning);
                 if (entry != nullptr && entry->required_hack == hack)
                     return "data-keys." + std::string{file} + "." + key;
             }
@@ -1884,7 +2076,7 @@ class Resolver {
             const auto refuse = [&](const std::string& where, const std::string& message) {
                 warn({}, where, message + "; the override is left out");
             };
-            const Entry* entry = registry::find_entry(override.hack);
+            const Entry* entry = find_entry(override.hack);
             if (entry == nullptr || entry->kind != EntryKind::hack) {
                 refuse(path, "unknown hack");
                 continue;
@@ -1917,7 +2109,9 @@ class Resolver {
             } else {
                 candidate = ResolvedEntry{entry, false, std::string{entry->id}, {}, {}};
                 for (const Parameter& parameter : parameters) {
-                    candidate.values.push_back(registry::literal_value(parameter.default_value));
+                    candidate.values.push_back(
+                        registry::literal_value(parameter.default_value, rules_)
+                    );
                     candidate.sources.emplace_back("default");
                 }
             }
@@ -1957,10 +2151,17 @@ class Resolver {
             }
             if (!fits)
                 continue;
-            if (at != resolved_.end())
+            if (at != resolved_.end()) {
                 *at = std::move(candidate);
-            else
+            } else {
+                if (!entry->implemented)
+                    warn(
+                        {},
+                        path,
+                        "this engine does not implement the hack yet; accepted for development"
+                    );
                 resolved_.push_back(std::move(candidate));
+            }
             present_.insert(std::string{entry->id});
         }
     }
@@ -2116,7 +2317,7 @@ class Resolver {
         set_member(effective, "limits", std::move(limits));
         set_member(effective, "hacks", std::move(hacks));
 
-        const auto& table = registry::table();
+        const auto& table = rules_;
         Value extensions = make_map();
         set_member(
             extensions,
@@ -2162,7 +2363,7 @@ class Resolver {
                     continue;
                 set_member(map, key, make_string(*meaning));
                 per_type_keys[*meaning] = key;
-                const Entry* entry = registry::find_entry(*meaning);
+                const Entry* entry = find_entry(*meaning);
                 if (entry != nullptr && !entry->required_hack.empty() &&
                     find_member(*find_member(effective, "hacks"), entry->required_hack) == nullptr)
                     error(
@@ -2249,6 +2450,8 @@ class Resolver {
              : key == "name" ? resolution.profile.name
                              : resolution.profile.version) = std::move(text);
         }
+        resolution.profile.base_game =
+            std::string{options_.game.empty() ? base_game_id : options_.game};
         const auto text_of = [](const Value* block, std::string_view key) {
             const Value* value = block != nullptr ? find_member(*block, key) : nullptr;
             return value != nullptr ? value->text : std::string{};
@@ -2285,18 +2488,34 @@ class Resolver {
         }
         resolution.profile.supported_games = content_needs_.supported_games;
         resolution.profile.required_expansions = content_needs_.required_expansions;
+        resolution.profile.bundled_packages = bundled_packages_;
         resolution.profile.registry_seeds = seeds_;
         fill_records(effective, resolution.profile);
-        // The registry's ranges and constraints keep every limit in the range
-        // the engine's storage holds; a limit outside it would be a registry
-        // that disagrees with the engine.
-        const auto& enhanced_mode = resolution.profile.rules.setup.enhanced_mode;
-        const bool enhanced_capacity =
-            enhanced_mode.enabled &&
-            enhanced_mode.features.contains(match_rules::SetupEnhancedModeFeatures::capacity);
-        if (const limits::LimitsError limits_error =
-                limits::check_limits(resolution.profile.limits, enhanced_capacity);
-            limits_error != limits::LimitsError::none) {
+        if (!resolution.profile.kingdoms) {
+            // The registry's ranges and constraints keep every limit in the range
+            // the engine's storage holds; a limit outside it would be a registry
+            // that disagrees with the engine.
+            const auto& enhanced_mode = resolution.profile.rules.setup.enhanced_mode;
+            const bool enhanced_capacity =
+                enhanced_mode.enabled &&
+                enhanced_mode.features.contains(match_rules::SetupEnhancedModeFeatures::capacity);
+            if (const limits::LimitsError limits_error =
+                    limits::check_limits(resolution.profile.limits, enhanced_capacity);
+                limits_error != limits::LimitsError::none) {
+                error(
+                    {},
+                    "limits",
+                    "a limit is outside the range this engine holds (" +
+                        std::string{limits_error_name(limits_error)} + ")"
+                );
+                return;
+            }
+            check_side_keys(resolution.profile);
+        } else if (
+            const limits::LimitsError limits_error =
+                limits::check_limits(resolution.profile.kingdoms->limits.map_side);
+            limits_error != limits::LimitsError::none
+        ) {
             error(
                 {},
                 "limits",
@@ -2305,7 +2524,6 @@ class Resolver {
             );
             return;
         }
-        check_side_keys(resolution.profile);
         if (!result_.errors.empty())
             return;
         for (const auto& [path, source] : provenance_)
@@ -2324,16 +2542,17 @@ class Resolver {
 
     /// Returns the profile the hashes read, when it is not the effective one.
     ///
-    /// Eight keys were added after grammar 1's first release: an empty
+    /// Nine keys were added after grammar 1's first release: an empty
     /// `layout.installation-archives` list mounts nothing, an
     /// `identity.watcher-side-frame` of 2 shows 3.1c's watcher art, an empty
     /// `identity.skirmish-hidden-sides` or `battle-room-hidden-sides` list
     /// hides no side, and an empty `identity.computer-player-sides` list lets
     /// computer players take every side. A `limits.weapon-types` of 256
     /// weapon types and a `limits.sides` of five sides number and load what
-    /// 3.1c does. A `media.boneyards-entry` of mode `auto` at x 497 and y 8
-    /// shows the Boneyards' way in as the game does unasked. Each of
-    /// those is what a profile that never wrote the key does, so the
+    /// 3.1c does. A `limits.map-side` of 1280 attribute cells is the largest
+    /// side the original games ship. A `media.boneyards-entry` of mode `auto`
+    /// at x 497 and y 8 shows the Boneyards' way in as the game does unasked.
+    /// Each of those is what a profile that never wrote the key does, so the
     /// canonical form leaves each out at that value, and existing profiles
     /// keep both hashes. Any other value stays, and the effective
     /// profile is read as it is, uncopied, when none of the keys is at its
@@ -2348,7 +2567,7 @@ class Resolver {
             bool (*at_baseline)(const Value&);
         };
 
-        static constexpr std::array<LateKey, 8> late_keys{{
+        static constexpr std::array<LateKey, 9> late_keys{{
             {"layout",
              "installation-archives",
              [](const Value& value) {
@@ -2396,6 +2615,16 @@ class Resolver {
                         formats::oamod::integer_value(count->number, loaded) &&
                         loaded == limits::base_sides;
              }},
+            {"limits",
+             "map-side",
+             [](const Value& value) {
+                 const Value* cells = find_member(value, "cells");
+                 int64_t side = 0;
+                 return value.kind == ValueKind::map && cells != nullptr &&
+                        cells->kind == ValueKind::number &&
+                        formats::oamod::integer_value(cells->number, side) &&
+                        side == limits::base_map_side;
+             }},
             {"media", "boneyards-entry", [](const Value& value) {
                  const Value* mode = find_member(value, "mode");
                  const Value* x = find_member(value, "x");
@@ -2434,12 +2663,15 @@ class Resolver {
     }
 
     /// The part of an effective profile the network-play hash covers: sim-scope values only.
-    static Value sim_projection(const Value& effective) {
-        const auto& table = registry::table();
+    Value sim_projection(const Value& effective) const {
+        const auto& table = rules_;
         Value out = make_map();
         const Value* oamod = find_member(effective, "oamod");
         set_member(out, "oamod", oamod != nullptr ? *oamod : Value{});
         set_member(out, "catalogue", make_integer(table.catalogue));
+        // The original sim hash names no game, which means the first one.
+        if (!options_.game.empty() && options_.game != base_game_id)
+            set_member(out, "base", make_string(options_.game));
         for (const EntryKind kind : value_kinds) {
             const std::string_view block = value_block(kind);
             Value flat = make_map();
@@ -2465,7 +2697,7 @@ class Resolver {
             const Value* values = find_member(effective, block);
             for (const Member& member : values->members) {
                 const Entry* entry =
-                    registry::find_entry(block == "limits" ? "limits." + member.key : member.key);
+                    find_entry(block == "limits" ? "limits." + member.key : member.key);
                 if (entry == nullptr || entry->scope != Scope::sim)
                     continue;
                 Value kept = make_map();
@@ -2485,7 +2717,7 @@ class Resolver {
         for (const Member& file : find_member(effective, "data-keys")->members) {
             Value kept = make_map();
             for (const Member& key : file.value.members) {
-                const Entry* entry = registry::find_entry(key.value.text);
+                const Entry* entry = find_entry(key.value.text);
                 if (entry != nullptr && entry->scope == Scope::sim)
                     set_member(kept, key.key, key.value);
             }
@@ -2497,10 +2729,15 @@ class Resolver {
 
     std::string_view source_{};
     const ResolveOptions& options_;
+    const registry::Registry& rules_;
     ResolveResult& result_;
+    /// The profile names a base other than the game it is resolved for.
+    bool other_game_{};
 
     Value meta_{make_map()};
     oa::data::content_bundles::ContentNeeds content_needs_{};
+    /// The profile's bundledPackages, when the whole list passed.
+    std::vector<std::string> bundled_packages_{};
     std::array<std::vector<std::pair<std::string, Value>>, 8> given_values_{};
     std::vector<WrittenEntry> written_limits_{};
     std::vector<WrittenEntry> written_hacks_{};
@@ -2533,9 +2770,14 @@ std::string format_diagnostic(const Diagnostic& diagnostic) {
     return text + diagnostic.message;
 }
 
-MatchOptionReading match_option_reading(const MatchOption& option) {
+MatchOptionReading match_option_reading(const MatchOption& option, std::string_view game) {
     MatchOptionReading reading;
-    const auto [entry, index] = bound_parameter(option.path);
+    const std::string_view base = game.empty() ? base_game_id : game;
+    if (find_base_game(base) == nullptr) {
+        reading.problem = "unknown game '" + std::string{base} + "'";
+        return reading;
+    }
+    const auto [entry, index] = bound_parameter(registry::registry_for(base), option.path);
     if (entry == nullptr || index < 0) {
         reading.problem = std::string{"unknown parameter"};
         return reading;
@@ -2557,6 +2799,21 @@ std::optional<MatchOption> parse_match_option(std::string_view text) {
     if (equals == std::string_view::npos)
         return std::nullopt;
     return MatchOption{std::string{text.substr(0, equals)}, std::string{text.substr(equals + 1)}};
+}
+
+std::string_view named_base_game(std::span<const uint8_t> text) {
+    Node root{};
+    formats::oamod::ReadError read_error{};
+    if (!formats::oamod::read_document(text, root, read_error))
+        return base_game_id;
+    const Node* requires_node = formats::oamod::find_entry(root, "requires");
+    if (requires_node == nullptr || requires_node->kind != NodeKind::mapping)
+        return base_game_id;
+    const Node* base = formats::oamod::find_entry(*requires_node, "base");
+    if (base == nullptr || base->kind != NodeKind::string)
+        return base_game_id;
+    const BaseGame* named = find_base_game(base->text);
+    return named != nullptr ? named->id : base_game_id;
 }
 
 ResolveResult resolve_profile(

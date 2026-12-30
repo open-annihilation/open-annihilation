@@ -49,7 +49,8 @@ folder. The main thread reads snapshots. Nothing here installs a package.
   that number.
 - `read_pinged`, `write_pinged` and `ping_due` keep the report's hour.
   `ping_body` is the report's JSON: the version, the package id, the
-  channel, the install ID and the trigger, `manual` for an asked check.
+  channel, the install ID, the trigger, `manual` for an asked check, and
+  the game that was open, `ta` or `tak`, left out when none was.
   `local_address` is `localhost` or a 127 address, where an unattended run
   or a test feed reports. `build_reports` is true only for a build with no
   version label whose package id is one of `reported_platforms`. `Pinger` posts one report on a worker thread
@@ -107,6 +108,135 @@ folder. The main thread reads snapshots. Nothing here installs a package.
   the receipt the helper leaves: its steps, its `Outcome`, the versions and
   the times. `failed_outcome`, `holds_release` and `failure_outcome` read
   and decide outcomes. This module does not install a package.
+
+## In a running game
+
+`UpdateFlow` ([flow.hpp](include/oa/app/update/flow.hpp); `flow_question.cpp`,
+`flow_install.cpp` and `flow_check.cpp`), in the library `oa-app-update-flow`,
+is the way of a new release in a running game, one implementation for both
+games. It keeps what it knows in an `UpdateRecord` and stands in an
+`UpdateGame`, which says where the player is, holds the preferences and the OA
+layer, and does what only the game can. Total Annihilation's
+[runtime](../../totala/app/README.md#updates) gives it that game, and
+`ShellUpdates` gives it Kingdoms (below). [docs/updates.md](../../../docs/updates.md)
+says what the player sees. Every screen reads one state, so the menu pill, the
+update centre, the prompts, Settings › Updates and the headers name one state
+with one size.
+
+- **The state.** `UpdateFlow::centre_now` gathers `update::CentreInputs`
+  (the check's snapshot and its failure, the offer, the skipped, held and
+  scheduled releases, the download's snapshot with its bytes and rate, the
+  route, `--updated-from` and `--rolled-back-from`, the state file's
+  confirmation and kept version, and the helper's receipt) and returns
+  `update::centre_state`: one stage, its versions, its bytes, its percent
+  and the actions it allows. The size is the file the route downloads.
+- **The actions.** `UpdateFlow::take_action` carries out one: Check
+  now starts a check; Download update starts the download, or opens the
+  release's page where this copy cannot install it; Pause and Resume stop
+  and carry on the download; Cancel download discards it, keeping nothing,
+  and takes back its schedule; Install when I quit writes the schedule;
+  the install-now action, named for the route, writes it and quits;
+  Don't install when I quit clears it; Skip this version and Try this
+  version write and clear the skip; Try again clears a held release and
+  starts the download again, or checks again after a failed check; Show
+  details shows the recovery screen; Show the log opens the updates
+  folder; Open the release page opens the release's page, and Open the
+  download page, for a release installed by hand, the feed's install page;
+  What's new opens the release's own page;
+  Roll back… asks the roll back question; Keep it ready and Later change
+  nothing. Each preference written is flushed at once.
+- **The update screens' header** (`update_header`): every update question
+  reads "OPEN ANNIHILATION" then its second word, as Settings' header does:
+  "VERSION {version} AVAILABLE" on the offer, the system-wide copy's notice
+  and the packager's, "VERSION {version} READY" on the ready prompt, and
+  "UPDATES" on the update centre, the recovery screen, the roll back's
+  question, Back on, the Updated notice, the move to Applications and the
+  page a Steam Deck names, whose state's words are their lead.
+- **The offer** (`flow_question.cpp`, the question `prompt`, its
+  buttons `skip`, `later` and `update`) asks at the settled main menu, and
+  waits through a match, Settings and a message box: the header OPEN
+  ANNIHILATION VERSION {version} AVAILABLE, the size, the release's notes in a What's new box and
+  the reassurance; Skip this version (quiet, at the left), Later (Escape)
+  and Download update. A release installed by hand (`feed::Offer::by_hand`:
+  this copy is below the package's or the release's `from` and the feed
+  names an install page) says so in place of the size, leaves out the
+  match's pause, and its last button is Open the download page. A release
+  held after it failed to install, and one already downloaded, do not ask.
+- **The menu pill** (`update-pill`, not modal) shows the update centre's
+  short form at the main menu's top right, clear of the game's own
+  buttons, or under the OA buttons while an extension's overlay has put
+  them at the top; it hides off the main menu, in a match and under a
+  modal screen. It shows while a download moves ("0.8.8 · 41%", its bar
+  and Pause), is paused (its bar amber and Resume), is being checked, is
+  ready (Install…, which asks the ready prompt again), is scheduled
+  (Change) or stopped (Try again). A press on the pill opens the update
+  centre, a question (`update-centre`) with the state's heading as its
+  lead, its detail, the bar, its note and its actions as buttons, the first in the
+  accent, then Close; it follows the state while it shows, Pause turning
+  into Resume.
+- **The ready prompt** (`ready-update`) asks once a download is ready: a
+  callout "Downloaded and checked · {size}", a box listing the three
+  answers with their notes, and Keep it ready (Escape, `keep-ready`), the
+  install-now action (`restart-now`: Install and restart, Open the
+  installer on the macOS installer route, Close the game on a Steam Deck)
+  and Install when I quit (`when-i-quit`, marked). A quit installs only a
+  release scheduled for it, or `--update-and-quit`
+  (`UpdateFlow::hand_off_requested`); quitting otherwise never installs. Nor
+  does a quit hand a release over (`UpdateFlow::hand_off_stopped`,
+  `update::hand_off_stop`) while the release is held, while a helper's
+  receipt is running and under ten minutes old, or when the receipt is not
+  the one this run read at its start or showed at the menu: a helper that
+  another copy of the game started has run since. That copy may have
+  scheduled the same release, and its helper may have left the files
+  half-moved; a second hand-off would try the same files again. The copy
+  closes as usual and starts nothing. Its schedule is taken back as the
+  recovery screen takes it back: a release that helper could not install
+  is held, and one it installed is spent; a helper still at work keeps it.
+  The next start shows that helper's receipt once, as it shows any. A
+  journal or a setup's marker that came with the receipt this run read is
+  left for the next helper, which puts it back before it moves anything.
+- **The recovery screen** (`update-receipt`) shows a receipt the helper
+  left that did not end well, once, at the first settled menu: the
+  outcome's words as its lead, a callout, What happened with each step
+  marked done or failed, To put the game right where recovery did not
+  finish, and Show the log, Try again where the release can be tried again,
+  and Continue (`ok`). It marks the receipt shown, holds the release and
+  takes back its schedule. The Updated notice (`updated-notice`, a
+  question with OK alone, `ok`) says once that this start replaced an
+  older version.
+- **The roll back's question** (`update-previous`,
+  `settings::updates::roll_back_question`) shows what comes back and what
+  stays as it is, a caution, and Cancel (marked) and Roll back and restart
+  (a danger button), which quits for the helper to put the kept version
+  back.
+- **Settings › Updates.** Each frame `UpdateFlow::paint` fills the
+  page's card from the state: "Installed {version}", or "Installed
+  {version} · Testing channel" while the run reads the testing channel, the heading, the
+  detail, the bar and its paused look, the note and the actions as buttons
+  (Roll back… stays Previous version's; Later and Keep it ready, which ask
+  nothing of a page that stays open, are left out); a card's button
+  returns `DialogAction::update_action` with `Dialog::update_act`, which
+  the host hands to `UpdateFlow::take_button`. It also fills Updates' badge in
+  the section list ("41%" while a download moves or is paused, "ready"
+  while a release is ready or scheduled, `Dialog::updates_badge`), and
+  `UpdateFlow::header_note` gives the pill's words to Settings' header and the
+  Library's.
+- **While Kingdoms plays** `ShellUpdates` ([shell_updates.hpp](include/oa/app/update/shell_updates.hpp)) runs the same
+  check on the same schedule (`UpdateSchedule`, [schedule.hpp](include/oa/app/update/schedule.hpp)) and
+  the same flow. Kingdoms reaches it by `GameServices::updates`: each frame it
+  says where it stands and which layer its windows show on
+  (`game_switch::UpdateScene`), and it closes when `tick` asks it to. The
+  run loop then stores the game played last and calls
+  `ShellUpdates::finish`, which hands the release or the way back to the
+  helper.
+- **The report of a check** (`UpdateFlow::follow_check`): both games send it
+  when the feed names an address for it. `UpdateGame::reported_name` is the
+  game it names, `ta` or `tak`, for reference only.
+- **The start after it** (`restart_arguments`, [start_count.hpp](include/oa/app/update/start_count.hpp))
+  names the game only when the command line named it; any other start goes to
+  the game played last by itself. macOS and Windows count an unconfirmed start
+  of either game (`guard_unconfirmed_start`), and either game's main menu
+  confirms it.
 
 ## State
 
@@ -191,7 +321,3 @@ work and one cut short, a held release, and the facts read from a folder.
 - The channels are `stable` and `testing`.
 - `rollout` and the oldest version that may play online are not acted on.
   That waits for 0.9.
-- The update centre's state is decided here, and the menu pill and the
-  redrawn Settings › Updates that show it with Pause, Cancel and the
-  scheduling buttons are later work; the screens that exist read it where
-  they can.

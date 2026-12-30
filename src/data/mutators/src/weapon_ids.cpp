@@ -6,6 +6,7 @@
 // free, then takes free ids for its other weapons. Nothing is written when
 // one weapon cannot be numbered.
 #include "oa/data/mutators/weapon_ids.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tdf/edit.hpp"
@@ -18,6 +19,9 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace {
 
 namespace rules = oa::data::mutation_rules;
@@ -38,18 +42,6 @@ std::string fold_copy(std::string_view text) {
     for (std::size_t offset = 0; offset < text.size(); ++offset)
         folded[offset] = fold_ascii(static_cast<unsigned char>(text[offset]));
     return folded;
-}
-
-/// Reports whether two names match without regard to ASCII case.
-bool same_text(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t offset = 0; offset < left.size(); ++offset) {
-        if (fold_ascii(static_cast<unsigned char>(left[offset])) !=
-            fold_ascii(static_cast<unsigned char>(right[offset])))
-            return false;
-    }
-    return true;
 }
 
 /// The id a section asks for, when it is from 1 to `weapon_types` - 1.
@@ -110,7 +102,7 @@ Placed place_weapon(
         placed.has_request = requested_id(section, weapon_types, placed.request);
     };
     for (const std::size_t doc_index : docs) {
-        if (same_text(documents.at(doc_index).path, weapon.path))
+        if (iequals(documents.at(doc_index).path, weapon.path))
             take(doc_index);
     }
     for (const std::size_t doc_index : docs)

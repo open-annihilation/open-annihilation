@@ -404,6 +404,15 @@ void open_active_screen(MainFrame* frame) {
     Window* screen = frame->active_screen;
     if (screen == nullptr)
         return;
+    if (frame->console_screen == console_screen::quickplay) {
+        // Matchmaking belongs to the frame, so hiding Battle or Chat alone
+        // leaves its dialog holding Tab behind Quick Play. Keep the queue.
+        if (Window* dialog = matchmaking_dialog_find(frame->owner)) {
+            dialog->visible = 0;
+            dialog->modal = 0;
+            dialog->focus_return = nullptr;
+        }
+    }
     if (frame->screen_open != nullptr)
         frame->screen_open(screen);
     else

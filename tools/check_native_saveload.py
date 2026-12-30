@@ -56,23 +56,22 @@ baseline_profile_text does): it must save the same world. Its save holds the
 profile's ModProfile account, so a run without the profile refuses it and a
 run under the profile loads it into the same world; run A's own save, which
 has no such account, loads under the profile too.
+
+A save over run A's with too little room for the file fails, and leaves run A's
+save and the note beside it as they were.
 """
-import argparse
 import importlib.util
 import os
 from pathlib import Path
 import re
-import shlex
 import struct
-import subprocess
 import tempfile
 import zlib
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+import native_offline
+from native_offline import preferences_text, RUNNER
+
 
 # Wall-time limit per game run; generous because a loaded machine stretches
 # the headless checks without extra CPU work.
@@ -121,12 +120,6 @@ CAMPAIGN_SAVE_UNIT_LIMIT = 500
 UNBUILDABLE_UNIT_LIMIT = 7000
 # The Unit limit setting of a skirmish that plays above the default.
 SETTING_UNIT_LIMIT = 500
-# A preferences file's first line, and the Unit limit setting's key.
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-    '"open-annihilation.content-updates" "never"'
-)
 UNIT_LIMIT_KEY = "open-annihilation.unit-limit"
 REFUSED_LIMIT = "unit limit out of range"
 
@@ -272,12 +265,12 @@ def edit_unit_limit(source, target, limit):
     target.write_bytes(bytes(edited))
 
 
-def launch(native, game_dir, profile, cwd, *extra):
-    return subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--preferences-file", str(profile), *extra],
-        cwd=cwd, timeout=RUN_TIMEOUT_SECONDS, check=False, capture_output=True, text=True,
-    )
+def launch(native, game_dir, profile, cwd, *extra, room=None):
+    command = [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
+               "--headless-check", "--preferences-file", str(profile), *map(str, extra)]
+    if room is not None:
+        command = native_offline.with_room(command, room)
+    return native_check.finished(command, cwd=cwd, timeout=RUN_TIMEOUT_SECONDS)
 
 
 def run(native, game_dir, profile, cwd, *extra):
@@ -308,6 +301,17 @@ def run(native, game_dir, profile, cwd, *extra):
             raise SystemExit(f"{kind} dropped state of {count} unit parts")
     return (int(match.group(1)), int(match.group(2)), match.group(3), int(orders.group(1)),
             missions, features.groups(), tuple(int(limit) for limit in limits.groups()))
+
+
+def check_full_disk(native, game_dir, profile, cwd, save):
+    """A save with no room for the whole file fails, and the old one and its note stay."""
+    before = {path: path.read_bytes() for path in save.parent.iterdir()}
+    result = launch(native, game_dir, profile, cwd, "--match-ticks", "1", "--save-after", "1",
+                    "--save-file", str(save), room=save.stat().st_size)
+    if result.returncode == 0 or "save failed: Could not write" not in result.stderr:
+        raise SystemExit(f"a save without room did not fail\n{result.stdout}\n{result.stderr}")
+    if {path: path.read_bytes() for path in save.parent.iterdir()} != before:
+        raise SystemExit("a save without room changed the files that were there")
 
 
 # The engine's registry, from which the baseline profile is written.
@@ -424,7 +428,7 @@ def check_setting_unit_limit(native, game_dir, cwd):
     run whose setting is the default."""
     scratch = Path(cwd)
     profile = scratch / "unit-limit-setting.conf"
-    profile.write_text(f'{PREFERENCES_HEADER}\n"{UNIT_LIMIT_KEY}" "{SETTING_UNIT_LIMIT}"\n')
+    profile.write_text(preferences_text((UNIT_LIMIT_KEY, str(SETTING_UNIT_LIMIT))))
     save = scratch / "savegame" / "unit-limit-setting.sav"
     saved = run(native, game_dir, profile, cwd, "--combat", str(COMBAT_UNITS), "--give-orders",
                 "--match-ticks", str(SAVE_TICK), "--save-after", str(SAVE_TICK),
@@ -437,7 +441,7 @@ def check_setting_unit_limit(native, game_dir, cwd):
         raise SystemExit(f"a skirmish at {SETTING_UNIT_LIMIT} saved maxunits "
                          f"{saved_unit_limit(save)}")
     fresh = scratch / "unit-limit-default.conf"
-    fresh.write_text(f"{PREFERENCES_HEADER}\n")
+    fresh.write_text(preferences_text())
     loaded = run(native, game_dir, fresh, cwd, "--load", str(save), "--match-ticks", "0")
     if loaded != saved:
         raise SystemExit(f"the save at {SETTING_UNIT_LIMIT} loads at limits {loaded[6]} digest "
@@ -452,15 +456,10 @@ def check_setting_unit_limit(native, game_dir, cwd):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    scratch_root = args.scratch_root.resolve()
-    scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(__doc__)
+    native = args.native
+    game_dir = args.game_dir
+    scratch_root = args.scratch_root
     with tempfile.TemporaryDirectory(prefix="native-saveload-", dir=scratch_root) as temporary:
         profile = Path(temporary) / "preferences.conf"
         save = Path(temporary) / "savegame" / SAVE_NAME
@@ -488,6 +487,8 @@ def main():
                 f"orders {saved[3]} {saved[4]} features {saved[5]}, loaded tick {loaded[0]} "
                 f"units {loaded[1]} digest {loaded[2]} orders {loaded[3]} {loaded[4]} "
                 f"features {loaded[5]}")
+        if os.name == "posix":
+            check_full_disk(native, game_dir, profile, temporary, save)
         resumed = run(native, game_dir, profile, temporary,
                       "--load", str(save), "--match-ticks", str(RESUME_TICKS))
         if resumed[0] != SAVE_TICK + RESUME_TICKS or resumed[1] == 0:
@@ -542,4 +543,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    native_check.run(main, "saveload")

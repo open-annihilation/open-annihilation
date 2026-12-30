@@ -13,6 +13,7 @@
 
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oabrain.hpp"
+#include "oa/app/package_install/prompts.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
 #include "oa/formats/png.hpp"
@@ -46,6 +47,13 @@ namespace raw = oa::test::raw_zip;
 namespace sha = oa::base::sha256;
 namespace zip = oa::formats::zip;
 using install::Change;
+
+/// Returns the kind the tests install, whose words the prompts show.
+///
+/// @return the brain kind
+const install::PackageKind& tested_kind() {
+    return *install::find_kind("oabrain");
+}
 
 /// The brain the tests install.
 constexpr std::string_view kId = "steady-commander";
@@ -357,7 +365,7 @@ void expect_refused(
     const auto opened = install::open_package(file);
     OA_CHECK(!opened.package);
     OA_CHECK(opened.problem.refusal == refusal);
-    const std::string sentence = oabrain::refusal_text(opened.problem);
+    const std::string sentence = install::refusal_text(tested_kind(), opened.problem);
     OA_CHECK(sentence.find(phrase) != std::string::npos);
     if (sentence.find(phrase) == std::string::npos)
         std::fprintf(stderr, "refusal: %s\n", sentence.c_str());
@@ -429,8 +437,9 @@ void test_installs(const Scratch& scratch) {
     same.version = "1.0";
     same.revision = 0;
     same.origin = file_origin();
-    const install::PackagePrompt reinstall =
-        oabrain::question_prompt(again.plan, same, "steady-commander-1.0.oabrain", brains, true);
+    const install::PackagePrompt reinstall = install::question_prompt(
+        tested_kind(), again.plan, same, "steady-commander-1.0.oabrain", brains, true
+    );
     OA_CHECK(reinstall.prompt.title == "REINSTALL BRAIN");
     OA_CHECK(!reinstall.prompt.paragraphs.empty());
     OA_CHECK(reinstall.prompt.paragraphs[0].text.find("revision 0") != std::string::npos);
@@ -507,8 +516,9 @@ void test_catalogue(const Scratch& scratch) {
     harbour.name = "Steady Commander";
     harbour.version = "2.0";
     harbour.origin = catalogue_origin("harbour", 1, {});
-    const install::PackagePrompt prompt =
-        oabrain::question_prompt(other.plan, harbour, "steady-commander-2.oabrain", brains, false);
+    const install::PackagePrompt prompt = install::question_prompt(
+        tested_kind(), other.plan, harbour, "steady-commander-2.oabrain", brains, false
+    );
     OA_CHECK(prompt.prompt.title == "REPLACE BRAIN");
     OA_CHECK(!prompt.prompt.paragraphs.empty());
     OA_CHECK(
@@ -536,7 +546,7 @@ void test_not_a_pack(const Scratch& scratch) {
     problem.refusal = refused.plan.refusal;
     problem.subject = std::string(kId);
     OA_CHECK(
-        oabrain::refusal_text(problem) ==
+        install::refusal_text(tested_kind(), problem) ==
         "The folder steady-commander does not hold this brain. It is left as it is."
     );
     std::ifstream in(notes, std::ios::binary);
@@ -699,7 +709,7 @@ void test_networks_too_large(const Scratch& scratch) {
     OA_CHECK(opened.problem.refusal == install::Refusal::networks_too_large);
     OA_CHECK(opened.problem.size_bytes == each * 2);
     OA_CHECK(opened.problem.limit_bytes == static_cast<uint64_t>(brain::most_network_bytes));
-    const std::string sentence = oabrain::refusal_text(opened.problem);
+    const std::string sentence = install::refusal_text(tested_kind(), opened.problem);
     OA_CHECK(sentence.find("more than the") != std::string::npos);
     if (sentence.find("more than the") == std::string::npos)
         std::fprintf(stderr, "refusal: %s\n", sentence.c_str());
@@ -734,7 +744,7 @@ void test_network_mismatch(const Scratch& scratch) {
     OA_CHECK(!refused.result.changed);
     OA_CHECK(refused.problem.refusal == install::Refusal::network_mismatch);
     OA_CHECK(refused.problem.subject == "nets/threat.oann");
-    const std::string sentence = oabrain::refusal_text(refused.problem);
+    const std::string sentence = install::refusal_text(tested_kind(), refused.problem);
     OA_CHECK(sentence.find("does not match the SHA-256") != std::string::npos);
     OA_CHECK(read_bytes(folder / "nets" / "threat.oann") == network_before);
     const auto origin_after = install::read_origin(folder);
@@ -934,8 +944,9 @@ void test_installed_prompt() {
     install::Incoming incoming{};
     incoming.name = "Steady Commander";
     incoming.version = "1.0";
-    const install::PackagePrompt made =
-        oabrain::installed_prompt(incoming, fs::path("Brains") / "steady-commander", true);
+    const install::PackagePrompt made = install::installed_prompt(
+        tested_kind(), incoming, fs::path("Brains") / "steady-commander", true
+    );
     OA_CHECK(made.prompt.title == "BRAIN INSTALLED");
     OA_CHECK(!made.prompt.paragraphs.empty());
     OA_CHECK(
@@ -955,7 +966,8 @@ void test_installed_prompt() {
     OA_CHECK(open_folder && ok);
     install::ChangeResult result{};
     result.changed = true;
-    const install::PackagePrompt updated = oabrain::updated_prompt(
+    const install::PackagePrompt updated = install::updated_prompt(
+        tested_kind(),
         Change::replace,
         incoming,
         install::InstalledPackage{},

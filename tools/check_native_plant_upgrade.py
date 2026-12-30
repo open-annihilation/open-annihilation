@@ -24,19 +24,14 @@ being set down, and each plant must stand on, armoured and switched on.
 it, or when the folder or the plant and upgrade types are missing, the check
 is skipped.
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+from native_check import fail
+
 
 SKIPPED = 77
 SEED = 4242
@@ -62,19 +57,8 @@ TRACE = re.compile(r"^tick=(\d+) slot=(\d+) type=(\d+) .*? state=0x([0-9a-f]+) .
 
 
 def run(arguments, workdir, name, stage, ticks):
-    (workdir / f"{name}.stage").write_text(stage)
-    preferences = workdir / f"{name}.conf"
-    preferences.write_text(native_offline.preferences_text())
-    command = [*RUNNER, str(arguments.native), "--game-dir", str(arguments.game_dir),
-               "--mod-dir", str(arguments.mod_dir), "--skip-intro", "--mute",
-               "--headless-check", "--seed", str(SEED), "--match-ticks", str(ticks),
-               "--stage", str(workdir / f"{name}.stage"), "--preferences-file",
-               str(preferences), "--trace-digest", str(workdir / f"{name}.trace"),
-               "--trace-units", str(workdir / f"{name}.units")]
-    result = subprocess.run(
-        command, cwd=workdir,
-        env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=900, check=False, capture_output=True, text=True, errors="replace")
+    result, units = play_stage(arguments.native, arguments.game_dir, workdir, name, stage, ticks,
+                               "--seed", SEED, mod_dir=arguments.mod_dir, status=None)
     if result.returncode != 0:
         for plant, upgrade, _ in PLANTS:
             for missing in (plant, upgrade):
@@ -82,12 +66,7 @@ def run(arguments, workdir, name, stage, ticks):
                     print(f"skipped: the mod has no {missing}")
                     raise SystemExit(SKIPPED)
         fail(result, f"the {name} run exited with {result.returncode}")
-    return result, workdir / f"{name}.units"
-
-
-def fail(result, message):
-    print(result.stdout + result.stderr, end="")
-    raise SystemExit(message)
+    return result, units
 
 
 def stage_text():
@@ -157,23 +136,14 @@ def upgrade_story(rows, plant, last_tick):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--mod-dir", default="", help="the mod's folder, holding its oamod.yaml")
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
+    arguments = native_check.arguments(
+        __doc__,
+        mod_dir={"default": "", "help": "the mod's folder, holding its oamod.yaml"})
     if not arguments.mod_dir or not (Path(arguments.mod_dir) / "oamod.yaml").is_file():
         print(f"skipped: no mod folder at '{arguments.mod_dir}'")
         raise SystemExit(SKIPPED)
-    # The runs start in the scratch folder.
-    arguments.native = arguments.native.absolute()
-    arguments.game_dir = arguments.game_dir.absolute()
     arguments.mod_dir = Path(arguments.mod_dir).absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="plant-upgrade-",
-                                     dir=arguments.scratch_root) as scratch:
+    with tempfile.TemporaryDirectory(prefix="plant-upgrade-", dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch).resolve()
         result, units = run(arguments, workdir, "plant-upgrade", stage_text(), TICKS)
         placed = [(int(slot), name) for slot, name, _, _ in UNIT_LINE.findall(result.stdout)]
@@ -206,4 +176,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "plant upgrade")

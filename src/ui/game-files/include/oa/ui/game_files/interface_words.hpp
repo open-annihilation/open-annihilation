@@ -7,6 +7,7 @@
 #pragma once
 
 #include <string_view>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::ui::game_files {
 
@@ -40,7 +41,9 @@ inline constexpr std::string_view interface_words[] = {
     "Checked: the game can start from these files.",
     "Checking",
     "Checking the copied files with the game's own check…",
+    "Choose a GOG Mac disk image or application, or the demo's installer.",
     "Choose a folder",
+    "Choose an installer",
     "Choose another file",
     "Choose another folder",
     "Choose archives",
@@ -48,7 +51,7 @@ inline constexpr std::string_view interface_words[] = {
     "Choose installer",
     "Choose the demo's installer",
     "Choose the folder again",
-    "Choose the folder that holds totala1.hpi.",
+    oa::platform::game_in_play().choose_folder_holding_marker,
     "Choose the game folder",
     "Choose the installer of the Total Annihilation demo (1997). The game recognises it, never "
     "runs it, and unpacks its {size} of game data.",
@@ -132,7 +135,7 @@ inline constexpr std::string_view interface_words[] = {
     "Open Annihilation plays the game from your own copy, as it does on a computer. It comes with "
     "no game data and downloads nothing: the files are copied onto this {device} once and stay "
     "here.",
-    "Pick the folder that holds totala1.hpi: {places}. It is checked, then copied in.",
+    oa::platform::game_in_play().pick_folder_holding_marker,
     "Play",
     "Play the 1997 demo",
     "Reading names and sizes only: nothing is copied or downloaded yet.",
@@ -176,8 +179,8 @@ inline constexpr std::string_view interface_words[] = {
     "The file picker did not open",
     "The folder can no longer be read",
     "The folder has changed",
-    "The folder may be missing totala1.hpi.",
-    "The folder that holds totala1.hpi: {places}.",
+    oa::platform::game_in_play().folder_may_be_missing_marker,
+    oa::platform::game_in_play().the_folder_holding_marker,
     "The folder that was there before is kept as Total Annihilation (old), {size}.",
     "The game plays without it.",
     "The new game files are used from the next start of Open Annihilation. Adding or removing "
@@ -217,10 +220,7 @@ inline constexpr std::string_view interface_words[] = {
     "Windows program or shortcut",
     "Windows programs, shortcuts, icons, manuals and help files",
     "You chose: {location}",
-    "You need the folder of an installed copy of Total Annihilation, the one that holds "
-    "totala1.hpi: about 1.1 GB with both expansions and the music. Installers of the full game are "
-    "Windows programs and cannot be used here; install the game on a computer and bring its "
-    "folder.",
+    oa::platform::game_in_play().game_folder_size_note,
     "a few seconds left",
     "a file",
     "a folder",
@@ -292,7 +292,7 @@ inline constexpr std::string_view interface_words[] = {
     "{n} mods",
     "{n} more",
     "{n} tracks",
-    "{problem} The folder may be missing totala1.hpi.",
+    oa::platform::game_in_play().problem_folder_may_be_missing_marker,
     "{size} free on this {device}.",
     "{size} is in {cloud} only and is downloaded while copying.",
     "{size} on this {device}",
@@ -303,6 +303,44 @@ inline constexpr std::string_view interface_words[] = {
     "{tracks} · optional",
     "{warning} Turning off {parts} would make them fit.",
 
+    // Demo downloads.
+    "Core Prime could not be reached. Choose a folder or installer, or try again later.",
+    "Demo downloads are off.",
+    "Download demo",
+    "Download the {demo} from Core Prime ({size}).",
+    "Downloading the demo",
+    "Enter this code on the verification page.",
+    "The demo download could not start.",
+    "Unpacking the demo…",
+
+    // TA: Kingdoms and the folder chooser.
+    "A full copy takes about 1 GB. Movies are optional.",
+    "Add your TA: Kingdoms files",
+    "Atlas of Darien",
+    "Choose a game folder",
+    "Choose the Kingdoms folder that holds data.hpi, {places}.",
+    "Choose the Kingdoms folder that holds data.hpi.",
+    "Copy your game folder into Open Annihilation's folder and name it Kingdoms. Wait for the copy "
+    "to finish.",
+    "Copying {size}. Keep Open Annihilation open until the copy ends.",
+    "Extra maps",
+    "Game folder found",
+    "Iron Plague",
+    "Kingdoms installers cannot be opened yet. Choose an installed game folder instead.",
+    "Open Annihilation plays from your installed folder without copying it.",
+    "TA: Kingdoms",
+    "The Boneyards and the Darien Crusades",
+    "The folder that holds data.hpi: {places}.",
+    "The game files are checked at every start.",
+    "Total Annihilation and TA: Kingdoms",
+    "Total Annihilation: Kingdoms",
+    "Unavailable",
+    "Use an installed Kingdoms folder for now.",
+    "Use this folder",
+    "extra maps",
+    "the Atlas of Darien",
+    "the Boneyards and the Darien Crusades",
+    "{steps}, named Kingdoms.",
 };
 
 } // namespace oa::ui::game_files

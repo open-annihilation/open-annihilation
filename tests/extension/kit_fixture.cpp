@@ -69,8 +69,16 @@
 // extension does not state one. Version 21 also adds
 // ScreenServices::main_menu_order_owns_key. This extension does not call it.
 // Version 21 also adds ScreenServices::bound_focus_action. This extension
-// does not call it.
-constexpr uint32_t kExtensionApiVersionFollowed = 22;
+// does not call it. Version 23: the kit's colour tokens read the active
+// tone set. It is not a hook, and this extension does not select one.
+// Version 24 moves take_option, check_options, switch_handler, text,
+// startup, ready, shutdown, frame and release_runtime onto the shell
+// table. This extension fills both tables. No hook was added.
+// Version 25 moves RGB drawing into the kit and keeps both hook tables.
+// Version 26 adds focus_chosen and dialog_opened to ScreenServices.
+// Version 28: the kit's colour tokens name tones, and the canvas an extension
+// is handed carries the table they are read from. No hook was added.
+constexpr uint32_t kExtensionApiVersionFollowed = 28;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "
@@ -406,7 +414,7 @@ bool chip_shown(const Fixture& state) {
 ///
 /// @param ink the colour
 /// @return "rrggbb"
-std::string hex_colour(kit::Colour ink) {
+std::string hex_colour(oa::ui::paint::Rgba ink) {
     char digits[8]{};
     std::snprintf(digits, sizeof digits, "%02x%02x%02x", ink.r, ink.g, ink.b);
     return digits;
@@ -442,7 +450,7 @@ void draw_match_overlay(void* context, app::Runtime&, const app::MatchOverlay& o
         // both ok_tint (chip_colours); it has no accent outline.
         say("chip at " + std::to_string(left) + ',' + std::to_string(top) + ' ' +
             std::to_string(chip_width) + 'x' + std::to_string(chip_height) + " colour " +
-            hex_colour(kit::colour::ok_tint));
+            hex_colour(kit::colour::ok_tint.in(kit::olive_tones)));
     }
     top += chip_height + kOverlayGap * scale;
     overlay.draw_progress(
@@ -461,9 +469,14 @@ void draw_match_overlay(void* context, app::Runtime&, const app::MatchOverlay& o
 void oa_extension_init_kit_fixture(oa::app::Extension* table) {
     auto& state = kit_fixture::fixture_state();
     table->context = &state;
-    table->take_option = kit_fixture::take_option;
-    table->text = kit_fixture::text;
     table->register_screens = kit_fixture::register_screens;
     table->register_settings_pages = kit_fixture::register_settings_pages;
     table->draw_match_overlay = kit_fixture::draw_match_overlay;
+}
+
+void oa_extension_init_kit_fixture_shell(oa::app::ShellExtension* table) {
+    auto& state = kit_fixture::fixture_state();
+    table->context = &state;
+    table->take_option = kit_fixture::take_option;
+    table->text = kit_fixture::text;
 }

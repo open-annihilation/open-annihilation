@@ -1,0 +1,9 @@
+Total Annihilation: Kingdoms
+Archives mounted: 16
+Terrain: Inner Circle, 192x192 cells
+StartPos1: 28,164 cells
+Loading screen: 41% to 75%, movie picture 154 of 234
+Skirmish setup: 8 sides, 203 unit types, 39 feature types
+Unit pool: 1501 slots, 150 per seat, one spare
+Seat 0 (local, ARA), slots 1-150: StartPos1 28,164 cells, raw XZ 29360128,171966464, definition ARAKING #14, max health 16000
+Seat 1 (computer, TAR), slots 151-300: StartPos2 159,35 cells, raw XZ 166723584,36700160, definition TARNECRO #125, max health 16000

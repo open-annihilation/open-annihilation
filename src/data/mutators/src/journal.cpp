@@ -230,6 +230,34 @@ void append_place(std::string& line, const Conflict& conflict) {
 
 } // namespace
 
+std::string_view phase_word(Phase phase) noexcept {
+    switch (phase) {
+    case Phase::loadout:
+        return "loadout";
+    case Phase::manifest:
+        return "manifest";
+    case Phase::plan:
+        return "plan";
+    case Phase::files:
+        return "files";
+    case Phase::rules:
+        return "rules";
+    case Phase::hooks:
+        return "hooks";
+    case Phase::integrity:
+        return "integrity";
+    }
+    return "loadout";
+}
+
+std::string one_line(std::string text) {
+    for (char& byte : text) {
+        if (byte == '\n' || byte == '\r')
+            byte = ' ';
+    }
+    return text;
+}
+
 void Journal::order() {
     std::stable_sort(entries.begin(), entries.end(), entry_before);
 }

@@ -22,22 +22,17 @@
    folder, and a movie of a run that plays no match.
 """
 
-import argparse
 import json
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
 
 import apng_reader
 import check_apng_decoders
-import native_offline
+import native_check
+from native_check import require
+from native_offline import Failure
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
 
 MAP = "Ashap Plateau"
 SEED = "4242"
@@ -101,50 +96,13 @@ return hooks
 """
 
 
-class ScriptFailure(Exception):
-    """A play that did not do what the check asked."""
-
-
-def require(condition, output, message):
-    """Stops the check when a play did not do what it should."""
-    if condition:
-        return
-    print(output, end="" if output.endswith("\n") or output == "" else "\n")
-    raise ScriptFailure(message)
-
-
 def play(native, game_dir, work, name, arguments, headless=True):
     """One run with fresh preferences and its own user folder. Returns status and output."""
-    preferences = work / f"{name}.conf"
-    preferences.write_text(native_offline.preferences_text(), encoding="utf-8")
     user = work / f"user-{name}"
     user.mkdir(exist_ok=True)
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--preferences-file",
-        str(preferences),
-        "--user-folder",
-        str(user),
-        *(["--headless-check"] if headless else []),
-        *arguments,
-    ]
-    environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
-    result = subprocess.run(
-        command,
-        cwd=work,
-        env=environment,
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
+    return native_check.launch(
+        native, game_dir, work, name, *(["--headless-check"] if headless else []), *arguments,
+        rows=(), user_folder=user, timeout=RUN_TIMEOUT_SECONDS)
 
 
 def report_lines(output):
@@ -171,7 +129,7 @@ def read_track(path):
     """The track's header, frames and deaths."""
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     if not lines or lines[0].get("kind") != "header" or lines[-1].get("kind") != "end":
-        raise ScriptFailure("the track does not open with its header and close with its end")
+        raise Failure("the track does not open with its header and close with its end")
     frames = [line for line in lines if line["kind"] == "frame"]
     deaths = [line for line in lines if line["kind"] == "death"]
     return lines[0], frames, deaths, lines[-1]
@@ -287,15 +245,9 @@ def check_movie(path, track_path, movie_line, output):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    native = arguments.native.resolve()
-    game_dir = arguments.game_dir.resolve()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__)
+    native = arguments.native
+    game_dir = arguments.game_dir
     with tempfile.TemporaryDirectory(prefix="minimap-movie-", dir=arguments.scratch_root) as scratch:
         work = Path(scratch)
         package = work / "packages" / "walker"
@@ -390,8 +342,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (ScriptFailure, apng_reader.ApngError, check_apng_decoders.CheckFailure) as failure:
-        print(f"minimap movie check: {failure}")
-        raise SystemExit(1) from None
+    native_check.run(main, "minimap movie check")

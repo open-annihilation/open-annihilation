@@ -322,6 +322,21 @@ int main() {
     past.draw_limit = 4096;
     CHECK(!plan_turned_tiles(past).fits);
 
+    // A zoom with no whole map pixel near a light square still splits: the
+    // tiles start on the light squares alone, and cover the photo once.
+    TurnedTileRequest between;
+    between.width = 7680;
+    between.height = 4320;
+    between.zoom = 5.4871F;
+    between.draw_limit = 4096;
+    const TilePlan apart = plan_turned_tiles(between);
+    CHECK(apart.fits && apart.tiles.size() > 1);
+    CHECK(covers_once(apart, 7680, 4320));
+    for (const Tile& tile : apart.tiles) {
+        CHECK(tile.draw_x % kLiveLightTile == 0 && tile.draw_y % kLiveLightTile == 0);
+        CHECK(tile.draw_width <= 4096 && tile.draw_height <= 4096);
+    }
+
     TurnedTileRequest odd;
     odd.width = 1600;
     odd.height = 1600;

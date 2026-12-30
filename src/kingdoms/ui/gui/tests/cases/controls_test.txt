@@ -1,0 +1,17 @@
+open-annihilation reference cases, format 1
+checksum f23ea66d69bd31f7
+What the game does in fixed cases, for controls_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+checked_up cases 10
+self	box_state	result
+0:0	-1	0
+0:0	0	0
+0:0	1	0
+0:0	2	0
+0:0	3	0
+0:0	4	1
+0:0	5	0
+0:0	260	0
+0:0	65540	0
+0:0	-2147483644	0

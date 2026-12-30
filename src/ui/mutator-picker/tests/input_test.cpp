@@ -6,7 +6,7 @@
 // controls and read-only. After every input, every prerequisite still stands
 // above the On mutators that need it.
 //
-// The synthetic font is picker_fixture::fonts.
+// The synthetic font is picker_checks::fonts.
 
 #include "oa/test/check.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -36,7 +36,12 @@ namespace {
 namespace kit = oa::ui::kit;
 namespace picker = oa::ui::mutator_picker;
 namespace lib = oa::ui::library;
-using picker_fixture::fonts;
+using picker_checks::centre_of;
+using picker_checks::find_named;
+using picker_checks::fonts;
+using picker_checks::has_room;
+using picker_checks::press_area;
+using picker_checks::same_rect;
 
 /// The On ids, top to bottom.
 ///
@@ -95,29 +100,12 @@ void expect_ids(
     OA_CHECK(ids == expected);
 }
 
-/// Returns a list's control of a name, or null.
-///
-/// @param list the display list
-/// @param name the name
-/// @return the control
-const kit::Control* find_named(const kit::DisplayList& list, std::string_view name) {
-    return kit::control_of(list, kit::control_named(list, name));
-}
-
 /// Tells whether a press can reach a control.
 ///
 /// @param control the control
 /// @return true when some of its press area shows
 bool shown_press(const kit::Control* control) {
-    return control != nullptr && picker_fixture::has_room(picker_fixture::press_area(*control));
-}
-
-/// Returns the centre of a rectangle. The right and bottom edges are outside it.
-///
-/// @param rect the rectangle
-/// @return a point inside it when it has room
-kit::Point centre_of(const kit::Rect& rect) {
-    return {rect.x + rect.width / 2, rect.y + rect.height / 2};
+    return control != nullptr && has_room(press_area(*control));
 }
 
 /// The screen and the input, laid out again whenever an input asks.
@@ -317,7 +305,7 @@ bool focus_name(Session& session, std::string_view name) {
 /// @param row the row
 /// @return the point
 kit::Point row_body(const Session& session, const kit::Control& row) {
-    const kit::Rect area = picker_fixture::press_area(row);
+    const kit::Rect area = press_area(row);
     for (int32_t column = area.x + 4; column < area.x + area.width - 4; column += 4) {
         const kit::Point at{column, area.y + area.height / 2};
         const kit::Control* hit = kit::control_of(session.list, kit::hit(session.list, at));
@@ -404,7 +392,7 @@ picker::ScreenResult tap(Session& session, std::string_view name, std::optional<
     OA_CHECK(shown_press(control));
     if (!shown_press(control))
         return {};
-    const kit::Point pressed = at ? *at : centre_of(picker_fixture::press_area(*control));
+    const kit::Point pressed = at ? *at : centre_of(press_area(*control));
     session.pointer(picker::PointerKind::down, 1, pressed, 0);
     return session.pointer(picker::PointerKind::up, 1, pressed, 0);
 }
@@ -427,7 +415,7 @@ drag_grip(Session& session, std::string_view grip_name, Landing landing, int32_t
     OA_CHECK(shown_press(grip));
     if (!shown_press(grip))
         return {};
-    const kit::Point from = centre_of(picker_fixture::press_area(*grip));
+    const kit::Point from = centre_of(press_area(*grip));
     session.pointer(picker::PointerKind::down, 1, from, reach);
     if (reach == 0) {
         const kit::Rect port = list_port(session);
@@ -527,7 +515,7 @@ kit::Point level_point(const Session& session, std::string_view name, std::size_
         return {};
     const kit::Item* item = levels_item(session.list, control->id);
     const auto* look = item == nullptr ? nullptr : std::get_if<kit::LevelsLook>(&item->look);
-    const kit::Rect shown = picker_fixture::press_area(*control);
+    const kit::Rect shown = press_area(*control);
     if (look == nullptr || look->level_width <= 0)
         return centre_of(shown);
     const int32_t column =
@@ -635,7 +623,7 @@ void release_outside(const kit::Frame& frame) {
     OA_CHECK(shown_press(grip));
     if (!shown_press(grip))
         return;
-    const kit::Point from = centre_of(picker_fixture::press_area(*grip));
+    const kit::Point from = centre_of(press_area(*grip));
     session.pointer(picker::PointerKind::down, 1, from, 0);
     const kit::Point inside{from.x, from.y + 3};
     session.pointer(picker::PointerKind::move, 0, inside, 0);
@@ -656,7 +644,7 @@ void drag_threshold(const kit::Frame& frame) {
     OA_CHECK(shown_press(grip));
     if (!shown_press(grip))
         return;
-    const kit::Point from = centre_of(picker_fixture::press_area(*grip));
+    const kit::Point from = centre_of(press_area(*grip));
     session.pointer(picker::PointerKind::down, 1, from, 0);
     session.pointer(picker::PointerKind::move, 0, {from.x, from.y + 2}, 0);
     OA_CHECK(!session.state.drag);
@@ -682,7 +670,7 @@ void auto_scroll(const char* where, const kit::Frame& frame) {
     OA_CHECK(grip != nullptr);
     if (grip == nullptr)
         return;
-    const kit::Point from = centre_of(picker_fixture::press_area(*grip));
+    const kit::Point from = centre_of(press_area(*grip));
     session.pointer(picker::PointerKind::down, 1, from, 0);
     const kit::Rect port = list_port(session);
     session.pointer(
@@ -743,7 +731,7 @@ void finger_drags_at_once(const kit::Frame& frame) {
     OA_CHECK(shown_press(grip));
     if (!shown_press(grip))
         return;
-    const kit::Point from = centre_of(picker_fixture::press_area(*grip));
+    const kit::Point from = centre_of(press_area(*grip));
     session.pointer(picker::PointerKind::down, 1, from, 12);
     OA_CHECK(session.state.drag.has_value());
     OA_CHECK(session.state.drag->id == "fast-builders");
@@ -777,6 +765,28 @@ void finger_scrolls_the_body(const kit::Frame& frame) {
     expect_ids(
         session.model, {"fast-builders", "scout-post", "gatehouse", "gatehouse-keep"}, "finger"
     );
+}
+
+/// A finger's tap on a row selects it and holds nothing after it: a move
+/// without a press scrolls nothing, and Escape leaves the picker.
+///
+/// @param frame the frame
+void finger_tap_holds_nothing(const kit::Frame& frame) {
+    Session session = open_at(frame, false);
+    add_off_rows(session, 40);
+    const kit::Control* row = find_named(session.list, row_name("fast-builders"));
+    OA_CHECK(shown_press(row));
+    if (!shown_press(row))
+        return;
+    const kit::Point at = row_body(session, *row);
+    constexpr int32_t reach = 8;
+    session.pointer(picker::PointerKind::down, 1, at, reach);
+    session.pointer(picker::PointerKind::up, 1, at, reach);
+    OA_CHECK(session.model.selected && *session.model.selected == "fast-builders");
+    const int32_t scroll = session.state.list_scroll;
+    session.pointer(picker::PointerKind::move, 0, {at.x, at.y - 3 * reach}, reach);
+    OA_CHECK(session.state.list_scroll == scroll);
+    OA_CHECK(session.key(kit::Key::escape).action == picker::PickerAction::cancel);
 }
 
 /// A tap on Scout Post's switch turns it off.
@@ -1286,7 +1296,7 @@ void option_controls(const kit::Frame& frame) {
     const kit::Control* slider = find_named(session.list, "mutators.option.range");
     OA_CHECK(shown_press(slider));
     if (shown_press(slider)) {
-        const kit::Rect area = picker_fixture::press_area(*slider);
+        const kit::Rect area = press_area(*slider);
         const kit::Point at{area.x + area.width - 2, area.y + area.height / 2};
         const picker::ScreenResult dragged = session.pointer(picker::PointerKind::down, 1, at, 0);
         OA_CHECK(dragged.action == picker::PickerAction::check);
@@ -1335,7 +1345,7 @@ void option_controls(const kit::Frame& frame) {
     }
     OA_CHECK(south != nullptr);
     if (south != nullptr) {
-        const kit::Point at = centre_of(picker_fixture::press_area(*south));
+        const kit::Point at = centre_of(press_area(*south));
         session.pointer(picker::PointerKind::down, 1, at, 0);
         const picker::ScreenResult chosen = session.pointer(picker::PointerKind::up, 1, at, 0);
         OA_CHECK(chosen.action == picker::PickerAction::check);
@@ -1365,7 +1375,7 @@ void read_only(const kit::Frame& frame) {
     const kit::Control* grip =
         find_named(session.list, row_name("fast-builders") + std::string(picker::name_grip_suffix));
     if (shown_press(grip)) {
-        const kit::Point from = centre_of(picker_fixture::press_area(*grip));
+        const kit::Point from = centre_of(press_area(*grip));
         session.pointer(picker::PointerKind::down, 1, from, 0);
         session.pointer(picker::PointerKind::move, 0, {from.x + 8, from.y + 8}, 0);
         session.pointer(picker::PointerKind::up, 1, {from.x + 8, from.y + 8}, 0);
@@ -1472,9 +1482,9 @@ void press_cut_switch(const kit::Frame& frame) {
     OA_CHECK(sw != nullptr && sw->enabled);
     if (sw == nullptr)
         return;
-    const kit::Rect shown = picker_fixture::press_area(*sw);
+    const kit::Rect shown = press_area(*sw);
     const int32_t half = sw->rect.height / 2;
-    OA_CHECK(picker_fixture::has_room(shown));
+    OA_CHECK(has_room(shown));
     OA_CHECK(sw->rect.y < shown_port.y + shown_port.height);
     OA_CHECK(sw->rect.y + sw->rect.height > shown_port.y + shown_port.height);
     OA_CHECK(shown.height + 2 >= half && shown.height <= half + 2);
@@ -1525,11 +1535,11 @@ MeasuredBar measure_bar(const kit::DisplayList& list, std::string_view bar_name,
             bottom = rect_bottom;
     };
     for (const kit::Item& item : list.items) {
-        if (picker_fixture::same_rect(item.clip, port))
+        if (same_rect(item.clip, port))
             grow(item.rect);
     }
     for (const kit::Control& control : list.controls) {
-        if (picker_fixture::same_rect(control.clip, port))
+        if (same_rect(control.clip, port))
             grow(control.rect);
     }
     if (!any)
@@ -1708,6 +1718,7 @@ int main() {
         auto_scroll(size.name, size.frame);
         finger_drags_at_once(size.frame);
         finger_scrolls_the_body(size.frame);
+        finger_tap_holds_nothing(size.frame);
         tap_switch(size.frame);
         tap_uninstalled(size.frame);
         move_with_up_and_down(size.frame);

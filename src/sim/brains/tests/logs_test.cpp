@@ -15,7 +15,7 @@
 #include "oa/sim/brains/classic.hpp"
 #include "oa/sim/brains/logs.hpp"
 #include "oa/sim/brains/seat.hpp"
-#include "oa/sim/brains/shadow.hpp"
+#include "oa/sim/match_brains/match_shadow.hpp"
 #include "oa/sim/state_hash.hpp"
 
 #include "lua.hpp"

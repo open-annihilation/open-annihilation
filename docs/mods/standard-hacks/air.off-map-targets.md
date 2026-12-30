@@ -56,7 +56,7 @@ Each machine applies the hits of its own players' shots; sight is worked out on 
 
 ### Implementation notes
 
-- `src/sim/match-runtime/src/off_map_targets.cpp`; `Match::unit_seen` reads the sight, and
+- `src/totala/sim/match-runtime/src/off_map_targets.cpp`; `Match::unit_seen` reads the sight, and
   `Match::resolve_projectile_contact` and `Match::detonate_area` the hits.
 - Tests: `match-mod-rules`.
 

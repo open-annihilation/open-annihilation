@@ -86,8 +86,26 @@ std::span<const Context> contexts() noexcept {
     return std::span<const Context>(k_contexts);
 }
 
+uint32_t context_bit(std::string_view name) noexcept {
+    const std::span<const Context> table = contexts();
+    for (std::size_t index = 0; index < table.size() && index < 32; ++index) {
+        if (table[index].name == name)
+            return uint32_t{1} << static_cast<uint32_t>(index);
+    }
+    return 0;
+}
+
 std::span<const std::string_view> conditions() noexcept {
     return std::span<const std::string_view>(k_conditions);
+}
+
+uint32_t condition_bit(std::string_view name) noexcept {
+    const std::span<const std::string_view> table = conditions();
+    for (std::size_t index = 0; index < table.size() && index < 32; ++index) {
+        if (table[index] == name)
+            return uint32_t{1} << static_cast<uint32_t>(index);
+    }
+    return 0;
 }
 
 std::span<const Family> families() noexcept {

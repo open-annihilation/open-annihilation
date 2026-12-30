@@ -34,6 +34,12 @@ namespace {
 
 } // namespace
 
+LimitsError check_limits(const MapSide& side) noexcept {
+    if (side.cells < base_map_side || side.cells > highest_map_side)
+        return LimitsError::map_side;
+    return LimitsError::none;
+}
+
 LimitsError check_limits(const Limits& limits, bool enhanced_mode) noexcept {
     const UnitsPerPlayer& units = limits.units_per_player;
     const uint16_t maximum =
@@ -67,6 +73,8 @@ LimitsError check_limits(const Limits& limits, bool enhanced_mode) noexcept {
         return LimitsError::weapon_types;
     if (limits.sides.count < base_sides || limits.sides.count > highest_sides)
         return LimitsError::sides;
+    if (const LimitsError map_side = check_limits(limits.map_side); map_side != LimitsError::none)
+        return map_side;
     return LimitsError::none;
 }
 

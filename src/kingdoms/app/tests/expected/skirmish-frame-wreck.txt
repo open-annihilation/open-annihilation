@@ -1,0 +1,26 @@
+@circle-setup@
+Setup SHA-256: 3067d01560e7d15115045ac3041dbbc45187b1e64cc7953e8a7ea20f8c44e3eb
+@circle-ground@
+Play area: 512x432 pixels.
+@circle-loading@
+LIVE slot 54 ARAKING #14 XYZ 29360128,4128768,171966464 facing 32768 health 16000
+LIVE slot 277 TARNECRO #59 XYZ 166723584,4128768,36700160 facing 32768 health 16000
+Requested match seed: 7
+@circle-approach@
+@circle-gate@
+Tick 6400: state 52fc4417, units 4, players 2, projectiles 0
+Tick 6500: state f0c34d77, units 3, players 2, projectiles 0
+Viewing seat 1, slot 277, build remaining 0.
+Feature model 5 at 360,191 layers 246,156..473,225 empty shadow projected
+Model slot 277 at 256,217 layers 229,144..282,245 empty shadow projected
+FINAL slot 54 ARAKING #14 XYZ 161845766,4128768,136848092 facing 23344 health 8586
+FINAL slot 264 tarlode #54 XYZ 134217728,4128768,38797312 facing 32768 health 5680
+FINAL slot 277 TARNECRO #59 XYZ 162022778,4259840,59464876 facing 2471 health 16000
+MOVE slot 54 final XYZ 161845766,4128768,136848092 arrived at tick 5175
+SEARCH worked 71 seeds 50 expansions 2858
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 2216,658 pixels, visible units: 1.
+Blood drawn: 0 drops, 152 ground spots.
+Mixed shroud cells: 80.
+Ticks run: 6550 of 6550.

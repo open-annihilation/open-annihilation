@@ -125,10 +125,22 @@ struct Family {
 /// @return the context table
 [[nodiscard]] std::span<const Context> contexts() noexcept;
 
+/// Returns the bit of a context.
+///
+/// @param name the context's id
+/// @return its bit over contexts(), or 0 when the table has no such name
+[[nodiscard]] uint32_t context_bit(std::string_view name) noexcept;
+
 /// Returns the condition names, in bit order.
 ///
 /// @return the condition table
 [[nodiscard]] std::span<const std::string_view> conditions() noexcept;
+
+/// Returns the bit of a condition.
+///
+/// @param name the condition's name
+/// @return its bit over conditions(), or 0 when the table has no such name
+[[nodiscard]] uint32_t condition_bit(std::string_view name) noexcept;
 
 /// Returns the load-time families.
 ///

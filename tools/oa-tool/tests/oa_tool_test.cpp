@@ -6,10 +6,12 @@
 // failures, the option parser and a group that the tool does not ship.
 
 #include "arguments.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "command.hpp"
 
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/png.hpp"
+#include "v2_bytes.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -22,6 +24,8 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
 
 struct Scratch {
     std::filesystem::path path;
@@ -225,11 +229,26 @@ void test_commands(const Scratch& scratch) {
     OA_CHECK(decode_png.status == oa::tool::exit_done);
     OA_CHECK(decode_png.out == "2x1 RGB -> " + decoded_png.string() + "\n");
     check_png_2x1(decoded_png);
+
+    const std::string stored_text = "version two\n";
+    const std::vector<uint8_t> stored(stored_text.begin(), stored_text.end());
+    const oa::hpi_test::V2File version_two[] = {{"gamedata/v2.tdf", stored, false, false, 1}};
+    const auto version_two_path = scratch.path / "version2.hpi";
+    write_bytes(version_two_path, oa::hpi_test::write_v2(version_two).bytes);
+    const auto listed_v2 = run({"list", version_two_path.string()});
+    OA_CHECK(listed_v2.status == oa::tool::exit_done);
+    OA_CHECK(listed_v2.out == "gamedata/v2.tdf\t" + std::to_string(stored.size()) + "\n");
+    const auto extracted_v2_path = scratch.path / "v2.tdf";
+    const auto extracted_v2 =
+        run({"extract", version_two_path.string(), "gamedata/v2.tdf", extracted_v2_path.string()});
+    OA_CHECK(extracted_v2.status == oa::tool::exit_done);
+    OA_CHECK(extracted_v2.out.empty());
+    OA_CHECK(read_bytes(extracted_v2_path) == stored);
 }
 
 void test_help() {
     const auto table = oa::tool::commands();
-    OA_CHECK(table.size() == 17);
+    OA_CHECK(table.size() == 19);
     OA_CHECK(table[0].name == "list");
     OA_CHECK(table[1].name == "extract");
     OA_CHECK(table[2].name == "hpi-omit");
@@ -247,6 +266,8 @@ void test_help() {
     OA_CHECK(table[14].name == "expansions");
     OA_CHECK(table[15].name == "interface-words");
     OA_CHECK(table[16].name == "replay");
+    OA_CHECK(table[17].name == "cob-listing");
+    OA_CHECK(table[18].name == "tnt-describe");
     // mutator diff is the fourth subcommand. tools-oa-tool checks this list.
     OA_CHECK(table[8].subcommands.size() == 4);
     OA_CHECK(table[8].subcommands[0].name == "pack");
@@ -327,7 +348,7 @@ void test_help() {
     OA_CHECK(expansions.status == oa::tool::exit_done);
     OA_CHECK(expansions.err.empty());
     OA_CHECK(contains(expansions.out, "boneyards\t110\n"));
-    OA_CHECK(contains(expansions.out, "cavedog-units\t6\n"));
+    OA_CHECK(contains(expansions.out, std::string(developer_units_id) + "\t6\n"));
     const auto expansions_extra = run({"expansions", "ridge"});
     OA_CHECK(expansions_extra.status == oa::tool::exit_usage);
     OA_CHECK(contains(expansions_extra.err, "run 'oa-tool help expansions'\n"));
@@ -468,6 +489,50 @@ void test_group() {
     OA_CHECK(contains(missing.err, "run 'oa-tool help kit missing'\n"));
 }
 
+void put_le32(std::vector<uint8_t>& bytes, std::size_t offset, uint32_t value) {
+    bytes[offset] = static_cast<uint8_t>(value);
+    bytes[offset + 1] = static_cast<uint8_t>(value >> 8U);
+    bytes[offset + 2] = static_cast<uint8_t>(value >> 16U);
+    bytes[offset + 3] = static_cast<uint8_t>(value >> 24U);
+}
+
+void test_cob_listing(const Scratch& scratch) {
+    std::vector<uint8_t> bytes(95, 0);
+    const uint32_t header[] = {6, 1, 0, 5, 0, 0, 72, 76, 80, 52, 80, 80, 1};
+    for (std::size_t index = 0; index < 13; ++index)
+        put_le32(bytes, index * 4, header[index]);
+    put_le32(bytes, 52, 0x10021001U);
+    put_le32(bytes, 56, 1);
+    put_le32(bytes, 60, 0x10072000U);
+    put_le32(bytes, 64, 0);
+    put_le32(bytes, 68, 0x10065000U);
+    put_le32(bytes, 72, 0);
+    put_le32(bytes, 76, 89);
+    put_le32(bytes, 80, 84);
+    const char text[] = "boom";
+    const char script[] = "Start";
+    for (std::size_t index = 0; index < 4; ++index)
+        bytes[84 + index] = static_cast<uint8_t>(text[index]);
+    for (std::size_t index = 0; index < 5; ++index)
+        bytes[89 + index] = static_cast<uint8_t>(script[index]);
+    const auto path = scratch.path / "sound.cob";
+    write_bytes(path, bytes);
+    const auto listed = run({"cob-listing", path.string()});
+    OA_CHECK(listed.status == oa::tool::exit_done);
+    OA_CHECK(listed.err.empty());
+    OA_CHECK(
+        listed.out == ".version 6\n"
+                      ".statics 0\n"
+                      ".string \"boom\"\n"
+                      "\n"
+                      ".script Start\n"
+                      "0000  PUSH_CONST           1\n"
+                      "0008  PLAY_SOUND           0\n"
+                      "0010  RETURN\n"
+                      "\n"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -476,5 +541,6 @@ int main() {
     test_help();
     test_parse();
     test_group();
+    test_cob_listing(scratch);
     return oa::test::check_exit_status();
 }

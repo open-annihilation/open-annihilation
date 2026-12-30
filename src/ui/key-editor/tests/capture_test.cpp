@@ -275,6 +275,44 @@ void wheel_with_modifiers() {
     }
 }
 
+/// A mouse command takes no key and a wheel command only a turn, and the box
+/// says so. A swap never gives the other command such a chord.
+void only_the_mouse_works_it() {
+    editor::Editor model(editor_fixture());
+    const auto refused = [&](const char* id, const editor::Capture& capture) {
+        const editor::CaptureStatus status = editor::capture_status(model, capture);
+        expect(status.refused && !status.ok_enabled, std::string(id) + " took the chord");
+        const std::string name = model.details(id).name;
+        return status.line.starts_with(name) ? status.line.substr(name.size()) : status.line;
+    };
+    editor::Capture select = begin("pointer.select");
+    editor::capture_key(select, model, key_event("KeyJ", 'j', 0, 10, true));
+    const std::string button = refused("pointer.select", select);
+    expect(button == " takes only a mouse button.", "the box says" + button);
+    editor::Capture zoom = begin("camera.zoom-in");
+    editor::capture_key(zoom, model, key_event("KeyJ", 'j', 0, 10, true));
+    const std::string turn = refused("camera.zoom-in", zoom);
+    expect(turn == " takes only a turn of the wheel.", "the box says" + turn);
+    editor::Capture key = begin("camera.zoom-in-key");
+    editor::capture_key(key, model, key_event("KeyJ", 'j', 0, 10, true));
+    expect(!editor::capture_status(model, key).refused, "Zoom in by key took no key");
+
+    // A saved layout has Select on J. Select takes Pan's button, and Pan is not given J.
+    editor::EditorInputs inputs = editor_fixture();
+    keys::LayoutBinding held;
+    held.action = "pointer.select";
+    held.chords = {parsed_chord("J")};
+    inputs.own.bindings.push_back(std::move(held));
+    editor::Editor saved(std::move(inputs));
+    editor::Capture swap = begin("pointer.select", 0);
+    swap.chord = parsed_chord("MouseMiddle");
+    swap.state = editor::CaptureState::clash;
+    expect(
+        editor::apply_capture(saved, swap, editor::ClashChoice::swap).applied, "the swap failed"
+    );
+    expect(saved.details("pointer.pan").chords.empty(), "Pan was given a key");
+}
+
 /// Letter or place follows the registry, and the prompt can switch either, and the gesture.
 void means_and_gestures() {
     editor::Editor model(editor_fixture());
@@ -469,6 +507,8 @@ void refused_and_settings() {
 void tab_is_not_a_clash() {
     const editor::Editor model(editor_fixture());
     const keys::Chord tab = parsed_chord("Tab");
+    expect(shows_chord(model, "select.next-primary", "Tab"), "Next primary lost Tab");
+    expect(shows_chord(model, "game.team-menu", "Tab"), "Allies menu lost Tab");
     const std::vector<keys::Clash> single = model.clashes_for("select.next-primary", tab);
     const std::vector<keys::Clash> allies = model.clashes_for("game.team-menu", tab);
     expect(
@@ -1149,6 +1189,39 @@ void find_by_key() {
     expect(typing.prompt == editor::Prompt::none, "typing opened a prompt");
 }
 
+/// Find by key names a menu button too, and Open › shows it in the list:
+/// All actions leaves the menu buttons out, so its own category opens.
+void find_by_key_names_a_menu_button() {
+    editor::EditorInputs inputs = editor_fixture();
+    keys::GuiKey button;
+    button.action = "gui.mainmenu.single";
+    button.caption = "SINGLE";
+    button.menu = "Mainmenu";
+    button.letter = U'J';
+    inputs.mod.keys.push_back(std::move(button));
+    editor::Editor model(std::move(inputs));
+    const kit::Frame frame = frame_for(1280, 720, 100);
+    editor::ScreenState state;
+    state.prompt = editor::Prompt::find;
+    state.finding.chord = parsed_chord("J");
+    const std::vector<editor::ChordUse> uses = editor::find_by_chord(model, *state.finding.chord);
+    std::size_t place = 0;
+    while (place < uses.size() && uses[place].id != "gui.mainmenu.single")
+        ++place;
+    expect(place < uses.size(), "J did not list the menu button it presses");
+    if (place == uses.size())
+        return;
+    const kit::DisplayList list = editor::editor_layout(model, state, frame, fonts());
+    const std::string row = std::string(editor::name_find_row_prefix) + std::to_string(place + 1);
+    if (const std::optional<kit::Point> at = centre_named(list, row))
+        click_at(model, state, list, *at);
+    expect(state.selected == "gui.mainmenu.single", "Open › chose " + state.selected);
+    bool shown = false;
+    for (const editor::Row& listed : model.rows(state.category, state.filter, state.search.text))
+        shown = shown || listed.id == state.selected;
+    expect(shown, "Open › went to " + state.category + ", which does not list the button");
+}
+
 /// True when Find by key lists an action.
 ///
 /// @param uses what Find by key found
@@ -1304,12 +1377,37 @@ void well_not_the_buttons() {
     }
 }
 
+/// A key the game reads itself is refused for every action it would meet: it
+/// would go on doing both.
+void a_key_the_game_reads_is_refused() {
+    const auto enter_for_attack = [](keys::ActionUseHook use) {
+        editor::EditorInputs inputs = editor_fixture();
+        inputs.action_use = use;
+        editor::Editor model(std::move(inputs));
+        editor::Capture attack = begin("order.attack");
+        editor::capture_key(attack, model, key_event("Enter", 0x0D, 0, 1000, true));
+        return editor::capture_status(model, attack);
+    };
+    expect(!enter_for_attack(nullptr).refused, "Enter was refused where a layout moves it");
+    const editor::CaptureStatus refused =
+        enter_for_attack([](void*, std::string_view action, keys::PointerScheme) {
+            return action == "chat.open" ? keys::ActionUse::fixed : keys::ActionUse::bound;
+        });
+    expect(refused.refused && !refused.ok_enabled, "Enter was taken from the chat line");
+    expect(
+        refused.line.find("opens the chat line") != std::string::npos,
+        "the refusal did not say what Enter does: " + refused.line
+    );
+}
+
 } // namespace
 
 int main() {
+    a_key_the_game_reads_is_refused();
     held_modifier_then_key();
     button_and_wheel();
     wheel_with_modifiers();
+    only_the_mouse_works_it();
     means_and_gestures();
     lone_shift();
     escape_timer();
@@ -1323,8 +1421,9 @@ int main() {
     no_swap_for_add();
     card_choices();
     find_by_key();
+    find_by_key_names_a_menu_button();
     primary_with_ctrl();
     limits();
     well_not_the_buttons();
-    return oa::test::failed_checks() == 0 ? 0 : 1;
+    return oa::test::check_exit_status();
 }

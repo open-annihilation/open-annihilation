@@ -22,4 +22,12 @@ if(BUILD_TESTING)
 
   add_executable(oa-map-format-inspect EXCLUDE_FROM_ALL tools/inspect.cpp)
   target_link_libraries(oa-map-format-inspect PRIVATE oa-formats-tnt oa-platform-shims)
+
+  if(COMMAND oa_add_kingdoms_game_data_test)
+    add_executable(oa-kingdoms-maps-sweep-test tests/kingdoms_maps_sweep_test.cpp)
+    target_link_libraries(oa-kingdoms-maps-sweep-test PRIVATE oa-formats-tnt oa-formats-crt
+      oa-formats-hpi oa-test-game-data oa-options)
+    oa_add_kingdoms_game_data_test(kingdoms-maps-sweep-data oa-kingdoms-maps-sweep-test)
+    set_tests_properties(kingdoms-maps-sweep-data PROPERTIES TIMEOUT 1800)
+  endif()
 endif()

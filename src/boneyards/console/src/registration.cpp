@@ -326,7 +326,7 @@ void reply_closed(void* user, MessageBox*) {
         copy_field(
             view->form.status[0],
             screens::kRegistrationStatusBytes,
-            "Choose a name of 3 to 15 characters."
+            "Choose a name of 3 to 16 characters."
         );
         copy_field(
             view->form.status[1],

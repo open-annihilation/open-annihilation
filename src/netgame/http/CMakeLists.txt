@@ -17,7 +17,7 @@ target_include_directories(oa-netgame-http PUBLIC include)
 target_compile_features(oa-netgame-http PUBLIC cxx_std_20)
 target_link_libraries(oa-netgame-http
   PUBLIC oa-options
-  PRIVATE oa-netgame oa-formats-url oa-base-threads ZLIB::ZLIB)
+  PRIVATE oa-netgame-socket oa-formats-url oa-base-threads ZLIB::ZLIB)
 set_property(SOURCE src/client.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 
@@ -47,7 +47,7 @@ endif()
 if(BUILD_TESTING)
   add_executable(oa-netgame-http-test tests/client_test.cpp)
   target_link_libraries(oa-netgame-http-test
-    PRIVATE oa-netgame-http oa-netgame-http-fixture oa-test-support oa-netgame oa-base-threads)
+    PRIVATE oa-netgame-http oa-netgame-http-fixture oa-test-support oa-netgame-socket oa-base-threads)
   add_test(NAME net-http COMMAND oa-netgame-http-test)
   set_tests_properties(net-http PROPERTIES TIMEOUT 120)
   # Where the client loads libssl at run time, the test checks that a system

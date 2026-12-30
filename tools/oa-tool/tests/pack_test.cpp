@@ -14,9 +14,11 @@
 #include "oa/app/package_install.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/languages/language_pack.hpp"
+#include "oa/formats/zip.hpp"
 #include "oa/formats/zip/stream.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/glb.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <chrono>
@@ -289,6 +291,98 @@ void test_mod(const fs::path& scratch) {
     OA_CHECK(read_bytes(cwd / "example-mod-1.0-r1.oamod") == read_bytes(out));
 }
 
+/// Names in mixed case, dotfiles, empty files and nested folders keep the rule of what is left
+/// out and what is stored.
+///
+/// @param scratch the scratch folder
+void test_entry_rules(const fs::path& scratch) {
+    const fs::path folder = scratch / "entry-rules";
+    write_text(folder / "oamod.yaml", mod_text);
+    // Left out wherever they lie.
+    write_text(folder / ".Git" / "config", "git");
+    write_text(folder / "units" / ".GIT" / "config", "git");
+    write_text(folder / "units" / ".OA-Origin.yaml", "origin");
+    write_text(folder / "units" / ".dS_sTORE", "finder");
+    write_text(folder / "units" / "._Shield.png", "apple");
+    // Left out only at the top.
+    write_text(folder / "__MacOsX" / "junk", "attr");
+    write_text(folder / ".BackUp" / "old.txt", "kept");
+    write_text(folder / "units" / "__MACOSX" / "note.txt", "note");
+    write_text(folder / "units" / ".backup" / "old.txt", "old");
+    // The folder is left out, and what it holds is not.
+    write_text(folder / "units" / "._Folder" / "inner.txt", "inner");
+    write_text(folder / "Art" / "Shield.JpEg", "jpeg");
+    write_text(folder / "Art" / "theme.Mp3", "mp3");
+    write_text(folder / "Art" / "bundle.tar.GZ", "gz");
+    write_text(folder / "Art" / "picture.pngx", "no picture");
+    write_text(folder / "Art" / "plain", "plain");
+    write_text(folder / "Art" / ".png", "a name with no extension");
+    write_text(folder / "Art" / "empty.txt", "");
+
+    const fs::path out = scratch / "entry-rules.oamod";
+    const Captured packed = run({"pack", "--out", out.string(), folder.string()});
+    OA_CHECK(packed.status == oa::tool::exit_done);
+    zip::StreamDirectory directory;
+    OA_CHECK(read_directory(out, directory));
+    const std::pair<std::string_view, zip::Method> expect[] = {
+        {"oamod.yaml", zip::Method::deflated},
+        {"Art/.png", zip::Method::deflated},
+        {"Art/Shield.JpEg", zip::Method::stored},
+        {"Art/bundle.tar.GZ", zip::Method::stored},
+        {"Art/empty.txt", zip::Method::stored},
+        {"Art/picture.pngx", zip::Method::deflated},
+        {"Art/plain", zip::Method::deflated},
+        {"Art/theme.Mp3", zip::Method::stored},
+        {"units/._Folder/inner.txt", zip::Method::deflated},
+        {"units/.backup/old.txt", zip::Method::deflated},
+        {"units/__MACOSX/note.txt", zip::Method::deflated},
+    };
+    OA_CHECK(directory.entries.size() == std::size(expect));
+    if (directory.entries.size() == std::size(expect)) {
+        for (std::size_t index = 0; index < std::size(expect); ++index) {
+            OA_CHECK(directory.entries[index].name == expect[index].first);
+            OA_CHECK(directory.entries[index].method == expect[index].second);
+        }
+    }
+}
+
+/// A Kingdoms mod packs, and only a player of Kingdoms can install it.
+///
+/// @param scratch the scratch folder
+void test_kingdoms_mod(const fs::path& scratch) {
+    const fs::path folder = scratch / "kingdoms-mod";
+    write_text(
+        folder / "oamod.yaml",
+        "oamod: 1\n"
+        "id: stone-mod\n"
+        "name: Stone Mod\n"
+        "version: \"1.0\"\n"
+        "requires: {base: tak-30bb, catalogue: 1}\n"
+        "supportedGames: [kingdoms]\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}\n"
+    );
+    const fs::path out = scratch / "stone.oamod";
+    const Captured packed = run({"pack", folder.string(), "--out", out.string()});
+    OA_CHECK(packed.status == oa::tool::exit_done);
+    OA_CHECK(packed.err.empty());
+
+    install::PackageOptions options{};
+    options.game = "tak-30bb";
+    const install::PackageResult opened = install::open_package(out, options);
+    OA_CHECK(opened.package.has_value());
+    if (opened.package)
+        OA_CHECK(opened.package->incoming.id == "stone-mod");
+    OA_CHECK(!install::open_package(out).package.has_value());
+
+    const Captured checked = run({"check", out.string()});
+    OA_CHECK(checked.status == oa::tool::exit_done);
+    OA_CHECK(contains(checked.out, "result: ok\n"));
+    OA_CHECK(contains(checked.out, "requires.base: tak-30bb\n"));
+    OA_CHECK(contains(checked.out, "sim_hash: "));
+    OA_CHECK(!contains(checked.out, "write supportedGames instead"));
+}
+
 void test_language(const fs::path& scratch, const fs::path& pseudo) {
     const fs::path folder = scratch / "pseudo";
     fs::copy(pseudo, folder, fs::copy_options::recursive);
@@ -504,6 +598,200 @@ void test_usage(const fs::path& scratch) {
     OA_CHECK(none.status == oa::tool::exit_usage);
 }
 
+void test_graphics(const fs::path& scratch) {
+    const fs::path folder = scratch / "graphics";
+    fs::create_directories(folder);
+    write_text(
+        folder / "oagfx.yaml",
+        "oagfx: 1\n"
+        "id: example-units\n"
+        "name: Example units\n"
+        "version: \"1.0\"\n"
+        "author:\n"
+        "  name: Test\n"
+        "licence: Original work.\n"
+        "supportedGames: [totala, kingdoms]\n"
+        "requiredExpansions: [music]\n"
+    );
+    const fs::path out = scratch / "example-units.oagfx";
+    const Captured packed = run({"pack", folder.string(), "--out", out.string()});
+    OA_CHECK(packed.status == oa::tool::exit_done);
+    OA_CHECK(contains(packed.out, "packed "));
+    OA_CHECK(fs::is_regular_file(out));
+    const Captured checked = run({"check", out.string()});
+    OA_CHECK(checked.status == oa::tool::exit_done);
+    OA_CHECK(contains(checked.out, "kind: oagfx\n"));
+    OA_CHECK(contains(checked.out, "supportedGames: "));
+    OA_CHECK(contains(checked.out, "kingdoms"));
+    OA_CHECK(contains(checked.out, "requiredExpansions: "));
+    OA_CHECK(contains(checked.out, "music"));
+    const Captured game_dir = run(
+        {"pack",
+         folder.string(),
+         "--game-dir",
+         scratch.string(),
+         "--out",
+         (scratch / "no.oagfx").string()}
+    );
+    OA_CHECK(game_dir.status == oa::tool::exit_usage);
+    OA_CHECK(contains(game_dir.err, "--game-dir is not for a graphics pack"));
+
+    const auto pack_for = [&](const char* stem,
+                              const char* games_yaml,
+                              const char* games_line,
+                              const char* expansion) {
+        const fs::path one = scratch / stem;
+        fs::create_directories(one);
+        std::string yaml = "oagfx: 1\n"
+                           "id: example-units\n"
+                           "name: Example units\n"
+                           "version: \"1.0\"\n"
+                           "author:\n"
+                           "  name: Test\n"
+                           "licence: Original work.\n";
+        yaml += games_yaml;
+        if (expansion != nullptr)
+            yaml += std::string{"requiredExpansions: ["} + expansion + "]\n";
+        write_text(one / "oagfx.yaml", yaml);
+        const fs::path packed_file = scratch / (std::string{stem} + ".oagfx");
+        const Captured made = run({"pack", one.string(), "--out", packed_file.string()});
+        OA_CHECK(made.status == oa::tool::exit_done);
+        OA_CHECK(fs::is_regular_file(packed_file));
+        const Captured report = run({"check", packed_file.string()});
+        OA_CHECK(report.status == oa::tool::exit_done);
+        OA_CHECK(contains(report.out, "result: ok\n"));
+        OA_CHECK(contains(report.out, games_line));
+        if (expansion != nullptr) {
+            OA_CHECK(
+                contains(report.out, std::string{"requiredExpansions: [\""} + expansion + "\"]\n")
+            );
+        }
+    };
+    pack_for(
+        "kingdoms-plague",
+        "supportedGames: [kingdoms]\n",
+        "supportedGames: [\"kingdoms\"]\n",
+        "iron-plague"
+    );
+    pack_for(
+        "kingdoms-only", "supportedGames: [kingdoms]\n", "supportedGames: [\"kingdoms\"]\n", nullptr
+    );
+    pack_for(
+        "kingdoms-demo",
+        "supportedGames: [kingdoms-demo]\n",
+        "supportedGames: [\"kingdoms-demo\"]\n",
+        nullptr
+    );
+}
+
+/// A model's surfaces and its kept pieces are held to its file when a pack is
+/// packed and when a packed one is checked, and the report names the file and
+/// the material or the piece.
+void test_model_surfaces(const fs::path& scratch) {
+    using oa::test::painted_triangle_glb;
+    using oa::test::PaintedTriangle;
+    const fs::path folder = scratch / "surfaces";
+    const std::string manifest = "oagfx: 1\n"
+                                 "id: lodes\n"
+                                 "name: Lodes\n"
+                                 "version: \"1.0\"\n"
+                                 "author:\n"
+                                 "  name: Test\n"
+                                 "licence: Original work.\n"
+                                 "assets:\n"
+                                 "  - original: objects3d/lode.3do\n"
+                                 "    file: lode.glb\n"
+                                 "    role: model\n"
+                                 "    surfaces:\n"
+                                 "      - {material: body, texture: lodes/body}\n"
+                                 "    kept-pieces: [Base]\n"
+                                 "  - original: lodes/body\n"
+                                 "    file: body.rgba\n"
+                                 "    role: texture\n"
+                                 "    width: 1\n"
+                                 "    height: 1\n";
+    const auto write_model = [&](const PaintedTriangle& parts) {
+        const std::vector<uint8_t> model = painted_triangle_glb(parts);
+        write_text(folder / "lode.glb", std::string(model.begin(), model.end()));
+    };
+    write_text(folder / "oagfx.yaml", manifest);
+    write_text(folder / "body.rgba", "rgba");
+    write_model({});
+    const fs::path out = scratch / "lodes.oagfx";
+    const Captured packed = run({"pack", folder.string(), "--out", out.string()});
+    OA_CHECK(packed.status == oa::tool::exit_done);
+    const Captured checked = run({"check", out.string()});
+    OA_CHECK(checked.status == oa::tool::exit_done);
+    OA_CHECK(contains(checked.out, "result: ok\n"));
+
+    // The same pack with a model that has no coordinates.
+    PaintedTriangle bare;
+    bare.attributes = R"("POSITION":0)";
+    const std::string_view no_coordinates =
+        "The model lode.glb has a part of the material \"body\" with no picture coordinates "
+        "(TEXCOORD_0).";
+    write_model(bare);
+    const fs::path refused = scratch / "bare.oagfx";
+    const Captured not_packed = run({"pack", folder.string(), "--out", refused.string()});
+    OA_CHECK(not_packed.status == oa::tool::exit_failed);
+    OA_CHECK(contains(not_packed.err, no_coordinates));
+    OA_CHECK(!fs::exists(refused));
+
+    const std::vector<uint8_t> model = painted_triangle_glb(bare);
+    const auto bytes_of = [](std::string_view text) {
+        return std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+    };
+    const std::vector<oa::formats::zip::NewEntry> entries{
+        {"oagfx.yaml", bytes_of(manifest)}, {"lode.glb", model}, {"body.rgba", bytes_of("rgba")}
+    };
+    std::vector<uint8_t> archive;
+    oa::formats::zip::ZipError error{};
+    OA_CHECK(oa::formats::zip::write_archive(entries, archive, error));
+    write_text(refused, std::string(archive.begin(), archive.end()));
+    const Captured report = run({"check", refused.string()});
+    OA_CHECK(report.status == oa::tool::exit_failed);
+    // The report writes its list of problems as JSON strings.
+    OA_CHECK(contains(
+        report.out,
+        "The model lode.glb has a part of the material \\\"body\\\" with no picture coordinates "
+        "(TEXCOORD_0)."
+    ));
+    OA_CHECK(contains(report.out, "result: refused\n"));
+
+    // The same pack again, whose model keeps a piece its file has no node
+    // for: the file's one node is `base`.
+    std::string keeps_star = manifest;
+    const std::string_view kept_base = "kept-pieces: [Base]";
+    const std::size_t at = keeps_star.find(kept_base);
+    OA_CHECK(at != std::string::npos);
+    if (at == std::string::npos)
+        return;
+    keeps_star.replace(at, kept_base.size(), "kept-pieces: [base, star]");
+    write_text(folder / "oagfx.yaml", keeps_star);
+    write_model({});
+    const fs::path no_node = scratch / "star.oagfx";
+    const Captured star_not_packed = run({"pack", folder.string(), "--out", no_node.string()});
+    OA_CHECK(star_not_packed.status == oa::tool::exit_failed);
+    OA_CHECK(contains(
+        star_not_packed.err, "The model lode.glb has no node \"star\", which its kept pieces list."
+    ));
+    OA_CHECK(!fs::exists(no_node));
+
+    const std::vector<uint8_t> whole = painted_triangle_glb({});
+    const std::vector<oa::formats::zip::NewEntry> star_entries{
+        {"oagfx.yaml", bytes_of(keeps_star)}, {"lode.glb", whole}, {"body.rgba", bytes_of("rgba")}
+    };
+    std::vector<uint8_t> star_archive;
+    OA_CHECK(oa::formats::zip::write_archive(star_entries, star_archive, error));
+    write_text(no_node, std::string(star_archive.begin(), star_archive.end()));
+    const Captured star_report = run({"check", no_node.string()});
+    OA_CHECK(star_report.status == oa::tool::exit_failed);
+    OA_CHECK(contains(
+        star_report.out, "The model lode.glb has no node \\\"star\\\", which its kept pieces list."
+    ));
+    OA_CHECK(contains(star_report.out, "result: refused\n"));
+}
+
 void test_help() {
     const Captured help = run({"help", "pack"});
     OA_CHECK(help.status == oa::tool::exit_done);
@@ -534,10 +822,14 @@ int main(int argc, char** argv) {
         }
     };
     run("test_mod", [&] { test_mod(scratch.path); });
+    run("test_entry_rules", [&] { test_entry_rules(scratch.path); });
+    run("test_kingdoms_mod", [&] { test_kingdoms_mod(scratch.path); });
     run("test_language", [&] { test_language(scratch.path, fs::path(argv[1])); });
     run("test_name_rules", [] { test_name_rules(); });
     run("test_refusals", [&] { test_refusals(scratch.path); });
     run("test_usage", [&] { test_usage(scratch.path); });
+    run("test_graphics", [&] { test_graphics(scratch.path); });
+    run("test_model_surfaces", [&] { test_model_surfaces(scratch.path); });
     run("test_help", [] { test_help(); });
     return oa::test::check_exit_status();
 }

@@ -203,7 +203,10 @@ in
       "-DOA_PACKAGER_NAME=Nix"
     ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
       "-DOA_ACCESSKIT_DIR=${accesskit}"
-    ] ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isAarch64 [
+    ] ++ pkgs.lib.optionals (!pkgs.stdenv.hostPlatform.isx86_64) [
+      # The pinned screen-reader library is built for x86_64. 64-bit ARM,
+      # including a 64-bit Raspberry Pi, and 32-bit ARM (linux-armhf, the
+      # 32-bit Raspberry Pi) leave it out.
       "-DOA_SCREEN_READER=OFF"
     ];
 
@@ -233,6 +236,11 @@ in
       cp -r languages/. $out/bin/languages/
       install -Dm644 coreprime.ccx $out/bin/coreprime.ccx
       mkdir -p $out/bin/boneyards && cp -r boneyards/. $out/bin/boneyards/
+      # The notices the build copied beside the executable: the licence, the
+      # attributions and licenses/, which holds the JPEG reader's terms
+      # among the other libraries' texts.
+      install -Dm644 -t $out/bin LICENSE ATTRIBUTIONS.md
+      mkdir -p $out/bin/licenses && cp -r licenses/. $out/bin/licenses/
 
       runHook postInstall
     '';
@@ -244,7 +252,7 @@ in
         icon = "open-annihilation";
         desktopName = "Open Annihilation";
         categories = [ "Game" "StrategyGame" ];
-        comment = "Open Source port of the Total Annihilation & TA: Kingdoms engines";
+        comment = "Plays Total Annihilation and Total Annihilation: Kingdoms. Start one with --game totala or --game kingdoms.";
       })
     ];
 

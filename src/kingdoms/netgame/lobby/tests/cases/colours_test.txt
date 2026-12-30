@@ -1,0 +1,59 @@
+open-annihilation reference cases, format 1
+checksum 230826463c50dd22
+What the game does in fixed cases, for colours_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+allocate_colour cases 12
+name	target	choice	seat_index	owner0	owner1	owner2	owner3	owner4	owner5	owner6	owner7	owner8	owner9	result	owner0_written	owner0_after	owner1_written	owner1_after	owner2_written	owner2_after	owner3_written	owner3_after	owner4_written	owner4_after	owner5_written	owner5_after	owner6_written	owner6_after	owner7_written	owner7_after	owner8_written	owner8_after	owner9_written	owner9_after
+empty	0:0	0	7	10	10	10	10	10	10	10	10	10	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+own	0:0	5	7	0	1	2	3	4	7	6	9	8	10	5	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+wrap	0:0	9	7	10	3	3	3	3	3	3	3	3	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+last free	0:0	0	7	0	0	0	0	0	0	0	0	0	10	9	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+negative	0:0	-1	7	0	0	10	0	0	0	0	0	0	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+too large	0:0	10	7	10	10	10	10	10	10	10	10	10	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+large	0:0	256	7	0	0	0	0	0	0	0	0	0	10	9	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+full	0:0	9	7	3	3	3	3	3	3	3	3	3	3	9	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+exhausted	0:0	3	7	2	2	2	2	2	2	2	2	2	2	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+free last	0:0	9	7	10	10	10	10	10	10	10	10	10	10	9	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+final own	0:0	6	7	3	3	3	3	3	7	3	3	3	3	5	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+release repeated	0:0	2	7	7	1	7	2	7	7	7	7	7	7	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+
+release_colour cases 12
+name	target	seat_index	owner0	owner1	owner2	owner3	owner4	owner5	owner6	owner7	owner8	owner9	owner0_written	owner0_after	owner1_written	owner1_after	owner2_written	owner2_after	owner3_written	owner3_after	owner4_written	owner4_after	owner5_written	owner5_after	owner6_written	owner6_after	owner7_written	owner7_after	owner8_written	owner8_after	owner9_written	owner9_after
+empty	0:0	7	10	10	10	10	10	10	10	10	10	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+own	0:0	7	0	1	2	3	4	7	6	9	8	10	0	0	0	0	0	0	0	0	0	0	1	10	0	0	0	0	0	0	0	0
+wrap	0:0	7	10	3	3	3	3	3	3	3	3	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+last free	0:0	7	0	0	0	0	0	0	0	0	0	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+negative	0:0	7	0	0	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+too large	0:0	7	10	10	10	10	10	10	10	10	10	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+large	0:0	7	0	0	0	0	0	0	0	0	0	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+full	0:0	7	3	3	3	3	3	3	3	3	3	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+exhausted	0:0	7	2	2	2	2	2	2	2	2	2	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+free last	0:0	7	10	10	10	10	10	10	10	10	10	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+final own	0:0	7	3	3	3	3	3	7	3	3	3	3	0	0	0	0	0	0	0	0	0	0	1	10	0	0	0	0	0	0	0	0
+release repeated	0:0	7	7	1	7	2	7	7	7	7	7	7	1	10	0	0	1	10	0	0	1	10	1	10	1	10	1	10	1	10	1	10
+
+resolve_colour cases 7
+name	target	choice	game_local	game_info	info_host	seat_index	seat_used	seat_status	seat_id	seat_info	data_colour	match	owner0	owner1	owner2	owner3	owner4	owner5	owner6	owner7	owner8	owner9	owner0_written	owner0_after	owner1_written	owner1_after	owner2_written	owner2_after	owner3_written	owner3_after	owner4_written	owner4_after	owner5_written	owner5_after	owner6_written	owner6_after	owner7_written	owner7_after	owner8_written	owner8_after	owner9_written	owner9_after	first_change	change_count	first_call	call_count
+guest	2:0	-1	0	1:0	0	7	1	1	12345	3:0	2	0:0	0	10	7	10	10	10	10	10	10	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1
+local	2:0	0	0	1:0	1	7	1	1	12345	3:0	2	0:0	0	10	7	10	10	10	10	10	10	10	0	0	1	7	1	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	1	1
+computer	2:0	9	0	1:0	1	7	1	2	12345	3:0	2	0:0	0	10	7	10	10	10	10	10	10	10	0	0	0	0	1	10	0	0	0	0	0	0	0	0	0	0	0	0	1	7	1	1	2	1
+remote	2:0	4	0	1:0	1	7	1	3	12345	3:0	2	0:0	0	10	7	10	10	10	10	10	10	10	0	0	0	0	1	10	0	0	1	7	0	0	0	0	0	0	0	0	0	0	2	0	3	1
+closed	2:0	-1	0	1:0	1	7	1	4	12345	3:0	2	0:0	0	10	7	10	10	10	10	10	10	10	0	0	1	7	1	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	4	1
+empty	2:0	1	0	1:0	1	7	0	1	12345	3:0	2	0:0	0	10	7	10	10	10	10	10	10	10	0	0	1	7	1	10	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	5	1
+no role	2:0	3	0	1:0	2	7	1	0	12345	3:0	2	0:0	0	10	7	10	10	10	10	10	10	10	0	0	0	0	1	10	1	7	0	0	0	0	0	0	0	0	0	0	0	0	2	0	6	1
+
+resolve_colour changes 2
+buffer	offset	value
+3	134	0x01
+3	134	0x09
+
+resolve_colour calls 7
+called	argument_count	result	arguments
+0	2	0	12345	4294967295
+2	0	0
+2	0	0
+1	2	0	2:0	4
+1	2	0	2:0	1
+1	2	0	2:0	1
+1	2	0	2:0	3

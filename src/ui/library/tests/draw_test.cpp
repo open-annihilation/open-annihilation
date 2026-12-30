@@ -30,24 +30,32 @@
 // library-languages-compact.png, library-languages-zh-compact.png,
 // library-maps-one-large.png, library-maps-several-large.png,
 // library-mutators-compact.png, library-mutators-regular.png and
-// library-mutators-large.png there.
+// library-mutators-large.png there. The ta and tak series show the same
+// pages on full canvases with each game's own table of colours, including a map
+// search, a built-in language, the default keyboard and empty shelves.
 // languages-zh-compact is 简体中文 installed and in use, on its details page.
 // The Mutators pictures add made-up mutators on that drawing only: one with
 // a picture, one whose badge is its first tag's icon, one with letters,
 // one that needs another mutator and one that does not fit the mod in play.
+// The SHA-256 of every scene, and of the ta and tak pages of the canvases of
+// 640 by 480 and of 1920 by 1080, is in frames.txt beside this file; --record
+// writes them there.
 //
-//   oa-ui-library-draw-test --data [--frames DIR]
+//   oa-ui-library-draw-test --data [--record] [--frames DIR]
 
+#include "oa/base/sha256.hpp"
 #include "oa/formats/png.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "oa/test/game_data.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/text.hpp"
+#include "oa/ui/kit/theme.hpp"
 #include "oa/ui/library/game_icon.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/use_question.hpp"
@@ -62,6 +70,7 @@
 #include <fstream>
 #include <ios>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -70,6 +79,9 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
 
 namespace kit = oa::ui::kit;
 namespace lib = oa::ui::library;
@@ -81,7 +93,7 @@ namespace text_font = oa::platform::text_font;
 /// The points of margin drawn round the window, which nothing may touch.
 constexpr int32_t margin_points = 4;
 /// The colour the picture starts as; the window's face covers it wherever it draws.
-constexpr kit::Colour untouched{0x12, 0x34, 0x56};
+constexpr oa::ui::paint::Rgba untouched{0x12, 0x34, 0x56, 0xff};
 
 /// Draws a line in the modern fonts, as the game does for the characters
 /// its fonts lack: each face at its size beside the game font it stands in
@@ -160,6 +172,10 @@ struct Scene {
     bool key_use{};
     /// Dress a layout in use and draw the Active tab's KEYS tile.
     bool active_keys{};
+    /// The full-canvas series opens each game with no add-ons installed.
+    std::optional<lib::GameSlot> game{};
+    std::string query{};
+    bool show_map_size{}; ///< scroll the details to the text under the minimap
 };
 
 /// A drawing of a scene: the picture with its margin, and its scale.
@@ -216,7 +232,7 @@ void dress_mutators(lib::Library& library) {
 /// it. It changes Q and W, so the keyboard marks those keys. Lefty is installed and is not in use. Column is only a
 /// listing. Grid Test is installed from its own file, which no registry
 /// lists, so its row's author and summary are its manifest's. OA default
-/// stays first and is left out of the count.
+/// stays first.
 ///
 /// @param[in,out] library the scene's library
 void dress_keys(lib::Library& library) {
@@ -550,7 +566,6 @@ void dress_registries(lib::Library& library) {
                 "from some leading mods.";
             registry.address = "http://downloads.coreprime.net/v1/catalogue.json";
             registry.author = "Open Annihilation";
-            registry.packages = 1;
             registry.checked_ago = 300;
             lib::SigningKey signing_key;
             signing_key.fingerprint = "21fe · 31df · a154 · a261";
@@ -563,24 +578,24 @@ void dress_registries(lib::Library& library) {
             registry.title = "Example Mods - Sample packages";
             registry.description = "A sample registry of mods, including the made-up mod Ridge.";
             registry.address = "https://mods.example.org/oa/registry.yaml";
-            registry.packages = 31;
             registry.checked_ago = 2 * 60 * 60;
         }
     }
 }
 
-/// Returns a solid minimap wider than it is tall. The pixels are made here:
+/// Returns a solid minimap. The pixels are made here:
 /// nothing is read from the game's files.
 ///
 /// @param red red
 /// @param green green
 /// @param blue blue
-/// @return an 8 by 2 picture
-lib::MapPicture solid_minimap(uint8_t red, uint8_t green, uint8_t blue) {
+/// @param side a square thumbnail's side in pixels, or zero for the wide map
+/// @return the picture
+lib::MapPicture solid_minimap(uint8_t red, uint8_t green, uint8_t blue, uint32_t side = 0) {
     lib::MapPicture picture;
-    picture.width = 8;
-    picture.height = 2;
-    picture.rgba.assign(8U * 2U * 4U, 0);
+    picture.width = side == 0 ? 8 : side;
+    picture.height = side == 0 ? 2 : side;
+    picture.rgba.assign(picture.width * picture.height * 4U, 0);
     for (std::size_t index = 0; index + 3 < picture.rgba.size(); index += 4) {
         picture.rgba[index] = red;
         picture.rgba[index + 1] = green;
@@ -599,7 +614,8 @@ lib::MapPicture solid_minimap(uint8_t red, uint8_t green, uint8_t blue) {
 ///
 /// @param[in,out] library the scene's library
 void dress_map_previews(lib::Library& library) {
-    const lib::MapPicture red = solid_minimap(180, 40, 30);
+    // A 128-pixel catalogue thumbnail needs a fractional enlargement in the detail well.
+    const lib::MapPicture red = solid_minimap(180, 40, 30, 128);
     const lib::MapPicture blue = solid_minimap(30, 70, 160);
     const lib::MapPicture green = solid_minimap(40, 140, 50);
     const std::string note =
@@ -686,22 +702,22 @@ void dress_active_choice(lib::Library& library) {
         "core-contingency",
         "battle-tactics",
         "music",
-        "cavedog-units",
-        "cavedog-tilesets",
+        developer_units_id,
+        developer_tilesets_id,
     };
     library.inputs.content.enabled = {
         "campaign",
         "core-contingency",
         "battle-tactics",
         "music",
-        "cavedog-units",
-        "cavedog-tilesets",
+        developer_units_id,
+        developer_tilesets_id,
     };
     library.inputs.base_game_badge = lib::bundled_game_icon();
     lib::refresh(library, std::move(library.inputs));
     library.content.base_game = "totala";
     library.content.expansions = {
-        "campaign", "core-contingency", "music", "cavedog-units", "cavedog-tilesets"
+        "campaign", "core-contingency", "music", developer_units_id, developer_tilesets_id
     };
     library.content.last_id = "battle-tactics";
     library.content.last_on = false;
@@ -722,15 +738,97 @@ void dress_command_line_mod(lib::Library& library) {
         "core-contingency",
         "battle-tactics",
         "music",
-        "cavedog-units",
-        "cavedog-tilesets",
+        developer_units_id,
+        developer_tilesets_id,
     };
     library.inputs.content.enabled = {
-        "campaign", "core-contingency", "music", "cavedog-units", "cavedog-tilesets"
+        "campaign", "core-contingency", "music", developer_units_id, developer_tilesets_id
     };
     library.inputs.content.mod_required = {"campaign"};
     library.inputs.base_game_badge = lib::bundled_game_icon();
     lib::refresh(library, std::move(library.inputs));
+}
+
+/// Opens the same catalogue with both games installed and nothing queued.
+/// The only Keys, Brains and installed Languages are the built-in ones.
+///
+/// @param[in,out] library the scene's library
+/// @param game the full game being played
+void show_catalogue(lib::Library& library, lib::GameSlot game) {
+    const bool kingdoms = game == lib::slot_of(oa::platform::GameId::kingdoms, false);
+    dress_mutators(library);
+    dress_map_previews(library);
+    lib::Inputs inputs = std::move(library.inputs);
+    inputs.listings.push_back(
+        fixture::listing(
+            fixture::core,
+            lib::Kind::language,
+            "pt-PT",
+            "Portugues (Portugal)",
+            "",
+            3 * fixture::mib,
+            "European Portuguese",
+            {}
+        )
+    );
+    for (auto& listing : inputs.listings) {
+        if (listing.kind == lib::Kind::mutator) {
+            listing.supported_games = {"totala"};
+            listing.version = "1";
+        }
+        if (listing.key == "ridge" || listing.key == "shore")
+            listing.required_expansions = {"core-contingency"};
+        if (listing.key == "shore") {
+            listing.author = "the developer";
+            listing.summary = "One cove, 10 x 10";
+            listing.maps.front().size = "9x9";
+        }
+        if (listing.key == "desert-pack") {
+            listing.name = "(TA) Desert Pack";
+            listing.maps.front().preview.reset();
+        }
+    }
+    inputs.queue.clear();
+    inputs.updates.clear();
+    inputs.installed.clear();
+    inputs.map_packs.clear();
+    inputs.language = {};
+    inputs.can_check = true;
+    auto& ta =
+        inputs.games
+            .rows[static_cast<std::size_t>(lib::slot_of(oa::platform::GameId::totala, false))];
+    auto& tak =
+        inputs.games
+            .rows[static_cast<std::size_t>(lib::slot_of(oa::platform::GameId::kingdoms, false))];
+    ta.installed = tak.installed = true;
+    ta.playing = !kingdoms;
+    tak.playing = kingdoms;
+    ta.version = "3.1c";
+    tak.version = "4.0BB";
+    inputs.replays.core_sign_in_offered = !kingdoms;
+    inputs.replays.core_prime_offered = !kingdoms;
+    inputs.replays.keep_forever = kingdoms;
+    if (kingdoms) {
+        inputs.base_game = "tak-30bb";
+        inputs.content.base_id = "kingdoms";
+        inputs.content.fixed = true;
+        inputs.content.copied = {"iron-plague"};
+        inputs.content.enabled = inputs.content.copied;
+    } else {
+        inputs.base_game_badge = lib::bundled_game_icon();
+        inputs.content.base_id = "totala";
+        inputs.content.copied = {
+            "totala",
+            "campaign",
+            "core-contingency",
+            "battle-tactics",
+            "music",
+            developer_units_id,
+            developer_tilesets_id
+        };
+        inputs.content.enabled = {"campaign", "core-contingency"};
+    }
+    lib::refresh(library, std::move(inputs));
 }
 
 /// Lays a scene out and draws it.
@@ -740,7 +838,34 @@ void dress_command_line_mod(lib::Library& library) {
 /// @return the drawing
 Drawing draw_scene(const Scene& scene, const kit::Fonts& fonts) {
     lib::Library library = fixture::fixture_library();
-    if (scene.tab == lib::Tab::registries)
+    const bool kingdoms = scene.game == lib::slot_of(oa::platform::GameId::kingdoms, false);
+    const kit::Tones& tones = kingdoms ? kit::parchment_tones : kit::olive_tones;
+    if (scene.game) {
+        show_catalogue(library, *scene.game);
+        if (scene.tab == lib::Tab::registries)
+            dress_registries(library);
+        // Keep the empty Kingdoms pages, then offer the selected fixture
+        // for this title too so both palettes show its details.
+        if (kingdoms && !scene.select_key.empty()) {
+            for (auto& listing : library.inputs.listings) {
+                if (listing.key == scene.select_key) {
+                    listing.supported_games = {"kingdoms"};
+                    listing.required_expansions.clear();
+                }
+            }
+            lib::refresh(library, std::move(library.inputs));
+        }
+    } else if (scene.tab == lib::Tab::games) {
+        library.inputs.queue.clear();
+        auto& rows = library.inputs.games.rows;
+        rows[0].playing = true;
+        rows[0].installed = true;
+        rows[0].version = "3.1c";
+        rows[2].installed = true;
+        rows[2].version = "4.0BB";
+        rows[3].installing = true;
+        rows[3].percent = 52;
+    } else if (scene.tab == lib::Tab::registries)
         dress_registries(library);
     else if (scene.tab == lib::Tab::languages)
         dress_languages(library);
@@ -756,7 +881,7 @@ Drawing draw_scene(const Scene& scene, const kit::Fonts& fonts) {
         add_many_maps(library);
     if (scene.command_line_mod)
         dress_command_line_mod(library);
-    else if (scene.tab == lib::Tab::active && !scene.many && !scene.active_keys)
+    else if (!scene.game && scene.tab == lib::Tab::active && !scene.many && !scene.active_keys)
         dress_active_choice(library);
     lib::select(library, fixture::ridge_id());
     lib::set_tab(library, scene.tab);
@@ -772,6 +897,16 @@ Drawing draw_scene(const Scene& scene, const kit::Fonts& fonts) {
     }
     lib::ScreenState state;
     state.maps_scroll = scene.maps_scroll;
+    if (scene.game) {
+        lib::focus_tab_search(library, state);
+        if (scene.tab == lib::Tab::languages)
+            lib::select(library, lib::built_in_language_id("fr"));
+        if (!scene.query.empty()) {
+            lib::set_query(library, scene.query);
+            state.search = {scene.query, scene.query.size()};
+            OA_CHECK(library.visible.size() == (scene.tab == lib::Tab::maps ? 1U : 2U));
+        }
+    }
     if (scene.details_page) {
         lib::open_details(library);
         state.details_page = true;
@@ -781,8 +916,20 @@ Drawing draw_scene(const Scene& scene, const kit::Fonts& fonts) {
         if (const lib::Entry* entry = lib::selected_entry(library))
             lib::open_key_use(library, *entry);
     }
+    if (scene.show_map_size)
+        state.details_scroll = std::numeric_limits<int32_t>::max();
     const kit::Frame frame = kit::frame_of(scene.window);
-    const kit::DisplayList list = lib::library_layout(library, state, frame, fonts);
+    const kit::DisplayList list = lib::library_layout(library, state, frame, fonts, tones);
+    if (scene.show_map_size) {
+        OA_CHECK(std::any_of(list.items.begin(), list.items.end(), [](const kit::Item& item) {
+            return item.text == "3 players · 10x10" &&
+                   fixture::drawn_area(item).height == item.rect.height;
+        }));
+    }
+    if (scene.game && scene.select_key == "beacon") {
+        const auto* status = fixture::named(list, "library.status");
+        OA_CHECK(status != nullptr && status->text == "Not installed · version 1");
+    }
     Drawing drawing;
     drawing.scale = frame.scale_percent / 100;
     drawing.window = lib::window_size(frame);
@@ -798,13 +945,38 @@ Drawing draw_scene(const Scene& scene, const kit::Fonts& fonts) {
         drawing.surface.rgb[at + 1] = untouched.g;
         drawing.surface.rgb[at + 2] = untouched.b;
     }
-    kit::Canvas canvas;
+    kit::Canvas canvas{.tones = &tones};
     canvas.surface = &drawing.surface;
     canvas.placement = {
         margin_points * drawing.scale, margin_points * drawing.scale, drawing.scale, {}
     };
     canvas.fonts = &fonts;
     lib::draw_library(canvas, list);
+
+    // The square thumbnail fills the detail frame up to its outline,
+    // even when the scale is not a whole multiple of the source.
+    if (scene.tab == lib::Tab::maps && scene.select_key == "shore" && !scene.show_map_size &&
+        frame.size_class != kit::SizeClass::compact) {
+        kit::Rect preview{};
+        for (const kit::Item& item : list.items) {
+            if (item.role == kit::Role::picture && item.rect.width > preview.width)
+                preview = fixture::drawn_area(item);
+        }
+        OA_CHECK(preview.width > 2 && preview.height > 2);
+        if (preview.width > 2 && preview.height > 2) {
+            const int32_t y = (margin_points + preview.y + preview.height / 2) * drawing.scale;
+            for (const int32_t column : {1, preview.width - 2}) {
+                const int32_t x = (margin_points + preview.x + column) * drawing.scale;
+                const std::size_t at = (static_cast<std::size_t>(y) * drawing.surface.width +
+                                        static_cast<std::size_t>(x)) *
+                                       3;
+                OA_CHECK(
+                    at + 2 < drawing.surface.rgb.size() && drawing.surface.rgb[at] == 180 &&
+                    drawing.surface.rgb[at + 1] == 40 && drawing.surface.rgb[at + 2] == 30
+                );
+            }
+        }
+    }
 
     for (const std::string& problem : fixture::outside_window(list, drawing.window)) {
         std::fprintf(
@@ -867,24 +1039,27 @@ void check_edges(const Scene& scene, const Drawing& drawing) {
 ///
 /// @param drawing the drawing
 /// @param path the file
+/// @param canvas full canvas to centre the window on, or empty for the window alone
 /// @return true when it was written
-bool write_window(const Drawing& drawing, const std::filesystem::path& path) {
+bool write_window(
+    const Drawing& drawing, const std::filesystem::path& path, kit::Viewport canvas = {}
+) {
     const auto width = static_cast<std::size_t>(drawing.window.x * drawing.scale);
     const auto height = static_cast<std::size_t>(drawing.window.y * drawing.scale);
     const auto margin = static_cast<std::size_t>(margin_points * drawing.scale);
-    std::vector<uint8_t> rows;
-    rows.reserve(width * height * 3);
+    const auto columns = canvas.width > 0 ? static_cast<std::size_t>(canvas.width) : width;
+    const auto lines = canvas.height > 0 ? static_cast<std::size_t>(canvas.height) : height;
+    if (columns < width || lines < height)
+        return false;
+    std::vector<uint8_t> rows(columns * lines * 3);
     for (std::size_t y = 0; y < height; ++y) {
         const std::size_t start = ((y + margin) * drawing.surface.width + margin) * 3;
-        rows.insert(
-            rows.end(),
-            drawing.surface.rgb.begin() + static_cast<std::ptrdiff_t>(start),
-            drawing.surface.rgb.begin() + static_cast<std::ptrdiff_t>(start + width * 3)
-        );
+        const std::size_t out = ((y + (lines - height) / 2) * columns + (columns - width) / 2) * 3;
+        std::copy_n(drawing.surface.rgb.data() + start, width * 3, rows.data() + out);
     }
     png::Header header;
-    header.width = static_cast<uint32_t>(width);
-    header.height = static_cast<uint32_t>(height);
+    header.width = static_cast<uint32_t>(columns);
+    header.height = static_cast<uint32_t>(lines);
     header.bit_depth = 8;
     header.color_type = png::ColorType::rgb;
     std::vector<uint8_t> file;
@@ -911,14 +1086,132 @@ kit::Viewport window_of(int32_t width, int32_t height, int32_t percent) {
     return viewport;
 }
 
+/// The hash of every picture by its scene's name.
+using Digests = std::map<std::string, std::string>;
+
+/// Hashes a drawing's red, green and blue.
+///
+/// @param drawing the drawing
+/// @return the SHA-256, in hexadecimal digits
+std::string digest_of(const Drawing& drawing) {
+    const auto hex = oa::base::sha256::to_hex(oa::base::sha256::digest_of(drawing.surface.rgb));
+    return {hex.begin(), hex.end()};
+}
+
+/// Compares the hashes with frames.txt, or writes them there.
+///
+/// @param digests every picture's hash
+/// @param record write them
+void check_digests(const Digests& digests, bool record) {
+    if (record) {
+        std::ofstream output(OA_LIBRARY_FRAMES, std::ios::binary | std::ios::trunc);
+        for (const auto& [name, digest] : digests)
+            output << name << ' ' << digest << '\n';
+        OA_CHECK(output.good());
+        return;
+    }
+    std::ifstream input(OA_LIBRARY_FRAMES);
+    Digests stored;
+    for (std::string name, digest; input >> name >> digest;)
+        stored.emplace(name, digest);
+    OA_CHECK(stored.size() == digests.size());
+    for (const auto& [name, digest] : digests) {
+        const auto found = stored.find(name);
+        if (found == stored.end() || found->second != digest) {
+            std::fprintf(stderr, "draw: %s differs from frames.txt\n", name.c_str());
+            ++oa::test::failed_checks();
+        }
+    }
+}
+
+/// Goes through both full games at each canvas and requested interface size.
+/// The kit clamps the chosen size where a compact window would not fit.
+///
+/// @param fonts the fonts, given each canvas's size class
+/// @param keep called with a scene, the fonts and the canvas
+template <typename Save>
+void each_catalogue_page(kit::Fonts fonts, const Save& keep) {
+    using lib::Tab;
+    constexpr std::pair<Tab, std::string_view> pages[]{
+        {Tab::games, "games"},
+        {Tab::active, "active"},
+        {Tab::replays, "replays"},
+        {Tab::mods, "mods"},
+        {Tab::maps, "maps"},
+        {Tab::mutators, "mutators"},
+        {Tab::brains, "brains"},
+        {Tab::keys, "keys"},
+        {Tab::languages, "languages"},
+        {Tab::graphics, "graphics"},
+        {Tab::updates, "updates"},
+        {Tab::registries, "registries"}
+    };
+    constexpr kit::Point sizes[]{{640, 480}, {1920, 1080}, {2560, 1080}};
+    for (const auto game :
+         {lib::slot_of(oa::platform::GameId::totala, false),
+          lib::slot_of(oa::platform::GameId::kingdoms, false)}) {
+        const bool kingdoms = game == lib::slot_of(oa::platform::GameId::kingdoms, false);
+        for (const auto size : sizes) {
+            for (const int32_t percent : {100, 200}) {
+                const auto window =
+                    kit::layer_viewport(window_of(size.x, size.y, percent), percent);
+                fonts.size_class = kit::frame_of(window).size_class;
+                const std::string prefix = std::string(kingdoms ? "tak-" : "ta-") +
+                                           std::to_string(size.x) + "x" + std::to_string(size.y) +
+                                           "-" + std::to_string(percent) + "-";
+                const auto save = [&](const Scene& scene) { keep(scene, fonts, window); };
+                for (const auto& [tab, name] : pages) {
+                    Scene scene{prefix + std::string(name), window, false, tab};
+                    scene.game = game;
+                    save(scene);
+                    if (tab == Tab::mutators) {
+                        scene.select_registry = std::string(fixture::core);
+                        scene.select_key = "beacon";
+                        scene.details_page = fonts.size_class == kit::SizeClass::compact;
+                        scene.name += "-details";
+                        save(scene);
+                    }
+                    if (tab == Tab::maps) {
+                        scene.select_registry = std::string(fixture::core);
+                        scene.select_key = "shore";
+                        scene.query = "shore";
+                        scene.name += "-search";
+                        save(scene);
+                    }
+                    if (fonts.size_class == kit::SizeClass::compact &&
+                        (tab == Tab::languages || tab == Tab::keys || !scene.query.empty())) {
+                        scene.name += "-details";
+                        scene.details_page = true;
+                        save(scene);
+                    }
+                    if (tab == Tab::maps) {
+                        scene.name += "-size";
+                        scene.show_map_size = true;
+                        save(scene);
+                    }
+                    if (tab == Tab::languages && !kingdoms) {
+                        scene.name = prefix + "languages-search";
+                        scene.details_page = false;
+                        scene.query = "Portugues";
+                        save(scene);
+                    }
+                }
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     std::optional<std::filesystem::path> frames;
+    bool record = false;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--frames" && index + 1 < argc)
             frames = std::filesystem::path(argv[++index]);
+        else if (argument == "--record")
+            record = true;
         else if (argument != oa::test::kGameDataSwitch) {
             std::fprintf(stderr, "draw: unexpected argument %s\n", argv[index]);
             return 2;
@@ -949,6 +1242,9 @@ int main(int argc, char** argv) {
     }
 
     const std::vector<Scene> scenes{
+        {"games-compact", window_of(640, 480, 100), false, lib::Tab::games},
+        {"games-regular", window_of(1920, 1080, 200), false, lib::Tab::games},
+        {"games-large", window_of(1280, 720, 100), false, lib::Tab::games},
         {"compact", window_of(640, 480, 100), false},
         {"regular", window_of(1920, 1080, 200), false},
         {"large", window_of(2560, 1440, 200), false},
@@ -1113,6 +1409,7 @@ int main(int argc, char** argv) {
          false,
          true},
     };
+    Digests digests;
     for (const Scene& scene : scenes) {
         const Drawing first = draw_scene(scene, fonts);
         const Drawing second = draw_scene(scene, fonts);
@@ -1120,6 +1417,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "%s: two drawings differ\n", scene.name.c_str());
         OA_CHECK(first.surface.rgb == second.surface.rgb);
         check_edges(scene, first);
+        digests.emplace(scene.name, digest_of(first));
         if (frames) {
             kit::Fonts shown = fonts;
             if (modern) {
@@ -1134,6 +1432,23 @@ int main(int argc, char** argv) {
             OA_CHECK(written);
         }
     }
+    if (frames) {
+        kit::Fonts shown = fonts;
+        shown.modern = modern.get();
+        each_catalogue_page(
+            shown, [&](const Scene& scene, const kit::Fonts& used, const kit::Viewport& window) {
+                const auto path = *frames / ("library-" + scene.name + ".png");
+                OA_CHECK(write_window(draw_scene(scene, used), path, window));
+            }
+        );
+    }
+    each_catalogue_page(
+        fonts, [&](const Scene& scene, const kit::Fonts& used, const kit::Viewport& window) {
+            if (window.width <= 1920)
+                digests.emplace(scene.name, digest_of(draw_scene(scene, used)));
+        }
+    );
+    check_digests(digests, record);
     oa::present::set_game_text_hooks({});
     return oa::test::check_exit_status();
 }

@@ -49,7 +49,7 @@ The units get ordinary move orders, so other machines need nothing. Players of o
 
 ### Implementation notes
 
-- `spread_along` and `share_places` in `src/app/move_formation.cpp`, driven by `Runtime::formation_pointer`.
+- `spread_along` and `share_places` in `src/totala/app/move_formation.cpp`, driven by `Runtime::formation_pointer`.
 - Test: `app-view-rules` (`drawn_moves`).
 
 ## Full configuration schema

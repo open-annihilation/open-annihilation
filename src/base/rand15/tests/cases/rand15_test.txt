@@ -1,0 +1,35 @@
+open-annihilation reference cases, format 1
+checksum 287bdbac23fb333b
+What the game does in fixed cases, for rand15_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+crt_random cases 4
+name	state_seed	result	first_change	change_count	first_call	call_count
+seed 1	1	41	0	3	0	1
+seed 0	0	38	3	3	1	1
+seed max	4294967295	35	6	4	2	1
+seed 12345	12345	7584	10	4	3	1
+
+crt_random changes 14
+buffer	offset	value
+0	20	0xc0
+0	21	0xe2
+0	22	0x29
+0	20	0xc3
+0	21	0x9e
+0	22	0x26
+0	20	0xc6
+0	21	0x5a
+0	22	0x23
+0	23	0x00
+0	20	0x18
+0	21	0x32
+0	22	0xa0
+0	23	0x9d
+
+crt_random calls 4
+called	argument_count	result	arguments
+0	0	0:0
+0	0	0:0
+0	0	0:0
+0	0	0:0

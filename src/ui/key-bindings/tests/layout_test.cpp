@@ -11,6 +11,7 @@
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/key_bindings/tags.hpp"
+#include "resolving.hpp"
 
 #include "oa/data/input_actions/actions.hpp"
 
@@ -37,87 +38,11 @@ using keys::LostReason;
 using keys::Resolved;
 using keys::Shadow;
 using keys::ShadowKind;
-
-/// Parses a chord the test expects to accept.
-///
-/// @param text the chord text
-/// @return the chord, or a default when it was refused
-Chord must_parse(std::string_view text) {
-    keys::ChordError error;
-    const std::optional<Chord> chord = keys::parse_chord(text, error);
-    if (!chord) {
-        std::fprintf(
-            stderr, "parse failed: \"%.*s\"\n", static_cast<int>(text.size()), text.data()
-        );
-    }
-    OA_CHECK(chord.has_value());
-    if (!chord)
-        return {};
-    return *chord;
-}
-
-/// One layout line.
-///
-/// @param action the action id
-/// @param texts the chord texts
-/// @param line the line in the file
-/// @param column the column in the file
-/// @return the binding
-keys::LayoutBinding binding(
-    std::string action,
-    std::initializer_list<std::string_view> texts,
-    uint32_t line,
-    uint32_t column
-) {
-    keys::LayoutBinding out;
-    out.action = std::move(action);
-    out.line = line;
-    out.column = column;
-    for (const std::string_view text : texts)
-        out.chords.push_back(must_parse(text));
-    return out;
-}
-
-/// A resolution from the OA default on the US map.
-///
-/// @param map the keyboard, which the input keeps a pointer to
-/// @return the input
-keys::ResolveInput fresh(const keys::KeyboardMap& map) {
-    keys::ResolveInput input;
-    input.base = keys::Base::oa_default;
-    input.keyboard = &map;
-    return input;
-}
-
-/// Finds an action in a result.
-///
-/// @param resolved the result
-/// @param id the action id
-/// @return the action, or null
-const Bound* find_bound(const Resolved& resolved, std::string_view id) {
-    for (const Bound& bound : resolved.actions) {
-        if (bound.id == id)
-            return &bound;
-    }
-    return nullptr;
-}
-
-/// Reports whether the action's chords are exactly these texts, in order.
-///
-/// @param bound the action, or null
-/// @param texts the texts
-/// @return true when they match
-bool chords_are(const Bound* bound, std::initializer_list<std::string_view> texts) {
-    if (bound == nullptr || bound->chords.size() != texts.size())
-        return false;
-    std::size_t index = 0;
-    for (const std::string_view text : texts) {
-        if (keys::chord_text(bound->chords[index].chord) != text)
-            return false;
-        ++index;
-    }
-    return true;
-}
+using resolving::binding;
+using resolving::chords_are;
+using resolving::find_bound;
+using resolving::fresh;
+using resolving::must_parse;
 
 /// Reports whether a lost chord has this reason and winner.
 ///
@@ -1183,6 +1108,24 @@ void replay_keys_clash_only_where_they_meet() {
     OA_CHECK(!clash_of(map_clashes, "megamap.toggle", "watch.next-player-view"));
 }
 
+/// A mouse action takes a button, a wheel action a turn, and any other
+/// action every chord.
+void chords_an_action_takes() {
+    const auto takes = [](std::string_view id, const char* text) {
+        const auto* action = oa::data::input_actions::find(id);
+        keys::ChordError error;
+        const auto chord = keys::parse_chord(text, error);
+        OA_CHECK(action != nullptr && chord.has_value());
+        return keys::takes_chord(*action, *chord);
+    };
+    OA_CHECK(takes("pointer.select", "MouseBack") && takes("megamap.jump", "MouseLeft:double"));
+    OA_CHECK(!takes("pointer.select", "J") && !takes("pointer.select", "WheelUp"));
+    OA_CHECK(takes("camera.zoom-in", "Alt+WheelUp"));
+    OA_CHECK(!takes("camera.zoom-in", "J") && !takes("camera.zoom-in", "MouseBack"));
+    OA_CHECK(takes("camera.zoom-in-key", "J") && takes("order.stop", "MouseBack"));
+    OA_CHECK(takes("order.stop", "WheelUp") && takes("order.queue-modifier", "Shift"));
+}
+
 } // namespace
 
 int main() {
@@ -1208,5 +1151,6 @@ int main() {
     tag_words_resolve();
     resource_rows_keep_both_chords();
     primary_clashes_as_pressed();
+    chords_an_action_takes();
     return oa::test::check_exit_status();
 }

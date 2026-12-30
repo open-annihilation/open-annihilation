@@ -73,19 +73,18 @@ foreach(oa_capability IN ITEMS OA_PROCESS_SPAWNING OA_NATIVE_FOLDER_DIALOG OA_NA
   endif()
 endforeach()
 
-# The sources that read them. Source properties set here hold for the
-# targets of this directory, which builds each of these files.
-get_filename_component(oa_capability_app_dir "${CMAKE_CURRENT_LIST_DIR}/../src/app" ABSOLUTE)
-set_property(SOURCE "${oa_capability_app_dir}/video_capture.cpp"
-  "${oa_capability_app_dir}/director_output.cpp" "${oa_capability_app_dir}/startup.cpp"
-  "${oa_capability_app_dir}/user_folder_open.cpp"
-  "${oa_capability_app_dir}/runtime_update_install.cpp"
+# The sources that read them and are built by a target in this directory.
+# A source property set here does not reach a target added elsewhere:
+# video capture, showing a folder and the game's window are the app
+# shell's, and that list sets OA_PROCESS_SPAWNING and OA_TOUCH_FIRST on its
+# own targets.
+get_filename_component(oa_capability_app_dir "${CMAKE_CURRENT_LIST_DIR}/../src/totala/app" ABSOLUTE)
+set_property(SOURCE "${oa_capability_app_dir}/director_output.cpp"
+  "${oa_capability_app_dir}/startup.cpp"
   "${oa_capability_app_dir}/runtime_library_replays.cpp"
-  "${oa_capability_app_dir}/runtime_library_replays_check.cpp"
-  "${oa_capability_app_dir}/replay_index_pass.cpp" APPEND
+  "${oa_capability_app_dir}/runtime_library_replays_check.cpp" APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_PROCESS_SPAWNING=${oa_OA_PROCESS_SPAWNING_value}")
-set_property(SOURCE "${oa_capability_app_dir}/game_directory_dialog.cpp"
-  "${oa_capability_app_dir}/runtime_library.cpp" APPEND
+set_property(SOURCE "${oa_capability_app_dir}/runtime_library.cpp" APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_NATIVE_FOLDER_DIALOG=${oa_OA_NATIVE_FOLDER_DIALOG_value}")
 set_property(SOURCE "${oa_capability_app_dir}/main.cpp" APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_NATIVE_DENSITY_WINDOWS=${oa_OA_NATIVE_DENSITY_WINDOWS_value}"

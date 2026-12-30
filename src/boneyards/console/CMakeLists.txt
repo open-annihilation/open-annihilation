@@ -6,7 +6,7 @@ add_library(oa-boneyards-console ${oa_boneyards_console_sources})
 add_library(oa::boneyards::console ALIAS oa-boneyards-console)
 target_include_directories(oa-boneyards-console PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(oa-boneyards-console PUBLIC oa-boneyards-toolkit oa-boneyards-screens oa-boneyards-client
-  oa-formats-gaf oa-boneyards-html oa-ui-frontend-renderer PRIVATE oa-formats-png ZLIB::ZLIB oa-options
+  oa-formats-gaf oa-boneyards-html oa-ui-frontend-renderer PRIVATE oa-base-rand15 oa-base-text oa-formats-png ZLIB::ZLIB oa-options
   oa-formats-tdf oa-ui-gui-layout oa-data-languages oa-platform-shims oa-present-colour-vision)
 target_compile_features(oa-boneyards-console PUBLIC cxx_std_20)
 
@@ -17,6 +17,16 @@ add_library(oa::boneyards::console_private ALIAS oa-boneyards-console-private)
 target_include_directories(oa-boneyards-console-private INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(oa-boneyards-console-private INTERFACE oa-boneyards-console)
 
+# The modern faces that travel with the game, for the chat log and its entry
+# line. The extension and the chat's tests link this; the console and toolkit
+# libraries do not, so their other tests link without them.
+add_library(oa-boneyards-console-chat-faces app/modern_chat_engine.cpp)
+add_library(oa::boneyards::console_chat_faces ALIAS oa-boneyards-console-chat-faces)
+target_link_libraries(oa-boneyards-console-chat-faces
+  PUBLIC oa-boneyards-toolkit oa-app-headers oa-present-surface
+  PRIVATE oa-platform-text-font SDL3::SDL3 oa-options)
+target_compile_features(oa-boneyards-console-chat-faces PUBLIC cxx_std_20)
+
 # Main-menu overlay registration for the native application, which the
 # extension links into oa-game.
 if(TARGET oa-ui-screen-registry AND TARGET oa-ui-frontend-renderer)
@@ -26,23 +36,18 @@ if(TARGET oa-ui-screen-registry AND TARGET oa-ui-frontend-renderer)
     PUBLIC oa-ui-screen-registry PRIVATE oa-boneyards-console oa-ui-frontend-renderer oa-ui-frontend-state
     oa-formats-hpi oa-options)
   if(BUILD_TESTING)
-    add_executable(oa-boneyards-console-screens-test app/console_screens_test.cpp)
-    target_link_libraries(oa-boneyards-console-screens-test
-      PRIVATE oa-boneyards-console-app oa-boneyards-console oa-boneyards-client oa-ui-frontend-renderer
-      oa-ui-frontend-state oa-options)
+    oa_add_module_test(boneyards-console-screens app/console_screens_test.cpp
+      PRIVATE oa-boneyards-console-app oa-boneyards-console oa-boneyards-client
+        oa-ui-frontend-renderer oa-ui-frontend-state oa-options oa-boneyards-tests-installs)
     target_include_directories(oa-boneyards-console-screens-test PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/src")
-    target_link_libraries(oa-boneyards-console-screens-test PRIVATE oa-boneyards-tests-installs)
-    add_test(NAME boneyards-console-screens COMMAND oa-boneyards-console-screens-test)
     set_tests_properties(boneyards-console-screens PROPERTIES TIMEOUT 120)
     # The main-menu overlay over the BY1117a install OA_GAME_DIR names.
     oa_boneyards_install_tests(boneyards-console-screens)
     # The main menu's layout under the overlay, read from that install's
     # archives.
-    add_executable(oa-boneyards-console-main-menu-layout-test app/main_menu_layout_test.cpp)
-    target_link_libraries(oa-boneyards-console-main-menu-layout-test
+    oa_add_module_test(boneyards-console-main-menu-layout app/main_menu_layout_test.cpp
       PRIVATE oa-ui-frontend-renderer oa-boneyards-tests-installs oa-options)
-    add_test(NAME boneyards-console-main-menu-layout COMMAND oa-boneyards-console-main-menu-layout-test)
     set_tests_properties(boneyards-console-main-menu-layout PROPERTIES TIMEOUT 120)
     oa_boneyards_install_tests(boneyards-console-main-menu-layout)
   endif()
@@ -50,16 +55,28 @@ endif()
 
 if(BUILD_TESTING)
   file(GLOB oa_boneyards_console_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*_test.cpp")
+  # Register the banner check by name so a focused build can select it.
+  list(REMOVE_ITEM oa_boneyards_console_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/ad_banner_test.cpp")
+  add_executable(oa-boneyards-console-ad-banner tests/ad_banner_test.cpp)
+  target_link_libraries(oa-boneyards-console-ad-banner PRIVATE
+    oa-boneyards-console oa-boneyards-html oa-boneyards-tests-installs oa-base-rand15 oa-base-text
+    oa-options ZLIB::ZLIB oa-formats-png oa-formats-hpi oa-test-support)
+  target_include_directories(oa-boneyards-console-ad-banner PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  add_test(NAME boneyards-console-ad-banner COMMAND oa-boneyards-console-ad-banner)
+  set_tests_properties(boneyards-console-ad-banner PROPERTIES TIMEOUT 120)
+  oa_boneyards_install_tests(boneyards-console-ad-banner)
+
   foreach(test_source IN LISTS oa_boneyards_console_tests)
     get_filename_component(test_name "${test_source}" NAME_WE)
     string(REGEX REPLACE "_test$" "" test_id "${test_name}")
     string(REPLACE "_" "-" test_id "${test_id}")
     add_executable(oa-boneyards-console-${test_id} "${test_source}")
     target_link_libraries(oa-boneyards-console-${test_id}
-      PRIVATE oa-boneyards-console oa-boneyards-html oa-boneyards-tests-installs oa-options ZLIB::ZLIB)
+      PRIVATE oa-boneyards-console oa-boneyards-html oa-boneyards-tests-installs oa-base-rand15 oa-base-text
+      oa-options ZLIB::ZLIB)
     # The QuickPlay, Locator, registration and side prompt checks write their
     # faces as pictures with --frames DIR.
-    if(test_id STREQUAL "ad-banner" OR test_id STREQUAL "quickplay" OR test_id STREQUAL "locator" OR
+    if(test_id STREQUAL "quickplay" OR test_id STREQUAL "locator" OR
        test_id STREQUAL "registration" OR test_id STREQUAL "registration-form" OR
        test_id STREQUAL "side-prompt")
       target_link_libraries(oa-boneyards-console-${test_id} PRIVATE oa-formats-png)
@@ -79,8 +96,18 @@ if(BUILD_TESTING)
       target_link_libraries(oa-boneyards-console-${test_id} PRIVATE oa-formats-hpi)
       set(oa_console_mod_arg "${CMAKE_BINARY_DIR}/coreprime")
     endif()
+    if(test_id STREQUAL "contents-console")
+      target_link_libraries(oa-boneyards-console-${test_id} PRIVATE oa-test-support)
+    endif()
     if(test_id STREQUAL "boneyards-navigation")
-      target_link_libraries(oa-boneyards-console-${test_id} PRIVATE oa-boneyards-screens-replies)
+      target_link_libraries(oa-boneyards-console-${test_id}
+        PRIVATE oa-boneyards-screens-replies oa-boneyards-html-host-fonts
+          oa-boneyards-platform-fonts)
+      # Its pages are set in the faces shipped with the game, too.
+      if(NOT TARGET oa-boneyards-html-host-fonts)
+        message(FATAL_ERROR "the navigation check needs the page faces")
+      endif()
+      target_compile_definitions(oa-boneyards-console-${test_id} PRIVATE "OA_FONTS_DIR=\"${OA_FONTS_DIR}\"")
     endif()
     # The war-map colour checks name the colour-vision mode. A private link on
     # the console library does not publish that header to this executable.
@@ -131,7 +158,7 @@ if(BUILD_TESTING)
       endif()
       target_link_libraries(oa-boneyards-console-${test_id}
         PRIVATE oa-formats-hpi oa-boneyards-html-host-fonts oa-boneyards-platform-fonts
-        oa-boneyards-toolkit-chat oa-app-modern-text oa-platform-text-font SDL3::SDL3)
+        oa-boneyards-console-chat-faces oa-app-modern-text oa-platform-text-font SDL3::SDL3)
       target_compile_definitions(oa-boneyards-console-${test_id} PRIVATE
         "OA_FONTS_DIR=\"${OA_FONTS_DIR}\""
         "OA_TEXT_FONTS_DIR=\"${OA_TEXT_FONTS_DIR}\""

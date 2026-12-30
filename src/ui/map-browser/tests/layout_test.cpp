@@ -16,7 +16,7 @@
 #include "oa/present/game_text.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -344,6 +344,28 @@ void nothing_outside_the_window() {
             if (drawn.width > 0 && drawn.height > 0)
                 OA_CHECK(kit::wholly_in(drawn, {0, 0, each.window.x, each.window.y}));
         }
+    }
+}
+
+void the_search_shows_its_hint_whole() {
+    // As many downloads as the catalogues offer make the source pills wide.
+    mb::Browser browser = many_maps();
+    for (int32_t index = 0; index < 3300; ++index) {
+        mb::MapCard card;
+        card.name = "map_" + std::to_string(index) + "@pack";
+        card.title = card.name;
+        card.origin = mb::MapCard::Origin::online;
+        browser.cards.push_back(std::move(card));
+    }
+    mb::apply_filters(browser);
+    for (const ClassFrame& at : frames()) {
+        const kit::DisplayList list = laid_out(browser, {}, at.frame);
+        const kit::Control* search = named(list, mb::name_search);
+        OA_CHECK(search != nullptr);
+        if (search == nullptr)
+            continue;
+        const kit::Rect words = kit::field_text_rect(search->rect, kit::SearchLook{});
+        OA_CHECK(words.width >= kit::text_width(fonts(), kit::FontRole::regular, "Search maps"));
     }
 }
 
@@ -1305,7 +1327,7 @@ bool write_picture(
         static_cast<std::size_t>(window.x) * static_cast<std::size_t>(window.y) * 3,
         static_cast<uint8_t>(0)
     );
-    kit::Canvas canvas;
+    kit::Canvas canvas{.tones = &kit::olive_tones};
     canvas.surface = &surface;
     canvas.placement = {0, 0, 1, {}};
     canvas.fonts = &fonts;
@@ -1386,6 +1408,7 @@ int write_map_browser_frames(const char* directory) {
 void layout_tests() {
     columns_at_each_class();
     nothing_outside_the_window();
+    the_search_shows_its_hint_whole();
     names_and_buttons();
     pictures_asked_for_the_view_alone();
     focus_moves_by_geometry();

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include <array>
 #include <bit>
@@ -28,6 +29,18 @@ constexpr uint32_t random_quotient_divisor = 127773;
 constexpr uint32_t random_modulus = 0x7fffffff;
 constexpr uint32_t seed_scrambling_mask = 0x66e29572;
 constexpr uint32_t force_odd_seed_bit = 1;
+
+// 512 signed 1.13 sine samples. The heading plus 32 selects one, so the
+// index rounds to the nearest sample.
+constexpr uint32_t trig_index_bias = 0x20;
+constexpr unsigned trig_index_shift = 7;
+constexpr unsigned trig_index_mask = 511;
+constexpr int64_t trig_rounding_bias = 0x1000;
+constexpr unsigned trig_fraction_bits = 13;
+constexpr uint16_t quarter_turn = 0x4000;
+constexpr std::array<int16_t, 512> sine_table = {
+#include "oa/base/game_math/trig_table.inc"
+};
 
 // Separate stores preserve binary64 operations and prevent fused multiply-add.
 double rounded(double value) noexcept {
@@ -139,6 +152,26 @@ RotatedPair rotate_pair(int32_t first, int32_t second, int16_t angle) noexcept {
     };
 }
 
+int32_t sine_scaled(uint16_t heading, int32_t magnitude) noexcept {
+    const auto sample =
+        ((uint32_t(heading) + trig_index_bias) >> trig_index_shift) & trig_index_mask;
+    return static_cast<int32_t>(static_cast<uint32_t>(
+        (int64_t(sine_table[sample]) * magnitude + trig_rounding_bias) >> trig_fraction_bits
+    ));
+}
+
+int32_t cosine_scaled(uint16_t heading, int32_t magnitude) noexcept {
+    return sine_scaled(static_cast<uint16_t>(heading + quarter_turn), magnitude);
+}
+
+void rotate_xz(int16_t angle, int32_t* x, int32_t* z) noexcept {
+    if (angle == 0)
+        return;
+    const auto rotated = rotate_pair(*x, *z, angle);
+    *x = static_cast<int32_t>(std::nearbyint(rotated.first));
+    *z = static_cast<int32_t>(std::nearbyint(rotated.second));
+}
+
 PreparedIntegerRotation prepare_integer_rotation(int16_t angle) noexcept {
     if (angle == 0)
         return {};
@@ -186,6 +219,16 @@ uint32_t distance(int32_t x, int32_t z) noexcept {
     return static_cast<uint32_t>(static_cast<uint64_t>(planar_length(x, z)));
 }
 
+double planar_length(int32_t x, int32_t z, SumOfSquares) noexcept {
+    const double xx = rounded(static_cast<double>(x) * x);
+    const double zz = rounded(static_cast<double>(z) * z);
+    return square_root(rounded(xx + zz));
+}
+
+uint32_t distance(int32_t x, int32_t z, SumOfSquares method) noexcept {
+    return static_cast<uint32_t>(planar_length(x, z, method));
+}
+
 void scale_vector_fixed(int32_t out[3], const int32_t in[3], int32_t scale) noexcept {
     for (int i = 0; i < 3; ++i) {
         const auto product = static_cast<int64_t>(in[i]) * static_cast<int64_t>(scale);
@@ -203,12 +246,7 @@ int32_t truncated_length(int32_t x, int32_t y, int32_t z) noexcept {
 }
 
 int32_t squared_magnitude_high(int32_t x, int32_t y, int32_t z) noexcept {
-    const auto high = [](int32_t value) {
-        return static_cast<int32_t>(
-            static_cast<uint64_t>(static_cast<int64_t>(value) * static_cast<int64_t>(value)) >> 32
-        );
-    };
-    return high(x) + high(y) + high(z);
+    return wrap_add(wrap_add(squared_high(x), squared_high(y)), squared_high(z));
 }
 
 void float_heap_sift_up(

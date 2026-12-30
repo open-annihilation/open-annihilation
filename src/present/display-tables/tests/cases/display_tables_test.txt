@@ -1,0 +1,77 @@
+open-annihilation reference cases, format 1
+checksum 1a818df45a712925
+What the game does in fixed cases, for display_tables_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+release_tables cases 10
+name	record	display_alpha	display_shade	display_light	display_gray	display_blue	display_flags	profile_saved	system_parameters_written	system_parameters_after	first_call	call_count
+all five bits	0:0	101	102	103	104	105	31	7	0	0	0	9
+no bits	0:0	101	102	103	104	105	0	7	0	0	9	4
+shade only	0:0	101	102	103	104	105	2	7	0	0	13	5
+alpha only	0:0	101	102	103	104	105	1	7	0	0	18	5
+light only	0:0	101	102	103	104	105	4	7	0	0	23	5
+gray only	0:0	101	102	103	104	105	8	7	0	0	28	5
+blue only	0:0	101	102	103	104	105	16	7	0	0	33	5
+null slots still released	0:0	0	0	0	0	0	31	7	0	0	38	9
+shade and blue	0:0	101	102	103	104	105	18	7	0	0	47	6
+other low bits do not add a release	0:0	101	102	103	104	105	224	9	0	0	53	4
+
+release_tables calls 57
+called	argument_count	result	arguments
+0	0	0
+1	0	0
+2	1	0	0:0
+3	1	0	0:0
+4	1	0	0:0
+5	1	0	0:0
+6	1	0	0:0
+7	1	0	0:0
+8	4	0	93	7	0	1
+0	0	0
+1	0	0
+2	1	0	0:0
+8	4	0	93	7	0	1
+0	0	0
+1	0	0
+2	1	0	0:0
+3	1	0	0:0
+8	4	0	93	7	0	1
+0	0	0
+1	0	0
+2	1	0	0:0
+4	1	0	0:0
+8	4	0	93	7	0	1
+0	0	0
+1	0	0
+2	1	0	0:0
+5	1	0	0:0
+8	4	0	93	7	0	1
+0	0	0
+1	0	0
+2	1	0	0:0
+6	1	0	0:0
+8	4	0	93	7	0	1
+0	0	0
+1	0	0
+2	1	0	0:0
+7	1	0	0:0
+8	4	0	93	7	0	1
+0	0	0
+1	0	0
+2	1	0	0:0
+3	1	0	0:0
+4	1	0	0:0
+5	1	0	0:0
+6	1	0	0:0
+7	1	0	0:0
+8	4	0	93	7	0	1
+0	0	0
+1	0	0
+2	1	0	0:0
+3	1	0	0:0
+7	1	0	0:0
+8	4	0	93	7	0	1
+0	0	0
+1	0	0
+2	1	0	0:0
+8	4	0	93	9	0	1

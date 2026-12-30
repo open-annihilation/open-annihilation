@@ -23,21 +23,17 @@ Without a matching profile, or where the scratch folder cannot link to the
 install's files, the check prints one line and exits with 77, which ctest
 reports as skipped.
 """
-import argparse
 import filecmp
 import json
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import subprocess
-import sys
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import Failure, quiet_environment, RUNNER
+
 # ctest's SKIP_RETURN_CODE.
 SKIP = 77
 RUN_TIMEOUT = 900
@@ -49,40 +45,12 @@ SKIPPED_ARCHIVE = "skipping archive"
 RENAMEABLE = ("units", "weapons", "gamedata", "ai", "guis", "unitpics", "download")
 
 
-class LayoutFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-
-def _offline_preferences(path):
-    """Leaves both online checks off so the run does not fetch a catalogue."""
-    from pathlib import Path
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    text = target.read_text(encoding="utf-8") if target.is_file() else "open-annihilation-preferences 1\n"
-    if "open-annihilation.update-check" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.update-check" "never"\n'
-    if "open-annihilation.content-updates" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.content-updates" "never"\n'
-    target.write_text(text, encoding="utf-8")
-
-
-def environment():
-    """The environment of a headless run."""
-    return dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                SDL_RENDER_DRIVER="software")
-
-
 def resolved_profile(native, profile):
     """Resolves a profile with --print-profile; returns its effective form, or None."""
     result = subprocess.run(
         [*RUNNER, str(native), "--mod", str(profile), "--print-profile",
          "--accept-unimplemented-hacks"],
-        env=environment(), timeout=RUN_TIMEOUT, check=False, capture_output=True, text=True,
+        env=quiet_environment(), timeout=RUN_TIMEOUT, check=False, capture_output=True, text=True,
         errors="replace")
     if result.returncode != 0:
         return None
@@ -131,24 +99,23 @@ def build_mod_folder(base, install, folder, profile):
 def run(native, workdir, name, arguments, ticks):
     """Starts a headless skirmish; returns its output and the paths it looked up."""
     lookups = workdir / f"{name}-lookups.txt"
-    _offline_preferences(workdir / f"{name}.conf")
     result = subprocess.run(
         [*RUNNER, str(native), *arguments, "--accept-unimplemented-hacks", "--skip-intro", "--mute",
          "--headless-check", "--match-ticks", str(ticks),
          "--preferences-file", str(workdir / f"{name}.conf"), "--trace-lookups", str(lookups)],
-        cwd=workdir, env=environment(), timeout=RUN_TIMEOUT, check=False, capture_output=True,
+        cwd=workdir, env=quiet_environment(), timeout=RUN_TIMEOUT, check=False, capture_output=True,
         text=True, errors="replace")
     output = result.stdout + result.stderr
     if result.returncode != 0:
         print(output, end="")
-        raise LayoutFailure(f"open-annihilation exited with {result.returncode} on the {name}")
+        raise Failure(f"open-annihilation exited with {result.returncode} on the {name}")
     if SKIPPED_ARCHIVE in output:
         print(output, end="")
-        raise LayoutFailure(f"an archive of the {name} did not mount")
+        raise Failure(f"an archive of the {name} did not mount")
     prepared = PREPARED.search(output)
     if not prepared:
         print(output, end="")
-        raise LayoutFailure(f"the {name} prepared no match")
+        raise Failure(f"the {name} prepared no match")
     return int(prepared.group(1)), lookups.read_text(errors="replace").splitlines()
 
 
@@ -159,21 +126,17 @@ def check_lookups(name, lookups, directories):
     for line in lookups:
         first = line.replace("\\", "/").split("/", 1)[0].lower()
         if first in renamed:
-            raise LayoutFailure(f"the {name} looked up {line} in the base directory {first}")
+            raise Failure(f"the {name} looked up {line} in the base directory {first}")
     print(f"mod layout check: the {name} looked up {len(lookups)} paths, none in "
           f"{', '.join(renamed) or 'a renamed directory'}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--mod-install", type=Path, required=True)
-    parser.add_argument("--profiles", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    parser.add_argument("--match-ticks", type=int, default=30)
-    arguments = parser.parse_args()
-    # The runs start in the scratch folder.
+    arguments = native_check.arguments(
+        __doc__,
+        mod_install={"type": Path, "required": True},
+        profiles={"type": Path, "required": True},
+        match_ticks={"type": int, "default": 30})
     for name in ("native", "game_dir", "mod_install", "profiles", "scratch_root"):
         setattr(arguments, name, getattr(arguments, name).absolute())
     for folder in (arguments.game_dir, arguments.mod_install, arguments.profiles):
@@ -196,27 +159,23 @@ def main():
               "skipped")
         return SKIP
     directories = effective.get("layout", {}).get("directories", {})
-    try:
-        copied_types, copied = run(
-            arguments.native, workdir, "copied install",
-            ["--game-dir", str(arguments.mod_install), "--mod", str(profile)],
-            arguments.match_ticks)
-        check_lookups("copied install", copied, directories)
-        layered_types, layered = run(
-            arguments.native, workdir, "mod folder",
-            ["--game-dir", str(arguments.game_dir), "--mod-dir", str(mod_folder)],
-            arguments.match_ticks)
-        check_lookups("mod folder", layered, directories)
-        if copied_types != layered_types:
-            raise LayoutFailure(f"the copied install prepared {copied_types} unit types and the "
-                                f"mod folder {layered_types}")
-    except LayoutFailure as failure:
-        print(f"mod layout check: {failure}", file=sys.stderr)
-        return 1
+    copied_types, copied = run(
+        arguments.native, workdir, "copied install",
+        ["--game-dir", str(arguments.mod_install), "--mod", str(profile)],
+        arguments.match_ticks)
+    check_lookups("copied install", copied, directories)
+    layered_types, layered = run(
+        arguments.native, workdir, "mod folder",
+        ["--game-dir", str(arguments.game_dir), "--mod-dir", str(mod_folder)],
+        arguments.match_ticks)
+    check_lookups("mod folder", layered, directories)
+    if copied_types != layered_types:
+        raise Failure(f"the copied install prepared {copied_types} unit types and the "
+                      f"mod folder {layered_types}")
     print(f"mod layout check: {profile.parent.name} loads {copied_types} unit types as a copied "
           "install and as a mod folder")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "mod layout check")

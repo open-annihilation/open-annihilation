@@ -1,0 +1,632 @@
+open-annihilation reference cases, format 1
+checksum 6805ff38ca99047a
+What the game does in fixed cases, for calls_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+turn cases 5
+name	p_step	p_unit	request	selector	motion_steering	def_rate	def_standing	def_road	def_water	first_change	change_count	first_call	call_count
+other steering bits	0:0	1:0	30	0	59391	20	8	32768	32768	0	3	0	0
+negative selector	0:0	1:0	50	-1	0	100	8	0	0	3	3	0	0
+high selector byte	0:0	1:0	50	256	0	100	8	0	0	6	3	0	0
+negative scale	0:0	1:0	5	0	2048	32768	8	-131071	0	9	3	0	0
+unsigned rate	0:0	1:0	30000	0	2048	40000	8	32768	0	12	6	0	1
+
+turn changes 18
+buffer	offset	value
+0	36	0x14
+1	126	0x14
+1	305	0x40
+0	36	0x08
+1	126	0x08
+1	305	0x40
+0	36	0x08
+1	126	0x08
+1	305	0x40
+0	36	0x01
+1	126	0x01
+1	305	0x40
+0	36	0x20
+0	37	0x4e
+0	38	0xa4
+1	126	0x20
+1	127	0x4e
+1	305	0x40
+
+turn calls 1
+called	argument_count	result	arguments
+0	9	1	17	-3:0	0	1	1	164	0	0	0
+
+angles cases 1
+p_angles	p_unit	piece_index	unit_bank	unit_heading	unit_pitch	machine_bank	machine_heading	machine_pitch	result	first_change	change_count
+0:0	1:0	1	3	1	32767	32767	10	1	0:0	0	4
+
+angles changes 4
+buffer	offset	value
+0	0	0x02
+0	1	0x80
+0	2	0x0b
+0	5	0x80
+
+passenger_angles cases 4
+p_angles	p_unit	piece_index	unit_bank	unit_heading	unit_pitch	machine_bank	machine_heading	machine_pitch	result	first_change	change_count
+0:0	1:0	-1	3	1	32767	32767	10	1	0:0	0	4
+0:0	1:0	-1	65530	300	4096	0	0	0	0:0	4	5
+0:0	1:0	-1	65530	300	4096	1	0	0	0:0	9	5
+0:0	1:0	-1	65530	300	4096	0	17	-16	0:0	14	6
+
+passenger_angles changes 20
+buffer	offset	value
+0	0	0x02
+0	1	0x80
+0	2	0x0b
+0	5	0x80
+0	0	0xfa
+0	1	0xff
+0	2	0x2c
+0	3	0x01
+0	5	0x10
+0	0	0xfb
+0	1	0xff
+0	2	0x2c
+0	3	0x01
+0	5	0x10
+0	0	0xfa
+0	1	0xff
+0	2	0x3d
+0	3	0x01
+0	4	0xf0
+0	5	0x0f
+
+blood cases 1
+p_unit	p_point	p_direction	unit_pos[3]	vertices_first[3]	vertices_second[3]	result	first_change	change_count	first_call	call_count
+0:0	3:0	4:0	100	200	300	4	5	6	14	25	9	1	0	10	0	2
+
+blood changes 10
+buffer	offset	value
+3	0	0x68
+3	4	0xcd
+3	8	0x26
+3	9	0x01
+4	0	0x0a
+4	4	0x14
+4	8	0xfd
+4	9	0xff
+4	10	0xff
+4	11	0xff
+
+blood calls 2
+called	argument_count	result	arguments
+0	6	1	34	-3:0	-2:0	0	0	0
+1	1	0	0:0
+
+occupy cases 1
+name	p_unit	unit_flags	unit_pos_y	unit_stored	def_waterline	def_model	game_sea	world	first_change	change_count	first_call	call_count
+high bits of stored code	0:0	1	1376256	260	0	0	20	2:0	0	1	0	1
+
+occupy changes 1
+buffer	offset	value
+0	257	0x00
+
+occupy calls 1
+called	argument_count	result	arguments
+0	9	1	51	-3:0	0	1	1	4	0	0	0
+
+count_tree cases 1
+owner	root	pieces	vertices	arena_count0	arena_count1	arena_count2	sums_pieces	sums_vertices	first_change	change_count
+0:0	0:1280	1:0	1:4	2	1	2	7	19	0	2
+
+count_tree changes 2
+buffer	offset	value
+1	0	0x0a
+1	4	0x18
+
+copy_tree cases 1
+owner	root	pieces	vertices	first_change	change_count
+0:0	0:1280	0:0	0:4	0	15
+
+copy_tree changes 15
+buffer	offset	value
+0	0	0xb8
+0	4	0xf4
+0	52	0xb8
+0	58	0x03
+0	59	0x80
+0	60	0x80
+0	64	0x48
+0	108	0xd0
+0	114	0xff
+0	115	0xff
+0	124	0x10
+0	164	0xe8
+0	170	0x35
+0	171	0x12
+0	180	0x10
+
+box_tree cases 4
+owner	root	low	high	arena_count0	arena_count1	arena_count2	arena_vertices[15]	bounds_low[3]	bounds_high[3]	first_change	change_count
+0:0	0:1280	1:0	1:12	2	1	2	20	1	-9	15	3	3	-4	5	9	9	7	7	7	-3	-10	100	100	100	-100	-100	-100	0	20
+0:0	0:1280	1:0	1:12	2	1	2	20	1	-9	15	3	3	-4	5	9	9	7	7	7	-3	-10	0	0	0	0	0	0	20	15
+0:0	0:1280	1:0	1:12	2	1	2	20	22	24	15	17	19	-4	-2	0	9	11	13	7	8	9	20	22	24	0	0	0	35	12
+0:0	0:1280	1:0	1:12	0	1	2	20	1	-9	15	3	3	-4	5	9	9	7	7	7	-3	-10	-4	-3	-10	0	0	0	47	3
+
+box_tree changes 50
+buffer	offset	value
+1	0	0xfc
+1	1	0xff
+1	2	0xff
+1	3	0xff
+1	4	0xfd
+1	5	0xff
+1	6	0xff
+1	7	0xff
+1	8	0xf6
+1	9	0xff
+1	10	0xff
+1	11	0xff
+1	16	0x07
+1	17	0x00
+1	18	0x00
+1	19	0x00
+1	20	0x09
+1	21	0x00
+1	22	0x00
+1	23	0x00
+1	0	0xfc
+1	1	0xff
+1	2	0xff
+1	3	0xff
+1	4	0xfd
+1	5	0xff
+1	6	0xff
+1	7	0xff
+1	8	0xf6
+1	9	0xff
+1	10	0xff
+1	11	0xff
+1	12	0x14
+1	16	0x07
+1	20	0x09
+1	0	0xfc
+1	1	0xff
+1	2	0xff
+1	3	0xff
+1	4	0xfe
+1	5	0xff
+1	6	0xff
+1	7	0xff
+1	8	0x00
+1	12	0x14
+1	16	0x16
+1	20	0x18
+1	12	0x09
+1	16	0x07
+1	20	0x09
+
+hide_tree cases 1
+owner	root	arena_shown0	arena_shown1	arena_shown2	first_change	change_count
+0:0	0:1280	32771	4661	65535	0	3
+
+hide_tree changes 3
+buffer	offset	value
+0	1322	0x02
+0	1378	0x34
+0	1434	0xfe
+
+free_slot cases 4
+owner	pool_first	pool_second	pool_last	pool_past	result
+0:0	0	16843009	16843009	16843009	0
+0:0	16843009	0	0	16843009	1
+0:0	16843009	16843009	0	16843009	99
+0:0	16843009	16843009	16843009	0	-1
+
+release cases 2
+owner	index	block_emitter	first_change	change_count	first_call	call_count
+0:0	99	2:0	0	2	0	3
+0:0	99	0	2	2	3	2
+
+release changes 4
+buffer	offset	value
+0	11521	0x00
+0	11523	0x00
+0	11521	0x00
+0	11523	0x00
+
+release calls 5
+called	argument_count	result	arguments
+0	2	2:0	2:0	1
+1	1	0	1:116
+1	1	0	1:200
+1	1	0	1:116
+1	1	0	1:200
+
+flight cases 9
+name	owner	block_vy	block_life	block_flags	block_y	block_emitter	options_alternate	options_disabled	world	first_change	change_count	first_call	call_count
+expires	0:0	-1	1	24	1310720	2:0	0	0	3:0	0	3	0	3
+surface	0:0	1	3	16	1376255	2:0	0	0	3:0	3	3	3	4
+below	0:0	0	3	16	-1	0	256	0	3:0	6	3	7	3
+silent	0:0	2	3	16	1245184	0	1	256	3:0	9	3	10	2
+no splash	0:0	0	3	8	1245184	0	0	0	3:0	12	3	12	2
+lands	0:0	-327679	3	24	2359295	2:0	0	0	3:0	15	3	14	5
+no effect	0:0	-393216	4	8	2228224	0	0	0	3:0	18	3	19	3
+moves	0:0	-327680	3	24	2359296	2:0	0	0	3:0	21	13	22	2
+zero	0:0	1	0	0	2031616	0	0	0	3:0	34	13	24	1
+
+flight changes 47
+buffer	offset	value
+0	11521	0x00
+0	11523	0x00
+1	32	0x00
+0	11521	0x00
+0	11523	0x00
+1	32	0x02
+0	11521	0x00
+0	11523	0x00
+1	32	0x02
+0	11521	0x00
+0	11523	0x00
+1	32	0x02
+0	11521	0x00
+0	11523	0x00
+1	32	0x02
+0	11521	0x00
+0	11523	0x00
+1	32	0x02
+0	11521	0x00
+0	11523	0x00
+1	32	0x03
+1	24	0xab
+1	25	0xaa
+1	26	0xfa
+1	32	0x02
+1	44	0x02
+1	50	0x1f
+1	52	0x1f
+1	556	0x02
+1	557	0x80
+1	558	0xfa
+1	559	0x7f
+1	560	0x04
+1	561	0x00
+1	32	0xff
+1	33	0xff
+1	34	0xff
+1	35	0xff
+1	44	0x02
+1	48	0x01
+1	52	0x1f
+1	556	0x02
+1	557	0x80
+1	558	0xfa
+1	559	0x7f
+1	560	0x04
+1	561	0x00
+
+flight calls 25
+called	argument_count	result	arguments
+3	2	2:0	2:0	1
+4	1	0	1:116
+4	1	0	1:200
+1	4	0	0:0	1:44	9	4294967295
+3	2	2:0	2:0	1
+4	1	0	1:116
+4	1	0	1:200
+1	4	0	0:0	1:44	10	4294967295
+4	1	0	1:116
+4	1	0	1:200
+4	1	0	1:116
+4	1	0	1:200
+4	1	0	1:116
+4	1	0	1:200
+0	1	30	1:44
+1	4	0	0:0	1:44	0	0
+3	2	2:0	2:0	1
+4	1	0	1:116
+4	1	0	1:200
+0	1	30	1:44
+4	1	0	1:116
+4	1	0	1:200
+0	1	30	1:44
+2	1	1	2:0
+0	1	30	1:44
+
+launch cases 4
+name	owner	input	request_flags	options_blood	settings	first_change	change_count	first_call	call_count
+tree	0:0	1:0	92	2	7:0	0	3	0	5
+single	0:0	1:0	191	0	7:0	3	2	5	1
+absent	0:0	1:0	64	1	7:0	5	3	6	2
+short	0:0	1:0	64	1	7:0	8	0	8	1
+
+launch changes 8
+buffer	offset	value
+4	4	0x00
+4	558	0x00
+4	614	0x06
+4	4	0x00
+4	558	0x00
+4	4	0x00
+4	558	0x00
+4	614	0x06
+
+launch calls 9
+called	argument_count	result	arguments
+0	3	1	0:11108	0:11128	688
+1	6	1	34	-3:0	-2:0	0	0	0
+2	1	9:0	44
+3	4	9:0	9:0	100	3:620	3
+4	3	0	9:0	100	2:104
+0	3	1	0:11108	0:11128	620
+0	3	1	0:11108	0:11128	688
+1	6	0	34	-3:0	-2:0	0	0	0
+0	3	0	0:11108	0:11128	688
+
+model_position cases 10
+out	unit	index	arena_machine	arena_count	arena_turn[3]	arena_rest0[3]	arena_shift0[3]	arena_angles0[3]	arena_rest1[3]	arena_shift1[3]	arena_angles1[3]	arena_rest2[3]	arena_shift2[3]	arena_angles2[3]	result	first_change	change_count
+0:0	1:0	1	1:820	3	1183	17345	3	100	-95	-302	-200	824	2	8	2468	-769	10	-25	31	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	0	12
+0:0	1:0	0	1:820	3	1183	17345	3	100	-95	-302	-200	824	2	8	2468	-769	10	-25	31	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	12	4
+0:0	1:0	2	1:820	3	1183	17345	3	100	-95	-302	-200	824	2	8	2468	-769	10	-25	31	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	16	8
+0:0	1:0	2	1:820	3	65530	48486	32884	100	-95	-302	-200	824	2	-32768	10250	5	10	-25	31	-16	4	8	32760	-32762	27918	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	24	8
+0:0	1:0	1	1:820	3	1183	17345	3	100	-95	-302	-200	824	2	8	2468	-769	-2147483648	2147483647	2147483640	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	32	7
+0:0	1:0	-1	1:820	3	1183	17345	3	100	-95	-302	-200	824	2	8	2468	-769	10	-25	31	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	39	0
+0:0	1:0	3	1:820	3	1183	17345	3	100	-95	-302	-200	824	2	8	2468	-769	10	-25	31	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	39	0
+0:0	1:0	2	1:820	2	1183	17345	3	100	-95	-302	-200	824	2	8	2468	-769	10	-25	31	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	39	0
+0:0	1:0	2	0	3	1183	17345	3	100	-95	-302	-200	824	2	8	2468	-769	10	-25	31	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	39	0
+0:0	0	2	1:820	3	1183	17345	3	100	-95	-302	-200	824	2	8	2468	-769	10	-25	31	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	39	0
+
+model_position changes 39
+buffer	offset	value
+0	0	0xfa
+0	1	0xff
+0	2	0xff
+0	3	0xff
+0	4	0xeb
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0xd9
+0	9	0xff
+0	10	0xff
+0	11	0xff
+0	0	0xee
+0	4	0xc4
+0	5	0x02
+0	8	0xa2
+0	0	0x0c
+0	1	0xff
+0	2	0xff
+0	3	0xff
+0	4	0x10
+0	5	0x0c
+0	8	0x30
+0	9	0x14
+0	0	0x70
+0	1	0x13
+0	4	0xf7
+0	5	0x01
+0	8	0x2e
+0	9	0xf6
+0	10	0xff
+0	11	0xff
+0	0	0xf0
+0	1	0xff
+0	2	0xff
+0	3	0x7f
+0	4	0x03
+0	7	0x80
+0	11	0x80
+
+level_position cases 1
+out	unit	index	arena_machine	arena_count	arena_turn[3]	arena_rest0[3]	arena_shift0[3]	arena_angles0[3]	arena_rest1[3]	arena_shift1[3]	arena_angles1[3]	arena_rest2[3]	arena_shift2[3]	arena_angles2[3]	result	first_change	change_count	first_call	call_count
+0:0	1:0	2	1:820	3	341	2701	65171	100	-95	-302	-200	824	2	0	0	0	10	-25	31	-16	4	8	365	-2701	-341	-5000	2400	832	32	5	-134	-3207	2708	856	0:0	0	10	0	2
+
+level_position changes 10
+buffer	offset	value
+0	0	0x2e
+0	1	0xec
+0	2	0xff
+0	3	0xff
+0	4	0x29
+0	5	0x0c
+0	8	0x4b
+0	9	0xfe
+0	10	0xff
+0	11	0xff
+
+level_position calls 2
+called	argument_count	result	arguments
+0	3	0	-2:0	-2:0	-2:0
+0	3	0	-2:0	-2:0	-2:0
+
+world_position cases 3
+out	unit	index	arena_origin[3]	arena_point[3]	result	first_change	change_count	first_call	call_count
+0:0	1:0	1	-2147483647	-2147483648	-2147483646	-6	-21	-39	0:0	0	12	0	1
+0:0	1:0	2	5000	700	302	-244	3088	5168	0:0	12	6	1	1
+0:0	1:0	-1	6	-4	101	0	0	0	0:0	18	6	2	1
+
+world_position changes 24
+buffer	offset	value
+0	0	0xfb
+0	1	0xff
+0	2	0xff
+0	3	0x7f
+0	4	0xeb
+0	5	0xff
+0	6	0xff
+0	7	0x7f
+0	8	0xdb
+0	9	0xff
+0	10	0xff
+0	11	0x7f
+0	0	0x94
+0	1	0x12
+0	4	0xcc
+0	5	0x0e
+0	8	0x5e
+0	9	0x15
+0	0	0x06
+0	4	0xfc
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x65
+
+world_position calls 3
+called	argument_count	result	arguments
+0	3	1:280	-2:0	1:0	1
+0	3	1:280	-2:0	1:0	2
+0	3	1:280	-2:0	1:0	4294967295
+
+piece_center cases 5
+unit	out	index	arena_origin[3]	arena_count	arena_vertices[12]	first_change	change_count
+1:0	0:0	1	201	-53	-130	3	7	-4	-9	-2	-5	3	31	-1	-12	1000	1000	1000	0	9
+1:0	0:0	1	201	-53	-130	1	17	-29	35	1000	1000	1000	1000	1000	1000	1000	1000	1000	9	9
+1:0	0:0	1	201	-53	-130	0	1000	1000	1000	1000	1000	1000	1000	1000	1000	1000	1000	1000	18	9
+1:0	0:0	1	201	-53	-130	-1	1000	1000	1000	1000	1000	1000	1000	1000	1000	1000	1000	1000	27	9
+1:0	0:0	1	-2147483647	-2147483648	-2147483646	3	2	7	4	6	-11	1	-13	3	-45	1000	1000	1000	36	12
+
+piece_center changes 48
+buffer	offset	value
+0	0	0xd7
+0	4	0xc9
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x7a
+0	9	0xff
+0	10	0xff
+0	11	0xff
+0	0	0xd1
+0	4	0xbd
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x8f
+0	9	0xff
+0	10	0xff
+0	11	0xff
+0	0	0xc9
+0	4	0xcb
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x7e
+0	9	0xff
+0	10	0xff
+0	11	0xff
+0	0	0xc9
+0	4	0xcb
+0	5	0xff
+0	6	0xff
+0	7	0xff
+0	8	0x7e
+0	9	0xff
+0	10	0xff
+0	11	0xff
+0	0	0xfe
+0	1	0xff
+0	2	0xff
+0	3	0x7f
+0	4	0xfe
+0	5	0xff
+0	6	0xff
+0	7	0x7f
+0	8	0xee
+0	9	0xff
+0	10	0xff
+0	11	0x7f
+
+weapon_position cases 5
+p_unit	p_point	slot	piece_index	unit_script	answer_piece	first_change	change_count	first_call	call_count
+0:0	2:0	42495	-2	34	1	0	4	0	1
+0:0	2:0	511	-1	34	0	4	4	1	1
+0:0	2:0	1	0	34	1	8	4	2	0
+0:0	2:0	1	1	34	0	12	4	2	0
+0:0	2:0	0	-1	34	-1	16	4	2	1
+
+weapon_position changes 20
+buffer	offset	value
+2	0	0x72
+2	4	0xe1
+2	8	0x08
+2	9	0x01
+2	0	0x6f
+2	4	0xde
+2	8	0x0b
+2	9	0x01
+2	0	0x6f
+2	4	0xde
+2	8	0x0b
+2	9	0x01
+2	0	0x72
+2	4	0xe1
+2	8	0x08
+2	9	0x01
+2	0	0x64
+2	4	0xc8
+2	8	0x2c
+2	9	0x01
+
+weapon_position calls 3
+called	argument_count	result	arguments
+0	6	1	34	-3:0	-2:0	-2:0	0	0
+0	6	0	34	-3:0	-2:0	-2:0	0	0
+0	6	1	34	-3:0	-2:0	-2:0	0	0
+
+sweet_position cases 2
+p_unit	p_point	unit_script	answer_piece	first_change	change_count	first_call	call_count
+0:0	2:0	34	1	0	4	0	1
+0:0	2:0	34	0	4	4	1	1
+
+sweet_position changes 8
+buffer	offset	value
+2	0	0x7b
+2	4	0xe5
+2	8	0x0b
+2	9	0x01
+2	0	0x5a
+2	4	0xd8
+2	8	0x42
+2	9	0x01
+
+sweet_position calls 2
+called	argument_count	result	arguments
+0	6	1	34	-3:0	-2:0	0	0	0
+0	6	0	34	-3:0	-2:0	0	0	0
+
+nano_position cases 3
+p_unit	p_point	unit_script	answer_piece	first_change	change_count	first_call	call_count
+0:0	2:0	34	1	0	4	0	1
+0:0	2:0	34	0	4	4	1	1
+0:0	2:0	34	-1	8	4	2	1
+
+nano_position changes 12
+buffer	offset	value
+2	0	0x72
+2	4	0xe1
+2	8	0x08
+2	9	0x01
+2	0	0x6f
+2	4	0xde
+2	8	0x0b
+2	9	0x01
+2	0	0x64
+2	4	0xc8
+2	8	0x2c
+2	9	0x01
+
+nano_position calls 3
+called	argument_count	result	arguments
+0	6	1	34	-3:0	-2:0	0	0	0
+0	6	0	34	-3:0	-2:0	0	0	0
+0	6	1	34	-3:0	-2:0	0	0	0
+
+reuse cases 2
+name	owner	input	request_flags	options_blood	settings	first_change	change_count
+replace	0:0	1:0	191	0	7:0	0	2
+exact	0:0	1:0	191	0	7:0	2	2
+
+reuse changes 4
+buffer	offset	value
+4	4	0x00
+4	558	0x00
+4	4	0x00
+4	558	0x00

@@ -98,12 +98,15 @@ inline constexpr std::string_view launch_program_id = "OpenAnnihilation.Launch";
 inline constexpr std::string_view launch_magic = "oalaunch:";
 /// A replay's file name extension, without its dot; matched without case. A .oademo file.
 inline constexpr std::string_view replay_extension = "oademo";
+/// A second replay extension, without its dot, registered on the same type as a .oademo file.
+/// A .tkd file.
+inline constexpr std::string_view replay_extension_tkd = "tkd";
 /// The MIME type of a .oademo replay, a kind of zip. The bundle conforms to public.data, so
 /// a browser does not unpack it.
 inline constexpr std::string_view replay_mime_type = "application/x-oademo";
 /// What the system calls a .oademo replay in its file managers.
 inline constexpr std::string_view replay_type_name = "Open Annihilation replay";
-/// The Windows program identifier a .oademo file's extension names. A .tad file offers the
+/// The Windows program identifier a .oademo or .tkd file's extension names. A .tad file offers the
 /// same identifier under OpenWithProgids and never as its default.
 inline constexpr std::string_view replay_program_id = "OpenAnnihilation.Replay";
 /// The name of the desktop entry that opens replays on Linux, without its extension. Also
@@ -186,8 +189,8 @@ inline constexpr std::array<FileType, 8> file_types{{
 }};
 
 /// The ninth file type: a replay. Not one of file_types, and not a member of TypeSet.
-/// System's eight switches register those; the Replays switch registers this one, and offers
-/// .tad beside it.
+/// System's eight switches register those; the Replays switch registers this one, registers
+/// .tkd on the same type, and offers .tad beside it.
 inline constexpr FileType replay_file_type{
     replay_extension,
     replay_mime_type,

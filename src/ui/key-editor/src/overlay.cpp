@@ -558,7 +558,7 @@ std::vector<OverlayGroup> overlay_groups(const OverlayInputs& inputs) {
         if (chord == nullptr)
             continue;
         Row row;
-        row.name = show(inputs.text, bound.entry->words.name);
+        row.name = action_name(inputs.text, bound.id, bound.entry->words.name);
         row.chord = keys::display_text(*chord, inputs.keyboard, inputs.platform);
         const std::vector<keys::KeyCap> caps =
             keys::keycaps(*chord, inputs.keyboard, inputs.platform);
@@ -906,7 +906,7 @@ void draw_overlay(const kit::Canvas& canvas, const OverlayLayout& laid) {
     const kit::Rect whole{0, 0, laid.panel.width, laid.panel.height};
     if (whole.width <= 0 || whole.height <= 0)
         return;
-    const kit::Colour face = kit::hud_colour::panel;
+    const auto face = canvas.rgba(kit::colour::overlay_panel);
     const uint32_t opacity = (static_cast<uint32_t>(face.a) * 256u + 127u) / 255u;
     kit::blend_corner_rect(canvas, whole, laid.radius, face, opacity);
     kit::outline_corner_rect(canvas, whole, laid.radius, kit::colour::strong_edge);

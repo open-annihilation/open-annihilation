@@ -43,6 +43,14 @@ says "Achromatopsia keeps shape cues on". Tab skips a locked row, but a
 screen reader still reads it: its name, its value, that it cannot be
 changed, and the reason as its description.
 
+In Kingdoms a change of mode recolours units already on the field, and
+the dots on the minimap, on this machine. A pixel a team texture shares
+in every frame stays, including gold trim, even when that index is also
+a team shade. A pixel where the frames differ takes the mode's colour
+for that frame. Two players of one kingdom keep their own frames. The
+usual view, the turned view, Hardware 2D and Full 3D read those frames.
+The ground stays as it is.
+
 ## What each mode changes
 
 Protanopia, deuteranopia and tritanopia each give the ten players a new
@@ -65,9 +73,10 @@ and build bars are white, grey and dark grey.
 | Resource figures | produced and consumed recoloured | produced and consumed recoloured | a light blue and a dark grey, with + and − |
 | Status (OK, caution, danger, information) | a blue, a cream, a red-orange and a grey | a blue, a gold, a red-orange and a grey | four greys |
 
-The ground, unit bodies, the original menus' pictures and the gold of the
-OA button stay as they are. The lobby's links, chat and player rows are
-on [its page](boneyards/accessibility.md).
+The ground, the parts of a unit that are not a player's colour, the
+original menus' pictures and the gold of the OA button stay as they are.
+The lobby's links, chat and player rows are on
+[its page](boneyards/accessibility.md).
 
 ## What the check does not cover
 
@@ -110,7 +119,9 @@ Achromatopsia:
   shape alone. The shape replaces the dot on the minimap, the megamap and
   the radar, sits on a unit while it is selected or under the pointer, and
   stands in front of the name in the side panel, the team panels, the kill
-  board and the chat line.
+  board and the chat line. In Kingdoms the shape alone is also drawn
+  beside each unit on the field, in the usual view, the turned view and
+  Hardware 2D.
 - A health bar and a build bar gain a notch at one third and at two
   thirds.
 - A refused build site shows a cross at the pointer. An enemy's weapon
@@ -121,6 +132,12 @@ Achromatopsia:
 
 The lobby's side symbols, role tags and latency bars are on
 [its page](boneyards/accessibility.md).
+
+In Kingdoms the same shapes are drawn on a unit, on its minimap dot, on a
+message logo, as a cross where a building cannot be placed, and as a dashed
+ring for a player who is not you and not an ally. A mode change recolours
+units already on the field. Battle menus that show a side logo, and the
+megamap, kill board and team panels, are not drawn with a marker.
 
 ## The focus ring
 
@@ -162,10 +179,11 @@ the key it left does not. On the multiplayer screens and in the lobby, a
 letter you move a focus key onto still types in a text field, and shows no
 ring there.
 
-On the multiplayer screens and in the lobby's consoles, a held focus key
-repeats at your Key repeat delay and Key repeat rate. Left at System, it
-repeats at the system's pace. On every other screen a held focus key
-repeats at the system's pace.
+Held focus, list and page keys follow Key repeat delay and Key repeat
+rate in menus, including Settings, the Library and multiplayer screens.
+The same settings apply to repeating commands in battle. Leave both at
+System to use the system's timing. Set just the delay for 10 repeats a
+second, or just the rate for a 500 ms delay.
 
 ## The keyboard
 
@@ -299,7 +317,9 @@ Off, and while Automatic finds no reader running.
 | --- | --- | --- |
 | Speak chat | All | All speaks chat lines, whispers, pages and someone joining or leaving a chat room, in the lobby and in a battle room or a match. Pages only speaks pages, the short messages one player sends another, and leaves the rest quiet. Off speaks none of them. A burst of lines is spoken as one count, "5 new lines in Main". Your own lines are not spoken, and neither is a player you have muted. |
 | Speak lobby changes | On | The battle room only: a player joining or leaving, a change of ready, side, colour, team, map or option, the countdown, and the host leaving. Your own changes are not spoken. It does not cover the lobby's consoles. |
-| Speak the ticker | Off | The ticker repeats, so it stays quiet until this is on. |
+| Speak the ticker | Off | The news line that runs across the screen. It says the same things again and again, so it stays quiet until this is on. |
+
+Kingdoms lists Colour vision, Shape cues, the colour preview, Speak chat and Speak lobby changes from this same section. Speak the ticker stays off that list: the news line is not one of its screens.
 
 These are spoken whenever a reader or the fallback voice is in use. They
 have no row of their own:

@@ -37,19 +37,14 @@ camera and the console's filters, and brain.debug.pause stops the match at
 its calls unless Ignore pauses is ticked, with the same digests either way.
 """
 
-import argparse
 import json
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import require
+
 
 MAP = "Ashap Plateau"
 TICKS = "600"
@@ -155,49 +150,10 @@ def ten_seats():
     return "\n".join(lines) + "\n"
 
 
-class ScriptFailure(Exception):
-    """A play that did not do what the check asked."""
-
-
-def require(condition, output, message):
-    """Stops the check when a play did not do what it should."""
-    if condition:
-        return
-    print(output, end="" if output.endswith("\n") or output == "" else "\n")
-    raise ScriptFailure(message)
-
-
 def launch(native, game_dir, work, name, extra):
     """Runs the game once with fresh preferences. Returns the status and the output."""
-    preferences = work / f"{name}.conf"
-    native_offline.ensure(preferences)
-    environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--preferences-file",
-        str(preferences),
-        "--user-folder",
-        str(work / f"{name}-user"),
-        "--data-dir",
-        str(work / f"{name}-data"),
-        *extra,
-    ]
-    result = subprocess.run(
-        command,
-        cwd=work,
-        env=environment,
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
+    return native_check.launch(native, game_dir, work, name, *extra, user_folder=work / f"{name}-user",
+                               timeout=RUN_TIMEOUT_SECONDS)
 
 
 def headless(setup, ticks=TICKS):
@@ -231,15 +187,9 @@ def totals(lines):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    native = arguments.native.resolve()
-    game_dir = arguments.game_dir.resolve()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(__doc__)
+    native = arguments.native
+    game_dir = arguments.game_dir
     with tempfile.TemporaryDirectory(prefix="brain-lab-", dir=arguments.scratch_root) as scratch:
         work = Path(scratch)
         steady = work / "packages" / "steady-commander"
@@ -597,8 +547,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (ScriptFailure, subprocess.TimeoutExpired) as failure:
-        print(f"brain lab check: {failure}")
-        raise SystemExit(1)
+    native_check.run(main, "brain lab check")

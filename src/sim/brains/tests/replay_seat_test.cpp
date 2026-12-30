@@ -932,6 +932,10 @@ function hooks.onTick(tick)
   metal_requested_ok = near(me.metal_requested, 0.5)
   metal_spent_ok = near(me.metal_spent, 60)
   metal_surplus_ok = near(me.metal_surplus, 0.75)
+  brain.interface(2)
+  local resources = me.resources
+  replay_metal_ok = near(resources[1].spent, 60)
+  replay_energy_ok = near(resources[2].spent, 420)
 end
 return hooks
 )";
@@ -985,6 +989,8 @@ void test_replay_economy_follows_the_records() {
     expect_int(sandbox, "metal_requested_ok", 1);
     expect_int(sandbox, "metal_spent_ok", 1);
     expect_int(sandbox, "metal_surplus_ok", 1);
+    expect_int(sandbox, "replay_metal_ok", 1);
+    expect_int(sandbox, "replay_energy_ok", 1);
     CHECK(player.energy_produced == 12.5F);
     CHECK(player.metal_produced == 1.25F);
     CHECK(player.energy_requested == 4.0F);

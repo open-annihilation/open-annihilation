@@ -191,4 +191,53 @@ void show_after_battle_notice(const oa::app::ScreenServices* services, void* hos
     }
 }
 
+void offer_war_room_share_prompt(
+    uint32_t (*ask_prompt)(void* host, const void* request),
+    void* host,
+    int32_t wire_game_type,
+    bool recorded,
+    bool service_offers_share
+) {
+    struct Asked {
+        uint32_t (*ask)(void* host, const void* request){};
+        void* host{};
+    };
+
+    Asked asked{ask_prompt, host};
+    oa::app::ScreenServices services{};
+    services.ask_prompt = [](void* raw, const oa::app::PromptRequest* request) -> uint32_t {
+        const auto* asked = static_cast<const Asked*>(raw);
+        if (asked == nullptr || asked->ask == nullptr || request == nullptr)
+            return 0;
+        return asked->ask(asked->host, request);
+    };
+    offer_war_room_share(
+        ask_prompt != nullptr ? &services : nullptr,
+        &asked,
+        wire_game_type,
+        recorded,
+        service_offers_share
+    );
+}
+
+void offer_war_room_share(
+    const oa::app::ScreenServices* services,
+    void* host,
+    int32_t wire_game_type,
+    bool recorded,
+    bool service_offers_share
+) {
+    // For Fun is the only type this question is for. Anything else, a battle
+    // with no recording, and a service that does not offer the share, stay quiet.
+    if (wire_game_type != 0 || !recorded || !service_offers_share || services == nullptr) {
+        forget_after_battle();
+        return;
+    }
+    arm_after_battle(wire_game_type);
+    begin_after_battle();
+    mark_after_battle_played();
+    mark_after_battle_recorded(true);
+    show_after_battle_notice(services, host);
+}
+
 } // namespace oa::boneyards::screens

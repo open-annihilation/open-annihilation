@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/base/sha256.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <cstddef>
 #include <span>
@@ -34,10 +35,14 @@ struct ContentFile {
     std::string_view copy_name{};
     /// Paths a source may use, matched without regard to ASCII case.
     std::span<const std::string_view> source_names{};
-    /// Size in bytes.
+    /// Size in bytes; the most a file the package chooses may have.
     uint64_t size{};
-    /// SHA-256 values this file is known by. One file may have several.
+    /// SHA-256 values this file is known by. One file may have several. None
+    /// for a file the package chooses.
     std::span<const base::sha256::Digest> sha256{};
+    /// The expansion's package chooses what the file holds. Its catalogue
+    /// entry vouches for the bytes, and no installation is searched for it.
+    bool package_chooses{};
 };
 
 /// One base game or expansion.
@@ -158,11 +163,18 @@ after_turning_off(std::span<const std::string_view> enabled, std::string_view id
 /// @return the bundle and the file, or a null match
 [[nodiscard]] FileMatch match_file(std::string_view source_name, uint64_t size) noexcept;
 
+/// Reports whether a file from the table may have this size.
+///
+/// @param file a file from the table
+/// @param size the file's size in bytes
+/// @return true at the file's size, or from 1 to that size when the package chooses the bytes
+[[nodiscard]] bool size_allowed(const ContentFile& file, uint64_t size) noexcept;
+
 /// Reports whether a digest is one this file is known by.
 ///
 /// @param file a file from the table
 /// @param digest the SHA-256 of the bytes
-/// @return true when `digest` is one of the file's known hashes
+/// @return true when `digest` is one of the file's known hashes, or the package chooses the bytes
 [[nodiscard]] bool known_hash(const ContentFile& file, const base::sha256::Digest& digest) noexcept;
 
 /// Returns the known installers.
@@ -183,6 +195,48 @@ after_turning_off(std::span<const std::string_view> enabled, std::string_view id
 /// @return true when the digest is the installer's
 [[nodiscard]] bool
 known_installer_hash(const Installer& installer, const base::sha256::Digest& digest) noexcept;
+
+/// The title id of a bundle id, a demo id or a profile id.
+///
+/// A demo and a profile id share the full game's id. An expansion's id and
+/// an id the records do not know are empty.
+///
+/// @param id a bundle id, a demo id or a profile id
+/// @return the full game's id, or empty
+[[nodiscard]] inline std::string_view title_of(std::string_view id) noexcept {
+    const ::oa::platform::GameIdentity* game = ::oa::platform::find_game(id);
+    if (game == nullptr)
+        return {};
+    return game->id;
+}
+
+/// Reports whether a bundle belongs to one game.
+///
+/// The base game matches `game_id`. When `include_demo` is set, that game's
+/// demo matches too. An expansion matches when every game it extends is
+/// `game_id`.
+///
+/// @param bundle a row of the table
+/// @param game_id the full game's id
+/// @param include_demo true when the demo counts as that game
+/// @return true when the bundle is that game's
+[[nodiscard]] inline bool
+bundle_of_game(const Bundle& bundle, std::string_view game_id, bool include_demo) noexcept {
+    if (bundle.id == game_id)
+        return true;
+    if (include_demo) {
+        const ::oa::platform::GameIdentity* game = ::oa::platform::find_game(game_id);
+        if (game != nullptr && !game->demo_bundle_id.empty() && bundle.id == game->demo_bundle_id)
+            return true;
+    }
+    if (bundle.kind != Kind::expansion || bundle.extends.empty())
+        return false;
+    for (const std::string_view extended : bundle.extends) {
+        if (extended != game_id)
+            return false;
+    }
+    return true;
+}
 
 /// Returns what is wrong with the built-in table.
 ///

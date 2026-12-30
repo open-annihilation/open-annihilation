@@ -185,6 +185,18 @@ void check_semantics(vision::Mode mode, int health, int war, int resource, int c
     );
 }
 
+/// Setting the same mode again does not move the stamp. A new mode does.
+void check_ramp_shades() {
+    vision::set_active(vision::Mode::protanopia, false);
+    const uint64_t before = vision::mode_stamp();
+    vision::set_active(vision::Mode::protanopia, false);
+    OA_CHECK(vision::mode_stamp() == before);
+    vision::set_active(vision::Mode::deuteranopia, false);
+    OA_CHECK(vision::mode_stamp() == before + 1);
+    vision::set_active(vision::Mode::off, false);
+    vision::follow_mode_on_ramps(false);
+}
+
 void check_preferences() {
     OA_CHECK(vision::parse_mode("protanopia") == vision::Mode::protanopia);
     OA_CHECK(vision::parse_mode("deuteranopia") == vision::Mode::deuteranopia);
@@ -531,6 +543,7 @@ int main(int argc, char** argv) {
     check_semantics(vision::Mode::tritanopia, 421, 408, 388, 240, 221);
     check_semantics(vision::Mode::achromatopsia, 236, 240, 184, 116, 55);
     check_preferences();
+    check_ramp_shades();
     check_rows();
     if (oa::test::game_data_requested(argc, argv))
         check_installed_game();

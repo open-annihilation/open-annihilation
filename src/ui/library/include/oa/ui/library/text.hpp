@@ -30,6 +30,26 @@ namespace oa::ui::library {
 
 namespace words {
 
+// Games.
+inline constexpr std::string_view game_missing = "Files not found";
+inline constexpr std::string_view game_uninstalled = "Not installed";
+inline constexpr std::string_view game_play = "Play";
+inline constexpr std::string_view game_start_demo =
+    "The current game will close and {demo} will start.";
+inline constexpr std::string_view game_locate = "Locate…";
+inline constexpr std::string_view game_install = "Install";
+inline constexpr std::string_view game_in_match = "Switch games from the main menu.";
+inline constexpr std::string_view game_fixed = "The command line chose this run's game.";
+inline constexpr std::string_view game_downloads_off = "Demo downloads are off.";
+inline constexpr std::string_view game_download_failed = "Demo download failed. Try again.";
+inline constexpr std::string_view game_unavailable = "Core Prime is unavailable.";
+inline constexpr std::string_view game_verification_failed = "Demo file failed verification.";
+inline constexpr std::string_view game_unpacking = "Unpacking the demo…";
+inline constexpr std::string_view game_demo_unavailable = "The demo is unavailable.";
+inline constexpr std::string_view game_no_space = "Not enough space for the demo.";
+inline constexpr std::string_view game_save_failed = "Could not save the demo.";
+inline constexpr std::string_view game_verification_expired = "Verification expired. Try again.";
+
 // Tabs and filters.
 inline constexpr std::string_view tab_active = "Active";
 inline constexpr std::string_view tab_mods = "Mods";
@@ -37,6 +57,7 @@ inline constexpr std::string_view tab_maps = "Maps";
 inline constexpr std::string_view tab_mutators = "Mutators";
 inline constexpr std::string_view tab_brains = "Brains";
 inline constexpr std::string_view tab_keys = "Keys";
+inline constexpr std::string_view tab_graphics = "Graphics";
 inline constexpr std::string_view tab_languages = "Languages";
 inline constexpr std::string_view tab_languages_short = "Lang";
 inline constexpr std::string_view tab_updates = "Updates";
@@ -51,8 +72,7 @@ inline constexpr std::string_view filter_new = "New";
 inline constexpr std::string_view filter_installed = "Installed";
 inline constexpr std::string_view filter_updates = "Updates";
 /// A filter and how many entries it keeps on the tab shown, before the tag
-/// and the search: "Installed (4)". The filter column, the chips and
-/// Compact's drop-down all show it.
+/// and the search: "Installed (4)". Each filter over the list shows it.
 inline constexpr std::string_view filter_with_count = "{filter} ({count})";
 
 // A row's state.
@@ -69,6 +89,8 @@ inline constexpr std::string_view action_update = "Update";
 inline constexpr std::string_view action_update_all = "Update all";
 inline constexpr std::string_view action_cancel = "Cancel";
 inline constexpr std::string_view action_retry = "Retry";
+/// Beside unreachable_named: it asks the registries again.
+inline constexpr std::string_view action_try_again = "Try again";
 inline constexpr std::string_view action_roll_back = "Roll back";
 inline constexpr std::string_view action_play_now = "Play now";
 /// On a built-in language, or an installed language pack, that is not the
@@ -159,21 +181,21 @@ inline constexpr std::string_view registry_built_in = "Built in";
 /// The built-in computer player's name and the summary under it.
 inline constexpr std::string_view built_in_brain_name = "Built-in computer player";
 inline constexpr std::string_view built_in_brain_summary =
-    "Open Annihilation's own computer player. It plays as Total Annihilation's does.";
+    "Open Annihilation's own computer player. It plays as the original game's does.";
 inline constexpr std::string_view registry_add = "Add registry…";
 inline constexpr std::string_view registry_add_mirror = "Add mirror…";
 inline constexpr std::string_view registry_remove = "Remove";
 inline constexpr std::string_view registry_game_lock = "Choose from the main menu.";
 inline constexpr std::string_view registry_off = "Off";
 inline constexpr std::string_view registry_on = "On";
-inline constexpr std::string_view registry_unreachable = "couldn't reach";
+inline constexpr std::string_view registry_unreachable = "Couldn't reach";
 inline constexpr std::string_view registry_not_reviewed = "not reviewed";
 /// Refresh on a registry's card, the same word as the header's icon.
 inline constexpr std::string_view registry_refresh = "Refresh";
 /// When a refresh last read the registry, with the age in its place.
-inline constexpr std::string_view registry_refreshed = "refreshed {age}";
+inline constexpr std::string_view registry_refreshed = "Refreshed {age}";
 /// A registry no refresh has read yet.
-inline constexpr std::string_view registry_never = "never refreshed";
+inline constexpr std::string_view registry_never = "Never refreshed";
 /// The key tooltip's title for one signing key, and for more than one.
 /// These are not the key bindings' "Keys".
 inline constexpr std::string_view registry_key_one = "Signing key";
@@ -281,6 +303,10 @@ inline constexpr std::string_view change_old_copy_short = "old";
 inline constexpr std::string_view change_new_copy_short = "new";
 inline constexpr std::string_view map_count_one = "{count} map";
 inline constexpr std::string_view map_count = "{count} maps";
+/// A mod's Graphics fact: the graphics packs it carries.
+inline constexpr std::string_view fact_graphics = "Graphics";
+inline constexpr std::string_view graphics_pack_count_one = "{count} graphics pack";
+inline constexpr std::string_view graphics_pack_count = "{count} graphics packs";
 // What a compatible verdict changed, one collection at a time. A count of
 // one uses the singular, as the other counted words do.
 inline constexpr std::string_view changes_units_one = "changes {count} unit";
@@ -361,6 +387,11 @@ inline constexpr std::string_view fact_network = "Network";
 inline constexpr std::string_view network_learned = "Uses a learned network ({size})";
 /// The summary a brain's compatible check keeps. The Checked fact fills it in.
 inline constexpr std::string_view fits_this_game = "it fits this game";
+/// Why a check failed: a package in the checked list does not read.
+inline constexpr std::string_view check_mutator_unreadable =
+    "The mutator or a prerequisite could not be read.";
+/// Why a brain's check failed: the game's sides do not read.
+inline constexpr std::string_view check_sides_unreadable = "Could not read the side definitions.";
 inline constexpr std::string_view size_with_download = "{size} · {download} to download";
 inline constexpr std::string_view size_download_short = "{download} to download";
 inline constexpr std::string_view base_supported = "Total Annihilation 3.1c";
@@ -373,7 +404,8 @@ inline constexpr std::string_view needs_engine_short = "OA {range}";
 inline constexpr std::string_view needs_mutator_missing = "{name} {range}: not installed";
 /// A prerequisite an installed mutator meets, when it names a version range.
 inline constexpr std::string_view needs_mutator_met = "{name} {range} ✓";
-/// A prerequisite with no version range that no installed mutator meets.
+/// A prerequisite with no version range that no installed mutator meets, and
+/// an expansion that is not installed in a game that cannot turn one on.
 inline constexpr std::string_view needs_mutator_missing_name = "{name}: not installed";
 inline constexpr std::string_view hacks_counts = "{game} change the game · {view} view only";
 inline constexpr std::string_view hacks_counts_short = "{game} game · {view} view";
@@ -414,7 +446,7 @@ inline constexpr std::string_view checked_no_effect_base = "With No Mod: no effe
 inline constexpr std::string_view checked_incompatible_base = "With No Mod: {reason}";
 inline constexpr std::string_view checked_failed_base = "With No Mod: it stopped: {reason}";
 inline constexpr std::string_view checked_running_base = "Checking with No Mod…";
-inline constexpr std::string_view checked_not_yet_base = "Not checked with No Mod";
+inline constexpr std::string_view checked_not_yet_base = "Not checked yet";
 /// A compatible verdict whose counts are all zero: sides, tables, or anything
 /// else the counts do not name.
 inline constexpr std::string_view changes_other_data = "changes other game data";
@@ -443,14 +475,19 @@ inline constexpr std::string_view status_playing = "Playing";
 inline constexpr std::string_view status_without_manifest = "No oamod.yaml present";
 inline constexpr std::string_view status_not_installed = "Not installed · {size}";
 /// A mutator that is not installed. `{version}` includes a revision of 1.
-inline constexpr std::string_view status_not_installed_version = "Not installed · {version}";
+inline constexpr std::string_view status_not_installed_version =
+    "Not installed · version {version}";
 inline constexpr std::string_view status_waiting = "Waiting to download";
 inline constexpr std::string_view status_downloading = "Downloading · {progress}";
 inline constexpr std::string_view status_downloading_unsized = "Downloading";
 inline constexpr std::string_view status_verifying = "Verifying";
 inline constexpr std::string_view status_checking = "Checking";
 inline constexpr std::string_view status_installing = "Installing";
+inline constexpr std::string_view status_uninstalling = "Uninstalling";
+inline constexpr std::string_view status_rolling_back = "Rolling back";
 inline constexpr std::string_view status_failed = "Failed";
+inline constexpr std::string_view developer = "the developer";
+inline constexpr std::string_view developer_byline = "by the developer";
 inline constexpr std::string_view byline = "by {author}";
 
 // The note on updating while a mod is played.
@@ -631,25 +668,24 @@ inline constexpr std::string_view offline_mark = "offline";
 
 // The search and the filters.
 inline constexpr std::string_view search_mods = "Search mods, authors, tags";
-inline constexpr std::string_view search_mutators = "Search mutators, authors, tags";
+inline constexpr std::string_view search_mutators = "Search mutators";
 inline constexpr std::string_view search_brains = "Search brains, authors, tags";
 inline constexpr std::string_view search_keys = "Search key layouts";
 inline constexpr std::string_view search_maps = "Search maps, authors, tags";
+inline constexpr std::string_view search_graphics = "Search graphics packs";
 inline constexpr std::string_view search_languages = "Search languages";
 /// The Active tab's maps field, above the maps pane.
 inline constexpr std::string_view search_active_maps = "Search maps";
 inline constexpr std::string_view search_updates = "Search updates";
-/// A tag in Compact's filter drop-down.
-inline constexpr std::string_view filter_tag = "Tag: {tag} ({count})";
-/// A tag in the filter pane, with how many entries have it.
+/// The search field's hint where it cannot hold the tab's own words.
+inline constexpr std::string_view search_short = "Search";
+/// A tag in the tags' drop-down, with how many entries have it.
 inline constexpr std::string_view tag_with_count = "{tag} ({count})";
-/// The drop-down holding the tags that do not fit, and the filter pane's heading over them.
-inline constexpr std::string_view tags_menu = "TAGS";
-/// The filter pane's heading over the world tags, apart from the other
-/// tags, and the heading before them in a drop-down.
+/// The tags' drop-down over a list while no tag is chosen.
+inline constexpr std::string_view tags_menu = "Tags";
+/// The heading over the world tags in the tags' drop-down, apart from the
+/// other tags.
 inline constexpr std::string_view world_heading = "WORLD";
-/// A world tag in Compact's filter drop-down: its world's name.
-inline constexpr std::string_view filter_world = "World: {tag} ({count})";
 /// The eight catalogue tag ids, as a player reads them. Any other id is shown as written.
 inline constexpr std::string_view tag_statistics = "Statistics";
 inline constexpr std::string_view tag_economy = "Economy";
@@ -711,6 +747,11 @@ inline constexpr std::string_view active_turns_on = "{name} turns on when the Li
 inline constexpr std::string_view active_needs = "{name} needs {need}.";
 inline constexpr std::string_view active_as_made = "{game} as it was made";
 inline constexpr std::string_view active_no_expansions = "This game has no expansions.";
+/// Under the pills of a game that plays every expansion it has.
+inline constexpr std::string_view active_expansions_fixed =
+    "Installed with the game, and always on.";
+/// The same game, with none of its expansions installed.
+inline constexpr std::string_view active_none_installed = "No expansion is installed.";
 inline constexpr std::string_view active_game_name = "Total Annihilation";
 inline constexpr std::string_view active_version = "3.1c";
 inline constexpr std::string_view active_version_demo = "Demo";
@@ -762,7 +803,7 @@ inline constexpr std::string_view active_coverage = "Coverage {percent}%";
 /// The language the game shows with no language chosen.
 inline constexpr std::string_view language_english = "English";
 /// A built-in language's details, under its name: it is not a package.
-inline constexpr std::string_view status_built_in_language = "Built into the game";
+inline constexpr std::string_view status_built_in_language = "Menus and game text.";
 /// How many players a map is for: one, and every other count.
 inline constexpr std::string_view active_players_one = "{count} player";
 inline constexpr std::string_view active_players_many = "{count} players";
@@ -784,11 +825,22 @@ inline constexpr std::string_view row_from_registry = "{line} · {registry}";
 // An empty list, and a list the last fetch could not bring up to date.
 inline constexpr std::string_view empty_matches = "Nothing matches \"{query}\".";
 inline constexpr std::string_view empty_updates = "No updates.";
+/// The Updates tab with no update to show.
+inline constexpr std::string_view empty_updates_tab = "Everything is up to date.";
 inline constexpr std::string_view empty_no_registries =
     "Nothing here yet. Turn a registry on in Settings › Downloads.";
 inline constexpr std::string_view empty_tab = "Nothing to show.";
+inline constexpr std::string_view empty_graphics =
+    "No graphics packs are installed or offered for this game.";
+inline constexpr std::string_view empty_mutators =
+    "No mutators are installed or offered for this game.";
+inline constexpr std::string_view more_maps = "More maps…";
 inline constexpr std::string_view offline_list =
     "Showing the list from {age}. OA couldn't reach the registries.";
+/// Over a tab no registry fills, when the last refresh failed. `{names}` is
+/// the registries it could not reach.
+inline constexpr std::string_view unreachable_named = "OA couldn't reach {names}.";
+inline constexpr std::string_view unreachable_all = "OA couldn't reach the registries.";
 
 // The details.
 /// After a fact's value that is met.
@@ -798,13 +850,10 @@ inline constexpr std::string_view fact_met = "✓";
 // (update_question.hpp).
 inline constexpr std::string_view question_title = "Update {name}";
 inline constexpr std::string_view question_title_all = "Update all";
-/// The heading of an update to a new revision of the same version.
-inline constexpr std::string_view question_heading_revision =
-    "{name} {version} · revision {from} → {to}";
 /// The heading of an update to a new version.
 inline constexpr std::string_view question_heading_version = "{name} {from} → {to}";
-/// The heading of an update that keeps the version and names no revision
-/// above 0 on one side.
+/// The heading of an update that keeps the version. The body says what the
+/// new revision does.
 inline constexpr std::string_view question_heading_same = "{name} {version}";
 /// `{to}` and `{from}` are change_texts' ("revision 4", or the version
 /// "4.9"); `{To}` and `{From}` are the same with a capital first letter.
@@ -825,9 +874,6 @@ inline constexpr std::string_view question_all_many =
     "won't load under the new ones. Each is kept, and Roll back brings it back.";
 /// The names UPDATE ALL's body lists, then how many more it does not.
 inline constexpr std::string_view question_names_more = "{names} and {count} more";
-/// The question's Rules fact: the rules hashes before and after.
-inline constexpr std::string_view question_rules = "{from} → {to}";
-inline constexpr std::string_view question_rules_unknown = "unknown";
 inline constexpr std::string_view fact_download = "Download";
 /// One fact of the question, as a line of its text.
 inline constexpr std::string_view question_fact = "{label}: {value}";
@@ -871,6 +917,8 @@ inline constexpr std::string_view name_met = "{name} ✓";
 inline constexpr std::string_view name_off = "{name} off";
 inline constexpr std::string_view needs_which_off = "Needs {name}, which is off";
 inline constexpr std::string_view needs_which_are_off = "Needs {names}, which are off";
+/// In a game that cannot turn an expansion on (ContentSnapshot::fixed).
+inline constexpr std::string_view needs_not_installed = "Needs {names} · not installed";
 inline constexpr std::string_view needs_which_on = "Needs {name} · on";
 inline constexpr std::string_view needs_which_are_on = "Needs {names} · on";
 inline constexpr std::string_view for_demo_only = "For the Total Annihilation demo only";
@@ -1170,6 +1218,8 @@ inline constexpr std::string_view core_replay_no_file = "The replay names no fil
 inline constexpr std::string_view core_replay_not_saved = "The replay could not be saved.";
 /// The card while a 429 asks the player to wait. `{seconds}` is the wait.
 inline constexpr std::string_view core_try_again = "Try again in {seconds} s.";
+/// The card once the player has cancelled the download.
+inline constexpr std::string_view core_download_cancelled = "Download cancelled.";
 /// The card when a check expired before it was passed.
 inline constexpr std::string_view core_check_expired =
     "The check ran out. Try again for a new code.";
@@ -1324,6 +1374,19 @@ inline constexpr std::string_view share_no_answer = oa::data::replays::share_not
 inline constexpr std::string_view sign_in_busy = "Signing in…";
 /// The share question while the upload is in flight.
 inline constexpr std::string_view share_busy = "Sharing…";
+/// What a recording in a version Core Prime does not know is told.
+inline constexpr std::string_view share_version_unknown =
+    oa::data::replays::recording_version_unknown;
+inline constexpr std::string_view share_cancelled = "Sharing cancelled.";
+inline constexpr std::string_view sign_in_cancelled = "Sign-in cancelled.";
+inline constexpr std::string_view signed_in_as = "Signed in to Core Prime as {handle}.";
+inline constexpr std::string_view signed_out = "Signed out of Core Prime.";
+/// The player sees this before sending a recording for Core Prime to clean.
+inline constexpr std::string_view share_privacy =
+    "Everyone can watch and download what you share. Chat, even allies-only chat, stays in the "
+    "recording. Everyone in the room is named, including watchers and those who left before the "
+    "battle. Core Prime removes private connection messages, network addresses, the room password "
+    "and the keys you pressed.";
 
 } // namespace words
 
@@ -1518,6 +1581,18 @@ join_or(const TextHooks& text, const std::vector<std::string>& names) {
 /// @return the progress, such as "18.2 of 64.0 MB"
 [[nodiscard]] std::string progress_text(uint64_t done, uint64_t total, const TextHooks& text = {});
 
+/// Writes why a recording was refused, with its size and the limit when it was too large:
+/// "This file is too large to be a replay. (80.4 MB / 64.0 MB)". A size that is not known,
+/// or that reads the same as the limit, is left out: "(> 64.0 MB)".
+///
+/// @param sentence why, in English
+/// @param size the recording's size in bytes, 0 when it is not known
+/// @param limit the most that is taken, 0 when the size is not why
+/// @param text how texts are looked up
+/// @return the sentence in the language shown, and the sizes
+[[nodiscard]] std::string
+refusal_text(std::string_view sentence, uint64_t size, uint64_t limit, const TextHooks& text = {});
+
 /// Writes how long ago something happened.
 ///
 /// Below a minute, or a negative age, "just now"; below an hour in whole
@@ -1689,8 +1764,8 @@ void apply_map_fact(
 /// @return such as "4 min ago", "2 h ago" or "3 days ago"
 [[nodiscard]] std::string registry_age_text(int64_t seconds, const TextHooks& text = {});
 
-/// Returns when a registry was last read: "refreshed 5 min ago", "never
-/// refreshed", or "couldn't reach · 2 h ago" when the last refresh found
+/// Returns when a registry was last read: "Refreshed 5 min ago", "Never
+/// refreshed", or "Couldn't reach · 2 h ago" when the last refresh found
 /// nothing usable.
 ///
 /// @param registry the registry

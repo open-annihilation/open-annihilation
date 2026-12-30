@@ -14,7 +14,9 @@
 // "..", or by an absolute path) is left, an empty numbered copy of the
 // folder goes, and the record names the new package.
 
+#include "held_files.hpp"
 #include "oa/app/package_install.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/app/package_install/oaexp.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles/expansion_fixture.hpp"
@@ -37,6 +39,8 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
 
 namespace fs = std::filesystem;
 namespace bundles = oa::data::content_bundles;
@@ -100,7 +104,7 @@ bool make_link(const fs::path& to, const fs::path& made_link) {
 
 void test_install() {
     Scratch scratch;
-    const fs::path package = scratch.path() / "cavedog-units.oaexp";
+    const fs::path package = scratch.path() / "units.oaexp";
     const zip::NewEntry entries[] = {
         {"oaexp.yaml", fixture::manifest_bytes()},
         {"unit.fbi", fixture::unit_bytes()},
@@ -129,13 +133,22 @@ void test_install() {
     OA_CHECK(problem.refusal == Refusal::stray_file);
     OA_CHECK(fs::is_empty(player));
 
+    oa::test::HeldFiles held(2000);
     OA_CHECK(
         install::oaexp::install_expansion_package(
-            package, player, "core-prime", fixture::test_bundle(), &installed, problem
+            package,
+            player,
+            "core-prime",
+            fixture::test_bundle(),
+            &installed,
+            problem,
+            {},
+            held.timing()
         )
     );
+    OA_CHECK(held.waited() >= 2000);
     const fs::path folder = installed;
-    OA_CHECK(folder.filename() == "cavedog-units");
+    OA_CHECK(folder.filename() == developer_units_id);
     OA_CHECK(folder.parent_path().filename() == "totala");
     // The managed expansions folder, the name the installer uses.
     OA_CHECK(folder.parent_path().parent_path().filename() == bundles::managed_expansions_folder);
@@ -144,7 +157,7 @@ void test_install() {
     OA_CHECK(!fs::exists(folder / "oaexp.yaml"));
     const bundles::ContentRecord record = bundles::read_bundle_folder_record(folder, nullptr);
     OA_CHECK(record.valid);
-    OA_CHECK(record.bundle_id == "cavedog-units");
+    OA_CHECK(record.bundle_id == developer_units_id);
     OA_CHECK(record.source == "registry core-prime");
     OA_CHECK(record.files.size() == 1);
     if (!record.files.empty()) {
@@ -172,12 +185,14 @@ void test_install() {
     OA_CHECK(read_text(folder / "junk.txt") == "junk");
     fs::remove(folder / "junk.txt");
     OA_CHECK(read_text(folder / "unit.fbi") == "abcd");
-    OA_CHECK(!fs::exists(folder.parent_path() / ".oaexp-staging-cavedog-units"));
-    OA_CHECK(!fs::exists(folder.parent_path() / ".oaexp-old-cavedog-units"));
+    OA_CHECK(
+        !fs::exists(folder.parent_path() / (std::string(".oaexp-staging-") + developer_units_id))
+    );
+    OA_CHECK(!fs::exists(folder.parent_path() / (std::string(".oaexp-old-") + developer_units_id)));
 
     const fs::path sibling = folder.parent_path() / "music";
     write_text(sibling / "keep.txt", "keep");
-    OA_CHECK(install::oaexp::uninstall_expansion(player, "cavedog-units", problem));
+    OA_CHECK(install::oaexp::uninstall_expansion(player, developer_units_id, problem));
     OA_CHECK(!fs::exists(folder));
     OA_CHECK(read_text(sibling / "keep.txt") == "keep");
 
@@ -194,7 +209,7 @@ void test_install() {
     OA_CHECK(problem.refusal == Refusal::link);
     OA_CHECK(install::is_link_or_junction(link));
     OA_CHECK(read_text(outside / "marker.txt") == "keep");
-    OA_CHECK(!install::oaexp::uninstall_expansion(linked_player, "cavedog-units", problem));
+    OA_CHECK(!install::oaexp::uninstall_expansion(linked_player, developer_units_id, problem));
     OA_CHECK(problem.refusal == Refusal::link);
     OA_CHECK(install::is_link_or_junction(link));
     OA_CHECK(read_text(outside / "marker.txt") == "keep");
@@ -275,11 +290,38 @@ void test_reinstall_in_place() {
     release_two.sha256 = second;
     release_two.release = 2;
     fs::path again;
+    oa::test::HeldFiles held(oa::test::HeldFiles::for_good);
+    OA_CHECK(!install::oaexp::install_expansion_package(
+        package,
+        player,
+        "core-prime",
+        fixture::folder_bundle(),
+        &again,
+        problem,
+        release_two,
+        held.timing()
+    ));
+    OA_CHECK(problem.refusal == Refusal::not_placed && read_text(folder / "unit.fbi") == "zzzz");
+    // A file the player's own copy marked read-only is replaced too.
+    fs::permissions(
+        folder / "unit.fbi",
+        fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
+        fs::perm_options::remove
+    );
+    oa::test::HeldFiles brief(2000);
     OA_CHECK(
         install::oaexp::install_expansion_package(
-            package, player, "core-prime", fixture::folder_bundle(), &again, problem, release_two
+            package,
+            player,
+            "core-prime",
+            fixture::folder_bundle(),
+            &again,
+            problem,
+            release_two,
+            brief.timing()
         )
     );
+    OA_CHECK(brief.waited() >= 2000);
     OA_CHECK(again == folder);
     OA_CHECK(read_text(folder / "Units" / "area_map.gwm") == "war map");
     OA_CHECK(read_text(folder / "notes.txt") == "kept");
@@ -292,7 +334,8 @@ void test_reinstall_in_place() {
     OA_CHECK(read_text(folder / "Units 3" / "copy.txt") == "kept");
     // No staging folder and no folder put aside is left.
     OA_CHECK(
-        (names_in(folder.parent_path()) == std::vector<std::string>{"cavedog-units", "outside.txt"})
+        (names_in(folder.parent_path()) ==
+         std::vector<std::string>{developer_units_id, "outside.txt"})
     );
     const bundles::ContentRecord now = bundles::read_bundle_folder_record(folder, nullptr);
     OA_CHECK(now.valid && now.package.has_value() && now.files.size() == 2);

@@ -29,6 +29,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -188,7 +189,7 @@ std::vector<PartRow> folder_parts() {
     std::vector<PartRow> rows;
     rows.push_back(part(
         PartKind::game_archives,
-        "totala1.hpi, totala2.hpi, totala3.hpi, totala4.hpi, worlds.hpi",
+        std::string("totala1.hpi, totala2.hpi, totala3.hpi, totala4.hpi, worlds.hpi"),
         742'000'000
     ));
     rows.push_back(part(PartKind::update_31c, "rev31.gp3", 3'000'000));
@@ -303,11 +304,32 @@ Model manage_model() {
     return model;
 }
 
+/// Hands the screen the other game's wording. Total Annihilation stays the default.
+void show_other(Model& model) {
+    game_files::hand_other_game_files(model, oa::platform::kingdoms());
+}
+
 /// A named model.
 struct Case {
     std::string name{}; ///< for the messages
     Model model{};      ///< the model
 };
+
+/// The two installed games as they appear in the folder chooser.
+///
+/// @return a chooser with an entry from each library
+Model folder_choices() {
+    Model chooser = base_model();
+    show_other(chooser);
+    chooser.offers_copy_yourself = false;
+    chooser.step = Step::nested_offer;
+    chooser.choosing_install = true;
+    chooser.nested = {
+        "Total Annihilation · Steam · Playable · /Games/TA",
+        "TA: Kingdoms · GOG · Playable · /Games/Kingdoms"
+    };
+    return chooser;
+}
 
 /// Returns every step, banner, problem and sheet with realistic contents.
 ///
@@ -423,7 +445,7 @@ std::vector<Case> every_case() {
     added.banner = game_files::Banner::added;
     added.added_files = 12;
     added.added_from = "Maps from the forum";
-    added.added_kept = {"totala1.hpi"};
+    added.added_kept = {std::string("totala1.hpi")};
     cases.push_back({"S8 added", added});
     Model removals = manage;
     removals.banner = game_files::Banner::next_start;
@@ -466,6 +488,43 @@ std::vector<Case> every_case() {
     Model note = removals;
     note.sheet = Sheet::scheduled_note;
     cases.push_back({"sheet scheduled note", note});
+
+    Model kingdom = first;
+    show_other(kingdom);
+    cases.push_back({"Kingdoms routes", kingdom});
+    Model desktop = kingdom;
+    desktop.offers_copy_yourself = false;
+    cases.push_back({"Kingdoms desktop", desktop});
+    Model folders = folder_choices();
+    cases.push_back({"Both games", folders});
+    folders.nested = {folders.nested.back()};
+    folders.found_install = true;
+    cases.push_back({"Game folder found", folders});
+    kingdom.step = Step::ready_to_copy;
+    kingdom.location = "Games › Kingdoms";
+    kingdom.parts = {
+        part(PartKind::kingdoms_base, "data.hpi", 320'000'000),
+        part(PartKind::kingdoms_iron_plague, {}, 35'000'000, true),
+        part(PartKind::kingdoms_online, {}, 11'000'000, true),
+        part(PartKind::kingdoms_movies, {}, 565'000'000, true),
+        part(PartKind::kingdoms_music, {}, 60'000'000, true),
+        part(PartKind::kingdoms_maps, {}, 8'000'000, true),
+        part(PartKind::kingdoms_atlas, {}, 1'000'000, true)
+    };
+    kingdom.copy_bytes = 1'000'000'000;
+    cases.push_back({"Kingdoms parts", kingdom});
+    Model base = kingdom;
+    base.parts[1].mark = game_files::Mark::missing;
+    base.parts[1].bytes = 0;
+    base.copy_bytes -= 35'000'000;
+    cases.push_back({"Kingdoms without Iron Plague", base});
+    kingdom.step = Step::copying;
+    kingdom.progress.total_bytes = kingdom.copy_bytes;
+    cases.push_back({"Kingdoms copying", kingdom});
+    kingdom.step = Step::problem;
+    kingdom.problem = Problem::cannot_play;
+    kingdom.detail = "The archive cannot be read.";
+    cases.push_back({"Kingdoms refused", kingdom});
     return cases;
 }
 
@@ -1478,7 +1537,9 @@ void texts_take_platform_words() {
     OA_CHECK(first.find("with the Shelf tool. Name it Total Annihilation.") != std::string::npos);
     OA_CHECK(
         first.find(
-            "totala1.hpi: on a Stick drive, on a Shelf share or on this Slate. It is checked"
+            std::string(
+                "totala1.hpi: on a Stick drive, on a Shelf share or on this Slate. It is checked"
+            )
         ) != std::string::npos
     );
     OA_CHECK(first.find("38 GB free on this Slate.") != std::string::npos);
@@ -1498,8 +1559,9 @@ void texts_take_platform_words() {
         rows.find("Into the Slate's Shared Shelf, named Total Annihilation.") != std::string::npos
     );
     OA_CHECK(
-        rows.find("The folder that holds totala1.hpi: a Stick drive, a Shelf share.") !=
-        std::string::npos
+        rows.find(
+            std::string("The folder that holds totala1.hpi: a Stick drive, a Shelf share.")
+        ) != std::string::npos
     );
     // S3: the cloud's name; S6: the advice and the device.
     Model cloud = ready_model();
@@ -1560,10 +1622,11 @@ void texts_take_platform_words() {
     Model added = manage_model();
     added.banner = game_files::Banner::added;
     added.added_files = 12;
-    added.added_kept = {"totala1.hpi"};
+    added.added_kept = {std::string("totala1.hpi")};
     OA_CHECK(
-        all_text(added).find("12 files were added; totala1.hpi is there already and was kept.") !=
-        std::string::npos
+        all_text(added).find(
+            std::string("12 files were added; totala1.hpi is there already and was kept.")
+        ) != std::string::npos
     );
     // The demo's installer is moved in: no "Copies 0 bytes".
     Model demo = base_model();
@@ -1646,7 +1709,226 @@ void time_left_texts() {
         );
 }
 
+/// Offers the selected game's demo alongside local sources, then lets the player stop it.
+void demo_downloads() {
+    for (ControlKind action : {ControlKind::download_demo, ControlKind::cancel_download}) {
+        const Control control{action};
+        OA_CHECK(game_files::screen_control(game_files::control_id(control)) == control);
+    }
+    for (bool kingdoms : {false, true}) {
+        Model offer = base_model();
+        if (kingdoms)
+            show_other(offer);
+        offer.offers_demo_download = true;
+        const std::string text = all_text(offer);
+        OA_CHECK(
+            text.find(
+                kingdoms ? "Kingdoms demo from Core Prime (45 MB)"
+                         : "Total Annihilation demo from Core Prime (22 MB)"
+            ) != std::string::npos
+        );
+        OA_CHECK(text.find("downloads nothing") == std::string::npos);
+        Model offline = offer;
+        offline.offers_demo_download = false;
+        offline.demo_download_status = "Core Prime is offline.";
+        OA_CHECK(all_text(offline).find(offline.demo_download_status) != std::string::npos);
+        Model retry = offer;
+        retry.demo_download_status = "The download stopped.";
+        OA_CHECK(all_text(retry).find(retry.demo_download_status) != std::string::npos);
+        Model active = offer;
+        active.downloading_demo = true;
+        active.demo_download_status = "Enter ABCD at the verification page.";
+        const std::string progress = all_text(active);
+        OA_CHECK(progress.find(active.demo_download_status) != std::string::npos);
+        OA_CHECK(progress.find("Downloading the demo") != std::string::npos);
+        OA_CHECK(progress.find("Cancel download") != std::string::npos);
+        for (const Form& form : forms()) {
+            const Layout choices = lay_out(offer, form);
+            check_layout("demo offer " + form.name, choices, form.view);
+            OA_CHECK(has_control(choices, {ControlKind::choose_folder}));
+            OA_CHECK(has_control(choices, {ControlKind::choose_installer}));
+            OA_CHECK(
+                std::any_of(
+                    choices.list.items.begin(), choices.list.items.end(), [](const Item& item) {
+                        return item.role == Role::banner && item.colour == game_files::green_colour;
+                    }
+                )
+            );
+            const auto download = press(offer, form, {ControlKind::download_demo});
+            OA_CHECK(download.command == Command::download_demo && download.index == 0);
+            OA_CHECK(
+                press(retry, form, {ControlKind::download_demo}).command == Command::download_demo
+            );
+            const Layout local = lay_out(offline, form);
+            check_layout("demo offline " + form.name, local, form.view);
+            OA_CHECK(!has_control(local, {ControlKind::download_demo}));
+            OA_CHECK(
+                press(offline, form, {ControlKind::choose_folder}).command ==
+                Command::pick_game_folder
+            );
+            OA_CHECK(
+                press(offline, form, {ControlKind::choose_installer}).command ==
+                Command::pick_installer
+            );
+            const Layout busy = lay_out(active, form);
+            check_layout("demo download " + form.name, busy, form.view);
+            OA_CHECK(busy.focus_order == std::vector<Control>{{ControlKind::cancel_download}});
+            OA_CHECK(
+                std::any_of(busy.list.items.begin(), busy.list.items.end(), [](const Item& item) {
+                    return item.glyph == game_files::Glyph::clock &&
+                           item.colour == game_files::green_colour;
+                })
+            );
+            // A long message scrolls from its first pixel under the fixed title.
+            Model long_message = active;
+            for (int line = 0; line < 80; ++line)
+                long_message.demo_download_status += "\nWaiting for verification.";
+            const auto scrolling = lay_out(long_message, form);
+            OA_CHECK(scrolling.scroll_max_points > 0);
+            OA_CHECK(
+                std::any_of(
+                    scrolling.list.items.begin(),
+                    scrolling.list.items.end(),
+                    [&](const Item& item) {
+                        return item.role == Role::banner && item.rect.y == scrolling.rows.y;
+                    }
+                )
+            );
+            const auto cancel = press(active, form, {ControlKind::cancel_download});
+            OA_CHECK(cancel.command == Command::cancel_download && cancel.index == 0);
+            game_files::Interaction interaction{};
+            const auto escape = game_files::key(active, interaction, busy, game_files::Key::escape);
+            OA_CHECK(escape.command == Command::cancel_download && escape.index == 0);
+        }
+    }
+}
+
+/// The first run shows the Kingdoms routes, both games' folders and the single-folder notice.
+void kingdoms_screens() {
+    OA_CHECK(game_files::screen_control(1) == Control{});
+    OA_CHECK(game_files::screen_control(0x7fffffff) == Control{});
+    Model first = base_model();
+    show_other(first);
+    // The game switch still has room for its label on a narrow screen.
+    const Layout narrow = lay_out(first, {"narrow", viewport_of(320, 480, 1.0f)});
+    const auto* change_game = item_of(narrow, {ControlKind::choose_totala});
+    OA_CHECK(change_game && change_game->rect.width > 320 / 3 && change_game->rect.width <= 160);
+    const std::string text = all_text(first);
+    OA_CHECK(text.find("Add your TA: Kingdoms files") != std::string::npos);
+    OA_CHECK(text.find("data.hpi") != std::string::npos);
+    OA_CHECK(text.find("name it Kingdoms") != std::string::npos);
+    OA_CHECK(text.find("1997") == std::string::npos);
+    OA_CHECK(text.find("about 1 GB. Movies are optional.") != std::string::npos);
+    OA_CHECK(text.find("checked at every start") != std::string::npos);
+    Model folders_only = first;
+    folders_only.offers_pick_files = false;
+    OA_CHECK(!has_control(lay_out(folders_only, forms().front()), {ControlKind::choose_installer}));
+    Model demo = first;
+    demo.demo = true;
+    demo.step = Step::ready_to_copy;
+    demo.copy_bytes = 30058928;
+    OA_CHECK(all_text(demo).find("Total Annihilation: Kingdoms demo") != std::string::npos);
+    demo.step = Step::problem;
+    demo.problem = Problem::not_demo_installer;
+    OA_CHECK(all_text(demo).find("1997") == std::string::npos);
+    OA_CHECK(all_text(demo).find("Choose the demo's installer") != std::string::npos);
+    Model chooser = folder_choices();
+    const std::string list = all_text(chooser);
+    OA_CHECK(list.find("Choose a game folder") != std::string::npos);
+    for (const auto& folder : chooser.nested)
+        OA_CHECK(list.find(folder) != std::string::npos);
+    Model notice = chooser;
+    notice.nested = {chooser.nested.back()};
+    notice.found_install = true;
+    OA_CHECK(all_text(notice).find("Game folder found") != std::string::npos);
+    OA_CHECK(all_text(notice).find(notice.nested.front()) != std::string::npos);
+    Model copying = first;
+    copying.step = Step::copying;
+    Model problem = first;
+    problem.step = Step::problem;
+    problem.problem = Problem::cannot_play;
+    OA_CHECK(all_text(problem).find("Kingdoms folder that holds data.hpi") != std::string::npos);
+    for (const Form& form : forms()) {
+        const auto change = press(first, form, {ControlKind::choose_totala});
+        OA_CHECK(change.command == Command::choose_totala && change.index == 0);
+        OA_CHECK(
+            press(first, form, {ControlKind::choose_folder}).command == Command::pick_game_folder
+        );
+        OA_CHECK(press(first, form, {ControlKind::i_have_copied}).command == Command::check_copied);
+        OA_CHECK(
+            press(first, form, {ControlKind::choose_installer}).command == Command::pick_installer
+        );
+        const auto picked = press(chooser, form, {ControlKind::nested_choice, 1});
+        OA_CHECK(picked.command == Command::use_nested && picked.index == 1);
+        OA_CHECK(press(notice, form, {ControlKind::nested_choice}).command == Command::use_nested);
+        OA_CHECK(
+            press(notice, form, {ControlKind::choose_folder}).command == Command::pick_game_folder
+        );
+        const Layout busy = lay_out(copying, form);
+        OA_CHECK(!has_control(busy, {ControlKind::stop}));
+        game_files::Interaction interaction{};
+        OA_CHECK(
+            game_files::key(copying, interaction, busy, game_files::Key::escape).command ==
+            Command::none
+        );
+        OA_CHECK(copying.sheet == Sheet::none);
+    }
+}
+
 /// S5's sentence and Settings' summary are built from the parts present.
+/// TA: Kingdoms rows name each part, the base has no switch, and Ready to play names Iron
+/// Plague only when that part is present.
+void kingdoms_parts() {
+    std::array<bool, game_files::kingdoms_part_count> present{};
+    const auto rows = game_files::kingdoms_part_choices(present);
+    OA_CHECK(game_files::kingdoms_part_count == 7);
+    OA_CHECK(rows[0].kind == PartKind::kingdoms_base);
+    OA_CHECK(rows[1].kind == PartKind::kingdoms_iron_plague);
+    OA_CHECK(rows[0].title == "TA: Kingdoms");
+    OA_CHECK(!rows[0].optional);
+    OA_CHECK(rows[1].title == "Iron Plague");
+    OA_CHECK(rows[1].optional);
+    OA_CHECK(rows[2].title == "The Boneyards and the Darien Crusades");
+    OA_CHECK(rows[3].title == "Movies");
+    OA_CHECK(rows[4].title == "Music");
+    OA_CHECK(rows[5].title == "Extra maps");
+    OA_CHECK(rows[6].title == "Atlas of Darien");
+    OA_CHECK(game_files::kingdoms_ready_text(present) == "Total Annihilation: Kingdoms.");
+    present[1] = true;
+    present[3] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) ==
+        "Total Annihilation: Kingdoms with Iron Plague, movies."
+    );
+    present[1] = false;
+    OA_CHECK(game_files::kingdoms_ready_text(present).find("Iron Plague") == std::string::npos);
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) == "Total Annihilation: Kingdoms with movies."
+    );
+    present = {};
+    present[2] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) ==
+        "Total Annihilation: Kingdoms with the Boneyards and the Darien Crusades."
+    );
+    present = {};
+    present[4] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) == "Total Annihilation: Kingdoms with music."
+    );
+    present = {};
+    present[5] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) == "Total Annihilation: Kingdoms with extra maps."
+    );
+    present = {};
+    present[6] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) ==
+        "Total Annihilation: Kingdoms with the Atlas of Darien."
+    );
+}
+
 void ready_and_summary_texts() {
     std::array<bool, 11> parts{};
     const auto set = [&parts](PartKind kind) { parts[static_cast<std::size_t>(kind)] = true; };
@@ -1822,6 +2104,10 @@ std::string_view control_kind_name(ControlKind kind) {
         return "choose_folder";
     case ControlKind::i_have_copied:
         return "i_have_copied";
+    case ControlKind::download_demo:
+        return "download_demo";
+    case ControlKind::cancel_download:
+        return "cancel_download";
     case ControlKind::choose_installer:
         return "choose_installer";
     case ControlKind::banner_action:
@@ -1868,6 +2154,8 @@ std::string_view control_kind_name(ControlKind kind) {
         return "manage_remove_all";
     case ControlKind::manage_cancel_pending:
         return "manage_cancel_pending";
+    case ControlKind::choose_totala:
+        return "choose_totala";
     case ControlKind::manage_done:
         return "manage_done";
     }
@@ -1898,7 +2186,8 @@ std::string colour_name(game_files::Colour colour) {
             return std::string(name);
     constexpr std::string_view digits = "0123456789abcdef";
     std::string hex = "#";
-    for (const uint8_t channel : {colour.r, colour.g, colour.b, colour.a}) {
+    const oa::ui::paint::Rgba own = colour.in(oa::ui::kit::olive_tones);
+    for (const uint8_t channel : {own.r, own.g, own.b, own.a}) {
         hex += digits[channel >> 4];
         hex += digits[channel & 0xf];
     }
@@ -2098,7 +2387,7 @@ void dump(std::string_view wanted) {
 int main(int argc, char** argv) {
     if (argc == 3 && std::string_view(argv[1]) == "--dump") {
         dump(argv[2]);
-        return 0;
+        return oa::test::check_exit_status();
     }
     if (fonts() == nullptr)
         std::fprintf(stderr, "the bundled fonts are missing; text is measured roughly\n");
@@ -2106,7 +2395,7 @@ int main(int argc, char** argv) {
         if (fonts() == nullptr)
             return 1;
         std::fputs(digest_lines().c_str(), stdout);
-        return 0;
+        return oa::test::check_exit_status();
     }
     OA_CHECK(fonts() != nullptr);
     layouts_keep_their_digests(argc == 2 ? argv[1] : nullptr);
@@ -2122,5 +2411,8 @@ int main(int argc, char** argv) {
     size_texts();
     time_left_texts();
     ready_and_summary_texts();
+    kingdoms_parts();
+    kingdoms_screens();
+    demo_downloads();
     return oa::test::check_exit_status();
 }

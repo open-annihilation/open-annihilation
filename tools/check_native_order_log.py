@@ -9,19 +9,14 @@ order log is written twice. Both files are the same, both seats give orders,
 and the digest matches a run that writes no log.
 """
 
-import argparse
 import json
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import require
+
 
 MAP = "Ashap Plateau"
 SEED = "4242"
@@ -50,66 +45,10 @@ ORDER_NAMES = {
 }
 
 
-class ScriptFailure(Exception):
-    """A play that did not do what the check asked."""
-
-
-def fresh_preferences(path):
-    """A preferences file with no remembered skirmish."""
-    path.write_text(
-        "open-annihilation-preferences 1\n"
-        "\"open-annihilation.update-check\" \"never\"\n"
-        "\"open-annihilation.content-updates\" \"never\"\n",
-        encoding="utf-8",
-    )
-
-
-def launch(native, game_dir, work, user, preferences, extra):
-    """Runs one brain match. Returns the status and the combined output."""
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-    )
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--preferences-file",
-        str(preferences),
-        "--user-folder",
-        str(user),
-        *extra,
-    ]
-    result = subprocess.run(
-        command,
-        cwd=work,
-        env=environment,
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
-
-
-def require(condition, output, message):
-    """Stops the check when a play did not do what it should."""
-    if condition:
-        return
-    print(output, end="" if output.endswith("\n") or output == "" else "\n")
-    raise ScriptFailure(message)
-
-
 def play(native, game_dir, work, user, name, extra):
-    """One fresh preferences file and one run. Returns status and output."""
-    preferences = work / f"{name}.conf"
-    fresh_preferences(preferences)
-    return launch(native, game_dir, work, user, preferences, extra)
+    """Runs the game once with fresh preferences. Returns the status and the output."""
+    return native_check.launch(native, game_dir, work, name, *extra, rows=(), user_folder=user,
+                               timeout=RUN_TIMEOUT_SECONDS)
 
 
 def match_command(extra):
@@ -180,16 +119,10 @@ def log_ok(path, output):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    native = arguments.native.resolve()
-    game_dir = arguments.game_dir.resolve()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="F03-order-log-", dir=arguments.scratch_root) as scratch:
+    arguments = native_check.arguments(__doc__)
+    native = arguments.native
+    game_dir = arguments.game_dir
+    with tempfile.TemporaryDirectory(prefix="order-log-", dir=arguments.scratch_root) as scratch:
         work = Path(scratch)
         user = work / "empty-user"
         user.mkdir()
@@ -228,8 +161,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except ScriptFailure as failure:
-        print(f"order log check: {failure}")
-        raise SystemExit(1) from None
+    native_check.run(main, "order log check")

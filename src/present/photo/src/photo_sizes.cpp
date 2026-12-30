@@ -327,10 +327,10 @@ Need judge(Field field, const Machine& machine, int size_factor, int smooth) {
     // piece keeps that piece's cost, so a short memory budget cannot be
     // dodged by tiling. The check's tile edge can force a split of a size
     // that fits; when that split cannot be drawn, the size is not offered.
-    // A shared match never draws tiles: Smooth edges 2×, which it offers,
+    // A shared match never draws tiles, nor a game that has none: Smooth edges 2×, which it offers,
     // stays one piece or is not offered.
     bool pay_for_tiles = false;
-    if (machine.kind == CaptureKind::full && !machine.shared &&
+    if (machine.kind == CaptureKind::full && !machine.shared && machine.tiles &&
         (need.edge || machine.tile_edge > 0)) {
         const TilePlan tiles = tiles_for(need, machine, photo_zoom);
         if (need.edge && tiles.fits)
@@ -342,7 +342,7 @@ Need judge(Field field, const Machine& machine, int size_factor, int smooth) {
                 need.edge = true;
         }
     }
-    if (machine.kind == CaptureKind::turned && !machine.shared &&
+    if (machine.kind == CaptureKind::turned && !machine.shared && machine.tiles &&
         (need.edge || machine.tile_edge > 0)) {
         const TilePlan tiles = turned_tiles_for(need, machine, photo_zoom, size_factor, smooth);
         if (need.edge && tiles.fits)
@@ -355,7 +355,7 @@ Need judge(Field field, const Machine& machine, int size_factor, int smooth) {
         }
         if (need.edge && !tiles.fits)
             need.limit = turned_locked_limit(machine, draw_edge, need.limit);
-    } else if (machine.kind == CaptureKind::turned && machine.shared && need.edge) {
+    } else if (machine.kind == CaptureKind::turned && need.edge) {
         need.limit = turned_locked_limit(machine, draw_edge, need.limit);
     }
     if (pay_for_tiles)

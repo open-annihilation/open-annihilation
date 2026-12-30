@@ -279,8 +279,20 @@ class OwnedDocument {
     ///
     /// @param text TDF text; one longer than max_input_bytes fails as too_large
     /// @param[out] error status, offset and block name of a failure; may be null
+    /// @param from_archive recorded in Document::from_archive
     /// @return true when the text parsed; on failure the document is empty
-    [[nodiscard]] bool parse(std::string_view text, ParseError* error = nullptr) noexcept;
+    [[nodiscard]] bool
+    parse(std::string_view text, ParseError* error = nullptr, bool from_archive = false) noexcept;
+
+    /// Parses a byte range with the same bounds and error handling as parse_text.
+    ///
+    /// @param text TDF text; need not be NUL-terminated
+    /// @param length byte count checked before reading the buffer
+    /// @param from_archive recorded in Document::from_archive
+    /// @param[out] error failure details, or null
+    /// @return true when the text parsed
+    [[nodiscard]] bool
+    parse(const char* text, uint32_t length, bool from_archive, ParseError* error) noexcept;
 
     /// Returns the root block, whose children are the top-level sections.
     ///

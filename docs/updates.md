@@ -25,6 +25,16 @@ platform, a Windows 95 build, or a Steam Deck package when that folder sits
 beside a Linux build), decide whether a release in the list is newer and
 has a package for you.
 
+## In Kingdoms
+
+A new release is of the program, which plays both games, so everything on
+this page holds while Total Annihilation: Kingdoms plays too: the question
+at its main menu, the pill at the menu's top right, the download, which
+pauses during a battle, the install, the notices after it and Roll back….
+The settings, a downloaded package and the kept version are shared, so what
+one game began the other goes on with. An install or a roll back starts the
+game you were playing again.
+
 ## The testing channel
 
 A release can go to a testing channel before players get it, so that it is
@@ -99,9 +109,11 @@ Under the card:
   version is kept ([Rolling back](#rolling-back)).
 
 The three choices take effect when you press OK, and Cancel leaves them as
-the dialog opened with them. The hint under Check for updates says OA looks
-for a newer Open Annihilation at every start and every hour while it runs,
-and that it never installs one until you say so. While a download moves or
+the dialog opened with them. The hint under Check for updates says what the
+choice you have made does. While it is Never, Download automatically and
+Install updates are locked and say "Needs update checks". Settings in
+Kingdoms has the same page, and it does the same things there. While a
+download moves or
 is paused the section list shows its share beside Updates, as "41%", and
 "ready" while a release is ready or scheduled.
 [Settings › Updates](settings.md#updates) lists the rows.
@@ -147,6 +159,10 @@ request: a POST with the game's user agent and this, and nothing else:
 | `channel` | `stable` or `testing`. |
 | `install_id` | The install ID of the registry the feed names, or empty. |
 | `trigger` | `manual` for Check now, `automatic` otherwise. |
+| `game` | Optional: the game that was open, `ta` for Total Annihilation or `tak` for Kingdoms. Left out when no game was open. |
+
+`game` is for reference only. A release is the same for both games, and the
+check, what it offers and the install do not depend on it.
 
 The install ID is the one downloads from that registry already send
 ([the install ID](downloads.md#the-install-id)). It is sent only while that
@@ -158,7 +174,9 @@ address comes only from the signed feed; an unattended or headless run,
 and one given a test feed, reports only to this machine. A build whose
 version has a label, such as a development build, and a build no release
 package is made for, such as iOS, never report. Check for updates at
-Never makes no request at all, so it sends no report either.
+Never makes no request at all, so it sends no report either. Both games
+make the same check and send the same report, and share its hour: a check
+in one within an hour of a report from the other is not reported.
 
 ## What is kept
 
@@ -389,11 +407,16 @@ started once more, and a second crash puts the kept version back. A start
 the helper cannot see is never taken for a failed one.
 
 The kept version comes back with the preferences file copied when the new
-version was swapped in. The bad release is not offered again. Saves, mods,
+version was swapped in. It remembers which game you were playing when you
+went back, even if you switched games after the update. Confirming a roll
+back cancels an installation scheduled for that quit. A run without a
+preferences file cannot install or roll back a release.
+
+The bad release is not offered again. Saves, mods,
 the user folder and installed content stay where they are. The old version
 says "Back on {version}", with SHOW THE LOG and OK.
 
-Settings › Updates shows Previous version while one is kept, and
+Settings › Updates shows Previous version when a profile and a kept version are available, and
 **Roll back…** asks once, then restores the same way. The question, "Roll
 back to {version}?", shows what comes back (Open Annihilation {version}
 and your settings from before you updated) beside what stays as it is
@@ -408,9 +431,10 @@ not finish, "The roll back failed. The game could not be put back."
 
 ## Turning it off
 
-On the welcome's online step, **Not now** sets Check for updates to Never.
-**Next** on Turn on online features sets it to Automatically. Settings ›
-Updates sets the same choice, and it takes effect when you press OK.
+On the welcome's online step, changing to **Not now** sets Check for updates
+to Never, and changing to **Turn on online features** sets it to
+Automatically. **Next** on the answer the step opened on leaves it as it is.
+Settings › Updates sets the same choice, and it takes effect when you press OK.
 Never makes no request. The setting is `open-annihilation.update-check` in
 the [preferences](../src/platform/preferences/README.md).
 

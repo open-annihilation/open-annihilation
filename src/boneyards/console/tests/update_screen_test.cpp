@@ -4,6 +4,7 @@
 // The real update screen. Each case parses a catalogue or a feed, or hashes a
 // file, and the lines are what that check found. Nothing is fetched.
 #include "console_state.hpp"
+#include "status_lines.hpp"
 
 #include "oa/base/sha256.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
@@ -71,24 +72,6 @@ Window* at(Window* parent, int32_t x, int32_t y) {
             return child;
     }
     return nullptr;
-}
-
-const char* status_text(screens::ByListBox* list, int32_t index) {
-    auto* row = reinterpret_cast<screens::ByTextRow*>(list_box_item(&list->list, index));
-    if (row == nullptr || row->label == nullptr)
-        return "";
-    return row->label->ops->state_text(row->label, -1);
-}
-
-std::string lines_of(StatusWidget* widget, screens::ByListBox* list) {
-    ScopedServices scope(widget);
-    std::string text;
-    for (int32_t i = 0; i < list->list.count; ++i) {
-        if (i != 0)
-            text.push_back('\n');
-        text += status_text(list, i);
-    }
-    return text;
 }
 
 int32_t bar_fill_rows(StatusWidget* widget, Window* bar) {

@@ -343,6 +343,7 @@ std::optional<data::catalogue::Kind> kind_from_name(std::string_view text) noexc
         data::catalogue::Kind::oamut,
         data::catalogue::Kind::oabrain,
         data::catalogue::Kind::oakeys,
+        data::catalogue::Kind::oagfx,
         data::catalogue::Kind::expansion,
     };
     for (const data::catalogue::Kind kind : kinds) {
@@ -384,6 +385,50 @@ struct SavedItem {
     /// The package is installed beside the release in use.
     bool beside = false;
 };
+
+/// Finds a saved row's release in a registry's list, whichever game it is for.
+///
+/// The snapshot's entries hold only what is listed for the game that runs.
+///
+/// @param snapshot the catalogues in effect
+/// @param row the saved row
+/// @return true when a registry that is on lists that release
+bool listed_for_any_game(const Snapshot& snapshot, const SavedItem& row) {
+    for (const RegistryView& view : snapshot.registries) {
+        if (view.registry.descriptor.id != row.registry || !view.registry.enabled ||
+            view.registry.conflicting || view.status == RegistryStatus::needs_developer_mode ||
+            !view.catalogue)
+            continue;
+        for (const data::catalogue::Package& package : view.catalogue->packages)
+            if (package.id == row.key && package.release == row.release &&
+                package.sha256 == row.sha256 && package.kind == row.kind)
+                return true;
+    }
+    return false;
+}
+
+/// Writes one row of the saved queue.
+///
+/// @param[in,out] text the file's text
+/// @param row the row
+void append_saved_row(std::string& text, const SavedItem& row) {
+    const auto hex = sha::to_hex(row.sha256);
+    text += "  - registry: ";
+    text += yaml_quote(row.registry);
+    text += "\n    key: ";
+    text += yaml_quote(row.key);
+    text += "\n    kind: ";
+    text += yaml_quote(data::catalogue::kind_name(row.kind));
+    text += "\n    release: ";
+    text += std::to_string(row.release);
+    text += "\n    sha256: ";
+    text += yaml_quote(std::string(hex.begin(), hex.end()));
+    text += "\n    reason: ";
+    text += yaml_quote(reason_text(row.reason));
+    if (row.beside)
+        text += "\n    beside: true";
+    text += '\n';
+}
 
 /// Reads the saved queue. A missing file is an empty queue.
 ///
@@ -628,6 +673,8 @@ struct Downloads::State {
     threads::ConditionVariable wake;
     DownloadsOptions options;
     std::deque<Item> items;
+    /// Saved rows for the other game's packages, written back as they were.
+    std::vector<SavedItem> other_games;
     uint64_t next_id = 1;
     uint64_t generation = 0;
     uint64_t dirty_stamp = 0;
@@ -721,6 +768,7 @@ struct Downloads::State {
     void save_queue();
 
     /// Reads the saved queue and queues the rows the catalogue still offers.
+    /// The rows of the other game's packages wait in the file for that game.
     void restore_queue();
 
     /// Downloads one item to the end, or until it pauses, fails or is cancelled.
@@ -1004,15 +1052,16 @@ class PartSink final : public http::BodySink {
 
 /// What one package fetch decided.
 enum class FetchEnd : uint8_t {
-    complete,  ///< the part holds the catalogue's size
-    paused,    ///< stopped for a match
-    cancelled, ///< the player cancelled
-    quit,      ///< the queue is stopping
-    failed,    ///< the item failed
-    denied,    ///< the package address answered 403
-    missing,   ///< the package address answered 404
-    next_url,  ///< try the next file address
-    resume,    ///< the connection dropped; ask for the rest
+    complete,   ///< the part holds the catalogue's size
+    paused,     ///< stopped for a match
+    cancelled,  ///< the player cancelled
+    quit,       ///< the queue is stopping
+    wrong_size, ///< the answer differs from the catalogue size
+    failed,     ///< the item failed
+    denied,     ///< the package address answered 403
+    missing,    ///< the package address answered 404
+    next_url,   ///< try the next file address
+    resume,     ///< the connection dropped; ask for the rest
 };
 
 /// A key request's fields, copied out from under the lock.
@@ -1172,7 +1221,7 @@ void Downloads::State::save_queue() {
     uint64_t stamp = 0;
     {
         threads::LockGuard guard(mutex);
-        if (!dirty || options.data_folder.empty())
+        if (!options.persistent || !dirty || options.data_folder.empty())
             return;
         path = downloads_of(options.data_folder) / std::string(queue_file_name);
         stamp = dirty_stamp;
@@ -1180,23 +1229,18 @@ void Downloads::State::save_queue() {
         for (const Item& item : items) {
             if (!still_open(item.state))
                 continue;
-            const auto hex = sha::to_hex(item.target.sha256);
-            text += "  - registry: ";
-            text += yaml_quote(item.target.registry);
-            text += "\n    key: ";
-            text += yaml_quote(item.target.key);
-            text += "\n    kind: ";
-            text += yaml_quote(data::catalogue::kind_name(item.target.kind));
-            text += "\n    release: ";
-            text += std::to_string(item.target.release);
-            text += "\n    sha256: ";
-            text += yaml_quote(std::string(hex.begin(), hex.end()));
-            text += "\n    reason: ";
-            text += yaml_quote(reason_text(item.reason));
-            if (item.target.beside)
-                text += "\n    beside: true";
-            text += '\n';
+            SavedItem row;
+            row.registry = item.target.registry;
+            row.key = item.target.key;
+            row.kind = item.target.kind;
+            row.release = item.target.release;
+            row.sha256 = item.target.sha256;
+            row.reason = item.reason;
+            row.beside = item.target.beside;
+            append_saved_row(text, row);
         }
+        for (const SavedItem& row : other_games)
+            append_saved_row(text, row);
     }
     const std::span<const uint8_t> bytes(
         reinterpret_cast<const uint8_t*>(text.data()), text.size()
@@ -1217,7 +1261,7 @@ void Downloads::State::restore_queue() {
         threads::LockGuard guard(mutex);
         snap = snapshot;
         snapshot.reset();
-        if (options.data_folder.empty())
+        if (!options.persistent || options.data_folder.empty())
             return;
         path = downloads_of(options.data_folder) / std::string(queue_file_name);
     }
@@ -1265,7 +1309,11 @@ void Downloads::State::restore_queue() {
                 }
             }
             if (package == nullptr && older == nullptr) {
-                dropped = true;
+                // Both games save their downloads in this file.
+                if (snap && listed_for_any_game(*snap, row))
+                    other_games.push_back(row);
+                else
+                    dropped = true;
                 continue;
             }
             bool duplicate = false;
@@ -1901,18 +1949,10 @@ FetchEnd fetch_url(
     }
     if (halt == Halt::quit || state.quit_flag.load())
         return FetchEnd::quit;
-    if (halt == Halt::cancelled || state.item_cancel.load()) {
-        threads::LockGuard guard(state.mutex);
-        Downloads::State::Item* item = state.find(id);
-        if (item != nullptr && still_open(item->state)) {
-            item->state = DownloadState::cancelled;
-            item->failure = DownloadFailure::none;
-            item->challenge.reset();
-            state.mark_dirty();
-            state.touch();
-        }
+    // Cancel already changed the queue under its lock. A retry may have
+    // put this item back in the waiting state while the request stopped.
+    if (state.item_cancel.load())
         return FetchEnd::cancelled;
-    }
     if (halt == Halt::browser_check) {
         // Never answered, asked again or tried at another address: the
         // player is told, and RETRY asks again when they choose.
@@ -1922,19 +1962,8 @@ FetchEnd fetch_url(
             fail_locked(state, *item, DownloadFailure::server_check, {});
         return FetchEnd::failed;
     }
-    if (halt == Halt::differs) {
-        threads::LockGuard guard(state.mutex);
-        Downloads::State::Item* item = state.find(id);
-        if (item != nullptr && still_open(item->state)) {
-            fail_locked(
-                state,
-                *item,
-                DownloadFailure::server_file_differs,
-                failure_text(DownloadFailure::server_file_differs)
-            );
-        }
-        return FetchEnd::failed;
-    }
+    if (halt == Halt::differs)
+        return FetchEnd::wrong_size;
     if (halt == Halt::no_space || halt == Halt::disk) {
         threads::LockGuard guard(state.mutex);
         Downloads::State::Item* item = state.find(id);
@@ -2001,19 +2030,8 @@ FetchEnd fetch_url(
         keep(sink.hasher_);
         return FetchEnd::complete;
     }
-    if (response.failure == http::Failure::none) {
-        threads::LockGuard guard(state.mutex);
-        Downloads::State::Item* item = state.find(id);
-        if (item != nullptr && still_open(item->state)) {
-            fail_locked(
-                state,
-                *item,
-                DownloadFailure::server_file_differs,
-                failure_text(DownloadFailure::server_file_differs)
-            );
-        }
-        return FetchEnd::failed;
-    }
+    if (response.failure == http::Failure::none)
+        return FetchEnd::wrong_size;
     return FetchEnd::next_url;
 }
 
@@ -2065,7 +2083,7 @@ void Downloads::State::deliver(http::Client& client, uint64_t id, const fs::path
     {
         threads::LockGuard guard(mutex);
         Item* item = find(id);
-        if (item == nullptr || !still_open(item->state))
+        if (item == nullptr || !still_open(item->state) || item_cancel.load())
             return;
         item->state = DownloadState::handing_over;
         touch();
@@ -2094,7 +2112,7 @@ void Downloads::State::deliver(http::Client& client, uint64_t id, const fs::path
         if (item == nullptr || quit)
             return;
         if (!accepted) {
-            if (still_open(item->state))
+            if (still_open(item->state) && !item_cancel.load())
                 fail_locked(
                     *this,
                     *item,
@@ -2103,9 +2121,11 @@ void Downloads::State::deliver(http::Client& client, uint64_t id, const fs::path
                 );
             post = true;
             result = KeyResult::failed;
-        } else if (origin.beside && still_open(item->state)) {
-            // The handoff installed the file beside the release in use and
-            // does not wait for the ordinary installer.
+        } else if (
+            (origin.beside || origin.kind == data::catalogue::Kind::installer) &&
+            still_open(item->state)
+        ) {
+            // The handoff finished the install on this worker.
             item->state = DownloadState::done;
             item->failure = DownloadFailure::none;
             item->outcome = InstallOutcome::installed;
@@ -2113,15 +2133,19 @@ void Downloads::State::deliver(http::Client& client, uint64_t id, const fs::path
             mark_dirty();
             touch();
             post = true;
-        } else if (still_open(item->state)) {
+        } else if (still_open(item->state) && !item_cancel.load()) {
             item->state = DownloadState::installing;
             touch();
         }
-        while (item != nullptr && still_open(item->state) && !item->outcome && !quit)
+        // Cancelled and asked for again at once, the item is open when the worker wakes. The
+        // flag still says that this turn of it has ended.
+        while (item != nullptr && still_open(item->state) && !item->outcome && !quit &&
+               !item_cancel.load())
             wake.wait(mutex), item = find(id);
         if (item == nullptr || quit)
             return;
-        if (item->state == DownloadState::cancelled) {
+        if (item->state == DownloadState::cancelled ||
+            (item_cancel.load() && still_open(item->state))) {
             post = true;
             result = KeyResult::cancelled;
         } else if (!item->outcome) {
@@ -2168,6 +2192,7 @@ void Downloads::State::process(http::Client& client, uint64_t id) {
     uint64_t catalogue = 0;
     sha::Digest expected{};
     bool tokens = false;
+    bool installer = false;
     {
         threads::LockGuard guard(mutex);
         Item* item = find(id);
@@ -2179,6 +2204,7 @@ void Downloads::State::process(http::Client& client, uint64_t id) {
         catalogue = item->target.size;
         expected = item->target.sha256;
         tokens = item->target.mode == data::registry::DownloadMode::tokens;
+        installer = item->target.kind == data::catalogue::Kind::installer;
     }
     {
         std::error_code error;
@@ -2202,13 +2228,6 @@ void Downloads::State::process(http::Client& client, uint64_t id) {
             fs::remove(final_path, error);
         }
     }
-
-    const auto post_terminal = [&](FetchEnd end) {
-        if (end == FetchEnd::failed)
-            send_result(client, id, KeyResult::failed);
-        else if (end == FetchEnd::cancelled)
-            send_result(client, id, KeyResult::cancelled);
-    };
 
     for (int attempt = 0; attempt < 2; ++attempt) {
         uint64_t prepared_done = 0;
@@ -2404,6 +2423,11 @@ void Downloads::State::process(http::Client& client, uint64_t id) {
                 before = fs::file_size(part, error);
             const FetchEnd end =
                 fetch_url(*this, client, id, address, part, catalogue, package_tokens, &running);
+            if (end == FetchEnd::wrong_size && installer) {
+                fs::remove(part, error);
+                if (attempt == 0)
+                    break;
+            }
             if (end == FetchEnd::complete) {
                 have_running = true;
                 complete = true;
@@ -2411,8 +2435,24 @@ void Downloads::State::process(http::Client& client, uint64_t id) {
             }
             if (end == FetchEnd::paused || end == FetchEnd::quit)
                 return;
-            if (end == FetchEnd::cancelled || end == FetchEnd::failed) {
-                post_terminal(end);
+            if (end == FetchEnd::cancelled || end == FetchEnd::failed ||
+                end == FetchEnd::wrong_size) {
+                // A cancel can arrive between the response and the size
+                // check. Publish the same outcome to the player and the API.
+                KeyResult result = KeyResult::failed;
+                {
+                    threads::LockGuard guard(mutex);
+                    Item* item = find(id);
+                    if (item == nullptr)
+                        return;
+                    if (item->state == DownloadState::cancelled)
+                        result = KeyResult::cancelled;
+                    else if (
+                        end == FetchEnd::wrong_size && item->state == DownloadState::downloading
+                    )
+                        fail(*item, DownloadFailure::server_file_differs, {});
+                }
+                send_result(client, id, result);
                 return;
             }
             if (end == FetchEnd::denied || end == FetchEnd::missing) {
@@ -2531,6 +2571,8 @@ void Downloads::State::process(http::Client& client, uint64_t id) {
             }
             ++index;
         }
+        if (!complete)
+            continue;
 
         {
             threads::LockGuard guard(mutex);
@@ -2646,6 +2688,12 @@ void Downloads::State::run() {
         process(client, id);
         {
             threads::LockGuard guard(mutex);
+            // Asked for again while its cancelled turn ended, it waits for a new one.
+            if (Item* item = find(id);
+                item_cancel.load() && item != nullptr && still_open(item->state)) {
+                item->state = DownloadState::waiting;
+                touch();
+            }
             if (current_id == id)
                 current_id = 0;
             item_cancel.store(false);
@@ -2724,6 +2772,10 @@ void Downloads::cancel(uint64_t item) {
     threads::LockGuard guard(state_->mutex);
     State::Item* found = state_->find(item);
     if (found == nullptr || !still_open(found->state))
+        return;
+    // Once unpacking starts it runs through the archive check and rename.
+    if (found->target.kind == data::catalogue::Kind::installer &&
+        found->state == DownloadState::handing_over)
         return;
     found->state = DownloadState::cancelled;
     found->failure = DownloadFailure::none;

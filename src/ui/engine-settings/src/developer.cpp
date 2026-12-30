@@ -110,27 +110,32 @@ bool title_before(std::string_view left, std::string_view right) noexcept {
 
 /// Returns a hack's title.
 ///
-/// @param hack the hack's place among the standard hacks
+/// @param game the base id of the hack's game
+/// @param hack the hack's place among the game's standard hacks
 /// @return its title in English
-std::string_view hack_title(std::size_t hack) {
-    return mod_profile::standard_hacks()[hack]->title;
+std::string_view hack_title(std::string_view game, std::size_t hack) {
+    return mod_profile::standard_hacks(game)[hack]->title;
 }
 
-/// Returns the areas, gathered once from the registry.
+/// Returns the areas of a game's hacks, gathered once from its registry.
 ///
+/// @param game the game's base id
 /// @return each area, alphabetically by its title in English, and its
 ///     hacks alphabetically by theirs
-const std::vector<HackArea>& gathered_areas() {
-    static const std::vector<HackArea> areas = [] {
+const std::vector<HackArea>& gathered_areas(std::string_view game) {
+    const auto gather = [](std::string_view base) {
         std::vector<HackArea> found;
-        const auto hacks = mod_profile::standard_hacks();
+        const auto hacks = mod_profile::standard_hacks(base);
         for (std::size_t index = 0; index < hacks.size(); ++index) {
             const std::string_view name = hacks[index]->area;
             auto at = std::find_if(found.begin(), found.end(), [&](const HackArea& area) {
                 return area.name == name;
             });
             if (at == found.end())
-                at = found.insert(found.end(), HackArea{name, registry::area_title(name), {}});
+                at = found.insert(
+                    found.end(),
+                    HackArea{name, registry::area_title(name, registry::registry_for(base)), {}}
+                );
             at->hacks.push_back(index);
         }
         std::stable_sort(found.begin(), found.end(), [](const HackArea& a, const HackArea& b) {
@@ -138,21 +143,22 @@ const std::vector<HackArea>& gathered_areas() {
         });
         for (HackArea& area : found)
             std::stable_sort(
-                area.hacks.begin(), area.hacks.end(), [](std::size_t a, std::size_t b) {
-                    return title_before(hack_title(a), hack_title(b));
+                area.hacks.begin(), area.hacks.end(), [&](std::size_t a, std::size_t b) {
+                    return title_before(hack_title(base, a), hack_title(base, b));
                 }
             );
         return found;
-    }();
-    return areas;
+    };
+    static const mod_profile::PerBaseGame<std::vector<HackArea>> areas(gather);
+    return areas.of(game);
 }
 
 /// Returns the order the list shows the areas in: alphabetically by their
 /// titles in the language shown.
 ///
-/// @return the areas' places among gathered_areas, in the list's order
-std::vector<std::size_t> shown_area_order() {
-    const auto& areas = gathered_areas();
+/// @param areas a game's areas
+/// @return their places, in the list's order
+std::vector<std::size_t> shown_area_order(const std::vector<HackArea>& areas) {
     std::vector<std::size_t> order(areas.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
@@ -166,16 +172,25 @@ std::vector<std::size_t> shown_area_order() {
 /// Returns the order the list shows an area's hacks in: alphabetically by
 /// their titles in the language shown.
 ///
+/// @param game the base id of the area's game
 /// @param area the area
-/// @return its hacks' places among the standard hacks, in the list's order
-std::vector<std::size_t> shown_hack_order(const HackArea& area) {
+/// @return its hacks' places among the game's standard hacks, in the list's order
+std::vector<std::size_t> shown_hack_order(std::string_view game, const HackArea& area) {
     std::vector<std::size_t> order = area.hacks;
-    std::stable_sort(order.begin(), order.end(), [](std::size_t a, std::size_t b) {
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
         return title_before(
-            geometry::shown_text(hack_title(a)), geometry::shown_text(hack_title(b))
+            geometry::shown_text(hack_title(game, a)), geometry::shown_text(hack_title(game, b))
         );
     });
     return order;
+}
+
+/// Returns the standard hacks of the game a dialog lists.
+///
+/// @param dialog the dialog
+/// @return them, in the registry's order
+std::span<const registry::Entry* const> listed_hacks(const Dialog& dialog) {
+    return mod_profile::standard_hacks(dialog.hacks_game);
 }
 
 /// Returns a hack as the profile resolves it.
@@ -186,8 +201,10 @@ std::vector<std::size_t> shown_hack_order(const HackArea& area) {
 const HackState& profile_state(const Dialog& dialog, std::size_t hack) {
     if (hack < dialog.developer.profile.size())
         return dialog.developer.profile[hack];
-    static const std::vector<HackState> base = mod_profile::base_hack_states();
-    return base[hack];
+    static const mod_profile::PerBaseGame<std::vector<HackState>> states([](std::string_view game) {
+        return mod_profile::base_hack_states(game);
+    });
+    return states.of(dialog.hacks_game)[hack];
 }
 
 /// Tells whether two parameters' values keep a constraint, as the resolver
@@ -259,7 +276,7 @@ bool override_fits(
 const HackOverride* shown_override(const Dialog& dialog, std::size_t hack) {
     if (!dialog.chosen.developer_mode)
         return nullptr;
-    const registry::Entry& entry = *mod_profile::standard_hacks()[hack];
+    const registry::Entry& entry = *listed_hacks(dialog)[hack];
     const HackOverride* found = mod_profile::find_override(dialog.chosen.hack_overrides, entry.id);
     if (found == nullptr || !override_fits(entry, profile_state(dialog, hack), *found))
         return nullptr;
@@ -445,7 +462,7 @@ std::vector<Value> known_values(
     int32_t parameter,
     int32_t item
 ) {
-    const registry::Entry& entry = *mod_profile::standard_hacks()[hack];
+    const registry::Entry& entry = *listed_hacks(dialog)[hack];
     const registry::Parameter& spec =
         registry::parameters_of(entry)[static_cast<std::size_t>(parameter)];
     std::vector<Value> found;
@@ -547,7 +564,7 @@ Scale scale_of(
     int32_t parameter,
     int32_t item
 ) {
-    const registry::Entry& entry = *mod_profile::standard_hacks()[hack];
+    const registry::Entry& entry = *listed_hacks(dialog)[hack];
     const registry::ValueSpec& spec =
         registry::parameters_of(entry)[static_cast<std::size_t>(parameter)].value;
     const std::vector<Value>& values = shown[hack].values;
@@ -738,7 +755,7 @@ Value next_item(const registry::ValueSpec& spec, const Value& list) {
 /// @param hack the hack's place among the standard hacks
 /// @return the override
 HackOverride& override_of(Dialog& dialog, std::size_t hack) {
-    const registry::Entry& entry = *mod_profile::standard_hacks()[hack];
+    const registry::Entry& entry = *listed_hacks(dialog)[hack];
     const HackState& profile = profile_state(dialog, hack);
     for (HackOverride& override : dialog.chosen.hack_overrides) {
         if (override.hack != entry.id)
@@ -760,7 +777,7 @@ HackOverride& override_of(Dialog& dialog, std::size_t hack) {
 /// @param[in,out] dialog the dialog
 /// @param hack the hack's place among the standard hacks
 void tidy(Dialog& dialog, std::size_t hack) {
-    const registry::Entry& entry = *mod_profile::standard_hacks()[hack];
+    const registry::Entry& entry = *listed_hacks(dialog)[hack];
     const HackState& profile = profile_state(dialog, hack);
     std::erase_if(dialog.chosen.hack_overrides, [&](const HackOverride& override) {
         return override.hack == entry.id && override.on == profile.on &&
@@ -789,7 +806,7 @@ void set_hack_on(Dialog& dialog, std::size_t hack, bool on) {
 /// @param parameter the parameter's index within the hack
 /// @param value its value
 void set_parameter(Dialog& dialog, std::size_t hack, int32_t parameter, Value value) {
-    const registry::Entry& entry = *mod_profile::standard_hacks()[hack];
+    const registry::Entry& entry = *listed_hacks(dialog)[hack];
     const std::vector<Value> without = mod_profile::on_values(entry, profile_state(dialog, hack));
     const std::string name{
         registry::parameters_of(entry)[static_cast<std::size_t>(parameter)].name
@@ -814,6 +831,16 @@ DialogAction changed_or_redraw(const Dialog& dialog, const EngineSettings& befor
     return before == dialog.chosen ? DialogAction::redraw : DialogAction::changed;
 }
 
+/// Finds what a row's parameter takes.
+///
+/// @param dialog the dialog
+/// @param row a parameter's row
+/// @return the parameter's values
+const registry::ValueSpec& value_spec(const Dialog& dialog, const geometry::ListRow& row) {
+    const registry::Entry& entry = *listed_hacks(dialog)[row.hack];
+    return registry::parameters_of(entry)[static_cast<std::size_t>(row.parameter)].value;
+}
+
 /// Sets a switch of the list: a hack's, a switch parameter's, or one value
 /// of a set's.
 ///
@@ -832,9 +859,7 @@ DialogAction set_toggle(Dialog& dialog, const geometry::ListRow& row, bool on) {
     if (row.kind != geometry::ListRowKind::toggle)
         return DialogAction::none;
     const std::vector<HackState> shown = shown_hacks(dialog);
-    const registry::Entry& entry = *mod_profile::standard_hacks()[row.hack];
-    const registry::ValueSpec& spec =
-        registry::parameters_of(entry)[static_cast<std::size_t>(row.parameter)].value;
+    const registry::ValueSpec& spec = value_spec(dialog, row);
     if (spec.type == ValueType::enumeration_set) {
         const auto words = registry::enum_values_of(spec);
         const Value& held = shown[row.hack].values[static_cast<std::size_t>(row.parameter)];
@@ -867,9 +892,7 @@ DialogAction set_stop(Dialog& dialog, const geometry::ListRow& row, int32_t stop
         return DialogAction::redraw;
     const EngineSettings before = dialog.chosen;
     const std::vector<HackState> shown = shown_hacks(dialog);
-    const registry::Entry& entry = *mod_profile::standard_hacks()[row.hack];
-    const registry::ValueSpec& spec =
-        registry::parameters_of(entry)[static_cast<std::size_t>(row.parameter)].value;
+    const registry::ValueSpec& spec = value_spec(dialog, row);
     const Scale scale = scale_of(dialog, shown, row.hack, row.parameter, row.item);
     const Value chosen = value_at(scale, stop);
     const Value& current = shown[row.hack].values[static_cast<std::size_t>(row.parameter)];
@@ -937,7 +960,7 @@ void place_text(
 ///
 /// @param[in,out] row the row
 /// @param[in,out] switch_rect the switch
-/// @param small_width a text's width in the small font; null leaves the row
+/// @param small_width a text's width in the list's names' font; null leaves the row
 void drop_switch_under_name(
     geometry::ListRow& row,
     geometry::SourceRect& switch_rect,
@@ -1007,14 +1030,11 @@ geometry::ListRow& place_toggle(
     row.kind = geometry::ListRowKind::toggle;
     row.control = control++;
     row.top = top;
-    row.height = geometry::list_toggle_height;
+    row.height = sized.list.toggle_height;
     row.text = std::move(text);
-    row.control_area = {
-        sized.content_right - columns, top + 2, columns, geometry::label_line_height
-    };
-    row.label = {
-        left, top + 2, row.control_area.x - geometry::label_gap - left, geometry::label_line_height
-    };
+    const int32_t line = sized.list.control_height;
+    row.control_area = {sized.content_right - columns, top + 2, columns, line};
+    row.label = {left, top + 2, row.control_area.x - geometry::label_gap - left, line};
     drop_switch_under_name(row, row.control_area, small_width);
     return row;
 }
@@ -1040,16 +1060,18 @@ geometry::ListRow& place_slider(
     row.kind = geometry::ListRowKind::slider;
     row.control = control++;
     row.top = top;
-    row.height = geometry::list_slider_height;
+    const int32_t name_height = sized.list.name_height;
+    const int32_t track_top = top + 2 + name_height + 2;
+    const int32_t track_height =
+        sized.phone ? sized.list.control_height : geometry::slider_line_height;
+    row.height = track_top + track_height + 2 - top;
     const int32_t width = sized.content_right - left;
     const int32_t name_width =
         std::min(static_cast<int32_t>(text.size()) * name_character_columns, width * 2 / 3);
-    row.label = {left, top + 2, name_width, geometry::hint_line_height};
+    row.label = {left, top + 2, name_width, name_height};
     const int32_t value_left = left + name_width + geometry::label_gap;
-    row.value = {value_left, top + 2, sized.content_right - value_left, geometry::hint_line_height};
-    row.control_area = {
-        left, top + 2 + geometry::hint_line_height + 2, width, geometry::slider_line_height
-    };
+    row.value = {value_left, top + 2, sized.content_right - value_left, name_height};
+    row.control_area = {left, track_top, width, track_height};
     row.text = std::move(text);
     return row;
 }
@@ -1077,7 +1099,7 @@ void place_hack(
 ) {
     using geometry::ListRow;
     using geometry::ListRowKind;
-    const registry::Entry& entry = *mod_profile::standard_hacks()[hack];
+    const registry::Entry& entry = *listed_hacks(dialog)[hack];
     const HackState& state = shown[hack];
     const bool editable = dialog.chosen.developer_mode;
     {
@@ -1087,25 +1109,22 @@ void place_hack(
         header.area = area;
         header.hack = hack;
         header.top = top;
-        header.height = geometry::list_header_height;
+        // The switch stands two rows under the header's line in the classic
+        // look, and takes the modern look's whole row but its line.
+        const int32_t line = sized.list.control_height;
+        header.height = std::max(sized.list.header_height, line + 4);
         header.text = std::string(entry.title);
         header.arrow = {
             sized.content_left + geometry::hack_arrow_offset,
-            top + (geometry::list_header_height - geometry::arrow_side) / 2,
+            top + (header.height - geometry::arrow_side) / 2,
             geometry::arrow_side,
             geometry::arrow_side
         };
         const int32_t columns = switch_columns > 0 ? switch_columns : geometry::switch_width;
-        header.toggle = {
-            sized.content_right - columns, top + 2, columns, geometry::label_line_height
-        };
+        header.toggle = {sized.content_right - columns, top + 2, columns, line};
         const int32_t left = sized.content_left + geometry::hack_text_offset;
-        header.label = {
-            left, top + 2, header.toggle.x - geometry::label_gap - left, geometry::label_line_height
-        };
-        header.control_area = {
-            sized.content_left, top, sized.content_width, geometry::list_header_height
-        };
+        header.label = {left, top + 2, header.toggle.x - geometry::label_gap - left, line};
+        header.control_area = {sized.content_left, top, sized.content_width, header.height};
         header.open = is_open(dialog.developer.hacks_open, hack);
         header.on = state.on;
         header.locked = !editable || (!entry.implemented && !state.on);
@@ -1116,7 +1135,7 @@ void place_hack(
     }
     top += geometry::list_body_gap;
     place_text(sized, list, ListRowKind::id, area, hack, std::string(entry.id), top);
-    for (std::string& line : geometry::summary_lines(entry.summary))
+    for (std::string& line : geometry::summary_lines(entry.summary, sized.list.summary_characters))
         place_text(sized, list, ListRowKind::text, area, hack, std::move(line), top);
     if (entry.scope == registry::Scope::sim)
         place_text(
@@ -1252,12 +1271,22 @@ void place_hack(
 
 } // namespace
 
-std::span<const HackArea> developer_areas() {
-    return gathered_areas();
+std::span<const HackArea> developer_areas(std::string_view game) {
+    return gathered_areas(game);
+}
+
+void list_hacks(Dialog& dialog, std::string_view game, std::span<const HackState> profile) {
+    dialog.hacks_game = game;
+    if (profile.empty())
+        dialog.developer.profile = mod_profile::base_hack_states(game);
+    else
+        dialog.developer.profile.assign(profile.begin(), profile.end());
+    dialog.developer.areas_open.assign(gathered_areas(game).size(), 0);
+    dialog.developer.hacks_open.assign(mod_profile::standard_hacks(game).size(), 0);
 }
 
 std::vector<HackState> shown_hacks(const Dialog& dialog) {
-    const auto hacks = mod_profile::standard_hacks();
+    const auto hacks = listed_hacks(dialog);
     std::vector<HackState> shown;
     shown.reserve(hacks.size());
     for (std::size_t index = 0; index < hacks.size(); ++index)
@@ -1285,10 +1314,6 @@ bool developer_page(const Dialog& dialog) noexcept {
     return dialog.kind == DialogKind::engine && dialog.page == Page::developer && !own_section;
 }
 
-bool developer_scrolls_as_one(const Dialog& dialog) noexcept {
-    return developer_page(dialog) && dialog.size_class == oa::ui::kit::SizeClass::compact;
-}
-
 List place_list(
     const Dialog& dialog,
     int32_t scroll,
@@ -1299,13 +1324,15 @@ List place_list(
 ) {
     List list{};
     const Sizes& sized = sizes != nullptr ? *sizes : sizes_of(dialog);
+    const TextWidth* const names =
+        sized.list.regular_names && regular_width != nullptr ? regular_width : small_width;
     const std::vector<HackState> shown = shown_hacks(dialog);
-    const auto& areas = gathered_areas();
+    const auto& areas = gathered_areas(dialog.hacks_game);
     // Under the measured rows, not the class's rule, or a longer translation
     // is drawn across those rows.
     int32_t top = developer_list_top(dialog, small_width, &sized, regular_width);
     int32_t control = first_hack_list_control;
-    for (const std::size_t area : shown_area_order()) {
+    for (const std::size_t area : shown_area_order(areas)) {
         const HackArea& group = areas[area];
         const auto on = static_cast<std::size_t>(std::count_if(
             group.hacks.begin(), group.hacks.end(), [&](std::size_t hack) { return shown[hack].on; }
@@ -1318,11 +1345,12 @@ List place_list(
         header.area = area;
         header.hack = group.hacks.front();
         header.top = top;
-        header.height = list_header_height;
+        header.height = sized.list.header_height;
+        const int32_t line = header.height - 4;
         header.text = std::string(group.title);
         header.arrow = {
             sized.content_left + area_arrow_offset,
-            top + (list_header_height - arrow_side) / 2,
+            top + (header.height - arrow_side) / 2,
             arrow_side,
             arrow_side
         };
@@ -1342,9 +1370,9 @@ List place_list(
             sized.content_left + area_text_offset,
             top + 2,
             std::max(sized.content_width - area_text_offset - count_width - label_gap, int32_t{0}),
-            label_line_height
+            line
         };
-        header.value = {sized.content_right - count_width, top + 2, count_width, label_line_height};
+        header.value = {sized.content_right - count_width, top + 2, count_width, line};
         // A translated area name that does not fit beside the count takes the
         // line, and the count stands under it.
         if (regular_width != nullptr) {
@@ -1361,12 +1389,10 @@ List place_list(
         top += header.height;
         if (!header.open)
             continue;
-        for (const std::size_t hack : shown_hack_order(group)) {
+        for (const std::size_t hack : shown_hack_order(dialog.hacks_game, group)) {
             if (dialog.developer.active_only && !shown[hack].on)
                 continue;
-            place_hack(
-                dialog, shown, area, hack, list, top, control, switch_columns, small_width, sized
-            );
+            place_hack(dialog, shown, area, hack, list, top, control, switch_columns, names, sized);
         }
     }
     list.bottom = top;
@@ -1388,25 +1414,6 @@ void scroll_list(List& list, int32_t by) noexcept {
         lift(row.arrow);
     }
     list.bottom -= by;
-}
-
-int32_t list_scroll_showing(const ScrolledRows& open, int32_t control) noexcept {
-    const auto& rows = open.list.rows;
-    const auto found = std::find_if(rows.begin(), rows.end(), [control](const ListRow& row) {
-        return row.control == control;
-    });
-    if (found == rows.end())
-        return open.scroll;
-    // The row's top may come up to the view's first row, its bottom down to
-    // the view's last, and for the last row the list's end; a row taller
-    // than the view shows its top.
-    const SourceRect& seen = open.area.view;
-    const int32_t top = found->top + open.scroll;
-    const int32_t highest = top - seen.y;
-    const int32_t lowest =
-        found + 1 == rows.end() ? open.limit : top + found->height - (seen.y + seen.height);
-    const int32_t scroll = std::min(std::max(open.scroll, lowest), highest);
-    return std::clamp(scroll, int32_t{0}, open.limit);
 }
 
 const ListRow* list_row(const List& list, int32_t control) noexcept {
@@ -1455,7 +1462,7 @@ std::string ascii_text(std::string_view text) {
     return written;
 }
 
-std::vector<std::string> summary_lines(std::string_view summary) {
+std::vector<std::string> summary_lines(std::string_view summary, std::size_t characters) {
     const std::string text = ascii_text(summary);
     std::vector<std::string> lines;
     // A summary with Chinese, Japanese or Korean characters breaks where the
@@ -1465,8 +1472,8 @@ std::vector<std::string> summary_lines(std::string_view summary) {
     // line.
     if (oa::base::text::has_wide_script(text)) {
         std::string_view rest = text;
-        const auto fits = [](std::string_view start) {
-            return start.size() <= summary_line_characters;
+        const auto fits = [characters](std::string_view start) {
+            return start.size() <= characters;
         };
         for (;;) {
             while (!rest.empty() && rest.front() == ' ')
@@ -1488,10 +1495,10 @@ std::vector<std::string> summary_lines(std::string_view summary) {
         const std::size_t end = std::min(text.find(' ', at), text.size());
         std::string_view word = std::string_view{text}.substr(at, end - at);
         at = end;
-        while (word.size() > summary_line_characters) {
-            const std::size_t slash = word.rfind('/', summary_line_characters - 1);
+        while (word.size() > characters) {
+            const std::size_t slash = word.rfind('/', characters - 1);
             const std::size_t cut =
-                slash == std::string_view::npos || slash == 0 ? summary_line_characters : slash + 1;
+                slash == std::string_view::npos || slash == 0 ? characters : slash + 1;
             words.emplace_back(word.substr(0, cut));
             word.remove_prefix(cut);
         }
@@ -1500,7 +1507,7 @@ std::vector<std::string> summary_lines(std::string_view summary) {
     }
     std::string line;
     for (const std::string& word : words) {
-        if (!line.empty() && line.size() + 1 + word.size() > summary_line_characters) {
+        if (!line.empty() && line.size() + 1 + word.size() > characters) {
             lines.push_back(std::move(line));
             line.clear();
         }
@@ -1532,7 +1539,7 @@ std::string list_value_text(const Value& value, std::string_view unit) {
 
 std::string active_only_text(std::size_t active, std::size_t total) {
     return filled(
-        "Show Active Only ({active}/{total})",
+        "Show active only ({active}/{total})",
         {{"active", std::to_string(active)}, {"total", std::to_string(total)}}
     );
 }
@@ -1544,12 +1551,15 @@ namespace developer {
 DialogAction toggle_open(Dialog& dialog, const geometry::ListRow& row) {
     bool changed = false;
     if (row.kind == geometry::ListRowKind::area)
-        changed =
-            set_open(dialog.developer.areas_open, row.area, gathered_areas().size(), !row.open);
-    else if (row.kind == geometry::ListRowKind::hack)
         changed = set_open(
-            dialog.developer.hacks_open, row.hack, mod_profile::standard_hacks().size(), !row.open
+            dialog.developer.areas_open,
+            row.area,
+            gathered_areas(dialog.hacks_game).size(),
+            !row.open
         );
+    else if (row.kind == geometry::ListRowKind::hack)
+        changed =
+            set_open(dialog.developer.hacks_open, row.hack, listed_hacks(dialog).size(), !row.open);
     return changed ? DialogAction::redraw : DialogAction::none;
 }
 

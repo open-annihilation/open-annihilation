@@ -45,7 +45,7 @@ All machines must use the same setting; it is part of the profile hash.
 
 ### Implementation notes
 
-- `unit_selectable` and `unfinished_factory` in `src/sim/simulation-state/src/simulation.cpp`. The construction itself is an order that stays at the head of the unit's queue, so the others wait behind it.
+- `unit_selectable` and `unfinished_factory` in `src/totala/sim/simulation-state/src/simulation.cpp`. The construction itself is an order that stays at the head of the unit's queue, so the others wait behind it.
 - Test: `match-mod-rules` (`factories_take_orders_early`).
 
 ## Full configuration schema

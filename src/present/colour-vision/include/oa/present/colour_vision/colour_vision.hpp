@@ -33,6 +33,11 @@ enum class Mode : uint8_t {
 
 /// Players a match can colour, and the indices of one palette.
 inline constexpr int kPlayerCount = 10;
+
+/// The index that stands for each player's colour in the stock palette.
+inline constexpr std::array<int, kPlayerCount> kStockDotIndex{
+    227, 212, 80, 235, 108, 219, 208, 93, 130, 67
+};
 inline constexpr int kPaletteColours = 256;
 
 /// Preference that selects `Mode`. Any text other than the four mode names reads as `off`.
@@ -149,10 +154,31 @@ struct SemanticColours {
 ///
 /// Does not by itself repaint a picture. Dot colours for a mode start as the
 /// stock palette's anchor indices until `match_player_dots` matches a palette.
+/// A change of mode or of the shape-cue preference advances `mode_stamp`.
 ///
 /// @param mode colour-vision mode
 /// @param shape_cues_on true when the shape-cue preference is a whole number above 0
 void set_active(Mode mode, bool shape_cues_on) noexcept;
+
+/// A number that advances when `set_active` changes the mode or the shape cues.
+///
+/// A picture cached from team shades can tell a later mode from the one it was built with.
+///
+/// @return the stamp; it starts at 1
+[[nodiscard]] uint64_t mode_stamp() noexcept;
+
+/// Asks a Kingdoms battle to rewrite side ramps when the mode changes.
+///
+/// The default is off, so a ramp built the usual way stays as it was loaded.
+/// Kingdoms turns it on. Another game leaves it off and remaps its own pictures.
+///
+/// @param on true when those ramps should follow the mode
+void follow_mode_on_ramps(bool on) noexcept;
+
+/// Whether a Kingdoms battle rewrites side ramps. The default is false.
+///
+/// @return true when Kingdoms has asked the ramps to follow the mode
+[[nodiscard]] bool mode_on_ramps() noexcept;
 
 /// sRGB of one player's anchor in a mode. `off` has no anchor and returns black.
 ///
@@ -309,19 +335,23 @@ team_shades(std::span<const RawSequence> sequences);
 /// Index maps that centre each army's new ramp on its anchor.
 ///
 /// The new ramp is the run of the anchor's palette row whose neighbouring
-/// colours stay near in hue, or are both near grey. Each colour's old dot
-/// index (227, 212, 80, 235, 108, 219, 208, 93, 130 and 67) is sent to the
-/// anchor. Every other old shade is sent to the ramp entry nearest in L* to
-/// that shade's L* plus the step from the old dot's L* to the anchor's, both
-/// taken from the palette in use. Equal distance keeps the lower index.
+/// colours stay near in hue, or are both near grey. Each colour's index
+/// in `dots` is sent to the anchor. Every other old shade is sent to the ramp
+/// entry nearest in L* to that shade's L* plus the step from that index's L*
+/// to the anchor's, both taken from the palette in use. Equal distance keeps the lower index.
 /// `off`, or a short palette, yields identity maps.
 ///
 /// @param mode colour-vision mode
 /// @param palette palette in use, 4 bytes an entry
 /// @param sequences original team frames the shades are read from
+/// @param dots the index that stands for each player's old colour in `palette`
 /// @return the ten maps
-[[nodiscard]] TeamMaps
-team_maps(Mode mode, std::span<const uint8_t> palette, std::span<const RawSequence> sequences);
+[[nodiscard]] TeamMaps team_maps(
+    Mode mode,
+    std::span<const uint8_t> palette,
+    std::span<const RawSequence> sequences,
+    const std::array<int, kPlayerCount>& dots = kStockDotIndex
+);
 
 /// Index maps that send each minimap blip's body to that colour's anchor.
 ///

@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A Kingdoms frame on its way to the window: a picture drawn into the frame,
+// the colours of the frame's samples, and the picture file a run without a
+// window ends with. The window's textures are filled by the shell's frame
+// conversion (oa/app/shell/xrgb_conversion.hpp) and every picture file is
+// written by the shared snapshot writer (oa/present/output.hpp); the colours
+// here are theirs.
+//
+// The frame is 1-5-5-5: red in bits 10 to 14, green in bits 5 to 9, blue in
+// bits 0 to 4. Bit 15 does not change the colour.
+#pragma once
+
+#include "oa/kingdoms/present/core/picture_files.hpp"
+#include "oa/kingdoms/present/surface.hpp"
+#include "oa/present/output.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+
+namespace oa::kingdoms::present::output {
+
+/// Returns the colour a sample is shown in, as an opaque 32-bit window pixel
+/// (0xffRRGGBB): each five-bit channel widened to eight bits by repeating
+/// its top three bits below it, so that full intensity is 255
+/// (oa::present::output::rgb1555_display; the shell's `rgb1555_display`
+/// frames). Bit 15 does not change the colour.
+///
+/// @param sample the frame's sample
+/// @return the window pixel
+[[nodiscard]] uint32_t display_colour(uint16_t sample) noexcept;
+
+/// Expands the game's 5-6-5 display word into an opaque window pixel
+/// (oa::present::output::rgb1555_rgb565_display; the shell's
+/// `rgb1555_rgb565` frames). The low bit of green is clear before the
+/// six-bit channel is widened.
+///
+/// @param sample the frame's sample
+/// @return the displayed colour
+[[nodiscard]] uint32_t display_rgb565(uint16_t sample) noexcept;
+
+/// The access through which the shared drawing code (oa/present/drawing)
+/// reads and writes a frame: its samples, its stride in bytes, its width and
+/// its height.
+struct FrameAccess {
+    using Surface = surface::Frame;
+    using Pixel = uint16_t;
+
+    /// @return pixels in a row
+    [[nodiscard]] static int32_t width(const Surface& frame) noexcept { return frame.width(); }
+
+    /// @return rows
+    [[nodiscard]] static int32_t height(const Surface& frame) noexcept { return frame.height(); }
+
+    /// @return bytes from one row to the next
+    [[nodiscard]] static int32_t pitch(const Surface& frame) noexcept {
+        return frame.stride() * static_cast<int32_t>(sizeof(Pixel));
+    }
+
+    /// @return the first row. The drawing code writes only through a frame
+    ///     it was given to change.
+    [[nodiscard]] static Pixel* pixels(const Surface& frame) noexcept {
+        return const_cast<Pixel*>(frame.pixels());
+    }
+};
+
+/// Copies a whole picture into a frame with its first pixel at (x, y),
+/// clipped to the frame (oa::present::drawing::copy_surface_clipped). Every
+/// sample is copied as it is.
+///
+/// @param[in,out] frame the frame drawn into
+/// @param picture the picture
+/// @param x the frame's column of the picture's first pixel; may be negative
+/// @param y the frame's row of the picture's first row; may be negative
+void draw_picture(
+    surface::Frame& frame, const surface::Frame& picture, int32_t x, int32_t y
+) noexcept;
+
+/// Writes 32-bit window pixels (0xXXRRGGBB words) as a binary PPM picture
+/// through the shared writer (oa::present::output::write_ppm_snapshot),
+/// replacing the file. The top byte is not written.
+///
+/// A frame capture outside the engine can stand in for this call and for
+/// write_snapshot, so the ending run calls them by these names.
+///
+/// @param path the file
+/// @param width pixels in a row, above 0
+/// @param height rows, above 0
+/// @param pixels the first row
+/// @param pitch bytes from one row to the next, at least `width` * 4
+/// @return false when the size is empty or the file cannot be written
+[[nodiscard]] bool write_picture(
+    const std::filesystem::path& path,
+    int32_t width,
+    int32_t height,
+    const uint8_t* pixels,
+    std::size_t pitch
+);
+
+/// Writes a frame as a binary PPM picture of its colours (display_colour)
+/// through the shared writer, replacing the file.
+///
+/// @param path the file
+/// @param frame the frame
+/// @return false when the frame is empty or the file cannot be written
+[[nodiscard]] bool write_snapshot(const std::filesystem::path& path, const surface::Frame& frame);
+
+} // namespace oa::kingdoms::present::output

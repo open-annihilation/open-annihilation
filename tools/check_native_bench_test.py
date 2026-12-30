@@ -302,10 +302,10 @@ class NativeBenchReceiptTest(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             if message is None:
-                with self.assertRaises(bench.BenchFailure):
+                with self.assertRaises(bench.Failure):
                     checker(result, *args, **kwargs)
             else:
-                with self.assertRaisesRegex(bench.BenchFailure, message):
+                with self.assertRaisesRegex(bench.Failure, message):
                     checker(result, *args, **kwargs)
         self.assertEqual(output.getvalue(), result.stdout + result.stderr)
 

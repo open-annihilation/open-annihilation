@@ -12,6 +12,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <string_view>
 
 namespace oa::boneyards::screens {
 
@@ -535,6 +537,9 @@ struct ByPlayerRow {
 
 /// Appends a player row: the rank icon, the name and the latency icon just past it.
 ///
+/// All of the name shows. One too wide for its place takes the gap past the
+/// latency icon, and one wider still goes on in more lines of a taller row.
+///
 /// The row shows User_Icons frame 0x13 and Latency_Icons frame 1 until the
 /// setters change them.
 ///
@@ -768,5 +773,18 @@ void by_radio_group_read(const ByRadioGroup* group, RadioGroup* model);
 /// @param available width in pixels
 /// @return number of characters on the line
 int32_t wrapped_line_length(const char* text, Handle font, int32_t available);
+
+/// Breaks a player's name into as many lines as show all of it.
+///
+/// A line ends after the last space, '_', '-' or '.' that fits, or where the
+/// width ends when the name has none.
+///
+/// @param name the name
+/// @param font font the name is drawn in
+/// @param width width in pixels
+/// @param[out] lines the lines it takes, at least 1
+/// @return the name with a newline between its lines
+[[nodiscard]] std::string
+whole_name_lines(std::string_view name, Handle font, int32_t width, int32_t* lines);
 
 } // namespace oa::boneyards::screens

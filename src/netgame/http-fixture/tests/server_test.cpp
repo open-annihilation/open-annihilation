@@ -5,7 +5,7 @@
 // connection. Every wait blocks; the test thread is the only client.
 
 #include "oa/netgame/http_fixture/server.hpp"
-#include "oa/netgame/stream_socket.hpp"
+#include "oa/netgame/socket/stream_socket.hpp"
 
 #include <zlib.h>
 

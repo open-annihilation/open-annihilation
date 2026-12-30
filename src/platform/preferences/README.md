@@ -4,6 +4,33 @@ This platform boundary stores the game's preference values as strings in a
 per-user file outside the installation. The preference names, values and
 defaults belong to the frontend.
 
+The application's own record (`application()` in
+`oa/platform/preferences/identity.hpp`) holds the names that belong to this
+program: its name, bundle id, the preferences file, the player's folder,
+the XDG config and data folder, the Application Support folder and its
+earlier name, the Windows publisher folder, the Saves folder, the Games
+folder and the saved-game extension. Each game has its own record of the
+same shape (`total_annihilation()`, `kingdoms()`): names, archives,
+expansions, store ids, hashed installers and the preference namespace.
+The application keeps one preferences file for both games. Each game
+reads and writes its own install folder, mod folder, engine limits,
+Hardware cursor and Developer values, Kingdoms' under `open-annihilation.kingdoms.`. Every other
+setting has one key, which both games use.
+`open-annihilation.last-game` remembers `totala` or `kingdoms`. Kingdoms'
+install folder is `open-annihilation.kingdoms.game-directory`. Kingdoms
+keeps the player's files in `Kingdoms` inside the Open Annihilation folder
+(`game_files_folder`); Total Annihilation keeps using that folder itself,
+so saved games stay where they are. The settings file's name stays on
+the generated mod profile. Preference keys spell their own prefix; the
+application's XDG folder name is only the config and data folder. The
+`preferences` test states every field of the application's record and of
+Total Annihilation's as a literal.
+
+`use_location_roots` points `default_file()`, `data_directory()` and
+`documents_directory()` at a copy of a home folder, including the other
+platforms' layouts, so a check can read a release's files without moving
+them. The game itself does not call it.
+
 | Platform | Location |
 | --- | --- |
 | macOS | User Application Support / `net.coreprime.open-annihilation/preferences.conf` |
@@ -13,7 +40,7 @@ defaults belong to the frontend.
 Beside the preferences file the game keeps files of its own, in the
 same format, which it writes itself and the player never needs to edit:
 `renderer-state.conf`, what it has seen of each graphics driver on this
-machine (`src/app/include/oa/app/renderer_state.hpp`), and
+machine (`src/app/shell/include/oa/app/shell/renderer_state.hpp`), and
 `renderer-sentinel.conf`, the stage a start has reached, which a clean exit
 deletes. Deleting either loses nothing but that record. With
 `--preferences-file` neither of those two is read or written.
@@ -52,7 +79,7 @@ On Linux, `xdg_documents_directory()` reads the `user-dirs.dirs` text as
 counting; any other line, a relative path or another variable is passed
 over. The folder need not exist: the game makes what it needs when it first
 needs it. What the folder holds, the one-time move of saved games into it
-and the keys below are the game's (`src/app/include/oa/app/user_folder.hpp`).
+and the keys below are the game's (`src/app/shell/include/oa/app/shell/user_folder.hpp`).
 
 Earlier versions named the macOS folder `com.coreprime.open-annihilation`. When
 the engine resolves the folder and finds only that one, it renames it to
@@ -77,10 +104,16 @@ values. Its lines may end in LF or CR LF, so a file edited on Windows reads
 as the game wrote it; the game writes LF. Reads are bounded and reject corrupt files and duplicate keys. Saves
 write a complete temporary file beside the destination, flush it, and replace
 the destination. A failed write preserves the last complete settings file;
-concurrent game instances use last-writer-wins replacement, not merging.
+concurrent game instances use last-writer-wins replacement, not merging. On
+Windows a file that another program has open cannot be replaced, so a save
+tries again for up to two seconds (`oa::platform::rename_over()`), and a load
+that meets another copy's replace tries again for up to half a second.
 `save(..., SyncFolder::yes)` also syncs the folder after the replace on
 POSIX systems, so that a system crash leaves the old file or the new one;
-Windows writes the replace through to the disk either way. `overwrite()`
+Windows writes the replace through to the disk either way. `hold()` keeps
+what a failed save could not store: until a save of the file succeeds, every
+`load()` in the run returns those choices in place of what the file has.
+`overwrite()`
 writes the same format straight into the file, with no temporary file,
 rename or flush, for a small file rewritten often whose loss in a crash is
 acceptable: a write cut short leaves a file `load()` rejects.
@@ -130,8 +163,8 @@ writes its key only when that game has mutators. `--mutator` and a
 launch file never write them, and a game without mutators leaves them
 as they are. Absent, or text that cannot be read as that loadout, the
 setup has no set. Restore defaults does not erase them.
-`open-annihilation.brain.default` holds the id of the brain the player
-uses as the default computer player. Absent, empty, or an id that is not
+`open-annihilation.brain.default` is shared by both games. It holds the id of
+the brain the player uses as the default computer player. Absent, empty, or an id that is not
 installed, the built-in computer player is the default. Restore defaults
 does not erase it. USE BY DEFAULT writes it. Uninstalling that brain
 erases the key, so it does not keep naming a brain that is gone.
@@ -226,16 +259,17 @@ of range is clamped. A switch is On for any number above 0: a word such as
 | `open-annihilation.focus-lost` | `pause` or `keep-playing`; any other text reads as `pause`. What a game played alone on this machine, a campaign mission or a skirmish against computer players, does while the window does not have the focus: `pause` pauses it and lets it go on half a second after the window has the focus again, leaving a pause the player chose as it was; `keep-playing` plays on. A multiplayer game and a replay are never paused. It applies at once | `pause` |
 | `open-annihilation.window-edge` | `capture`, `sticky` or `free`; any other text reads as `capture`, and an earlier 0.8 build's `sticky` and `free` keep their meaning. While a match's battlefield shows in a focused window, Capture keeps the pointer in the window until a menu, Escape or a lost focus, Sticky holds it on the window's edges until a push or a flick as firm as `window-edge-stickiness` lets it leave, and Free leaves it free | `capture` |
 | `open-annihilation.window-edge-stickiness` | a decimal from `0.0` to `5.0`, written with one decimal; another number is rounded to the nearest tenth and held to that range, and any other text reads as `1.0`. How firmly Sticky holds: the push and the flick that let the pointer go grow with it, and `0.0` never holds | `1.0` |
-| `open-annihilation.escape-opens-menu` | 0 or 1 | 1 on macOS with the player's own file, else 0 |
+| `open-annihilation.escape-opens-menu` | 0 or 1 | 1 with the player's own file, else 0 |
 | `open-annihilation.play-any-game` | 0 or 1. Whether Single Player shows Play Any Game before the DRDEATH code unlocks every mission | 1 |
 | `open-annihilation.unit-limit` | units per player, 20 to 1500, or to a mod's higher maximum (`oa::data::limits::UnitsPerPlayer`) | the game folder's `totala.ini` `[Preferences] UnitLimit`, clamped to 20 to 500, with the player's own file; else 250 |
 | `open-annihilation.max-fps` | frames a second, 30 to 120 | 120 |
 | `open-annihilation.anti-aliasing` | 1 (off), 2, 3, 4, 8 or 16 | 1 |
+| `open-annihilation.shader-packages` | 0 or 1: draw with the shader packages in the player's `Shaders` folder | 1 |
 | `open-annihilation.frame-stats` | 0 or 1 | 0 |
 | `open-annihilation.frame-graph-seconds` | 2, 5, 10 or 30: the seconds of frames the performance statistics' graph shows; a number between reads as the span below it, and one below 2, or any other text, as 2 | 2 |
 | `open-annihilation.screen-size` | `desktop`, or a size `WIDTHxHEIGHT` from `640x480`, each side at most 8192, such as `2560x1440` | `desktop`; with the player's own file on a light machine, `800x600`, or `640x480` on a smaller desktop |
 | `open-annihilation.window-place` | `window WIDTHxHEIGHT at X,Y on DX,DY,DW,DH` for a window, or `full-screen on DX,DY,DW,DH` for full screen, with ` window WIDTHxHEIGHT at X,Y` after the display when a window was left too. Sizes are 1 to 16384 and coordinates -100000 to 100000. Any other text is ignored | the platform's first start: full screen on Windows, a window elsewhere. Restore defaults does not erase it |
-| `open-annihilation.renderer` | `software`, `hardware-2d`, `legacy-3d` or `full-3d`. Absent, or any other text, `open-annihilation.hardware-acceleration` decides | `full-3d` with the player's own file, else `software` |
+| `open-annihilation.renderer` | `software`, `hardware-2d` or `full-3d`. `legacy-3d`, a renderer of earlier versions, reads as `full-3d` and is written as `full-3d` at the next save. Absent, or any other text, `open-annihilation.hardware-acceleration` decides | `full-3d` with the player's own file, else `software` |
 | `open-annihilation.hardware-acceleration` | the setting before the renderer, read only where `open-annihilation.renderer` is absent: `off` reads as `software`, `basic` as `hardware-2d`, `full` as `full-3d`; a whole number from an earlier version reads as `software` at 0 or below, else `full-3d`. Writing `open-annihilation.renderer` erases it | none |
 | `open-annihilation.graphics-card` | `automatic`, `power-saving` or `high-performance`; any other text reads as `automatic`. Which graphics card the game asks the system for, read before the window opens, so it applies from the next start | `automatic` |
 | `open-annihilation.vertical-sync` | 0 or 1 | 0 |
@@ -250,12 +284,13 @@ of range is clamped. A switch is On for any number above 0: a word such as
 | `open-annihilation.zoomed-out-after` | `1/2`, `1/3`, `1/4`, `1/6`, `1/8`, `1/12` or `1/16`; any other text reads as `1/6` | `1/6` |
 | `open-annihilation.allow-full-3d` | 0 or 1 | 1 |
 | `open-annihilation.unlocked-camera` | 0 or 1 | 0 |
-| `open-annihilation.weapon-lighting.intensity`, `open-annihilation.nanolathe-lighting.intensity`, `open-annihilation.wreck-glow.intensity`, `open-annihilation.heat-distortion.intensity` | percent, 0 to 200, held to that range and rounded to the nearest 10; any other text is ignored. Without it, the effect's earlier switch (`open-annihilation.weapon-lighting`, `.nanolathe-lighting`, `.wreck-glow` or `.heat-distortion`, 0 or 1) reads as 0 or 100 | with a renderer that draws the battlefield on the graphics card (`legacy-3d` or `full-3d`), 20 for weapon lighting and nanolathe lighting, 30 for wreck glow and 40 for heat distortion; else 0 |
+| `open-annihilation.weapon-lighting.intensity`, `open-annihilation.nanolathe-lighting.intensity`, `open-annihilation.wreck-glow.intensity`, `open-annihilation.heat-distortion.intensity` | percent, 0 to 200, held to that range and rounded to the nearest 10; any other text is ignored. Without it, the effect's earlier switch (`open-annihilation.weapon-lighting`, `.nanolathe-lighting`, `.wreck-glow` or `.heat-distortion`, 0 or 1) reads as 0 or 100 | with a renderer that draws the battlefield on the graphics card (`full-3d`), 20 for weapon lighting and nanolathe lighting, 30 for wreck glow and 40 for heat distortion; else 0 |
 | `open-annihilation.water-ripples.intensity`, `open-annihilation.coastal-waves.intensity`, `open-annihilation.underwater-shimmer.intensity`, `open-annihilation.naval-reflections.intensity` | percent, 0 to 200, held to that range and rounded to the nearest 10; any other text is ignored | 60 for water ripples, 30 for coastal waves, and 100 for underwater shimmer and naval reflections |
 | `open-annihilation.window-frame` | `hidden-in-play` or `always-shown`; any other text reads as `hidden-in-play` | `hidden-in-play` |
 | `open-annihilation.hud-scaling` | 0 or 1 | 1 |
 | `open-annihilation.interface-size` | `automatic`, or the percent `100`, `150`, `200`, `300` or `400`; `150` read while `open-annihilation.modern-fonts` reads 0 reads as `100`; any other text, `0` among them, reads as `automatic` | `automatic` |
 | `open-annihilation.cursor-size` | the percent `100`, `150`, `200`, `300` or `400` the game's cursor is drawn at; any other text, `0` among them, reads as `100` | `100` |
+| `open-annihilation.hardware-cursor` | 0 or 1: whether the system draws the game's cursor as its own pointer. Kingdoms reads `RendererOptions\UseHardwareCursor`, its own Options page's choice, instead | 0 |
 | `open-annihilation.ui.window-size` | `auto`, `compact`, `regular` or `large`: the size class Settings, the Library, the key editor and OA's other windows take, in the menus and in a match. Auto takes the largest whose dialog fits the window with 24 points round it; a chosen class is used wherever its dialog fits whole, and the largest that fits elsewhere. Absent, or any other text, is `auto`; Settings erases the key for Auto | `auto` |
 | `open-annihilation.window.<window>.<class>` | where the player moved a window, as `x,y`, the offset in points from its centred place; `<window>` is `settings`, `key-editor`, `library`, `map-browser`, `mutator-picker` or `brain-picker`, and `<class>` `compact`, `regular` or `large`. `0,0` is never written: a window put back in the middle erases its key, and Reset window positions erases them all | absent: centred |
 | `open-annihilation.overlay.<overlay>.<class>` | where the player put an overlay with Arrange overlays (Settings › Accessibility › Overlay places): each axis measured from the near edge, the far edge or the middle of the battlefield, on an 8-point grid, as `l16,b8` (16 points from the left, 8 from the bottom); `<overlay>` is `keys-overlay`, `chat-line` or `latch-chips`, `<class>` `compact`, `regular` or `large`. Read only while `open-annihilation.access.move-overlays` is 1, and kept while it is 0. Text that does not read is ignored. Reset in Arrange overlays erases them; Reset window positions leaves them | absent: where the overlay lays itself out |
@@ -268,6 +303,7 @@ of range is clamped. A switch is On for any number above 0: a word such as
 | `open-annihilation.language` | `system`, or a language's BCP-47 tag (`en`, `de`, `es`, `fr`, `it`) | `system` with the player's own file, else `en` |
 | `open-annihilation.language-notice-dismissed` | comma-separated BCP-47 tags of languages the player chose Use English for, when the game asked about a language the operating system wanted that was not installed | none dismissed; each such language is still asked about |
 | `open-annihilation.first-run` | `done` when the welcome setup is finished or skipped; absent, or any other word, means it has not been finished. Show again erases the key | absent, so the welcome shows once |
+| `open-annihilation.kingdoms.first-run` | `done` when the welcome tour over the main menu of Total Annihilation: Kingdoms is finished or skipped; absent, or any other word, means it has not been finished. Show again in Kingdoms erases the key | absent, so the tour shows once |
 | `open-annihilation.content-updates` | `automatically`, `library` (only when the Library opens) or `never`; any other text reads as `automatically` | `automatically` |
 | `open-annihilation.update-check` | `automatically`, `when-asked` (only when asked) or `never`; any other text reads as `automatically` | `automatically` |
 | `open-annihilation.update-checked` | seconds since 1970 of the last check for a new release that reached the server; absent, or any text that is not a whole number, means that has not happened | absent |
@@ -289,6 +325,7 @@ of range is clamped. A switch is On for any number above 0: a word such as
 | `open-annihilation.base-game` | `totala` or `totala-demo`; any other text reads as `totala` | `totala`, with every copied expansion of it that can be on |
 | `open-annihilation.expansions.<game>` | comma-separated expansion ids, in the built-in order; empty means none on | every copied expansion of that game that can be on |
 | `open-annihilation.content-note` | `required-expansion` when a mod was cleared because an expansion it needs went off | no note waiting |
+| `open-annihilation.renderer-note` | `legacy-3d` when `open-annihilation.renderer` held that word and was written as `full-3d`; the main menu tells the player once and erases it | no note waiting |
 | `open-annihilation.photo.copy` | 0 or 1. 0 leaves a saved photo off the clipboard. Absent, or any text that is not `0`, copies the photo after it is saved. The photo is still saved either way. A side above 8192 pixels, or a copied picture above 128 MB, is saved and not copied | 1 |
 | `open-annihilation.photo.player-names` | 0 or 1. Only the text `0` leaves player names out of a photo. Absent, or any other text, names the players. Written only when the player changes it: off writes `0`, and on erases the key | 1 |
 | `open-annihilation.replays.record` | `on` or `off`. Only the word `off` turns it off; absent, or any other text, reads as on. On, every game a person plays, a network game, a skirmish and a campaign mission, is kept as a replay (a `.oademo`) in `Recordings/<mod id>`, unless the profile's recorder hack records it as a `.tad`; nothing is sent to the other players on its account. A headless run or a check records only when `--record-game` or `--net-record` names a file. Settings › Replays sets it (Record my games), and so does the Library's Replays section (Turn on recording) | on |

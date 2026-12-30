@@ -175,17 +175,17 @@ must agree on, and the other machines read it from the building's heading.
 - The application reads `ModProfile::ui.build_preview` (`enabled`, `fill`,
   `sweep`) and each type's preview keys from the unit data
   (`read_unit_preview_keys` in
-  [src/data/defs/src/rule_keys.cpp](../../../src/data/defs/src/rule_keys.cpp)).
+  [src/totala/data/defs/src/rule_keys.cpp](../../../src/totala/data/defs/src/rule_keys.cpp)).
 - `Runtime::ready_build_preview`, `Runtime::rotate_pending_build`,
   `Runtime::handle_build_tool_key`, `Runtime::pending_build_facings`
   (from `Match::build_facings`), `Runtime::pending_build_facing` and
   `Runtime::pending_build_footprint` in
-  [src/app/runtime_view_rules.cpp](../../../src/app/runtime_view_rules.cpp)
+  [src/totala/app/runtime_view_rules.cpp](../../../src/totala/app/runtime_view_rules.cpp)
   prepare the preview, turn the building and give its turned footprint.
   `Runtime::render_match_surface`
-  ([src/app/runtime_match_render.cpp](../../../src/app/runtime_match_render.cpp))
+  ([src/totala/app/runtime_match_render.cpp](../../../src/totala/app/runtime_match_render.cpp))
   draws the preview, its look for the tick (`build_preview_bands`, in
-  [src/app/build_preview_bands.hpp](../../../src/app/build_preview_bands.hpp))
+  [src/totala/app/build_preview_bands.hpp](../../../src/totala/app/build_preview_bands.hpp))
   held as the build bands of its draw state (`ModelState::build_bands`),
   which the processor's `apply_build_effect` and the Full tier's nanoframe
   draw in place of a unit's own build effect. A climbing scanline is a
@@ -196,27 +196,27 @@ must agree on, and the other machines read it from the building's heading.
   view draws the preview as a building just begun.
   `Runtime::pending_build_site`, `Runtime::draw_build_ghost`
   and `Runtime::draw_build_facing` in
-  [src/app/runtime_world_draw.cpp](../../../src/app/runtime_world_draw.cpp)
+  [src/totala/app/runtime_world_draw.cpp](../../../src/totala/app/runtime_world_draw.cpp)
   test the site turned (`BuildSiteOptions::facing`) and draw its outline,
   letter and hint.
-- The decisions are in [src/app/view_rules.cpp](../../../src/app/view_rules.cpp):
+- The decisions are in [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp):
   `facing_allowed`, `next_build_facing`, `facing_letter`, `rotate_hint`,
   `preview_lists_piece`, `preview_skips_piece`, `build_preview_look`,
   `facing_toward` and `opponent_facing`.
 - The build click, `Runtime::place_pending_build_at`
-  ([src/app/runtime_match_hud.cpp](../../../src/app/runtime_match_hud.cpp)),
+  ([src/totala/app/runtime_match_hud.cpp](../../../src/totala/app/runtime_match_hud.cpp)),
   passes the facing to `Match::issue_mobile_build`
-  ([src/sim/match-runtime/src/tick_orders.cpp](../../../src/sim/match-runtime/src/tick_orders.cpp)),
+  ([src/totala/sim/match-runtime/src/tick_orders.cpp](../../../src/totala/sim/match-runtime/src/tick_orders.cpp)),
   which keeps it in the construction order.
 - Tests:
   - `app-view-rules` (`build_facings`, `build_preview_helpers`,
     `facing_toward_points` and `opponent_facings` in
-    `src/app/view_rules_test.cpp`): the facings and the hint, the pulse's
+    `src/totala/app/view_rules_test.cpp`): the facings and the hint, the pulse's
     colours, period and scanline, the piece lists and the pieces left out
     without one, and the opponent's facing: build distance,
     selected and finished builders, the last unit slot, watchers, allies
     and enemies without a movement object.
-  - `app-build-preview-bands` (`src/app/build_preview_bands_test.cpp`):
+  - `app-build-preview-bands` (`src/totala/app/build_preview_bands_test.cpp`):
     on a tall box standing off its origin, where the scanline starts and
     ends as it climbs and as it sweeps toward each facing, and where the
     processor's picture lights the sweep: across the top, half the top's
@@ -224,20 +224,20 @@ must agree on, and the other machines read it from the building's heading.
     the south wall.
   - `app-renderer-live-scene` (`directional_preview_scan` and
     `preview_sweep_hides_far_faces` in
-    `src/app/renderer_live_scene_test.cpp`), `app-full-models`
+    `src/totala/app/renderer_live_scene_test.cpp`), `app-full-models`
     (`test_directional_preview_scan`, `test_preview_scan_occlusion` and
-    `test_preview_scan_tall_model` in `src/app/runtime_full_models_test.cpp`)
+    `test_preview_scan_tall_model` in `src/totala/app/runtime_full_models_test.cpp`)
     and `model-render-model-draw` (`test_directional_preview_scan` in
-    `src/present/model/tests/model_draw_test.cpp`): the sweep's strip in the
+    `src/totala/present/model/tests/model_draw_test.cpp`): the sweep's strip in the
     turned view, the Full tier and the processor toward every facing. The
     turned view leaves out a tall box's far faces, and the Full tier draws
     what the processor draws, under a nearer face and down a tall box's
     wall.
   - `defs-rule-keys` (`preview_keys_are_kept_as_text` in
-    `src/data/defs/tests/rule_keys_test.cpp`) reads the preview keys.
+    `src/totala/data/defs/tests/rule_keys_test.cpp`) reads the preview keys.
   - `match-unit-rules` (`builder_builds_in_the_order_facing` and
     `buildings_turn_with_the_rule` in
-    `src/sim/match-runtime/tests/unit_rules_test.cpp`): a builder builds in
+    `src/totala/sim/match-runtime/tests/unit_rules_test.cpp`): a builder builds in
     the facing given with the build order, or set after it, and only the
     facings a type may take are offered.
   - `native-render-tiers-visual-rules`, which needs the game's data

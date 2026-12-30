@@ -1,12 +1,14 @@
 # Game content
 
-Open Annihilation knows two base games and seven expansions. A game uses one
-base game. Each expansion adds to Total Annihilation 3.1c and is left out
-of the demo. A managed copy keeps every bundle in its own folder, under
-the game's documents folder: `Games/totala` and `Games/totala-demo` for the
-base games, and `Expansions/totala/<id>` for each expansion. The names
-below are the names the copy uses. An install may spell the same file in
-any case, or with `\` between the parts; the copy writes these names.
+Open Annihilation knows four base games and eight expansions. A game uses one
+base game. Total Annihilation's expansions add to Total Annihilation 3.1c
+and are left out of its demo. The Iron Plague adds to Total Annihilation:
+Kingdoms and is left out of the Kingdoms demo. A managed copy keeps every
+bundle in its own folder, under the game's documents folder: `Games/<id>`
+for a base game and `Expansions/<base>/<id>` for an expansion, using the
+first base game that expansion extends. The names below are the names the
+copy uses. An install may spell the same file in any case, or with `\`
+between the parts; the copy writes these names.
 
 ## Total Annihilation 3.1c
 
@@ -30,11 +32,14 @@ hidden. New Campaign, Options and Previous Menu stay available. The
 full game leaves Skirmish available. When no side has a campaign (the
 Campaign expansion is off, or a mod hides every campaign file with an
 empty file of the same name), New Campaign is greyed and Any Mission
-is hidden. The demo keeps New Campaign.
+is hidden. The demo keeps New Campaign, whose screen there lists the
+campaigns alone and starts at the first mission.
 
 ## Expansions
 
-Each expansion has an id a mod can name.
+Each expansion has an id a mod can name. Run `oa-tool expansions` to list
+the ids and file counts. The developer's two downloads keep their original
+ids ending in `-units` and `-tilesets` so existing mods still work.
 
 **Campaign** (`campaign`) needs 3.1c. It holds the Arm and Core campaigns
 and their mission maps in `totala4.hpi`, and the two campaign endings in
@@ -60,29 +65,55 @@ is left out and is not reported as a damaged file. The Music pill then
 reads how many tracks that source held, such as "17 of 18 tracks". A
 track that is there and does not match is still reported.
 
-**Cavedog units** (`cavedog-units`) needs Core Contingency. It holds six
+The **Units from the developer** expansion needs Core Contingency. It holds six
 unit files, copied as `afark.ufo`, `aflea.ufo`, `ascarab.ufo`,
 `cormabm.ufo`, `cornecro.ufo` and `corplas.ufo`: FARK, Flea, Scarab,
 Hedgehog, Necro and Immolator. An install may spell those names with
 capitals; the copy uses the names here.
 
-**Cavedog tilesets** (`cavedog-tilesets`) needs only 3.1c. It holds
-`worlds.hpi`, the terrain sections a map is built from. It is copied when
+The **Tilesets from the developer** expansion needs only 3.1c. It holds
+`worlds.hpi`, the terrain sections a map editor builds a map from. The game
+reads none of them, and a comparison of two games' rules leaves this
+expansion out, so one player may have it and another not. It is copied when
 the install has it.
 
 Turning an expansion on also turns on everything it needs. When 3.1c is
 already the base game, turning the campaign on also turns on Core
 Contingency and Battle Tactics, which were waiting only on the campaign.
-The Cavedog units stay off until Core Contingency is on. Music and the
+The developer's units stay off until Core Contingency is on. Music and the
 tilesets stay as they were: each was waiting on 3.1c, not on the campaign.
 
 Turning an expansion off also turns off every expansion that needs it.
 Turning the campaign off turns off Core Contingency, Battle Tactics and
-the Cavedog units. Music and the tilesets stay on, and so does any other
+the developer's units. Music and the tilesets stay on, and so does any other
 expansion that needs only 3.1c. Choosing the demo, or otherwise leaving
-3.1c, turns off all seven. One further expansion extends 3.1c and needs
-nothing else. The Library offers it with the others. Its id, its name and
-the files it holds are in the [expansion standard](expansions/oaexp-standard.md).
+3.1c, turns off every expansion of 3.1c. One further expansion extends
+3.1c and needs nothing else. The Library offers it with the others. Its
+id, its name and the files it holds are in the
+[expansion standard](expansions/oaexp-standard.md).
+
+## Total Annihilation: Kingdoms
+
+Id `kingdoms`. This is a base game of its own. It holds twelve data
+archives: `boneyards.hpi`, `boneyards2.hpi`, `data.hpi`, `english.hpi`,
+`Jersey.hpi`, `maps.hpi`, `meta.hpi`, `missions.hpi`, `sections.hpi`,
+`terrain.hpi`, `V2Rocket.hpi` and `V3Rocket.hpi`. Beside them it holds the
+loose map packages under `Maps/`, the music under `Music/`, the movies
+under `Movies/`, `Startup.tdf`, `Keys.TDF`, the five code pages
+`00000407.256`, `00000409.256`, `0000040a.256`, `0000040c.256` and
+`00000410.256`, and `Kingdoms.key`, `kingdoms.esk`, `kingdoms.mmz` and
+`KINGDOMS.ID`. Programs, manuals and a store patch are not files of the
+bundle.
+
+## The Iron Plague
+
+Id `iron-plague`. It extends Kingdoms and needs no other expansion. It
+holds `IPData.hpi`, `IPEnglish.hpi`, `IPMissions.hpi` and `IPSections.hpi`.
+It is not offered while Kingdoms is not the base game.
+
+## The Kingdoms demo
+
+Id `kingdoms-demo`. Its only file is `demo.hpi`. Nothing adds to it.
 
 ## Only the bundle's own archives
 
@@ -105,6 +136,12 @@ record says the bundle differs from a known copy, as for a damaged file.
 Game Content offers **Remove…** beside it, which asks once and moves the
 file to the system's trash (on a phone or a tablet, which has no trash, it
 is deleted), then checks the copy again.
+
+Kingdoms' copy is checked in the same way, on a thread of its own while its
+main menu is up, and the same content notice tells of files that differ. It
+also names an archive of the game that is gone, and any other file the copy
+was given that is gone. What was read is kept in `Kingdoms/.oa-content`, so a
+later start reads again only a file whose size or time has changed.
 
 A mod, a map pack, a mutator and the Boneyards keep their own ways of
 adding files. A mod folder layered over the game mounts every archive it
@@ -151,7 +188,7 @@ bundle with no file in the installer is left out.
 ## For a mod author
 
 A mod names the id of each base game it runs on and each expansion it
-needs, from the ids on this page. A mod that needs Core
+needs. Run `oa-tool expansions` for the expansion ids. A mod that needs Core
 Contingency names `totala` and `core-contingency`: the campaign comes with
 Core Contingency, so the mod does not name the campaign as well unless it
 uses the campaign's own files. The same ids are what a map pack names when

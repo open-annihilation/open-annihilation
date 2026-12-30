@@ -31,6 +31,41 @@ against it; the drawing reads both. The gamepad dispatcher writes
   (✕ CANCEL), the open sheet with its items, and the radial's
   wedges and hub. `Frame::clear` is the battlefield less the controls,
   where the battlefield overlays go.
+- A `HudProfile` is what one game changes, given by the caller through
+  `Viewport::profile` and `HudState::profile` and never null: the item each
+  of the ring's twelve slots holds (`ring_slots`), labels that replace the
+  usual ones and help lines of its own (`labels`), the orders the
+  first rail slots are labelled with (`phone_orders`), whether the ring may
+  open anywhere inside the safe area or only on the battlefield
+  (`ring_area`), how many of the phone menu's items the game has
+  (`phone_menu_items`), and an optional `DesignTable`. `default_profile` is the
+  ring, labels and computed layouts this page describes, and what a
+  viewport and a state hold until the caller sets its own.
+- A `DesignTable` holds fixed places measured on a design canvas: a
+  tablet, a phone and a pad screen, each a list of controls and up to four
+  regions (minimap, status, side panel, bottom bar). With one, `lay_out`
+  lays out the pad HUD's screen, else the phone's or the tablet's, its
+  controls in the list's order, in place of the computed layouts.
+  `design_scale` gives how much the places grow: the window over the
+  canvas, the smaller of across and down, at most the table's largest
+  scale, each length truncated. A rectangle whose design column is the
+  table's anchored column or more keeps its distance from the right edge.
+  A screen's `lifted_row` names its lower controls: those that start at
+  that design row or below it move up together, as far as the lowest needs
+  to stay above `Viewport::design_floor`. Its `groups` place the stored
+  groups' chips in a row, narrower where they would not fit, with STORE after
+  the last (`DesignGroups`), and the pad's ring of groups opens above the pad
+  screen's lower controls. SPEED's sheet and the phone
+  menu's open beside their buttons, on the side with room.
+  A left hand mirrors the controls across the columns beside the screen's
+  side panel, or the whole window where it has none, and leaves the regions.
+  With `Viewport::design_panel_left` the side panel and the minimap are at the
+  window's left, and the controls and the other regions start beside them. The rings, the leave-out of covered controls and the tip are
+  the computed layouts' own.
+- `GroupTally` counts the player's units by group and by selection and writes
+  `HudState::group_counts`, `selected_group` and `has_selection`;
+  `group_to_store` is the lowest free group, which STORE takes. Both games
+  count and store with them.
 - `rail_capacity` gives how many phone rail slots fit, MORE included; the
   app fills `HudState::rail` and `rail_count` from it.
 - `Latches` keeps QUEUE, ADD and x5: a press is active at once; a lift
@@ -38,12 +73,20 @@ against it; the drawing reads both. The gamepad dispatcher writes
   used press only held it. In one-action mode a latch turns off after the
   action that used it. `latch_for` and `action_class` say which latch is
   an action's Shift (ADD for selecting, QUEUE for orders, x5 for build
-  buttons).
+  buttons), and `control_latch` which latch a control is.
+- `layout_left_handed` picks the hand for `Viewport::left_handed`: the touch
+  preference while the touch controls show, else the gamepad's.
+- `radial_availability` asks the game, once an order, whether the selection
+  can take it, and gives the slot D-gun and load share to the D-gun when it
+  can. Both games open the ring with it; each game's callback is its own,
+  and the caller sets info, type, special, cloak and the default item.
 - `make_radial`, `radial_hit` and `radial_hub_hit` lay out and hit-test the
-  radial order menu: 12 fixed slots clockwise from the top (move, patrol,
-  attack, D-gun or load, capture, stop, info, type, reclaim, repair, unload,
-  guard), inner radius 44 pt, outer 128 pt, greyed wedges keeping their
-  slots; the hub is a one-shot QUEUE.
+  radial order menu: 12 fixed slots clockwise from the top (by default
+  move, patrol, attack, D-gun or load, capture, stop, info, type, reclaim,
+  repair, unload, guard; a profile names its own twelve, and a D-gun slot
+  shows load when the selection has no D-gun), inner radius 44 pt, outer
+  128 pt, greyed wedges keeping their slots; the hub is a one-shot QUEUE. `radial_slot` gives the slot of the
+  wedge that holds an item.
 - `hit`, `nearest_rect` and `covers` find the control or rectangle under a
   finger, the nearest within a radius when none is exactly under it.
 - `control_help`, `control_label`, `menu_item_label`, `order_name` and
@@ -117,6 +160,9 @@ against it; the drawing reads both. The gamepad dispatcher writes
   battlefield and, when that would cover MENU or the rail of a narrow
   window, moves left of the rail (narrowing if it must); the rail's buttons
   shrink to 44 pt on a short window so the rail ends above the bottom line.
+- While the in-game menu holds the match (`HudState::menu_open`) a phone's
+  frame has no status pill and no banner, since the menu opens over them;
+  nothing else moves.
 - An open sheet keeps its button's neighbours where they are. Controls a
   sheet's panel or the radial covers are left out of the frame while it is
   open (they cannot be touched under it); the phone's drawer moves the
@@ -130,6 +176,8 @@ against it; the drawing reads both. The gamepad dispatcher writes
 - The radial's ring stays inside the battlefield (tablet) or between the
   phone's column and rail under the resource strip, inside the safe area,
   so no placed region covers it; its anchor stays where the finger held.
+  A profile whose `ring_area` is `safe_area` lets it open anywhere inside
+  the safe area.
 - `hit` returns `sheet_outside` (with an empty rectangle) for a point near
   no control and outside the open sheet's panel while a sheet or the radial
   is open; a point inside the panel but near no item gives nothing, so the
@@ -174,8 +222,9 @@ window sizes (portrait and landscape tablets, a 640x480 desktop, small and
 large phones, canvases at 2 and 3 pixels a point) in both hands with every
 sheet and the radial, the scaling at
 3 pixels a point, the same frame for states that differ only in looks, the
-left-handed mirror, the latches, the radial, the hit tests and every
-control's texts. With a gamepad it checks the Steam Deck's 1280x800 screen
+left-handed mirror, which input's hand counts, the latches and their
+controls, the radial, its items' slots and its orders, the hit tests and
+every control's texts. With a gamepad it checks the Steam Deck's 1280x800 screen
 at Control size 1, 1.25 and 1.5 (always the tablet layout, nothing off the
 screen), the slim pad HUD's pinned places, FORCE in the thumb column, that
 the pad's looks never move a control, the build ring's slots, hit test,
@@ -183,10 +232,23 @@ clamp and scale, the group ring's place, the hints, badges, help lines
 and button names through each map, and the texts the two-meaning labels
 are looked up by.
 
+`ui-touch-hud-labels` (`tests/labels_test.cpp`) paints the phone and the
+tablet, their menus and the MORE sheet in the bundled fonts, in English and
+in each language of `languages/interface.tdf`, and requires that every
+button shows its whole word.
+
 ## Limitations
 
 The drawer shows one page of cells at a time and only as many rows of
 84 pt cells as fit the safe height (three on an 852x393 phone); the MORE
 sheet leaves out cells that do not fit from the end. The drawer and MORE
 are laid out only on a phone. Texts are English; the drawing translates
-them.
+them. A label too wide for its button is drawn smaller, down to 7 pt, and on
+two lines, parted at a space, before it gets smaller than 8 pt; a single word
+that is still too wide is cut, so a translation of a label has to be short
+(about eight capitals for QUEUE, ADD, CLEAR and SELECT on a phone). A button
+under 40 pt high and 72 pt wide has its label under a small icon. A button
+under 40 pt high whose label does not show whole with the icon shows the
+label alone, and none has room for LATCHED: only its look says it. A caption
+of the order ring too wide under its icon moves outwards, where its wedge is
+wider, over the icon in the ring's upper half.

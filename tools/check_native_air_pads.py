@@ -28,19 +28,14 @@ local commander:
 --mod-dir plays a mod's folder; the stage names only types every side of
 Total Annihilation has.
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+from native_check import fail
+
 
 SEED = 4242
 TICKS = 1200
@@ -57,28 +52,8 @@ TRACE = re.compile(r"^tick=(\d+) slot=(\d+) .*? health=(-?\d+) .*? parent=(\d+) 
 
 
 def run(arguments, workdir, name, stage, ticks):
-    (workdir / f"{name}.stage").write_text(stage)
-    preferences = workdir / f"{name}.conf"
-    preferences.write_text("open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n")
-    command = [*RUNNER, str(arguments.native), "--game-dir", str(arguments.game_dir),
-               "--skip-intro", "--mute", "--headless-check", "--seed", str(SEED),
-               "--match-ticks", str(ticks), "--stage", str(workdir / f"{name}.stage"),
-               "--preferences-file", str(preferences), "--trace-digest",
-               str(workdir / f"{name}.trace"), "--trace-units", str(workdir / f"{name}.units")]
-    if arguments.mod_dir:
-        command[3:3] = ["--mod-dir", str(arguments.mod_dir)]
-    result = subprocess.run(
-        command, cwd=workdir,
-        env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        timeout=900, check=False, capture_output=True, text=True, errors="replace")
-    if result.returncode != 0:
-        fail(result, f"the {name} run exited with {result.returncode}")
-    return result, workdir / f"{name}.units"
-
-
-def fail(result, message):
-    print(result.stdout + result.stderr, end="")
-    raise SystemExit(message)
+    return play_stage(arguments.native, arguments.game_dir, workdir, name, stage, ticks,
+                      "--seed", SEED, mod_dir=arguments.mod_dir)
 
 
 def placed(result):
@@ -206,24 +181,13 @@ def check_kept_off(arguments, workdir, x, z):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--mod-dir", type=Path)
-    parser.add_argument("--pad-cursor", choices=("load", "unload"), default="unload",
-                        help="the cursor Move shows over a pad: unload in 3.1c, load under "
-                             "ui.interface-fixes pad-cursor")
-    parser.add_argument("--kept-off", metavar="TYPE[,TYPE...]",
-                        help="aircraft types the mod keeps off repair pads")
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    # The runs start in the scratch folder.
-    arguments.native = arguments.native.absolute()
-    arguments.game_dir = arguments.game_dir.absolute()
-    if arguments.mod_dir:
-        arguments.mod_dir = arguments.mod_dir.absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    arguments = native_check.arguments(
+        __doc__,
+        mod_dir={"type": Path},
+        pad_cursor={"choices": ("load", "unload"), "default": "unload",
+                    "help": "the cursor Move shows over a pad: unload in 3.1c, load under "
+                    "ui.interface-fixes pad-cursor"},
+        kept_off={"metavar": "TYPE[,TYPE...]", "help": "aircraft types the mod keeps off repair pads"})
     with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
         x, z = origin(arguments, workdir)
@@ -237,4 +201,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "air pads")

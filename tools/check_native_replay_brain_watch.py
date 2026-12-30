@@ -29,19 +29,15 @@ content updates off, so no run reaches a server. The script exits 77 when no
 game data is installed.
 """
 
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
 import shutil
-import subprocess
 import tempfile
+
+import native_check
+from native_check import require
 import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
 
 TICKS = "600"
 RUN_TIMEOUT_SECONDS = 300
@@ -113,15 +109,6 @@ return hooks
 """
 
 
-class ScriptFailure(Exception):
-    """A run that did not do what the check asked."""
-
-
-def quote_preference(text):
-    """One preferences token, quoted as the file stores it."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def write_preferences(path, places, players=0):
     """A preferences file with content updates off, in English, past the first run.
 
@@ -129,41 +116,25 @@ def write_preferences(path, places, players=0):
     not 0, is the skirmish's size on TEN_PLAYER_MAP, the player on place 0 and
     computers on the rest.
     """
-    lines = [
-        native_offline.preferences_text().rstrip("\n"),
-        quote_preference("open-annihilation.language") + " " + quote_preference("en"),
-        quote_preference("open-annihilation.first-run") + " " + quote_preference("done"),
-        quote_preference("Total Annihilation|SkirmishDifficulty") + " " + quote_preference("2"),
+    rows = [
+        ("open-annihilation.language", "en"),
+        ("open-annihilation.first-run", "done"),
+        ("Total Annihilation|SkirmishDifficulty", "2"),
     ]
     if players:
-        lines.append(
-            quote_preference("Total Annihilation|NumSkirmishPlayers")
-            + " "
-            + quote_preference(str(players))
-        )
-        lines.append(
-            quote_preference("Total Annihilation|SkirmishMap")
-            + " "
-            + quote_preference(TEN_PLAYER_MAP)
-        )
+        rows.append(("Total Annihilation|NumSkirmishPlayers", str(players)))
+        rows.append(("Total Annihilation|SkirmishMap", TEN_PLAYER_MAP))
         for place in range(players):
             slot = f"Total Annihilation\\Skirmish|Player{place}"
-            controller = "1" if place == 0 else "2"
-            lines.append(
-                quote_preference(slot + "Controller") + " " + quote_preference(controller)
-            )
-            lines.append(quote_preference(slot + "Side") + " " + quote_preference(str(place % 2)))
+            rows.append((slot + "Controller", "1" if place == 0 else "2"))
+            rows.append((slot + "Side", str(place % 2)))
     if places:
         seats = ",".join(
             '{"brain":"' + BRAIN_ID + '","level":"firm","place":' + str(place) + "}"
             for place in places
         )
-        lines.append(
-            quote_preference("open-annihilation.brains.skirmish")
-            + " "
-            + quote_preference('{"seats":[' + seats + "]}")
-        )
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        rows.append(("open-annihilation.brains.skirmish", '{"seats":[' + seats + "]}"))
+    path.write_text(native_offline.preferences_text(*rows), encoding="utf-8")
 
 
 def plant(user, manifest, script):
@@ -175,45 +146,9 @@ def plant(user, manifest, script):
 
 
 def launch(native, game_dir, work, user, preferences, extra):
-    """Runs the game once. Returns the status and the combined output."""
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--preferences-file",
-        str(preferences),
-        "--user-folder",
-        str(user),
-        *extra,
-    ]
-    result = subprocess.run(
-        command,
-        cwd=work,
-        env=environment,
-        timeout=RUN_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
-
-
-def require(condition, output, message):
-    """Stops the check when a run did not do what it should."""
-    if condition:
-        return
-    print(output, end="" if output.endswith("\n") or output == "" else "\n")
-    raise ScriptFailure(message)
+    """Runs the game once in the folder of its preferences. Returns the status and the output."""
+    return native_check.launch(native, game_dir, work, preferences.stem, *extra, user_folder=user,
+                               timeout=RUN_TIMEOUT_SECONDS)
 
 
 def record(native, game_dir, work, player, name, places=(1,), players=0):
@@ -373,18 +308,13 @@ def lab_plays_as_recorded(native, game_dir, work, player):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    game_dir = args.game_dir.resolve()
+    args = native_check.arguments(__doc__)
+    game_dir = args.game_dir
     if not game_dir.is_dir():
         print("replay brain watch: skipped, no installed game")
         return 77
-    native = args.native.resolve()
-    scratch_root = args.scratch_root.resolve()
-    scratch_root.mkdir(parents=True, exist_ok=True)
+    native = args.native
+    scratch_root = args.scratch_root
     with tempfile.TemporaryDirectory(prefix="native-replay-brain-watch-", dir=scratch_root) as made:
         work = Path(made)
         player = work / "player"
@@ -404,8 +334,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(main())
-    except ScriptFailure as failure:
-        print(f"replay brain watch: {failure}")
-        raise SystemExit(1)
+    native_check.run(main, "replay brain watch")

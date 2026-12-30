@@ -10,7 +10,10 @@
 # writes those pictures into steam-deck/artwork in the build tree and copies
 # the files of platforms/linux/steam-deck beside them (the two Steam Input
 # templates and the folder's README), giving the steam-deck folder that goes
-# into the Steam Deck package next to open-annihilation.
+# into the Steam Deck package next to open-annihilation. That executable
+# is the Linux x86_64 game, and it starts either game with --game totala
+# or --game kingdoms, the same way that package does. The suite case
+# linux-amd64-headless-start starts Total Annihilation only.
 include_guard(GLOBAL)
 
 add_executable(oa-steam-artwork "${PROJECT_SOURCE_DIR}/tools/steam-artwork/steam_artwork.cpp")

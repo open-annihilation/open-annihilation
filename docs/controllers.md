@@ -355,15 +355,15 @@ settings dialog, the Game files screen and the folder chooser.
 | Input | Does |
 |---|---|
 | Right trackpad (or the stick cursor), R2, L2 | The pointer, a left click and a right click |
-| D-pad, left stick | Move the focus between buttons and list rows; held, they repeat after 400 ms, then every 120 ms. On NEWGAME and Any Mission, Up and Down stay with the campaign and mission lists, including while the campaign's brain button has the focus |
+| D-pad, left stick | Move the focus between buttons and list rows; held, they repeat after 400 ms, then every 120 ms. On NEWGAME and Any Mission, Up and Down stay with the campaign and mission lists, including while the campaign's brain button has the focus. A mission's results open on the mission list, and Left and Right leave it for the buttons |
 | L1 and R1 | The previous and next group of buttons (Shift+Tab and Tab) |
 | A | Presses the focused button. With none focused, as when the main menu opens, the 640×480 menus focus their first button and the other screens press their default. In the battle room, on another player's row, it opens that player's card as View does, and does nothing when that row has no card. On the skirmish setup, on the notch of a computer row's Player button, it opens that seat's brain menu, and in the brain menu it chooses the selected row. On NEWGAME and Any Mission, on the campaign computer player's brain button, it opens the brain menu. In the battle room, on a computer row's Resolution cell, it opens the brain menu |
-| B | Back (Escape), as each screen has it |
+| B | Back (Escape). At the end of a battle B goes to the results first. B returns from a mission's results to the main menu and closes Share in a battle. Skirmish and multiplayer scores stay up |
 | Menu | Enter: the screen's default button; on the 640×480 menus, as A |
 | View | Information about the focused item, as F1. In the battle room it opens the focused player's card. On the skirmish setup, on the notch of a computer row's Player button, it shows that seat's card. On NEWGAME and Any Mission, on the campaign computer player's brain button, it shows that seat's card. On a Mutators button it shows the mutators' card |
 | Right stick ↑ and ↓ | The wheel: steps the map and mission lists |
 | A twice quickly on a list row | Starts the campaign, mission or map, as a double click does |
-| Y, in the Library and the map browser | Focuses the search. On the skirmish map list and the battle room host's map list it opens the map browser, as MORE MAPS… does, and on the Brain Lab setup as Choose map… does. On the skirmish setup, the campaign launch and the battle room it opens Mutators, read-only for a guest. On every other screen Y does nothing |
+| Y, in the Library and the map browser | Focuses the search. On the skirmish map list and the battle room host's map list it opens the map browser, as More maps… does, and on the Brain Lab setup as Choose map… does. On the skirmish setup, the campaign launch and the battle room it opens Mutators, read-only for a guest. On every other screen Y does nothing |
 | X, in the Library | The selected entry's first action, when it is GET, UPDATE, CANCEL or RETRY and can be pressed. On every other screen X does nothing |
 | L1 and R1, in the Library | The previous and next tab |
 | B, in the Library | From the details page back to the list; otherwise closes the Library |
@@ -376,6 +376,35 @@ opens the Library, and the **Settings** button with the gears, take the
 pointer: move it onto one with the right trackpad or the stick cursor and
 press R2. The D-pad and the left stick move the focus among the menu's own
 buttons only.
+
+**Kingdoms' menus.** The D-pad and the bumpers walk every button, check
+box, slider, list and text line of the screen in the order its screen file
+lists them, then the Library and Settings buttons over the main menu; the
+pointer moves onto the focused control, so its help line and picture show.
+A presses it (with none focused, A focuses the first), B is Escape, and
+Menu is Enter, which starts the battle on the skirmish setup. On a list Up
+and Down step its rows, and on a slider Left and Right step it. The left
+stick moves the focus the same way. Holding the stick or the D-pad repeats:
+the first step at once, the next after 400 ms, then one every 120 ms. When
+Repeat delay or Repeat rate is set, the hold uses that instead (a delay
+left at 0 is 500 ms, and a rate left at 0 is 10 a second). The right
+trackpad is the pointer. Its mode, speed, acceleration and glide are the
+Controller rows, and pressing the trackpad clicks the control under the
+pointer. With Scheme set to Sticks, or Right stick set to Pointer, that
+stick moves the pointer and Magnetism eases it onto a control when the
+stick comes to rest. Otherwise the right stick is the wheel, or nothing
+when Right stick is Nothing. Gyro pointer and Gyro speed move the pointer
+while the gyro is on. Haptics ticks as the pointer travels. A stick step,
+a held direction, a click or a turn of the wheel is drawn in that same
+frame. The trackpad and the stick cursor go on from the pointer the menu
+already shows, where a mouse, a finger or the focus left it. When the
+system draws the pointer, the pad moves that pointer, and the mouse move
+this placement makes is not taken as the player's own. Once Settings, the
+Library, a box or a first-start page is open, the stick, a held D-pad, the
+wheel and the trackpad's pointer work there as they do on the menu. Button
+prompts and Scheme change the battle's pad HUD: the glyph set, and whether
+the touch controls show their badges. Left-handed swaps the sticks and which
+trackpad points, as it does everywhere else.
 
 **Text.** A chat line, a save's name, the player's name or a marker's text
 opens Steam's on-screen keyboard in Game Mode, placed clear of the field

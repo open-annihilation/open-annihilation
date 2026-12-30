@@ -1,0 +1,230 @@
+open-annihilation reference cases, format 1
+checksum a8d4ed6bdb0b0148
+What the game does in fixed cases, for effect_primitive_cases.hpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+fx_ring cases 1
+name	frame_ref	centre_ref	radius	colour	label_ref	place	frame_x	frame_z	centre_x	centre_y	centre_z	game_left	game_top	game_right	game_bottom	device_methods	methods_submit	methods_state	match_slot	first_change	change_count	first_call	call_count
+small ring	0:0	1:0	8	4293927008	0	0	0	0	2097152	0	2097152	0	0	63	63	7:0	12225808	10700560	3:0	0	116	0	33
+
+fx_ring changes 116
+buffer	offset	value
+4	3	0x42
+4	6	0x20
+4	7	0x42
+4	14	0x80
+4	15	0x3f
+4	16	0x60
+4	17	0x20
+4	18	0xf0
+4	19	0xff
+4	34	0x18
+4	35	0x42
+4	38	0x10
+4	39	0x42
+4	46	0x80
+4	47	0x3f
+4	48	0x60
+4	49	0x20
+4	50	0xf0
+4	51	0xff
+4	66	0x18
+4	67	0x42
+4	70	0x10
+4	71	0x42
+4	78	0x80
+4	79	0x3f
+4	80	0x60
+4	81	0x20
+4	82	0xf0
+4	83	0xff
+4	98	0x18
+4	99	0x42
+4	102	0xe0
+4	103	0x41
+4	110	0x80
+4	111	0x3f
+4	112	0x60
+4	113	0x20
+4	114	0xf0
+4	115	0xff
+4	130	0x18
+4	131	0x42
+4	134	0xe0
+4	135	0x41
+4	142	0x80
+4	143	0x3f
+4	144	0x60
+4	145	0x20
+4	146	0xf0
+4	147	0xff
+4	163	0x42
+4	166	0xc0
+4	167	0x41
+4	174	0x80
+4	175	0x3f
+4	176	0x60
+4	177	0x20
+4	178	0xf0
+4	179	0xff
+4	195	0x42
+4	198	0xc0
+4	199	0x41
+4	206	0x80
+4	207	0x3f
+4	208	0x60
+4	209	0x20
+4	210	0xf0
+4	211	0xff
+4	226	0xc8
+4	227	0x41
+4	230	0xd8
+4	231	0x41
+4	238	0x80
+4	239	0x3f
+4	240	0x60
+4	241	0x20
+4	242	0xf0
+4	243	0xff
+4	258	0xc8
+4	259	0x41
+4	262	0xd8
+4	263	0x41
+4	270	0x80
+4	271	0x3f
+4	272	0x60
+4	273	0x20
+4	274	0xf0
+4	275	0xff
+4	290	0xc8
+4	291	0x41
+4	294	0x0c
+4	295	0x42
+4	302	0x80
+4	303	0x3f
+4	304	0x60
+4	305	0x20
+4	306	0xf0
+4	307	0xff
+4	322	0xc8
+4	323	0x41
+4	326	0x0c
+4	327	0x42
+4	334	0x80
+4	335	0x3f
+4	336	0x60
+4	337	0x20
+4	338	0xf0
+4	339	0xff
+4	355	0x42
+4	358	0x20
+4	359	0x42
+4	366	0x80
+4	367	0x3f
+4	368	0x60
+4	369	0x20
+4	370	0xf0
+4	371	0xff
+
+fx_ring calls 33
+called	argument_count	result	arguments
+1	1	4:0	384
+2	4	0	4:0	32	12	-3:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+4	0	5:0
+5	1	6:0	5:0
+7	3	0	6:0	1	0
+8	4	0	6:0	2	4:0	12
+4	0	5:0
+6	1	0	5:0
+3	1	0	4:0
+
+fx_bolt cases 1
+name	arg_start	arg_end	arg_style	start_pos[3]	end_pos[3]	style_passes	style_amplitude	style_colours[3]	game_view_x	game_view_y	game_clip[4]	match_ref	first_change	change_count	first_call	call_count
+one horizontal segment	0:0	1:0	2:0	655360	0	524288	1179648	0	524288	1	0	4293927008	4278255360	4278190335	0	0	0	0	64	64	3:0	0	4	0	17
+
+fx_bolt changes 4
+buffer	offset	value
+4	0	0x0a
+4	4	0x08
+4	64	0x12
+4	68	0x08
+
+fx_bolt calls 17
+called	argument_count	result	arguments
+0	1	4:0	72
+1	0	6:0
+2	1	5:0	6:0
+3	3	0	5:0	1	0
+6	2	0	5:0	4
+7	4	0	4:0	0	8	0
+4	4	0	5:0	2	-2:0	10
+4	4	0	5:0	2	-2:0	10
+4	4	0	5:0	2	-2:0	10
+4	4	0	5:0	2	-2:0	10
+4	4	0	5:0	2	-2:0	10
+4	4	0	5:0	2	-2:0	10
+4	4	0	5:0	2	-2:0	10
+4	4	0	5:0	2	-2:0	10
+1	0	6:0
+5	1	0	6:0
+8	1	0	4:0
+
+fx_beam cases 1
+name	arg_kind	arg_shot	kind_passes	kind_amplitude	kind_colours[3]	shot_weapon	shot_owner	shot_flags	shot_live[3]	shot_effect	shot_ready	shot_frame	shot_sequence	weapon_art	owner_pos[3]	game_view_x	game_view_y	game_clip[4]	game_seat	game_tick	game_size[2]	texture_width	texture_height	texture_stride	texture_rows	texture_handle	match_ref	first_change	change_count	first_call	call_count
+horizontal	0:0	1:0	1	7	4278264645	3995288935	2151961958	2:0	3:0	2774204411	67764241	89	70385686	5:0	7	1	39	0	73990161	89	70385686	1029	1027	-5	-5	100	100	2	7	120	84	13	9	32	16	8765	4:0	0	7	0	19
+
+fx_beam changes 7
+buffer	offset	value
+1	16	0x11
+1	18	0x69
+1	19	0x04
+1	20	0x59
+1	24	0x16
+1	26	0x32
+1	27	0x04
+
+fx_beam calls 19
+called	argument_count	result	arguments
+0	4	0	3:0	1:16	693550850	4294967295
+1	1	1	1:16
+2	2	1	4:9764	1:16
+5	1	0	5:0
+6	0	8:0
+7	1	7:0	8:0
+8	3	0	7:0	17	2
+8	3	0	7:0	18	2
+8	3	0	7:0	1	8765
+8	3	0	7:0	27	1
+8	3	0	7:0	21	1
+8	3	0	7:0	19	5
+8	3	0	7:0	20	6
+9	4	0	7:0	6	-2:0	4
+8	3	0	7:0	21	2
+8	3	0	7:0	17	1
+8	3	0	7:0	18	1
+6	0	8:0
+10	1	0	8:0

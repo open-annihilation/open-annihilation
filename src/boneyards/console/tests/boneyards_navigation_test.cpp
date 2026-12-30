@@ -4,8 +4,8 @@
 // Main-menu overlay -> Main Frame -> Boneyards screens with the built-in
 // views over a fake Central Command: a login through the login console to
 // the galactic map and on to chat and profile, an offline login through the
-// SingleEdit fields, the registration console and message boxes, and the transition from the dossier
-// to the galactic map.
+// SingleEdit fields, the registration console and message boxes, the transition from the dossier
+// to the galactic map, and the pages in the bundled faces after a player's box has closed.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -26,10 +26,13 @@
 #include "oa/platform/system.hpp"
 #include "oa/boneyards/console/feature_consoles.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
+#include "oa/boneyards/html_host_fonts.hpp"
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/boneyards/message_box.hpp"
 #include "oa/boneyards/release.hpp"
 #include "oa/boneyards/screens/lobby_widgets.hpp"
+#include "oa/platform/fonts.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -2230,6 +2233,50 @@ void check_chat_player_pane(
             pane->tabs[2]->states.current == button_state::unpressed,
         "chat_pane_on_profile turns PAGE, the boxes and the tabs on for another player"
     );
+    // A name of sixteen wide letters shows whole, in two lines between the
+    // pane's top and the rank and clear of the tabs; a short one goes back.
+    {
+        ScopedServices scope(widget);
+        screens::PlayerPane wide = chat.pane;
+        for (const std::string& name :
+             {std::string(15, 'W'), std::string(16, 'W'), std::string(15, 'W') + "M"}) {
+            std::snprintf(wide.name, sizeof wide.name, "%s", name.c_str());
+            player_pane_show(pane, wide, false);
+            const std::string shown = window_text(widget, pane->name);
+            std::string joined;
+            std::string line;
+            int32_t lines = 0;
+            bool fits = true;
+            const auto end_line = [&] {
+                int32_t width{};
+                int32_t height{};
+                text_measure_string(pane->name->font, line.c_str(), &width, &height);
+                fits = fits && width > 0 && width <= pane->name->width;
+                ++lines;
+                fits = fits && lines * height <= pane->name->height;
+                joined += line;
+                line.clear();
+            };
+            for (const char letter : shown)
+                if (letter == '\n')
+                    end_line();
+                else
+                    line += letter;
+            end_line();
+            check(
+                joined == name && lines == 2 && fits && pane->name->y > p.y &&
+                    pane->name->y + pane->name->height <= pane->rank->y &&
+                    pane->name->x + pane->name->width <= pane->tabs[0]->x,
+                "player_pane_show: a wide name is whole in two lines above the rank"
+            );
+        }
+        player_pane_show(pane, chat.pane, false);
+        check(
+            window_text(widget, pane->name) == "Sentinel" &&
+                bounds_are(pane->name, p.x + 0x12, p.y + 7, 0x53, 0xb),
+            "player_pane_show: a short name is back on its line"
+        );
+    }
     std::vector<uint8_t> pixels = draw_pixels(widget);
     const auto pixel = [&](int32_t x, int32_t y) { return pixels[y * k_frame_width + x]; };
     check(
@@ -3532,6 +3579,110 @@ void test_chat_console_kept(Data* data) {
     boneyards_status_widget_destroy(widget);
 }
 
+// The bundled faces, open while the Boneyards window is, as the game holds them.
+oa::platform::FontLibrary* g_page_faces = nullptr;
+
+void open_page_faces(StatusWidget* widget) {
+    char error[512]{};
+    if (g_page_faces == nullptr)
+        g_page_faces = oa::platform::font_library_open(
+            OA_FONTS_DIR, error, static_cast<int32_t>(sizeof error)
+        );
+    check(g_page_faces != nullptr, error[0] != '\0' ? error : "the page faces open");
+    boneyards_status_widget_set_text_fonts(widget, html::host_font_service(g_page_faces));
+}
+
+void close_page_faces(StatusWidget* widget) {
+    boneyards_status_widget_set_text_fonts(widget, html::FontService{});
+    oa::platform::font_library_close(g_page_faces);
+    g_page_faces = nullptr;
+}
+
+// Opens the box of the first player in the chat, answers it and closes it.
+void open_and_close_player(StatusWidget* widget, ChatView* view) {
+    PlayerPaneView* pane = view->player_pane;
+    const ServiceEvents& events = g_server.events;
+    {
+        ScopedServices scope(widget);
+        events.room_member(events.user, 0, 9, "Dan", 2, 3, 0, "C");
+    }
+    g_server.profile_requests.clear();
+    click_window(widget, player_row(view, 0)->name_label);
+    check(
+        g_server.profile_requests.size() == 1 && window_is_shown(&pane->pane.base),
+        "a click on the player opens the box"
+    );
+    if (g_server.profile_requests.size() != 1)
+        return;
+    by_test::ProfileReply profile{{"user_id", "9"}, {"LOGINNAME", "Dan"}, {"TAG", "At ease"}};
+    {
+        ScopedServices scope(widget);
+        const by_test::ProfileRequestSeen request = g_server.profile_requests[0];
+        const screens::ProfileFields fields = profile.fields();
+        request.on_profile(request.context, true, &fields);
+    }
+    check(shows(pane->html, "ease"), "the player's page is shown");
+    draw_pixels(widget);
+    click_window(widget, pane->pane.close_button);
+    check(!window_is_shown(&pane->pane.base), "the box closes");
+}
+
+// Fifty times a player's box is opened and closed, and then each page is
+// opened, in the bundled faces. A visit's end closes the faces after the pages.
+void test_pages_after_player_box(Data* data) {
+    constexpr int32_t rounds = 50;
+    g_server = FakeServer{};
+    boneyards_status_widget_set_font_lifetime(open_page_faces, close_page_faces);
+    StatusWidget* widget = make_widget(data);
+    MainFrame* frame = log_in(widget);
+    check(frame != nullptr && g_page_faces != nullptr, "logged in with the page faces open");
+    if (frame != nullptr) {
+        click_window(widget, hotspot(frame, 0));
+        std::vector<uint8_t> first;
+        for (int32_t round = 0; round < rounds; ++round) {
+            open_console(widget, frame, ConsoleButton::chat);
+            check(frame->console_screen == console_screen::chat, "the chat opens");
+            if (frame->console_screen != console_screen::chat)
+                break;
+            open_and_close_player(widget, reinterpret_cast<ChatView*>(frame->active_screen));
+
+            struct Page {
+                ConsoleButton button;
+                int32_t screen;
+            };
+
+            for (const Page& page : {
+                     Page{ConsoleButton::news, console_screen::news},
+                     Page{ConsoleButton::ladders, console_screen::ladders},
+                     Page{ConsoleButton::profile, console_screen::profile},
+                     Page{ConsoleButton::help, console_screen::help},
+                 }) {
+                open_console(widget, frame, page.button);
+                check(frame->console_screen == page.screen, "the page's console opens");
+                draw_pixels(widget);
+            }
+            auto* view = reinterpret_cast<HtmlView*>(
+                window_find_named(frame->active_screen, "HTMLView", nullptr)
+            );
+            const oa::Surface* page =
+                view != nullptr ? html::document_surface(view->state->doc) : nullptr;
+            check(page != nullptr, "the help shows its page");
+            if (page == nullptr)
+                break;
+            const std::vector<uint8_t> pixels(
+                page->pixels, page->pixels + static_cast<std::ptrdiff_t>(page->pitch) * page->height
+            );
+            if (round == 0)
+                first = pixels;
+            check(pixels == first, "the help's page is drawn as it was the first time");
+        }
+    }
+    boneyards_status_widget_destroy(widget);
+    if (g_page_faces != nullptr)
+        close_page_faces(nullptr);
+    boneyards_status_widget_set_font_lifetime(nullptr, nullptr);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -3559,6 +3710,7 @@ int main(int argc, char** argv) {
     test_event_login(&data, "alpha");
     test_event_login(&data, nullptr);
     test_overlay_message(&data);
+    test_pages_after_player_box(&data);
     oa::boneyards::rover_session_set_virtual_files(nullptr, nullptr);
     if (g_failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", g_failures);

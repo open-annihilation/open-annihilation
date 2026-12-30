@@ -72,6 +72,13 @@ void radio_refresh(RadioGroup* group);
 /// @param name widget name
 void radio_disable_by_name(RadioGroup* group, const char* name);
 
+/// Takes the member with this name out of a radio group; the later members
+/// move up, and the selected member stays selected.
+///
+/// @param[in,out] group group to change
+/// @param name widget name
+void radio_remove_by_name(RadioGroup* group, const char* name);
+
 /// Disables every member except the selected one.
 ///
 /// @param[in,out] group radio group
@@ -131,6 +138,8 @@ using TemplateLookup = bool (*)(void* context, const char* tag, const char** val
 /// Expands <$TAG|default$> template spans in two passes (measure, then copy).
 ///
 /// Unknown tags, or every tag when `lookup` is null, use their default text.
+/// A value can be another player's words, so its tags that do more than change the
+/// look of words are left out (html::field_markup).
 /// A buffer too short for the result is left untouched.
 ///
 /// @param[out] out expanded text; null to only measure

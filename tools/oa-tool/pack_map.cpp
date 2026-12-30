@@ -5,7 +5,11 @@
 // and TNT: feature sections in the folder, then each section's sprite or
 // model, burn weapon and links. players comes from the OTA's numplayers when
 // that list is whole numbers from 2 to 10, and otherwise from the start
-// positions. A folder may set a map's name, description or players. The
+// positions. A Kingdoms map, one with a Map Data block or a 0x4000 terrain
+// file, is packed the same way: its scenario, description and per-map
+// override come along when the folder has them, and its terrain pictures
+// come along only when the game does not already have them. A folder may
+// set a map's name, description or players. The
 // manifest is written first, then every other file in byte order of its
 // path, to a sibling .part file that is renamed into place only after the
 // archive reads back.
@@ -13,7 +17,9 @@
 #include "pack_map.hpp"
 
 #include "pack_names.hpp"
+#include "package_entries.hpp"
 
+#include "oa/app/mod_profile/discovery_plan.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/base/sha256.hpp"
@@ -30,6 +36,7 @@
 #include "oa/formats/zip/stream.hpp"
 #include "oa/formats/zip/writer.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <algorithm>
 #include <array>
@@ -40,6 +47,7 @@
 #include <filesystem>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -65,13 +73,6 @@ namespace png = oa::formats::png;
 
 /// Bytes read from one file and handed to the writer at a time.
 constexpr std::size_t read_piece = std::size_t{1} << 20;
-
-/// How an entry the walk met is left out of the index.
-enum class Omit : uint8_t {
-    none,  ///< indexed
-    entry, ///< this entry is left out; a folder is still entered
-    tree,  ///< this entry and everything under it are left out
-};
 
 /// One regular file in the source folder.
 struct Source {
@@ -100,6 +101,10 @@ struct BuiltMap {
     std::optional<Crop> crop;
     /// A line about numplayers, empty when the count needs nothing said.
     std::string player_note;
+    /// The OTA's kingdom, empty when the map names none.
+    std::string kingdom;
+    /// True when the map is a Kingdoms map.
+    bool kingdoms{};
 };
 
 /// Which of a folder entry's fields were written, so an empty description is kept.
@@ -116,7 +121,15 @@ struct PermittedCounts {
     int32_t largest{};
 };
 
-using Item = detail::Item;
+using detail::bytes_before;
+using detail::folded;
+using detail::Item;
+using detail::last_part;
+using detail::method_of;
+using detail::Omit;
+using detail::omit_of;
+using detail::relative_of;
+using detail::utf8_of;
 
 /// A file opened for a positioned read or write.
 struct FilePos {
@@ -165,120 +178,6 @@ class RemoveUnless {
 
     fs::path path_{};
 };
-
-/// Returns a path's UTF-8 spelling, with '/' between parts.
-std::string utf8_of(const fs::path& path) {
-    const auto text = path.generic_u8string();
-    return {text.begin(), text.end()};
-}
-
-/// Returns a text with its ASCII letters lowered.
-std::string folded(std::string_view text) {
-    std::string lowered(text);
-    for (char& character : lowered)
-        if (character >= 'A' && character <= 'Z')
-            character = static_cast<char>(character - 'A' + 'a');
-    return lowered;
-}
-
-/// Tells whether left sorts before right in unsigned byte order.
-bool bytes_before(std::string_view left, std::string_view right) {
-    const auto* left_bytes = reinterpret_cast<const uint8_t*>(left.data());
-    const auto* right_bytes = reinterpret_cast<const uint8_t*>(right.data());
-    return std::lexicographical_compare(
-        left_bytes, left_bytes + left.size(), right_bytes, right_bytes + right.size()
-    );
-}
-
-/// Returns the first '/'-separated part of a relative path.
-std::string_view first_part(std::string_view path) {
-    return path.substr(0, path.find('/'));
-}
-
-/// Returns the last '/'-separated part of a relative path.
-std::string_view last_part(std::string_view path) {
-    const std::size_t slash = path.rfind('/');
-    return slash == std::string_view::npos ? path : path.substr(slash + 1);
-}
-
-/// Tells whether any part of a path is `folded_name`.
-bool any_part_is(std::string_view path, std::string_view folded_name) {
-    std::size_t start = 0;
-    while (start < path.size()) {
-        const std::size_t slash = path.find('/', start);
-        const std::string_view part = slash == std::string_view::npos
-                                          ? path.substr(start)
-                                          : path.substr(start, slash - start);
-        if (folded(part) == folded_name)
-            return true;
-        if (slash == std::string_view::npos)
-            return false;
-        start = slash + 1;
-    }
-    return false;
-}
-
-/// Says whether a relative path is one the walk leaves out.
-///
-/// __MACOSX and .backup are left out only as the first part. .DS_Store and
-/// AppleDouble names are left out at any depth. .git and .oa-origin.yaml are
-/// left out at any depth.
-Omit omit_of(std::string_view relative) {
-    const std::string first = folded(first_part(relative));
-    if (first == "__macosx" || first == ".backup")
-        return Omit::tree;
-    if (any_part_is(relative, ".git") || any_part_is(relative, ".oa-origin.yaml"))
-        return Omit::tree;
-    const std::string last = folded(last_part(relative));
-    if (last == ".ds_store" || last.starts_with("._"))
-        return Omit::entry;
-    return Omit::none;
-}
-
-/// Returns the path of an entry inside the folder, or refuses one that is not.
-std::string relative_of(const fs::path& folder, const fs::path& path) {
-    const std::string text = utf8_of(path.lexically_relative(folder));
-    if (text.empty() || text == "." || text == ".." || text.starts_with("../") ||
-        text.starts_with("/"))
-        throw Failure("the folder holds a path outside it");
-    return text;
-}
-
-/// Tells whether a file's extension is one that is stored, without case.
-bool stored_extension(std::string_view name) {
-    const std::string_view base = last_part(name);
-    const std::size_t dot = base.rfind('.');
-    if (dot == std::string_view::npos || dot == 0 || dot + 1 >= base.size())
-        return false;
-    const std::string extension = folded(base.substr(dot + 1));
-    static constexpr std::string_view stored[] = {
-        "png",
-        "jpg",
-        "jpeg",
-        "gif",
-        "ogg",
-        "mp3",
-        "zip",
-        "gz",
-        "bz2",
-        "xz",
-        "7z",
-        "oamod",
-        "oalang",
-        "oamap",
-    };
-    for (const std::string_view one : stored)
-        if (extension == one)
-            return true;
-    return false;
-}
-
-/// Returns how an item is stored.
-zip::Method method_of(const Item& item) {
-    if (item.folder || item.bytes == 0 || stored_extension(item.name))
-        return zip::Method::stored;
-    return zip::Method::deflated;
-}
 
 /// Tells whether a file name ends in an extension, compared without case.
 bool ends_with_extension(std::string_view name, std::string_view extension) {
@@ -470,7 +369,27 @@ find_source(const std::map<std::string, Source>& files, std::string_view folded_
     return found == files.end() ? nullptr : &found->second;
 }
 
-/// Returns the stems of maps the folder holds that have a Network schema.
+/// Tells whether a terrain file is version 0x4000.
+///
+/// @param bytes the file
+/// @return true when the first word is that version
+bool kingdoms_terrain(std::span<const uint8_t> bytes) {
+    return map_fit::first_word(bytes) == static_cast<uint32_t>(tnt::Version::kingdoms);
+}
+
+/// Tells whether a special is a start position, ignoring ASCII case.
+///
+/// @param what the special's kind
+/// @return true when it begins with StartPos
+bool start_position(std::string_view what) {
+    return folded(what).starts_with("startpos");
+}
+
+/// Returns the stems of maps the folder holds that can be played.
+///
+/// A Total Annihilation map needs a Network schema with a start position. A
+/// Kingdoms map is one whose OTA has a Map Data block, or whose terrain file
+/// is version 0x4000.
 std::vector<std::string> discover_stems(const std::map<std::string, Source>& files) {
     std::vector<std::string> discovered;
     for (const auto& [key, source] : files) {
@@ -483,10 +402,17 @@ std::vector<std::string> discover_stems(const std::map<std::string, Source>& fil
         const ota::ParseResult parsed = ota::parse(text);
         if (!parsed.ok() || !parsed.metadata)
             continue;
-        bool played = false;
-        for (const ota::Schema& schema : parsed.metadata->schemas) {
-            if (network_schema(schema.type) && !schema.start_positions.empty())
-                played = true;
+        bool played = parsed.metadata->kingdoms_map.has_value();
+        if (!played && key.size() > 4) {
+            const std::string tnt_key = key.substr(0, key.size() - 4) + ".tnt";
+            if (const Source* terrain = find_source(files, tnt_key))
+                played = kingdoms_terrain(read_file(terrain->path));
+        }
+        if (!played) {
+            for (const ota::Schema& schema : parsed.metadata->schemas) {
+                if (network_schema(schema.type) && !schema.start_positions.empty())
+                    played = true;
+            }
         }
         if (played)
             discovered.push_back(source.name);
@@ -798,12 +724,21 @@ crop_minimap(const tnt::Minimap& minimap, uint32_t attribute_width, uint32_t att
 }
 
 /// Builds one map's entry from its OTA, its TNT and the feature walk.
+///
+/// @param stem the map's stem
+/// @param ota_file the OTA
+/// @param tnt_file the TNT
+/// @param sections feature sections in the folder
+/// @param sources every file in the folder
+/// @param store the game, for terrain pictures it already has
+/// @return the map
 BuiltMap build_map(
     const std::string& stem,
     const Source& ota_file,
     const Source& tnt_file,
     const std::map<std::string, Section>& sections,
-    const std::map<std::string, Source>& sources
+    const std::map<std::string, Source>& sources,
+    const oa::AssetStore& store
 ) {
     const std::vector<uint8_t> ota_bytes = read_file(ota_file.path);
     const std::vector<uint8_t> tnt_bytes = read_file(tnt_file.path);
@@ -815,21 +750,42 @@ BuiltMap build_map(
             why = ota_parsed.error->message;
         throw Failure(stem + ": " + why);
     }
-    const tnt::ParseResult tnt_parsed = tnt::parse(tnt_bytes);
+    const bool kingdoms_file = kingdoms_terrain(tnt_bytes);
+    const bool kingdoms_map =
+        (ota_parsed.metadata && ota_parsed.metadata->kingdoms_map.has_value()) || kingdoms_file;
+    const tnt::ParseResult tnt_parsed =
+        kingdoms_map ? tnt::parse(tnt_bytes, tnt::Accepted::kingdoms) : tnt::parse(tnt_bytes);
     if (!tnt_parsed.ok() || !tnt_parsed.map) {
         std::string why = "could not be read";
         if (tnt_parsed.error && !tnt_parsed.error->message.empty())
             why = tnt_parsed.error->message;
         throw Failure(stem + ": " + why);
     }
+    std::vector<uint8_t> crt_bytes;
+    if (const Source* crt_file = find_source(sources, folded("maps/" + stem + ".crt")))
+        crt_bytes = read_file(crt_file->path);
     map_fit::MapUses uses;
     std::string error;
-    if (!map_fit::uses_of(ota_bytes, tnt_bytes, oa::data::defs::DataLayout{}, uses, &error))
+    if (!map_fit::uses_of(
+            ota_bytes,
+            tnt_bytes,
+            crt_bytes,
+            oa::data::defs::DataLayout{},
+            uses,
+            &error,
+            kingdoms_map ? map_fit::TerrainVersions::kingdoms
+                         : map_fit::TerrainVersions::total_annihilation
+        ))
         throw Failure(stem + ": " + error);
 
     const ota::MapMetadata& metadata = *ota_parsed.metadata;
     BuiltMap built;
     built.entry.stem = stem;
+    built.kingdoms = kingdoms_map;
+    built.kingdom = metadata.kingdom;
+    if (built.kingdom.find('/') != std::string::npos ||
+        built.kingdom.find('\\') != std::string::npos)
+        throw Failure(stem + ": the kingdom name is not a file name");
     built.entry.title = metadata.mission_name.empty() ? stem : metadata.mission_name;
     const std::size_t kept = oa::base::text::whole_character_bytes(
         metadata.mission_description, map_pack::most_description_bytes
@@ -837,16 +793,26 @@ BuiltMap build_map(
     built.entry.description = metadata.mission_description.substr(0, kept);
 
     std::size_t most_starts = 0;
-    bool any_network = false;
-    for (const ota::Schema& schema : metadata.schemas) {
-        if (!network_schema(schema.type))
-            continue;
-        any_network = true;
-        most_starts = std::max(most_starts, schema.start_positions.size());
+    if (built.kingdoms && metadata.kingdoms_map) {
+        for (const ota::MapMarker& special : metadata.kingdoms_map->specials) {
+            if (start_position(special.special_what))
+                ++most_starts;
+        }
     }
-    if (!any_network)
-        throw Failure(stem + " has no Network schema");
-    if (most_starts < 2 || most_starts > static_cast<std::size_t>(map_pack::most_players))
+    bool any_network = false;
+    if (!built.kingdoms) {
+        for (const ota::Schema& schema : metadata.schemas) {
+            if (!network_schema(schema.type))
+                continue;
+            any_network = true;
+            most_starts = std::max(most_starts, schema.start_positions.size());
+        }
+        if (!any_network)
+            throw Failure(stem + " has no Network schema");
+    }
+    const bool counted =
+        most_starts >= 2 && most_starts <= static_cast<std::size_t>(map_pack::most_players);
+    if (!built.kingdoms && !counted)
         throw Failure(
             stem + " has " + std::to_string(most_starts) +
             " start positions in its Network schemas; a map is for 2 to 10 players"
@@ -854,18 +820,20 @@ BuiltMap build_map(
     const PermittedCounts counts = permitted_counts(metadata.permitted_player_counts);
     if (counts.accepted) {
         built.entry.players = counts.largest;
-        if (static_cast<std::size_t>(counts.largest) > most_starts) {
+        if (counted && static_cast<std::size_t>(counts.largest) > most_starts) {
             built.player_note = stem + ": numplayers lists " + std::to_string(counts.largest) +
                                 " players, more than its " + std::to_string(most_starts) +
                                 " start positions; using " + std::to_string(counts.largest);
         }
-    } else {
+    } else if (counted) {
         built.entry.players = static_cast<int32_t>(most_starts);
         if (counts.stated) {
             built.player_note = stem + ": numplayers '" + metadata.permitted_player_counts +
                                 "' does not list whole numbers from 2 to 10; using " +
                                 std::to_string(most_starts) + " start positions";
         }
+    } else {
+        throw Failure(stem + " has no player count; a map is for 2 to 10 players");
     }
 
     const uint32_t width = map_side(tnt_parsed.map->attribute_width);
@@ -886,6 +854,26 @@ BuiltMap build_map(
 
     std::map<std::string, std::string> extra;
     walk_uses(uses, sections, sources, extra, built.needs);
+    for (const std::string& path : uses.terrain) {
+        bool provided = false;
+        try {
+            provided = store.provided_above_pack_layer(path);
+        } catch (const std::exception& caught) {
+            throw Failure(stem + ": " + path + " could not be read: " + caught.what());
+        }
+        if (const Source* picture = find_source(sources, folded(path));
+            picture != nullptr && !provided)
+            add_file(extra, picture->name);
+        else
+            add_need(built.needs, path);
+    }
+    if (built.kingdoms) {
+        for (const char* extension : {".crt", ".txt", ".tdf"}) {
+            if (const Source* sibling =
+                    find_source(sources, folded("maps/" + stem + std::string(extension))))
+                add_file(extra, sibling->name);
+        }
+    }
     std::vector<std::string> walked;
     walked.reserve(extra.size());
     for (const auto& [key, path] : extra) {
@@ -907,11 +895,12 @@ BuiltMap build_map(
     return built;
 }
 
-/// Reads the game's palette. The file itself is never packed.
-std::vector<uint8_t> load_palette(const fs::path& game_dir) {
+/// Reads palettes/palette.pal. The file itself is never packed.
+///
+/// @param store the game
+/// @return 256 colours, four bytes each
+std::vector<uint8_t> load_palette(oa::AssetStore& store) {
     try {
-        oa::AssetStore store(game_dir);
-        store.discover(oa::DiscoveryPlan{});
         const oa::AssetData data = store.read("palettes/palette.pal");
         if (data.bytes.size() != oa::PaletteBytes{}.size())
             throw Failure("palettes/palette.pal is not a palette of 256 colours");
@@ -921,6 +910,36 @@ std::vector<uint8_t> load_palette(const fs::path& game_dir) {
     } catch (const std::exception& error) {
         throw Failure(std::string("the game's palette could not be read: ") + error.what());
     }
+}
+
+/// Reads one kingdom's palette picture. The file itself is never packed.
+///
+/// @param store the game
+/// @param kingdom the kingdom's name, with no slash
+/// @return 256 colours, four bytes each
+std::vector<uint8_t> load_kingdom_palette(oa::AssetStore& store, const std::string& kingdom) {
+    const std::string path = "palettes/" + kingdom + ".pcx";
+    try {
+        const oa::AssetData data = store.read(path);
+        const auto decoded = oa::decode_pcx(data.bytes);
+        if (!decoded.ok() || !decoded.value || !decoded.value->palette)
+            throw Failure(path + " is not a palette");
+        const oa::PaletteBytes& colours = *decoded.value->palette;
+        return {colours.begin(), colours.end()};
+    } catch (const Failure&) {
+        throw;
+    } catch (const std::exception& error) {
+        throw Failure(path + " could not be read: " + error.what());
+    }
+}
+
+/// A header that names only Total Annihilation, the default a folder leaves.
+///
+/// @param games the ids
+/// @return true for that game's id, or for a list the folder did not write
+bool only_total_annihilation(const std::vector<std::string>& games) {
+    return games.empty() ||
+           (games.size() == 1 && games[0] == oa::platform::total_annihilation().id);
 }
 
 /// Writes one minimap share as an 8-bit palette PNG.
@@ -1166,21 +1185,65 @@ int pack_map(const PackMapRequest& request, Output& output) {
     std::vector<tdf::OwnedDocument> documents;
     const std::map<std::string, Section> sections = feature_index(sources, documents);
 
+    std::unique_ptr<oa::AssetStore> store;
+    try {
+        store = std::make_unique<oa::AssetStore>(*request.game_dir);
+        if (oa::inspect_kingdoms_install(*request.game_dir).present)
+            store->discover(oa::kingdoms_discovery_plan());
+        else
+            store->discover(oa::app::discovery_plan_from(oa::platform::game_in_play()));
+    } catch (const std::exception& error) {
+        throw Failure(std::string("the game could not be read: ") + error.what());
+    }
+
     std::vector<BuiltMap> maps;
     maps.reserve(stems.size());
     const std::vector<FolderFields> given = folder_fields(manifest_bytes);
     for (const std::string& stem : stems) {
         const auto [ota_file, tnt_file] = require_map_files(sources, stem);
-        BuiltMap built = build_map(stem, *ota_file, *tnt_file, sections, sources);
+        BuiltMap built = build_map(stem, *ota_file, *tnt_file, sections, sources, *store);
         apply_folder(built, header, given);
         maps.push_back(std::move(built));
     }
 
-    const std::vector<uint8_t> palette = load_palette(*request.game_dir);
+    bool every_kingdoms = !maps.empty();
+    for (const BuiltMap& map : maps) {
+        if (!map.kingdoms)
+            every_kingdoms = false;
+    }
+    if (every_kingdoms) {
+        // A folder that left supportedGames out reads as Total Annihilation.
+        // One that wrote that game named it, and is refused like any other game.
+        if (!map_pack::kingdoms_pack(header.supported_games)) {
+            if (!header.supported_games_written && only_total_annihilation(header.supported_games))
+                header.supported_games = {std::string(oa::platform::kingdoms().id)};
+            else
+                throw Failure(
+                    "these maps are for Total Annihilation: Kingdoms, and oamap.yaml names "
+                    "another game"
+                );
+        }
+        const oa::platform::GameIdentity& totala = oa::platform::total_annihilation();
+        if (header.requires_base.empty() || header.requires_base == totala.profile_id ||
+            header.requires_base == totala.id)
+            header.requires_base.clear();
+    }
+
+    std::optional<std::vector<uint8_t>> palette;
     for (BuiltMap& map : maps) {
         if (!map.crop)
             continue;
-        std::vector<uint8_t> encoded = preview_png(palette, *map.crop, map.entry.stem);
+        std::vector<uint8_t> kingdom_palette;
+        const std::vector<uint8_t>* colours = nullptr;
+        if (!map.kingdom.empty()) {
+            kingdom_palette = load_kingdom_palette(*store, map.kingdom);
+            colours = &kingdom_palette;
+        } else {
+            if (!palette)
+                palette = load_palette(*store);
+            colours = &*palette;
+        }
+        std::vector<uint8_t> encoded = preview_png(*colours, *map.crop, map.entry.stem);
         map.entry.preview = "previews/" + map.entry.stem + ".png";
         map.crop->pixels = std::move(encoded);
     }

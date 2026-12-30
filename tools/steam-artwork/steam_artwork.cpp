@@ -163,7 +163,7 @@ void print_usage(std::ostream& out) {
 /// @param height rows
 /// @param colour the colour every pixel takes
 /// @return the picture
-Picture filled(int32_t width, int32_t height, game_files::Colour colour) {
+Picture filled(int32_t width, int32_t height, oa::ui::paint::Rgba colour) {
     Picture picture{width, height, {}};
     picture.rgba.resize(
         static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * pixel_bytes
@@ -408,7 +408,7 @@ void draw_over(Picture& canvas, const Picture& layer, int32_t left, int32_t top)
 /// @param centre_y the glow's centre row
 /// @param radius how far the glow reaches, in pixels
 void draw_glow(Picture& canvas, int32_t centre_x, int32_t centre_y, float radius) {
-    const game_files::Colour colour = game_files::line_colour;
+    const oa::ui::paint::Rgba colour = game_files::line_colour.in(oa::ui::kit::olive_tones);
     for (int32_t y = 0; y < canvas.height; ++y) {
         for (int32_t x = 0; x < canvas.width; ++x) {
             const float distance =
@@ -434,7 +434,7 @@ void fill_rect(
     int32_t top,
     int32_t width,
     int32_t height,
-    game_files::Colour colour
+    oa::ui::paint::Rgba colour
 ) {
     for (int32_t y = top; y < top + height; ++y)
         for (int32_t x = left; x < left + width; ++x)
@@ -534,7 +534,7 @@ void draw_line(
     const DrawnLine& line,
     int32_t left,
     int32_t top,
-    game_files::Colour colour,
+    oa::ui::paint::Rgba colour,
     float opacity
 ) {
     const text_font::Coverage& coverage = line.coverage;
@@ -566,7 +566,7 @@ void draw_outline(
     Picture& canvas, const DrawnLine& line, int32_t left, int32_t top, int32_t radius
 ) {
     const text_font::Coverage& coverage = line.coverage;
-    const game_files::Colour colour = game_files::background_colour;
+    const oa::ui::paint::Rgba colour = game_files::background_colour.in(oa::ui::kit::olive_tones);
     for (int32_t y = -radius; y < coverage.height + radius; ++y) {
         for (int32_t x = -radius; x < coverage.width + radius; ++x) {
             uint8_t widest = 0;
@@ -627,7 +627,9 @@ int32_t draw_name_lines(
             {0, 0, 0, 255},
             shadow_opacity
         );
-        draw_line(canvas, line, left, row, game_files::text_colour, 1.0f);
+        draw_line(
+            canvas, line, left, row, game_files::text_colour.in(oa::ui::kit::olive_tones), 1.0f
+        );
         row += line.ink.height + gap;
     }
     return row - gap;
@@ -639,7 +641,9 @@ int32_t draw_name_lines(
 /// @param stack the fonts
 /// @return the picture; empty when the fonts draw nothing
 std::optional<Picture> make_portrait(const Picture& icon, text_font::FontStack& stack) {
-    Picture canvas = filled(portrait_width, portrait_height, game_files::background_colour);
+    Picture canvas = filled(
+        portrait_width, portrait_height, game_files::background_colour.in(oa::ui::kit::olive_tones)
+    );
     const int32_t centre_x = portrait_width / 2;
     draw_glow(canvas, centre_x, portrait_icon_top + portrait_icon / 2, portrait_icon * glow_radius);
     draw_over(
@@ -658,7 +662,7 @@ std::optional<Picture> make_portrait(const Picture& icon, text_font::FontStack& 
         bottom + accent_gap,
         accent_width,
         accent_height,
-        game_files::green_colour
+        game_files::green_colour.in(oa::ui::kit::olive_tones)
     );
     return canvas;
 }
@@ -669,7 +673,8 @@ std::optional<Picture> make_portrait(const Picture& icon, text_font::FontStack& 
 /// @param stack the fonts
 /// @return the picture; empty when the fonts draw nothing
 std::optional<Picture> make_wide(const Picture& icon, text_font::FontStack& stack) {
-    Picture canvas = filled(wide_width, wide_height, game_files::background_colour);
+    Picture canvas =
+        filled(wide_width, wide_height, game_files::background_colour.in(oa::ui::kit::olive_tones));
     const int32_t icon_top = (wide_height - wide_icon) / 2;
     draw_glow(canvas, wide_icon_left + wide_icon / 2, wide_height / 2, wide_icon * glow_radius);
     draw_over(canvas, scaled(icon, wide_icon, wide_icon), wide_icon_left, icon_top);
@@ -685,7 +690,7 @@ std::optional<Picture> make_wide(const Picture& icon, text_font::FontStack& stac
         bottom + accent_gap,
         accent_width,
         accent_height,
-        game_files::green_colour
+        game_files::green_colour.in(oa::ui::kit::olive_tones)
     );
     return canvas;
 }
@@ -696,7 +701,8 @@ std::optional<Picture> make_wide(const Picture& icon, text_font::FontStack& stac
 /// @param icon the icon
 /// @return the picture
 Picture make_hero(const Picture& icon) {
-    Picture canvas = filled(hero_width, hero_height, game_files::background_colour);
+    Picture canvas =
+        filled(hero_width, hero_height, game_files::background_colour.in(oa::ui::kit::olive_tones));
     draw_glow(canvas, hero_icon_centre_x, hero_height / 2, hero_icon * glow_radius);
     draw_over(
         canvas,
@@ -729,7 +735,9 @@ std::optional<Picture> make_logo(const Picture& icon, text_font::FontStack& stac
     int32_t row = (logo_height - name_height(lines)) / 2;
     for (const DrawnLine& line : lines) {
         draw_outline(canvas, line, name_left, row, logo_outline_radius);
-        draw_line(canvas, line, name_left, row, game_files::text_colour, 1.0f);
+        draw_line(
+            canvas, line, name_left, row, game_files::text_colour.in(oa::ui::kit::olive_tones), 1.0f
+        );
         row += line.ink.height + gap;
     }
     return canvas;
@@ -740,7 +748,8 @@ std::optional<Picture> make_logo(const Picture& icon, text_font::FontStack& stac
 /// @param icon the icon
 /// @return the picture
 Picture make_icon(const Picture& icon) {
-    Picture canvas = filled(icon_size, icon_size, game_files::background_colour);
+    Picture canvas =
+        filled(icon_size, icon_size, game_files::background_colour.in(oa::ui::kit::olive_tones));
     const int32_t inner = icon_size - 2 * icon_margin;
     draw_over(canvas, scaled(icon, inner, inner), icon_margin, icon_margin);
     return canvas;

@@ -262,6 +262,12 @@ mutator_digest(const Loadout& loadout, const base::sha256::Digest& layer);
     const base::sha256::Digest& sim_hash, const std::optional<base::sha256::Digest>& mutators
 );
 
+/// The mutators in play, as `id version` entries joined by `, `.
+///
+/// @param loadout the mutators in play
+/// @return those entries, or empty when no mutator plays
+[[nodiscard]] std::string mutators_in_play(const Loadout& loadout);
+
 /// Writes one option's value as the options text spells it.
 ///
 /// A toggle is `true` or `false`. Anything holding a number (a number

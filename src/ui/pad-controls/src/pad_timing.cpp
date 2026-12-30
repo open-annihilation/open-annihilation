@@ -124,20 +124,61 @@ float HoldTimer::progress(uint64_t now_ms, uint32_t hold_ms) const noexcept {
 
 uint32_t MenuRepeat::press(uint64_t now_ms) noexcept {
     down_ = true;
-    next_ms_ = now_ms + menu_repeat_delay_ms;
+    next_ms_ = now_ms + delay_ms_;
     return 1;
 }
 
 uint32_t MenuRepeat::advance(uint64_t now_ms) noexcept {
     if (!down_ || now_ms < next_ms_)
         return 0;
-    const uint64_t due = 1 + (now_ms - next_ms_) / menu_repeat_interval_ms;
-    next_ms_ += due * menu_repeat_interval_ms;
+    const uint64_t due = 1 + (now_ms - next_ms_) / interval_ms_;
+    next_ms_ += due * interval_ms_;
     return static_cast<uint32_t>(std::min<uint64_t>(due, menu_repeat_most_steps));
 }
 
 void MenuRepeat::release() noexcept {
     down_ = false;
+}
+
+void MenuRepeat::use(uint32_t delay_ms, uint32_t interval_ms) noexcept {
+    delay_ms_ = delay_ms == 0 ? menu_repeat_delay_ms : delay_ms;
+    interval_ms_ = interval_ms == 0 ? menu_repeat_interval_ms : interval_ms;
+}
+
+MenuWay menu_way(Vec2 stick) noexcept {
+    MenuWay way{};
+    if (std::hypot(stick.x, stick.y) < menu_step_deflection)
+        return way;
+    if (std::fabs(stick.x) >= std::fabs(stick.y))
+        way.x = stick.x < 0.0f ? -1 : 1;
+    else
+        way.y = stick.y < 0.0f ? -1 : 1;
+    return way;
+}
+
+Action menu_focus_action(MenuWay way) noexcept {
+    if (way.x < 0)
+        return Action::focus_left;
+    if (way.x > 0)
+        return Action::focus_right;
+    return way.y < 0 ? Action::focus_up : Action::focus_down;
+}
+
+uint32_t menu_repeat_steps(
+    int8_t& way_x, int8_t& way_y, MenuRepeat& repeat, MenuWay way, uint64_t now_ms
+) noexcept {
+    if (way.x == 0 && way.y == 0) {
+        way_x = 0;
+        way_y = 0;
+        repeat.release();
+        return 0;
+    }
+    if (way.x != way_x || way.y != way_y) {
+        way_x = way.x;
+        way_y = way.y;
+        return repeat.press(now_ms);
+    }
+    return repeat.advance(now_ms);
 }
 
 uint8_t DoubleClick::press(uint64_t now_ms, Vec2 at, float px_per_point) noexcept {

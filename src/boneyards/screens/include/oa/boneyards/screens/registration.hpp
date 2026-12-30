@@ -5,6 +5,7 @@
 // call that opens that address in the system browser.
 #pragma once
 
+#include "oa/boneyards/service.hpp"
 #include "oa/boneyards/utf8.hpp"
 
 #include <cstddef>
@@ -100,9 +101,9 @@ void registration_open_browser(RegistrationConsole* console);
 /// @param address page to open; null opens nothing
 void registration_open_address(const char* address);
 
-// A name is 3 to 15 characters. The status list holds four lines.
+// A name is 3 to 16 characters. The status list holds four lines.
 inline constexpr int32_t kRegistrationNameMin = 3;
-inline constexpr int32_t kRegistrationNameMax = 15;
+inline constexpr int32_t kRegistrationNameMax = kPlayerNameCharacters;
 inline constexpr int32_t kRegistrationStatusLines = 4;
 inline constexpr int32_t kRegistrationStatusBytes = 80;
 
@@ -136,7 +137,9 @@ inline constexpr int32_t name_taken = 3;
 
 // The in-game registration form: the fields, the check that last ran, and the
 // status lines the form is showing. `sending` is 1 while a request is out.
-// `status_bright` is the line drawn in the bright colour, or -1.
+// `status_bright` is the line drawn in the bright colour, or -1. `single_entry`
+// is 1 for a form without a second password and without the Rules of Conduct,
+// which checks neither.
 struct RegistrationForm {
     char name[oa::boneyards::utf8::bytes_for(static_cast<std::size_t>(kRegistrationNameMax))];
     char password[48];
@@ -150,13 +153,15 @@ struct RegistrationForm {
     int32_t check;
     int32_t status_count;
     int32_t status_bright;
+    int32_t single_entry{};
     char status[kRegistrationStatusLines][kRegistrationStatusBytes];
 };
 
 /// Clears a registration form.
 ///
 /// Core starts selected, the Rules of Conduct are not accepted, and the
-/// status lines ask for a name. Nothing is being sent.
+/// status lines ask for a name. Nothing is being sent. A name has up to
+/// kRegistrationNameMax characters, and the password is entered twice.
 ///
 /// @param[out] form form to clear; null is ignored
 void registration_form_init(RegistrationForm* form);

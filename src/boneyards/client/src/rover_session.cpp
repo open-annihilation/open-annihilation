@@ -16,13 +16,16 @@
 #include "oa/boneyards/rover_string.hpp"
 #include "oa/rover/launch_overlay.h"
 #include "handlers.h"
+#include "slots.h"
 #include "record.h"
 #include "lobby.h"
 #include "sector_fetch.h"
 #include "servers.h"
+#include "oa/boneyards/screens/login.hpp"
 #include "oa/boneyards/screens/profile.hpp"
 #include "oa/platform/files.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <cstdio>
@@ -33,6 +36,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace oa::boneyards {
 namespace {
@@ -134,9 +138,7 @@ constexpr const char* kLoginFailedText = "Unable to login to Boneyards, try agai
 // Core Prime's result for a registered account whose email address is not confirmed yet. The 3.1c
 // client shows kLoginFailedText for it, as for every result it does not explain.
 constexpr int32_t kEmailUnconfirmedResult = 9;
-constexpr const char* kContactText = "Contact Established";
 constexpr const char* kNoContactText = "Server Not responding";
-constexpr const char* kClearanceText = "Verifying Clearance";
 constexpr const char* kTryAgainText = "Try a different server or come back later";
 constexpr const char* kDossierFailedText = "Unable to access dossier, Login Aborted";
 
@@ -157,6 +159,18 @@ constexpr int kBattleDisconnectRepeats = 3;
 // The system alert fields a page and a notification carry.
 constexpr const char* kAlertUserIdKey = "user_id";
 constexpr const char* kNotificationTypeKey = "notification_type";
+
+/// The fields that name an invitation's house.
+struct InvitationKeys {
+    const char* house_id{};
+    const char* name{};
+    const char* crest{};
+};
+
+constexpr InvitationKeys kDossierInvitationKeys{
+    "HOUSE_INVITE_ID", "HOUSE_INVITE_NAME", "HOUSE_INVITE_CREST"
+};
+constexpr InvitationKeys kAlertInvitationKeys{"house_id", "house_name", "crest"};
 
 // A guest (no password) is known locally by the name with this prefix.
 constexpr const char* kGuestNamePrefix = "?_";
@@ -238,6 +252,24 @@ void read_side_field(RoverPropertyBag* properties, const char* key, char* slot, 
     *slot = letter != '\0' ? letter : when_absent;
 }
 
+/// Reads the house that invites the player.
+///
+/// @param properties bag of the dossier or the alert
+/// @param keys the bag's names for the house's fields
+/// @return the house; its id is 0 when the bag names none
+HouseInvitation read_invitation(RoverPropertyBag* properties, const InvitationKeys& keys) {
+    HouseInvitation invitation;
+    if (!rover_call_get_field_uint(properties, keys.house_id, &invitation.house_id) ||
+        invitation.house_id == 0)
+        return {};
+    (void)rover_call_get_field_uint(properties, keys.crest, &invitation.crest);
+    RoverString name{};
+    if (rover_call_get_field_string(properties, keys.name, &name))
+        copy_bounded(invitation.name, sizeof invitation.name, rover_string_text(&name));
+    rover_string_release(&name, true);
+    return invitation;
+}
+
 /// Takes the dossier fields the game keeps.
 ///
 /// Records whether USER_STATUS is Admin or Beta Tester, the login name
@@ -265,6 +297,7 @@ void read_dossier(RoverSession* s, RoverPropertyBag* properties) {
     if (!rover_call_get_field_int(properties, kAllegianceLockedKey, &locked))
         locked = 0;
     s->record.allegiance_locked = locked != 0 ? 1 : 0;
+    s->record.invitation = read_invitation(properties, kDossierInvitationKeys);
     rover_string_release(&login_name, true);
 }
 
@@ -304,7 +337,7 @@ void ROVER_CALL on_login_progress(
         return;
     case LoginStage::contact:
         if (result == kLoginAccepted) {
-            show_login_status(s, kContactText);
+            show_login_status(s, screens::kLoginContactText);
             return;
         }
         if (message != nullptr) {
@@ -316,7 +349,7 @@ void ROVER_CALL on_login_progress(
         break;
     case LoginStage::clearance:
         if (result == kLoginAccepted) {
-            show_login_status(s, kClearanceText);
+            show_login_status(s, screens::kLoginClearanceText);
             return;
         }
         show_login_status(s, kRelayFailedText);
@@ -352,9 +385,10 @@ void ROVER_CALL on_login_progress(
 /// Takes the dossier requested after login.
 ///
 /// Without it the login is aborted (logged out, then reset). With it the
-/// dossier fields are read and, when the area name can be asked for, the
-/// sector request is begun. The session stays logged in until the idle tick
-/// settles that request. A disconnect or a reset during the wait cancels it.
+/// dossier fields are read and, when the game has sector maps and the area
+/// name can be asked for, the sector request is begun. The session stays
+/// logged in until the idle tick settles that request. A disconnect or a reset
+/// during the wait cancels it.
 /// The console's half, stopping the Main Frame's activity light and storing
 /// BetaLoginUX, runs in the status widget's session event.
 ///
@@ -366,8 +400,10 @@ void ROVER_CALL on_dossier(bool ok, RoverPropertyBag* properties) {
         show_login_status(s, kDossierFailedText);
         rover_call_send_logout(static_cast<int32_t>(s->record.user_id), reset_login);
     } else {
-        const char* area = rover_call_match_area_name();
-        const bool waiting = rover_session_begin_sector_fetch(s->record.area_id, area);
+        // A game without sector maps asks the service for none.
+        const bool waiting =
+            oa::rover::active_profile().has_sectors &&
+            rover_session_begin_sector_fetch(s->record.area_id, rover_call_match_area_name());
         if (!waiting && s->record.level == SessionLevel::logged_in)
             s->record.level = SessionLevel::dossier_loaded;
     }
@@ -379,7 +415,7 @@ void ROVER_CALL on_dossier(bool ok, RoverPropertyBag* properties) {
 /// kind reads.
 ///
 /// A page reads its user_id (0 when the bag has none), a notification its
-/// notification_type.
+/// notification_type, and an invitation into a house that house too.
 ///
 /// @param kind AlertKind value
 /// @param text alert text
@@ -389,6 +425,7 @@ void ROVER_CALL on_system_alert(int32_t kind, const char* text, void* fields) {
     auto* bag = static_cast<RoverPropertyBag*>(fields);
     AlertReport alert{kind, text, 0, ""};
     RoverString notification_type{};
+    HouseInvitation invitation;
     if (kind == static_cast<int32_t>(AlertKind::page)) {
         (void)rover_call_get_field_uint(bag, kAlertUserIdKey, &alert.sender_id);
     } else if (
@@ -396,6 +433,10 @@ void ROVER_CALL on_system_alert(int32_t kind, const char* text, void* fields) {
         rover_call_get_field_string(bag, kNotificationTypeKey, &notification_type)
     ) {
         alert.notification_type = rover_string_text(&notification_type);
+        if (std::strcmp(alert.notification_type, kHouseInvitationNotification) == 0) {
+            invitation = read_invitation(bag, kAlertInvitationKeys);
+            alert.invitation = invitation.house_id != 0 ? &invitation : nullptr;
+        }
     }
     if (s->events.system_alert != nullptr)
         s->events.system_alert(s->events.user, &alert);
@@ -473,6 +514,7 @@ void ROVER_CALL release_client() {
     clear_match_notices();
     rover_quickplay_set_handlers(nullptr, nullptr, nullptr, nullptr);
     clear_quick_notices();
+    rover_house_set_handler(nullptr);
     s->pump_enabled = 0;
     s->record.level = SessionLevel::offline;
     publish(s);
@@ -489,7 +531,12 @@ bool service_network_available(void*) {
 // Loads, attaches and activates the client module; the session then pumps.
 ActivationResult service_activate(void* user) {
     auto* s = static_cast<RoverSession*>(user);
-    if (!rover_module_load())
+    // rover_module_load() binds the 82-slot client wrapper table using Total Annihilation's
+    // handshake pair; switch to the session's profile once the table is bound.
+    oa::rover::set_active_profile(nullptr);
+    const bool loaded = rover_module_load();
+    oa::rover::set_active_profile(s->has_profile ? &s->profile : nullptr);
+    if (!loaded)
         return ActivationResult::module_missing;
     if (!rover_call_attach())
         return ActivationResult::attach_failed;
@@ -524,7 +571,7 @@ ServiceResult service_login(void* user, const LoginRequest* request) {
     auto* s = static_cast<RoverSession*>(user);
     s->yard_host[0] = '\0';
     copy_name(s->record.user_name, sizeof s->record.user_name, request->user_name);
-    copy_name(s->password, sizeof s->password, request->password);
+    utf8::copy(s->password, sizeof s->password, request->password, kPasswordCharacters);
     const char* server = request->server_name != nullptr ? request->server_name : "";
     (void)rover_call_start_login(
         server, s->record.user_name, s->password, on_login_progress, on_system_alert, on_disconnect
@@ -703,6 +750,8 @@ void ROVER_CALL on_room_member(
     const char* allegiance
 ) {
     const RoverSession* s = &g_session;
+    uint32_t house_id = 0;
+    (void)rover_take_member_house(&house_id);
     if (s->events.room_member != nullptr)
         s->events.room_member(
             s->events.user,
@@ -714,6 +763,8 @@ void ROVER_CALL on_room_member(
             rank,
             allegiance
         );
+    if (s->events.member_house != nullptr)
+        s->events.member_house(s->events.user, static_cast<uint32_t>(user_id), house_id);
 }
 
 void ROVER_CALL on_chat_message(int32_t no_user_id, int32_t user_id, const char* text) {
@@ -728,6 +779,13 @@ void ROVER_CALL on_room_left(bool failed) {
     const RoverSession* s = &g_session;
     if (s->events.room_left != nullptr)
         s->events.room_left(s->events.user, failed);
+}
+
+void ROVER_CALL
+on_area_listed(uint32_t* area_id, const char* name, int32_t activity, int32_t last) {
+    const RoverSession* s = &g_session;
+    if (s->events.area_listed != nullptr)
+        s->events.area_listed(s->events.user, *area_id, name, activity, last != 0);
 }
 
 void ROVER_CALL on_room_created(uint32_t* area_id, uint32_t* room_id, const char* name) {
@@ -804,6 +862,138 @@ void ROVER_CALL on_battle_report(
         s->events.battle_report(s->events.user, &report);
 }
 
+// Fields of a Kingdoms battle's bags.
+constexpr const char* kBagSkill = "skill";
+constexpr const char* kBagPlayers = "players";
+constexpr const char* kBagOnDeath = "on_death";
+constexpr const char* kBagFifthRace = "5th_race";
+constexpr const char* kBagPasswordRequired = "password_required";
+constexpr const char* kBagHostSide = "host_alleg";
+constexpr const char* kBagMission = "mission";
+constexpr std::size_t kBagTextCapacity = 0x80;
+
+/// Reads a signed field of a bag.
+///
+/// @param bag bag to read
+/// @param key field name
+/// @param fallback value of a field the bag lacks
+/// @return the field's value
+int32_t bag_number(RoverPropertyBag* bag, const char* key, int32_t fallback) {
+    int32_t value = fallback;
+    return rover_call_get_field_int(bag, key, &value) ? value : fallback;
+}
+
+/// Reads a text field of a bag.
+///
+/// @param bag bag to read
+/// @param key field name
+/// @param[out] out the text, cut to fit; unchanged when the bag lacks the field
+/// @return false when the bag lacks the field
+bool bag_text(RoverPropertyBag* bag, const char* key, char (&out)[kBagTextCapacity]) {
+    RoverString value{};
+    const bool found = rover_call_get_field_string(bag, key, &value);
+    if (found)
+        copy_bounded(out, sizeof out, rover_string_text(&value));
+    rover_string_release(&value, true);
+    return found;
+}
+
+/// Returns the number-of-players selector of a player count: 0 two, 1 three, 2 four, 3 any other.
+int32_t players_selector(int32_t count) {
+    return count >= 2 && count <= 4 ? count - 2 : 3;
+}
+
+/// Returns the player count a number-of-players selector stands for.
+int32_t players_count(int32_t selector) {
+    return selector >= 0 && selector <= 2 ? selector + 2 : 1;
+}
+
+/// Reports a Kingdoms battle list row.
+///
+/// @quirk The side is 2 for a host side sent as "1", and 1 for every other text.
+void ROVER_CALL on_battle_listed(
+    int32_t change,
+    const char* game_id,
+    const char* name,
+    int32_t type,
+    int32_t forming,
+    RoverPropertyBag* fields
+) {
+    const RoverSession* s = &g_session;
+    if (s->events.battle_listed == nullptr)
+        return;
+    BattleListing battle{};
+    battle.change = change;
+    battle.game_id = game_id;
+    battle.name = name;
+    battle.type = type;
+    battle.forming = forming;
+    battle.has_password = bag_number(fields, kBagPasswordRequired, 0) != 0;
+    battle.player_count = bag_number(fields, kBagPlayers, -1);
+    char side[kBagTextCapacity]{};
+    if (bag_text(fields, kBagHostSide, side))
+        battle.side = std::strcmp(side, "1") == 0 ? 2 : 1;
+    battle.fifth_race = bag_number(fields, kBagFifthRace, 0) != 0;
+    s->events.battle_listed(s->events.user, &battle);
+}
+
+/// Reports a Kingdoms battle's intel.
+void ROVER_CALL on_battle_intel_fields(
+    const char* game_id,
+    uint32_t user_id,
+    const char* user_name,
+    int32_t has_password,
+    int32_t failed,
+    RoverPropertyBag* fields
+) {
+    const RoverSession* s = &g_session;
+    if (s->events.battle_intel == nullptr)
+        return;
+    char mission[kBagTextCapacity]{};
+    (void)bag_text(fields, kBagMission, mission);
+    const BattleIntel intel{
+        game_id,
+        user_id,
+        user_name,
+        has_password,
+        mission,
+        bag_number(fields, kBagSkill, -1),
+        players_selector(bag_number(fields, kBagPlayers, -1)),
+        bag_number(fields, kBagOnDeath, -1),
+        failed != 0,
+        bag_number(fields, kBagFifthRace, 0) != 0,
+        bag_number(fields, "game_time", 0),
+        bag_number(fields, kBagPlayers, -1)
+    };
+    s->events.battle_intel(s->events.user, &intel);
+}
+
+/// Reports one line of a Kingdoms battle's report.
+void ROVER_CALL on_battle_report_fields(
+    const char* game_id,
+    uint32_t user_id,
+    const char* user_name,
+    const char* message,
+    RoverPropertyBag* fields
+) {
+    const RoverSession* s = &g_session;
+    if (s->events.battle_report == nullptr)
+        return;
+    const BattleReport report{
+        game_id,
+        user_id,
+        bag_number(fields, "icon", 0),
+        user_name,
+        bag_number(fields, "kills", -1),
+        bag_number(fields, "losses", -1),
+        0,
+        0,
+        0,
+        message
+    };
+    s->events.battle_report(s->events.user, &report);
+}
+
 /// Reads the planet from a launch_game record.
 ///
 /// `area_id` is a type-U field, hexadecimal, as rover_hex_value reads it.
@@ -839,6 +1029,29 @@ uint32_t launch_wire_area(std::string_view wire) {
     return rover_hex_value(value_text);
 }
 
+/// Raises the launch event with the planet and the overlay fields the
+/// reply's own text carries. The overlay is current only for the call.
+///
+/// @param launch the reply's decoded fields
+void raise_launch(LaunchReport launch) {
+    const RoverSession* s = &g_session;
+    if (s->events.launch == nullptr)
+        return;
+    int32_t wire_length = 0;
+    const char* wire = rover_launch_wire(&wire_length);
+    const std::string_view wire_text =
+        wire != nullptr && wire_length > 0
+            ? std::string_view(wire, static_cast<std::size_t>(wire_length))
+            : std::string_view{};
+    launch.area_id = launch_wire_area(wire_text);
+    std::optional<OverlayLaunch> overlay;
+    if (!wire_text.empty())
+        overlay = parse_overlay_launch(wire_text);
+    set_current_overlay_launch(overlay.has_value() ? &(*overlay) : nullptr);
+    s->events.launch(s->events.user, &launch);
+    set_current_overlay_launch(nullptr);
+}
+
 void ROVER_CALL on_launch(
     const char* game_id,
     const char* session,
@@ -862,25 +1075,40 @@ void ROVER_CALL on_launch(
     int32_t team,
     int32_t result
 ) {
-    const RoverSession* s = &g_session;
-    int32_t wire_length = 0;
-    const char* wire = rover_launch_wire(&wire_length);
-    const std::string_view wire_text =
-        wire != nullptr && wire_length > 0
-            ? std::string_view(wire, static_cast<std::size_t>(wire_length))
-            : std::string_view{};
-    const uint32_t area_id = launch_wire_area(wire_text);
-    const LaunchReport launch{game_id,    session,     address,  password, creator, lock_options,
+    raise_launch(LaunchReport{game_id,    session,     address,  password, creator, lock_options,
                               mission,    playerlimit, deathopt, energy,   metal,   location,
                               los,        mapping,     maxunits, watching, cheats,  tournament,
-                              allegiance, team,        result,   area_id};
-    std::optional<OverlayLaunch> overlay;
-    if (!wire_text.empty())
-        overlay = parse_overlay_launch(wire_text);
-    set_current_overlay_launch(overlay.has_value() ? &(*overlay) : nullptr);
-    if (s->events.launch != nullptr)
-        s->events.launch(s->events.user, &launch);
-    set_current_overlay_launch(nullptr);
+                              allegiance, team,        result});
+}
+
+ServiceAnswer answer_from_bag(const char* command, RoverPropertyBag* bag);
+
+/// Reports the answer to a Kingdoms host or join request.
+void ROVER_CALL on_launch_fields(
+    const char* game_id,
+    const char* session,
+    const char* address,
+    const char* password,
+    int32_t result,
+    RoverPropertyBag* fields
+) {
+    char mission[kBagTextCapacity]{};
+    (void)bag_text(fields, kBagMission, mission);
+    LaunchReport launch{};
+    launch.game_id = game_id;
+    launch.session = session;
+    launch.address = address;
+    launch.password = password;
+    launch.creator = bag_number(fields, "creator", 0) != 0;
+    launch.mission = mission;
+    launch.playerlimit = bag_number(fields, "playerlimit", 0);
+    launch.deathopt = bag_number(fields, "deathopt", 0);
+    launch.allegiance = "";
+    launch.result = result;
+    launch.fifth_race = bag_number(fields, kBagFifthRace, 0) != 0;
+    const ServiceAnswer answer = answer_from_bag("launch_game", fields);
+    launch.fields = &answer;
+    raise_launch(launch);
 }
 
 void ROVER_CALL on_debriefing(uint32_t area_id, uint32_t room_id, bool first) {
@@ -897,6 +1125,11 @@ ServiceResult accepted(bool queued) {
 // The slots that return nothing queue whenever the table is bound.
 ServiceResult table_bound() {
     return accepted(rover_module_state()->table != nullptr);
+}
+
+ServiceResult service_request_areas(void*, uint32_t area_mask, uint32_t area_id) {
+    rover_call_request_areas(area_mask, area_id, on_area_listed);
+    return table_bound();
 }
 
 ServiceResult service_request_room_list(void*, uint32_t area_id) {
@@ -960,6 +1193,11 @@ ServiceResult service_page_user(void*, const char* user_name, const char* text) 
     return table_bound();
 }
 
+ServiceResult service_page_user_id(void*, uint32_t user_id, const char* text) {
+    rover_call_send_page_by_id(static_cast<int32_t>(user_id), text);
+    return table_bound();
+}
+
 ServiceResult service_create_room(
     void*, uint32_t area_id, const char* name, const char* description, const char* password
 ) {
@@ -1001,6 +1239,51 @@ ServiceResult service_host_game(void*, const HostGameRequest* request) {
 ServiceResult
 service_join_game(void*, uint32_t area_id, const char* game_id, const char* password) {
     return accepted(rover_call_join_game(area_id, game_id, password, on_launch, on_debriefing));
+}
+
+// Kingdoms' battle requests: the same requests through the slots that carry
+// a bag of fields.
+ServiceResult service_enter_battles_fields(void*, uint32_t area_id) {
+    return accepted(rover_call_enter_battles_fields(
+        area_id, on_battles_done, on_battle_listed, on_intel_message
+    ));
+}
+
+ServiceResult service_get_battle_fields(void*, uint32_t area_id, const char* game_id) {
+    return accepted(rover_call_get_battle_fields(
+        area_id, game_id, on_battle_intel_fields, on_battle_report_fields
+    ));
+}
+
+ServiceResult service_host_game_fields(void*, const HostGameRequest* request) {
+    RoverPropertyBag* fields = rover_call_create_property_bag();
+    if (fields == nullptr)
+        return ServiceResult::failed;
+    if (!request->players_only)
+        rover_call_set_field_int(fields, kBagSkill, request->skill);
+    rover_call_set_field_int(fields, kBagPlayers, players_count(request->players));
+    if (!request->players_only)
+        rover_call_set_field_int(fields, kBagOnDeath, request->commander_death);
+    if (request->fifth_race)
+        rover_call_set_field_int(fields, kBagFifthRace, 1);
+    const bool queued = rover_call_host_game_fields(
+        request->area_id,
+        request->game_mode,
+        request->name,
+        request->password,
+        fields,
+        on_launch_fields,
+        on_debriefing
+    );
+    rover_call_destroy_property_bag(fields);
+    return accepted(queued);
+}
+
+ServiceResult
+service_join_game_fields(void*, uint32_t area_id, const char* game_id, const char* password) {
+    return accepted(
+        rover_call_join_game_fields(area_id, game_id, password, on_launch_fields, on_debriefing)
+    );
 }
 
 const char* service_area_name(void*) {
@@ -1138,6 +1421,8 @@ ServiceResult service_fetch_file(void*, const char* url, char* dest_path, std::s
 // Fields of the locator's answer that the game's locator callback reads
 // from its bag before it formats the line.
 constexpr const char* kLocateAreaIdKey = "area_id";
+constexpr const char* kLocateChatAreaIdKey = "chat_area_id";
+constexpr uint32_t kCrusadesArea = 0x2000;
 constexpr const char* kLocateRoomIdKey = "room_id";
 constexpr const char* kLocateGameIdKey = "game_id";
 constexpr const char* kLocatePassRequiredKey = "pass_req";
@@ -1160,13 +1445,25 @@ void read_bag_text(RoverPropertyBag* bag, const char* key, char* out, std::size_
 
 // Rover's end of the locator callback: the answer's code and name, and the
 // numbers (0 when absent) and texts (empty when absent) the game reads from
-// its bag; the user id and icon are not used.
-void ROVER_CALL
-on_user_located(int32_t loc_code, uint32_t, const char* name, int32_t, RoverPropertyBag* fields) {
+// its bag.
+void ROVER_CALL on_user_located(
+    int32_t loc_code, uint32_t user_id, const char* name, int32_t icon, RoverPropertyBag* fields
+) {
     LocateReport report{};
     report.status = loc_code;
+    report.user_id = user_id;
+    report.user_icon = icon;
     copy_bounded(report.user_name, sizeof report.user_name, name);
     rover_call_get_field_uint(fields, kLocateAreaIdKey, &report.area_id);
+    const auto status = static_cast<LocateStatus>(loc_code);
+    if (g_session.profile.has_attach_with_settings &&
+        (status == LocateStatus::examining_battles || status == LocateStatus::in_battle)) {
+        // A battle can have an ordinary area while its chat is in the Crusades.
+        uint32_t chat_area_id{};
+        if (rover_call_get_field_uint(fields, kLocateChatAreaIdKey, &chat_area_id) &&
+            (chat_area_id & kCrusadesArea) != 0)
+            report.area_id = chat_area_id;
+    }
     rover_call_get_field_uint(fields, kLocateRoomIdKey, &report.room_id);
     read_bag_text(fields, kLocateGameIdKey, report.game_id, sizeof report.game_id);
     int32_t pass_required = 0;
@@ -1520,6 +1817,38 @@ ServiceResult service_matchmaking_answer(void*, const char* offer_id, int32_t ac
     return accepted(rover_matchmaking_answer(offer_id, accept));
 }
 
+ServiceResult service_house_info_req(void*, const char* type, uint32_t house_id) {
+    return accepted(rover_house_info_req(type, house_id));
+}
+
+ServiceResult
+service_set_house_member_info(void*, const char* type, uint32_t user_id, uint32_t house_id) {
+    return accepted(rover_set_house_member_info(type, user_id, house_id));
+}
+
+ServiceResult service_find_house_default_crest(void*, uint32_t crest) {
+    return accepted(rover_find_house_default_crest(crest));
+}
+
+ServiceResult service_create_house(void*, const char* name, uint32_t crest, int32_t side) {
+    return accepted(rover_create_house(name, crest, side));
+}
+
+ServiceResult service_set_house_info(
+    void*,
+    uint32_t house_id,
+    const char* orders,
+    const char* creed,
+    const char* contact_info,
+    const char* house_desc
+) {
+    return accepted(rover_set_house_info(house_id, orders, creed, contact_info, house_desc));
+}
+
+ServiceResult service_set_affiliation(void*, int32_t side) {
+    return accepted(rover_set_affiliation(side));
+}
+
 bool service_matchmaking_take(void*, MatchmakingNotice* out) {
     if (out == nullptr || g_match_notice_count == 0)
         return false;
@@ -1608,6 +1937,8 @@ RoverQuickPlayQuery wire_quick_query(const QuickPlayQuery* query) {
     wire.side = query->side;
     wire.prefer_favorite = query->prefer_favorite;
     copy_match_id(wire.favorite, sizeof wire.favorite, query->favorite);
+    wire.players = query->players;
+    wire.on_death = query->on_death;
     wire.area_id = query->area_id;
     wire.area_known = query->area_known;
     return wire;
@@ -1643,6 +1974,150 @@ bool service_quickplay_take(void*, QuickPlayNotice* out) {
     return true;
 }
 
+/// Collects a command's field bag into an answer.
+ServiceAnswer answer_from_bag(const char* command, RoverPropertyBag* bag) {
+    ServiceAnswer answer{};
+    answer.command = command;
+    if (bag == nullptr)
+        return answer;
+    for (RoverBagEntry* entry = rover_get_first_bag_entry(bag); entry != nullptr;
+         entry = rover_get_next_bag_entry(bag)) {
+        ServiceAnswerField field{};
+        RoverString text{};
+        switch (rover_get_entry_type(entry)) {
+        case OA_ROVER_ENTRY_INT: {
+            int32_t held = 0;
+            rover_get_entry_int(entry, &held);
+            field.value = std::to_string(held);
+            field.kind = AnswerFieldKind::signed_number;
+            break;
+        }
+        case OA_ROVER_ENTRY_UINT: {
+            uint32_t held = 0;
+            rover_get_entry_uint(entry, &held);
+            field.value = std::to_string(held);
+            field.kind = AnswerFieldKind::unsigned_number;
+            break;
+        }
+        case OA_ROVER_ENTRY_STRING:
+            if (rover_get_entry_string(entry, &text))
+                field.value = rover_string_text(&text);
+            rover_string_release(&text, true);
+            break;
+        default:
+            continue;
+        }
+        RoverString name{};
+        if (rover_get_entry_name(entry, &name))
+            field.key = rover_string_text(&name);
+        rover_string_release(&name, true);
+        answer.fields.push_back(std::move(field));
+    }
+    return answer;
+}
+
+/// Forwards one answer to the session's territory answer event.
+void forward_territory_answer(const ServiceAnswer& answer) {
+    const RoverSession* s = &g_session;
+    if (s->events.territory_answer != nullptr)
+        s->events.territory_answer(s->events.user, &answer);
+}
+
+/// The handler slot 80 registers for each territory answer command.
+void ROVER_CALL on_territory_command(const char* command, RoverPropertyBag* fields) {
+    forward_territory_answer(answer_from_bag(command, fields));
+}
+
+/// Forwards a house reply to the session's house answer event.
+void ROVER_CALL on_house_reply(const char* command, RoverPropertyBag* fields) {
+    const RoverSession* s = &g_session;
+    if (s->events.house_answer == nullptr)
+        return;
+    const ServiceAnswer answer = answer_from_bag(command, fields);
+    s->events.house_answer(s->events.user, &answer);
+}
+
+void ROVER_CALL on_metagame_enter_conf(int32_t, RoverPropertyBag* fields) {
+    forward_territory_answer(answer_from_bag("metagame_enter_conf", fields));
+}
+
+void ROVER_CALL on_metagame_leave_conf(int32_t result) {
+    forward_territory_answer({"metagame_leave_conf", {{"result", std::to_string(result)}}});
+}
+
+void ROVER_CALL on_metagame_allegiance(const char* allegiances) {
+    forward_territory_answer({"terr_allegiance", {{"allegiances", allegiances}}});
+}
+
+void ROVER_CALL on_metagame_activity(const char* info) {
+    forward_territory_answer({"terr_activity", {{"info", info}}});
+}
+
+void ROVER_CALL on_metagame_crests(uint32_t start_id, const char* crests) {
+    forward_territory_answer(
+        {"terr_crests", {{"start_id", std::to_string(start_id)}, {"crests", crests}}}
+    );
+}
+
+void ROVER_CALL on_metagame_event(const char*, RoverPropertyBag* fields) {
+    forward_territory_answer(answer_from_bag("meta_event", fields));
+}
+
+ServiceResult service_enter_metagame(void*) {
+    return accepted(rover_enter_metagame(
+        on_metagame_enter_conf,
+        on_metagame_allegiance,
+        on_metagame_activity,
+        on_metagame_crests,
+        on_metagame_event
+    ));
+}
+
+ServiceResult service_leave_metagame(void*) {
+    return accepted(rover_leave_metagame(on_metagame_leave_conf));
+}
+
+/// The command that answers a request for one kind of territory information.
+struct TerritoryRequestKind {
+    const char* kind{};
+    const char* answer{};
+};
+
+constexpr TerritoryRequestKind kTerritoryRequestKinds[] = {
+    {"overview", "metagame_overview"},
+    {"status", "terr_status"},
+    {"history", "terr_hist"},
+    {"mapinfo", "metagame_mapinfo"},
+    {"recon", "terr_recon"},
+};
+
+ServiceResult service_request_territory_info(void*, int32_t terr_id, const char* kind) {
+    const char* answer = nullptr;
+    for (const TerritoryRequestKind& known : kTerritoryRequestKinds)
+        if (kind != nullptr && std::strcmp(known.kind, kind) == 0)
+            answer = known.answer;
+    if (answer == nullptr)
+        return ServiceResult::failed;
+    RoverPropertyBag* bag = rover_create_property_bag();
+    if (bag == nullptr)
+        return ServiceResult::failed;
+    RoverString id_key{};
+    rover_string_assign(&id_key, "terr_id", 7);
+    rover_set_field_uint(bag, &id_key, static_cast<uint32_t>(terr_id));
+    rover_string_release(&id_key, true);
+    RoverString type_key{};
+    rover_string_assign(&type_key, "type", 4);
+    RoverString type_value{};
+    rover_string_assign(&type_value, kind, static_cast<uint32_t>(std::strlen(kind)));
+    rover_set_bag_string(bag, &type_key, &type_value);
+    rover_string_release(&type_value, true);
+    rover_string_release(&type_key, true);
+    const bool queued = rover_register_command_handler(answer, on_territory_command) &&
+                        rover_queue_command("Crusades", "terr_info_req", bag);
+    rover_destroy_property_bag(bag);
+    return accepted(queued);
+}
+
 } // namespace
 
 RoverSession* rover_session() {
@@ -1668,6 +2143,13 @@ void rover_session_release_people_lists(RoverSession* session) {
 }
 
 BoneyardsService rover_session_service() {
+    return rover_session_service(oa::rover::totala_profile());
+}
+
+BoneyardsService rover_session_service(const oa::rover::GameProfile& profile) {
+    g_session.profile = profile;
+    g_session.has_profile = true;
+    oa::rover::set_active_profile(&g_session.profile);
     BoneyardsService service{};
     service.user = &g_session;
     service.network_available = service_network_available;
@@ -1695,18 +2177,27 @@ BoneyardsService rover_session_service() {
     service.locate_game = service_locate_game;
     service.request_profile = service_request_profile;
     service.submit_profile = service_submit_profile;
+    service.request_areas = service_request_areas;
     service.request_room_list = service_request_room_list;
     service.join_room = service_join_room;
     service.switch_room = service_switch_room;
     service.leave_room = service_leave_room;
     service.send_chat = service_send_chat;
     service.page_user = service_page_user;
+    service.page_user_id = service_page_user_id;
     service.create_room = service_create_room;
     service.enter_battles = service_enter_battles;
     service.leave_battles = service_leave_battles;
     service.get_battle = service_get_battle;
     service.host_game = service_host_game;
     service.join_game = service_join_game;
+    // The 83-slot profile's game sends and takes a battle's settings as fields.
+    if (profile.has_attach_with_settings) {
+        service.enter_battles = service_enter_battles_fields;
+        service.get_battle = service_get_battle_fields;
+        service.host_game = service_host_game_fields;
+        service.join_game = service_join_game_fields;
+    }
     service.peoplelist_contains = service_peoplelist_contains;
     service.peoplelist_insert = service_peoplelist_insert;
     service.peoplelist_erase = service_peoplelist_erase;
@@ -1720,6 +2211,15 @@ BoneyardsService rover_session_service() {
     service.quickplay_cancel = service_quickplay_cancel;
     service.quickplay_answer = service_quickplay_answer;
     service.quickplay_take = service_quickplay_take;
+    service.house_info_req = service_house_info_req;
+    service.set_house_member_info = service_set_house_member_info;
+    service.find_house_default_crest = service_find_house_default_crest;
+    service.create_house = service_create_house;
+    service.set_house_info = service_set_house_info;
+    service.set_affiliation = service_set_affiliation;
+    service.request_territory_info = service_request_territory_info;
+    service.enter_metagame = service_enter_metagame;
+    service.leave_metagame = service_leave_metagame;
     // A test that zeroes the session does not clear these queues. Installing the service does.
     rover_matchmaking_set_handlers(on_matchmaking_status, on_matchmaking_found, on_matchmaking_go);
     clear_match_notices();
@@ -1727,6 +2227,7 @@ BoneyardsService rover_session_service() {
         on_quickplay_status, on_quickplay_scan, on_quickplay_found, on_quickplay_withdrawn
     );
     clear_quick_notices();
+    rover_house_set_handler(on_house_reply);
     boneyards_service_fill_offline(&service);
     return service;
 }

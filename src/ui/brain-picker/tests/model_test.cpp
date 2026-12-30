@@ -10,7 +10,7 @@
 #include "oa/ui/brain_picker/model.hpp"
 #include "oa/ui/brain_picker/text.hpp"
 #include "oa/ui/library/text.hpp"
-#include "oa/ui/mutator_picker/model.hpp"
+#include "oa/ui/picker_screen/option.hpp"
 
 #include <array>
 #include <cstddef>
@@ -22,7 +22,7 @@
 namespace {
 
 namespace picker = oa::ui::brain_picker;
-namespace mutators = oa::ui::mutator_picker;
+namespace picker_screen = oa::ui::picker_screen;
 namespace seats = oa::data::brain_library;
 namespace library = oa::ui::library;
 
@@ -49,12 +49,12 @@ picker::Level make_level(std::string id, std::string name, seats::Difficulty dif
 /// @param values the values
 /// @param fallback the default
 /// @return the option
-mutators::OptionSpec choice_option(
+picker_screen::OptionSpec choice_option(
     std::string id, std::string label, std::vector<std::string> values, std::string fallback
 ) {
-    mutators::OptionSpec spec;
+    picker_screen::OptionSpec spec;
     spec.id = std::move(id);
-    spec.type = mutators::OptionSpec::Type::choice;
+    spec.type = picker_screen::OptionSpec::Type::choice;
     spec.label = std::move(label);
     spec.values = std::move(values);
     spec.fallback = std::move(fallback);
@@ -67,10 +67,10 @@ mutators::OptionSpec choice_option(
 /// @param label the label
 /// @param fallback the default, one of the two values
 /// @return the option
-mutators::OptionSpec toggle_option(std::string id, std::string label, std::string fallback) {
-    mutators::OptionSpec spec;
+picker_screen::OptionSpec toggle_option(std::string id, std::string label, std::string fallback) {
+    picker_screen::OptionSpec spec;
     spec.id = std::move(id);
-    spec.type = mutators::OptionSpec::Type::toggle;
+    spec.type = picker_screen::OptionSpec::Type::toggle;
     spec.label = std::move(label);
     spec.values = {"off", "on"};
     spec.fallback = std::move(fallback);
@@ -86,7 +86,7 @@ mutators::OptionSpec toggle_option(std::string id, std::string label, std::strin
 /// @param step the step, as written
 /// @param fallback the default, as written
 /// @return the option
-mutators::OptionSpec number_option(
+picker_screen::OptionSpec number_option(
     std::string id,
     std::string label,
     std::string least,
@@ -94,9 +94,9 @@ mutators::OptionSpec number_option(
     std::string step,
     std::string fallback
 ) {
-    mutators::OptionSpec spec;
+    picker_screen::OptionSpec spec;
     spec.id = std::move(id);
-    spec.type = mutators::OptionSpec::Type::number;
+    spec.type = picker_screen::OptionSpec::Type::number;
     spec.label = std::move(label);
     spec.least = std::move(least);
     spec.most = std::move(most);
@@ -257,9 +257,9 @@ std::string option_of(const picker::Choice& choice, std::string_view id) {
 /// @param spec the option
 /// @param value the value
 /// @return true when the model would keep it
-bool allows(const mutators::OptionSpec& spec, std::string_view value) {
-    if (spec.type == mutators::OptionSpec::Type::number) {
-        for (const std::string& allowed : mutators::number_values(spec)) {
+bool allows(const picker_screen::OptionSpec& spec, std::string_view value) {
+    if (spec.type == picker_screen::OptionSpec::Type::number) {
+        for (const std::string& allowed : picker_screen::number_values(spec)) {
             if (allowed == value)
                 return true;
         }
@@ -546,7 +546,7 @@ void change_options() {
     OA_CHECK(brain != nullptr && brain->options.size() == 3);
     if (brain == nullptr)
         return;
-    const std::vector<std::string> stops = mutators::number_values(brain->options[2]);
+    const std::vector<std::string> stops = picker_screen::number_values(brain->options[2]);
     OA_CHECK(stops == std::vector<std::string>({"0", "2", "4"}));
 
     OA_CHECK(picker::set_option(model, "aggression", "high"));
@@ -749,6 +749,32 @@ void detail_pages() {
     check_choice(fixed);
 }
 
+/// A game whose built-in player has no levels names none, and none is shown or set.
+void built_in_without_levels() {
+    picker::Choice current;
+    current.brain = "steady-commander";
+    current.level = "firm";
+    picker::Inputs inputs = inputs_for(seats::Difficulty::easy, false, true);
+    inputs.built_in_level_names = {};
+    inputs.current = current;
+    picker::Picker model;
+    picker::open(model, std::move(inputs));
+    OA_CHECK(picker::summary(model) == "Steady Commander · Firm");
+    OA_CHECK(picker::select(model, ""));
+    const picker::Details shown = picker::details(model);
+    OA_CHECK(shown.name == "Built-in computer player" && shown.chosen);
+    OA_CHECK(shown.levels.empty() && shown.level_note.empty());
+    const std::vector<picker::Row> listed = picker::rows(model);
+    const picker::Row* built_in = row_named(listed, "");
+    OA_CHECK(built_in != nullptr && built_in->chosen);
+    OA_CHECK(built_in != nullptr && built_in->line == "Built into Open Annihilation");
+    OA_CHECK(picker::summary(model) == "Built-in");
+    OA_CHECK(picker::set_every_seat(model, true));
+    OA_CHECK(picker::summary(model) == "Built-in · every computer seat");
+    OA_CHECK(!picker::set_level(model, "hard"));
+    check_choice(model);
+}
+
 /// The seat's label in both forms, and its hover card.
 void seat_words() {
     picker::SeatShown built_in;
@@ -843,6 +869,7 @@ int main() {
     every_seat();
     row_list();
     detail_pages();
+    built_in_without_levels();
     seat_words();
     translated();
     return oa::test::check_exit_status();

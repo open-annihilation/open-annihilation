@@ -42,7 +42,7 @@ All machines must use the same setting; it is part of the profile hash.
 
 ### Implementation notes
 
-- `find_interceptor_target` in `src/sim/weapon-execution/src/interceptor.cpp` and `radar_compose_final` in `src/present/world-renderer/src/radar.cpp`.
+- `find_interceptor_target` in `src/totala/sim/weapon-execution/src/interceptor.cpp` and `radar_compose_final` in `src/totala/present/world-renderer/src/radar.cpp`.
 - Test: `weapon-interceptor` (`circular_coverage`).
 
 ## Full configuration schema

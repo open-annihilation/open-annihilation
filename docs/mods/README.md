@@ -13,6 +13,16 @@ written, in 3.1c either, each matched by the file's SHA-256.
 
 - [The OAMOD standard](oamod-standard.md) is the full description of the
   profile format and its rules.
+- [Kingdoms mods](kingdoms.md) is the Mods list Kingdoms shows: No Mod,
+  and each profile placed in the Mods folder.
+- [The graphics pack standard](graphics-pack-standard.md) is the manifest a
+  pack uses to replace pictures and models. A pack does not change the
+  simulation or what network play compares.
+- [Writing a graphics pack](graphics-pack-guide.md) walks an author from an
+  original unit to a checked `.oagfx` pack with textures, surface maps, a
+  high-detail model and unit shaders.
+- [Shader packages](shader-packages.md) shows how to build, install and
+  update an individual unit shader.
 - [The standard hacks](#the-standard-hacks) below explains what a hack is,
   and [every standard hack](#every-standard-hack) lists each behaviour a
   profile can turn on, with a page of its own.
@@ -448,7 +458,7 @@ it each hack with its title and an Off/On switch, areas and hacks
 alphabetically by title. Opened, a hack shows its id, its summary, "Applies
 at next match" for a sim hack, and a control for each parameter that fits
 its type, bounds and unit: a switch, a slider of numbers, of values or of a
-list's items, or a switch for each value of a set. **Show Active Only
+list's items, or a switch for each value of a set. **Show active only
 (X/Y)**, under the list, shows only the hacks that are on: X is how many
 are on as the section shows them, Y every standard hack. **Restore profile
 values** clears every change. A retired hack is not a standard hack: the
@@ -483,7 +493,8 @@ or `[Engine: OpenAnnihilation v<version> DEV MODE]` while Developer Mode is
 on. It is said once as the battle room is entered, and again whenever
 Developer Mode is turned on or off there, so every player sees whether
 Open Annihilation and its Developer Mode are in use. 3.1c says nothing
-there; the engine differs on purpose.
+there. Open Annihilation shows the line in the message box and the
+player's card also reports Developer Mode.
 
 Developer Mode is the baseline under mutators. A mutator's value for the
 same parameter plays in the games that mutator runs, and the picker flags
@@ -628,7 +639,9 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Options Dialog](standard-hacks/ui.options-dialog.md) | `ui.options-dialog` | Adds a settings dialog and options page for the added settings, and a chat macro key. | view | implemented |
 | [Player Mute](standard-hacks/ui.player-mute.md) | `ui.player-mute` | The chat lines .mute and .unmute hide a player's chat, pings or drawings. | view | implemented |
 | [Resource Panel](standard-hacks/ui.resource-panel.md) | `ui.resource-panel` | Watchers see every player's resources and can switch their view to a player and follow it. | view | implemented |
+| [Select Commander at Start](standard-hacks/ui.select-commander-at-start.md) | `ui.select-commander-at-start` | Selects your commander, or in Kingdoms your monarch, when a battle starts. | view | implemented |
 | [Selection Shortcuts](standard-hacks/ui.selection-shortcuts.md) | `ui.selection-shortcuts` | Adds selection shortcuts: same type, filters while dragging and larger queue steps. | view | implemented |
+| [Self-Destruct Countdown](standard-hacks/ui.self-destruct-countdown.md) | `ui.self-destruct-countdown` | Shows the count a self-destructing unit has left as a number above it. | view | implemented |
 | [Shading Floor](standard-hacks/ui.shading-floor.md) | `ui.shading-floor` | Model corners that would be drawn at the darkest shade get a lighter one. | view | implemented |
 | [Share Dialog and Lobby Buttons](standard-hacks/ui.share-dialog-and-lobby-buttons.md) | `ui.share-dialog-and-lobby-buttons` | Expands the share dialog and adds buttons to the battle room. | view | implemented |
 | [Team-Coloured Nanolathe](standard-hacks/ui.team-coloured-nanolathe.md) | `ui.team-coloured-nanolathe` | Nanolathe streams and unfinished units take their owner's colour. | view | implemented |
@@ -661,6 +674,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Build Site Kickout](standard-hacks/orders.build-site-kickout.md) | `orders.build-site-kickout` | Players may place buildings over their own units, which then clear the site, and blocked builders retry longer. | sim | implemented |
 | [Builder Patrol and Guard Options](standard-hacks/orders.con-patrol-guard-options.md) | `orders.con-patrol-guard-options` | Each player chooses what patrolling and guarding builders do, for each standing move order. | sim | implemented |
 | [Factory Prequeue](standard-hacks/orders.factory-prequeue.md) | `orders.factory-prequeue` | Factories take builds and move orders while they are still being built. | sim | implemented |
+| [Factory Repeat](standard-hacks/orders.factory-repeat.md) | `orders.factory-repeat` | Factories can repeat the units they build, and pause production without losing the unit they have started. | sim | implemented |
 | [Fire While Building](standard-hacks/orders.weapons-free-while-busy.md) | `orders.weapons-free-while-busy` | A builder's weapons stay free to fire while it builds, repairs, reclaims or captures. | sim | implemented |
 | [Ground Units Guard Aircraft](standard-hacks/orders.ground-guards-aircraft.md) | `orders.ground-guards-aircraft` | Ground units can be told to guard an aircraft, and help it build and repair. | sim | implemented |
 | [Patrol Reclaim Thresholds](standard-hacks/orders.patrol-reclaim-thresholds.md) | `orders.patrol-reclaim-thresholds` | Each player sets how low metal and energy must run before patrolling builders reclaim. | sim | implemented |
@@ -759,6 +773,7 @@ Each name links to its page. Scope is `sim` or `view`, as
 | [Build List Entries](standard-hacks/limits.build-list-entries.md) | `limits.build-list-entries` | `build-list-entries` | Sets how many build-list entries a builder keeps, and what happens to the rest. | sim |
 | [Category Mask Types](standard-hacks/limits.category-mask-types.md) | `limits.category-mask-types` | `category-mask-types` | Sets how many unit types a category can hold; a type past it belongs to none. | sim |
 | [Effects](standard-hacks/limits.effects.md) | `limits.effects` | `effects` | Sets how many effect emitters a layer holds before it drops the oldest, and how many the shared pool hands out. | view |
+| [Map Side](standard-hacks/limits.map-side.md) | `limits.map-side` | `map-side` | Sets how many attribute cells a map may have on a side. Raised past 1,280, the profile plays only on Open Annihilation. | sim |
 | [Model Composite](standard-hacks/limits.model-composite.md) | `limits.model-composite` | `model-composite` | Sets the size of the buffer a unit's model is drawn into, and whether a larger model is cut to it. | view |
 | [Path Search Budget](standard-hacks/limits.path-search-budget.md) | `limits.path-search-budget` | `path-search-budget` | Sets how many path nodes a search may visit in one tick, before a local game's pathfinding setting scales it. | sim |
 | [Sides](standard-hacks/limits.sides.md) | `limits.sides` | `sides` | Sets how many sides the game loads. Raised past five, the profile plays only on Open Annihilation. | sim |

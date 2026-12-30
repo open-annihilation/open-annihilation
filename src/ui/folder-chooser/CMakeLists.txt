@@ -5,12 +5,9 @@
 # the Game files screen's look, the hit test, the focus order and what
 # presses and keys ask of the app, with no SDL and no app header
 # (folder_chooser.hpp).
-add_library(oa-ui-folder-chooser src/folder_chooser.cpp src/folder_chooser_layout.cpp
-  src/source_account.cpp)
-add_library(oa::ui::folder_chooser ALIAS oa-ui-folder-chooser)
-target_include_directories(oa-ui-folder-chooser PUBLIC include)
-target_compile_features(oa-ui-folder-chooser PUBLIC cxx_std_20)
-target_link_libraries(oa-ui-folder-chooser PUBLIC oa-ui-game-files
+oa_add_module_library(oa-ui-folder-chooser src/folder_chooser.cpp src/folder_chooser_layout.cpp
+  src/source_account.cpp
+  PUBLIC oa-ui-game-files
   PRIVATE oa-data-languages oa-data-content-bundles oa-options oa-ui-kit)
 
 if(BUILD_TESTING)

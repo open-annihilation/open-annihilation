@@ -22,14 +22,15 @@ check_native_automation.py starts it, and shows the main menu, twice:
 A frame request with an unknown source, format or space, a malformed region,
 or a region outside the frame is refused bad_request, naming the field.
 """
-import argparse
 import math
 from pathlib import Path
-import struct
 import sys
 import tempfile
 import time
 import zlib
+
+import native_check
+from native_pictures import png_pixels
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_native_automation as automation  # noqa: E402
@@ -100,31 +101,6 @@ def mean_colour(pixels):
     return [sum(pixels[channel::3]) // count for channel in range(3)]
 
 
-def png_pixels(data):
-    """The size and RGB pixels of a PNG file the endpoint wrote: 8-bit RGB, not interlaced, rows unfiltered."""
-    if not data.startswith(PNG_SIGNATURE):
-        raise AutomationFailure("the PNG form does not start with PNG's signature")
-    at, header, image_data = len(PNG_SIGNATURE), None, b""
-    while at < len(data):
-        length = int.from_bytes(data[at:at + 4], "big")
-        kind, body = data[at + 4:at + 8], data[at + 8:at + 8 + length]
-        if zlib.crc32(kind + body) != int.from_bytes(data[at + 8 + length:at + 12 + length], "big"):
-            raise AutomationFailure(f"the PNG form's {kind!r} chunk fails its CRC")
-        if kind == b"IHDR":
-            header = struct.unpack(">IIBBBBB", body)
-        elif kind == b"IDAT":
-            image_data += body
-        at += 12 + length
-    if header is None or header[2:4] != (8, 2) or header[6] != 0:
-        raise AutomationFailure(f"the PNG form's header is {header}, not 8-bit RGB without interlacing")
-    width, height = header[0], header[1]
-    rows = zlib.decompress(image_data)
-    stride = width * 3 + 1
-    if len(rows) != stride * height or any(rows[row * stride] != 0 for row in range(height)):
-        raise AutomationFailure("the PNG form's rows are not stored unfiltered")
-    return width, height, b"".join(rows[row * stride + 1:(row + 1) * stride] for row in range(height))
-
-
 def changed_pixels(first, second):
     """How many pixels of two RGB pictures of one size differ."""
     return sum(first[at:at + 3] != second[at:at + 3] for at in range(0, len(first), 3))
@@ -165,7 +141,7 @@ def check_one_to_one(client, hello):
         raise AutomationFailure(f"the presented frame differs from the composed one in {changed} pixels")
 
     _, data = frame(client, format="png")
-    width, height, png_rgb = png_pixels(data)
+    width, height, png_rgb = png_pixels(data, "the PNG form")
     changed = changed_pixels(png_rgb, pixels)
     if (width, height) != CANVAS or changed > allowed:
         raise AutomationFailure(f"the PNG form is {width}x{height} and differs in {changed} pixels")
@@ -244,23 +220,12 @@ def run(native, game_dir, workdir, resolution, check):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", required=True, type=Path, help="the game's executable")
-    parser.add_argument("--game-dir", required=True, type=Path, help="the installed game")
-    parser.add_argument("--scratch-root", type=Path, help="where the check's own folder is made")
-    args = parser.parse_args(argv)
-    if args.scratch_root:
-        args.scratch_root.mkdir(parents=True, exist_ok=True)
-    try:
-        for resolution, check in ((ONE_TO_ONE, check_one_to_one), (LETTERBOXED, check_letterboxed)):
-            with tempfile.TemporaryDirectory(dir=args.scratch_root) as scratch:
-                run(args.native, args.game_dir, Path(scratch), resolution, check)
-    except AutomationFailure as failure:
-        print(f"native-automation-frame: {failure}", file=sys.stderr)
-        return 1
+    args = native_check.arguments(__doc__)
+    for resolution, check in ((ONE_TO_ONE, check_one_to_one), (LETTERBOXED, check_letterboxed)):
+        with tempfile.TemporaryDirectory(dir=args.scratch_root) as scratch:
+            run(args.native, args.game_dir, Path(scratch), resolution, check)
     print("native-automation-frame: the endpoint handed out the frames the game presented")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-automation-frame")

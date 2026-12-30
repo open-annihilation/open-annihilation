@@ -15,19 +15,12 @@ side makes nothing until the hover plant's wait ends, its first unit then
 starts on the plant's pad, and the aircraft plant is still waiting when the
 run stops.
 """
-import argparse
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+
 
 CAMPAIGN = "Core Campaign - Core Contingency "
 MISSION = 5
@@ -55,39 +48,13 @@ RESULT = re.compile(
 )
 
 
-
-def _offline_preferences(path):
-    """Leaves both online checks off so the run does not fetch a catalogue."""
-    from pathlib import Path
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    text = target.read_text(encoding="utf-8") if target.is_file() else "open-annihilation-preferences 1\n"
-    if "open-annihilation.update-check" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.update-check" "never"\n'
-    if "open-annihilation.content-updates" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.content-updates" "never"\n'
-    target.write_text(text, encoding="utf-8")
-
-
 def run_mission(native, game_dir, workdir):
     units = workdir / "exp1cc06.units"
-    _offline_preferences(workdir / "preferences.conf")
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute", "--headless-check",
-         "--preferences-file", str(workdir / "preferences.conf"),
-         "--campaign", CAMPAIGN, "--mission", str(MISSION), "--match-ticks", str(TICKS),
-         "--trace-digest", str(workdir / "exp1cc06.trace"), "--trace-units", str(units)],
-        cwd=workdir, timeout=1200, check=False, capture_output=True, text=True, errors="replace",
-    )
-    output = result.stdout + result.stderr
-    if result.returncode != 0:
-        print(output, end="")
-        raise SystemExit(f"EXP1CC06 exited with {result.returncode}")
-    return output, units
+    result = native_check.play(
+        native, game_dir, workdir, "exp1cc06", "--headless-check", "--campaign", CAMPAIGN,
+        "--mission", MISSION, "--match-ticks", TICKS, "--trace-digest", workdir / "exp1cc06.trace",
+        "--trace-units", units, timeout=1200)
+    return native_check.printed(result), units
 
 
 class Waiter:
@@ -128,16 +95,10 @@ def read_units(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="native-campaign-waits-",
-                                     dir=args.scratch_root.resolve()) as temporary:
+    args = native_check.arguments(__doc__)
+    with tempfile.TemporaryDirectory(prefix="native-campaign-waits-", dir=args.scratch_root) as temporary:
         workdir = Path(temporary)
-        output, units_path = run_mission(args.native.resolve(), args.game_dir.resolve(), workdir)
+        output, units_path = run_mission(args.native, args.game_dir, workdir)
         start = START.search(output)
         if start is None or start.group(2) != "1":
             print(output, end="")
@@ -199,4 +160,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "campaign waits")

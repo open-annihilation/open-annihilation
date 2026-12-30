@@ -89,16 +89,6 @@ PromptAnswer prompt_key(Prompt& prompt, DialogKey key) {
     return kit::question_key(prompt, key);
 }
 
-void draw_prompt(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
-    const Prompt& prompt,
-    const DialogFonts& fonts,
-    const oa::ui::frontend_renderer::RgbaPicture& icon
-) {
-    kit::draw_question({&target, placement, &fonts, icon}, prompt);
-}
-
 void draw_prompt(const kit::Canvas& canvas, const Prompt& prompt) {
     if (canvas.fonts == nullptr)
         return;

@@ -15,7 +15,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/looks.hpp"
-#include "oa/ui/mutator_picker/model.hpp"
+#include "oa/ui/picker_screen/option.hpp"
 #include "screen_fixture.hpp"
 
 #include <algorithm>
@@ -33,13 +33,15 @@ namespace {
 
 namespace kit = oa::ui::kit;
 namespace picker = oa::ui::brain_picker;
-namespace mutators = oa::ui::mutator_picker;
-using brain_fixture::fonts;
-using brain_fixture::has_room;
+namespace picker_screen = oa::ui::picker_screen;
 using brain_fixture::opened;
 using brain_fixture::opened_crowd;
 using brain_fixture::opened_packed;
-using brain_fixture::press_area;
+using picker_checks::centre_of;
+using picker_checks::find_named;
+using picker_checks::fonts;
+using picker_checks::has_room;
+using picker_checks::press_area;
 
 /// How far a finger reaches, in points.
 constexpr int32_t finger_reach = 16;
@@ -64,9 +66,9 @@ const picker::Brain* brain_of(const picker::Picker& model, std::string_view id) 
 /// @param spec the option
 /// @param value the value
 /// @return true when the model would keep it
-bool allows(const mutators::OptionSpec& spec, std::string_view value) {
-    if (spec.type == mutators::OptionSpec::Type::number) {
-        for (const std::string& allowed : mutators::number_values(spec)) {
+bool allows(const picker_screen::OptionSpec& spec, std::string_view value) {
+    if (spec.type == picker_screen::OptionSpec::Type::number) {
+        for (const std::string& allowed : picker_screen::number_values(spec)) {
             if (allowed == value)
                 return true;
         }
@@ -144,23 +146,6 @@ void expect_fits(const picker::Picker& model, const char* where) {
     if (!selected_ok)
         std::fprintf(stderr, "%s: \"%s\" is not a row\n", where, model.selected.c_str());
     OA_CHECK(selected_ok);
-}
-
-/// Returns a list's control of a name, or null.
-///
-/// @param list the display list
-/// @param name the name
-/// @return the control
-const kit::Control* find_named(const kit::DisplayList& list, std::string_view name) {
-    return kit::control_of(list, kit::control_named(list, name));
-}
-
-/// Returns the centre of a rectangle.
-///
-/// @param rect the rectangle
-/// @return a point inside it when it has room
-kit::Point centre_of(const kit::Rect& rect) {
-    return {rect.x + rect.width / 2, rect.y + rect.height / 2};
 }
 
 /// The screen and the input, laid out again whenever an input asks.

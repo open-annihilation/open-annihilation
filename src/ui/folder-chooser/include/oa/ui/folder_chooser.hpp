@@ -7,6 +7,7 @@
 // and keys ask of the app. Pure: no SDL and no app header.
 #pragma once
 
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/game_files.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include <cstddef>
@@ -67,13 +68,15 @@ struct SourceAccount {
 /// @param directory it is a folder
 /// @param children the folder's files, by name and size; empty for a file
 /// @param demo_installer_bytes the 1997 demo installer's size, in bytes
+/// @param game the game asked for, by its id: only a place that holds it is choosable
 /// @return the column, the panel and the bundles
 [[nodiscard]] SourceAccount describe_source(
     std::string_view name,
     uint64_t size,
     bool directory,
     const std::vector<ChildFile>& children,
-    uint64_t demo_installer_bytes
+    uint64_t demo_installer_bytes,
+    std::string_view game = oa::platform::first_game().id
 );
 
 /// One row of the folder being looked at.
@@ -92,9 +95,14 @@ struct Entry {
 /// What the app tells the locator.
 struct Model {
     std::string version{}; ///< "v0.8", at the header's right
+    std::string title{};   ///< what is asked for, in the header; empty for the general words
+    std::string wanted{};  ///< what to choose, under the header; empty for the game in play's
     std::string notice{};  ///< a remembered folder that has gone, or a dialog that failed
     bool deck{};           ///< Steam Deck: larger rows, pad hints, no system picker
-    bool offers_dialog{};  ///< "Use the system picker…" (desktop, not Game Mode)
+    /// The scale its words and parts are drawn at, in percent: the setup's, so
+    /// the locator is as large as the step it opens from. 0 is the viewport's density.
+    int32_t scale_percent{};
+    bool offers_dialog{}; ///< "Use the system picker…" (desktop, not Game Mode)
     /// macOS asks once before an app reads Desktop, Documents or Downloads.
     bool permission_note{};
     std::string path{};           ///< the folder shown, UTF-8
@@ -103,9 +111,10 @@ struct Model {
     int32_t place{-1};            ///< the place whose folder is shown; -1 for none
     std::vector<Entry> entries{}; ///< the folder's rows, in the order shown
     int32_t selected{-1};         ///< the row the side panel describes; -1 for none
-    bool has_parent{};            ///< the folder shown has a parent
-    bool can_choose{};            ///< the accent button takes a press
-    std::string choose_label{};   ///< "Use this folder" or "Use this installer"
+    Entry here{};               ///< the folder shown, described while no row is; no title for none
+    bool has_parent{};          ///< the folder shown has a parent
+    bool can_choose{};          ///< the accent button takes a press
+    std::string choose_label{}; ///< "Use this folder" or "Use this installer"
 };
 
 /// What a press reaches.
@@ -147,6 +156,7 @@ struct Target {
 /// around it.
 struct Layout {
     oa::ui::game_files::Layout paint{}; ///< the parts, their controls and the scrolling region
+    float px_per_type_point{1.0F};      ///< canvas pixels a point of the words, for the painter
     std::vector<Target> focus_order{};  ///< the order the focus moves in
     int32_t scroll_max_points{};        ///< how far the rows scroll, points
 };
@@ -217,7 +227,8 @@ void order_entries(std::vector<Entry>& entries);
 /// Lays the locator out: a title and a line saying what to choose, the sidebar of places, the
 /// folder's rows (an icon, a name and a size), the side panel of the selection, and the buttons
 /// or, on a Steam Deck, the pad hints.
-/// Every control is at least 44 points high. The rows scroll; the sidebar, the panel and
+/// Every control is at least 44 of the viewport's points high, at whatever scale the words
+/// are drawn. The rows scroll; the sidebar, the panel and
 /// the buttons stay put.
 ///
 /// @param model what the app tells the locator

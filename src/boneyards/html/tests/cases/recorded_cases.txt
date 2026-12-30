@@ -1,0 +1,1074 @@
+open-annihilation reference cases, format 1
+checksum 5da53a3f4aa7cc5b
+What the game does in fixed cases, for recorded_cases.hpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+html_even_pixel_pitch cases 8
+name	obj	record_width	result
+odd 5	0:0	5	6
+even 6	0:0	6	6
+zero	0:0	0	0
+odd 1	0:0	1	2
+even 256	0:0	256	256
+odd 639	0:0	639	640
+negative odd	0:0	-3	-2
+negative even	0:0	-4	-4
+
+html_dib_pixel_address cases 3
+name	obj	x	y	canvas_pixels	canvas_width	iat_gdi_flush	result	iat_gdi_flush_written	iat_gdi_flush_after	first_call	call_count
+odd width pads pitch	0:0	2	3	1:0	5	8900624	1:40	0	0	0	1
+even width keeps pitch	0:0	1	4	1:0	6	8900624	1:50	0	0	1	1
+origin	0:0	0	0	1:0	11	8900624	1:0	0	0	2	1
+
+html_dib_pixel_address calls 3
+called	argument_count	result	arguments
+0	0	1
+0	0	1
+0	0	1
+
+html_select_markup_font cases 3
+name	obj	font_arg	canvas_hdc	canvas_prev_obj	canvas_hfont	canvas_current_font	canvas_dirty	canvas_space_cx	canvas_space_cy	font_colorref	iat_set_text_color	iat_get_text_extent	iat_select_object	iat_set_text_color_written	iat_set_text_color_after	iat_get_text_extent_written	iat_get_text_extent_after	iat_select_object_written	iat_select_object_after	first_change	change_count	first_call	call_count
+switch to new font	0:0	1:0	100	0	0	0	0	0	0	15132390	8900624	15416336	10342672	0	0	0	0	0	0	0	9	0	4
+same font only reselects	0:0	1:0	100	0	777	1:0	0	5	14	15132390	8900624	15416336	10342672	0	0	0	0	0	0	9	2	4	1
+null hfont skips select	0:0	1:0	100	0	0	0	0	0	0	255	8900624	15416336	10342672	0	0	0	0	0	0	11	5	5	3
+
+html_select_markup_font changes 16
+buffer	offset	value
+0	20	0x2b
+0	21	0x02
+0	44	0x09
+0	45	0x03
+0	49	0x11
+0	51	0x38
+0	105	0x01
+0	106	0x05
+0	110	0x0e
+0	20	0x2b
+0	21	0x02
+0	49	0x11
+0	51	0x38
+0	105	0x01
+0	106	0x05
+0	110	0x0e
+
+html_select_markup_font calls 8
+called	argument_count	result	arguments
+1	2	0	100	15132390
+0	1	777	1:0
+2	4	1	100	-3:0	1	-2:0
+3	2	555	100	777
+3	2	555	100	777
+1	2	0	100	255
+0	1	0	1:0
+2	4	1	100	-3:0	1	-2:0
+
+html_clear_previous_font cases 2
+name	obj	canvas_prev_obj	first_change	change_count
+nonzero cleared	0:0	555	0	2
+already zero	0:0	0	2	0
+
+html_clear_previous_font changes 2
+buffer	offset	value
+0	20	0x00
+0	21	0x00
+
+html_refresh_text_metrics cases 2
+name	obj	canvas_hdc	canvas_tm_height	canvas_tm_ascent	canvas_dirty	iat_get_text_metrics	result	iat_get_text_metrics_written	iat_get_text_metrics_after	first_change	change_count	first_call	call_count
+dirty refreshes metrics	0:0	100	0	0	1	8900624	0:52	0	0	0	3	0	1
+clean keeps cached metrics	0:0	100	18	14	0	8900624	0:52	0	0	3	0	1	0
+
+html_refresh_text_metrics changes 3
+buffer	offset	value
+0	52	0x10
+0	56	0x0d
+0	105	0x00
+
+html_refresh_text_metrics calls 1
+called	argument_count	result	arguments
+0	2	1	100	0:52
+
+html_table_cell_at cases 5
+name	obj	row	col	record_columns	record_rows	record_cells	record_end	result
+top left	0:0	0	0	3	2	1:0	1:24	1:0
+top right	0:0	0	2	3	2	1:0	1:24	1:8
+second row middle	0:0	1	1	3	2	1:0	1:24	1:16
+row out of range	0:0	2	0	3	2	1:0	1:24	1:24
+col out of range	0:0	0	3	3	2	1:0	1:24	1:24
+
+html_layout_cell cases 3
+name	obj	record_first_word	record_bottom	record_left	record_flow	record_height	record_width	flow_doc	doc_canvas	first_call	call_count
+nonzero cell box	0:0	12098320	100	24	1:0	40	120	2:0	3:0	0	1
+origin cell	0:0	12098320	15	0	1:0	15	80	2:0	3:0	1	1
+tall offset cell	0:0	12098320	450	310	1:0	180	250	2:0	3:0	2	1
+
+html_layout_cell calls 3
+called	argument_count	result	arguments
+0	3	1	1:0	3:0	-2:0
+0	3	1	1:0	3:0	-2:0
+0	3	1	1:0	3:0	-2:0
+
+html_construct_game_image cases 1
+name	obj	result	first_change	change_count	first_call	call_count
+initialises dirty storage	0:0	0:0	0	55	0	1
+
+html_construct_game_image changes 55
+buffer	offset	value
+0	0	0x10
+0	1	0xe0
+0	2	0x99
+0	3	0x00
+0	21	0x00
+0	22	0x00
+0	23	0x00
+0	24	0x00
+0	25	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x00
+0	33	0xff
+0	34	0xff
+0	35	0xff
+0	36	0xff
+0	37	0xff
+0	38	0xff
+0	39	0xff
+0	40	0xff
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	44	0x00
+0	45	0x00
+0	46	0x38
+0	50	0x00
+0	51	0x00
+0	52	0x00
+0	53	0x00
+0	54	0x00
+0	55	0x00
+0	56	0x00
+0	57	0x00
+0	58	0x00
+0	59	0x00
+0	60	0x00
+0	61	0x00
+0	62	0x38
+0	66	0x00
+0	67	0x00
+0	68	0x00
+0	69	0x00
+0	70	0x00
+0	71	0x00
+0	72	0x00
+0	73	0x00
+0	74	0x00
+0	75	0x00
+0	76	0x00
+0	77	0x00
+
+html_construct_game_image calls 1
+called	argument_count	result	arguments
+0	2	0	0:0	3722248196
+
+html_destroy_game_image cases 2
+name	obj	record_bitmap	record_kind_store	record_param_store	kind_store_refcount	param_store_refcount	first_change	change_count	first_call	call_count
+frees bitmap and unshared strings	0:0	1:0	2:1	3:1	0	0	0	11	0	4
+null bitmap and shared strings decrement only	0:0	0	2:1	3:1	2	3	11	11	4	1
+
+html_destroy_game_image changes 22
+buffer	offset	value
+0	0	0x10
+0	1	0xe0
+0	2	0x99
+0	22	0x00
+0	24	0x00
+0	50	0x00
+0	51	0x00
+0	53	0x00
+0	66	0x00
+0	67	0x00
+0	69	0x00
+0	0	0x10
+0	1	0xe0
+0	2	0x99
+0	50	0x00
+0	51	0x00
+0	53	0x00
+0	66	0x00
+0	67	0x00
+0	69	0x00
+2	0	0x01
+3	0	0x02
+
+html_destroy_game_image calls 5
+called	argument_count	result	arguments
+0	1	0	1:0
+0	1	0	3:0
+0	1	0	2:0
+1	2	0	0:0	3722248196
+1	2	0	0:0	3722248196
+
+html_prepare_game_image cases 4
+name	obj	kind	width	height	param	callback	href	record_kind_store	record_param_store	result	first_change	change_count	first_call	call_count
+normal with callback and href	0:0	1:0	11	11	2:0	8900624	3:0	5:0	6:0	1	0	19	0	4
+nonpositive clamped to zero without callback	0:0	1:0	0	-4	2:0	0	0	5:0	6:0	1	19	13	4	3
+rectangular size	0:0	1:0	5	3	2:0	8900624	0	5:0	6:0	1	32	20	7	4
+negative width clamped with positive height	0:0	1:0	-3	4	2:0	8900624	0	5:0	6:0	1	52	14	11	4
+
+html_prepare_game_image changes 66
+buffer	offset	value
+0	9	0x13
+0	11	0x38
+0	22	0x14
+0	24	0x38
+0	25	0x0b
+0	29	0x0b
+0	33	0x0b
+0	37	0x0b
+0	42	0x10
+0	43	0x40
+0	45	0x01
+0	54	0x04
+0	70	0x02
+5	0	0x72
+5	1	0x61
+5	2	0x6e
+5	3	0x6b
+6	0	0x2d
+6	1	0x31
+0	22	0x14
+0	24	0x38
+0	45	0x01
+0	54	0x07
+0	70	0x01
+5	0	0x6d
+5	1	0x69
+5	2	0x6e
+5	3	0x69
+5	4	0x6d
+5	5	0x61
+5	6	0x70
+6	0	0x37
+0	22	0x14
+0	24	0x38
+0	25	0x05
+0	29	0x03
+0	33	0x05
+0	37	0x03
+0	42	0x10
+0	43	0x40
+0	45	0x01
+0	54	0x08
+0	70	0x01
+5	0	0x6d
+5	1	0x65
+5	2	0x74
+5	3	0x61
+5	4	0x72
+5	5	0x61
+5	6	0x6e
+5	7	0x6b
+6	0	0x32
+0	22	0x14
+0	24	0x38
+0	29	0x04
+0	37	0x04
+0	42	0x10
+0	43	0x40
+0	45	0x01
+0	54	0x04
+0	70	0x01
+5	0	0x72
+5	1	0x61
+5	2	0x6e
+5	3	0x6b
+6	0	0x30
+
+html_prepare_game_image calls 15
+called	argument_count	result	arguments
+0	1	4:0	242
+1	3	1	0:46	4	1
+1	3	1	0:62	2	1
+2	5	0	5:0	4:0	11	11	6:0
+0	1	4:0	0
+1	3	1	0:46	7	1
+1	3	1	0:62	1	1
+0	1	4:0	30
+1	3	1	0:46	8	1
+1	3	1	0:62	1	1
+2	5	0	5:0	4:0	5	3	6:0
+0	1	4:0	0
+1	3	1	0:46	4	1
+1	3	1	0:62	1	1
+2	5	0	5:0	4:0	0	4	6:0
+
+html_subdivide_image_placeholder cases 4
+name	surface	rows	seed_ptr	origin_x	origin_y	left	top	right	bottom	canvas_pixels	canvas_width	row_ptrs_r0	row_ptrs_r1	row_ptrs_r2	row_ptrs_r3	row_ptrs_r4	field_seed_cell_0	field_seed_cell_1	field_seed_cell_2	field_seed_cell_3	field_seed_cell_4	field_seed_cell_5	field_seed_cell_6	seed_value	iat_gdi_flush	shimmer_phase	iat_gdi_flush_written	iat_gdi_flush_after	shimmer_phase_written	shimmer_phase_after	first_change	change_count	first_call	call_count
+5x5 midpoint subdivision	0:0	2:0	4:0	0	0	0	0	4	4	1:0	6	3:0	3:20	3:40	3:60	3:80	0x3dcccccd	0x3f666666	0x00000000	0x00000000	0x00000000	0x3e99999a	0x3f333333	12345	8900624	0x3e800000	0	0	0	0	0	130	0	21
+6x3 wide rectangle with high phase	0:0	2:0	4:0	0	0	0	0	5	2	1:0	7	3:0	3:24	3:48	3:72	3:96	0x3d4ccccd	0x00000000	0x3f733333	0x3e4ccccd	0x3f4ccccd	0x00000000	0x00000000	777	8900624	0x3f400000	0	0	0	0	130	88	21	14
+empty range does nothing	0:0	2:0	4:0	0	0	2	0	2	2	1:0	6	3:0	3:20	3:40	3:60	3:80	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	99	8900624	0x3e800000	0	0	0	0	218	0	35	0
+wide rectangle away from the page corner	0:0	2:0	4:0	3	2	3	2	8	4	1:0	11	3:0	3:24	3:48	3:72	3:96	0x3d4ccccd	0x00000000	0x3f733333	0x3e4ccccd	0x3f4ccccd	0x00000000	0x00000000	4242	8900624	0x3f000000	0	0	0	0	218	87	35	14
+
+html_subdivide_image_placeholder changes 305
+buffer	offset	value
+1	2	0xfc
+1	3	0x1c
+1	4	0xb1
+1	5	0x14
+1	6	0x86
+1	7	0x10
+1	12	0xf9
+1	13	0x1c
+1	14	0xfc
+1	15	0x1c
+1	16	0xd2
+1	17	0x18
+1	18	0x88
+1	19	0x10
+1	20	0x89
+1	21	0x10
+1	24	0xfc
+1	25	0x1c
+1	26	0xfa
+1	27	0x1c
+1	28	0xd2
+1	29	0x18
+1	30	0x89
+1	31	0x10
+1	32	0x87
+1	33	0x10
+1	36	0xff
+1	37	0x1c
+1	38	0xf9
+1	39	0x1c
+1	40	0xd2
+1	41	0x18
+1	42	0xab
+1	43	0x14
+1	44	0x84
+1	45	0x10
+1	50	0xd7
+1	51	0x18
+1	52	0xb1
+1	53	0x14
+1	54	0xab
+1	55	0x14
+3	4	0xc9
+3	5	0x40
+3	6	0x9d
+3	7	0x3e
+3	8	0xd0
+3	9	0x4a
+3	10	0x02
+3	11	0x3f
+3	12	0x42
+3	13	0xeb
+3	14	0x33
+3	15	0x3f
+3	20	0xb4
+3	21	0x77
+3	22	0x10
+3	23	0x3e
+3	24	0x98
+3	25	0x45
+3	26	0xa3
+3	27	0x3e
+3	28	0xb2
+3	29	0x70
+3	30	0xfd
+3	31	0x3e
+3	32	0x9a
+3	33	0x2b
+3	34	0x2c
+3	35	0x3f
+3	36	0x7a
+3	37	0x2e
+3	38	0x5b
+3	39	0x3f
+3	40	0xe9
+3	41	0x89
+3	42	0x44
+3	43	0x3e
+3	44	0x7a
+3	45	0xb3
+3	46	0xb0
+3	47	0x3e
+3	48	0x62
+3	49	0xe4
+3	50	0xfa
+3	51	0x3e
+3	52	0xd0
+3	53	0x61
+3	54	0x25
+3	55	0x3f
+3	56	0x92
+3	57	0x82
+3	58	0x4e
+3	59	0x3f
+3	60	0x84
+3	61	0x69
+3	62	0x80
+3	63	0x3e
+3	64	0xbe
+3	65	0xf4
+3	66	0xbd
+3	67	0x3e
+3	68	0xa2
+3	69	0x25
+3	70	0xfd
+3	71	0x3e
+3	72	0x49
+3	73	0x90
+3	74	0x1e
+3	75	0x3f
+3	76	0xab
+3	77	0x41
+3	78	0x40
+3	79	0x3f
+3	84	0xcd
+3	85	0xe9
+3	86	0xcb
+3	87	0x3e
+3	88	0xa7
+3	89	0x7f
+3	90	0x01
+3	91	0x3f
+3	92	0x36
+3	93	0x48
+3	94	0x1b
+3	95	0x3f
+4	0	0x98
+4	1	0x2c
+4	2	0xa3
+4	3	0x6e
+1	2	0x85
+1	3	0x10
+1	4	0xb1
+1	5	0x14
+1	6	0xfe
+1	7	0x1c
+1	8	0xfb
+1	9	0x1c
+1	16	0xab
+1	17	0x14
+1	18	0x86
+1	19	0x10
+1	20	0xb1
+1	21	0x14
+1	22	0xfc
+1	23	0x1c
+1	24	0xfe
+1	25	0x1c
+1	26	0xd8
+1	27	0x18
+1	34	0x89
+1	35	0x10
+1	36	0xb1
+1	37	0x14
+1	38	0xfa
+1	39	0x1c
+1	40	0xfe
+1	41	0x1c
+3	4	0xaf
+3	5	0xfe
+3	6	0x8b
+3	7	0x3e
+3	8	0x87
+3	9	0xad
+3	10	0xf9
+3	11	0x3e
+3	12	0x3e
+3	13	0xef
+3	14	0x37
+3	15	0x3f
+3	16	0xec
+3	17	0xc9
+3	18	0x55
+3	19	0x3f
+3	24	0xd2
+3	25	0xea
+3	26	0xf7
+3	27	0x3d
+3	28	0x3c
+3	29	0x3f
+3	30	0x9a
+3	31	0x3e
+3	32	0x53
+3	33	0x4a
+3	34	0xfa
+3	35	0x3e
+3	36	0x45
+3	37	0xac
+3	38	0x2e
+3	39	0x3f
+3	40	0xb1
+3	41	0x5c
+3	42	0x48
+3	43	0x3f
+3	44	0x4e
+3	45	0x3b
+3	46	0x61
+3	47	0x3f
+3	52	0xfd
+3	53	0x95
+3	54	0xb1
+3	55	0x3e
+3	56	0xe4
+3	57	0x38
+3	58	0xfc
+3	59	0x3e
+3	60	0x9e
+3	61	0xa8
+3	62	0x26
+3	63	0x3f
+3	64	0x4c
+3	65	0xa8
+3	66	0x3a
+3	67	0x3f
+4	0	0x0c
+4	1	0x61
+4	2	0x67
+4	3	0x6e
+1	56	0xb0
+1	57	0x14
+1	58	0x84
+1	59	0x10
+1	60	0xb0
+1	61	0x14
+1	62	0xd6
+1	63	0x18
+1	78	0xf9
+1	79	0x1c
+1	80	0xae
+1	81	0x14
+1	82	0x84
+1	83	0x10
+1	84	0xae
+1	85	0x14
+1	86	0xd4
+1	87	0x18
+1	88	0xf9
+1	89	0x1c
+1	104	0xab
+1	105	0x14
+1	106	0x84
+1	107	0x10
+1	108	0xac
+1	109	0x14
+1	110	0xb0
+1	111	0x14
+3	4	0x8c
+3	5	0x5d
+3	6	0x8c
+3	7	0x3e
+3	8	0x63
+3	9	0x06
+3	10	0xfa
+3	11	0x3e
+3	12	0x2f
+3	13	0x0b
+3	14	0x39
+3	15	0x3f
+3	16	0x3a
+3	17	0xc6
+3	18	0x55
+3	19	0x3f
+3	24	0xe9
+3	25	0x72
+3	26	0xfb
+3	27	0x3d
+3	28	0x34
+3	29	0x63
+3	30	0xa1
+3	31	0x3e
+3	32	0x07
+3	33	0x4b
+3	35	0x3f
+3	36	0x04
+3	37	0xd6
+3	38	0x31
+3	39	0x3f
+3	40	0xaf
+3	41	0x7c
+3	42	0x4a
+3	43	0x3f
+3	44	0xf9
+3	45	0xce
+3	46	0x60
+3	47	0x3f
+3	52	0xf4
+3	53	0x9d
+3	54	0xb6
+3	55	0x3e
+3	56	0xd6
+3	57	0x17
+3	58	0x03
+3	59	0x3f
+3	60	0x65
+3	61	0x3c
+3	62	0x28
+3	63	0x3f
+3	64	0x1c
+3	65	0xea
+3	66	0x3a
+3	67	0x3f
+4	0	0x76
+4	1	0x87
+4	2	0xd3
+4	3	0x53
+
+html_subdivide_image_placeholder calls 49
+called	argument_count	result	arguments
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+
+html_draw_game_image cases 4
+name	obj	surface	image_first_word	image_bottom	image_left	image_bitmap	image_src_w	image_src_h	image_disp_w	image_disp_h	image_callback	canvas_pixels	canvas_width	iat_gdi_flush	shimmer_frame	shimmer_phase	iat_gdi_flush_written	iat_gdi_flush_after	shimmer_frame_written	shimmer_frame_after	shimmer_phase_written	shimmer_phase_after	first_change	change_count	first_call	call_count
+bottom up 3x2 bitmap copy	0:0	1:0	10084368	3	1	3:0	3	2	3	2	1	2:0	5	8900624	0	0x00000000	0	0	0	0	0	0	0	6	0	1
+clipped right edge copy	0:0	1:0	10084368	2	4	3:0	3	2	3	2	1	2:0	5	8900624	0	0x00000000	0	0	0	0	0	0	6	2	1	1
+missing callback draws placeholder	0:0	1:0	10084368	4	0	3:0	4	4	4	4	0	2:0	6	8900624	0	0x00000000	0	0	1	1	1	0x3b800000	8	32	2	23
+missing bitmap draws placeholder	0:0	1:0	10084368	4	1	0	3	3	3	3	1	2:0	6	8900624	0	0x00000000	0	0	1	1	1	0x3b800000	40	18	25	14
+
+html_draw_game_image changes 58
+buffer	offset	value
+2	26	0x11
+2	28	0x22
+2	30	0x33
+2	38	0x44
+2	40	0x55
+2	42	0x66
+2	20	0x11
+2	32	0x44
+2	0	0x84
+2	1	0x10
+2	2	0x84
+2	3	0x10
+2	4	0x84
+2	5	0x10
+2	6	0xd8
+2	7	0x18
+2	12	0x84
+2	13	0x10
+2	14	0x84
+2	15	0x10
+2	16	0x84
+2	17	0x10
+2	18	0x84
+2	19	0x10
+2	24	0x84
+2	25	0x10
+2	26	0x84
+2	27	0x10
+2	28	0x84
+2	29	0x10
+2	30	0x84
+2	31	0x10
+2	36	0xd5
+2	37	0x18
+2	38	0x84
+2	39	0x10
+2	40	0x84
+2	41	0x10
+2	42	0xd5
+2	43	0x18
+2	14	0x84
+2	15	0x10
+2	16	0x84
+2	17	0x10
+2	18	0x88
+2	19	0x10
+2	26	0x84
+2	27	0x10
+2	28	0x84
+2	29	0x10
+2	30	0x84
+2	31	0x10
+2	38	0x84
+2	39	0x10
+2	40	0x84
+2	41	0x10
+2	42	0xd7
+2	43	0x18
+
+html_draw_game_image calls 39
+called	argument_count	result	arguments
+0	0	1
+0	0	1
+0	0	1
+1	1	4:0	100
+1	1	5:0	20
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+2	1	0	5:0
+2	1	0	4:0
+0	0	1
+1	1	4:0	64
+1	1	5:0	16
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+2	1	0	5:0
+2	1	0	4:0
+
+boneyards_load_surface_by_extension cases 8
+name	obj	path	sequence	frame	pcx_obj_w	pcx_obj_h	result	first_call	call_count
+png path	0:0	1:0	2:0	0	0	0	3	0	2
+uppercase PNG path	0:0	1:0	2:0	0	0	0	3	2	2
+pcx path	0:0	1:0	2:0	0	4	2	3	4	7
+jpg path	0:0	1:0	2:0	0	0	0	3	11	2
+gaf path	0:0	1:0	2:0	2	0	0	3	13	8
+unknown extension returns minus one	0:0	1:0	2:0	0	0	0	-1	21	0
+null path returns minus one	0:0	0	2:0	0	0	0	-1	21	0
+null sequence returns minus one	0:0	1:0	0	0	0	0	-1	21	0
+
+boneyards_load_surface_by_extension calls 21
+called	argument_count	result	arguments
+6	1	3	0:0
+13	4	1	0:0	1:0	3	9
+6	1	3	0:0
+13	4	1	0:0	1:0	3	9
+6	1	3	0:0
+8	2	3:0	1:0	-2:0
+9	1	4:0	32
+10	2	0	4:0	3:0
+7	4	1	0:0	4:0	-2:0	0:88
+11	1	0	4:0
+12	1	0	3:0
+6	1	3	0:0
+14	3	1	0:0	1:0	3
+0	2	1	-3:0	1:0
+1	2	1	-3:0	2:0
+3	2	1	-3:0	2
+4	1	6:0	-3:0
+4	1	6:0	-3:0
+6	1	3	0:0
+5	1	5:0	-3:0
+7	4	1	0:0	5:0	6:0	0:88
+
+boneyards_parse_page_text cases 4
+name	text	first_call	call_count
+two words before hash comment	0:0	0	1
+leading hash gives zero words	0:0	1	1
+mixed whitespace three words	0:0	2	1
+empty string gives zero words	0:0	3	1
+
+boneyards_parse_page_text calls 4
+called	argument_count	result	arguments
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+0	1	0	-2:0
+
+html_draw_block_text cases 3
+name	obj	page	record_kind	record_bottom	record_left	record_width	record_height	record_text	record_font	canvas_hdc	canvas_prev_obj	canvas_hfont	canvas_current_font	canvas_dirty	canvas_space_cx	canvas_space_cy	font_colorref	iat_set_text_color	iat_get_text_extent	iat_select_object	iat_text_out	iat_set_text_color_written	iat_set_text_color_after	iat_get_text_extent_written	iat_get_text_extent_after	iat_select_object_written	iat_select_object_after	iat_text_out_written	iat_text_out_after	first_change	change_count	first_call	call_count
+word in the default colour	0:0	1:0	14553872	40	7	12	15	3:0	2:0	100	0	0	0	0	0	0	15132390	8900624	15416336	10342672	10615824	0	0	0	0	0	0	0	0	0	7	0	5
+pink word at the top left	0:0	1:0	14553872	15	0	18	15	3:0	2:0	100	0	0	0	0	0	0	12599551	8900624	15416336	10342672	10615824	0	0	0	0	0	0	0	0	7	7	5	5
+word part way down	0:0	1:0	14553872	121	33	42	19	3:0	2:0	100	0	0	0	0	0	0	65296	8900624	15416336	10342672	10615824	0	0	0	0	0	0	0	0	14	7	10	5
+
+html_draw_block_text changes 21
+buffer	offset	value
+1	44	0x09
+1	45	0x03
+1	49	0x12
+1	51	0x38
+1	105	0x01
+1	106	0x05
+1	110	0x0e
+1	44	0x09
+1	45	0x03
+1	49	0x12
+1	51	0x38
+1	105	0x01
+1	106	0x05
+1	110	0x0e
+1	44	0x09
+1	45	0x03
+1	49	0x12
+1	51	0x38
+1	105	0x01
+1	106	0x05
+1	110	0x0e
+
+html_draw_block_text calls 15
+called	argument_count	result	arguments
+1	2	0	100	15132390
+0	1	777	2:0
+2	4	1	100	-3:0	1	-2:0
+3	2	555	100	777
+4	5	1	100	7	25	3:0	2
+1	2	0	100	12599551
+0	1	777	2:0
+2	4	1	100	-3:0	1	-2:0
+3	2	555	100	777
+4	5	1	100	0	0	3:0	3
+1	2	0	100	65296
+0	1	777	2:0
+2	4	1	100	-3:0	1	-2:0
+3	2	555	100	777
+4	5	1	100	33	102	3:0	7
+
+html_measure_text_width cases 2
+name	obj	page	record_kind	record_bottom	record_left	record_width	record_height	record_text	record_font	record_ascent	canvas_hdc	canvas_prev_obj	canvas_hfont	canvas_current_font	canvas_dirty	canvas_space_cx	canvas_space_cy	font_colorref	iat_set_text_color	iat_get_text_extent	iat_select_object	iat_get_text_metrics	result	iat_set_text_color_written	iat_set_text_color_after	iat_get_text_extent_written	iat_get_text_extent_after	iat_select_object_written	iat_select_object_after	iat_get_text_metrics_written	iat_get_text_metrics_after	first_change	change_count	first_call	call_count
+unmeasured word	0:0	1:0	14553872	15	0	-1	-1	3:0	2:0	-1	100	0	0	0	0	0	0	12599551	8900624	15416336	10342672	10615824	5	0	0	0	0	0	0	0	0	0	20	0	6
+measured word is kept	0:0	1:0	14553872	40	7	12	15	3:0	2:0	11	100	0	0	0	0	0	0	15132390	8900624	15416336	10342672	10615824	12	0	0	0	0	0	0	0	0	20	0	6	0
+
+html_measure_text_width changes 20
+buffer	offset	value
+0	21	0x05
+0	22	0x00
+0	23	0x00
+0	24	0x00
+0	25	0x0e
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	29	0x0d
+0	30	0x00
+0	31	0x00
+0	32	0x00
+1	44	0x09
+1	45	0x03
+1	49	0x12
+1	51	0x38
+1	52	0x10
+1	56	0x0d
+1	106	0x05
+1	110	0x0e
+
+html_measure_text_width calls 6
+called	argument_count	result	arguments
+1	2	0	100	12599551
+0	1	777	2:0
+2	4	1	100	-3:0	1	-2:0
+3	2	555	100	777
+2	4	1	100	3:0	3	-2:0
+4	2	1	100	1:52
+
+html_draw_missing_game_image cases 2
+name	obj	surface	image_kind	image_bottom	image_left	image_bitmap	image_src_w	image_src_h	image_disp_w	image_disp_h	image_callback	canvas_pixels	canvas_width	iat_gdi_flush	shimmer_frame	shimmer_phase	iat_gdi_flush_written	iat_gdi_flush_after	shimmer_frame_written	shimmer_frame_after	shimmer_phase_written	shimmer_phase_after	first_change	change_count	first_call	call_count
+wide box on an odd page	0:0	1:0	10084368	7	2	0	5	4	5	4	0	2:0	9	8900624	37	0x3e140000	0	0	1	38	1	0x3e180000	0	45	0	26
+tall box at the last frame	0:0	1:0	10084368	9	3	0	3	7	3	7	0	2:0	8	8900624	255	0x3f7f0000	0	0	1	0	1	0x00000000	45	45	26	30
+
+html_draw_missing_game_image changes 90
+buffer	offset	value
+2	64	0xac
+2	65	0x14
+2	66	0xac
+2	67	0x14
+2	68	0xac
+2	69	0x14
+2	70	0xac
+2	71	0x14
+2	72	0x89
+2	73	0x10
+2	84	0xac
+2	85	0x14
+2	86	0xac
+2	87	0x14
+2	88	0xac
+2	89	0x14
+2	90	0xac
+2	91	0x14
+2	92	0xac
+2	93	0x14
+2	104	0xac
+2	105	0x14
+2	106	0xac
+2	107	0x14
+2	108	0xac
+2	109	0x14
+2	110	0xac
+2	111	0x14
+2	112	0xac
+2	113	0x14
+2	124	0xfe
+2	125	0x1c
+2	126	0xac
+2	127	0x14
+2	128	0xac
+2	129	0x14
+2	130	0xac
+2	131	0x14
+2	132	0xd6
+2	133	0x18
+2	144	0x00
+2	145	0x00
+2	146	0x00
+2	147	0x00
+2	148	0x00
+2	38	0x84
+2	39	0x10
+2	40	0x84
+2	41	0x10
+2	42	0xd4
+2	43	0x18
+2	54	0x84
+2	55	0x10
+2	56	0x84
+2	57	0x10
+2	58	0x84
+2	59	0x10
+2	70	0x84
+2	71	0x10
+2	72	0x84
+2	73	0x10
+2	74	0x84
+2	75	0x10
+2	86	0x84
+2	87	0x10
+2	88	0x84
+2	89	0x10
+2	90	0x84
+2	91	0x10
+2	102	0x84
+2	103	0x10
+2	104	0x84
+2	105	0x10
+2	106	0x84
+2	107	0x10
+2	118	0x84
+2	119	0x10
+2	120	0x84
+2	121	0x10
+2	122	0x84
+2	123	0x10
+2	134	0xb1
+2	135	0x14
+2	136	0x84
+2	137	0x10
+2	138	0xae
+2	139	0x14
+2	150	0x00
+2	151	0x00
+2	152	0x00
+
+html_draw_missing_game_image calls 56
+called	argument_count	result	arguments
+0	0	1
+1	1	4:0	120
+1	1	5:0	20
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+2	1	0	5:0
+2	1	0	4:0
+0	0	1
+1	1	4:0	128
+1	1	5:0	32
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+0	0	1
+2	1	0	5:0
+2	1	0	4:0

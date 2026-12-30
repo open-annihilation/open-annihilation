@@ -1,0 +1,42 @@
+open-annihilation reference cases, format 1
+checksum e5af712a8d6d74de
+What the game does in fixed cases, for progress_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+expansion cases 7
+name	checked	available	disabled	result	checked_written	checked_after	available_written	available_after	disabled_written	disabled_after	first_call	call_count
+both files	0	77	0	1	1	1	1	1	0	0	0	4
+missing alternate	0	77	0	0	1	1	1	0	0	0	4	3
+missing book	0	77	0	0	1	1	1	0	0	0	7	1
+disabled	0	77	128	0	1	1	1	0	0	0	8	0
+cached true	1	1	1	1	0	0	0	0	0	0	8	0
+cached false	1	0	0	0	0	0	0	0	0	0	8	0
+cached byte	128	255	0	255	0	0	0	0	0	0	8	0
+
+expansion calls 8
+called	argument_count	result	arguments
+0	1	256	-2:0
+1	1	0	256
+0	1	513	-2:0
+1	1	0	513
+0	1	257	-2:0
+1	1	0	257
+0	1	0	-2:0
+0	1	0	-2:0
+
+probe cases 3
+name	checked	available	result	checked_written	checked_after	available_written	available_after	first_call	call_count
+paths before open	0	77	1	1	1	1	1	0	7
+switch byte	0	77	0	1	1	1	0	7	1
+cached	1	77	77	0	0	0	0	8	0
+
+probe calls 8
+called	argument_count	result	arguments
+0	0	256
+1	5	0	0	-2:0	-3:0	-3:0	-3:0
+1	5	0	0	-2:0	-3:0	-3:0	-3:0
+2	1	515	-2:0
+3	1	0	515
+2	1	777	-2:0
+3	1	0	777
+0	0	257

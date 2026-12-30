@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+add_library(oa-sim-particles-shared INTERFACE)
+add_library(oa::sim::particles_shared ALIAS oa-sim-particles-shared)
+target_include_directories(oa-sim-particles-shared INTERFACE include)
+target_compile_features(oa-sim-particles-shared INTERFACE cxx_std_20)
+target_link_libraries(oa-sim-particles-shared INTERFACE oa-base-game-math oa::sim::particle_steps oa-options)
+
+if(BUILD_TESTING)
+  oa_add_module_test(sim-particles-shared tests/particles_shared_test.cpp
+    PRIVATE oa-sim-particles-shared oa-test-support)
+endif()

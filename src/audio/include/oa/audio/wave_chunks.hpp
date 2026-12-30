@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace oa::audio {
@@ -68,6 +69,10 @@ struct PcmFormat {
 struct WaveLayout {
     WaveContainer container{WaveContainer::raw};
     PcmFormat format{};
+    /// WAVE format tag. 1 is integer PCM. Raw and DIGI files are PCM.
+    /// A RIFF file keeps the tag from its format chunk even when the mixer
+    /// cannot play it.
+    uint16_t format_tag{1};
     uint32_t data_offset{};
     uint32_t data_bytes{};
 };
@@ -87,6 +92,28 @@ struct WaveLayout {
 /// @return Size of the first matching chunk, 0 when absent.
 /// @quirk Chunks are not padded to even sizes.
 [[nodiscard]] uint32_t find_wave_chunk(WaveCursor& cursor, const char tag[4]) noexcept;
+
+/// The text a reader uses when it will not play a WAVE format tag.
+///
+/// Thirty characters, then four hexadecimal digits and a terminating null:
+/// "unsupported WAVE format tag 0xNNNN".
+inline constexpr std::size_t wave_unsupported_tag_text = 35;
+
+/// Writes wave_unsupported_tag_text characters naming `tag`, and a null.
+///
+/// @param[out] text room for wave_unsupported_tag_text bytes
+/// @param tag the WAVE format tag
+inline void write_unsupported_wave_tag(char* text, uint16_t tag) noexcept {
+    constexpr char prefix[] = "unsupported WAVE format tag 0x";
+    constexpr char digits[] = "0123456789abcdef";
+    for (std::size_t i = 0; prefix[i] != '\0'; ++i)
+        text[i] = prefix[i];
+    text[30] = digits[(tag >> 12) & 0xf];
+    text[31] = digits[(tag >> 8) & 0xf];
+    text[32] = digits[(tag >> 4) & 0xf];
+    text[33] = digits[tag & 0xf];
+    text[34] = '\0';
+}
 
 /// Detects the container, reads its format, and leaves the cursor at the first sample.
 ///

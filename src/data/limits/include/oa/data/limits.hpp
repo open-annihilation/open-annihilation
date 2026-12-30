@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace oa::data::limits {
 
@@ -47,6 +48,13 @@ inline constexpr uint32_t highest_weapon_types = 65536;
 inline constexpr uint32_t base_sides = 5;
 /// The most SIDEDATA sides a mod may load.
 inline constexpr uint32_t highest_sides = 32;
+/// The largest map side the original games ship, in attribute cells.
+/// Seven Islands is 1280 on a side, and every shipped map of both games
+/// is that size or smaller.
+inline constexpr uint32_t base_map_side = 1280;
+/// The largest map side a game can finish building, in attribute cells.
+/// Past this the bucket count of a side is no longer a positive count.
+inline constexpr uint32_t highest_map_side = 2040;
 
 /// The unit limit: how many units each player may own.
 struct UnitsPerPlayer {
@@ -153,6 +161,15 @@ struct Sides {
     bool operator==(const Sides&) const = default;
 };
 
+/// The attribute cells on a side a map may have.
+struct MapSide {
+    /// Cells on each side. A map whose width or height is past this does
+    /// not load. The original games ship nothing past base_map_side; a
+    /// profile may raise it as far as highest_map_side.
+    uint32_t cells{base_map_side}; /// Compares every field.
+    bool operator==(const MapSide&) const = default;
+};
+
 /// Returns how many CANBUILD entries a builder's list keeps.
 ///
 /// Both the unit table's build lists and the computer players' take their
@@ -165,6 +182,64 @@ struct Sides {
     return lists.overflow == BuildListOverflow::dynamic ? highest_build_list_copy : lists.copy;
 }
 
+/// Returns how many type ids a builder's UnitDef.build_ids holds: the CANBUILD
+/// entries it keeps and one more, which only the download menus may fill. 31
+/// for 3.1c's 30 CANBUILD entries.
+///
+/// @param lists the build-list limits
+/// @return type ids a list holds
+[[nodiscard]] constexpr uint32_t build_list_entries(const BuildLists& lists) noexcept {
+    return build_list_kept(lists) + 1;
+}
+
+/// The type ids a builder's list holds before the download menus stop adding theirs:
+/// they add entries only while it holds fewer.
+inline constexpr uint32_t download_build_list_limit = 31;
+
+/// Returns how many type ids a builder's list may hold once the download menus have
+/// added theirs.
+///
+/// The download menus add entries while a list holds fewer than 31, whatever its
+/// CANBUILD copy keeps, so a raised copy that keeps 31 entries or more takes none of
+/// theirs. A list that keeps every entry (BuildListOverflow::dynamic) takes them until
+/// it holds build_list_entries.
+///
+/// @param lists the build-list limits
+/// @return the most type ids a list holds after the download menus
+[[nodiscard]] constexpr uint32_t download_build_list_entries(const BuildLists& lists) noexcept {
+    const uint32_t entries = build_list_entries(lists);
+    if (lists.overflow == BuildListOverflow::dynamic)
+        return entries;
+    return entries < download_build_list_limit ? entries : download_build_list_limit;
+}
+
+/// Unit type records the catalog allocates, including the reserved slot.
+/// A match can load one fewer unit file than this.
+inline constexpr uint32_t max_unit_defs = 0x10000;
+
+/// Download files the catalog reads. One more is refused.
+inline constexpr uint32_t max_download_files = 0x1000;
+
+/// Sections of a download file the game keeps.
+inline constexpr uint32_t download_menu_entries = 5;
+
+/// Kingdoms uses a favourite unit limit and a separate menu for each builder.
+/// A profile may narrow the room's range or shorten a menu.
+struct KingdomsLimits {
+    static constexpr uint16_t least_units = 20;
+    static constexpr uint16_t most_units = 500;
+    static constexpr uint16_t favourite_units = 150;
+    static constexpr uint16_t menu_capacity = 32;
+
+    uint16_t default_limit{favourite_units};
+    uint16_t minimum{least_units};
+    uint16_t maximum{most_units};
+    uint16_t build_list_entries{menu_capacity};
+    /// The same side record Total Annihilation raises. No profile plays
+    /// base_map_side.
+    MapSide map_side{};
+};
+
 /// Every capacity a mod may raise, each defaulting to its 3.1c value.
 struct Limits {
     UnitsPerPlayer units_per_player{};
@@ -175,7 +250,8 @@ struct Limits {
     BuildLists build_lists{};
     ModelComposite model_composite{};
     WeaponTypes weapon_types{};
-    Sides sides{}; /// Compares every field.
+    Sides sides{};
+    MapSide map_side{}; /// Compares every field.
     bool operator==(const Limits&) const = default;
 };
 
@@ -194,6 +270,7 @@ enum class LimitsError : uint8_t {
     model_composite_sides, ///< a side outside lowest_composite_side..highest_composite_side
     weapon_types,          ///< outside base_weapon_types..highest_weapon_types
     sides,                 ///< outside base_sides..highest_sides
+    map_side,              ///< outside base_map_side..highest_map_side
 };
 
 /// Checks every value of a Limits record against its range.
@@ -203,6 +280,30 @@ enum class LimitsError : uint8_t {
 /// @return LimitsError::none when every value is in its range, else the
 ///     first value out of range, in the order of LimitsError
 [[nodiscard]] LimitsError check_limits(const Limits& limits, bool enhanced_mode = false) noexcept;
+
+/// Checks a map side against base_map_side..highest_map_side.
+///
+/// Both games call this one check. A side outside the range is
+/// LimitsError::map_side.
+///
+/// @param side the side to check
+/// @return LimitsError::none when the side is in range
+[[nodiscard]] LimitsError check_limits(const MapSide& side) noexcept;
+
+/// The side a game plays when no profile is loaded, or the profile's side
+/// when it is inside base_map_side..highest_map_side.
+///
+/// @param side the played profile's side, or null when no profile is loaded
+/// @return the side, in attribute cells
+[[nodiscard]] inline uint32_t played_map_side(const MapSide* side) noexcept {
+    if (side == nullptr || side->cells < base_map_side || side->cells > highest_map_side)
+        return base_map_side;
+    return side->cells;
+}
+
+/// What the map picker says when a map's side is past the one the game plays.
+inline constexpr std::string_view oversized_map_sentence =
+    "This map is larger than this game plays.";
 
 /// Returns the words of 32 type bits that hold a count of type ids.
 ///

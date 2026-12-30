@@ -52,7 +52,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <map>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -90,22 +89,42 @@ namespace kit = oa::ui::kit;
 // table's hooks, so the count is unchanged. Version 21 also adds
 // ScreenServices::bound_focus_action, which is not one of this table's
 // hooks, so the count is unchanged. Version 22 adds RecordingInput's path,
-// not a hook, so the count is unchanged.
-constexpr uint32_t kExtensionApiVersionRecorded = 22;
-constexpr std::size_t kHookCount = 49;
+// not a hook, so the count is unchanged. Version 23: the kit's colour
+// tokens read the active tone set, not a hook, so the count is unchanged.
+// Version 24 moves nine hooks onto the shell table. This extension fills
+// both. No hook was added, so the two counts are 40 and 9.
+// Version 25 moves RGB drawing into the kit and keeps both hook tables.
+// Version 26 adds focus_chosen and dialog_opened to ScreenServices.
+// Version 28: the kit's colour tokens name tones, and the canvas an extension
+// is handed carries the table they are read from. No hook was added.
+constexpr uint32_t kExtensionApiVersionRecorded = 28;
+constexpr std::size_t kTotalaHookCount = 40;
+constexpr std::size_t kShellHookCount = 9;
+static_assert(kTotalaHookCount + kShellHookCount == 49);
 static_assert(
     extension_api_version == kExtensionApiVersionRecorded,
     "the extension table's contract changed: record every hook here, "
     "then raise kExtensionApiVersionRecorded"
 );
 static_assert(
-    sizeof(Extension) == sizeof(void*) * (1 + kHookCount),
-    "the extension table's hooks changed: record every one of them here "
+    shell_extension_api_version == OA_SHELL_EXTENSION_API_VERSION,
+    "the shell extension table changed: record every hook here"
+);
+static_assert(
+    totala_extension_api_version == OA_TOTALA_EXTENSION_API_VERSION,
+    "the Total Annihilation extension table changed: record every hook here"
+);
+static_assert(
+    sizeof(Extension) == sizeof(void*) * (1 + kTotalaHookCount),
+    "the Total Annihilation table's hooks changed: record every one of them here "
     "and raise OA_EXTENSION_API_VERSION"
 );
+static_assert(
+    sizeof(ShellExtension) == sizeof(void*) * (1 + kShellHookCount),
+    "the shell table's hooks changed: record every one of them here "
+    "and raise OA_SHELL_EXTENSION_API_VERSION"
+);
 
-// The option that names the file the counts go to.
-constexpr std::string_view kRecordOption = "--record-hooks";
 // The option that ends the run through ScreenServices::quit with a status.
 constexpr std::string_view kQuitOption = "--record-quit";
 // The option that has the recorder take the headless run for the check host.
@@ -119,16 +138,14 @@ constexpr uint64_t kServicesFrame = 5;
 constexpr uint64_t kQuitFrame = 10;
 
 struct Recorder {
-    std::string path{};                       // --record-hooks FILE; empty writes nothing
-    std::map<std::string, uint64_t> counts{}; // by "<hook>[ <enumerator>]"
-    bool taking_multi{};                      // a check host round takes MULTI over
-    bool quit{};                              // --record-quit was given
-    int quit_status{};                        // its STATUS
-    uint64_t after_pump_frames{};             // frames seen at FrameStage::after_pump
-    void* host{};                             // ScreenContext::host, kept from the overlay
-    const ScreenServices* services{};         // ScreenContext::services, kept likewise
-    bool check_host{};                        // --record-check-host was given
-    bool refused_page{};                      // --record-refused-page was given
+    bool taking_multi{};              // a check host round takes MULTI over
+    bool quit{};                      // --record-quit was given
+    int quit_status{};                // its STATUS
+    uint64_t after_pump_frames{};     // frames seen at FrameStage::after_pump
+    void* host{};                     // ScreenContext::host, kept from the overlay
+    const ScreenServices* services{}; // ScreenContext::services, kept likewise
+    bool check_host{};                // --record-check-host was given
+    bool refused_page{};              // --record-refused-page was given
 };
 
 /// Returns the recorder of this process.
@@ -139,34 +156,7 @@ Recorder& recorder() {
     return state;
 }
 
-/// Returns the key a hook's calls are counted under.
-///
-/// @param hook the hook's name
-/// @param detail the enumerator it was given; null for none
-/// @return "<hook>[ <detail>]"
-std::string record_key(const char* hook, const char* detail) {
-    std::string key = hook;
-    if (detail != nullptr)
-        key += std::string(" ") + detail;
-    return key;
-}
-
 using hook_recorder::record;
-
-/// Writes the counts to the file --record-hooks named; nothing without one.
-void write_record() {
-    const auto& state = recorder();
-    if (state.path.empty())
-        return;
-    std::FILE* file = std::fopen(state.path.c_str(), "w");
-    if (file == nullptr) {
-        std::fprintf(stderr, "recorder: cannot write %s\n", state.path.c_str());
-        return;
-    }
-    for (const auto& [key, count] : state.counts)
-        std::fprintf(file, "%s %llu\n", key.c_str(), static_cast<unsigned long long>(count));
-    std::fclose(file);
-}
 
 /// Returns the name of an ExtensionText.
 ///
@@ -255,8 +245,8 @@ bool take_option(
     void* /*context*/, const char* name, const OptionValues& values, uint32_t& /*effects*/
 ) {
     record("take_option");
-    if (std::string_view(name) == kRecordOption) {
-        recorder().path = values.next(values.arguments);
+    if (std::string_view(name) == hook_recorder::counts_option) {
+        hook_recorder::write_counts_to(values.next(values.arguments));
         return true;
     }
     if (std::string_view(name) == kQuitOption) {
@@ -640,23 +630,14 @@ void check_host_headless(Runtime& runtime) {
 
 } // namespace
 
-void hook_recorder::record(const char* hook, const char* detail) {
-    ++recorder().counts[record_key(hook, detail)];
-}
-
-uint64_t hook_recorder::calls(const char* hook, const char* detail) {
-    const auto& counts = recorder().counts;
-    const auto found = counts.find(record_key(hook, detail));
-    return found != counts.end() ? found->second : 0;
-}
-
 // The recorder's hooks that take the runtime.
 struct RecorderExtension {
     /// Counts the start and calls the recorder's Runtime member (Extension::startup).
     ///
     /// @param context Extension::context (unused)
     /// @param[in,out] runtime the runtime being built
-    static void startup(void* /*context*/, Runtime& runtime) {
+    static void startup(void* /*context*/, ShellSession* session) {
+        Runtime& runtime = session_runtime(session);
         record("startup");
         const uint32_t calls = runtime.count_recorder_member_call();
         if (calls == runtime.recorder_member_calls_)
@@ -667,7 +648,7 @@ struct RecorderExtension {
     ///
     /// @param context Extension::context (unused)
     /// @param[in,out] runtime the runtime being built; left as it is
-    static void ready(void* /*context*/, Runtime& /*runtime*/) { record("ready"); }
+    static void ready(void* /*context*/, ShellSession* /*session*/) { record("ready"); }
 
     /// Runs nothing of its own, but with --record-check-host takes the headless
     /// run for the check host's entries that work without a window (Extension::run_mode).
@@ -701,13 +682,13 @@ struct RecorderExtension {
     ///
     /// @param context Extension::context (unused)
     /// @param[in,out] runtime the running app; left as it is
-    static void shutdown(void* /*context*/, Runtime& /*runtime*/) { record("shutdown"); }
+    static void shutdown(void* /*context*/, ShellSession* /*session*/) { record("shutdown"); }
 
     /// Counts a runtime being destroyed (Extension::release_runtime).
     ///
     /// @param context Extension::context (unused)
     /// @param runtime the runtime being destroyed; left as it is
-    static void release_runtime(void* /*context*/, Runtime& /*runtime*/) {
+    static void release_runtime(void* /*context*/, ShellSession* /*session*/) {
         record("release_runtime");
     }
 
@@ -813,7 +794,7 @@ struct RecorderExtension {
     /// @param context Extension::context (unused)
     /// @param[in,out] runtime the running app; left as it is
     /// @param stage the point of the frame
-    static void frame(void* /*context*/, Runtime& /*runtime*/, FrameStage stage) {
+    static void frame(void* /*context*/, ShellSession* /*session*/, FrameStage stage) {
         record("frame", stage_name(stage));
         if (stage == FrameStage::after_pump)
             use_services();
@@ -1039,23 +1020,15 @@ struct RecorderExtension {
 void oa_extension_init_recorder(oa::app::Extension* table) {
     using namespace oa::app;
     table->context = &recorder();
-    table->take_option = take_option;
-    table->check_options = check_options;
-    table->switch_handler = switch_handler;
-    table->text = text;
-    table->startup = RecorderExtension::startup;
     table->register_screens = register_screens;
     table->register_settings_pages = register_settings_pages;
-    table->ready = RecorderExtension::ready;
     table->frontend_entry = frontend_entry;
     table->run_mode = RecorderExtension::run_mode;
     table->start_scene = RecorderExtension::start_scene;
-    table->shutdown = RecorderExtension::shutdown;
     table->select_multiplayer = select_multiplayer;
     table->keep_stored_password = keep_stored_password;
     table->check_multiplayer_menu = RecorderExtension::check_multiplayer_menu;
     table->state = RecorderExtension::state;
-    table->frame = RecorderExtension::frame;
     table->simulation_step = RecorderExtension::simulation_step;
     table->outcome_ready = RecorderExtension::outcome_ready;
     table->match_game = match_game;
@@ -1077,7 +1050,6 @@ void oa_extension_init_recorder(oa::app::Extension* table) {
     table->speed_changed = RecorderExtension::speed_changed;
     table->app_mode_set = RecorderExtension::app_mode_set;
     table->open_recording = RecorderExtension::open_recording;
-    table->release_runtime = RecorderExtension::release_runtime;
     table->replay_frame = RecorderExtension::replay_frame;
     table->replay_hold = RecorderExtension::replay_hold;
     table->replay_play = RecorderExtension::replay_play;
@@ -1088,20 +1060,43 @@ void oa_extension_init_recorder(oa::app::Extension* table) {
     table->replay_state = RecorderExtension::replay_state;
     // A hook left unset here would fall back to the engine's behaviour
     // unrecorded: stop before anything runs. Network play's own two are
-    // left unset.
-    uintptr_t words[1 + kHookCount]{};
+    // left unset. The shell hooks are checked by the shell init.
+    uintptr_t words[1 + kTotalaHookCount]{};
     std::memcpy(words, table, sizeof words);
     const std::array<std::size_t, 2> network_play_only{
         offsetof(Extension, frontend_states) / sizeof(void*),
         offsetof(Extension, frontend_game) / sizeof(void*)
     };
-    for (std::size_t hook = 1; hook <= kHookCount; ++hook) {
+    for (std::size_t hook = 1; hook <= kTotalaHookCount; ++hook) {
         if (hook == network_play_only[0] || hook == network_play_only[1])
             continue;
         if (words[hook] == 0) {
-            std::fprintf(stderr, "recorder: hook %zu of the extension table is not set\n", hook);
+            std::fprintf(
+                stderr, "recorder: hook %zu of the Total Annihilation table is not set\n", hook
+            );
             std::exit(1);
         }
     }
-    std::atexit(write_record);
+}
+
+void oa_extension_init_recorder_shell(oa::app::ShellExtension* table) {
+    using namespace oa::app;
+    table->context = &recorder();
+    table->take_option = take_option;
+    table->check_options = check_options;
+    table->switch_handler = switch_handler;
+    table->text = text;
+    table->startup = RecorderExtension::startup;
+    table->ready = RecorderExtension::ready;
+    table->shutdown = RecorderExtension::shutdown;
+    table->frame = RecorderExtension::frame;
+    table->release_runtime = RecorderExtension::release_runtime;
+    uintptr_t words[1 + kShellHookCount]{};
+    std::memcpy(words, table, sizeof words);
+    for (std::size_t hook = 1; hook <= kShellHookCount; ++hook) {
+        if (words[hook] == 0) {
+            std::fprintf(stderr, "recorder: hook %zu of the shell table is not set\n", hook);
+            std::exit(1);
+        }
+    }
 }

@@ -81,6 +81,18 @@ void test_template_tags() {
     CHECK(expand_template_tags(out, &size, "<$NAME|d$>", nullptr, nullptr));
     CHECK_STR(out, "d");
     CHECK(!expand_template_tags(out, &size, nullptr, nullptr, nullptr));
+
+    // The template keeps its own tags. A value keeps those that change its look.
+    const auto typed = [](void*, const char*, const char** value) {
+        *value = "<B>a</B><IMG SRC=x><A HREF=y>b</A><GAME_RENDER WIDTH=9> <";
+        return true;
+    };
+    constexpr const char* shown = "<A HREF=z><B>a</B>b &lt;</A>";
+    size = 0;
+    CHECK(expand_template_tags(nullptr, &size, "<A HREF=z><$NAME|d$></A>", typed, nullptr));
+    CHECK(size == std::strlen(shown) + 1);
+    CHECK(expand_template_tags(out, &size, "<A HREF=z><$NAME|d$></A>", typed, nullptr));
+    CHECK_STR(out, shown);
 }
 
 void test_contents() {
@@ -173,7 +185,7 @@ void test_contents() {
     ladder_page_locator("#Remote#/ladder/top1.htm", 100, page, sizeof page);
     CHECK_STR(page, "#Remote#/ladder/top1.htm");
     ladder_not_listed_message("Kane", page, sizeof page);
-    CHECK_STR(page, "User \x93Kane\x94 is not listed in this ladder.");
+    CHECK_STR(page, "User \"Kane\" is not listed in this ladder.");
 }
 
 void test_planet_text() {

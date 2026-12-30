@@ -190,7 +190,9 @@ Photo has Size (Screen, 2×, 3× and 4× the battlefield) and Smooth edges
 (Off, 2× and 4×). Each row is labelled. The chosen size's pixels are written
 once, on the Size row, as in Size 2× 1280×960. The classic look writes x,
 because its font has no multiplication sign. Then Copy to clipboard, Player
-names, the file name the next photo will use, Take photo and Copy.
+names, the file name the next photo will use, Take photo and Copy. Where
+one row would cut a word, Size's stops have a row of their own under the
+pixels, and a long file name takes two rows.
 
 Off and Basic draw a larger photo with bigger pixels, the same picture the
 window already drew, including a view that looks past the map's left or top
@@ -545,3 +547,38 @@ cases: not available in Game Mode, or the clipboard holds text only.
 After the game quits, the copy stays on the clipboard on a Mac and on
 Windows. On Linux, X11 and Wayland keep it only when a clipboard manager
 takes it.
+
+## Kingdoms
+
+Kingdoms hosts the same photo mode. On this machine a skirmish or a
+campaign mission stops when it opens. A recording keeps playing. A match
+shared with other machines is not stopped: Freeze holds the picture, and
+the battle goes on. Quitting asks the battle's own question. There is no
+separate photo-mode question.
+
+The shutter keys draw the moment between two ticks while the picture is
+frozen, including when Smooth motion is off. On a running battle they say
+to freeze the picture. Step back, and the jumps of ten seconds and of a
+minute, move a recording and say why they cannot: a shared game, a battle
+that is not a recording, or a recording already at its start or its end.
+The recording file is left as it is. Leaving photo mode does not leave the
+recording paused. Slow is 3 to 27 ticks a second rather than half speed.
+
+The depth page has tilt-shift and haze. From above, haze follows the
+ground. In the turned view haze and depth of field follow the distance from
+the camera, as in Total Annihilation, and the ground in the middle of the
+picture stays sharp. From above, depth of field says that it needs the
+turned view; a card that keeps no depth says so. A size the card's edge
+cannot hold in one draw is taken in pieces that share the photo's camera.
+When the edge holds it, it is one draw.
+
+The sticks move the view while photo mode is open: the left stick pans, or
+grows a poster mark while Area is the picture, and the right stick zooms
+and turns. The buttons still open photo mode, take the photo, leave,
+freeze, hide the panel and mark. A tablet's MENU opens the same sheet as a
+phone's, and Photo mode is on it. The sheet's game menu is still the
+battle's menu.
+
+The replay viewer's bar is separate. F9 opens photo mode while a recording
+plays. The rows this answers are listed in
+[photo-mode-kingdoms-controls.txt](photo-mode-kingdoms-controls.txt).

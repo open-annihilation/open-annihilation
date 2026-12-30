@@ -48,6 +48,20 @@ void note_kind(const PackageKind& kind);
 ///         Windows, and a busy resource elsewhere
 [[nodiscard]] bool retryable(const std::error_code& error) noexcept;
 
+/// Renames a file or folder, trying again when another program holds it.
+///
+/// @param options the hooks and the waits
+/// @param from the path
+/// @param to the new path
+/// @param replace_file replace an expansion file in place, without first deleting it
+/// @return the error, empty when it was renamed
+[[nodiscard]] std::error_code move(
+    const ChangeOptions& options,
+    const std::filesystem::path& from,
+    const std::filesystem::path& to,
+    bool replace_file = false
+);
+
 /// Removes one file, link, junction or empty folder, never entering a link;
 /// a read-only file on Windows is made writable first.
 ///

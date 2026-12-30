@@ -39,14 +39,12 @@ installed package: getting one does not switch it on.
 Skirmish setup, the screen before a campaign, and the host's battle room
 each have a **Mutators** button. It is one of the screen's own on and off
 buttons, drawn from the screen's own art with the OA stamp at its left,
-so a mod's look carries through, and it sits beside the screen's own
-buttons, at their size, and does not grow for its words. On the skirmish
-setup it is as large as **Previous Menu**, in its column, centred between
-**Difficulty** and **Previous Menu**. On NEWGAME and Any Mission it is as
-large as **Previous Menu**, at the head of Difficulty's column, its left
-edge with that column, over the Set Difficulty label and under the side
-bar. In the battle room it is as large as **Select Map** and sits directly
-above it.
+so a mod's look carries through, and it does not grow for its words. On
+the skirmish setup it is as large as **Previous Menu** and stands at the
+top, left of **Enhanced Mode**. On NEWGAME and Any Mission it is as large
+as **Previous Menu** and stands at the top of Difficulty's column, right of
+the title. In the battle room it sits directly above **Select Map**, as
+wide as it, clear of the frames above and below.
 
 The button reads **Mutators**. As on the room's own on and off buttons,
 its red lamp is lit while that setup will play none, and its green lamp
@@ -78,12 +76,13 @@ such as "Skirmish · No Mod". The filters are **All**, **Installed** and
 A row has a drag handle. Dragging a row in the On list moves it.
 Dropping an Off row into the On list switches it on. Dropping an On row
 into the Off list switches it off, and asks first when another mutator
-needs it. The details have **Order**, **▲ UP** and **▼ DOWN**, which
-move a row the same way. A row's switch reads **ON** or **OFF**. An
+needs it. The details of a mutator that is on have **Order**, **▲ UP** and
+**▼ DOWN**, which move its row the same way. A row's switch reads **ON** or **OFF**. An
 option is a control in the details: a toggle, a choice or a number.
 
-A mutator that is not installed can still be switched on. The row says
-"Not installed: switching it on downloads it". Switching it on queues
+A row says what its mutator does, or who made it when it does not say. A
+mutator that is not installed has a download arrow on its badge and can
+still be switched on. Switching it on queues
 the download at once, and the summary reads "Getting {name} · {percent}%"
 from then on. **Use these** queues any On mutator that is not yet
 queued. While one is still missing it asks **Get mutators**, with

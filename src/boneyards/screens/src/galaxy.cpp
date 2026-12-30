@@ -4,7 +4,7 @@
 #include "oa/boneyards/screens/galaxy.hpp"
 
 #include "oa/boneyards/screens/contents.hpp"
-#include "oa/boneyards/screens/rand15.hpp"
+#include "oa/base/rand15.hpp"
 #include "text.hpp"
 
 #include <cstdio>
@@ -412,11 +412,12 @@ bool galaxy_build_star_layer(
     const int32_t spread = cell_size - 1;
     for (int32_t row = 0; row < rows; ++row) {
         for (int32_t column = 0; column < columns; ++column) {
-            const int32_t x = rand15_step(&holdrand) % spread + column * cell_size;
-            const int32_t y = rand15_step(&holdrand) % spread + row * cell_size;
+            const int32_t x =
+                oa::base::rand15::rand15_step(&holdrand) % spread + column * cell_size;
+            const int32_t y = oa::base::rand15::rand15_step(&holdrand) % spread + row * cell_size;
             if (x >= width || y >= height)
                 continue;
-            const int32_t roll = rand15_step(&holdrand) % kPercentRange;
+            const int32_t roll = oa::base::rand15::rand15_step(&holdrand) % kPercentRange;
             StarKind kind = StarKind::cross;
             if (roll < kind_percents[0])
                 kind = StarKind::point;
@@ -442,32 +443,32 @@ void galaxy_place_star(GalaxyStar* star, int32_t x, int32_t y, StarKind kind, ui
     switch (kind) {
     case StarKind::point:
         star->variant = 0;
-        star->dim = rand15_step(holdrand) % kPointDims * kDimStep;
+        star->dim = oa::base::rand15::rand15_step(holdrand) % kPointDims * kDimStep;
         break;
     case StarKind::pair:
-        star->variant = rand15_step(holdrand) % kPairVariants;
-        star->dim = rand15_step(holdrand) % kShapeDims * kDimStep;
+        star->variant = oa::base::rand15::rand15_step(holdrand) % kPairVariants;
+        star->dim = oa::base::rand15::rand15_step(holdrand) % kShapeDims * kDimStep;
         if (star->variant < kFirstUprightPair)
             ++star->right;
         else
             ++star->bottom;
         break;
     case StarKind::square:
-        star->variant = rand15_step(holdrand) % kSquareVariants;
-        star->dim = rand15_step(holdrand) % kShapeDims * kDimStep;
+        star->variant = oa::base::rand15::rand15_step(holdrand) % kSquareVariants;
+        star->dim = oa::base::rand15::rand15_step(holdrand) % kShapeDims * kDimStep;
         ++star->right;
         ++star->bottom;
         break;
     case StarKind::cross:
         star->variant = 0;
-        star->dim = rand15_step(holdrand) % kShapeDims * kDimStep;
+        star->dim = oa::base::rand15::rand15_step(holdrand) % kShapeDims * kDimStep;
         star->right += kCrossSpan;
         star->bottom += kCrossSpan;
         break;
     default:
         star->variant = 0;
         star->kind = StarKind::point;
-        star->dim = rand15_step(holdrand) % kPointDims;
+        star->dim = oa::base::rand15::rand15_step(holdrand) % kPointDims;
         break;
     }
 }

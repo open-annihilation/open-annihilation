@@ -5,7 +5,7 @@
 #
 # Each header under an include/ directory of src/ (network play's Runtime
 # members, a part of class Runtime, through runtime.hpp), and each header of
-# src/app that oa-extension-sdk publishes to an extension, is compiled on its own in
+# src/totala/app that oa-extension-sdk publishes to an extension, is compiled on its own in
 # a generated source that includes it, with the usage requirements of every
 # library in the tree. Clang's documentation warnings are errors there: a
 # @param that names no parameter, @return on a function returning void, a
@@ -72,7 +72,7 @@ function(oa_add_documentation_check)
   list(FILTER headers INCLUDE REGEX "/include/")
   list(FILTER headers EXCLUDE REGEX "(^|/)tests/")
   if(TARGET oa-extension-sdk)
-    file(GLOB app_headers CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/src/app/*.hpp")
+    file(GLOB app_headers CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/src/totala/app/*.hpp")
     list(APPEND headers ${app_headers})
   endif()
   list(SORT headers)

@@ -17,8 +17,14 @@
 #include <cstdint>
 
 #include "oa/present/surface.h"
+#include "oa/ui/toolkit/records.hpp"
+#include "oa/ui/toolkit/services.hpp"
 
 namespace oa::boneyards {
+
+// The control bodies and the services the online client shares with the games'
+// interfaces, by their own names throughout the client.
+using namespace oa::ui::toolkit;
 
 using oa::Palette;
 using oa::PaletteEntry;
@@ -27,9 +33,6 @@ using oa::Sprite;
 using oa::Surface;
 
 struct Window;
-
-using Handle = int32_t;
-inline constexpr Handle k_no_handle = -1;
 
 // ---------------------------------------------------------------------------
 // Messages
@@ -76,29 +79,76 @@ inline constexpr uint32_t button_right = 0x02;
 inline constexpr uint32_t button_middle = 0x10;
 inline constexpr uint32_t button_any = button_left | button_right | button_middle;
 
-// Key codes carried in Message::key. Printable keys use their character code;
-// navigation keys use the client's own 0x18x numbering.
+/// Pixels added to a rectangle's width and height when it is stored as a size.
+///
+/// A window's rectangle from x1 to x2 is x2 - x1 + 1 wide.
+inline constexpr int32_t toolkit_rect_span = 1;
+
+/// Pixels of a top-level window that must stay on the desktop.
+inline constexpr int32_t toolkit_desktop_margin = 5;
+
+/// Pulses a slider waits before auto-repeat.
+inline constexpr int32_t toolkit_slider_repeat_delay = 15;
+
+/// The windows' key codes.
+///
+/// Navigation runs from del 0x18D through system 0x19A, with F6 in the gap
+/// at 0x196. Printable keys are not listed.
+[[nodiscard]] constexpr KeyCodes toolkit_keys() noexcept {
+    return {
+        8,
+        9,
+        13,
+        27,
+        0x18D,
+        0x18E,
+        0x18F,
+        0x190,
+        0x191,
+        0x192,
+        0x193,
+        0x194,
+        0x195,
+        0x196,
+        0x197,
+        0x198,
+        0x199,
+        0x19A,
+    };
+}
+
+static_assert(toolkit_keys().backspace == 8);
+static_assert(toolkit_keys().tab == 9);
+static_assert(toolkit_keys().enter == 13);
+static_assert(toolkit_keys().escape == 27);
+static_assert(toolkit_keys().del == 0x18D);
+static_assert(toolkit_keys().system == 0x19A);
+static_assert(toolkit_keys().f6 == toolkit_keys().down + 1);
+static_assert(toolkit_keys().shift == toolkit_keys().f6 + 1);
+
+// Key codes carried in Message::key. Printable keys use their character code.
+// Navigation and modifiers are the table toolkit_keys(). F6 sits in
+// the unused gap inside that range, so a text field treats it as a key and
+// never inserts it.
 namespace key {
-inline constexpr int32_t backspace = 8;
-inline constexpr int32_t tab = 9;
-inline constexpr int32_t enter = 13;
-inline constexpr int32_t escape = 27;
-inline constexpr int32_t del = 0x18D;
-inline constexpr int32_t home = 0x18E;
-inline constexpr int32_t end = 0x18F;
-inline constexpr int32_t page_up = 0x190;
-inline constexpr int32_t page_down = 0x191;
-inline constexpr int32_t left = 0x192;
-inline constexpr int32_t up = 0x193;
-inline constexpr int32_t right = 0x194;
-inline constexpr int32_t down = 0x195;
-// F6 sits in the unused gap inside the navigation range, so a text field
-// treats it as a key and never inserts it.
-inline constexpr int32_t f6 = 0x196;
-inline constexpr int32_t shift = 0x197;
-inline constexpr int32_t control = 0x198;
-inline constexpr int32_t alt = 0x199;
-inline constexpr int32_t system = 0x19A; // Command or Windows
+inline constexpr int32_t backspace = toolkit_keys().backspace;
+inline constexpr int32_t tab = toolkit_keys().tab;
+inline constexpr int32_t enter = toolkit_keys().enter;
+inline constexpr int32_t escape = toolkit_keys().escape;
+inline constexpr int32_t del = toolkit_keys().del;
+inline constexpr int32_t home = toolkit_keys().home;
+inline constexpr int32_t end = toolkit_keys().end;
+inline constexpr int32_t page_up = toolkit_keys().page_up;
+inline constexpr int32_t page_down = toolkit_keys().page_down;
+inline constexpr int32_t left = toolkit_keys().left;
+inline constexpr int32_t up = toolkit_keys().up;
+inline constexpr int32_t right = toolkit_keys().right;
+inline constexpr int32_t down = toolkit_keys().down;
+inline constexpr int32_t f6 = toolkit_keys().f6;
+inline constexpr int32_t shift = toolkit_keys().shift;
+inline constexpr int32_t control = toolkit_keys().control;
+inline constexpr int32_t alt = toolkit_keys().alt;
+inline constexpr int32_t system = toolkit_keys().system; // Command or Windows
 } // namespace key
 
 // Event a control reports to its parent's on_notify.
@@ -1627,23 +1677,26 @@ int32_t nearest_planet(
 // ---------------------------------------------------------------------------
 // Desktop: the root window manager (the first service slot)
 
-struct Desktop {
+} // namespace oa::boneyards
+
+// The service set names the desktop, so the record is that type.
+struct oa::ui::toolkit::Desktop {
     int32_t x; // screen area
     int32_t y;
     int32_t width;
     int32_t height;
-    Window* focus;      // receives key messages
-    Window* capture;    // receives pointer messages first
-    Window* hover;      // last window that accepted mouse_move
-    WindowList windows; // top-level windows, back to front
+    boneyards::Window* focus;      // receives key messages
+    boneyards::Window* capture;    // receives pointer messages first
+    boneyards::Window* hover;      // last window that accepted mouse_move
+    boneyards::WindowList windows; // top-level windows, back to front
     // Called after the keyboard focus changes, including when it is cleared.
     // `focused` is the window that now has the keyboard, or null.
-    void (*on_focus)(Desktop* desktop, Window* focused, void* user);
+    void (*on_focus)(Desktop* desktop, boneyards::Window* focused, void* user);
     void* focus_user;
     // 1 while on_focus is running, so the callback cannot re-enter itself.
     uint8_t focus_notify;
     // The region root that last had the keyboard. F6 steps from here.
-    Window* keyboard_region{nullptr};
+    boneyards::Window* keyboard_region{nullptr};
     // 1 when the last input routed was a pointer button, 0 after a key. A
     // dialog the pointer closes leaves the keyboard where the click put it;
     // one a key closes hands it back to its opener.
@@ -1661,6 +1714,8 @@ struct Desktop {
     int32_t pointer_y{0};
     uint8_t pointer_known{0};
 };
+
+namespace oa::boneyards {
 
 /// Resets a desktop to an empty one covering a screen area.
 ///
@@ -1750,10 +1805,20 @@ void desktop_set_capture(Desktop* desktop, Window* window);
 /// place is only recorded, and a move that stays put does not clear it. Other
 /// messages, the wheel included, reach only the capture.
 ///
+/// A shown top-level window marked modal, until it is marked for destruction,
+/// holds the desktop: a pointer message off it goes nowhere and is handled, a
+/// control behind it that was held down is let go without acting, and a key
+/// press gives it the keyboard back first.
+///
 /// @param[in,out] desktop desktop routing the message
 /// @param msg input message; null is not handled
 /// @return true when a window handled the message
 bool desktop_route(Desktop* desktop, const Message* msg);
+/// Tells the window the pointer rested on that the pointer left it.
+///
+/// @param[in,out] desktop desktop whose hover is cleared
+/// @param box a window whose own controls keep the hover; null keeps none
+void desktop_leave_hover(Desktop* desktop, const Window* box);
 
 /// Copies the family's ring onto the desktop, before a key is routed.
 ///
@@ -1919,276 +1984,8 @@ Window* services_desktop_hover();
 void services_desktop_set_hover(Window* window);
 
 // ---------------------------------------------------------------------------
-// Services. Each table is one interface of the GUI services; `self` is
-// passed back. The resource managers share load, release, add_ref and get.
+// Window fonts. The services themselves are oa/ui/toolkit/services.hpp.
 
-// Frame images from GAF (or PCX) files, reference counted.
-struct ImageService {
-    void* self;
-    void (*release)(void* self, Handle image);
-    void (*add_ref)(void* self, Handle image);
-    // Frames of `sequence` in `file`, or of the sequence at `index` when the
-    // name is empty.
-    int32_t (*frame_count)(void* self, const char* file, const char* sequence, int32_t index);
-    // Frame `frame` of `sequence` ("" = first sequence) in `file`. `key` is
-    // stored with the entry (9 = the transparent index).
-    Handle (*load)(void* self, const char* file, const char* sequence, int32_t frame, int32_t key);
-    void (*size)(void* self, Handle image, int32_t* width, int32_t* height);
-    // Draws at (x, y) honouring the frame origin; width/height are ignored.
-    void (*draw)(void* self, int32_t x, int32_t y, int32_t width, int32_t height, Handle image);
-    // The members below are calls on the image manager itself rather than
-    // on its interface. A blank image is `width` x `height` pixels of
-    // `fill`, drawn with `key` transparent; its pixels stay editable.
-    Handle (*create_blank)(void* self, int32_t width, int32_t height, uint8_t fill, int32_t key);
-    Sprite* (*sprite)(void* self, Handle image); // editable pixels, or null
-    // Ticks an animation holds the image; 0 for a free handle.
-    int32_t (*frame_delay)(void* self, Handle image);
-};
-
-// TextService style bits (also the `style` of set_caption/state texts).
-namespace text_style {
-inline constexpr int32_t left = 0x01; // else centred horizontally
-inline constexpr int32_t right = 0x02;
-inline constexpr int32_t top = 0x04; // else centred vertically
-inline constexpr int32_t bottom = 0x08;
-inline constexpr int32_t wrap = 0x10; // break lines wider than the box
-} // namespace text_style
-
-// Reference-counted strings drawn with FontService fonts.
-struct TextService {
-    void* self;
-    void (*release)(void* self, Handle text);
-    void (*add_ref)(void* self, Handle text);
-    Handle (*create)(void* self, const char* text, int32_t style);
-    void (*measure)(void* self, Handle font, int32_t* width, int32_t* height, Handle text);
-    int32_t (*char_width)(void* self, Handle font, int32_t ch);
-    // Width of characters [0, last] (inclusive) of a string.
-    int32_t (*prefix_width)(void* self, Handle font, const char* text, int32_t last);
-    void (*draw_string)(
-        void* self,
-        Handle font,
-        int32_t x,
-        int32_t y,
-        int32_t width,
-        int32_t height,
-        const char* text,
-        int32_t style
-    );
-    void (*measure_string)(
-        void* self, Handle font, int32_t* width, int32_t* height, const char* text
-    );
-    void (*draw)(
-        void* self, Handle font, int32_t x, int32_t y, int32_t width, int32_t height, Handle text
-    ); // uses the style stored with the text
-    const char* (*get)(void* self, Handle text);
-};
-
-// GAF glyph fonts (one frame per character code).
-struct FontService {
-    void* self;
-    Handle (*load)(void* self, const char* name); // file under the font directory
-    void (*release)(void* self, Handle font);
-    void (*add_ref)(void* self, Handle font);
-    int32_t (*line_height)(void* self, Handle font); // -1 = current font
-};
-
-struct InputService {
-    void* self;
-    bool (*is_key_down)(void* self, int32_t key);
-};
-
-struct ColorService {
-    void* self;
-    void (*release)(void* self, Handle color);
-    Handle (*create)(void* self, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
-    void (*fill)(void* self, int32_t x, int32_t y, int32_t width, int32_t height, Handle color);
-};
-
-// Animated pointer images, each a GAF sequence. The shown cursor is the one
-// last set, or the default while none is.
-struct CursorService {
-    void* self;
-    int32_t (*load)(void* self, const char* file, const char* sequence);
-    void (*show)(void* self);
-    void (*hide)(void* self);
-    void (*set)(void* self, int32_t cursor); // -1 falls back to the default
-    void (*set_default)(void* self, int32_t cursor);
-};
-
-struct SoundService {
-    void* self;
-    Handle (*load)(void* self, const char* name);
-    void (*release)(void* self, Handle sound);
-    void (*play)(void* self, Handle sound);
-    void (*beep)(void* self);
-};
-
-struct DrawService {
-    void* self;
-    void (*focus_frame)(void* self, int32_t x, int32_t y, int32_t width, int32_t height);
-    void (*frame)(void* self, int32_t x, int32_t y, int32_t width, int32_t height);
-    void (*caret)(void* self, int32_t x, int32_t y, int32_t visible, int32_t height);
-    // Set on construction, then cleared or set by each closing message box
-    // from its draw_flag_on_close; nothing reads it.
-    uint8_t box_close_flag{1};
-};
-
-// The nine service singletons. Any pointer may be null; the wrapper functions
-// below then behave as 3.1c does without the service: they return 0, -1 or
-// null and draw nothing.
-struct Services {
-    Desktop* desktop;
-    ImageService* images;
-    TextService* texts;
-    FontService* fonts;
-    InputService* input;
-    ColorService* colors;
-    CursorService* cursors;
-    SoundService* sounds;
-    DrawService* draw;
-};
-
-/// Installs a new service set.
-///
-/// @param services service tables to use from now on; copied
-/// @return the previously installed set
-Services services_install(const Services& services);
-/// Returns the installed service set.
-///
-/// @return the installed set; every member is null before the first install
-const Services& services();
-
-// Null-safe service calls used by all widget code: with no service (or no
-// slot) installed they do nothing and return 0, -1 or "".
-
-/// Drops one reference to an image.
-///
-/// @param image ImageService handle
-void image_release(Handle image);
-/// Adds one reference to an image.
-///
-/// @param image ImageService handle
-void image_add_ref(Handle image);
-/// Draws an image at (x, y), honouring the frame's origin.
-///
-/// @param x left edge in screen pixels
-/// @param y top edge in screen pixels
-/// @param width box width in pixels (the default service ignores it)
-/// @param height box height in pixels (the default service ignores it)
-/// @param image ImageService handle
-void image_draw(int32_t x, int32_t y, int32_t width, int32_t height, Handle image);
-/// Creates a reference-counted text.
-///
-/// @param text string to store
-/// @param style text_style bits stored with the text
-/// @return the TextService handle, or k_no_handle without a text service
-Handle text_create(const char* text, int32_t style);
-/// Drops one reference to a text.
-///
-/// @param text TextService handle
-void text_release(Handle text);
-/// Returns the string of a text.
-///
-/// @param text TextService handle
-/// @return the string; "" for an unset handle or without a text service
-const char* text_get(Handle text);
-/// Draws a text inside a box with the style stored with it.
-///
-/// @param font FontService handle; -1 uses the current font
-/// @param x left edge of the box in screen pixels
-/// @param y top edge of the box in screen pixels
-/// @param width box width in pixels
-/// @param height box height in pixels
-/// @param text TextService handle
-void text_draw(Handle font, int32_t x, int32_t y, int32_t width, int32_t height, Handle text);
-/// Draws a string inside a box.
-///
-/// @param font FontService handle; -1 uses the current font
-/// @param x left edge of the box in screen pixels
-/// @param y top edge of the box in screen pixels
-/// @param width box width in pixels
-/// @param height box height in pixels
-/// @param text string to draw
-/// @param align text_style bits placing the string in the box
-void text_draw_string(
-    Handle font,
-    int32_t x,
-    int32_t y,
-    int32_t width,
-    int32_t height,
-    const char* text,
-    int32_t align
-);
-/// Measures the first characters of a string.
-///
-/// @param font FontService handle; -1 uses the current font
-/// @param text string to measure
-/// @param last index of the last character measured (inclusive)
-/// @return the width in pixels of characters 0..last; 0 without a text
-///     service
-int32_t text_prefix_width(Handle font, const char* text, int32_t last);
-/// Measures a string.
-///
-/// @param font FontService handle; -1 uses the current font
-/// @param text string to measure
-/// @param[out] width string width in pixels; untouched without a text service
-/// @param[out] height line height in pixels; untouched without a text service
-void text_measure_string(Handle font, const char* text, int32_t* width, int32_t* height);
-/// Measures one character.
-///
-/// @param font FontService handle; -1 uses the current font
-/// @param ch character code
-/// @return the character's advance in pixels; 0 without a text service
-int32_t text_char_width(Handle font, int32_t ch);
-/// Loads one frame of a GAF sequence as a reference-counted image.
-///
-/// @param file GAF file path
-/// @param sequence sequence name; "" selects the first sequence
-/// @param frame frame index within the sequence
-/// @param key transparency key stored with the image (9 = the transparent
-///     index)
-/// @return the ImageService handle, or k_no_handle
-Handle image_load(const char* file, const char* sequence, int32_t frame, int32_t key);
-/// Reads an image's size.
-///
-/// @param image ImageService handle
-/// @param[out] width image width in pixels; untouched without an image service
-/// @param[out] height image height in pixels; untouched without an image
-///     service
-void image_size(Handle image, int32_t* width, int32_t* height);
-/// Creates an image of one colour whose pixels stay editable.
-///
-/// @param width width in pixels
-/// @param height height in pixels
-/// @param fill palette index every pixel starts with
-/// @param key palette index drawn transparent
-/// @return the ImageService handle, or k_no_handle
-Handle image_create_blank(int32_t width, int32_t height, uint8_t fill, int32_t key);
-/// Makes a drawing surface over an image's pixels.
-///
-/// @param image ImageService handle
-/// @param[out] surface surface set up over the image's pixels; untouched on
-///     failure
-/// @return false when the image has no editable (raw) pixels
-bool image_surface(Handle image, Surface* surface);
-/// Loads a glyph font.
-///
-/// @param name font file name, resolved by the FontService
-/// @return the FontService handle, or k_no_handle
-Handle font_load(const char* name);
-/// Drops one reference to a font.
-///
-/// @param font FontService handle
-void font_release(Handle font);
-/// Adds one reference to a font.
-///
-/// @param font FontService handle
-void font_add_ref(Handle font);
-/// Returns a font's line height.
-///
-/// @param font FontService handle; -1 uses the current font
-/// @return the line height in pixels; 0 without a font service
-int32_t font_line_height(Handle font);
 /// Loads a font by name and makes it the window's font, releasing the
 /// previous one.
 ///
@@ -2203,92 +2000,6 @@ void window_set_font(Window* self, const char* name);
 /// @param font FontService handle; a negative handle leaves the window
 ///     without a font
 void window_set_font_handle(Window* self, Handle font);
-/// Tests whether a key is held.
-///
-/// @param key key code (see `key`)
-/// @return true while held; false without an input service
-bool input_key_down(int32_t key);
-/// Creates a reference-counted colour.
-///
-/// @param r red component, 0-255
-/// @param g green component, 0-255
-/// @param b blue component, 0-255
-/// @param a alpha component, 0-255
-/// @return the ColorService handle, or k_no_handle
-Handle color_create(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
-/// Drops one reference to a colour.
-///
-/// @param color ColorService handle
-void color_release(Handle color);
-/// Fills a rectangle with a colour.
-///
-/// @param x left edge in screen pixels
-/// @param y top edge in screen pixels
-/// @param width width in pixels
-/// @param height height in pixels
-/// @param color ColorService handle
-void color_fill(int32_t x, int32_t y, int32_t width, int32_t height, Handle color);
-/// Loads an animated cursor from a GAF sequence.
-///
-/// @param file GAF file path
-/// @param sequence sequence name
-/// @return the cursor id, or -1 without a cursor service
-int32_t cursor_load(const char* file, const char* sequence);
-/// Shows the pointer cursor.
-void cursor_show();
-/// Hides the pointer cursor.
-void cursor_hide();
-/// Selects the cursor shown.
-///
-/// @param cursor cursor id; -1 falls back to the default cursor
-void cursor_set(int32_t cursor);
-/// Selects the cursor shown while none is set.
-///
-/// @param cursor cursor id
-void cursor_set_default(int32_t cursor);
-/// Drops one reference to a sound.
-///
-/// @param sound SoundService handle
-void sound_release(Handle sound);
-/// Plays a sound.
-///
-/// @param sound SoundService handle
-void sound_play(Handle sound);
-/// Plays the error beep.
-void sound_beep();
-/// Draws the focus frame around a box.
-///
-/// @param x left edge in screen pixels
-/// @param y top edge in screen pixels
-/// @param width width in pixels
-/// @param height height in pixels
-void draw_focus_frame(int32_t x, int32_t y, int32_t width, int32_t height);
-/// Draws a rectangle outline (the dock bar's drop outline).
-///
-/// @param x left edge in screen pixels
-/// @param y top edge in screen pixels
-/// @param width width in pixels
-/// @param height height in pixels
-void draw_frame(int32_t x, int32_t y, int32_t width, int32_t height);
-/// Draws a text caret.
-///
-/// @param x left edge in screen pixels
-/// @param y top edge in screen pixels
-/// @param visible visibility flag (edit boxes pass 1)
-/// @param height caret height in pixels
-void draw_caret(int32_t x, int32_t y, int32_t visible, int32_t height);
-/// Clears a draw object's box_close_flag.
-///
-/// @param[out] draw draw object to change
-void draw_service_clear_flag(DrawService* draw);
-/// Sets a draw object's box_close_flag.
-///
-/// @param[out] draw draw object to change
-void draw_service_set_flag(DrawService* draw);
-/// Clears the flag byte of the installed draw service; nothing without one.
-void services_clear_draw_flag();
-/// Sets the flag byte of the installed draw service; nothing without one.
-void services_set_draw_flag();
 
 // ---------------------------------------------------------------------------
 // Default service implementation: GAF frame cache, image table, glyph fonts,
@@ -2445,17 +2156,16 @@ void toolkit_select_font(Toolkit* toolkit, Handle font);
 ///
 /// @param[in,out] toolkit toolkit whose image table is trimmed
 void toolkit_release_images_held_once(Toolkit* toolkit);
-/// Creates a font whose glyphs are another font's recoloured to one palette
-/// index.
+/// Acquires a reference to a font recoloured to one palette index.
 ///
 /// Every pixel of `base`'s glyphs other than index 9 becomes `color`; the
-/// advances, heights, line height and kerning are copied. The new font has no
-/// name and one reference.
+/// advances, heights, line height and kerning are copied. Labels using the
+/// same face and colour share a slot.
 ///
 /// @param[in,out] toolkit toolkit holding the fonts
 /// @param base FontService handle of a loaded font
 /// @param color palette index for the glyph pixels
-/// @return the new font's handle, or k_no_handle when `base` is not loaded or
+/// @return the tinted font's handle, or k_no_handle when `base` is not loaded or
 ///     no font slot is free
 Handle toolkit_font_tint(Toolkit* toolkit, Handle base, uint8_t color);
 struct FontAtlas;

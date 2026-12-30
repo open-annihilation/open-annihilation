@@ -8,7 +8,7 @@
 
 #include "classic_fingerprint.hpp"
 #include "classic_sample_fingerprint.hpp"
-#include "internal.hpp"
+#include "oa/sim/match_brains/detail/match_internal.hpp"
 
 #include "oa/data/brain_facts.hpp"
 #include "oa/sim/brains/check.hpp"

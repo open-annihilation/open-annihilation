@@ -23,6 +23,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -760,6 +761,7 @@ struct Site {
 /// Checks the one wrap against each of the six old wraps, over the corpus.
 void the_wrap_matches_every_old_wrap() {
     const std::string wides(40, 'w');
+    const std::string home_saves = std::string("/home/player/Documents/Open Annihilation/Saves");
     const std::string_view texts[] = {
         "",
         " ",
@@ -770,7 +772,7 @@ void the_wrap_matches_every_old_wrap() {
         "mixed 中文 text with words",
         "Open Annihilation \u203A Total Annihilation",
         "C:\\Users\\player\\Documents\\Open Annihilation\\Saves",
-        "/home/player/Documents/Open Annihilation/Saves",
+        home_saves,
         "line one\nline two three",
         "  leading and  double  spaces ",
         "a\u2026b",
@@ -928,6 +930,31 @@ void fit_matches_the_screens_copies() {
     OA_CHECK(kit::fit("ab cd", 20, proportional_width) == "ab\u2026");
     OA_CHECK(kit::fit("abcd", 5, columns_width).empty());
     OA_CHECK(kit::ellipsis == ellipsis);
+}
+
+/// A sentence too wide for its room shortens the name in it and keeps its other words.
+void a_name_is_shortened_before_its_sentence() {
+    // Six pixels a character.
+    const std::string_view line = "Getting Ridge Isles: 45%";
+    const auto fitted = [&](int32_t letters) {
+        return kit::fit_name(line, "Ridge Isles", letters * 6, columns_width);
+    };
+    OA_CHECK(fitted(24) == line);
+    OA_CHECK(fitted(23) == "Getting Ridge I...: 45%");
+    // No space is left before the points.
+    OA_CHECK(fitted(22) == "Getting Ridge...: 45%");
+    OA_CHECK(fitted(18) == "Getting Ri...: 45%");
+    // The first character stays, whatever the room.
+    OA_CHECK(fitted(17) == "Getting R...: 45%");
+    OA_CHECK(fitted(3) == "Getting R...: 45%");
+    // Whole characters only, and the name may come first.
+    OA_CHECK(
+        kit::fit_name("尾根の島を入手中 45%", "尾根の島", 6 * 19, columns_width) ==
+        "尾根...を入手中 45%"
+    );
+    // A sentence without the name is left to its caller.
+    OA_CHECK(kit::fit_name(line, "Tidewater", 6, columns_width) == line);
+    OA_CHECK(kit::fit_name(line, "", 6, columns_width) == line);
 }
 
 /// Checks path_break: where it breaks a path, at a separator that fits and not at the one the
@@ -1149,6 +1176,34 @@ void the_modern_look_draws_in_barlow() {
     OA_CHECK(kit::modern_line(*stack, "\xD0\x96\xD0\xB4", label, 0, 200).glyphs.size() == 2);
     OA_CHECK(kit::text_width(modern, kit::FontRole::regular, "\xE4\xB8\xAD") > 0);
     OA_CHECK(kit::modern_line(*stack, "", label, 0, 200).glyphs.empty());
+    // Bengali's own name is one piece at every scale, the picture the fonts
+    // shape of it whole; the words beside it keep their pens.
+    constexpr std::string_view bengali =
+        "\xE0\xA6\xAC\xE0\xA6\xBE\xE0\xA6\x82\xE0\xA6\xB2\xE0\xA6\xBE";
+    if (stack->shape(bengali, {.pixel_size = 14}).has_value()) {
+        for (const int32_t percent : {150, 200}) {
+            const kit::ModernLine name = kit::modern_line(*stack, bengali, label, 0, percent);
+            text_font::Style whole{};
+            whole.pixel_size = 14 * percent / 100;
+            whole.weight = label.weight;
+            whole.rendering = text_font::Rendering::antialiased;
+            const auto shaped = stack->draw(bengali, whole);
+            OA_CHECK(shaped.has_value() && name.glyphs.size() == 1);
+            if (shaped && name.glyphs.size() == 1) {
+                OA_CHECK(name.glyphs[0].pen == 0);
+                OA_CHECK(name.glyphs[0].coverage.width == shaped->width);
+                OA_CHECK(name.glyphs[0].coverage.alpha == shaped->alpha);
+            }
+        }
+        const std::string between = "a " + std::string(bengali) + " b";
+        const kit::ModernLine line = kit::modern_line(*stack, between, label, 0, 200);
+        OA_CHECK(line.glyphs.size() == 5);
+        if (line.glyphs.size() == 5)
+            OA_CHECK(
+                line.glyphs[4].pen ==
+                2 * kit::modern_width(*stack, "a " + std::string(bengali) + " ", label, 0)
+            );
+    }
 
     // A boxed line at 2x lies inside its box, as wide as its measure twice.
     oa::ui::frontend_renderer::Surface surface;
@@ -1193,6 +1248,51 @@ void the_modern_look_draws_in_barlow() {
     );
 }
 
+/// Checks that a space is never narrower than its font draws it, at every
+/// size and scale, so that two words do not read as one: the largest size
+/// the fonts draw gives the space's own width.
+void a_space_is_as_wide_as_its_font_draws_it() {
+    auto stack = text_font::FontStack::open(text_font::bundled_font_directory());
+    OA_CHECK(stack != nullptr);
+    if (!stack)
+        return;
+    int32_t rounded_up = 0;
+    for (const kit::SizeClass size_class :
+         {kit::SizeClass::compact, kit::SizeClass::regular, kit::SizeClass::large}) {
+        for (const kit::FontRole role : {kit::FontRole::regular, kit::FontRole::small}) {
+            for (const bool tracked : {false, true}) {
+                const kit::ModernType type = kit::modern_type(role, tracked, size_class);
+                text_font::Style largest{};
+                largest.family = type.family;
+                largest.weight = type.weight;
+                largest.rendering = text_font::Rendering::antialiased;
+                largest.pixel_size = text_font::max_pixel_size;
+                const auto own = stack->layout(" ", largest);
+                OA_CHECK(own.has_value() && own->size() == 1);
+                if (!own || own->size() != 1)
+                    continue;
+                const int32_t space = kit::modern_width(*stack, "a b", type, 0) -
+                                      kit::modern_width(*stack, "a", type, 0) -
+                                      kit::modern_width(*stack, "b", type, 0);
+                OA_CHECK(space * text_font::max_pixel_size >= own->front().advance * type.points);
+                if (own->front().advance * type.points % text_font::max_pixel_size != 0)
+                    ++rounded_up;
+                // The second word starts where the measure says, at each scale.
+                for (const int32_t percent : {150, 200}) {
+                    const kit::ModernLine line = kit::modern_line(*stack, "a b", type, 0, percent);
+                    OA_CHECK(line.glyphs.size() == 3);
+                    if (line.glyphs.size() == 3)
+                        OA_CHECK(
+                            line.glyphs[2].pen ==
+                            (kit::modern_width(*stack, "a ", type, 0) * percent + 50) / 100
+                        );
+                }
+            }
+        }
+    }
+    OA_CHECK(rounded_up > 0);
+}
+
 /// Checks that the modern look takes its fonts' size class: each role's
 /// type at that class's steps on the type scale, the measure, the capitals
 /// and a drawn line growing with it, and the classic look the same at every
@@ -1226,7 +1326,7 @@ void the_modern_look_takes_the_class_steps() {
     static_assert(kit::modern_type(kit::FontRole::small, true, kit::SizeClass::large).points == 13);
     // Unnamed, the class is Compact's.
     static_assert(kit::modern_type(kit::FontRole::regular, false).points == 14);
-    static_assert(kit::Fonts{}.size_class == kit::SizeClass::compact);
+    OA_CHECK(kit::Fonts{}.size_class == kit::SizeClass::compact);
 
     auto stack = text_font::FontStack::open(text_font::bundled_font_directory());
     OA_CHECK(stack != nullptr);
@@ -1333,13 +1433,54 @@ void the_modern_header_takes_its_words_width() {
     surface.width = 960;
     surface.height = 40;
     surface.rgb.assign(static_cast<std::size_t>(surface.width) * surface.height * 3U, 0);
-    const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &large, {}};
+    const kit::Canvas canvas{&surface, {0, 0, 1, {}}, &large, {}, &kit::olive_tones};
     kit::set_text_fit_screen("header");
     kit::begin_text_fit_frame();
     kit::text_fit_begin_paint();
     kit::draw_header(canvas, look);
     OA_CHECK(kit::text_fit_records().empty());
     kit::begin_text_fit_frame();
+}
+
+/// Checks that a header in the classic look starts its second word past a
+/// title a wide game font draws beyond the columns kept for it.
+void the_classic_header_clears_a_wide_title() {
+    constexpr uint16_t side = 12;
+    constexpr uint8_t ink = 255;
+    kit::Fonts wide;
+    auto& font = wide.regular;
+    font.font.nominal_height = side;
+    for (const char letter : {'A', 'B'}) {
+        auto& glyph = font.font.glyphs[static_cast<unsigned char>(letter)].emplace();
+        glyph.width = glyph.height = side;
+        glyph.pixels.assign(std::size_t{side} * side, ink);
+        glyph.coverage.assign(std::size_t{side} * side, 1);
+    }
+    font.ink[ink] = 256;
+    wide.small = font;
+    const auto drawn = [&](std::string_view second) {
+        kit::HeaderLook look;
+        look.width = 300;
+        look.mark = false;
+        look.title = "AAAA";
+        look.title_width = 10;
+        look.second = second;
+        look.second_width = 20;
+        oa::ui::frontend_renderer::Surface surface;
+        surface.width = 300;
+        surface.height = 60;
+        surface.rgb.assign(std::size_t{300} * 60 * 3, 0);
+        kit::draw_header({&surface, {0, 0, 1, {}}, &wide, {}, &kit::olive_tones}, look);
+        return surface.rgb;
+    };
+    const auto title = drawn("");
+    const auto both = drawn("B");
+    std::size_t first = 300;
+    for (std::size_t at = 0; at < both.size(); ++at)
+        if (both[at] != title[at])
+            first = std::min(first, at / 3 % 300);
+    const auto title_end = static_cast<std::size_t>(kit::compact_metrics.padding) + 4U * side;
+    OA_CHECK(first >= title_end && first < 300);
 }
 
 /// Checks the modern fonts' measure: the hooks when they are set, an estimate when not, and
@@ -1364,6 +1505,102 @@ void the_measure_uses_its_hooks() {
     OA_CHECK(kit::measured_line(hooks, 12, false) == 1);
 }
 
+/// Checks Kit 2's TextLevel overloads on modern_type, text_width,
+/// draw_boxed_text, box_text and measure_text: all levels stay in one
+/// interface family with title larger than label and small smaller than both,
+/// on both crisp and smooth canvases at 1x and 2x.
+void text_levels_scale_in_one_family() {
+    using oa::platform::text_font::Family;
+    using oa::platform::text_font::Weight;
+    const auto title = kit::modern_type(kit::TextLevel::title, kit::SizeClass::large);
+    const auto label = kit::modern_type(kit::TextLevel::label, kit::SizeClass::large);
+    const auto body = kit::modern_type(kit::TextLevel::body, kit::SizeClass::large);
+    const auto small = kit::modern_type(kit::TextLevel::small, kit::SizeClass::large);
+    OA_CHECK(title.family == Family::interface);
+    OA_CHECK(label.family == Family::interface);
+    OA_CHECK(body.family == Family::interface);
+    OA_CHECK(small.family == Family::interface);
+    OA_CHECK(title.weight == Weight::bold);
+    OA_CHECK(label.weight == Weight::semibold);
+    OA_CHECK(body.weight == Weight::regular);
+    OA_CHECK(small.weight == Weight::regular);
+    OA_CHECK(title.points == 24 && label.points == 16 && body.points == 15 && small.points == 13);
+    OA_CHECK(kit::modern_type(kit::TextLevel::title, kit::SizeClass::compact).points == 17);
+    OA_CHECK(kit::modern_type(kit::TextLevel::title, kit::SizeClass::regular).points == 20);
+
+    auto stack = text_font::FontStack::open(text_font::bundled_font_directory());
+    OA_CHECK(stack != nullptr);
+    if (!stack)
+        return;
+    kit::Fonts large;
+    large.modern = stack.get();
+    large.size_class = kit::SizeClass::large;
+    constexpr std::string_view sample = "Choose a game";
+    const int32_t w_title = kit::text_width(large, kit::TextLevel::title, sample);
+    const int32_t w_label = kit::text_width(large, kit::TextLevel::label, sample);
+    const int32_t w_small = kit::text_width(large, kit::TextLevel::small, sample);
+    OA_CHECK(w_title > w_label);
+    OA_CHECK(w_label > w_small);
+    OA_CHECK(w_small > 0);
+
+    // Classic fallback matches classic_font(level).
+    const kit::Fonts classic;
+    OA_CHECK(
+        kit::text_width(classic, kit::TextLevel::title, sample) ==
+        kit::text_width(classic, kit::FontRole::regular, sample)
+    );
+    OA_CHECK(
+        kit::text_width(classic, kit::TextLevel::small, sample) ==
+        kit::text_width(classic, kit::FontRole::small, sample)
+    );
+
+    // Crisp canvas draw_boxed_text and box_text draw visible ink matching the level width.
+    oa::ui::frontend_renderer::Surface surface;
+    surface.width = 240;
+    surface.height = 40;
+    surface.rgb.assign(static_cast<std::size_t>(surface.width) * surface.height * 3U, 0);
+    const kit::Canvas crisp{&surface, {0, 0, 1, {}}, &large, {}, &kit::olive_tones};
+    OA_CHECK(kit::measure_text(crisp, kit::TextLevel::title, sample) == w_title);
+    kit::box_text(
+        crisp, kit::TextLevel::title, sample, {10, 4, 220, 32}, kit::Align::left, {255, 255, 255}
+    );
+    const InkColumns ink = ink_columns(surface);
+    OA_CHECK(ink.first >= 10 && ink.end > 10 + w_label);
+    // Untracked by default: the ink spans the measured width, within the
+    // letters' side bearings.
+    OA_CHECK(ink.end - ink.first <= w_title + 2);
+    OA_CHECK(ink.end - ink.first >= w_title - 4);
+
+    // Smooth canvas at 2x draws sharp 2x glyphs and measures in points.
+    auto pixels = oa::ui::paint::make_canvas(480, 80);
+    oa::ui::paint::Painter painter(pixels);
+    kit::Canvas smooth{.tones = &kit::olive_tones};
+    smooth.fonts = &large;
+    smooth.smooth.painter = &painter;
+    smooth.smooth.fonts = stack.get();
+    smooth.smooth.scale_percent = 200;
+    OA_CHECK(kit::measure_text(smooth, kit::TextLevel::title, sample) == w_title);
+    OA_CHECK(kit::measure_text(smooth, kit::TextLevel::small, sample) == w_small);
+    kit::box_text(
+        smooth, kit::TextLevel::title, sample, {10, 4, 220, 32}, kit::Align::centre, {255, 255, 255}
+    );
+    int lit = 0;
+    int lit_first = static_cast<int>(pixels.width);
+    int lit_end = 0;
+    for (std::size_t i = 0; i < pixels.rgba.size(); i += 4) {
+        if (pixels.rgba[i] > 128) {
+            ++lit;
+            const int column = static_cast<int>((i / 4U) % static_cast<std::size_t>(pixels.width));
+            lit_first = std::min(lit_first, column);
+            lit_end = std::max(lit_end, column + 1);
+        }
+    }
+    OA_CHECK(lit > 100);
+    // Untracked by default at 2x too: the ink spans twice the measure.
+    OA_CHECK(lit_end - lit_first <= w_title * 2 + 4);
+    OA_CHECK(lit_end - lit_first >= w_title * 2 - 8);
+}
+
 } // namespace
 
 int main() {
@@ -1373,11 +1610,15 @@ int main() {
     the_wrap_matches_every_old_wrap();
     the_paint_wrap_keeps_its_lines();
     fit_matches_the_screens_copies();
+    a_name_is_shortened_before_its_sentence();
     a_path_breaks_after_a_separator();
     the_measure_uses_its_hooks();
     a_text_wider_than_its_box_or_across_another_is_recorded();
     the_modern_look_draws_in_barlow();
+    a_space_is_as_wide_as_its_font_draws_it();
     the_modern_look_takes_the_class_steps();
     the_modern_header_takes_its_words_width();
+    the_classic_header_clears_a_wide_title();
+    text_levels_scale_in_one_family();
     return oa::test::check_exit_status();
 }

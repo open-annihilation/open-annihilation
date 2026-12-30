@@ -42,23 +42,17 @@ did. A failure leaves the files in place for a look; the next run removes
 them first. The script exits 77 when no game data is installed.
 """
 
-import argparse
 import json
-import os
-from pathlib import Path
 import re
-import shlex
 import shutil
-import subprocess
 import sys
 import threading
 import time
 
+import native_check
 import native_offline
+from native_offline import Failure, RUNNER
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
 RUN_TIMEOUT_SECONDS = 600
 FIGHT_TICKS = 3000
 FIGHT_SEED = "9"
@@ -73,10 +67,6 @@ DEMO_PLAYER = re.compile(r"^demo player: .*$", re.MULTILINE)
 DEMO_SUMMARY = re.compile(r"^demo summary: .*$", re.MULTILINE)
 BRAIN_LINE = re.compile(r"^brain match: .*$", re.MULTILINE)
 SUMMARY = re.compile(r"^match summary: tick (\d+), digest [0-9a-f]{16}$")
-
-
-class CheckFailure(Exception):
-    """The game or an export did not do what this check requires."""
 
 
 def game_command(native, game_dir, work, name, arguments):
@@ -104,19 +94,9 @@ def game_command(native, game_dir, work, name, arguments):
 
 def run_game(native, game_dir, work, name, arguments):
     """Runs the game to its end. Returns its status and combined output, also kept in NAME.txt."""
-    try:
-        result = subprocess.run(
-            game_command(native, game_dir, work, name, arguments),
-            cwd=work,
-            timeout=RUN_TIMEOUT_SECONDS,
-            check=False,
-            capture_output=True,
-            text=True,
-            errors="replace",
-        )
-    except subprocess.TimeoutExpired as error:
-        raise CheckFailure(f"{name} took longer than {RUN_TIMEOUT_SECONDS} s") from error
-    output = result.stdout + result.stderr
+    result = native_check.finished(game_command(native, game_dir, work, name, arguments), cwd=work,
+                                   timeout=RUN_TIMEOUT_SECONDS)
+    output = native_check.printed(result)
     (work / f"{name}.txt").write_text(output, encoding="utf-8")
     return result.returncode, output
 
@@ -186,14 +166,14 @@ def read_rows(path):
     with open(path, "rb") as stream:
         raw = stream.read()
     if not raw.endswith(b"\n"):
-        raise CheckFailure(f"{path.name} does not end with a whole line")
+        raise Failure(f"{path.name} does not end with a whole line")
     for number, line in enumerate(raw.split(b"\n")[:-1], start=1):
         try:
             row = json.loads(line.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise CheckFailure(f"{path.name}:{number} is not JSON: {error}") from error
+            raise Failure(f"{path.name}:{number} is not JSON: {error}") from error
         if not isinstance(row, dict) or row.get("kind") not in KNOWN_KINDS:
-            raise CheckFailure(f"{path.name}:{number} is not a line of a known kind")
+            raise Failure(f"{path.name}:{number} is not a line of a known kind")
         rows.append(row)
     return rows
 
@@ -202,47 +182,47 @@ def check_live_shape(rows, spacing, ticks, name, required=("created", "killed", 
     """Header first, end last, opening lines, events, and tracks with their economy lines."""
     kinds = [row["kind"] for row in rows]
     if kinds[0] != "header" or kinds.count("header") != 1:
-        raise CheckFailure(f"{name} does not start with its one header")
+        raise Failure(f"{name} does not start with its one header")
     if kinds[-1] != "end" or kinds.count("end") != 1:
-        raise CheckFailure(f"{name} does not end with its one end line")
+        raise Failure(f"{name} does not end with its one end line")
     header = rows[0]
     slots = [player["slot"] for player in header["players"]]
     if len(slots) < 2 or header["format"] != 1 or not header["recorder"].startswith("Open Annihilation"):
-        raise CheckFailure(f"{name}'s header is {header}")
+        raise Failure(f"{name}'s header is {header}")
     opening = [row for row in rows if row["kind"] == "created" and row["tick"] == 0]
     if not opening or kinds.index("created") != 1:
-        raise CheckFailure(f"{name} does not create the units on the field at tick 0 after its header")
+        raise Failure(f"{name} does not create the units on the field at tick 0 after its header")
     alliances = [row for row in rows if row["kind"] == "alliance" and row["tick"] == 0]
     if [row["slot"] for row in alliances] != list(range(max(slots) + 1)):
-        raise CheckFailure(f"{name} has alliance lines for slots {[row['slot'] for row in alliances]}")
+        raise Failure(f"{name} has alliance lines for slots {[row['slot'] for row in alliances]}")
     for kind in required:
         if kind not in kinds[2:]:
-            raise CheckFailure(f"{name} has no {kind} line")
+            raise Failure(f"{name} has no {kind} line")
     previous = -1
     for row in rows[1:-1]:
         if row["tick"] < previous:
-            raise CheckFailure(f"{name} goes back from tick {previous} to {row['tick']}")
+            raise Failure(f"{name} goes back from tick {previous} to {row['tick']}")
         previous = row["tick"]
     tracks = [index for index, kind in enumerate(kinds) if kind == "tracks"]
     expected = list(range(spacing, ticks + 1, spacing))
     if [rows[index]["tick"] for index in tracks] != expected:
-        raise CheckFailure(f"{name}'s tracks lines are not every {spacing} ticks to {ticks}")
+        raise Failure(f"{name}'s tracks lines are not every {spacing} ticks to {ticks}")
     for index in tracks:
         economy = rows[index + 1]
         if economy["kind"] != "economy" or economy["tick"] != rows[index]["tick"]:
-            raise CheckFailure(f"{name}'s tracks line at {rows[index]['tick']} has no economy line after it")
+            raise Failure(f"{name}'s tracks line at {rows[index]['tick']} has no economy line after it")
         if [player[0] for player in economy["players"]] != slots or any(
             len(player) != 9 for player in economy["players"]
         ):
-            raise CheckFailure(f"{name}'s economy line at {economy['tick']} is {economy}")
+            raise Failure(f"{name}'s economy line at {economy['tick']} is {economy}")
     if kinds.count("economy") != len(tracks):
-        raise CheckFailure(f"{name} has economy lines away from its tracks lines")
+        raise Failure(f"{name} has economy lines away from its tracks lines")
     end = rows[-1]
     matched = SUMMARY.match(end["summary"])
     if end["tick"] != ticks or matched is None or int(matched.group(1)) != ticks:
-        raise CheckFailure(f"{name}'s end line is {end}")
+        raise Failure(f"{name}'s end line is {end}")
     if [seat["slot"] for seat in end["players"]] != slots:
-        raise CheckFailure(f"{name}'s end line names the slots {[seat['slot'] for seat in end['players']]}")
+        raise Failure(f"{name}'s end line names the slots {[seat['slot'] for seat in end['players']]}")
 
 
 def without_tick(row):
@@ -255,13 +235,13 @@ def without_tick(row):
 def compare_with_playback(live, played):
     """Pairs a live export's lines with a playback export's of the same match.
 
-    Returns a short account of what was compared. Raises CheckFailure for a
+    Returns a short account of what was compared. Raises Failure for a
     difference that docs/replays.md does not list.
     """
     if live[0] != played[0]:
-        raise CheckFailure(f"the headers differ:\n{live[0]}\n{played[0]}")
+        raise Failure(f"the headers differ:\n{live[0]}\n{played[0]}")
     if [r for r in live if r["kind"] == "alliance"] != [r for r in played if r["kind"] == "alliance"]:
-        raise CheckFailure("the alliance lines differ")
+        raise Failure("the alliance lines differ")
     opening = {row["id"] for row in live if row["kind"] == "created" and row["tick"] == 0}
     paired = 0
     one_apart = 0
@@ -283,7 +263,7 @@ def compare_with_playback(live, played):
             else:
                 near = [tick for tick in ticks if row["tick"] - tick in (0, 1)]
             if not near:
-                raise CheckFailure(f"the playback has no line near the tick of {row}; it has {ticks}")
+                raise Failure(f"the playback has no line near the tick of {row}; it has {ticks}")
             other = near[0]
             ticks.remove(other)
             if row["tick"] != other and not (kind == "created" and row["tick"] == 0):
@@ -298,11 +278,11 @@ def compare_with_playback(live, played):
                 if kind == "finished" and row["id"] in opening and row["id"] not in opening_finishes:
                     opening_finishes.add(row["id"])
                     continue
-                raise CheckFailure(f"the live export has no {kind} line for {content} at tick {tick}")
+                raise Failure(f"the live export has no {kind} line for {content} at tick {tick}")
     live_tracks = {row["tick"]: row for row in live if row["kind"] == "tracks"}
     played_tracks = {row["tick"]: row for row in played if row["kind"] == "tracks"}
     if sorted(live_tracks) != sorted(played_tracks):
-        raise CheckFailure("the tracks lines are at different ticks")
+        raise Failure("the tracks lines are at different ticks")
     # A unit made or lost one tick off a tracks tick may be in one line only.
     near = {}
     for row in live + played:
@@ -316,7 +296,7 @@ def compare_with_playback(live, played):
         for unit in set(mine) | set(theirs):
             if unit not in mine or unit not in theirs:
                 if tick not in near.get(unit, set()):
-                    raise CheckFailure(f"unit {unit} is in one tracks line at {tick} only")
+                    raise Failure(f"unit {unit} is in one tracks line at {tick} only")
                 continue
             # The id, slot and type agree. A playback moves a unit as the
             # recording's unit states and full records say, so its place and
@@ -325,16 +305,16 @@ def compare_with_playback(live, played):
             a = mine[unit]
             b = theirs[unit]
             if a[:3] != b[:3]:
-                raise CheckFailure(f"at tick {tick} the live export has {a}, the playback {b}")
+                raise Failure(f"at tick {tick} the live export has {a}, the playback {b}")
             rows_compared += 1
             if a[3:5] == b[3:5] and a[7:] == b[7:]:
                 rows_placed_alike += 1
     live_economy = [(row["tick"], [p[0] for p in row["players"]]) for row in live if row["kind"] == "economy"]
     played_economy = [(row["tick"], [p[0] for p in row["players"]]) for row in played if row["kind"] == "economy"]
     if live_economy != played_economy:
-        raise CheckFailure("the economy lines are at different ticks or name other players")
+        raise Failure("the economy lines are at different ticks or name other players")
     if live[-1]["tick"] != played[-1]["tick"] or live[-1]["players"] != played[-1]["players"]:
-        raise CheckFailure(f"the end lines differ:\n{live[-1]}\n{played[-1]}")
+        raise Failure(f"the end lines differ:\n{live[-1]}\n{played[-1]}")
     return (
         f"{paired} event lines paired, {one_apart} of them one tick apart; "
         f"{len(live_tracks)} tracks lines with {rows_compared} units in both, "
@@ -347,7 +327,7 @@ def playback_report(output, name):
     ticks = DEMO_TICK.findall(output)
     summaries = DEMO_SUMMARY.findall(output)
     if len(ticks) != 1 or len(summaries) != 1:
-        raise CheckFailure(f"{name} printed {len(ticks)} demo tick and {len(summaries)} summary lines")
+        raise Failure(f"{name} printed {len(ticks)} demo tick and {len(summaries)} summary lines")
     return [ticks[0], *DEMO_PLAYER.findall(output), summaries[0]]
 
 
@@ -375,21 +355,21 @@ def check_fight(native, game_dir, work):
         else:
             status, output = run_game(native, game_dir, work, name, arguments)
         if status != 0 or not trace.is_file():
-            raise CheckFailure(f"the {name} fight exited with {status}; see {name}.txt")
+            raise Failure(f"the {name} fight exited with {status}; see {name}.txt")
         if "match export:" in output:
-            raise CheckFailure(f"the {name} fight said: {output}")
+            raise Failure(f"the {name} fight said: {output}")
         traces[name] = trace.read_bytes()
     for name, trace in traces.items():
         if trace != traces["plain"]:
-            raise CheckFailure(f"the {name} fight's trace digest differs from the plain fight's")
-    print(f"match export: the fight writes the same trace with and without --match-export, "
-          f"with --export-tracks 150 and with --record-game")
+            raise Failure(f"the {name} fight's trace digest differs from the plain fight's")
+    print("match export: the fight writes the same trace with and without --match-export, "
+          "with --export-tracks 150 and with --record-game")
 
     rows = read_rows(live)
     if follower.bad:
-        raise CheckFailure(f"the reader took lines that are not JSON: {follower.bad}")
+        raise Failure(f"the reader took lines that are not JSON: {follower.bad}")
     if follower.lines != [line for line in live.read_bytes().split(b"\n")[:-1]] or follower.held:
-        raise CheckFailure("the lines the reader took are not the file's lines")
+        raise Failure("the lines the reader took are not the file's lines")
     print(f"match export: a reader following the file took {len(follower.lines)} whole lines in "
           f"{follower.reads} reads; {follower.reads_inside_a_line} reads ended inside a line, "
           f"which it kept for the next")
@@ -399,7 +379,7 @@ def check_fight(native, game_dir, work):
     def events(lines):
         return [row for row in lines if row["kind"] not in ("tracks", "economy", "end")]
     if events(rows) != events(spaced_rows):
-        raise CheckFailure("the export at 150 ticks has other event lines than the export at 30")
+        raise Failure("the export at 150 ticks has other event lines than the export at 30")
     print("match export: the live export has its header, opening lines, events, tracks and economy "
           "lines every 30 ticks and its end line; at 150 ticks the same events")
 
@@ -410,10 +390,10 @@ def check_fight(native, game_dir, work):
             "--headless-check", "--play-demo", str(recording.resolve()), "--demo-export",
             str(play.resolve()), "--match-ticks", str(FIGHT_TICKS)])
         if status != 0:
-            raise CheckFailure(f"the {name} recording played back with status {status}")
+            raise Failure(f"the {name} recording played back with status {status}")
         reports[name] = playback_report(output, f"{name}-play")
     if reports["with-export"] != reports["without-export"]:
-        raise CheckFailure("the recordings made with and without --match-export play back differently")
+        raise Failure("the recordings made with and without --match-export play back differently")
     print("match export: the recordings made with and without --match-export play back alike")
     account = compare_with_playback(rows, read_rows(work / "with-export-play.jsonl"))
     print(f"match export: the playback export of the recording matches the live export: {account}")
@@ -432,15 +412,15 @@ def check_brain_match(native, game_dir, work):
             extra += ["--match-export", str((work / "brain.jsonl").resolve())]
         status, output = run_game(native, game_dir, work, name, [*match, *extra])
         if status != 0 or not record.is_file():
-            raise CheckFailure(f"{name} exited with {status}; see {name}.txt")
+            raise Failure(f"{name} exited with {status}; see {name}.txt")
         printed[name] = BRAIN_LINE.findall(output)
         records[name] = record.read_bytes()
     if not any(line.startswith("brain match: digest ") for line in printed["brain-plain"]):
-        raise CheckFailure("the brain match printed no digest")
+        raise Failure("the brain match printed no digest")
     if printed["brain-plain"] != printed["brain-export"]:
-        raise CheckFailure("the brain match prints other lines with --match-export")
+        raise Failure("the brain match prints other lines with --match-export")
     if records["brain-plain"] != records["brain-export"]:
-        raise CheckFailure("the brain match writes another --brain-record file with --match-export")
+        raise Failure("the brain match writes another --brain-record file with --match-export")
     # Two computer players have not fought in so short a match: units are made.
     check_live_shape(read_rows(work / "brain.jsonl"), 30, BRAIN_TICKS, "brain.jsonl", ("created",))
     print("match export: a brain match with --brain-record prints the same lines and record with "
@@ -459,30 +439,26 @@ def check_refusals(native, game_dir, work):
     for number, (arguments, message) in enumerate(cases, start=1):
         status, output = run_game(native, game_dir, work, f"refused-{number}", arguments)
         if status != 1 or message not in output:
-            raise CheckFailure(f"{arguments} gave status {status} and not {message!r}")
+            raise Failure(f"{arguments} gave status {status} and not {message!r}")
     if (work / "refused.jsonl").exists():
-        raise CheckFailure("a refused run wrote its export")
+        raise Failure("a refused run wrote its export")
     print("match export: --match-export is refused without --headless-check or --match-ticks, "
           "and beside --battle-benchmark")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--native", required=True, type=Path)
-    parser.add_argument("--game-dir", required=True, type=Path)
-    parser.add_argument("--scratch-root", required=True, type=Path)
-    args = parser.parse_args()
+    args = native_check.arguments(__doc__)
     if not args.game_dir.is_dir() or not any(args.game_dir.iterdir()):
         print("native-match-export: no game data", file=sys.stderr)
         return 77
-    work = args.scratch_root / "R27-match-export"
+    work = args.scratch_root / "match-export"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     try:
         check_fight(args.native, args.game_dir, work)
         check_brain_match(args.native, args.game_dir, work)
         check_refusals(args.native, args.game_dir, work)
-    except CheckFailure as error:
+    except Failure as error:
         print(f"native-match-export: {error}", file=sys.stderr)
         print(f"native-match-export: the files are in {work}", file=sys.stderr)
         return 1
@@ -492,4 +468,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "match export")

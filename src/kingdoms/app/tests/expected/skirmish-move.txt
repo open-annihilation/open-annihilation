@@ -1,0 +1,15 @@
+@abnar-setup@
+Setup SHA-256: df4b71d10d0db7157c4a24e3c6c70ef93012178690422fdfa7ce8c35c6a56107
+@abnar-ground@
+Play area: 1152x912 pixels.
+@abnar-loading@
+LIVE slot 127 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000
+LIVE slot 244 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000
+Requested match seed: 7
+MOVE slot 127 Move_Ground target XYZ 42991616,4063232,199229440
+Tick 100: state 84845b20, units 2, players 2, projectiles 0
+FINAL slot 127 ARAKING #14 XYZ 42555000,4063232,199304480 facing 50906 health 16000
+FINAL slot 244 TARNECRO #59 XYZ 230109012,4063232,35483622 facing 57901 health 16000
+MOVE slot 127 final XYZ 42555000,4063232,199304480 arrived at tick 41
+SEARCH worked 2 seeds 1 expansions 59
+Ticks run: 100 of 100.

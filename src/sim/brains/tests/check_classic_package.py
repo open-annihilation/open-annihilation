@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Pack brains/classic twice and compare the packages.
+"""Pack a shipped brain twice and compare the packages.
 
 The two packs in a scratch folder must be byte for byte the same, and the
 same as the package the build wrote beside the game. A non-zero pack status

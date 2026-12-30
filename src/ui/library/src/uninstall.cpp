@@ -30,11 +30,12 @@ bool unfinished(QueueItem::Phase phase) {
 /// when one is known, otherwise the id as written.
 ///
 /// @param item the works-with entry
+/// @param inputs the Library's inputs, which name the base game in play
 /// @param text how texts are looked up
 /// @return the name
-std::string works_with_name(const WorksWith& item, const TextHooks& text) {
-    if (item.id == supported_base)
-        return std::string(shown(text, words::base_supported));
+std::string works_with_name(const WorksWith& item, const Inputs& inputs, const TextHooks& text) {
+    if (item.id == inputs.base_game)
+        return base_game_words(inputs, text);
     if (!item.name.empty())
         return item.name;
     return item.id;
@@ -74,7 +75,8 @@ std::string uninstall_off_reason(const Library& library, const Entry& entry) {
 }
 
 UninstallStep uninstall_step(const Library& library, const Entry& entry) {
-    if (entry.installed == nullptr || !uninstall_off_reason(library, entry).empty())
+    if (entry.installed == nullptr || library.inputs.changing ||
+        !uninstall_off_reason(library, entry).empty())
         return UninstallStep::off;
     if (entry.id.kind == Kind::mod && entry.installed->playing)
         return UninstallStep::switch_off_first;
@@ -87,6 +89,7 @@ oa::ui::kit::Question
 uninstall_question(const Entry& entry, std::string_view folder, const TextHooks& text) {
     const std::string name(entry_name(entry));
     const bool kept = entry.installed != nullptr && entry.installed->kept.has_value();
+    const bool returns = entry.listing != nullptr; // the Library can get it again
     oa::ui::kit::Question question;
     question.title = filled(text, words::uninstall_title, {{"name", name}});
     question.paragraphs.push_back(
@@ -98,18 +101,21 @@ uninstall_question(const Entry& entry, std::string_view folder, const TextHooks&
          false}
     );
     question.paragraphs.push_back(
-        {std::string(
-             shown(text, entry.listing != nullptr ? words::uninstall_listed : words::uninstall_own)
-         ),
-         false}
+        {std::string(shown(text, returns ? words::uninstall_listed : words::uninstall_own)), false}
     );
+    // What the Library cannot bring back is kept by the bright button, and
+    // Uninstall takes the look of an answer that undoes something.
     question.buttons.push_back(
         {std::string(shown(text, words::action_cancel)),
-         false,
+         !returns,
          std::string(uninstall_cancel_button_id)}
     );
     question.buttons.push_back(
-        {std::string(shown(text, words::action_uninstall)), true, std::string(uninstall_button_id)}
+        {std::string(shown(text, words::action_uninstall)),
+         returns,
+         std::string(uninstall_button_id),
+         false,
+         !returns}
     );
     question.cancel_button = 0;
     question.primary_button = 1;
@@ -242,7 +248,7 @@ std::string details_note(const Library& library) {
         std::vector<std::string> names;
         if (const MutatorFacts* facts = mutator_facts(*entry)) {
             for (const WorksWith& item : facts->works_with)
-                names.push_back(works_with_name(item, library.text));
+                names.push_back(works_with_name(item, library.inputs, library.text));
         }
         if (!note.empty())
             note += ' ';

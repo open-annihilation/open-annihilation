@@ -1,0 +1,192 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/sim/weapon_execution/projectile_contact.hpp"
+#include "oa/base/game_math/wrap.hpp"
+
+#include "oa/core/unit_def.h"
+#include "oa/core/weapon_def.h"
+
+#include <cstddef>
+
+namespace oa::sim::weapon_execution {
+
+namespace {
+
+constexpr uint16_t feature_continuation_word = 0xfffe;
+constexpr int32_t feature_cell_units = 16;
+
+using oa::base::game_math::high_word;
+using oa::base::game_math::wrap_add;
+
+// Cell of a 16.16 coordinate for feature re-entry: the high word over 16, truncating.
+int16_t feature_cell(int32_t fixed) noexcept {
+    return static_cast<int16_t>(high_word(fixed) / feature_cell_units);
+}
+
+namespace shots = oa::sim::projectiles_shared;
+
+struct ContactAccess {
+    World& world;
+    Projectile& shot;
+    const WeaponDef& weapon;
+    ProjectileContact& contact;
+    bool ignore_surface{};
+
+    /// Clears the unit from the result.
+    void clear_hit() { contact.unit = 0; }
+
+    /// Stores the hit slot as a unit reference.
+    void hit(uint16_t slot) { contact.unit = oa_unit_ref_from_slot(slot); }
+
+    /// Reads the moved shot's position.
+    shots::Vector position() const { return {shot.position.x, shot.position.y, shot.position.z}; }
+
+    /// Looks up the interceptor's target.
+    std::optional<shots::Vector> linked_position() const {
+        if (shot.intercept_target != 0) {
+            if (const auto* target = world_projectile(&world, shot.intercept_target))
+                return shots::Vector{target->position.x, target->position.y, target->position.z};
+        }
+        return std::nullopt;
+    }
+
+    /// Reads the interceptor's reach.
+    uint32_t radius() const { return static_cast<uint16_t>(weapon.area_of_effect); }
+
+    /// Stores the mean plot height.
+    void sample(int16_t average) { shot.plot_height = average; }
+
+    /// Finds an occupant belonging to another player.
+    const Unit* enemy(uint16_t slot) const {
+        if (slot >= world.unit_slot_count || world.units == nullptr)
+            return nullptr;
+        const Unit& unit = world.units[slot];
+        return unit.owner_index == shot.owner_index ? nullptr : &unit;
+    }
+
+    /// Tests the model top without a lower bound.
+    bool hits_ground_unit(uint16_t slot) const {
+        const Unit* unit = enemy(slot);
+        const auto* def = unit ? world_unit_def_of(&world, unit) : nullptr;
+        return def && shot.position.y < wrap_add(def->model_height, unit->position.y);
+    }
+
+    /// Finds the air occupant's vertical extent.
+    std::optional<shots::AirBand> air_band(uint16_t slot) const {
+        const Unit* unit = enemy(slot);
+        const auto* def = unit ? world_unit_def_of(&world, unit) : nullptr;
+        if (!def)
+            return std::nullopt;
+        return shots::AirBand{
+            wrap_add(def->bounds_min_y, unit->position.y),
+            wrap_add(def->model_height, unit->position.y)
+        };
+    }
+
+    /// Reads the resolved feature height.
+    std::optional<int32_t> feature_height(const ContactPlot& plot) const {
+        if (!plot.has_feature)
+            return std::nullopt;
+        return plot.feature_height;
+    }
+
+    /// Remembers a feature cell only on first entry.
+    bool enter_feature() {
+        const int16_t x = feature_cell(shot.position.x);
+        const int16_t z = feature_cell(shot.position.z);
+        if (shot.feature_cell_x == x && shot.feature_cell_z == z)
+            return false;
+        shot.feature_cell_x = x;
+        shot.feature_cell_z = z;
+        return true;
+    }
+
+    /// Tests whether terrain is ignored.
+    bool units_only() const { return (weapon.flags & OA_WEAPON_FLAG_UNITS_ONLY) != 0; }
+
+    /// Tests whether ground contact reflects the shot.
+    bool bounces() const { return (weapon.flags & OA_WEAPON_FLAG_GROUND_BOUNCE) != 0; }
+
+    /// Reads the vertical velocity.
+    int32_t vertical_speed() const { return shot.velocity.y; }
+
+    /// Stores the reflected velocity.
+    void reflect(int32_t speed) { shot.velocity.y = speed; }
+
+    /// Tests whether the weapon travels underwater.
+    bool water_weapon() const { return (weapon.flags & OA_WEAPON_FLAG_WATER_WEAPON) != 0; }
+
+    /// Reads the water surface.
+    int32_t sea_level() const { return static_cast<int16_t>(world.game.sea_level); }
+
+    /// Tests the match's water override.
+    bool ignore_water() const { return ignore_surface; }
+};
+
+} // namespace
+
+const FeatureDef* plot_feature_def(const World& world, const MapPlot& plot) noexcept {
+    if (world.feature_defs == nullptr)
+        return nullptr;
+    const uint16_t word = plot.feature;
+    if (word < OA_PLOT_FEATURE_RESERVED) {
+        if (static_cast<int32_t>(word) < world.game.feature_def_count &&
+            word < world.feature_def_count)
+            return &world.feature_defs[word];
+        return nullptr;
+    }
+    if (word != feature_continuation_word || world.plots == nullptr)
+        return nullptr;
+    const size_t rows_back = plot.feature_record & 0xffu;
+    const size_t columns_back = plot.feature_record >> 8;
+    const size_t back = rows_back * static_cast<size_t>(world.game.map_width) + columns_back;
+    const size_t index = static_cast<size_t>(&plot - world.plots);
+    if (back > index)
+        return nullptr;
+    const uint16_t origin_word = world.plots[index - back].feature;
+    if (origin_word >= OA_PLOT_FEATURE_RESERVED || origin_word >= world.feature_def_count)
+        return nullptr;
+    return &world.feature_defs[origin_word];
+}
+
+ContactPlot contact_plot(const World& world, const MapPlot& plot) noexcept {
+    ContactPlot cell;
+    cell.ground_unit = plot.ground_unit;
+    cell.air_unit = plot.air_unit;
+    cell.high_height = plot.high_height;
+    cell.low_height = plot.low_height;
+    if (const FeatureDef* feature = plot_feature_def(world, plot); feature != nullptr) {
+        cell.has_feature = true;
+        cell.feature_height = static_cast<uint8_t>(feature->height);
+    }
+    return cell;
+}
+
+ProjectileContact projectile_plot_contact(
+    World& world, Projectile& shot, const ContactPlot* plot, bool water_surface_ignored
+) noexcept {
+    ProjectileContact contact;
+    const WeaponDef* weapon = world_weapon_def(&world, shot.def);
+    if (weapon == nullptr) {
+        contact.kind = ContactKind::off_map;
+        return contact;
+    }
+    ContactAccess access{world, shot, *weapon, contact, water_surface_ignored};
+    constexpr shots::CellRules rules{
+        .include_surface = false, .stop_at_intercept = false, .truncate_bounce = false
+    };
+    contact.kind = shots::probe_cell(access, plot, rules, contact.intercepted);
+    return contact;
+}
+
+ProjectileContact
+projectile_map_contact(World& world, Projectile& shot, bool water_surface_ignored) noexcept {
+    const MapPlot* plot = world_plot(&world, shot.position.x >> 20, shot.position.z >> 20);
+    if (plot == nullptr)
+        return projectile_plot_contact(world, shot, nullptr, water_surface_ignored);
+    const ContactPlot cell = contact_plot(world, *plot);
+    return projectile_plot_contact(world, shot, &cell, water_surface_ignored);
+}
+
+} // namespace oa::sim::weapon_execution

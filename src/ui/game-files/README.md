@@ -3,14 +3,23 @@
 The Game files screen's model (`oa/ui/game_files.hpp`, `oa::ui::game_files`):
 what the screen that brings the player's Total Annihilation files into the
 game's own storage shows, where it goes and what a press or a key on it
-means, with no SDL and no app header. The app (`src/app/game_files_screen.cpp`)
+means, with no SDL and no app header. The app (`src/app/startup/src/game_files_screen.cpp`)
 maps the import's state onto a `Model`, lays it out with `lay_out` into a
 `Layout` (the UI kit's display list of parts in canvas pixels, in painting
 order, with their controls and the focus order) and paints the parts by
 role; presses and keys come back through `press_down`, `press_up`, `key`
 and `scroll` as a `Command` for the app to carry out. See
 [docs/game-files.md](../../../docs/game-files.md) for the screen as players
-see it.
+see it. TA: Kingdoms uses the same screen with its own part rows
+(`kingdoms_part_choices`, `kingdoms_ready_text`): the base, Iron Plague, the
+Boneyards and the Darien Crusades, movies, music, extra maps and the Atlas
+of Darien. The base has no switch.
+
+On first run, a demo available from Core Prime appears above the local
+sources with its download size. During a download, the screen shows its
+progress or verification instructions. Cancel download and Escape both stop
+the download. A failed download leaves the folder and installer choices
+available alongside the reason it stopped.
 
 ## Entry points
 

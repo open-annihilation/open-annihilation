@@ -14,14 +14,15 @@ Both need two things besides the game:
 
 - **Network play, which replays the recording.** The game hands the
   recording's bytes to the extensions of the build (`Extension::open_recording`,
-  [src/app/README.md](../src/app/README.md#extensions)), and the one that
+  [src/totala/app/README.md](../src/totala/app/README.md#extensions)), and the one that
   recognises them starts the recorded game and steps it one tick at a time.
-  Network play ([src/app/README.md](../src/app/README.md#network-play)),
+  Network play ([src/totala/app/README.md](../src/totala/app/README.md#network-play)),
   always built, replays 3.1c's recorded games (`.tad`). A recording no
   extension of the build replays stops the run with
   `no extension of this build replays NAME`.
-- **The `ffmpeg` program on `PATH`**, built with `libx264`, for the videos
-  (as for [capture.md](capture.md)). `OA_DIRECTOR_ENCODER=none` renders
+- **The `ffmpeg` program on `PATH`**, version 4.4 or newer, built with
+  `libx264`, for the videos (as for [capture.md](capture.md), whose code
+  gives both their encoder settings). `OA_DIRECTOR_ENCODER=none` renders
   without it: every frame is drawn and hashed and the sound and manifests
   are written, but no video is made.
 
@@ -64,7 +65,7 @@ placed to show land rather than water, and the camera moves only when its
 subject nears the edge of the view. Near subjects are panned to; far cuts dissolve, a cut to the other side of the
 map wipes now and then, a big moment comes in with a checkerboard, and the
 first battle and the ending fade through black. The rules and their
-constants are in `src/media/include/oa/media/director/planner.hpp`. The run
+constants are in `src/totala/media/director/include/oa/media/director/planner.hpp`. The run
 prints one line for each change of subject.
 
 The replay must be clean for the script to cover it: a replay that does
@@ -223,8 +224,20 @@ names the driver SDL drew with:
 drawn graphics-card DRIVER full-tier: frames differ from one driver to the next and are not pinned
 ```
 
-A render on the processor has no such line, and is byte for byte what it
-was before the option existed. On one machine and driver, renders of the
+After that line, or after `output` when the processor drew, one line for
+each run of frames the same picture drew names that picture. The name is
+the renderer seam's record of the picture that was up for the frame, not
+the renderer named on the command line. A live picture is `Full 3D`.
+Software and Hardware 2D keep those names. A classic frame drawn
+on the card after a switch off a live picture is `classic`.
+
+```text
+picture 0-19 Full 3D
+picture 20-39 classic
+```
+
+A render on the processor has no graphics-card line. Its picture lines do
+not change the frame hashes. On one machine and driver, renders of the
 same script have given the same frames run after run, but nothing checks
 that.
 
@@ -425,7 +438,7 @@ from the view the shot before ended on, held still, and blend them.
 
 Scripts are read and written by `src/formats/oascript` (the grammar and
 every limit are in its headers), and compiled into cameras by
-`src/media` (`oa/media/director.hpp`, `clock.hpp`, `transition.hpp`).
+`src/totala/media/director` (`oa/media/director.hpp`, `clock.hpp`, `transition.hpp`).
 
 ## Rendering a stage
 
@@ -435,7 +448,7 @@ skirmish the headless checks start, on the map, sides and starting
 resources the run's preferences file gives (`--preferences-file`), carries
 out the stage's lines as `--stage` does, and plays the match on the fixed
 clock and seed, the stage's lines timed for later ticks running as their
-ticks come. Its actions ([src/app/README.md](../src/app/README.md)) place
+ticks come. Its actions ([src/totala/app/README.md](../src/totala/app/README.md)) place
 units by map pixel or from a player's first unit, gather them into groups
 and give the groups orders; for example:
 
@@ -506,7 +519,8 @@ with encoding off, whole and its second chunk alone, the second with its
 frame times (a line a frame drawn and the summary), and pins the frames'
 and the sound's hashes; `native-stage-render` renders a script that names a
 stage, twice, with two stills, and checks that both renders draw the same
-frames; `native-director-render-relative` renders it with
+frames; `native-stage-render-video` renders it into videos with the installed
+`ffmpeg` and plays them back; `native-director-render-relative` renders it with
 its files and preferences named relative to the working directory and pins
 the same hashes; `native-director-render-full` renders it on the graphics
 card's Full tier, with its second shot turning the camera, pins the same
@@ -516,7 +530,9 @@ frame of the turned shot, and skips where no renderer on a graphics card,
 or no device for the live renderer, can be made;
 `native-director-view` checks the frames director mode
 draws; `app-director-output` checks the files, the encoder's arguments and
-bundles.
+bundles, and `app-director-output-encoder` encodes a short render with the
+installed `ffmpeg` and plays it back. Both checks that need `ffmpeg` are
+skipped without it.
 
 ## Limits
 
@@ -556,12 +572,12 @@ bundles.
 
 ## Code
 
-`src/app/runtime_director.cpp` runs both options and the render check, and
-starts a stage's skirmish (`src/app/runtime_stage.cpp` plays its lines);
-`src/app/runtime_director_view.cpp` is director mode (the camera, the
+`src/totala/app/runtime_director.cpp` runs both options and the render check, and
+starts a stage's skirmish (`src/totala/app/runtime_stage.cpp` plays its lines);
+`src/totala/app/runtime_director_view.cpp` is director mode (the camera, the
 drawing and the sound routes, `director_presentation.hpp`);
-`src/app/runtime_director_full.cpp` draws its frames on the graphics card's
+`src/totala/app/runtime_director_full.cpp` draws its frames on the graphics card's
 Full tier;
-`src/app/director_output.cpp` writes the files and runs `ffmpeg`
-(`director_output.hpp`); `src/media` plans shots from a timeline and steps
+`src/totala/app/director_output.cpp` writes the files and runs `ffmpeg`
+(`director_output.hpp`); `src/totala/media/director` plans shots from a timeline and steps
 the cameras; `src/audio` mixes; `src/formats/zip` reads and writes bundles.

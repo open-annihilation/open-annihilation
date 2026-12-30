@@ -895,7 +895,55 @@ void check_focus_speech() {
 
 } // namespace
 
+/// Speak chat, lobby and ticker keep or drop a line before it is queued.
+void check_spoken_choice() {
+    screen::set_preference(screen::Preference::on);
+    screen::testing_reset_announcements();
+    screen::set_spoken(screen::SpeakChat::off, true, false);
+    screen::SpokenOffer hello;
+    hello.text = "hello";
+    hello.collapsible = false;
+    screen::offer_spoken(screen::SpokenKind::chat, hello, 0);
+    OA_CHECK(screen::take_announcements().empty());
+
+    screen::set_spoken(screen::SpeakChat::all, false, false);
+    screen::offer_spoken(screen::SpokenKind::chat, hello, 0);
+    const std::vector<screen::Announcement> chat = screen::take_announcements();
+    OA_CHECK(chat.size() == 1);
+    OA_CHECK(chat[0].text == "hello");
+
+    screen::SpokenOffer joined;
+    joined.text = "joined";
+    joined.collapsible = false;
+    screen::offer_spoken(screen::SpokenKind::lobby, joined, 0);
+    OA_CHECK(screen::take_announcements().empty());
+
+    screen::set_spoken(screen::SpeakChat::pages, true, true);
+    screen::SpokenOffer page;
+    page.text = "page";
+    page.collapsible = false;
+    screen::offer_spoken(screen::SpokenKind::page, page, 0);
+    screen::offer_spoken(screen::SpokenKind::chat, hello, 0);
+    screen::SpokenOffer news;
+    news.text = "news";
+    news.collapsible = false;
+    screen::offer_spoken(screen::SpokenKind::ticker, news, 0);
+    const std::vector<screen::Announcement> mixed = screen::take_announcements();
+    OA_CHECK(mixed.size() == 2);
+    OA_CHECK(mixed[0].text == "page");
+    OA_CHECK(mixed[1].text == "news");
+
+    screen::set_preference(screen::Preference::off);
+    screen::offer_spoken(screen::SpokenKind::ticker, news, 0);
+    OA_CHECK(screen::take_announcements().empty());
+
+    screen::set_preference(screen::Preference::automatic);
+    screen::set_spoken(screen::SpeakChat::all, true, false);
+    screen::testing_reset_announcements();
+}
+
 int main() {
+    check_spoken_choice();
     check_queue();
     check_gate();
     check_focus_speech();

@@ -8,13 +8,16 @@
 #include "oa/app/content/service.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/engine_settings/dialog.hpp"
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::app::content {
 
@@ -151,6 +154,35 @@ read_check_for_updates(const oa::platform::preferences::Values& values);
 /// @param check the setting
 void write_check_for_updates(oa::platform::preferences::Values& values, CheckForUpdates check);
 
+/// Returns the service's setting that matches the one Settings shows.
+///
+/// @param check the dialog's choice
+/// @return the setting
+[[nodiscard]] CheckForUpdates
+check_for_updates_of(oa::ui::engine_settings::ContentCheck check) noexcept;
+
+/// Core Prime's registry id, whose install ID the welcome's online features
+/// step turns on or off.
+inline constexpr std::string_view online_features_registry = "coreprime";
+
+/// Tells whether online features are on, as the welcome's online features
+/// step chooses them.
+///
+/// @param values the preference values
+/// @return false when catalogues are never checked for updates or Core
+///     Prime's install ID is off
+[[nodiscard]] bool online_features_on(const oa::platform::preferences::Values& values);
+
+/// Stores the choice of the welcome's online features step, for either game.
+///
+/// On checks catalogues automatically and forgets that Core Prime's install
+/// ID was off; an ID already made is kept, and none is made here. Off never
+/// checks them and turns that ID off.
+///
+/// @param[in,out] values the preference values
+/// @param on Turn on online features was chosen; false for Not now
+void choose_online_features(oa::platform::preferences::Values& values, bool on);
+
 /// Returns the folder that holds downloaded packages.
 ///
 /// The folder is `downloads` inside the content folder of `data_folder`.
@@ -162,10 +194,9 @@ void write_check_for_updates(oa::platform::preferences::Values& values, CheckFor
 
 /// Measures the downloaded packages in a folder.
 ///
-/// Counts the bytes of regular files in `folder` itself whose names end in
-/// `.oalang`, `.oamod` or `.oamap`, and of the matching `.part` files. A
-/// file in a subfolder is not counted, and nor is `queue.yaml` or any other
-/// name. A folder that cannot be read measures 0.
+/// Counts regular files in `folder` itself with a Library package extension
+/// or `.installer`, including the matching `.part` files. A folder that cannot
+/// be read measures 0.
 ///
 /// @param folder the downloads folder
 /// @return the total size, in bytes
@@ -179,8 +210,7 @@ struct EmptyResult {
 
 /// Removes downloaded packages from a folder, except the ones in use.
 ///
-/// Removes regular files in `folder` itself whose names end in `.oalang`,
-/// `.oamod` or `.oamap`, and the matching `.part` files. Never removes
+/// Removes the files counted by `downloaded_bytes` except those in use. Never removes
 /// `queue.yaml`, a file named in `in_use`, a directory, a link, or anything
 /// outside `folder`. A name in `in_use` may be the file's path or its name
 /// in `folder`.
@@ -190,5 +220,47 @@ struct EmptyResult {
 /// @return the bytes removed, and how many download files were left in use
 EmptyResult
 empty_downloads(const std::filesystem::path& folder, std::span<const std::filesystem::path> in_use);
+
+class Downloads;
+
+/// Returns what Settings' Downloads shows, from the registries in effect and
+/// the stored IDs. No ID is made here.
+///
+/// @param values the preference values
+/// @param snapshot the registries in effect; null lists no install ID
+/// @param folder the downloads folder
+/// @param busy a download is queued, running or paused
+/// @return the offer
+[[nodiscard]] oa::ui::engine_settings::DownloadsOffer downloads_offer_of(
+    const oa::platform::preferences::Values& values,
+    const std::shared_ptr<const Snapshot>& snapshot,
+    const std::filesystem::path& folder,
+    bool busy
+);
+
+/// Stores each install-ID switch the player moved. A switch turned on makes
+/// no ID; the next download asks for one.
+///
+/// @param[in,out] values the preference values
+/// @param opened the switches as the dialog opened
+/// @param chosen the switches the player leaves
+void store_install_switches(
+    oa::platform::preferences::Values& values,
+    const std::vector<oa::ui::engine_settings::InstallIdChoice>& opened,
+    const std::vector<oa::ui::engine_settings::InstallIdChoice>& chosen
+);
+
+/// Tells the queue each install-ID switch the player moved: nothing, so a
+/// switch turned off stops that registry's downloads, and one turned on
+/// waits until the next download asks.
+///
+/// @param downloads the queue
+/// @param opened the switches as the dialog opened
+/// @param chosen the switches the player leaves
+void tell_install_switches(
+    Downloads& downloads,
+    const std::vector<oa::ui::engine_settings::InstallIdChoice>& opened,
+    const std::vector<oa::ui::engine_settings::InstallIdChoice>& chosen
+);
 
 } // namespace oa::app::content

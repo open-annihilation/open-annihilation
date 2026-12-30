@@ -17,25 +17,17 @@ use the same commands as the built-in computer checks.
 """
 
 import argparse
-import os
 from pathlib import Path
 import re
-import shlex
 import shutil
-import subprocess
 import sys
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through. Empty runs the executable.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import show
+from native_offline import Failure, preferences_text, RUNNER
 
-PREFERENCES_HEADER = (
-    "open-annihilation-preferences 1\n"
-    '"open-annihilation.update-check" "never"\n'
-    '"open-annihilation.content-updates" "never"'
-)
+
 BRAIN_KEY = "open-annihilation.brain.default"
 USER_FOLDER_NAME = "Open Annihilation"
 TRACE_SEED = 1234567
@@ -48,8 +40,8 @@ RUN_TIMEOUT_SECONDS = 840
 
 # The pin native-director-render requires of the headless skirmish.
 DIRECTOR_HASH = (
-    "director render: frames ec9f8e0c7906ef500077571b2da8baf5a8ad6904ca7d3aa44843b13fce496372 "
-    "sound 148e026257cb31ce5afc3f1665856ef483a3983ad74a1fcb50be78d82ec3992b"
+    "director render: frames ad37f32e68f3ac1e07753e5680507860a25abe7e0311f55900c90c2561c986a0 "
+    "sound 1472fefbf92e2976272b8caa626c458118d9767b2e7919384723683d92a9fd8f"
 )
 DIRECTOR_FAIL = "director render check:"
 # The pinned frames are drawn with the local lighting and heat effects off,
@@ -89,22 +81,10 @@ TRACE_KIND_SECTION = 0x10
 TRACE_SECTIONS = 7
 
 
-class SwapFailure(Exception):
-    """A Classic run that is not the built-in player's game."""
-
-
-def quote_preference(text):
-    """One preferences token, quoted as the file stores it."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def write_preferences(path, classic, settings=()):
     """A preferences file. Classic runs name classic as the default brain."""
-    lines = [PREFERENCES_HEADER]
-    lines += [quote_preference(key) + " " + quote_preference(value) for key, value in settings]
-    if classic:
-        lines.append(quote_preference(BRAIN_KEY) + " " + quote_preference("classic"))
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    brain = [(BRAIN_KEY, "classic")] if classic else []
+    path.write_text(preferences_text(*settings, *brain), encoding="utf-8")
 
 
 def install_classic(preferences, package):
@@ -142,32 +122,9 @@ def output_of(result):
 
 def launch(native, game_dir, work, preferences, args, timeout):
     """Runs one game. The arguments are the pinned command, then preferences."""
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-    )
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        *args,
-        "--preferences-file",
-        str(preferences),
-        "--data-dir",
-        str(work / "data"),
-    ]
-    return subprocess.run(
-        command,
-        cwd=work,
-        env=environment,
-        timeout=timeout,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
+    return native_check.finished(
+        [*RUNNER, native, "--game-dir", game_dir, *args, "--preferences-file", preferences,
+         "--data-dir", work / "data"], cwd=work, timeout=timeout)
 
 
 def run_once(native, game_dir, scratch, package, label, args, classic, timeout, settings=()):
@@ -177,10 +134,7 @@ def run_once(native, game_dir, scratch, package, label, args, classic, timeout, 
     write_preferences(preferences, classic, settings)
     if classic:
         install_classic(preferences, package)
-    try:
-        result = launch(native, game_dir, work, preferences, args, timeout)
-    except subprocess.TimeoutExpired as expired:
-        raise SwapFailure(f"{label}: the game timed out") from expired
+    result = launch(native, game_dir, work, preferences, args, timeout)
     return result, seat_logs(work)
 
 
@@ -188,20 +142,20 @@ def require_classic(result, logs, label, computers):
     """The Classic run seated classic 1.0, wrote its seat logs and did not hand the seat back."""
     text = output_of(result)
     if result.returncode != 0:
-        print(text, end="" if text.endswith("\n") or text == "" else "\n")
-        raise SwapFailure(f"{label}: exited with {result.returncode}")
+        show(text)
+        raise Failure(f"{label}: exited with {result.returncode}")
     if STOP_NOTICE in text:
-        print(text, end="" if text.endswith("\n") or text == "" else "\n")
-        raise SwapFailure(f"{label}: Classic stopped and the built-in player took the seat")
+        show(text)
+        raise Failure(f"{label}: Classic stopped and the built-in player took the seat")
     if not logs:
-        raise SwapFailure(f"{label}: Classic wrote no seat log under its data folder")
+        raise Failure(f"{label}: Classic wrote no seat log under its data folder")
     stopped = log_stopped(logs)
     if stopped is not None:
-        raise SwapFailure(f"{label}: {stopped} records a stop")
+        raise Failure(f"{label}: {stopped} records a stop")
     seated = PLAYS.findall(text)
     if len(seated) < computers:
-        print(text, end="" if text.endswith("\n") or text == "" else "\n")
-        raise SwapFailure(
+        show(text)
+        raise Failure(
             f"{label}: {len(seated)} classic 1.0 seat lines, {computers} computer seats"
         )
     return text
@@ -211,10 +165,10 @@ def require_builtin(result, label):
     """The built-in run finished, and no seat played Classic."""
     text = output_of(result)
     if result.returncode != 0:
-        print(text, end="" if text.endswith("\n") or text == "" else "\n")
-        raise SwapFailure(f"{label}: the built-in run exited with {result.returncode}")
+        show(text)
+        raise Failure(f"{label}: the built-in run exited with {result.returncode}")
     if PLAYS.search(text):
-        raise SwapFailure(f"{label}: the built-in run seated Classic")
+        raise Failure(f"{label}: the built-in run seated Classic")
     return text
 
 
@@ -240,12 +194,12 @@ def read_trace(path):
 
     raw = path.read_bytes()
     if len(raw) < TRACE_HEADER_SIZE:
-        raise SwapFailure(f"{path}: no header")
+        raise Failure(f"{path}: no header")
     magic, version, record_size, seed = struct.unpack_from("<4I", raw)
     if (magic, version, record_size) != (TRACE_MAGIC, TRACE_VERSION, TRACE_RECORD_SIZE):
-        raise SwapFailure(f"{path}: header {magic:#x}/{version}/{record_size}")
+        raise Failure(f"{path}: header {magic:#x}/{version}/{record_size}")
     if (len(raw) - TRACE_HEADER_SIZE) % TRACE_RECORD_SIZE:
-        raise SwapFailure(f"{path}: a partial record at the end")
+        raise Failure(f"{path}: a partial record at the end")
     body = raw[TRACE_HEADER_SIZE:]
     records = [
         struct.unpack_from("<6I", body, at) for at in range(0, len(body), TRACE_RECORD_SIZE)
@@ -257,20 +211,20 @@ def check_trace_layout(path, ticks):
     """The trace check's layout: header, section order, both commanders."""
     seed, records = read_trace(path)
     if seed != TRACE_SEED:
-        raise SwapFailure(f"{path}: header seed {seed}, not {TRACE_SEED}")
+        raise Failure(f"{path}: header seed {seed}, not {TRACE_SEED}")
     per_tick = 1 + TRACE_SECTIONS
     if len(records) != ticks * per_tick:
-        raise SwapFailure(f"{path}: {len(records)} records, not {ticks} ticks of {per_tick}")
+        raise Failure(f"{path}: {len(records)} records, not {ticks} ticks of {per_tick}")
     for tick in range(1, ticks + 1):
         record = records[(tick - 1) * per_tick]
         if record[:2] != (TRACE_KIND_TICK, tick):
-            raise SwapFailure(f"{path}: tick {tick} does not open with its tick record")
+            raise Failure(f"{path}: tick {tick} does not open with its tick record")
         for section in range(TRACE_SECTIONS):
             record = records[(tick - 1) * per_tick + 1 + section]
             if record[:3] != (TRACE_KIND_SECTION, tick, section):
-                raise SwapFailure(f"{path}: tick {tick} section {section} is out of place")
+                raise Failure(f"{path}: tick {tick} section {section} is out of place")
     if records[0][2] < 2:
-        raise SwapFailure(f"{path}: {records[0][2]} live units at tick 1, not both commanders")
+        raise Failure(f"{path}: {records[0][2]} live units at tick 1, not both commanders")
 
 
 def compare_files(builtin_path, classic_path, label):
@@ -278,7 +232,7 @@ def compare_files(builtin_path, classic_path, label):
     builtin_bytes = builtin_path.read_bytes()
     classic_bytes = classic_path.read_bytes()
     if not builtin_bytes or builtin_bytes != classic_bytes:
-        raise SwapFailure(f"{label}: files differ ({builtin_path.name})")
+        raise Failure(f"{label}: files differ ({builtin_path.name})")
 
 
 def trace_args(work, ticks, stem):
@@ -311,15 +265,12 @@ def check_trace(native, game_dir, scratch, package):
         install_classic(classic_prefs, package)
         builtin_args = trace_args(builtin_work, ticks, "builtin")
         classic_args = trace_args(classic_work, ticks, "classic")
-        try:
-            builtin = launch(
-                native, game_dir, builtin_work, builtin_prefs, builtin_args, RUN_TIMEOUT_SECONDS
-            )
-            classic = launch(
-                native, game_dir, classic_work, classic_prefs, classic_args, RUN_TIMEOUT_SECONDS
-            )
-        except subprocess.TimeoutExpired as expired:
-            raise SwapFailure(f"{label}: the game timed out") from expired
+        builtin = launch(
+            native, game_dir, builtin_work, builtin_prefs, builtin_args, RUN_TIMEOUT_SECONDS
+        )
+        classic = launch(
+            native, game_dir, classic_work, classic_prefs, classic_args, RUN_TIMEOUT_SECONDS
+        )
         require_builtin(builtin, label)
         require_classic(classic, seat_logs(classic_work), label, 1)
         for stem, folder in (("builtin", builtin_work), ("classic", classic_work)):
@@ -348,37 +299,37 @@ def require_stage_setup(output, label):
         ("CORAK", 1),
         ("ARMCK", 0),
     ]:
-        raise SwapFailure(f"{label}: the stage placed {placed}")
+        raise Failure(f"{label}: the stage placed {placed}")
     if "stage: unit " + placed[2][0] + " stockpiles 2" not in output:
-        raise SwapFailure(f"{label}: the stage did not ask the defence for its rounds")
+        raise Failure(f"{label}: the stage did not ask the defence for its rounds")
     if "stage: move-order builder: 1 units to 0" not in output:
-        raise SwapFailure(f"{label}: the stage did not set the kbot's standing move order")
+        raise Failure(f"{label}: the stage did not set the kbot's standing move order")
 
 
 def require_stage_end(output, label):
     """The 90-tick live units and saved orders the stage check requires."""
     types, orders = TYPES.search(output), ORDERS.search(output)
     if not types or not orders:
-        raise SwapFailure(f"{label}: the run reported no units or orders")
+        raise Failure(f"{label}: the run reported no units or orders")
     live = counts(types.group(1))
     if live.get("ARMSOLAR") != 3 or live.get("ARMAMD") != 1 or live.get("CORAK") != 2:
-        raise SwapFailure(f"{label}: the live units are {live}")
+        raise Failure(f"{label}: the live units are {live}")
     saved = counts(orders.group(1))
     if saved.get("BuildWeapon") != 1:
-        raise SwapFailure(f"{label}: the saved orders are {orders.group(1)}, without the defence's rounds")
+        raise Failure(f"{label}: the saved orders are {orders.group(1)}, without the defence's rounds")
     if not re.search(r"^stage: unit \d+ builds ARMSOLAR at -?\d+,-?\d+$", output, re.M) or (
         saved.get("MobileBuild", 0) + saved.get("HelpBuild", 0) < 1
     ):
-        raise SwapFailure(f"{label}: the saved orders are {orders.group(1)}, without the builder's")
+        raise Failure(f"{label}: the saved orders are {orders.group(1)}, without the builder's")
 
 
 def digest_line(output, ticks, label):
     """The whole `saveload: tick … digest` line, for this tick count."""
     found = DIGEST.search(output)
     if not found:
-        raise SwapFailure(f"{label}: the run reported no saveload digest")
+        raise Failure(f"{label}: the run reported no saveload digest")
     if int(found.group(1)) != ticks:
-        raise SwapFailure(f"{label}: the digest names tick {found.group(1)}, not {ticks}")
+        raise Failure(f"{label}: the digest names tick {found.group(1)}, not {ticks}")
     return found.group(0)
 
 
@@ -414,25 +365,22 @@ def check_stage(native, game_dir, scratch, package):
         write_preferences(builtin_prefs, False)
         write_preferences(classic_prefs, True)
         install_classic(classic_prefs, package)
-        try:
-            builtin = launch(
-                native,
-                game_dir,
-                builtin_work,
-                builtin_prefs,
-                stage_args(builtin_work, ticks, "builtin"),
-                RUN_TIMEOUT_SECONDS,
-            )
-            classic = launch(
-                native,
-                game_dir,
-                classic_work,
-                classic_prefs,
-                stage_args(classic_work, ticks, "classic"),
-                RUN_TIMEOUT_SECONDS,
-            )
-        except subprocess.TimeoutExpired as expired:
-            raise SwapFailure(f"{label}: the game timed out") from expired
+        builtin = launch(
+            native,
+            game_dir,
+            builtin_work,
+            builtin_prefs,
+            stage_args(builtin_work, ticks, "builtin"),
+            RUN_TIMEOUT_SECONDS,
+        )
+        classic = launch(
+            native,
+            game_dir,
+            classic_work,
+            classic_prefs,
+            stage_args(classic_work, ticks, "classic"),
+            RUN_TIMEOUT_SECONDS,
+        )
         builtin_text = require_builtin(builtin, label)
         classic_text = require_classic(classic, seat_logs(classic_work), label, 1)
         require_stage_setup(builtin_text, label + " built-in")
@@ -443,7 +391,7 @@ def check_stage(native, game_dir, scratch, package):
         builtin_line = digest_line(builtin_text, ticks, label + " built-in")
         classic_line = digest_line(classic_text, ticks, label + " classic")
         if builtin_line != classic_line:
-            raise SwapFailure(f"{label}: digest lines differ ({builtin_line} / {classic_line})")
+            raise Failure(f"{label}: digest lines differ ({builtin_line} / {classic_line})")
     print(
         f"native classic stage: {STAGE_TICKS[0]} and {STAGE_TICKS[1]} ticks, "
         "the same saveload digest line, classic 1.0"
@@ -456,12 +404,12 @@ def check_director(native, game_dir, scratch, package, expect):
     builtin_text, classic_text = pair(
         native, game_dir, scratch, package, "director", args, 1, settings=DIRECTOR_PREFERENCES
     )
-    print(classic_text, end="" if classic_text.endswith("\n") or classic_text == "" else "\n")
+    show(classic_text)
     for label, text in (("built-in", builtin_text), ("classic", classic_text)):
         if DIRECTOR_FAIL in text:
-            raise SwapFailure(f"director {label}: {DIRECTOR_FAIL}")
+            raise Failure(f"director {label}: {DIRECTOR_FAIL}")
         if expect not in text:
-            raise SwapFailure(f"director {label}: pinned frames and sound did not match")
+            raise Failure(f"director {label}: pinned frames and sound did not match")
     print("native classic director: pinned frames and sound, classic 1.0")
 
 
@@ -491,12 +439,12 @@ def check_loopback(native, game_dir, scratch, package, kind):
     builtin_text, classic_text = pair(
         native, game_dir, scratch, package, "loopback-" + kind, args, computers
     )
-    print(classic_text, end="" if classic_text.endswith("\n") or classic_text == "" else "\n")
+    show(classic_text)
     if kind == "each-ai":
         if "recording played back" not in builtin_text:
-            raise SwapFailure("loopback each-ai: the built-in run did not play the recording back")
+            raise Failure("loopback each-ai: the built-in run did not play the recording back")
         if "recording played back" not in classic_text:
-            raise SwapFailure("loopback each-ai: the Classic run did not play the recording back")
+            raise Failure("loopback each-ai: the Classic run did not play the recording back")
     print(f"native classic loopback {kind}: passed, classic 1.0")
 
 
@@ -520,21 +468,16 @@ def main():
     native = args.native.resolve()
     scratch = args.scratch_root.resolve()
     scratch.mkdir(parents=True, exist_ok=True)
-    try:
-        if args.mode == "trace":
-            check_trace(native, game_dir, scratch, package)
-        elif args.mode == "stage":
-            check_stage(native, game_dir, scratch, package)
-        elif args.mode == "director":
-            check_director(native, game_dir, scratch, package, args.director_hash)
-        else:
-            kind = args.mode.removeprefix("loopback-")
-            check_loopback(native, game_dir, scratch, package, kind)
-    except SwapFailure as failure:
-        print(f"classic swap: {failure}", file=sys.stderr)
-        return 1
-    return 0
+    if args.mode == "trace":
+        check_trace(native, game_dir, scratch, package)
+    elif args.mode == "stage":
+        check_stage(native, game_dir, scratch, package)
+    elif args.mode == "director":
+        check_director(native, game_dir, scratch, package, args.director_hash)
+    else:
+        kind = args.mode.removeprefix("loopback-")
+        check_loopback(native, game_dir, scratch, package, kind)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "classic swap")

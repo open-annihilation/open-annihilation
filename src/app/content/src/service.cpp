@@ -5,7 +5,12 @@
 // calls the main thread makes.
 #include "service_state.hpp"
 
+#include "oa/data/content_bundles/content_needs.hpp"
+#include "oa/platform/preferences/identity.hpp"
+
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <exception>
 #include <string>
 #include <system_error>
@@ -163,6 +168,10 @@ RegistryView view_of(const RegistryRecord& record) {
     view.catalogue = record.catalogue;
     view.served_from = record.served_from;
     view.sources = record.sources;
+    // A cached list may have come from a mirror the player has since removed.
+    if (view.served_from &&
+        std::ranges::find(view.sources, *view.served_from) == view.sources.end())
+        view.served_from = view.registry.descriptor.catalogue;
     view.checked = record.checked;
     view.expired = record.expired;
     view.refreshing = record.refreshing;
@@ -202,7 +211,12 @@ void publish(ServiceState& state) {
             continue;
         views.push_back(view_of(record));
     }
-    Snapshot snapshot = make_snapshot(std::move(views), state.registries_file_error);
+    Snapshot snapshot = make_snapshot(
+        std::move(views),
+        state.registries_file_error,
+        state.options.game_id,
+        state.options.all_languages
+    );
     snapshot.generation = state.generation + 1;
     auto shared = std::make_shared<const Snapshot>(std::move(snapshot));
     state.generation = shared->generation;
@@ -236,7 +250,30 @@ bool refresh_due(
     return now - *last_attempt >= library_refresh_gap_seconds;
 }
 
-Snapshot make_snapshot(std::vector<RegistryView> registries, std::string registries_file_error) {
+bool package_listed_for(const data::catalogue::Package& package, std::string_view game_id) {
+    const std::string_view playing = game_id.empty() ? oa::platform::game_in_play().id : game_id;
+    if (package.kind == data::catalogue::Kind::expansion &&
+        !data::content_bundles::package_game_refusal(package.extends, playing).empty())
+        return false;
+    return data::content_bundles::package_game_refusal(package.supported_games, playing).empty();
+}
+
+std::size_t
+listed_package_count(const data::catalogue::Catalogue& catalogue, std::string_view game_id) {
+    std::size_t count = 0;
+    for (const data::catalogue::Package& package : catalogue.packages) {
+        if (package_listed_for(package, game_id))
+            ++count;
+    }
+    return count;
+}
+
+Snapshot make_snapshot(
+    std::vector<RegistryView> registries,
+    std::string registries_file_error,
+    std::string_view game_id,
+    bool all_languages
+) {
     Snapshot snapshot;
     snapshot.registries_file_error = std::move(registries_file_error);
     snapshot.registries = std::move(registries);
@@ -244,6 +281,10 @@ Snapshot make_snapshot(std::vector<RegistryView> registries, std::string registr
         if (!gives_entries(view))
             continue;
         for (const data::catalogue::Package& package : view.catalogue->packages) {
+            const bool show_language =
+                all_languages && package.kind == data::catalogue::Kind::oalang;
+            if (!show_language && !package_listed_for(package, game_id))
+                continue;
             Entry entry;
             entry.registry = view.registry.descriptor.id;
             entry.package = &package;

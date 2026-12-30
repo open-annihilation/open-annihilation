@@ -1,0 +1,218 @@
+open-annihilation reference cases, format 1
+checksum 9f237c548b88c214
+What the game does in fixed cases, for renderer_resources_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+copy cases 1
+effect_arg	source_arg	effect_start	effect_mid	effect_last	effect_handle	source_start	source_mid	source_last	result	first_change	change_count	first_call	call_count
+0:0	1:0	4293844428	2882400018	305419896	704	17	675887821	6719641	0:0	0	14	0	5
+
+copy changes 14
+buffer	offset	value
+0	0	0x11
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	388	0xcd
+0	389	0x3a
+0	390	0x49
+0	391	0x28
+0	1020	0x99
+0	1021	0x88
+0	1022	0x66
+0	1023	0x00
+0	1024	0x2c
+0	1025	0x03
+
+copy calls 5
+called	argument_count	result	arguments
+0	0	17
+1	1	2:0	17
+3	2	812	2:0	0:0
+0	0	17
+2	1	0	17
+
+counts cases 5
+enabled	min_x	min_y	max_x	max_y	polys	shadows	total_x	total_y	most_polys	most_shadows	textures	most_textures	bytes	most_bytes	changed	most_changed	changed_bytes	most_changed_bytes	min_x_written	min_x_after	min_y_written	min_y_after	max_x_written	max_x_after	max_y_written	max_y_after	polys_written	polys_after	shadows_written	shadows_after	total_x_written	total_x_after	total_y_written	total_y_after	most_polys_written	most_polys_after	most_shadows_written	most_shadows_after	changed_written	changed_after	most_changed_written	most_changed_after	changed_bytes_written	changed_bytes_after	most_changed_bytes_written	most_changed_bytes_after	first_call	call_count
+0	12	-19	48	72	4	5	-50	27	3	3	65	84	321	766	12	4	418	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4
+1	12	-19	48	72	1	0	-50	27	3	3	65	84	321	766	3	4	42	100	1	2147483647	1	2147483647	1	-2147483648	1	-2147483648	1	0	0	0	1	0	1	0	0	0	0	0	1	0	0	0	1	0	0	0	4	10
+1	12	-19	48	72	0	9	-50	27	3	3	65	84	321	766	1	4	7812	100	1	2147483647	1	2147483647	1	-2147483648	1	-2147483648	0	0	1	0	1	0	1	0	0	0	1	9	1	0	0	0	1	0	1	7812	14	10
+2	12	-19	48	72	7	2	-50	27	3	3	65	84	321	766	17	4	34	100	1	2147483647	1	2147483647	1	-2147483648	1	-2147483648	1	0	1	0	1	0	1	0	1	7	0	0	1	0	1	17	1	0	0	0	24	10
+1	12	-19	48	72	3	3	-50	27	3	3	65	84	321	766	4	4	100	100	1	2147483647	1	2147483647	1	-2147483648	1	-2147483648	1	0	1	0	1	0	1	0	0	0	0	0	1	0	0	0	1	0	0	0	34	10
+
+counts calls 44
+called	argument_count	result	arguments
+0	0	20
+1	1	21	20
+0	0	20
+2	1	0	20
+0	0	20
+1	1	21	20
+3	6	0	21	5	310	-2:0	4294967295	512
+3	6	0	21	5	320	-2:0	4294967295	512
+3	6	0	21	5	330	-2:0	4294967295	512
+3	6	0	21	5	340	-2:0	4294967295	512
+3	6	0	21	5	350	-2:0	4294967295	512
+3	6	0	21	5	360	-2:0	4294967295	512
+0	0	20
+2	1	0	20
+0	0	20
+1	1	21	20
+3	6	0	21	5	310	-2:0	4294967295	512
+3	6	0	21	5	320	-2:0	4294967295	512
+3	6	0	21	5	330	-2:0	4294967295	512
+3	6	0	21	5	340	-2:0	4294967295	512
+3	6	0	21	5	350	-2:0	4294967295	512
+3	6	0	21	5	360	-2:0	4294967295	512
+0	0	20
+2	1	0	20
+0	0	20
+1	1	21	20
+3	6	0	21	5	310	-2:0	4294967295	512
+3	6	0	21	5	320	-2:0	4294967295	512
+3	6	0	21	5	330	-2:0	4294967295	512
+3	6	0	21	5	340	-2:0	4294967295	512
+3	6	0	21	5	350	-2:0	4294967295	512
+3	6	0	21	5	360	-2:0	4294967295	512
+0	0	20
+2	1	0	20
+0	0	20
+1	1	21	20
+3	6	0	21	5	310	-2:0	4294967295	512
+3	6	0	21	5	320	-2:0	4294967295	512
+3	6	0	21	5	330	-2:0	4294967295	512
+3	6	0	21	5	340	-2:0	4294967295	512
+3	6	0	21	5	350	-2:0	4294967295	512
+3	6	0	21	5	360	-2:0	4294967295	512
+0	0	20
+2	1	0	20
+
+marker cases 5
+x	y	width	height	alpha	game_texture	world	first_call	call_count
+23	-11	7	17	413	725	0:0	0	10
+23	-11	13	27	127	725	0:0	10	10
+2147483640	-2147483644	25	34	255	725	0:0	20	10
+0	0	1	1	0	725	0:0	30	10
+17931313	-19234567	17456789	19876543	79	725	0:0	40	10
+
+marker calls 50
+called	argument_count	result	arguments
+0	0	17
+1	1	1:0	17
+3	2	0	1:0	4
+4	2	0	1:0	6
+5	3	0	1:0	725	-2:0
+5	3	0	1:0	725	-2:0
+5	3	0	1:0	725	-2:0
+5	3	0	1:0	725	-2:0
+0	0	17
+2	1	0	17
+0	0	17
+1	1	1:0	17
+3	2	1	1:0	4
+6	3	0	1:0	1	0
+6	3	0	1:0	27	1
+6	3	0	1:0	19	5
+6	3	0	1:0	20	6
+7	4	0	1:0	6	-2:0	14
+0	0	17
+2	1	0	17
+0	0	17
+1	1	1:0	17
+3	2	0	1:0	4
+4	2	0	1:0	6
+5	3	0	1:0	725	-2:0
+5	3	0	1:0	725	-2:0
+5	3	0	1:0	725	-2:0
+5	3	0	1:0	725	-2:0
+0	0	17
+2	1	0	17
+0	0	17
+1	1	1:0	17
+3	2	1	1:0	4
+6	3	0	1:0	1	0
+6	3	0	1:0	27	1
+6	3	0	1:0	19	5
+6	3	0	1:0	20	6
+7	4	0	1:0	6	-2:0	14
+0	0	17
+2	1	0	17
+0	0	17
+1	1	1:0	17
+3	2	1	1:0	4
+6	3	0	1:0	1	0
+6	3	0	1:0	27	1
+6	3	0	1:0	19	5
+6	3	0	1:0	20	6
+7	4	0	1:0	6	-2:0	14
+0	0	17
+2	1	0	17
+
+settings cases 4
+display_key	first_change	change_count	first_call	call_count
+81	0	0	0	1
+81	0	0	1	2
+81	0	1	3	4
+81	1	1	7	4
+
+settings changes 2
+buffer	offset	value
+0	68	0x05
+0	68	0x24
+
+settings calls 11
+called	argument_count	result	arguments
+0	3	0	-2:0	-2:0	0
+0	3	1	-2:0	-2:0	0
+1	2	0	-2:0	-3:0
+0	3	1	-2:0	-2:0	0
+1	2	1	-2:0	-3:0
+2	3	5	0	-3:0	5
+3	0	0:0
+0	3	1	-2:0	-2:0	0
+1	2	1	-2:0	-3:0
+2	3	36	0	-3:0	5
+3	0	0:0
+
+piece_release cases 4
+piece_arg	piece_user	piece_resource	piece_state	game_cache	world	first_change	change_count	first_call	call_count
+0:0	538	173	43871	32	1:0	0	5	0	6
+0:0	538	0	43871	32	1:0	5	4	6	1
+0:0	538	0	43871	0	1:0	9	4	7	0
+0:0	538	99	43871	0	1:0	13	5	7	5
+
+piece_release changes 18
+buffer	offset	value
+0	8	0x00
+0	9	0x00
+0	28	0x00
+0	52	0x00
+0	53	0x00
+0	8	0x00
+0	9	0x00
+0	52	0x00
+0	53	0x00
+0	8	0x00
+0	9	0x00
+0	52	0x00
+0	53	0x00
+0	8	0x00
+0	9	0x00
+0	28	0x00
+0	52	0x00
+0	53	0x00
+
+piece_release calls 12
+called	argument_count	result	arguments
+0	2	0	32	0:8
+1	0	17
+2	1	2:0	17
+4	2	0	2:0	0:28
+1	0	17
+3	1	0	17
+0	2	0	32	0:8
+1	0	17
+2	1	2:0	17
+4	2	0	2:0	0:28
+1	0	17
+3	1	0	17

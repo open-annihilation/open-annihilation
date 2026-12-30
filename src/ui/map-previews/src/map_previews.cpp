@@ -7,7 +7,6 @@
 
 #include "oa/formats/png.hpp"
 #include "oa/formats/tnt.hpp"
-#include "oa/ui/frontend_multiplayer/dialogs.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -319,8 +318,7 @@ Outcome decode_one(
 } // namespace
 
 PreviewCache::PreviewCache(std::size_t most_entries, int32_t side)
-    : most_entries_(most_entries),
-      side_(std::clamp(side, int32_t{1}, oa::ui::frontend_multiplayer::kMapPictureMaxSide)) {
+    : most_entries_(most_entries), side_(std::clamp(side, int32_t{1}, most_side)) {
 }
 
 const Thumbnail* PreviewCache::ask(const PreviewRequest& request) {

@@ -19,32 +19,25 @@ tick 30; --trace-units records where each unit stands every tick.
    PATROL_TICKS: patrolling units that meet on the way back must not stand
    still for good, as half of them did in Revision 1 before 0.9.6.
 """
-import argparse
 import math
-import os
 from pathlib import Path
 import re
-import shlex
-import subprocess
 import tempfile
-import native_offline
 
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+from native_battle import play_stage
+import native_check
+
 SEED = 1
 REVISION = "1"
-PREFERENCES = """open-annihilation-preferences 1
-"open-annihilation.first-run" "done"
-"open-annihilation.update-check" "never"
-"open-annihilation.content-updates" "never"
-"Total Annihilation\\\\Skirmish|Player0Controller" "1"
-"Total Annihilation\\\\Skirmish|Player0Side" "1"
-"Total Annihilation\\\\Skirmish|Player1Controller" "2"
-"Total Annihilation\\\\Skirmish|Player1Side" "0"
-"Total Annihilation|NumSkirmishPlayers" "2"
-"Total Annihilation|SkirmishMap" "Lava Highground"
-"Total Annihilation|SkirmishLocation" "1"
-"Total Annihilation|SkirmishMapping" "0"
-"""
+ROWS = [("open-annihilation.first-run", "done"),
+        (r"Total Annihilation\Skirmish|Player0Controller", 1),
+        (r"Total Annihilation\Skirmish|Player0Side", 1),
+        (r"Total Annihilation\Skirmish|Player1Controller", 2),
+        (r"Total Annihilation\Skirmish|Player1Side", 0),
+        ("Total Annihilation|NumSkirmishPlayers", 2),
+        ("Total Annihilation|SkirmishMap", "Lava Highground"),
+        ("Total Annihilation|SkirmishLocation", 1),
+        ("Total Annihilation|SkirmishMapping", 0)]
 PARKED_STAGE = """group wall
 formation 0 CORAK 24 1800 2000 12 40 south
 group a
@@ -69,29 +62,16 @@ def play(native, game_dir, workdir, name, stage_text, ticks):
     """Plays the stage; returns each sent unit's (tick, x, z) every tick."""
     folder = workdir / name
     folder.mkdir()
-    stage = folder / f"{name}.stage"
-    stage.write_text(stage_text, encoding="utf-8")
-    preferences = folder / "preferences.conf"
-    preferences.write_text(PREFERENCES, encoding="utf-8")
-    result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--headless-check", "--enhanced-revision", REVISION, "--seed", str(SEED),
-         "--match-ticks", str(ticks), "--stage", str(stage),
-         "--trace-digest", str(folder / "digest.bin"), "--trace-units", str(folder / "units.txt"),
-         "--preferences-file", str(preferences), "--data-dir", str(folder / "data")],
-        cwd=folder, env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
-        stdin=subprocess.DEVNULL, timeout=900, check=False, capture_output=True, text=True,
-        errors="replace")
-    if result.returncode != 0:
-        print(result.stdout[-4000:] + result.stderr[-4000:], end="")
-        raise SystemExit(f"the {name} battle exited with {result.returncode}")
+    result, units = play_stage(
+        native, game_dir, folder, name, stage_text, ticks, "--enhanced-revision", REVISION,
+        "--seed", SEED, "--data-dir", folder / "data", rows=ROWS)
     ranges = FORMATION.findall(result.stdout)
     if not ranges:
         print(result.stdout[-4000:], end="")
         raise SystemExit(f"the {name} battle placed no formation")
     first, last = (int(value) for value in ranges[-1])
     tracks = {slot: [] for slot in range(first, last + 1)}
-    with (folder / "units.txt").open(encoding="utf-8") as trace:
+    with units.open(encoding="utf-8") as trace:
         for line in trace:
             fields = dict(word.split("=", 1) for word in line.split())
             slot = int(fields["slot"])
@@ -102,14 +82,9 @@ def play(native, game_dir, workdir, name, stage_text, ticks):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    native = args.native.resolve()
-    game_dir = args.game_dir.resolve()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(__doc__)
+    native = args.native
+    game_dir = args.game_dir
     with tempfile.TemporaryDirectory(prefix="enhanced-paths-", dir=args.scratch_root) as temporary:
         workdir = Path(temporary)
 
@@ -138,4 +113,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "enhanced paths")

@@ -12,7 +12,7 @@
 #include "oa/boneyards/tunnel/hmac.hpp"
 #include "oa/boneyards/tunnel/stream.hpp"
 #include "oa/boneyards/tunnel/wire.hpp"
-#include "oa/netgame/stream_socket.hpp"
+#include "oa/netgame/socket/stream_socket.hpp"
 
 #include <algorithm>
 #include <array>

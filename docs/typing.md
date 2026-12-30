@@ -22,10 +22,17 @@ scripts show once **Use modern fonts for game text** is on in the
 a chat line in another script is described in
 [languages.md](languages.md).
 
+In a match's chat line, a saved game's name and a marker's text, Left,
+Right, Home and End move the cursor, and Backspace and Delete take the
+character before and after it. **Paste** (`ui.screen-paste`: Ctrl+V, or
+Cmd+V on macOS) puts the clipboard's text in at the cursor, up to its
+first line break and as much of it as the field holds. The keys do this
+also when a layout gives one of them to the camera.
+
 ## Input methods
 
 On Windows, macOS and Linux, an input method, such as Pinyin, types into
-these fields. What you are composing shows at the end of the field until
+these fields. What you are composing shows at the field's cursor until
 you choose the characters, which then go in. In a chat line, in a match
 or in the battle room, and in the save dialog's name, it is underlined,
 and drawn in the modern fonts as the characters it composes are. While a
@@ -64,6 +71,14 @@ A saved game's name is the name of its file, and may be in any script
 while the game's text is UTF-8. It cannot hold `\ / : * ? " < > |`; the
 full-width `：` and `？` are ordinary characters. The name after `.record`
 names a recording's file the same way.
+
+Both games take the same names for a saved game: any that every system the
+game runs on can keep as a file. A name that starts with a dot, and one that
+Windows keeps for a device, such as `con`, cannot be saved. Kingdoms also
+keeps `highwater` and names that begin with `highwaterexp` for the campaign's
+progress. A name that differs from a saved game's only in the case of the
+letters A to Z means that saved game and writes over it. Saved games with
+older names keep them.
 
 On Windows such a name is stored and listed whatever the system's language
 for non-Unicode programs, on Windows XP too, and so is a Documents folder

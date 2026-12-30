@@ -20,6 +20,7 @@ server in [tools/mcp](../tools/mcp/README.md) ([below](#through-mcp)).
 - [Turning it on](#turning-it-on)
 - [Connecting](#connecting)
 - [Requests](#requests)
+- [In Kingdoms](#in-kingdoms)
 - [OA's own screens](#oas-own-screens)
 - [Input](#input)
 - [Pressing a bound key](#pressing-a-bound-key)
@@ -156,7 +157,7 @@ print(read(sock)[0]["screen"])  # main_menu
 | `controls` | an extension's windows first, then a message box's, then Open Annihilation's own screens' ([below](#oas-own-screens)), then every control of the panel that takes the pointer, a dialog's first: its name, its kind, the extension window it belongs to (or none), its place on the canvas and in the window, its state and text, and a list's rows. A map list's rows are the words it shows, and `item_keys` names each row ([below](#a-map-lists-names)). Each control also has `role` and `label`, and `hidden`, `expanded`, `pressed`, `modal` and, except on a list, `selected`. A slider has `value`, `min`, `max` and `step`. A control in a set has `position` and `set_size`. An extension's windows, a package's windows and a screen's own controls under a modal stay listed, with `hidden` true and `enabled` false. A screen button that an extension's button covers, or that lies wholly inside the rectangle where an extension window's art takes the press, is listed with `hidden` true. It stays enabled. Open Annihilation's own screens under a modal one are not listed, as before |
 | `input` | once the game has taken the events it was given, the frame and tick at which it took them ([below](#input)) |
 | `frame` | the frame the game presented in its window, or the one it composed, whole or a region of it, as RGB pixels, a PNG file, or a hash and mean colour |
-| `prefs` | the preferences as the game holds them now, and their file |
+| `prefs` | the preferences as they are now, with what Settings has stored since the game started, and their file |
 | `match` | the running match: pause, speed, each player's name, side, team, allies, units, kills and losses, the outcome and winner; with `state_hash`, the digest of its state that a saved game carries |
 | `room` | the battle room: the game's name, its host, the seated players with their ready flags, sides, colours, teams and pings, the map, the options and the chat |
 | `subscribe` | the kinds of event the client is sent from then on |
@@ -164,6 +165,43 @@ print(read(sock)[0]["screen"])  # main_menu
 
 [src/app/automation](../src/app/automation/README.md#the-protocol) gives
 every request's fields and answers, and the errors it is refused with.
+
+## In Kingdoms
+
+Kingdoms serves the same endpoint, with the same requests, input, pictures
+and events. A client stays connected when the player goes from one game to
+the other in the Library, and is then told the other game's screen. What
+differs is what the game has to tell:
+
+- **Screens** have the names of the game's own files in lower case:
+  `mainmenu1` (the main menu), `battlemenusingle` (Play the Machine's battle
+  room), `playerdialogue` and `bod` (a campaign's player and book), and the
+  result's panel, `defeat` or `victory`, or for a mission won the side's,
+  such as `victoryara`. A battle is `battle` until that panel opens. A film
+  is `movie`: the endpoint is served while it plays, and Escape ends it.
+- **Dialogs** are the boxes over a screen, by the same rule: a battle's own
+  menu is `f2menu`, a mission's aims `briefing`.
+- **Controls** are those of the panel that takes input, by the names in its
+  file, with Open Annihilation's own before them. Rows made from one
+  template share its name. In a battle they are the ones last drawn, so the
+  order buttons are listed while units are selected, and the label
+  `UnitText` names the unit.
+- **`match`** gives `in_match`, `paused`, `speed`, `players`,
+  `local_player`, `game_over` and `outcome`. A player has a slot, name,
+  status, side, colour, allies, kills, losses and units created. It has no
+  economy or clock. With `state_hash` it gives the digest of the match's state
+  in eight hexadecimal digits. An answer at tick 99 gives what the log's line
+  `Tick 100: state` then says, unless an order or another player's message
+  changes the match in between.
+- **`room`** is refused as `unsupported`: the battle room is read from its
+  controls.
+- **The focus** is reported for the main menu's two buttons and for Open
+  Annihilation's own screens. The button under the pointer has it too, as
+  Enter presses that one.
+- **Events** are `screen`, `focus`, `match`, `pause`, `speed` and
+  `game_over`. The others can be subscribed to and are never sent.
+- `--fark` is refused with `--headless-check`, and so with every option that
+  needs it.
 
 ## OA's own screens
 
@@ -197,7 +235,7 @@ checked one alone.
 
 | Control | Name | Kind, and what it reports |
 |---|---|---|
-| The OA button (main menu, in-game menu) | `oa.button` | button; no dialog; on the main menu, the mods icon (the plates over drive bays) at the menu's bottom right, left of the Settings button, where it opens the Library, its text "Library · 1 package" or "Library · N packages", and "Library · N packages · 1 update" or "Library · N packages · M updates" while updates wait; a package is a mod, a map pack, a language pack or a downloaded expansion; while the package count is not final yet the package count is left out, so the text is "Library", or "Library · 1 update" and "Library · N updates"; in the in-game menu, the settings icon under Resume, where it opens Settings, empty |
+| The OA button (main menu, in-game menu) | `oa.button` | button; no dialog; on the main menu, the mods icon (the plates over drive bays) at the menu's bottom right, left of the Settings button, where it opens the Library, its text "Library · 1 package" or "Library · N packages", and "Library · N packages · 1 update" or "Library · N packages · M updates" while updates wait; a package is a mod, a map pack, a language pack or a downloaded expansion; while the count is 0 or not final yet it is left out, so the text is "Library", or "Library · 1 update" and "Library · N updates"; in the in-game menu, the settings icon under Resume, where it opens Settings, empty |
 | The Settings button (main menu) | `oa.settings-button` | button; no dialog; the settings icon right of the OA button, which opens Settings with no Library under it; its text "Settings" |
 | GET MAP in the battle room, while a joiner lacks the host's pack map | `oa.get-map`, `oa.get-map-text`, `oa.get-map-progress` | no dialog, listed only while they show: the button (its text "GET MAP"); a label, its text the line saying what it fetches; a label, its text how much of the download has come, as a percentage, while the bar shows in the button's place |
 | A section's entry | `oa.settings.nav.<page>` | check box, checked while its section shows |
@@ -221,10 +259,10 @@ checked one alone.
 | Updates' rows | `oa.settings.update-download` with `.off` and `.on` (Download automatically); `oa.settings.update-check`, and while open `.automatically`, `.when-asked` and `.never` (Check for updates); `oa.settings.update-install`, and while open `.ask` and `.when-i-quit` (Install updates); `oa.settings.update-previous.roll-back` (Roll back…, while a version is kept) | a switch, two drop-downs and a button. Roll back… asks the question `update-previous`, whose buttons are `oa.update-previous.cancel` and `oa.update-previous.roll-back` |
 | Replays' rows | `oa.settings.record-games` with `.off` and `.on` (Record my games); `oa.settings.keep-replays`, and while open `.30-days`, `.90-days`, `.1-year` and `.forever` (Keep replays for); `oa.settings.open-replay-files` with `.off` and `.on` (Open replay files with Open Annihilation), on Windows, Linux and macOS | a switch, a drop-down and, where the game registers file types, a switch. They take effect at OK, and Cancel and Restore defaults apply. The section's entry is `oa.settings.nav.replays`. System keeps its eight file-type switches |
 | Your files' buttons, on System | `oa.settings.user-folder.saves`, `.screenshots`, `.mods` | button |
-| File Type Registration, on System on Windows, Linux and macOS | `oa.settings.file-type-registration` (the heading); `oa.settings.file-type-oamod`, `oa.settings.file-type-oamap`, `oa.settings.file-type-oalang`, `oa.settings.file-type-oareg`, `oa.settings.file-type-oamut`, `oa.settings.file-type-oabrain`, `oa.settings.file-type-oakeys`, `oa.settings.file-type-oalaunch` | the heading a label; each switch as a switch |
+| File type registration, on System on Windows, Linux and macOS | `oa.settings.file-type-registration` (the heading); `oa.settings.file-type-oamod`, `oa.settings.file-type-oamap`, `oa.settings.file-type-oalang`, `oa.settings.file-type-oareg`, `oa.settings.file-type-oamut`, `oa.settings.file-type-oabrain`, `oa.settings.file-type-oakeys`, `oa.settings.file-type-oalaunch` | the heading a label; each switch as a switch |
 | File types, on System on iOS | `oa.settings.file-types` | label |
-| Language's MORE IN THE LIBRARY… (main menu only) | `oa.settings.more-in-library` | button |
-| Downloads' Registries in the Library… (main menu only) | `oa.settings.registries-in-library` | button; opens the Library on its Registries tab |
+| Language's More languages, Open the Library… (main menu only) | `oa.settings.more-in-library` | button |
+| Downloads' Registries, Open the Library… (main menu only) | `oa.settings.registries-in-library` | button; opens the Library on its Registries tab |
 | Developer's own controls | `oa.settings.developer-mode.off`/`.on`, `oa.settings.frame-stats.off`/`.on`, `oa.settings.frame-graph.2`/`.5`/`.10`/`.30` (Performance graph's spans), `oa.settings.kit-gallery.show` (SHOW, which opens the UI kit gallery), `oa.settings.active-only.off`/`.on`, `oa.settings.restore-profile-values` | as above |
 | Developer's list | `oa.settings.hack-area.<area>`, `oa.settings.hack.<hack>` (its header, with its switch's `.off`/`.on`), `oa.settings.hack.<hack>.<parameter>` (a switch's with `.off`/`.on`) | the headers check boxes, a hack's checked while it is on; a parameter's switch as above, its slider a slider |
 | The title bar's close mark | `oa.settings.close-x` | button, its text "Close", at the top right. It asks for the same close as Cancel |
@@ -236,11 +274,12 @@ checked one alone.
 | A notice's or a prompt's words | `oa.<word>.body` | label; its title and paragraphs, one a line |
 | The Library's UNINSTALL in an installed package's details, its question and its notices | `oa.library.action.uninstall`; the question's `oa.prompt.cancel` and `oa.prompt.uninstall`; a notice's `oa.prompt.ok` | button; UNINSTALL is listed disabled for a map pack during a game and while the package is in the download queue, and `oa.library.note` then says why |
 | The UI kit gallery's working samples, in dialog `oa.gallery` | `oa.gallery.<section>.<n>` from 1, as `oa.gallery.toggle.1` (with `.off`/`.on`), `oa.gallery.drop-down.1`; CLOSE `oa.gallery.close` | as above, by kind |
-| The Library's tabs, in dialog `oa.library` | `oa.library.tab.<tab>`: `active`, `replays`, `mods`, `maps`, `mutators`, `brains`, `keys`, `languages`, `updates`, `registries`, in that order, so the last is `oa.library.tab.registries` | check box, checked on the tab shown; the Library opens on `active` when no tab is asked for; every tab after Active reads its title and its count in brackets, "Updates (2)", and Active's text stays "Active" |
-| The Library's Registries tab | `oa.library.registry.<id>` with its halves `.off` and `.on`, and for a registry the player added `.remove` and `.add-mirror`; `.key` (the signing-key icon on the card; its text the fingerprints, one a line), `.refresh` (REFRESH, beside the switch, disabled while that registry is off or already being asked), and the labels `.address` (the address it was added from, or its catalogue's address) and `.refreshed` ("refreshed 5 min ago", "never refreshed", or "couldn't reach · 2 h ago"); `oa.library.add-registry` at the top right of the tab, above the cards, absent during a game; the labels `oa.library.registries.note` and `oa.library.registries.notice` | each registry is a card. The switch is a label, its halves check boxes, and the switch's role is switch while a half's is check_box; the key icon, REFRESH, REMOVE, ADD MIRROR… and ADD REGISTRY… are buttons. The heading (the title, or the short name) and the description are drawn text, not controls. Built in is a neutral pill under the key icon, REFRESH and the switch, and it is not a control. The labels' text is the address, the refresh time, the note under the last card and, while a change was refused, why |
-| The Library's filters | `oa.library.filter.<filter>`: `all`, `new`, `installed`, `updates`; on Replays `this-month`, `older`, `kept`, `imported`; on Core Prime `oa.library.replays.filter.latest`, `.longest`, `.downloads` and `.planet` | check box in the section list, under the tabs, checked on the tab's own filter; the text the filter and how many packages it holds on the tab, whatever the tag and the search: "Installed (4)"; on Replays how many replays, whatever the kind and the search: "This month (28)" |
+| The Library's tabs, in dialog `oa.library` | `oa.library.tab.<tab>`: `games`, `active`, `replays`, `mods`, `maps`, `mutators`, `brains`, `keys`, `languages`, `updates`, `registries`, in that order, so the last is `oa.library.tab.registries` | check box, checked on the tab shown; the Library opens on `games` when no tab is asked for; every tab after Active reads its title and its count in brackets, "Updates (2)", and Active's text stays "Active" |
+| The Library's Registries tab | `oa.library.registry.<id>` with its halves `.off` and `.on`, and for a registry the player added `.remove` and `.add-mirror`; `.key` (the signing-key icon on the card; its text the fingerprints, one a line), `.refresh` (REFRESH, beside the switch, disabled while that registry is off or already being asked), and the labels `.address` (the address it was added from, or its catalogue's address) and `.refreshed` ("refreshed 5 min ago", "never refreshed", or "couldn't reach · 2 h ago"); `oa.library.add-registry` at the top right of the tab, above the cards, absent during a game; the labels `oa.library.registries.note` and `oa.library.registries.notice` | each registry is a card. The switch is a label, its halves check boxes, and the switch's role is switch while a half's is check_box; the key icon, REFRESH, REMOVE, ADD MIRROR… and ADD REGISTRY… are buttons. The heading (the title, or the short name) and the description are drawn text, not controls. Built in is an outlined pill under the title, before the key icon, and it is not a control. The labels' text is the address, the refresh time, the note under the last card and, while a change was refused, why |
+| The Library's filters | `oa.library.filter.<filter>`: `all`, `new`, `installed`, `updates`; on Replays `this-month`, `older`, `kept`, `imported`; on Core Prime `oa.library.replays.filter.latest`, `.longest`, `.downloads` and `.planet` | check box over the list, checked on the tab's own filter; Updates and a tab that holds nothing have none, and Replays has none while nothing is recorded; the tags are the drop-down `oa.library.tags`, its items `oa.library.tags.all` and `oa.library.tags.<tag>`; the text the filter and how many packages it holds on the tab, whatever the tag and the search: "Installed (4)"; on Replays how many replays, whatever the kind and the search: "This month (28)" |
 | Signing in and sharing a replay | `oa.library.action.sign-in`, `.sign-out`, `.share` and `.open-shared`; the sign-in question's `oa.library.sign-in.handle`, `.password`, `.submit` and `.cancel`; the share question's `oa.library.share.title`, `.public`, `.unlisted`, `.submit` and `.cancel`; My battles `oa.library.replays.filter.mine`; while this system cannot sign in, `oa.library.replays.sign-in.secure` | button, text field, label. Sign in and Sign out sit beside the source switch once a secure connection can carry a password. Share on Core Prime… and Open on Core Prime are on a replay's card on this computer. The password field shows bullets. Share my own recording is the same `.share` once Core Prime already lists that battle. My battles is a Core Prime filter, shown while signed in. While a sign-in or a share is in flight the question says so and Cancel stays enabled. After a recorded For Fun battle, `oa.prompt.share` and `oa.prompt.not-now`. Share… leaves the battle screens and opens the Library on that recording with the share question, after Sign in when the player is signed out. A For Fun battle that was not recorded says so and does not ask to share. Open on Core Prime is on a listed battle's card whether or not the player is signed in. Share my own recording waits until they are. Length and Recorded stay whole above the first button; the header's day and length line is not those facts. A ranked battle's notice is `oa.registered.ok` |
 | The Library's Replays section | `oa.library.replays.kind` and `oa.library.replays.sort`, their items `oa.library.replays.kind.<kind>` (`all`, `multiplayer`, `skirmish`, `campaign`, then each kind an extension registers, by its id) and `oa.library.replays.sort.<sort>` (`newest`, `longest`, `map`, `players`); the switch `oa.library.replays.source.computer` and `oa.library.replays.source.core-prime`; on Core Prime the filters `oa.library.replays.filter.latest`, `.longest`, `.downloads` and `.planet`, the planet field `oa.library.replays.planet` and its items `oa.library.replays.planet.<planet>`; `oa.library.action.download` and, in the empty section, `oa.library.action.browse-core-prime`; the rows `oa.library.row.replay.<n>` from 1 in the order shown; the card's `oa.library.action.watch`, `.watch-from` (once a Watch was left part way; its text names the time, "Watch from 11:40"), `.export`, `.keep`, `.delete` and `.open-folder`, `.delete` opening the question `oa.prompt.body`, `oa.prompt.cancel` and `oa.prompt.delete`; the Export dialog's `oa.library.export.format.oademo`, `.tad`, `oa.library.export.oa-sectors`, `.where`, `.choose`, `.export`, `.cancel`, `.show-folder` and `.close`; and in the empty section `oa.library.action.turn-on-recording` and, on Windows, Linux and macOS, `oa.library.action.open-replay-file` (also while the Imported filter shows nothing); a replay opened from outside tells you in `oa.replay-import.ok` and `oa.replay-import.body`; the labels `oa.library.replays.status` (the footer's line), `oa.library.replays.watched` ("Watched to 11:40", under the card's buttons, once a Watch was left part way), `oa.library.note` (why the selected replay cannot be watched, or that Delete could not move it to the trash, followed by a reason only when the system itself gave one), `oa.library.fact.<fact>` (each of the card's facts as one line: `length`, `recorded`, `mod`, `expansions`, `mutators`, `file`, then `kept-until` or `kept`), `oa.library.status` (the selected replay's whole line, or, while no row shows, what the empty section says: "Reading the replays…" while the folder is read, "No replays yet." after) | drop-down; a row is a list item, checked while marked, whose text is its whole line: "Show Down · Boneyards · Corvane · Varn vs Kestrel · 23:52 · 21:14 · 600 KB", with " · Kept", " · After a crash", " · Damaged", " · Reading…" or " · Won" or " · Lost" when they hold; WATCH is listed disabled for a damaged file and during a game; KEEP reads "Kept" while every marked replay is kept; EXPORT… opens the dialog, where a `.oademo` is selected until a `.tad` is chosen, and SHOW IN FOLDER is listed once the files are written; while a size is still being measured the format line says Measuring… and Export takes nothing, and a bar shows how far the measurement, a compression or one file's write has come; the warnings `oa.library.export.warning.<n>` (the whole sentence, an area, takes nothing), paged with `oa.library.export.warnings.more` and `oa.library.export.warnings.previous` when they do not all fit, the note `oa.library.export.note`, and in the chooser `oa.library.export.up`, `.use`, `.more`, `.previous` and `oa.library.export.folder.<name>`; buttons; labels. A press on a row with Shift or Ctrl (Command on a Mac) held marks a run or one more. The Library reads those modifiers through the keyboard's input modifiers, so a key the automation endpoint holds counts |
+| Games | `oa.library.games.<id>.name`, `.state`, `.play`, `.locate`, `.install` or `.cancel` | The IDs are `totala`, `totala-demo`, `kingdoms` and `kingdoms-demo`. Each row has two labels and at most one action. The playing game has none. `oa.library.games.lock` explains disabled actions. |
 | The Library's Active tab | `oa.library.active.base`, `oa.library.active.change`, `oa.library.active.expansions`, `oa.library.active.expansion.<id>`, `oa.library.active.mod`, `oa.library.active.language`, `oa.library.active.map.<n>` from 1 in the order shown; `oa.library.active.from.<n>` for the same map; while a mod is played, `oa.library.active.unload` | label on the base-game tile ("Total Annihilation · 3.1c"), the expansions heading ("EXPANSIONS · 5 OF 7 ON"), the mod tile, the language tile and each map line: "No Mod" or "Ridge 4.8 · rev 3"; "Deutsch 1.2" or "English · built in"; "Ridgeline · 4 players · 16x16". Those labels take no press, except a map whose pack holds that map alone: its title is the link `oa.library.active.from.<n>`, and the link's text is the title ("Atoll"). A pack of several keeps the From line as the link, "From Core Map Pack". Choosing either opens the Maps tab with that pack selected and in view. The link is left out while its line is scrolled out of the area. On a small window the page scrolls as one when the tiles leave fewer than four map rows, and a map's label and link are absent until that line is in view. CHANGE… is a button, its text "CHANGE…", at the base-game tile's bottom right. Each expansion is one button `oa.library.active.expansion.<id>` (the bundle id, such as `campaign`). Its text is the expansion's name, or "<name> · ADD FROM…" when it is not copied and no registry offers it. One a registry offers and that is not copied keeps the name, and the download arrow sits at the right inside that chip. The whole chip is the press: the same button asks for the download, cancels it while it is in the queue, and tries again after a failure. There is no separate `.get`, `.cancel` or `.retry` control. Unload mod is a button, its text "Unload mod", at the mod tile's bottom right; pressing it asks what Switch off asks. It is listed disabled during a game and while the command line chose the mod, and is absent on the No Mod tile. The expansion pills are listed disabled during a game and while the command line named the content choice, except while a download can be cancelled, which stays enabled. A download or a retry is listed disabled then too, and while that registry's downloads are off |
 | The Add registry window, in dialog `oa.add-registry` | `oa.add-registry.url`, `oa.add-registry.key-field` (the Signing key field, under the address, for an address add only; absent for an `.oareg` file and for a mirror), `oa.add-registry.check`, `oa.add-registry.add`, `oa.add-registry.cancel`, and the labels `oa.add-registry.name`, `oa.add-registry.address`, `oa.add-registry.key` (the fingerprints), `oa.add-registry.refusal` | the fields are text fields; the buttons are buttons; the labels are labels. The names of the controls that were already there are unchanged |
 
@@ -299,6 +338,8 @@ are drawn in the window's pixels: `window_rect` is the exact rectangle in
 the window, and `rect` that rectangle's corners mapped back onto the
 canvas, rounded outwards, so it may reach past 640. A click at `rect`'s
 centre through `input` presses the control or part at every window size.
+A control scrolled out of view has `visible` false, and its place is where
+it would be drawn: a button at the end of a row is the button, not the row.
 
 **Every other OA screen** is listed by the same rule, with no table of its
 own: each control `oa.` and its kit name, each part as above, `dialog`
@@ -329,7 +370,7 @@ Its rows and their state icons are listed so:
 
 | Control | Name | Kind, and what it reports |
 |---|---|---|
-| A row of the list | `oa.library.row.<registry>.<key>`, or `oa.library.row.<key>` for a package of the player's own | check box, checked while chosen; its text the package's name, and " · Open Annihilation" or " · Cavedog Entertainment" when the row shows that maker's mark |
+| A row of the list | `oa.library.row.<registry>.<key>`, or `oa.library.row.<key>` for a package of the player's own | check box, checked while chosen; its text the package's name, and " · Open Annihilation" or " · the developer" when the row shows that maker's mark |
 | A row's download arrow, its GET | `oa.library.row.<registry>.<key>.get` | button, its text "GET", listed just before its row; disabled while the details offer no GET that can act: blocked, in the download queue, or failed |
 | A row's circled up-arrow, its UPDATE | `oa.library.row.<registry>.<key>.update` | button, its text "UPDATE", listed just before its row; disabled while the details offer no UPDATE that can act |
 | The details' buttons | `oa.library.action.get`, `.update`, `.cancel`, `.retry`, `.play-now`, `.switch-off`, `.roll-back`, `.uninstall`, `.open-folder`, `.homepage` | button, its text the button's words; Switch off stands in Play now's place on the mod being played, and both are listed disabled during a game and while the command line chose the mod. The Active tab's Unload mod (`oa.library.active.unload`) asks the same question |
@@ -448,8 +489,8 @@ with these names:
 | The brain menu, while open | `oa.brain-menu.row.<id>` (`oa.brain-menu.row.built-in` for the built-in player), `oa.brain-menu.level.previous` and `.next` (on the brain the seat plays), `oa.brain-menu.options`, `oa.brain-menu.every-seat`, `oa.brain-menu.get-brains` | a row a list item, its text the brain's name and, after " · ", its level, checked on the brain the seat plays and disabled on one that cannot play here; the arrows, Options… and Get more brains… buttons; Use for every computer seat a toggle, checked while ticked. Options… is listed while the seat's brain has options, and opens the brain picker on that seat. Use for every computer seat is absent for the campaign, and Get more brains… in the battle room |
 | The host's Mutators | `oa.mutators` | button, its text "Mutators · off" or "Mutators · N on", checked while its lamp is green; a press opens the mutator picker |
 | The line beside START while a player lacks a mutator | `oa.mutators.waiting` | label, its text the line |
-| A guest's Mutators, in the battle room | `oa.mutators-view` | button where the host's stands, as large as Select Map and over it, its text "Mutators · N on" or "Mutators · off", checked while this machine has built the host's list; a press opens the host's set, read only |
-| A guest's GET MUTATORS, its bar and its line | `oa.get-mutators`, `oa.get-mutators-progress`, `oa.get-mutators-text`, `oa.get-mutators-ready` | listed only while they show, left of the guest's Mutators: the button; a label, its text the percent while a download runs; a label, its text the whole line (the set, or why a mutator cannot be fetched); and the "Ready once … is here" line beside START |
+| A guest's Mutators, in the battle room | `oa.mutators-view` | button where the host's stands, left of the Enhanced Mode switch, its text "Mutators · N on" or "Mutators · off", checked while this machine has built the host's list; a press opens the host's set, read only |
+| A guest's GET MUTATORS, its bar and its line | `oa.get-mutators`, `oa.get-mutators-progress`, `oa.get-mutators-text`, `oa.get-mutators-ready` | listed only while they show, over View Map: the button; a label, its text the percent while a download runs; a label, its text the whole line (the set, or why a mutator cannot be fetched); and the "Ready once … is here" line beside START |
 
 `<slot>` is the row's number in the room, from 0. A seat's text is its
 label, as "Steady Commander · Firm". `<id>` is the brain's id,
@@ -458,7 +499,9 @@ lower-cased, every character other than a letter or a digit a `-`.
 ## Input
 
 `input` carries `events`: `key_down` and `key_up` with the key's SDL
-scancode and key code, `text`, `pointer_move`, `button_down` and
+scancode and key code, `pad_down` and `pad_up` with `button` set to
+`a`, `b`, `y`, `back`, `start`, `lb`, `rb`, `left`, `right`, `up` or `down`,
+`text`, `pointer_move`, `button_down` and
 `button_up` with the button and the clicks, `wheel`, and `finger_down`,
 `finger_move` and `finger_up`. Points are on the canvas (`space`
 `game`, the default) or in the window's pixels (`window`).
@@ -601,7 +644,7 @@ See [what a game reports as it is played](multiplayer/status.md).
 
 ## A map list's names
 
-A map list's `items` are the words each row shows. A pack map's row shows the title its pack's index gives, or the title in its map file when the index has none. When that title would read the same as another row, the pack map's row adds its pack's name in brackets, as in `Comet Catcher (Cavedog: Comet Catcher)`. The game's own maps keep their file names. The same list gives `item_keys`, one key for each row, in the same order: the name the battle room, a saved game and GET MAP use, `<stem>@<id>` for a pack map and the file name for one of the game's own maps. `select_item` takes either the shown text or the key, matched exactly, the shown text first, so a request that names `isle_one@oa-test-isles` still chooses that map when the row reads its title. The Campaign list's rows are each campaign's name in the language shown, and its `item_keys` the campaigns' file names (`Arm Campaign`), which `select_item` takes too. Other lists omit `item_keys`.
+A map list's `items` are the words each row shows. A pack map's row shows the title its pack's index gives, or the title in its map file when the index has none. When that title would read the same as another row, the pack map's row adds its pack's name in brackets, as in `Comet Catcher (Maps from the developer)`. The game's own maps keep their file names. The same list gives `item_keys`, one key for each row, in the same order: the name the battle room, a saved game and GET MAP use, `<stem>@<id>` for a pack map and the file name for one of the game's own maps. `select_item` takes either the shown text or the key, matched exactly, the shown text first, so a request that names `isle_one@oa-test-isles` still chooses that map when the row reads its title. The Campaign list's rows are each campaign's name in the language shown, and its `item_keys` the campaigns' file names (`Arm Campaign`), which `select_item` takes too. Other lists omit `item_keys`.
 
 ## A list that does not fit
 
@@ -609,9 +652,10 @@ When a list on a multiplayer screen holds more rows than it can show, `controls`
 
 ## In a battle room
 
-Every player in a battle room is told when a game there can be driven: the
-engine's line in the room's chat ends with ` REMOTED` while `--fark` is
-on, as it ends with ` DEV MODE` while Developer Mode is:
+The battle room's message box and its `chat` report show every player's
+engine line. It includes ` DEV MODE` while Developer Mode is on and ends
+with ` REMOTED` while `--fark` is on. The player's card also shows
+"Remote control: On" when a program may control the game.
 
 ```
 [Engine: OpenAnnihilation v0.7.2 REMOTED]
@@ -628,12 +672,17 @@ Controls are listed as `oa.first-run.<step>.<control>`:
 
 | Control | Name |
 |---|---|
-| Quit on a first start, Skip on a re-run | `oa.first-run.language.skip`, `oa.first-run.game.skip`, `oa.first-run.copying.skip`, `oa.first-run.online.skip` |
+| Quit on a first start, Skip on a re-run, Cancel from the Library | `oa.first-run.language.skip`, `oa.first-run.game.skip`, `oa.first-run.copying.skip`, `oa.first-run.online.skip` |
 | Back | `oa.first-run.language.back`, `oa.first-run.game.back`, `oa.first-run.online.back`, `oa.first-run.buttons.back` |
 | Next | `oa.first-run.language.next`, `oa.first-run.online.next` |
-| Copy the game | `oa.first-run.game.next` |
+| Copy the game, or Next when no game is copied | `oa.first-run.game.next` |
+| A game's tick, with two games | `oa.first-run.game.<game>.tick`, `<game>` being `totala` or `kingdoms` |
+| A game's ways: Locate…, Copy from a disc or installer, Play the demo or Cancel download | `oa.first-run.game.<game>.locate`, `.copy`, `.demo` |
+| The line beside Next that says why it takes no press, which is only read | `oa.first-run.<step>.missing` |
+| The check a demo waits for: its buttons, its text and its code | `oa.first-run.game.check.open`, `.cancel` and `.try-again`, `oa.first-run.game.check.text`, `oa.first-run.game.check.code` |
+| A game's Choose where to copy from… or Add another…, with two games | `oa.first-run.game.<game>.another` |
 | Pause, or Continue once the check has finished. A clear check counts down about three seconds on Continue, then goes on; a key, a press, the wheel or a gamepad stops that | `oa.first-run.copying.next` |
-| Locate another… | `oa.first-run.game.locate` |
+| Choose where to copy from… or Add another… | `oa.first-run.game.locate` |
 | A source row | `oa.first-run.game.source.<index>`, from 0 |
 | A language card | `oa.first-run.language.card.<tag>`, the tag in lower case and anything else a hyphen (`de`, `en-xa`) |
 | The carousel's arrows | `oa.first-run.language.previous`, `oa.first-run.language.next-card` |
@@ -718,6 +767,11 @@ native checks `native-automation-menus`, `native-automation-input`,
 `native-automation-frame`, `native-automation-settings`,
 `native-automation-hit-areas` and `native-automation-digest`, which run
 the game with `--fark` on the dummy drivers over an installed game.
+`native-kingdoms-fark-defeat`, `native-kingdoms-fark-victory`,
+`native-kingdoms-fark-scaled`, `native-kingdoms-fark-own-640x480`,
+`native-kingdoms-fark-own-1920x1080` and `native-kingdoms-fark-switch` drive
+Kingdoms the same way: to both results of a battle, in a window larger than
+the menu, through Open Annihilation's own controls, and from the other game.
 `mcp-server-selftest` and `native-mcp-server` check the MCP server
 ([below](#through-mcp)).
 [testing.md](development/testing.md#the-automation-endpoint) says how to run them,

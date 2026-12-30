@@ -311,6 +311,9 @@ void test_refused(const Scratch& scratch) {
          {".oamod-staging-", ".oamod-old-", ".oamod-replaced-", ".oamod-restore-"}) {
         const fs::path role = mods / (std::string(prefix) + std::string(target));
         make_mod(role, 4);
+        // A pending install keeps the root locked until it gives up staging.
+        const auto pending =
+            prefix == ".oamod-staging-" ? install::hold_root(install::mod_kind(), mods) : nullptr;
         const auto busy = uninstall(mods, target);
         OA_CHECK(!busy.removed && busy.refusal == Refusal::busy);
         OA_CHECK(revision_in(folder) == 3 && revision_in(role) == 4);

@@ -7,10 +7,10 @@
 // literals were computed with the settings dialog's functions at ecf703fb,
 // the commit this ticket started from.
 
+#include "ink.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/text.hpp"
@@ -26,6 +26,7 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace paint = oa::ui::paint;
 namespace renderer = oa::ui::frontend_renderer;
 
@@ -68,7 +69,7 @@ const kit::Fonts& fonts() {
 }
 
 kit::Canvas canvas_on(renderer::Surface& surface, int32_t scale = 1) {
-    return {&surface, {0, 0, scale, {}}, &fonts(), {}};
+    return {&surface, {0, 0, scale, {}}, &fonts(), {}, &kit::olive_tones};
 }
 
 void expect(
@@ -103,7 +104,7 @@ void expect(
     }
 }
 
-void expect(const renderer::Surface& surface, int32_t x, int32_t y, kit::Colour colour) {
+void expect(const renderer::Surface& surface, int32_t x, int32_t y, Ink colour) {
     expect(surface, x, y, colour.r, colour.g, colour.b);
 }
 
@@ -152,9 +153,7 @@ constexpr kit::Rect kButtonArea{10, 10, 40, 17};
 /// @param border the border's colour; black where it has none
 /// @param face the face's colour; black where it has none
 /// @param text the caption's colour
-void pin_button(
-    const kit::ButtonLook& look, kit::Colour border, kit::Colour face, kit::Colour text
-) {
+void pin_button(const kit::ButtonLook& look, Ink border, Ink face, Ink text) {
     renderer::Surface surface = black(80, 40);
     kit::draw_button(canvas_on(surface), kButtonArea, look);
     // A 17-point button's corners are 3 points round (control_radius_for).
@@ -166,7 +165,7 @@ void pin_button(
 }
 
 void buttons_match_the_six_looks() {
-    constexpr kit::Colour none{0, 0, 0};
+    constexpr Ink none{0, 0, 0};
     namespace colour = kit::colour;
     // The primary button: lime, lighter under the pointer, darker held.
     pin_button(
@@ -819,8 +818,8 @@ void oa_button_wears_the_count() {
                 const uint8_t red = seven_face.rgb[at];
                 const uint8_t green = seven_face.rgb[at + 1];
                 const uint8_t blue = seven_face.rgb[at + 2];
-                if (red == kit::colour::band.r && green == kit::colour::band.g &&
-                    blue == kit::colour::band.b)
+                if (red == Ink{kit::colour::band}.r && green == Ink{kit::colour::band}.g &&
+                    blue == Ink{kit::colour::band}.b)
                     saw_band = true;
                 if (red == 0xe7 && green == 0xe8 && blue == 0xdf)
                     saw_text = true;
@@ -1382,7 +1381,7 @@ void menu_icon_button_is_the_icon() {
     const auto draw = [&icon](kit::OaButtonState state) {
         paint::Canvas pixels = paint::make_canvas(canvas_side, canvas_side);
         paint::Painter painter(pixels);
-        kit::Canvas canvas;
+        kit::Canvas canvas{.tones = &kit::olive_tones};
         canvas.smooth.painter = &painter;
         canvas.smooth.scale_percent = 150;
         canvas.icon = {static_cast<uint32_t>(icon_side), static_cast<uint32_t>(icon_side), icon};
@@ -1399,15 +1398,15 @@ void menu_icon_button_is_the_icon() {
     OA_CHECK(hovered_corner.a == 0);
     const paint::Rgba ring = paint::pixel_at(hovered, canvas_side / 2, 1);
     OA_CHECK(
-        ring.r == kit::colour::accent.r && ring.g == kit::colour::accent.g &&
-        ring.b == kit::colour::accent.b && ring.a == 255
+        ring.r == Ink{kit::colour::accent}.r && ring.g == Ink{kit::colour::accent}.g &&
+        ring.b == Ink{kit::colour::accent}.b && ring.a == 255
     );
 
     // The 640 picture has no painter. The same icon is filtered into the
     // 48-pixel square and a clear corner stays the picture behind it.
     const auto draw_crisp = [&icon](kit::OaButtonState state, bool focused) {
         renderer::Surface surface = black(48, 48);
-        kit::Canvas canvas;
+        kit::Canvas canvas{.tones = &kit::olive_tones};
         canvas.surface = &surface;
         canvas.placement = {0, 0, 1};
         canvas.icon = {static_cast<uint32_t>(icon_side), static_cast<uint32_t>(icon_side), icon};
@@ -1419,17 +1418,31 @@ void menu_icon_button_is_the_icon() {
     expect(crisp, 24, 24, 20, 180, 40);
     const renderer::Surface crisp_hover = draw_crisp(kit::OaButtonState::hovered, false);
     expect(crisp_hover, 0, 0, 0, 0, 0);
-    expect(crisp_hover, 24, 1, kit::colour::accent.r, kit::colour::accent.g, kit::colour::accent.b);
+    expect(
+        crisp_hover,
+        24,
+        1,
+        Ink{kit::colour::accent}.r,
+        Ink{kit::colour::accent}.g,
+        Ink{kit::colour::accent}.b
+    );
     const renderer::Surface crisp_focus = draw_crisp(kit::OaButtonState::idle, true);
-    expect(crisp_focus, 24, 1, kit::colour::accent.r, kit::colour::accent.g, kit::colour::accent.b);
+    expect(
+        crisp_focus,
+        24,
+        1,
+        Ink{kit::colour::accent}.r,
+        Ink{kit::colour::accent}.g,
+        Ink{kit::colour::accent}.b
+    );
     const renderer::Surface crisp_held = draw_crisp(kit::OaButtonState::pressed, false);
     expect(
         crisp_held,
         24,
         1,
-        kit::colour::accent_held.r,
-        kit::colour::accent_held.g,
-        kit::colour::accent_held.b
+        Ink{kit::colour::accent_held}.r,
+        Ink{kit::colour::accent_held}.g,
+        Ink{kit::colour::accent_held}.b
     );
 }
 
@@ -1470,7 +1483,7 @@ mirrored_corners(int32_t width, int32_t height, int32_t radius, int32_t hole, bo
 /// filled and outlined. Each draws the same pixels again once more shapes
 /// than a thread keeps have been drawn since, and when drawn twice in a row.
 void rounded_shapes_take_their_corners() {
-    constexpr kit::Colour white{255, 255, 255};
+    constexpr Ink white{255, 255, 255};
 
     struct Shape {
         int32_t scale;
@@ -1555,7 +1568,7 @@ void rounded_shapes_take_their_corners() {
 /// share's opacity in 256ths: within the placement's clip, and the parts
 /// that lie off the surface left as they are.
 void coverage_blends_each_pixel_within_the_clip() {
-    constexpr kit::Colour ink{230, 120, 40};
+    constexpr Ink ink{230, 120, 40};
     const auto ground = [] {
         renderer::Surface surface = black(50, 50);
         for (std::size_t at = 0; at < surface.rgb.size(); ++at)

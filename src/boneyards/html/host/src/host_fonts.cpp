@@ -7,6 +7,7 @@
 #include "oa/boneyards/html_host_fonts.hpp"
 
 #include <new>
+#include <string_view>
 #include <vector>
 
 #include "oa/boneyards/html_scripts.hpp"
@@ -21,10 +22,6 @@ constexpr int32_t k_weight_bold_face = 600;
 // Printable ASCII: the characters every page face holds.
 constexpr uint8_t k_first_printable = 0x20;
 constexpr uint8_t k_last_printable = 0x7e;
-
-struct HostContext {
-    platform::FontLibrary* library;
-};
 
 // The face the markup named, plus the shared chain for characters it lacks.
 struct HostFont {
@@ -94,7 +91,7 @@ void* open(void* user, const FontRequest& request) {
         request.face,
         platform::FontRenderMode::mono,
     };
-    platform::Font* primary = platform::font_open(static_cast<HostContext*>(user)->library, host);
+    platform::Font* primary = platform::font_open(static_cast<platform::FontLibrary*>(user), host);
     if (primary == nullptr)
         return nullptr;
     auto* font = new (std::nothrow) HostFont{};
@@ -131,9 +128,12 @@ int32_t advance(void*, void* font, const char* text, int32_t length) {
     // controls take no room and characters the face lacks come from the chain.
     if (is_printable_ascii(text, length))
         return platform::font_text_advance(host->primary, text, length);
+    FallbackFonts* chain = page_script_fonts();
+    const std::string_view word(text, static_cast<std::size_t>(length));
+    if (ScriptGlyph whole{}; fallback_word(chain, word, host->em, host->bold, &whole))
+        return whole.advance;
     std::vector<uint32_t> characters(static_cast<std::size_t>(length));
     const int32_t count = markup_characters(text, length, characters.data(), length);
-    FallbackFonts* chain = page_script_fonts();
     int32_t width = 0;
     for (int32_t i = 0; i < count; ++i) {
         const uint32_t code_point = characters[static_cast<std::size_t>(i)];
@@ -166,10 +166,15 @@ void render(
         platform::font_render(host->primary, text, length, coverage, width, height, width);
         return;
     }
-    std::vector<uint32_t> characters(static_cast<std::size_t>(length));
-    const int32_t count = markup_characters(text, length, characters.data(), length);
     const platform::FontMetrics face = platform::font_metrics(host->primary);
     FallbackFonts* chain = page_script_fonts();
+    const std::string_view word(text, static_cast<std::size_t>(length));
+    if (ScriptGlyph whole{}; fallback_word(chain, word, host->em, host->bold, &whole)) {
+        plot_glyph(whole, 0, face.ascent, coverage, width, height);
+        return;
+    }
+    std::vector<uint32_t> characters(static_cast<std::size_t>(length));
+    const int32_t count = markup_characters(text, length, characters.data(), length);
     int32_t pen = 0;
     for (int32_t i = 0; i < count; ++i) {
         const uint32_t code_point = characters[static_cast<std::size_t>(i)];
@@ -195,9 +200,7 @@ void render(
 FontService host_font_service(oa::platform::FontLibrary* library) {
     if (library == nullptr)
         return FontService{};
-    static HostContext context{};
-    context.library = library;
-    return FontService{&context, open, close, metrics, advance, render};
+    return FontService{library, open, close, metrics, advance, render};
 }
 
 } // namespace oa::boneyards::html

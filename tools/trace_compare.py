@@ -4,7 +4,7 @@
 
 """Compare two trace streams and name the first tick they part at.
 
-A stream (src/sim/trace oa/sim/trace.hpp) is a 16-byte header (magic "OAT1",
+A stream (src/totala/sim/trace oa/sim/trace.hpp) is a 16-byte header (magic "OAT1",
 version 1, record size 24, generator seed) and 24-byte records of six
 little-endian words whose first word is the record kind: kind 1 per sampled
 tick (tick, live units, unit fold, economy fold, generator) and kind 0x10 per

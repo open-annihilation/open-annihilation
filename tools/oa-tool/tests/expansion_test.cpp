@@ -80,7 +80,7 @@ void test_pack_and_check() {
     const fs::path folder = scratch.path / "folder";
     write_text(folder / "oaexp.yaml", fixture::manifest_text());
     write_text(folder / "unit.fbi", "abcd");
-    const fs::path packed = scratch.path / "cavedog-units.oaexp";
+    const fs::path packed = scratch.path / "units.oaexp";
 
     std::ostringstream packed_out;
     std::ostringstream packed_err;

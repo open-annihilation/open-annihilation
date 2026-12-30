@@ -31,6 +31,7 @@ path = [
     "brains/**.md",
     "cmake/**.md",
     "docs/**",
+    "res/**",
     "src/**.md",
     "tests/**.md",
     "tools/**.md",
@@ -53,10 +54,11 @@ path = [
     "*.json",
     "cmake/**.json",
     "src/**.json",
-    "src/app/Info.plist.in",
-    "src/app/key-table/**.tsv",
-    "src/app/open-annihilation.manifest",
+    "src/totala/app/Info.plist.in",
+    "src/totala/app/key-table/**.tsv",
+    "src/totala/app/open-annihilation.manifest",
     "src/ui/engine-settings/tests/pixels.txt",
+    "src/ui/library/tests/frames.txt",
     "src/ui/folder-chooser/tests/layout-digests.txt",
     "src/ui/game-files/tests/layout-digests.txt",
     "tests/**.json",
@@ -76,6 +78,13 @@ path = [
     "src/data/languages/tests/pseudo-pack/files/**",
     "src/data/languages/tests/**/warmup.txt",
 ]
+SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# The reference cases, tables of what a game does that the tests hold the
+# engine to. The reader takes every line after the second as data.
+[[annotations]]
+path = "src/**/cases/**.txt"
 SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
 SPDX-License-Identifier = "GPL-3.0-only"
 
@@ -109,6 +118,18 @@ SPDX-License-Identifier = "GPL-3.0-only"
 # writes and explains.
 [[annotations]]
 path = "src/app/automation/tests/vectors/**.bin"
+SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# The example graphics pack's pictures and model. They are original bytes
+# and have no comment syntax of their own.
+[[annotations]]
+path = "src/formats/graphics-pack/examples/example-units/textures/**.rgba"
+SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = "src/formats/graphics-pack/examples/example-units/objects3d/armcom.glb"
 SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
 SPDX-License-Identifier = "GPL-3.0-only"
 
@@ -177,6 +198,21 @@ path = "third_party/zstd/**"
 SPDX-FileCopyrightText = "Meta Platforms, Inc. and affiliates"
 SPDX-License-Identifier = "BSD-3-Clause"
 
+# IJG libjpeg 6b of 27 March 1998, the IJG licence (see ATTRIBUTIONS.md).
+# jconfig.h is this tree's configuration of that release. The other files
+# are the release's own. The header check leaves third_party/ to its authors.
+[[annotations]]
+path = "third_party/libjpeg/**"
+SPDX-FileCopyrightText = "Thomas G. Lane"
+SPDX-License-Identifier = "IJG"
+
+# libpng is not a vendored library. PNG pictures are read by the engine's
+# own reader, src/formats/png, under GPL-3.0-only, with no separate version.
+# zlib stays 1.3.1, under the zlib licence (see ATTRIBUTIONS.md). zlib 1.0.4
+# is not vendored: nothing the game writes or sends is deflate output.
+# Bink movies are decoded by the engine's own code in src/formats/bink,
+# under GPL-3.0-only. No separate Bink library is shipped.
+
 # AccessKit's C bindings 0.23.2, taken under MIT from MIT OR Apache-2.0
 # (see ATTRIBUTIONS.md). The header check leaves third_party/ to its authors.
 [[annotations]]
@@ -201,6 +237,20 @@ SPDX-License-Identifier = "GPL-3.0-only"
 # The small setup body the Windows-installer test reads. It holds no game data.
 [[annotations]]
 path = "src/formats/inno-setup/tests/data/**"
+SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# The recording of a Kingdoms network game that native-kingdoms-playback-original-hosts
+# plays, as the game wrote it. It holds the players' records and no game data.
+[[annotations]]
+path = "src/kingdoms/app/tests/data/**"
+SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# What a run of the native Kingdoms checks must print, compared whole with the
+# game's own output, so a file has no room for a header line.
+[[annotations]]
+path = "src/kingdoms/app/tests/expected/**"
 SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
 SPDX-License-Identifier = "GPL-3.0-only"
 
@@ -249,6 +299,7 @@ path = [
     "data/boneyards/**.htm",
     "data/boneyards/**.md",
     "data/boneyards/**.yaml",
+    "src/boneyards/kingdoms/ui/screens/by-shell/gui/**.gui",
     "languages/boneyards.tdf",
 ]
 SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"

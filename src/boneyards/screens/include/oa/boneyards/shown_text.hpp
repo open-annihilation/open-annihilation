@@ -9,7 +9,9 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/languages/translation.hpp"
 
+#include <algorithm>
 #include <cstring>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -62,6 +64,56 @@ inline const char* shown_text(const char* english) {
         return storage.c_str();
     }
     return english;
+}
+
+/// A mark of a sentence, such as `{player}`, and what stands in its place.
+struct Place {
+    std::string_view mark{};
+    std::string_view text{};
+};
+
+/// The words of a text that only a language pack replaces.
+///
+/// A screen whose words no installed language ever changed asks here, and not
+/// shown_text, so those languages keep showing what they always did.
+/// A text of several lines is worded line by line, each without the square
+/// brackets around it.
+///
+/// @param english the text as the source writes it; a pack's id of each line
+/// @param places what stands for each of the line's marks
+/// @return the pack's words, or `english`, with every mark filled in
+[[nodiscard]] inline std::string
+worded(std::string_view english, std::initializer_list<Place> places = {}) {
+    std::string line;
+    for (std::string_view left = english;;) {
+        const std::size_t end = std::min(left.find('\n'), left.size());
+        std::string_view one = left.substr(0, end);
+        // A table's id cannot hold the brackets some lines stand in.
+        const bool bracketed = one.size() > 2 && one.front() == '[' && one.back() == ']';
+        if (bracketed)
+            one = one.substr(1, one.size() - 2);
+        const std::string words =
+            oa::data::languages::translation_of(one).value_or(std::string(one));
+        line += bracketed ? '[' + words + ']' : words;
+        if (end == left.size())
+            break;
+        line += '\n';
+        left.remove_prefix(end + 1);
+    }
+    std::string filled;
+    std::size_t at = 0;
+    while (at < line.size()) {
+        const std::string_view rest = std::string_view(line).substr(at);
+        const auto* const place = std::find_if(places.begin(), places.end(), [&](const Place& p) {
+            return rest.starts_with(p.mark);
+        });
+        if (place != places.end()) {
+            filled += place->text;
+            at += place->mark.size();
+        } else
+            filled += line[at++];
+    }
+    return filled;
 }
 
 /// Copies a line into a field in the language the player is reading.

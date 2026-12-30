@@ -3,11 +3,14 @@
 
 #include "oa/boneyards/screens/widgets.hpp"
 
+#include "oa/boneyards/html.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "text.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace oa::boneyards::screens {
 
@@ -49,6 +52,20 @@ void radio_select_by_name(RadioGroup* g, const char* name) {
 void radio_refresh(RadioGroup* g) {
     for (std::int32_t i = 0; i < g->count; ++i)
         g->members[i].value = i == g->selected ? widget_value::selected : widget_value::enabled;
+}
+
+void radio_remove_by_name(RadioGroup* g, const char* name) {
+    for (int32_t i = 0; i < g->count; ++i) {
+        if (std::strcmp(g->members[i].name, name) != 0)
+            continue;
+        std::copy(g->members + i + 1, g->members + g->count, g->members + i);
+        g->members[--g->count] = {};
+        if (g->selected == i)
+            g->selected = -1;
+        else if (g->selected > i)
+            --g->selected;
+        return;
+    }
 }
 
 void radio_disable_by_name(RadioGroup* g, const char* name) {
@@ -127,10 +144,10 @@ bool expand_template_tags(
             tag[tag_len] = '\0';
             const char* value = nullptr;
             if (lookup != nullptr && lookup(context, tag, &value)) {
-                const std::size_t len = value != nullptr ? std::strlen(value) : 0;
-                if (dest != nullptr && len != 0)
-                    std::memcpy(dest + n, value, len);
-                n += len;
+                const std::string shown = value != nullptr ? html::field_markup(value) : "";
+                if (dest != nullptr)
+                    std::copy(shown.begin(), shown.end(), dest + n);
+                n += shown.size();
                 while (*q != '\0' && *q != '$')
                     ++q;
             } else if (*q != '\0') {

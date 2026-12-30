@@ -1,0 +1,27 @@
+@abnar-setup@
+Setup SHA-256: df4b71d10d0db7157c4a24e3c6c70ef93012178690422fdfa7ce8c35c6a56107
+@abnar-ground@
+Play area: 512x432 pixels.
+@abnar-loading@
+LIVE slot 127 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000
+LIVE slot 244 TARNECRO #59 XYZ 225443840,4063232,39845888 facing 32768 health 16000
+Requested match seed: 7
+Order after tick 1: BUILD ARAAT slot 127 MobileBuild target XYZ 42991616,4063232,195035136
+Tick 100: state 3c381b85, units 3, players 2, projectiles 0
+Tick 200: state 7d5b9abd, units 4, players 2, projectiles 0
+Tick 300: state 9210da08, units 4, players 2, projectiles 0
+Tick 400: state b24e4391, units 4, players 2, projectiles 0
+Viewing seat 0, slot 131, build remaining 0.588897.
+Model slot 131 at 256,216 layers 230,147..282,242 empty shadow projected
+Model slot 127 at 211,263 layers 184,206..237,289 empty shadow projected
+FINAL slot 127 ARAKING #14 XYZ 40581618,4063232,198698781 facing 57696 health 16000
+FINAL slot 131 ARAAT #2 XYZ 43515904,4063232,195559424 facing 32768 health 1932
+FINAL slot 244 TARNECRO #59 XYZ 232822252,4194304,32503167 facing 49643 health 16000
+FINAL slot 272 tarlode #54 XYZ 232783872,4194304,30408704 facing 32768 health 5680
+SEARCH worked 3 seeds 2 expansions 66
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 408,2737 pixels, visible units: 2.
+Mixed shroud cells: 50.
+@renderer-ladder@
+Ticks run: 400 of 400.

@@ -7,7 +7,6 @@
 #pragma once
 
 #include "oa/app/package_install.hpp"
-#include "oa/app/package_install/prompts.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -86,92 +85,5 @@ inline constexpr std::string_view languages_folder_name = "Languages";
     const PackageOptions& options,
     Problem& problem
 );
-
-/// Returns the prompt shown while a pack is checked, unpacked or put in place
-/// (INSTALLING LANGUAGE).
-///
-/// @param incoming the pack
-/// @param done_bytes the bytes hashed or unpacked so far
-/// @param total_bytes the package file's size, or the bytes it unpacks to
-/// @param phase what the prompt says
-/// @param file_name the package's name, which the checking phase names
-/// @return the prompt: CANCEL
-[[nodiscard]] PackagePrompt installing_prompt(
-    const Incoming& incoming,
-    uint64_t done_bytes,
-    uint64_t total_bytes,
-    InstallingPhase phase,
-    std::string_view file_name
-);
-
-/// Returns the question a plan asks.
-///
-/// A new pack the player opened asks "Install the language {endonym}
-/// ({English name})?" with Install and Cancel. An update, a reinstall and
-/// a replace name the versions. Nothing offers Install alongside.
-///
-/// @param plan the plan, one of the ask kinds
-/// @param incoming the pack
-/// @param file_name the package's name
-/// @param root the Languages folder
-/// @param played unused; a language pack is never what the game plays
-/// @return the prompt
-[[nodiscard]] PackagePrompt question_prompt(
-    const InstallPlan& plan,
-    const Incoming& incoming,
-    std::string_view file_name,
-    const std::filesystem::path& root,
-    bool played
-);
-
-/// Returns the prompt that says a language pack was installed (LANGUAGE INSTALLED).
-///
-/// @param incoming the pack
-/// @param folder its folder
-/// @param play_now unused; PLAY NOW is not offered
-/// @return the prompt: OPEN FOLDER, OK
-[[nodiscard]] PackagePrompt
-installed_prompt(const Incoming& incoming, const std::filesystem::path& folder, bool play_now);
-
-/// Returns the prompt that says a language pack's folder was updated, replaced
-/// or installed again (LANGUAGE UPDATED).
-///
-/// @param change what was done
-/// @param now what the folder holds now
-/// @param before what it held before
-/// @param folder the folder
-/// @param result what the change did
-/// @param play_now unused; PLAY NOW is not offered
-/// @return the prompt: OPEN FOLDER, OK
-[[nodiscard]] PackagePrompt updated_prompt(
-    Change change,
-    const Incoming& now,
-    const InstalledPackage& before,
-    const std::filesystem::path& folder,
-    const ChangeResult& result,
-    bool play_now
-);
-
-/// Returns the sentence that says why a language pack was not installed.
-/// A refusal every kind shares uses the oamod kind's sentence.
-///
-/// @param problem the problem
-/// @return the sentence
-[[nodiscard]] std::string refusal_text(const Problem& problem);
-
-/// Returns the prompt that says a language pack was not installed (LANGUAGE
-/// NOT INSTALLED): the reason, and at most three of its manifest's diagnostics.
-///
-/// @param file_name the package's name
-/// @param problem why
-/// @param change_failed a change was tried and undone
-/// @return the prompt: OK
-[[nodiscard]] PackagePrompt
-refused_prompt(std::string_view file_name, const Problem& problem, bool change_failed);
-
-/// Returns the prompts the kind shows.
-///
-/// @return the prompts
-[[nodiscard]] const KindPrompts& prompts() noexcept;
 
 } // namespace oa::app::package_install::oalang

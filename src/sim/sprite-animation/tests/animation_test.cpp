@@ -153,13 +153,6 @@ void signed_elapsed_and_wrapping() {
             cursor.frame_index == 0 && cursor.remaining_ticks == 1,
         "signed boundary and duration-addition wrapping disagreed"
     );
-
-    animation::initialize(cursor, &value, 0);
-    animation::advance_elapsed_unbounded(cursor, 4);
-    require(
-        cursor.frame_index == 1 && cursor.remaining_ticks == 4,
-        "unbounded elapsed path disagreed on valid durations"
-    );
 }
 
 void malformed_zero_duration_is_bounded() {

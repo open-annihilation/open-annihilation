@@ -18,6 +18,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace oa::boneyards {
 
@@ -63,6 +66,8 @@ struct LocateReport {
     char area_name[kLocateTextCapacity];
     char room_name[kLocateTextCapacity];
     char server_name[kLocateTextCapacity];
+    uint32_t user_id{};  // the player's; a profile is asked for by it
+    int32_t user_icon{}; // the player's rank picture, which only Kingdoms shows
 };
 
 using LocateCallback = void (*)(void* context, const LocateReport* report);
@@ -116,8 +121,10 @@ enum class SessionLevel : int32_t {
     dossier_loaded = 4, // the planetary functions may load
 };
 
-// A player name is at most this many characters. The session stores that many.
-inline constexpr int32_t kPlayerNameCharacters = 15;
+// An account's name is at most this many characters. The session stores that many.
+inline constexpr int32_t kPlayerNameCharacters = 16;
+// An account's password is at most this many characters.
+inline constexpr int32_t kPasswordCharacters = 15;
 inline constexpr std::size_t kSessionNameCapacity =
     utf8::bytes_for(static_cast<std::size_t>(kPlayerNameCharacters));
 
@@ -132,6 +139,19 @@ enum class AlertKind : int32_t {
 // The notification_type of a promotion.
 inline constexpr const char* kPromotionNotification = "PROMOTION";
 
+// The notification_type of an invitation into a house of Kingdoms' Crusades.
+inline constexpr const char* kHouseInvitationNotification = "HOUSE_INVITATION";
+
+/// Bytes, terminator included, of a house's name: 25 characters, and room to spare.
+inline constexpr std::size_t kHouseNameCapacity = 64;
+
+/// The house that has invited the player.
+struct HouseInvitation {
+    uint32_t house_id{};             ///< 0 for no invitation
+    uint32_t crest{};                ///< the house's crest, as create_house sends one
+    char name[kHouseNameCapacity]{}; ///< the house's name
+};
+
 // A system alert with the field of its property bag that its kind reads;
 // the texts live for the call.
 struct AlertReport {
@@ -139,6 +159,8 @@ struct AlertReport {
     const char* text;
     uint32_t sender_id;            // a page's user_id (bit 31 set for a guest), 0 without one
     const char* notification_type; // a notification's notification_type, "" without one
+    // The house of a kHouseInvitationNotification; null for every other alert.
+    const HouseInvitation* invitation = nullptr;
 };
 
 // The session fields of the Boneyards system object that the screens read.
@@ -148,9 +170,10 @@ struct SessionRecord {
     char allegiance;               // 'A', 'C' or 'U'; 'U' when the dossier omits ALLEGIANCE
     char allegiance_previous = 0;  // 'A' or 'C' from ALLEGIANCE_PREVIOUS, 0 when it names none
     int32_t allegiance_locked = 0; // ALLEGIANCE_LOCKED, 0 or 1
-    char user_name[kSessionNameCapacity]; // truncated to 15 characters
+    char user_name[kSessionNameCapacity]; // cut to kPlayerNameCharacters
     uint32_t area_id;                     // from login_confirmed
     uint8_t matchmaking_enabled;          // set for a dossier USER_STATUS of 4 or 5
+    HouseInvitation invitation{};         // the house the dossier names, in Kingdoms only
 };
 
 inline constexpr std::size_t kSectorNameCapacity = 0x33;
@@ -232,8 +255,26 @@ struct BattleIntel {
     const char* mission;
     int32_t skill;    // 0 novice, 1 seasoned, 2 expert
     int32_t players;  // number-of-players selector: 0 two, 1 three, 2 four, 3 one
-    int32_t on_death; // 1 continues, 2 ends, 3 deathmatch
+    int32_t on_death; // 1 continues, 2 ends, 3 deathmatch; in Kingdoms 1 ends, 2 continues
     bool failed;
+    // Kingdoms only: the battle allows the fifth race, and the minutes it has
+    // run (0 when the service did not say), and its own player count.
+    bool fifth_race = false;
+    int32_t game_time = 0;
+    int32_t player_count = -1; // players the battle takes, -1 when not said
+};
+
+// One battle of an area's list as a Kingdoms service reports it.
+struct BattleListing {
+    int32_t change{}; // 0 added or refreshed, 1 removed
+    const char* game_id{};
+    const char* name{};
+    int32_t type{};
+    int32_t forming{};        // 1 while forming, 0 once in progress
+    bool has_password{};      // the battle asks for a password
+    int32_t player_count{-1}; // players the battle takes, -1 when not said
+    int32_t side{};           // the host's side: 1 or 2, 0 when not said
+    bool fifth_race{};        // the battle allows the fifth race
 };
 
 // One player's line of a battle's report answering get_battle
@@ -250,6 +291,8 @@ struct BattleReport {
     int32_t score;
     const char* message; // empty on a score line
 };
+
+struct ServiceAnswer;
 
 // The launch_game reply to a battle hosted or joined: result 0 launches the
 // game the other fields describe, any other refuses it. The texts live for
@@ -280,6 +323,51 @@ struct LaunchReport {
     // 0. left_game and the battle's uploads use this planet, not the planet
     // the Main Frame has selected.
     uint32_t area_id = 0;
+    // Kingdoms only: the battle allows the fifth race.
+    bool fifth_race = false;
+    // Kingdoms only: every field of the reply, which live for the call; null when none.
+    const ServiceAnswer* fields = nullptr;
+};
+
+/// How the service sent a field's value.
+enum class AnswerFieldKind : uint8_t {
+    text,
+    signed_number,
+    unsigned_number,
+};
+
+/// One field of an answer.
+struct ServiceAnswerField {
+    std::string key{};   ///< field key, such as terr_id
+    std::string value{}; ///< field text, or the decimal of a numbered field
+    AnswerFieldKind kind = AnswerFieldKind::text; ///< how the value was sent
+};
+
+/// One answer of the service in the game that has houses and a territory map:
+/// its command, such as terr_status, and all its fields, every text whole.
+struct ServiceAnswer {
+    std::string command{};
+    std::vector<ServiceAnswerField> fields{};
+
+    /// Finds one field.
+    ///
+    /// @param key the field's key
+    /// @return the field, or null when the answer has none
+    [[nodiscard]] const ServiceAnswerField* find(std::string_view key) const noexcept {
+        for (const ServiceAnswerField& field : fields)
+            if (field.key == key)
+                return &field;
+        return nullptr;
+    }
+
+    /// Finds one field's text.
+    ///
+    /// @param key the field's key
+    /// @return the text, or null when the answer has no such field
+    [[nodiscard]] const std::string* text(std::string_view key) const noexcept {
+        const ServiceAnswerField* field = find(key);
+        return field != nullptr ? &field->value : nullptr;
+    }
 };
 
 // Where the online client reports what happens while it pumps (and during a
@@ -305,6 +393,13 @@ struct ServiceEvents {
     void (*allegiances)(void* user, const char* allegiances);
     void (*activity)(void* user, const char* digits);
     void (*census)(void* user, const CensusReport* report);
+    // An answer or event of the Crusades service; it lives for the call.
+    void (*territory_answer)(void* user, const ServiceAnswer* answer){};
+    // An answer about a house or the player's side; it lives for the call. Its command is
+    // house_core, house_overview, house_members, house_history, house_member_info_set_conf,
+    // house_info_set_conf, house_created_conf, house_found or set_affiliation_conf. Every field
+    // is a text as the server wrote it, a house's or a player's number in hexadecimal.
+    void (*house_answer)(void* user, const ServiceAnswer* answer){};
     // The chat room feeds, field for field as the client reports them. A
     // room-list row (change 0 adds or refreshes, 1 removes) answering a
     // room-list request, the row marked last ending it; the same rows as the
@@ -353,9 +448,16 @@ struct ServiceEvents {
         int32_t rank,
         const char* allegiance
     );
+    // The house of a member just reported to room_member, in the game that has
+    // houses; 0 when the member is in none.
+    void (*member_house)(void* user, uint32_t user_id, uint32_t house_id){};
     void (*chat_message)(void* user, bool from_server, uint32_t user_id, const char* text);
     void (*room_left)(void* user, bool failed);
     void (*room_created)(void* user, uint32_t area_id, uint32_t room_id, const char* name);
+    // One chat area of the list request_areas asked for; the last of it is marked.
+    void (*area_listed)(
+        void* user, uint32_t area_id, const char* name, int32_t activity, bool last
+    ){};
     // A document fetch_file started has finished: its URL, the file it was
     // saved to and the fetch status (kFetchFailed when it failed).
     void (*file_arrived)(void* user, const char* url, const char* path, int32_t status);
@@ -383,6 +485,9 @@ struct ServiceEvents {
     void (*battle_report)(void* user, const BattleReport* report);
     void (*launch)(void* user, const LaunchReport* launch);
     void (*debriefing)(void* user, uint32_t area_id, uint32_t room_id, bool first);
+    // A battle of the entered area, from a Kingdoms service, which reports it
+    // here and not through battle_info.
+    void (*battle_listed)(void* user, const BattleListing* battle){};
 };
 
 // Status of a fetched document that did not arrive.
@@ -448,11 +553,43 @@ struct HostGameRequest {
     const char* password;    // null for an open game
     int32_t skill;           // 0 novice, 1 seasoned, 2 expert
     int32_t players;         // number-of-players radio index
-    int32_t commander_death; // 1 continues, 2 ends, 3 deathmatch
+    int32_t commander_death; // 1 continues, 2 ends, 3 deathmatch; in Kingdoms 1 ends, 2 continues
+    bool fifth_race = false; // Kingdoms only: the battle allows the fifth race
+    // Kingdoms only: the request names neither the skill nor the commander's death.
+    bool players_only = false;
 };
 
-/// Bytes, terminator included, of a matchmaking offer id or game id (14 hex characters).
-inline constexpr std::size_t kMatchmakingIdCapacity = 16;
+// What the game shows when its launch_game reply refuses a battle, by
+// the reply's result: 1 to 8, and any other.
+namespace launch_message {
+inline constexpr const char* wrong_player_type =
+    "INTERNAL:  the player i`s not the correct type to start/join the requested type of game in "
+    "that battle area";
+inline constexpr const char* refused[] = {
+    "User already in game",
+    "INTERNAL:  bad area id or user in incorrect area",
+    "INTERNAL:  failed to create the game info structure or add it to the gaem dictionary",
+    "INTERNAL:  some options specified by the user did not match the requested game type",
+    "Wrong password for game",
+    "Game is full",
+    wrong_player_type,
+    "Your account has been restricted from this type of game.",
+};
+inline constexpr const char* unknown = "INTERNAL:  Unknown failure";
+
+// Kingdoms words the seventh refusal its own way, has no eighth, and adds
+// one for a Crusades battle with no room left on the player's side.
+inline constexpr const char* kingdoms_wrong_player_type =
+    "INTERNAL:  the player is not the correct type to start/join the requested type of game in "
+    "that battle area";
+inline constexpr const char* crusades_same_side =
+    "You can not join this battle. Terror vs. Terror and Honor vs. Honor battles are not allowed.";
+inline constexpr const char* crusades_side_full =
+    "You can not join this game. It already contains too many crusaders of your allegiance.";
+} // namespace launch_message
+
+/// Bytes, terminator included, of a matchmaking offer id or game id (up to 36 bytes).
+inline constexpr std::size_t kMatchmakingIdCapacity = 36 + 1;
 
 /// Bytes, terminator included, of a matchmaking opponent or battle name (47 characters).
 inline constexpr std::size_t kMatchmakingNameCapacity = 48;
@@ -525,9 +662,11 @@ struct QuickPlayQuery {
     int32_t game_type{};
     int32_t where{}; // 0 any planet, 1 Fuel Dump
     int32_t skill{}; // 0 Novice, 1 Seasoned, 2 Expert
-    int32_t side{};  // 0 Arm, 1 Core, 2 Either
+    int32_t side{};  // 0 Arm, 1 Core, 2 Either; Kingdoms 3 Aramon to 7 Creon (QuickPlaySide)
     int32_t prefer_favorite{};
     char favorite[kQuickPlayMapBytes]{};
+    int32_t players{};  // as host_game sends them: 2 to 4, 1 three or more; 0 omits them
+    int32_t on_death{}; // what a commander's death does, the game's own code; 0 omits it
     uint32_t area_id{};
     bool area_known{}; // false omits area_id
 };
@@ -634,6 +773,8 @@ struct BoneyardsService {
     );
     // Pages a user anywhere on the server.
     ServiceResult (*page_user)(void* user, const char* user_name, const char* text);
+    // Pages a user by id, as a reply to their page does.
+    ServiceResult (*page_user_id)(void* user, uint32_t user_id, const char* text){};
     // Starts a locator query; the callback receives the reply.
     ServiceResult (*locate_user)(
         void* user, const char* user_name, LocateCallback callback, void* context
@@ -653,6 +794,8 @@ struct BoneyardsService {
         uint32_t old_room_id,
         const char* room_name
     );
+    // Requests the chat areas whose ids equal `area_id` in the bits of `area_mask`.
+    ServiceResult (*request_areas)(void* user, uint32_t area_mask, uint32_t area_id){};
     // Requests the room list of an area.
     ServiceResult (*request_room_list)(void* user, uint32_t area_id);
     // Leaves the current frequency.
@@ -774,6 +917,42 @@ struct BoneyardsService {
     ServiceResult (*quickplay_answer)(void* user, const char* offer_id, int32_t accept){};
     /// Takes the next status, scan or found copied during a pump. False when none is waiting.
     bool (*quickplay_take)(void* user, QuickPlayNotice* out){};
+    /// Asks for one kind of information on a house.
+    ServiceResult (*house_info_req)(void* user, const char* type, uint32_t house_id){};
+    /// Sends one member action for a house member.
+    ServiceResult (*set_house_member_info)(
+        void* user, const char* type, uint32_t user_id, uint32_t house_id
+    ){};
+    /// Asks for the default crest closest to one. Its house_found arrives through the
+    /// house_answer event.
+    ServiceResult (*find_house_default_crest)(void* user, uint32_t crest){};
+    /// Asks for a new house on a side: 1 honour, 2 terror; any other fails.
+    /// Its house_created_conf arrives through the house_answer event.
+    ServiceResult (*create_house)(void* user, const char* name, uint32_t crest, int32_t side){};
+    /// Sends the texts of a house, without the empty ones; fails when all are.
+    /// Its house_info_set_conf arrives through the house_answer event.
+    ServiceResult (*set_house_info)(
+        void* user,
+        uint32_t house_id,
+        const char* orders,
+        const char* creed,
+        const char* contact_info,
+        const char* house_desc
+    ){};
+    /// Asks for the player's side in the Crusades: 1 honour, 2 terror; any other fails.
+    /// Its set_affiliation_conf arrives through the house_answer event.
+    ServiceResult (*set_affiliation)(void* user, int32_t side){};
+    /// Asks the Crusades service for one territory's information: kind is
+    /// "overview", "status", "history", "mapinfo" or "recon", and any other
+    /// fails. Its answers arrive through the territory_answer event.
+    ServiceResult (*request_territory_info)(void* user, int32_t terr_id, const char* kind){};
+    /// Enters the Crusades metagame: the entry confirmation, allegiance
+    /// letters, activity, crests and events arrive through the
+    /// territory_answer event alongside the territory answers.
+    ServiceResult (*enter_metagame)(void* user){};
+    /// Leaves the Crusades metagame. The service's confirmation, a
+    /// metagame_leave_conf answer, is the last one delivered.
+    ServiceResult (*leave_metagame)(void* user){};
 };
 
 // Offline people-list storage used by the offline service.

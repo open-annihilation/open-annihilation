@@ -535,6 +535,8 @@ class Collections {
     friend struct SideCollectionsAccess;
     /// The build menus journal through the same writes and read the units index.
     friend struct MenusAccess;
+    /// Kingdoms unit files and build-menu grants journal through the same writes.
+    friend struct KingdomsAccess;
 
     /// Keeps one field write, and an overwrite note when an earlier hook wrote it.
     ///

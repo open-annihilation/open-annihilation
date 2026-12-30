@@ -6,13 +6,47 @@
 #include "oa/ui/library/mod_questions.hpp"
 
 #include "oa/data/content_bundles.hpp"
+#include "oa/ui/library/games.hpp"
 #include "oa/ui/library/text.hpp"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <utility>
 
 namespace oa::ui::library {
+oa::ui::kit::Question switch_game_question(const Library& library, GameSlot target) {
+    const auto& rows = library.inputs.games.rows;
+    const auto playing = std::ranges::find_if(rows, &GameRow::playing);
+    const auto slot = playing != rows.end() ? playing - rows.begin() : 0;
+    return switch_game_question(target, game_of(static_cast<GameSlot>(slot)), library.text);
+}
+
+oa::ui::kit::Question
+switch_game_question(GameSlot target, platform::GameId playing, const TextHooks& text) {
+    oa::ui::kit::Question asked;
+    asked.word = "game-switch";
+    const platform::GameIdentity& game = platform::game_identity(game_of(target));
+    if (!is_demo(target) && game_of(target) != playing) {
+        asked.title = shown(text, game.switch_title);
+        asked.lead = shown(text, game.switch_lead);
+    } else {
+        // A small window cuts a long title, so the name stands under a short one.
+        asked.title = shown(text, words::game_play);
+        const auto name = shown(text, slot_title(target));
+        if (is_demo(target))
+            asked.lead = filled(text, words::game_start_demo, {{"demo", name}});
+        else
+            asked.lead = name;
+    }
+    asked.buttons = {
+        {std::string(shown(text, words::action_cancel)), false, "cancel"},
+        {std::string(shown(text, words::game_play)), true, "play"}
+    };
+    asked.primary_button = 1;
+    asked.marked = asked.cancel_button;
+    return asked;
+}
 
 oa::ui::kit::Question switch_off_question(const TextHooks& text) {
     oa::ui::kit::Question question;

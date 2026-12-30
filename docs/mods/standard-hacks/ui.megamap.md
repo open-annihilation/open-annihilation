@@ -382,22 +382,22 @@ machine's simulation stay as they are.
 - The engine reads `UiRules::megamap` (fields `enabled`,
   `enhanced_minimap`, `dither`, `feature_blobs`, `ring_minimums`,
   `icon_categories`, `dot_colours`, `under_attack_flash`, `shots`).
-- `src/app/runtime_megamap.cpp` opens, draws and clicks the megamap and
+- `src/totala/app/runtime_megamap.cpp` opens, draws and clicks the megamap and
   redraws the enhanced minimap (`enhance_radar_picture`); its clicks go
   through the battlefield's cursor and order resolution
   (`megamap_click`, `megamap_right_press`, `pick_map_cursor`), and
-  `Runtime::shown_match_cursor` (`src/app/runtime_gaf.cpp`) takes the
+  `Runtime::shown_match_cursor` (`src/totala/app/runtime_gaf.cpp`) takes the
   pointer's cursor from them while it is open; `draw_megamap_orders` draws
   the orders while the order-queue modifier is held;
   `draw_megamap_build_site` draws an armed building's footprint;
-  `Runtime::pick_cursor_unit` (`src/app/runtime_pointer.cpp`) takes the
+  `Runtime::pick_cursor_unit` (`src/totala/app/runtime_pointer.cpp`) takes the
   unit panel's unit from the icon under the pointer, and
-  `Runtime::build_cursor_point` (`src/app/runtime_world_draw.cpp`) the
+  `Runtime::build_cursor_point` (`src/totala/app/runtime_world_draw.cpp`) the
   build tools' ground from the megamap, while it is open;
   `apply_megamap_dot_colors` hands `dot-colours` to
   `oa::ui::hud::set_player_dot_colors` (`shared_views.hpp`);
-  `src/app/include/oa/app/megamap_state.hpp` holds what a match keeps for it.
-- `src/ui/hud/include/oa/ui/hud/megamap.hpp` and `src/ui/hud/src/megamap.cpp`
+  `src/totala/app/include/oa/app/megamap_state.hpp` holds what a match keeps for it.
+- `src/totala/ui/hud/include/oa/ui/hud/megamap.hpp` and `src/totala/ui/hud/src/megamap.cpp`
   hold the layout and its two-way mapping, the terrain downscale and its
   choice of colours by how they look, the features drawn, their pictures
   shrunk, placed and laid over the terrain, the marks of those without a
@@ -410,7 +410,7 @@ machine's simulation stay as they are.
   to the megamap and the minimap the enhanced picture only while the
   setting is off; `megamap_wheel_zoom_changed` swaps the minimap's picture
   when the setting changes in a match and leaves an open megamap open.
-- Test: `ui-hud-megamap` (`src/ui/hud/tests/megamap_test.cpp`) covers the
+- Test: `ui-hud-megamap` (`src/totala/ui/hud/tests/megamap_test.cpp`) covers the
   layout, the terrain downscale by red, green and blue and among the map's
   own colours as they look, each pixel as the plain search of the colours
   finds it, on the drawing threads or not and read by rows or by pixels,
@@ -428,7 +428,7 @@ machine's simulation stay as they are.
   `app-mod-profile` cover `dot-colours` bound one key per entry: every key
   set, some missing, a value that is not a number, one past the bounds, and
   a binding naming the wrong number of keys.
-- Test: `native-megamap-clicks` (`src/app/runtime_megamap_check.cpp`)
+- Test: `native-megamap-clicks` (`src/totala/app/runtime_megamap_check.cpp`)
   first checks what the open megamap draws on the 3.1c skirmish's map: the
   terrain keeps to the colours of the map's tiles; only the indestructible
   features that cannot be reclaimed change the picture, each by its picture
@@ -484,13 +484,13 @@ machine's simulation stay as they are.
   hold beside the in-game menu, and an empty box closing the unit info
   panel, each acting on the megamap as the mouse does there.
 - Test: `native-render-tiers-visual-rules`
-  (`src/app/runtime_visual_rules_check.cpp`) checks that with Mouse wheel
+  (`src/totala/app/runtime_visual_rules_check.cpp`) checks that with Mouse wheel
   zoom on, the wheel opens no megamap and Tab opens and closes it; that
   with it off, Tab opens it; and that turning the setting on leaves it
   open; then that the open megamap is presented as the processor composes
   it.
 - Test: `native-key-table-hacks` and `native-key-table-new-actions`
-  (`src/app/key-table`) play the keys through the bindings with Mouse wheel
+  (`src/totala/app/key-table`) play the keys through the bindings with Mouse wheel
   zoom on and off: Tab opens and closes the megamap with either; the wheel
   down on the battlefield zooms out with the setting on and opens the
   megamap with it off; over the open megamap the wheel up closes it and the

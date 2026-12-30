@@ -20,6 +20,10 @@ Nothing here hosts the screens, fetches or installs: a host lays the screen
 out for its frame, draws it, passes its input in and acts on the actions it
 returns.
 
+`draw_recordings_button` (`oa/ui/library/recordings_button.hpp`) draws the
+round button with a roll of film that a game's own screen wears to open the
+Library on its recordings, as Kingdoms' connection screen does.
+
 The words both show are in `oa/ui/library/text.hpp`, English with `{place}`
 holes, each a `constexpr std::string_view` there and nowhere else, so a
 translator finds them together. Every word passes through `Library::text`
@@ -38,6 +42,9 @@ the folder and clears a write that failed. `set_export_progress` and
 list, and `scroll_export_warnings` moves the warning page by the whole set
 that page showed. A warning taller than the room is shown as the lines that
 fit, ending with …, and its control keeps the whole sentence.
+An offer's `kinds` are the files the game writes. With one, the dialog names
+that kind and its size as text (`library.export.format`), with no choice.
+`set_export_format` takes only a format that is offered.
 `export_can_run` says whether Export takes a press. `export_oademo_bytes`
 and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
 `ui-library` (`tests/library_test.cpp`) tests that model. `ui-library-layout`
@@ -45,6 +52,12 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
 
 ## Entry points
 
+- `LibraryPlace::keep` saves the tab, filters, tag, search, selection, scroll,
+  details page and the Replays section's filter, kind and order when the
+  player changes mods. Both games open the Library on that tab and call
+  `LibraryPlace::restore` with the new run's entries.
+  `refresh_screen` retries a selection waiting for a registry until the
+  entry appears or the player selects something else.
 - `refresh(library, inputs)` rebuilds the entries from new inputs:
   - one entry per listing (registry, kind and key), joined with the package
     installed from the same registry, kind and key, and one per installed
@@ -77,9 +90,15 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     dim the row. The installed facts win, as a mutator's do;
     `works_with_played` reads the installed facts when they are set, even
     when that works-with list is empty (any mod), otherwise the listing's.
-    An empty list or `*` works with any mod, `ta-3.1c` works while no mod
-    is played, and a mod id works when it is the played mod and its range,
-    read by the mutator manifest's matcher, holds the played version;
+    An empty list or `*` works with any mod, the base game in play
+    (`Inputs::base_game`, `ta-3.1c` for Total Annihilation) works while no
+    mod is played, and a mod id works when it is the played mod and its
+    range, read by the mutator manifest's matcher, holds the played
+    version. A brain's and a key layout's works-with read the same id, and
+    `base_game_words` names it: Total Annihilation's own words, or the name
+    another game's record gives. A mutator, a brain or a key layout that
+    names no game is listed for every game. What a game says of itself to
+    the Library is `LibraryFacts` (`facts.hpp`);
   - `built_in`, taken only from `Registry::built_in` (its Get and Update
     never ask the player first), `not_reviewed` for every other registry,
     the registry's name, and, on a Get entry, the name of another registry
@@ -102,26 +121,27 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
 - `set_tab`, `set_filter`, `set_tag`, `set_query`, `select`,
   `move_selection`, `open_details` and `close_details` browse; each
   recomputes `visible`, the entries shown in their order:
-  - the tabs are Active, Replays, Mods, Maps, Mutators, Brains, Keys,
-    Languages, Updates and Registries, in that order. Replays lists the
-    replays on this computer and no package ([below](#the-replays-section)). A Library opens on Active (`Library::tab`),
-    which lists no entry and selects none: it shows the player's setup
-    (`active_setup`, below). Registries lists the registries
+  - the tabs are Games, Active, Replays, Mods, Maps, Mutators, Brains, Keys,
+    Languages, Graphics, Updates and Registries, in that order. Replays lists the
+    replays on this computer and no package ([below](#the-replays-section)).
+    A Library opens on Games (`Library::tab`). Games and Active select no
+    packages. Active shows the player's setup (`active_setup`, below). Registries lists the registries
     (`Inputs::registries`) and has no search, no filter and no package
     list. Mutators lists every mutator the player has or a registry lists,
     and nothing there switches one on. Brains lists the built-in computer
     player first, then every brain the player has or a registry lists.
     The built-in entry (`@built-in`) is not a package: it shows on Brains
     under All and Installed only, including when a search matches its name
-    or "default", and on no other tab or filter, and it is left out of
-    every count. It is marked Default unless `Inputs::default_brain` names
+    or "default". Both filters count it.
+    It is marked Default unless `Inputs::default_brain` names
     an installed brain. It reads Built in where a package reads its version.
-    While it is not the default it offers Use by default, and it always
-    offers Open in Brain Lab (off during a game). Keys lists OA default first
+    While it is not the default it offers Use by default. Hosts with
+    `Inputs::brain_lab_offered` also show Open in Brain Lab (off during a game).
+    Keys lists OA default first
     (`@oa-default`), then every key layout the player has or a registry
     lists. OA default is not a package: it shows on Keys under All and
-    Installed only, and it is left out of every count. While it is the
-    layout in use it offers Edit keys…, and while it is not it offers Use.
+    Installed only, and it is counted there, so the count is the rows
+    listed. While it is the layout in use it offers Edit keys…, and while it is not it offers Use.
     Layouts made for the mod being played come next. A player's own
     changes are a line on the layout they sit on, not an entry. Use asks
     first (`open_key_use`), where first: every game or only the mod being
@@ -138,14 +158,15 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     question says so in place of the choice, and `key_use_keeps` is false,
     so Use never writes over them. Use's button names the answer to Where
     (`key_use_button`: "Use for {mod}" or "Use for every game"). Cancel
-    writes nothing. The question's controls are
+    is marked first and writes nothing. Tab and the arrows move within the
+    question. Enter and Space press the marked control. The controls are
     `library.use.for.game`, `library.use.for.mod`, `library.use.keep`,
     `library.use.aside`, `library.use.helper.<name>`, `library.use.block`,
     `prompt.use` and `prompt.cancel`, and its labels `library.use.saved`
     (where the own changes stay), `library.use.moves` (one line a command,
     "Move: M → Z", "Patrol (yours): J → J", then "and {count} more") and
     `library.use.helpers`;
-  - Mods, Maps, Mutators, Brains, Keys and Languages show their kind and Updates every kind, under
+  - Mods, Maps, Mutators, Brains, Keys, Languages and Graphics show their kind and Updates every kind, under
     the tab's own filter (`Library::filters`, `shown_filter`) and, when that
     filter offers it, the tag. A tag left from another tab or filter is kept
     and hides nothing until a tab offers it again. The filters are:
@@ -196,11 +217,10 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
   every tab, so `economy` stays `economy` and `maps` stays `maps`, and a
   different case such as `Economy` stays as written. The search still
   matches a mutator's label, and a brain's. The list applies a stored tag only when that count includes it;
-  `filter_count` counts the packages a filter keeps on the tab
-  shown before the tag and the search, so no count moves with them, and
-  leaves the base game entry, the built-in languages and the built-in
-  computer player out of every count, and
-  `filter_caption` writes it as the filters show it, "Installed (4)"
+  `filter_count` counts the rows a filter keeps on the tab before the
+  tag and the search. All and Installed include No Mod, the built-in
+  languages, computer player and key layout on their respective tabs.
+  `filter_caption` writes the count as the filters show it, "Installed (4)"
   (`words::filter_with_count`); `update_count` counts the updates that can
   be installed, the number on the Updates tab and the OA button, and
   `updates_shown` the Update entries the list shows, the Updates tab's
@@ -219,7 +239,16 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
   one has been decoded, and the link "From Alpha Pack" when the pack holds
   several maps (empty when it holds one). The pack's entry
   is the map-pack entry of the same key and registry, or, when the pack
-  names no key, the entry of the pack's name.
+  names no key, the entry of the pack's name. Maps and Active use the
+  same size for the same map (matched by file stem, or by title when a
+  stem is missing). Select Map reads the map's own size from its game
+  data. The Library has only the manifest and catalogue, even for maps
+  unavailable to Select Map. Its display policy is to use the installed
+  size when supplied, otherwise the listed size. When a description or
+  single-map summary gives one unambiguous size exactly one larger on
+  both axes, show that size on both pages. Conflicting dimensions leave
+  the package size in place. No terrain rounding is inferred and the
+  package itself stays unchanged.
 - `entry_actions`, `facts`, `status_line`, `byline` and `playing_note`
   describe an entry:
   - the buttons Turn on first, when `content_lines` says one press would
@@ -241,16 +270,18 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     (Cancel while queued, Retry after a failure that can be retried; each
     stays on when the brain does not fit), then Use by default when an
     installed copy is not the default, then Open in Brain Lab when it is
-    installed (off during a game), then Check with this mod when an
+    installed and the host offers the lab (off during a game), then Check with this mod when an
     installed copy's verdict is set (off during a game and while a check
     runs), then Uninstall, Open folder and Homepage. Open in Brain Lab hands
     the host the brain, which opens the Brain Lab setup with it in the
     first seat. The host's check loads
     the brain on the Library's worker and runs fits against the game being
-    played. It does not seat the brain. Use by default writes
-    `open-annihilation.brain.default`, or erases it for the built-in player;
+    played. It does not seat the brain. Use by default writes the shared
+    default brain preference, or erases it for the built-in player;
   - the facts Installed, Latest, Author, Size, Base, Games, Needs, Hacks, Rules,
-    Maps, Coverage and From, in a long and a short form. Installed and
+    Graphics, Maps, Coverage and From, in a long and a short form. Graphics
+    shows for a mod that carries graphics packs, with how many ("2 graphics
+    packs", `Installed::bundled_packages`). Installed and
     Latest are the installed copy's and the listing's version and revision
     (`release_text`: "4.8 (rev 3)", "1.0" for a revision of 0, "rev 3"
     without a version), and Author is the listing's author, else its
@@ -282,8 +313,8 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     Network only when it carries a learned network, and Checked when an
     installed copy's verdict is set (the same words as a mutator's, a
     compatible one reading "it fits this game"), then Size and From. The
-    built-in entry lists only Levels ("Easy, Medium and Hard") and Works
-    with ("Any mod"). A key layout says what it does before which copy it
+    built-in entry lists only Levels ("Easy, Medium and Hard"; left out in
+    Kingdoms, whose own player has none) and Works with ("Any mod"). A key layout says what it does before which copy it
     is: Changes ("12 commands"), Your changes (the player's own changes on
     it, up to three by command and key, "Patrol on Q, Cloak on K and 2
     more", from `KeyLayoutFacts::own_list`, or their count when the host
@@ -302,7 +333,7 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
   - the status line says "No oamod.yaml present" for a mod folder without
     one (`Installed::without_manifest`), installed or played. A mutator that
     is not installed names its version, including a revision of 1
-    ("Not installed · 2.0 · rev 1"). A brain to Get names its version the
+    ("Not installed · version 2.0 · rev 1"). A brain to Get names its version the
     same way. An installed brain reads Installed, and Installed · Default
     while it is the default. The built-in entry reads Built in, and Built
     in · Default while it is the default. An update's line and a queue's
@@ -340,7 +371,7 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
 
 `update_question.hpp` holds the question asked before an update that may
 stop saved games loading, and the one place its rule lives. The Library's
-Update and Update all go through it (the app's `Runtime::request_update`),
+Update and Update all go through it (the layer's `act_on_library`),
 so the screens and the tests share its words.
 
 - `asks_before_update(entry, update)` is true only for a mod
@@ -354,36 +385,42 @@ so the screens and the tests share its words.
   change shows on the row and in the Rules fact instead, before Update, and
   in the queue line after it.
 - `update_question(entry, update, playing)` writes the question, or nothing
-  when it is not asked: "Update {name}"; the heading "{name} 4.8 ·
-  revision 3 → 4" for a new revision, or "{name} 4.8 → 4.9" for a new
-  version; the body, "Revision 4 changes the game's rules. Saved games from
+  when it is not asked: "Update {name}"; the heading "{name} 4.8"
+  for a new revision, or "{name} 4.8 → 4.9" for a new version; the body, "Revision 4 changes the game's rules. Saved games from
   revision 3 won't load under revision 4. Revision 3 is kept, and Roll back
   brings it back.", or for an unknown rules hash "OA can't tell whether
   revision 4 changes the game's rules. …", with "It finishes when you leave
-  {name}." for the mod being played; and the facts Rules ("9c1f 4e0b →
-  51d2 07aa", or "unknown") and Download (`size_text`).
+  {name}." for the mod being played; and the fact Download
+  (`size_text`).
 - `update_all_question(entries)` writes Update all's one question over the
   entries whose updates ask, or nothing when none does: "Update all", and
   "N updates change the game's rules: …", naming up to three, then "and N
   more" ("1 update changes …" for one). The others start at once.
 - `update_prompt(question)` makes the kit question that asks it: the
-  heading, the body and each fact ("Rules: …") as its paragraphs, then Not
-  now (`not-now`) and Update (`update`), Not now marked at first and
-  answering Escape, B and N, Update with the primary look. Its word is the
+  heading, the body and each fact ("Download: …") as its paragraphs, then Not
+  now (`not-now`) and Update (`update`), Not now marked at first,
+  Update with the primary look. Its word is the
   kit's default, so automation lists `oa.prompt.not-now`,
   `oa.prompt.update` and `oa.prompt.body`.
 
-### The questions about the mod played
+### The questions about the game and the mod played
 
 `mod_questions.hpp` holds what the app asks and tells over the Library
-about the mod the game plays, as kit questions whose word is the kit's
-default (`oa.prompt.<id>` to automation):
+about the game and the mod it plays, as kit questions. Those about the mod
+have the kit's default word (`oa.prompt.<id>` to automation):
 
+- `switch_game_question(library, target)`: what Play on Games asks before it
+  leaves the game whose row is marked as playing (`oa.game-switch.<id>`).
+  Kingdoms' Settings has no row to read and calls
+  `switch_game_question(target, playing, text)`. Both ask
+  with Cancel (`cancel`), marked at first, and Play (`play`), primary. A full
+  game reached from the other game names the game that closes. A demo says
+  the current game will close and names the demo that will start. Play on
+  the full game from its own demo shows the full game's name alone.
 - `switch_off_question()`: Switch off's **SWITCH MOD**, "Switch to No Mod
   now? The game reloads its data for the new mod and returns to the main
   menu. Your other settings are kept.", with Cancel (`cancel`), marked
-  and answering Escape, B and N, and Switch (`switch`), primary, which Y
-  answers;
+  at first, and Switch (`switch`), primary.
 - `switch_refused_note(reason)`: why Play now could not switch, under the
   same title, with OK (`ok`);
 - `roll_back_question(title, from, to, playing)`: Roll back's **ROLL BACK
@@ -411,12 +448,18 @@ app removes the folder (`Runtime::library_uninstall`,
   (`Installed::playing`) and for a language pack the game shows its words
   from (`Installed::in_use`), and the question for every other installed
   package.
+- While the app removes or rolls back a package whose files another program
+  holds, `Inputs::changing` names it: its status line says "Uninstalling" or
+  "Rolling back", its buttons are off, and no other package can be
+  uninstalled or rolled back.
 - `uninstall_question(entry, folder)` makes the kit question: "Uninstall
   {name}", "Uninstall {name}? Its folder, {folder}, is removed." with ",
   and with it the copy Roll back keeps." when a copy is kept, then "Get
   installs it again." for a package a registry lists, or "No registry
   lists it, so the Library cannot get it again."; Cancel (`cancel`) marked
-  and answering Escape, B and N, and Uninstall (`uninstall`) primary. Its
+  at first, and Uninstall (`uninstall`) primary.
+  Uninstall is the accent button of a package a registry lists. For one the
+  Library cannot get again Cancel is, and Uninstall has the danger look. Its
   word is the kit's default, so automation lists `oa.prompt.cancel` and
   `oa.prompt.uninstall`. `uninstall_question(library, entry, folder)` is
   the same question, and for a mutator other installed mutators need it
@@ -424,8 +467,8 @@ app removes the folder (`Runtime::library_uninstall`,
   be switched on until it is back. For the default brain it adds, before
   that last paragraph, "It is your default computer player: new computer
   seats go back to the built-in player." The host uses this form. After
-  the folder is removed, uninstalling the default erases
-  `open-annihilation.brain.default`. The answer and the removal are
+  the folder is removed, uninstalling the default erases the shared
+  default brain preference. The answer and the removal are
   unchanged.
 - `uninstall_notice(entry, step)` makes the notice for a package in use,
   and `uninstall_failed_notice(name, problem)` the one for an uninstall
@@ -439,6 +482,11 @@ app removes the folder (`Runtime::library_uninstall`,
 with the local day and minute it was recorded and its map's picture, the
 kinds extensions register, today, how far the folder has been read, and the
 recording setting). Its state is `Library::replays` (`ReplayView`).
+A replay with a `title` shows it in place of its map, and one with a `refusal`
+shows that sentence as why it cannot be watched. A game that cannot export its
+recordings, or has none on Core Prime, clears `export_offered` or
+`core_prime_offered`, and the section leaves those controls out; without
+Core Prime there is one list, so the switch over it goes too.
 
 - `Tab::replays` is second, after Active. It lists no package: `visible` is
   empty there and no entry is selected. `tab_count` counts this month's
@@ -486,7 +534,8 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
   `replay_note` (a delete the trash refused, then a damaged file's two
   sentences, or the game's refusal),
   `replay_buttons` (Watch, off for a damaged file and in a game; Watch from,
-  beside Watch once a Watch was left part way, naming that time, including
+  beside Watch when `resume_offered` is set and a Watch was left part way,
+  naming that time, including
   when Watch restarts to play another release or to turn content on, which
   starts where the replay was left, and not beside Check for updates, or
   while the replay's packages are being fetched (the button then reads Cancel);
@@ -495,7 +544,7 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
   `delete_replays_question` (the question Delete replay asks: "Delete this
   replay?" with the replay's name, day, time and length, or "Delete these
   {count} replays?", then where they go, the system's trash or deleted for
-  good where there is none; Cancel, marked and answering Escape, and Delete
+  good where there is none; Cancel, marked first, and Delete
   replay or Delete replays in the danger look), `refuse_replay` (the game's refusal,
   shown while that replay is selected).
 - `replay_empty` says what the section shows with no row: no replays yet and
@@ -516,14 +565,31 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
 
 - `library_layout(library, state, frame, fonts)` returns the display list of
   the Library in a frame's window (`window_size`: 480 by 324, 720 by 486 or
-  960 by 600 points, never larger than the frame), from its top left corner:
-  - **The Replays section** (`library.tab.replays`, second in the section
+  960 by 600 points, never larger than the frame, and the whole area of a
+  phone's, `Frame::phone`, whose buttons, rows, tabs and menu items are
+  `kit::touch_target` high), from its top left corner:
+  - **Games** (`library.tab.games`) lists Total Annihilation, its demo,
+    Total Annihilation: Kingdoms and its demo. Each card puts the game's
+    name above the state and any known version. The running game has
+    the Playing pill. An installed game offers Play, a missing full game
+    Locate… and a missing demo Install. A download shows its progress
+    and offers Cancel. Until it finishes, the other actions stay off.
+    A double click on a game's button counts as one press, so one on
+    Install does not land on Cancel.
+    A match or a launch with a fixed game disables every action and
+    explains why in the footer. A host that provides only Games sets
+    `Inputs::games.only_section` to omit the other sections and refresh.
+    The host supplies the four rows and handles `ScreenResult::game`.
+    A running game that is none of the four (`Inputs::games.running`) has a
+    card of its own above them, with its name and Playing and no button.
+  - **The Replays section** (`library.tab.replays`, third in the section
     list, its film frame drawn as a picture of its own at the canvas's
-    pixels): its four filters under the divider (`library.filter.this-month`,
-    `.older`, `.kept`, `.imported`), the heading and the search, a bar with
+    pixels): the heading and the search, its four filters
+    (`library.filter.this-month`, `.older`, `.kept`, `.imported`), a bar with
     the kind menu (`library.replays.kind`) and the sort menu
     (`library.replays.sort`), then the list and, at Regular and Large, the
-    selected replay's card. The list groups its rows under each day's
+    selected replay's card. The filters and the bar are left out while
+    nothing is recorded. The list groups its rows under each day's
     heading and scrolls with its bar; `reveal_row` brings a row into view.
     Each row (`library.row.replay.<n>`, a list item checked while marked,
     read as `replay_reading`) shows the map's picture or a plain tile, the
@@ -603,11 +669,19 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     Under the pills the padlock and `ActiveContent::lock` ("The command
     line chose this run's mod, which needs Campaign.", naming every locked
     pill) stand in the lock colour, wrapped beside the padlock, above the
-    hint. No pill is locked during a game, while `--content` named the
+    hint. A game that plays every expansion it has sets
+    `ContentSnapshot::fixed`: the tile shows only those that are on, filled
+    and without a press, and says they are always on, or that none is
+    installed. Change… switches between the full game and demo through
+    Games unless the command line chose the game. A package that
+    needs an expansion that is not there says "Needs Iron Plague · not
+    installed", with no Turn on. No pill is locked during a game, while `--content` named the
     choice or while the mod is chosen in the game. The mod tile has a large badge, the name,
     the version and revision and the author, with Playing as a pill on the
     title's line at the top right, or No Mod with an em dash and "Total
-    Annihilation as it was made" and no pill.
+    Annihilation as it was made" and no pill. Change… on No Mod opens
+    Mods. Change… on Language opens Languages on the language in use.
+    Both clear the previous search and show All.
     While a mod is played, Unload mod
     (`library.active.unload`, kind `button`, text "Unload mod") sits at the
     mod tile's bottom right. It is accent while it can act and plain while
@@ -627,8 +701,13 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     accent and lighter while hovered. A minimap is
     fitted in its square, centred, and the letterbox is the list's well
     colour. Badge, title and lines start
-    at the top of the tile, a space in from its edges, with the same space
-    below the last line or the button. A tile's lines are spaced as
+    at the top of the tile, `row_gap` in from its edges, with the same space
+    below the last line or the button. Tiles stand `row_gap` apart, a
+    heading a space over its tiles and two spaces under the group above.
+    Change… stands beside the words only while the title is whole there, and
+    a title wider than the tile takes up to three lines (`tile_form`). A pill the
+    title leaves no room for, such as a language's "Built in" at Compact, is
+    a line under it. A tile's lines are spaced as
     Settings spaces a row's label and its hints: a line in the small font
     `hint_gap` under the title, and each next one a hint's step under it
     (`hint_gap` at least on a map tile), and a pill on the title's line
@@ -667,24 +746,27 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     added). The initials stay while the picture is missing. A registry with
     `shipped_logo` draws the logo the game ships and is never fetched. Its
     heading (the title, or the short name when the title is empty), its
-    address, when it was last read (`registry_refresh_line`: "refreshed 5
-    min ago", "never refreshed", or "couldn't reach · 2 h ago"), its
+    address, when it was last read (`registry_refresh_line`: "Refreshed 5
+    min ago", "Never refreshed", or "Couldn't reach · 2 h ago"), its
     description when it has one, and its subtitle (`registry_subtitle`:
-    how many packages, "not reviewed" for one the player added, and how
+    how many distinct package listings this game shows from that registry,
+    "not reviewed" for one the player added, and how
     many mirrors). The key icon is the kit's key glyph in the icon square
-    (`state_icon_side`) at the right of the title band; resting on it
+    (`state_icon_side`), in a row under the heading after Built in and the
+    maker's mark; resting on it
     shows a card headed "Signing key" or "Signing keys", each fingerprint
     and full public key, and "built in" or "added
     by you", and pressing it asks for nothing. REFRESH, a row's small
     secondary button with the kit's refresh arrow before its word, sits
-    beside the switch and asks the host to refresh that registry
+    beside the switch at the heading's right, or under the heading where it
+    would not keep its words whole on two lines, and asks the host to refresh that registry
     (`Action::refresh_registry`); it is greyed while the registry is off
     or already being asked, and the refresh mark beside it turns while it
     is. When the ask reads a catalogue the mark shows a check
     (`ButtonLook::check_ms`) and then the arrow; a failed ask leaves the
     arrow. The Off/On switch is the kit's switch: a press anywhere on it
     flips it, Left turns it Off and Right On. A built-in registry has a
-    neutral Built in pill on the title's line, at its right. REMOVE and
+    outlined Built in pill under its heading. REMOVE and
     ADD MIRROR… sit under the subtitle for one the
     player added. A note under the last card (`registry_note`) names the
     built-in registries by their short names, and a refusal
@@ -707,28 +789,33 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     list is Settings' section list: a row is 19, 25 or 32 points
     (`SectionNav`, the same numbers as Settings' `NavMetrics`), with an icon
     of 9, 14 or 16 points, and the open row filled with the lime bar.
-    Filters and tags follow under a divider, indented 12 points. A count
+    Every tab has an icon no
+    other has (`tab_icon`), of the kit's tag and state icons and the
+    Library's own pictures, each filling the icon's square one way. A count
     after a word is drawn in the hint colour; the control's text still
-    reads the word and the count in brackets ("Mods (11)"). When the widest
+    reads the word and the count in brackets ("Mods (12)"). When the widest
     tab's full name does not fit beside its icon, the icons are left off.
-    When the tabs, filters and tags are taller than the list, it scrolls,
+    When the tabs are taller than the list, it scrolls,
     and the open tab is brought into view when that tab opens. The heading
     over the content is the open tab's name in capitals, in the small font
     with the heading's tracking, and on a catalogue tab the search sits at
     that row's right at `control_height` (28/34/38), as Settings' buttons
-    are. Active and Registries have no catalogue search, and their heading
+    are. Games, Active and Registries have no catalogue search, and their heading
     is one small line. The Active tab's maps search is also
-    `control_height`. Buttons are `control_height` (28/34/38) in the footer,
+    `control_height`, and is left out while no map is installed. The heading
+    row stands `heading_margin` (10) under the header's rule at every size,
+    as Settings' headings do. Buttons are `control_height` (28/34/38) in the footer,
     on the Updates line and over the Registries cards, and the footer
     itself, a rule and a band of `window_footer_height` (48) at Regular and
     Large, and at Compact the controls with a space above and below (36),
-    with its stacked parts a space apart, so the list keeps five of its
-    36-point rows in a 480 by 324 window. Regular and Large stack them
+    with its stacked parts a space apart, so the list keeps four of its rows in a 480 by 324 window, under the
+    filters (`add_filter_row`: a pill each at `filter_chip_height`, then the
+    tags' drop-down, going on to a second line where they do not fit; Compact's drop-down
+    stands at the heading's right). Regular and Large stack them
     `row_gap` apart. The header is Kit 2's window header
     (`window_header_height`, 36, through `HeaderLook::height`) at Regular
     and Large; Compact keeps the kit's Compact band (26), since ten points
-    more would cost its list a row and leave the Active page's lowest
-    controls over the footer's, where no arrow passes them.
+    more would cost its list a row.
   - The type, the rhythm, the chips and the buttons are Settings'. A
     button is one of Settings' buttons: its caption in the regular font,
     as wide as its words with two spaces either side and at least twice
@@ -739,8 +826,13 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     (`small_line`, and `tall_hint_line_gap` more in the modern fonts), the
     tags `slider_gap` under the lines, and Settings' `row_padding` above
     and below the words (a space at Compact). A hairline in the rule
-    colour stands between two rows. A Large list none of whose rows shows a
-    chip keeps Regular's height. A chip, the tags under a row, the state
+    colour stands between two rows. The rows grow together until whole ones
+    fill the pane to its foot, whatever the list holds, so both games' rows
+    are one height. A Get or an Update stands in a square button of the
+    control height (`ListRowLook::icon_button`). A name too wide for its
+    line takes a second one (`ListRowLook::title_lines`), and what stands
+    beside it in words goes under it (`make_name_room`), and the details'
+    name as many as it needs. A chip, the tags under a row, the state
     on a row and in the details, the expansion pills and the pill on a
     tile's title line, is the small font's line and a space high, with
     Settings' `label_gap` either side of its words; a package's tag is
@@ -749,16 +841,19 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     Settings' cards keep theirs, and a fact's lines a hint's step apart,
     the facts a space further.
   - **Compact** shows a list page: the header (the mods icon, the plates
-    over drive bays, "LIBRARY", this build's version, and a refresh icon
+    over drive bays, "OPEN ANNIHILATION LIBRARY", or "LIBRARY" alone where
+    the title would be cut, this build's version, and the Refresh button
     at the top right; "offline" in the lock colour beside it when the last
     refresh could not reach a registry),
-    the section list (the nine tabs with their full names and All counts,
-    "Active", "Mods (11)", "Maps (2)", "Languages (2)", "Updates (15)",
-    "Registries (2)", then the open tab's filters and tags under a divider;
+    the section list (the twelve tabs with their full names and All counts,
+    "Active", "Mods (12)", "Maps (2)", "Languages (7)", "Graphics (1)", "Updates (15)",
+    "Registries (2)";
     the list scrolls when they do not fit, and shows the open tab when that
     tab opens), the heading and, on a catalogue tab, the search at its
-    right (All, New, Installed and Updates with their counts, "All (11)",
-    and each tag, "balance (3)"), on the
+    right when the tab has entries. A search adds the number of matches
+    to the heading. The field's hint is the tab's words or "Search" where those would be cut,
+    the filters (All, New, Installed and Updates with their counts, "All (12)")
+    and the tags' drop-down, each tag "balance (3)", on the
     Updates tab "{n} updates" and Update all on a line over the list, the
     list of Kit 2's 36-point rows (`Metrics::row_height`: the name, then the version, size and an
     added registry's name, and the state's icon: a download arrow for Get,
@@ -774,14 +869,16 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     line, the byline, the summary in at most three lines, the package's tags
     as tag pills under it, the short facts in label and value columns,
     the playing note, and in the footer the first three actions, More
-    holding the rest, and BACK. BACK returns to the list and keeps its tab,
+    holding the rest, and BACK. The actions wrap clear of BACK. A tag pill
+    returns to the list filtered by that tag, including for local packages.
+    BACK returns to the list and keeps its tab,
     filter, search, scroll and row. The list page's button stays CLOSE;
   - **Regular** shows "OPEN ANNIHILATION LIBRARY" and "v0.8.0", the same
     refresh icon, the same section list, the heading and a search up to
     240 points wide at its right, on Updates "{n} updates" and Update all
     on a line over the list, and a list of
-    rows at least Kit 2's 40 points (the name and byline, the summary, the version over the
-    size, the state's icon) as wide as the content left after a 280-point
+    rows at least Kit 2's 40 points (the name and byline, the version and
+    size under them as at Compact, the state's icon) as wide as the content left after a 280-point
     details floor. The details sit in a bordered card (a 40-point badge beside the
     name, its state's icon and the status line, the summary in at most six lines, the package's tags as tag pills under it, the long facts,
     the playing note, which scroll, and under them the actions as Settings
@@ -792,13 +889,10 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
   - **Large** shows Regular's header, section list and heading. The list
     is at most 400 points, of Kit 2's 44-point rows of three lines (the tags
     as chips under the summary), on Updates under "{n} updates" and Update
-    ALL, and the details take the rest in the same card. Every filter and
-    tag is a stop, so Tab walks them and then the list, while Up, Down,
-    Home, End and the page keys walk the section list and the view follows;
-    a newly chosen or newly focused entry is brought into view once, and the
+    ALL, and the details take the rest in the same card. Where the section list scrolls, a
+    newly opened or newly focused tab is brought into view once, and the
     wheel, the scroll bar and a finger then scroll past it
-    (`ScreenState::filters_scroll`, `filters_chosen`, `filters_stop`,
-    `filters_focused`). Brains and Keys use the large row
+    (`ScreenState::sections_scroll`, `section_shown`, `section_focused`). Brains and Keys use the large row
     at Regular too.
 
   A key layout's row says what it does: its name and author, its summary,
@@ -833,7 +927,8 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
   line, then What moves is left out.
 
   A badge is the package's picture, or its letters (`badge_letters`: a
-  word's first three, or the first of up to three words) in the kit's ink
+  word's first three, or the first of up to three words, with brackets
+  and underscores separating words) in the kit's ink
   for the accent (`colour::on_accent`) on `colour::hint`, which reads at
   every class, at 28 points in every class's rows and 40 in the
   details. A mutator's picture is its listing's
@@ -854,12 +949,13 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
   Those words use the lock colour. At Compact they follow the title as
   "· {words}" in the lock colour. The built-in row reads Built in where a
   package reads its version. An unfit brain is not dimmed, and Get stays on.
-  On the Mutators tab the section list's tag entries and the
-  details' tag pills show those eight icons beside the label. A tag outside
+  On the Mutators tab the details' tag pills show those
+  eight icons beside the label. A tag outside
   the eight draws no icon, and a mod's, map pack's or language's tag never
   does. Compact's mutator details page puts the 40-point badge beside the
-  name, and the header stays Library and Mutators; a mod's Compact details
-  page is unchanged. A fact marked bad is drawn in the danger colour. The Rules and From facts are shown
+  name, and the header stays Library and Mutators. In Kingdoms the other
+  packages, apart from map packs, show the badge beside the status on
+  their Compact details page. A fact marked bad is drawn in the danger colour. The Rules and From facts are shown
   whole at every class; the other facts take at most two lines at Compact
   and three in the details pane. The list and the details scroll, each with
   the kit's scroll bar while it holds more than it shows. A press on a
@@ -874,11 +970,12 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
   entry it is for, and whether to draw again):
   - **Keys** (`kit::Key`): Tab and Shift+Tab follow the declared order: the
     tabs, the search, the filters, Update all and the list, the details'
-    tag pills and actions, the footer's buttons (on Active, the tabs and the footer's
-    buttons alone; on Registries, the tabs, each registry's key icon,
-    REFRESH, switch, REMOVE and ADD MIRROR…, ADD REGISTRY…, and the
-    footer's buttons); on a catalogue tab the filters and tags come after
-    the search; on Compact's details page, the tag pills, the
+    tag pills and actions, the footer's buttons (on Active, the tabs, the tiles, the
+    map search and matched map links when present, and the footer's
+    buttons; on Registries, the tabs, each registry's REFRESH,
+    switch, key icon, REMOVE and ADD MIRROR…, ADD REGISTRY…, and the
+    footer's buttons); on a catalogue tab the filters and the tags'
+    drop-down come after the search; on Compact's details page, the tag pills, the
     actions, More and Back. The arrows move by where controls sit (`kit::key`). On
     the list, Up and Down move the selection and keep the focus there, and
     past its first or last entry the focus leaves it, as it leaves a kit
@@ -911,34 +1008,43 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     its reach in the list or the details scrolls that pane and presses
     nothing. A press outside an
     open drop-down only closes it. The wheel over the section list scrolls
-    it when the tabs, filters and tags do not fit, and otherwise scrolls
+    it when the tabs do not fit, and otherwise scrolls
     the pane under the pointer, or an open drop-down's items.
 - Every control is named for automation (the OA layer lists each as `oa.`
   and its name):
-  - `library.tab.active`, `library.tab.mods`, `library.tab.maps`,
+  - `library.tab.games`, `library.tab.active`, `library.tab.replays`,
+    `library.tab.mods`, `library.tab.maps`,
     `library.tab.mutators`, `library.tab.brains`, `library.tab.keys`,
-    `library.tab.languages`, `library.tab.updates` (every tab after Active
+    `library.tab.languages`, `library.tab.graphics`, `library.tab.updates` (every tab after Active
     reads its title and its count in brackets: "Updates (2)"; Active stays
     "Active"), `library.tab.registries`;
+  - `library.games.<game>.name`, `.state` and the button `.play`,
+    `.locate`, `.install` or `.cancel`. Each button reads its action and
+    game. The games are `totala`, `totala-demo`, `kingdoms` and
+    `kingdoms-demo`. `library.games.lock` is the lock message and
+    `library.games.verification` reads the address and code if needed.
   - the groups that are one stop each, listed after the controls:
-    `library.tabs` (the tab-list role), `library.filters`, `library.tags`,
+    `library.tabs` (the tab-list role), `library.filters`,
     `library.expansions` (the Active tab's pills), `library.detail-tags`
     (a package's tag pills) and `library.replays.source` (the Replays
     switch, the tab-list role), each a list whose parts give their place in it;
     `library.search`;
   - on the Registries tab `library.registry.<id>` (its halves `.off` and
     `.on`), `.key` (its text the fingerprints, one a line) and `.refresh`,
-    and for a registry the player added `.remove` and `.add-mirror`; the
+    and for a registry the player added `.remove` and `.add-mirror`. In
+    Kingdoms each added mirror has `.mirror.<index>.remove` from zero. The
     labels `.address` and `.refreshed`; `library.add-registry`; the labels
     `library.registries.note` and `library.registries.notice`;
-  - the section list's entries `library.filter.all`,
+  - the filters over the list `library.filter.all`,
     `library.filter.new`, `library.filter.installed` and
     `library.filter.updates`, their text the filter and its count ("All
-    (11)"); the tags' entries `library.tag.<tag>` (a world tag's text its
+    (11)"); the tags' drop-down `library.tags` and its items
+    `library.tags.all`, which lets the chosen tag go, and
+    `library.tags.<tag>` (a world tag's text its
     world's name and its count, "water (1)"), the world tags last under the
     heading WORLD, which is not named, marked or pressed; a tag under the description is
     `library.detail.tag.<tag>`, a tag pill, and pressing it chooses
-    that tag as the filter row does. A world tag (`world_tag`, `world-`
+    that tag as the drop-down does, and lets it go when it is chosen. A world tag (`world_tag`, `world-`
     and a name) shows its world's name wherever a tag shows (`world_name`:
     `world-ice` is "ice"), comes after the other tags (`tags_in_tab`), and
     a search finds it by that name or by the whole tag;
@@ -961,7 +1067,7 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     registry can be asked, while one is being asked and during a game),
     `library.details`, `library.back`, `library.close`;
   - the labels `library.status`, `library.queue`, `library.note`,
-    `library.from` and `library.rules`: controls of kind `area` that are
+    `library.from`, `library.fact.checked` and `library.rules` are controls of kind `area` that are
     neither enabled nor focusable, whose text is the words shown (the From
     fact's long value, and the Rules fact's value whole, short at Compact
     and long at Regular and Large);
@@ -986,11 +1092,13 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     scrolled out of the area. At most 4,000 maps are named.
 - `focused_field(state, list)` gives the search field while it has the
   focus, over which a host keeps the system's text input started.
-- `focus_tab_search(library, state)` gives the open tab's search the text
-  focus, shown: the catalogue search, or the Active tab's maps search; the
-  Registries tab has none. A host calls it as it opens the Library; a tab
-  opened inside it, by the pointer, a finger, Ctrl+Tab or the controller,
-  does the same, while a key on a tab keeps the focus there.
+- `focus_tab_search(library, state)` focuses the Games entry on opening,
+  so Tab takes the first enabled action. The other sections focus the
+  catalogue search or the Active tab's maps search. Registries has none,
+  and neither has Active while no map is installed: no control is focused
+  there. A host calls it as it opens the Library; a tab opened inside it,
+  by the pointer or a finger goes to the search if present. Keys and
+  controller shoulders keep the visible focus on the selected tab.
 
 ## State
 
@@ -999,7 +1107,7 @@ browsing state and selection. The model keeps nothing else between calls.
 The screens keep their hover, press and focus, the panes' scroll and the
 wheel's carry, the search field, the open drop-down and the Compact details
 page in the caller's `ScreenState`. The section list's scroll is
-`filters_scroll`. The input reads where the screen's
+`sections_scroll`. The input reads where the screen's
 controls and panes are from the display list it is given, the one the
 screen shows. A display list's badges point into the model's inputs, and
 stay valid until the model's next refresh.
@@ -1107,8 +1215,12 @@ that button. Automation reads `library.action.get-with`, `oa.prompt.cancel`,
 
 ## Tests
 
+`ui-library-layout` draws every tab's icon and finds twelve different ones of
+one size, fills each list to its pane's foot, reads long names whole, and
+walks the pages with nothing on them: no update, and no registry reached.
+
 `ui-library` walks the Replays section's model over a fixture of seven
-replays (`screen_fixture::replay_library`): Replays second and its count,
+replays (`screen_fixture::replay_library`): Replays third and its count,
 the order and the days, each filter and its count, the kind menu with an
 extension's kind, the search by planet, mod and players, each sort, marks
 with Ctrl and Shift, the buttons for a damaged and a kept replay, the rows'
@@ -1169,7 +1281,7 @@ without an update, played with and without one, a blocked update, and each
 queue phase with its status line and button; every reason Get or Update is
 off and their order; installed entries never blocked; built-in and added
 registries, two registries with one key, and a key installed from another
-registry; the Library opening on Active; tabs, Mutators between Maps and
+registry; the Library opening on Games; tabs, Mutators between Maps and
 Brains and Brains between Mutators and Languages, each of those opening on
 All, each tab's own filter, the
 Updates tab's filters across every kind, and tags with their counts; the
@@ -1181,7 +1293,7 @@ getting with its note naming the mods, an unmet prerequisite that does
 not block, the eight tags ahead of any other id, and each tag's label,
 an unknown id and a different case left as written; the Brains tab's
 built-in computer player first, marked Default until Steady Commander is,
-left out of every count and off every other tab, a listing alone, a brain
+counted on All and Installed and off every other tab, a listing alone, a brain
 installed alone, one matched with an update and one without, an update
 beside a mod's, why a brain does not fit (Ridge with no mod and with
 ridge@28, Core Contingency off and on, an engine range, and one that
@@ -1228,7 +1340,7 @@ verdict state's words and mark from `verdict_of_record`, the counts'
 summary, no Checked fact and no Check with this mod when the verdict is
 unset, Ridge Walls' Works with marked while No Mod is played with Get
 still on, an incompatible verdict marked and still offered Update and
-Check with this mod, the status "Not installed · 2.0 · rev 1", and no
+Check with this mod, the status "Not installed · version 2.0 · rev 1", and no
 Roll back even with a kept copy; the Rules fact for an unchanged, changed and unknown rules
 hash in both lengths; status lines, "Update available" for an update
 that names no revision, bylines with a maker and with none, and
@@ -1269,7 +1381,10 @@ checks that every part lies inside the window; that no two controls or
 press areas meet; that every action of the selected entry is a control
 (at Compact on its details page, More open), Update all over the list
 on the Updates tab beside the Mods tab's filters, the refresh icon and Close;
-that the Active tab is first, has no search, filter, list or Details,
+that Games is first, with four complete titles, actions at least
+44 points across and high, the match lock, installation, verification,
+failure, Cancel, and release over a finished download doing nothing,
+that Active has no catalogue search, filter, list or Details,
 reads its mod, language and maps as labels, shows Playing and Built in
 as pills, lists each installed map rather than each pack, and while a mod
 is played puts Unload mod in Tab's order with the tabs, each visible From
@@ -1284,8 +1399,7 @@ map's name, players, size and description, that a minimap not
 yet decoded is a placeholder and then the picture, and that a one-map pack's title is the link to its pack with no From line while a pack of several keeps its From line, and that the link
 opens Maps with that pack selected and its row in view; that the Registries tab lists each registry on a card, its heading the
 title, its switch, key icon and REFRESH, its address, refresh time and
-description, a neutral Built in pill on the title's line for one that
-ships with the game, REMOVE and ADD MIRROR… only for one the player
+description, an outlined Built in pill under the title for one that ships with the game, REMOVE and ADD MIRROR… only for one the player
 added, and ADD REGISTRY… at the top right above the cards, with no
 search or Details; that resting on the key
 icon or focusing it shows that registry's fingerprints and public keys,
@@ -1321,8 +1435,8 @@ press, the header's close mark to the right of refresh asking what CLOSE
 asks, the wheel and a finger's drag, the scroll bars of the Compact list,
 the Regular details, the Compact details page and the Registries tab
 dragged by the mouse and by a finger, typing and Backspace, the
-section list's filters with their counts, each tab keeping its filter, New's
-entry, the tag entries, More, and the
+filters over the list with their counts, each tab keeping its filter, New's
+entry, the tags' drop-down, More, and the
 Active tab with forty more maps: the four tiles take no press on their
 labels, and on Compact the page scrolls as one by the wheel, a finger, its
 scroll bar, the page keys, Home, End and the right stick until four map
@@ -1344,7 +1458,7 @@ and the modern fonts beside the test, Compact in the 640x480 window at
 1x, Regular in 1920x1080 at 2x (960 by 540 points; at Auto that window is
 Large at 1x, as 1280x720 is, and Regular is 800x600) and Large in
 2560x1440 at 2x, Compact's details
-page, the Active tab at Compact, Regular and Large, Compact scrolled to
+page, the Games and Active tabs at Compact, Regular and Large, Compact scrolled to
 its maps, with many maps at
 Regular, and at Compact while the command line chose a mod that needs
 Campaign, whose pill is locked, the Updates tab at Compact and Large, the Registries tab at
@@ -1366,12 +1480,13 @@ author is Open Annihilation, so the card shows the app icon under its key,
 the plates filtered down, or the drawn plate when no icon has been given.
 The Languages picture, on that drawing
 only, sets the fixture language pack Portugues (Brasil) to author
-"OA team" and adds an installed copy, so the row shows that mark
-under its check. The built-in languages lead that list, each marked
-Built in. `library-languages-zh-compact.png` is the same window with
+"OA team" and adds an installed copy. The built-in languages lead that
+list, each marked Built in, and fill the picture; the packs are further
+down. `library-languages-zh-compact.png` is the same window with
 简体中文 installed and in use, on its details page.
 `oa-ui-library-draw-test --data --frames DIR` also writes
 `library-compact.png`, `library-regular.png`, `library-large.png`,
+`library-games-compact.png`, `library-games-regular.png`, `library-games-large.png`,
 `library-details-compact.png`, `library-active-compact.png`, `library-active-compact-maps.png`,
 `library-active-regular.png`, `library-active-large.png`,
 `library-active-many-regular.png`, `library-active-locked-compact.png`,
@@ -1397,7 +1512,7 @@ and "Not compatible with this mod" are on the list.
 - An update that cannot be installed is described with the detail its
   update note carries, as the app wrote it; the model does not reread the
   catalogue for it.
-- The OA layer's Library screen ([src/app](../../app/README.md#the-library))
+- The OA layer's Library screen ([src/totala/app](../../totala/app/README.md#the-library))
   fills the inputs, places the window and maps the keyboard's own keys to
   `ScreenCommand`; the controller's Y, X, LB, RB and right stick do not
   reach `library_command` and `library_stick` yet.

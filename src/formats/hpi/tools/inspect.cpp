@@ -3,6 +3,7 @@
 
 // Emits HPI listings and effective-file winners for comparison with an
 // independent HPI reader. A format cross-check only.
+#include "oa/base/fnv1a.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/platform/files.hpp"
 
@@ -13,18 +14,6 @@
 #include <string>
 
 namespace {
-
-constexpr uint64_t kFnvOffset = 14695981039346656037ULL;
-constexpr uint64_t kFnvPrime = 1099511628211ULL;
-
-uint64_t fnv(const std::vector<uint8_t>& bytes) {
-    uint64_t hash = kFnvOffset;
-    for (const auto byte : bytes) {
-        hash ^= byte;
-        hash *= kFnvPrime;
-    }
-    return hash;
-}
 
 std::string lower(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(), [](char c) {
@@ -50,7 +39,9 @@ int list(const char* path) {
                       oa::base::bytes::DecodeCode::not_found, 0, "unreachable"
                   });
         if (bytes.ok())
-            std::cout << std::hex << fnv(*bytes.value) << std::dec;
+            std::cout << std::hex
+                      << oa::base::fnv1a::bytes64(oa::base::fnv1a::basis64, *bytes.value)
+                      << std::dec;
         else
             std::cout << bytes.error.message;
         std::cout << '\n';

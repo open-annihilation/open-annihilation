@@ -1,0 +1,8 @@
+Total Annihilation: Kingdoms
+Archives mounted: 16
+Terrain: @map@, @cells@ cells
+StartPos1: @start@ cells
+@drawn@
+View: 1280x960 at @view_at@ pixels
+Colours: palettes/@kingdom@.pcx
+Ground textures only. No match was started.

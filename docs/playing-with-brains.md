@@ -12,8 +12,8 @@ replacement, and it is not the default. What a brain may do is
 The Library's **Brains** tab lists the brains the registries offer and
 the ones you have installed. The built-in computer player is listed
 first. Its name is **Built-in computer player**, and the line under it
-reads "Open Annihilation's own computer player. It plays as Total
-Annihilation's does." While it is the default, its status is
+reads "Open Annihilation's own computer player. It plays as the original
+game's does." While it is the default, its status is
 **Built in · Default**. While it is not, the status is **Built in**. It
 cannot be removed: the details offer **Use by default** only while it is
 not already the default, and **Open in Brain Lab** ([below](#brain-lab)).
@@ -59,7 +59,18 @@ built-in player on purpose.
 
 ## A computer seat's brain
 
-On the skirmish setup, when a brain is installed, each **Computer** row's
+In **Kingdoms**, open **Play the Machine** or a network room. Each computer
+player you add has a drop-down arrow at the right end of its row. Press it to
+open the brain menu. Point at the arrow and the line at the foot of the room
+names the brain and its level. A brain with a single level, such as Classic
+Kingdoms, shows its name alone. In a network room the arrow is dim for a
+computer player on another machine, and still names its brain.
+Choose **Built-in computer player** to go back to the game's own player,
+which has no levels in Kingdoms.
+**Classic Kingdoms** is always in the menu. It is that same player written
+as a brain, and comes with the game. It plays the same way.
+
+In **Total Annihilation**, when a brain is installed, each **Computer** row's
 own Player button names the seat's brain: **Computer**, the room's own
 word, for the built-in player, or the brain's name, cut with "..." where
 it is longer than the button. A notch at the button's right end marks it.
@@ -73,7 +84,7 @@ The brain menu is drawn as the room's own list box, under the button,
 titled "Computer player for this seat":
 
 - **Computer**, the built-in player, with the level the Difficulty button
-  sets;
+  sets (in Kingdoms, **Built-in computer player**, without a level);
 - each installed brain, with its level. The brain the seat plays has a
   tick, and its level reads "< Firm >": its arrows step the level. A brain
   that cannot play this seat is greyed;
@@ -101,7 +112,8 @@ brain cannot play, the picker opens on the built-in player and says
 
 The details name the **Level** and the brain's options. The built-in
 player's levels, while the Difficulty button owns them, sit under
-"Set by the Difficulty button: {level}". **Use for every computer seat**
+"Set by the Difficulty button: {level}". In Kingdoms the built-in player
+has no levels, and none are shown. **Use for every computer seat**
 is a switch, **Off** or **On**. While it is on, the footer reads
 "{label} · every computer seat". **Use this** hands the choice back.
 **Cancel**, and the header's close mark, hand nothing back. On a narrow
@@ -136,19 +148,32 @@ players are the built-in player.
 ## Network games
 
 The player who adds a computer seat chooses its brain, and only that
-machine runs it. In the battle room a computer row keeps 3.1c's name,
-"AI:{owner}". Its empty Resolution cell shows the OA stamp and the seat's
-brain, or the built-in player, and its Mem cell the brain's level. On the
-machine that added the seat, the name has a notch; the notch, the
-Resolution cell and a right-click on the name open the brain menu, which
-has no Get more brains... there, since leaving would leave the game. A
-click on the Mem cell steps the level, and for the built-in player steps
-its difficulty as 3.1c's own Mem cell does. The other players see the
-brain and its level in the same cells, need nothing installed, and do not
-run the script. Full awareness is flagged on the seat. The `ai.*` hacks
-still apply to the match.
+machine runs it. In Kingdoms, other Open Annihilation players see the
+same brain and level beside that computer even if they haven't installed
+the brain. Only the player who added the computer can open its menu.
 
-With nothing to show, the battle room's cells are 3.1c's own.
+In Total Annihilation's battle room, a computer row is called
+"AI:{owner}". For the built-in player, click **Mem** to cycle through
+**Easy**, **Medium** and **Hard**, even with no brains installed. You
+can do this for your own computers and, as host, for another Open
+Annihilation player's built-in computers. Make the change before you
+mark yourself ready. A locked launch can prevent changes.
+
+Without a brain installed, **Resolution** reads "n/a". Install a brain
+and your computer's Resolution cell shows the OA stamp and your choice
+of brain or built-in player. Click the cell or the notch beside the name,
+or right-click the name, to open the brain menu. The menu leaves out
+**Get more brains...** because opening the Library would leave the game.
+
+When you choose a brain, **Mem** shows its level. Click it to step
+through the brain's levels. Only the owner can change them. Other Open
+Annihilation players see the brain and its level without installing it.
+Full awareness is flagged on the seat. The `ai.*` hacks still apply to
+the match.
+
+You can host a game against one or more computer players. Once everyone
+is ready, press **Start Game**. If a [launch](command-line.md#launch-settings)
+locks the options, the room waits for a remote player too.
 
 ## When a brain stops
 

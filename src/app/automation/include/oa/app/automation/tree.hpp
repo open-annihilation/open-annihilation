@@ -7,7 +7,7 @@
 // extension window it belongs to. The tree is not part of a --fark answer.
 #pragma once
 
-#include "oa/app/automation_host.hpp"
+#include "oa/app/shell/automation_control.hpp"
 
 #include <cstdint>
 #include <string>
@@ -128,5 +128,17 @@ struct ControlListing {
     int32_t y,
     std::string_view game_hover
 );
+
+/// Reads control text the way the MCP server reports it.
+///
+/// A control's text, its label, its description, its value as words, each
+/// list row and each row's key are game text: bytes of the game's code page,
+/// or UTF-8 where a profile already sent it. Each becomes UTF-8. A masked
+/// field's text is left as the game holds it, and a label that is that text
+/// is cleared; the tree still writes that field empty. The gadgets themselves
+/// are not changed.
+///
+/// @param[in,out] controls the controls collect_controls returned
+void read_control_text(std::vector<AutomationControl>& controls);
 
 } // namespace oa::app::automation

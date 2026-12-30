@@ -1,0 +1,384 @@
+open-annihilation reference cases, format 1
+checksum e5cf9ae24bbd6320
+What the game does in fixed cases, for flying_goal_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+bearing cases 1
+goal_ref	value	goal_flags	first_change	change_count
+0:0	51948	35075	0	3
+
+bearing changes 3
+buffer	offset	value
+0	8	0x43
+0	14	0xec
+0	15	0xca
+
+radius cases 1
+goal_ref	value	goal_flags	first_change	change_count
+0:0	-721	35075	0	3
+
+radius changes 3
+buffer	offset	value
+0	8	0x13
+0	10	0x2f
+0	11	0xfd
+
+altitude cases 6
+goal_ref	value	goal_flags	goal_point[3]	game_sea	match	first_change	change_count	first_call	call_count
+0:0	17	32770	65536	77	196608	5	1:0	0	2	0	0
+0:0	-10	33	65536	77	196608	8	1:0	2	6	0	1
+0:0	12	32	65536	77	196608	4	1:0	8	4	1	2
+0:0	510	32	65536	77	196608	0	1:0	12	6	3	2
+0:0	32767	32	65536	77	196608	1	1:0	18	5	5	1
+0:0	85	32	65536	77	196608	6	1:0	23	4	6	1
+
+altitude changes 27
+buffer	offset	value
+0	8	0x0a
+0	12	0x11
+0	8	0x29
+0	12	0xf6
+0	13	0xff
+0	42	0x00
+0	44	0xfe
+0	45	0xff
+0	8	0x28
+0	12	0x0c
+0	42	0x00
+0	44	0x22
+0	8	0x28
+0	12	0xfe
+0	13	0x01
+0	42	0x00
+0	44	0xff
+0	45	0x01
+0	8	0x28
+0	12	0xff
+0	13	0x7f
+0	42	0x00
+0	45	0x80
+0	8	0x28
+0	12	0x55
+0	42	0x00
+0	44	0x5b
+
+altitude calls 7
+called	argument_count	result	arguments
+0	1	3	0:38
+0	1	22	0:38
+0	1	22	0:38
+0	1	9	0:38
+0	1	9	0:38
+0	1	1	0:38
+0	1	6	0:38
+
+follow cases 4
+goal_ref	order_ref	target_ref	goal_order	goal_owner	goal_flags	goal_radius	goal_altitude	goal_distance	order_unit	order_bound	order_link	order_token	target_definition	target_flags	unit_point[3]	unit_weapon	unit_flags	definition_traits	weapon_range	result	first_change	change_count	first_call	call_count
+0:0	1:0	2:0	1:0	939528448	32768	52	123	678	3:0	939529216	2:0	939528704	4:0	16777216	69	-800	422	5:0	134217728	0	132	0:0	0	17	0	2
+0:0	1:0	2:0	1:0	939528448	32768	52	123	678	3:0	939529216	2:0	939528704	4:0	16777216	69	-800	422	5:0	0	2048	132	0:0	17	20	2	2
+0:0	1:0	2:0	1:0	939528448	32768	52	123	678	3:0	939529216	2:0	939528704	4:0	16777216	69	-800	422	5:0	134217728	2048	0	0:0	37	20	4	3
+0:0	1:0	2:0	1:0	939528448	32768	52	123	678	3:0	939529216	2:0	939528704	4:0	16777216	69	-800	422	5:0	134217728	2048	345	0:0	57	21	7	4
+
+follow changes 78
+buffer	offset	value
+0	8	0x01
+0	9	0x00
+0	10	0x00
+0	12	0x00
+0	16	0xff
+0	17	0xff
+0	19	0x14
+0	21	0x38
+0	27	0x12
+0	29	0x38
+0	38	0x45
+0	42	0xe0
+0	43	0xfc
+0	44	0xff
+0	45	0xff
+0	46	0xa6
+0	47	0x01
+0	8	0x07
+0	9	0x00
+0	10	0x00
+0	12	0x00
+0	16	0xff
+0	17	0xff
+0	19	0x14
+0	21	0x38
+0	27	0x12
+0	29	0x38
+0	38	0x45
+0	42	0xe0
+0	43	0xfc
+0	44	0xff
+0	45	0xff
+0	46	0xa6
+0	47	0x01
+0	50	0x00
+0	51	0x00
+0	52	0x64
+0	8	0x07
+0	9	0x00
+0	10	0x00
+0	12	0x00
+0	16	0xff
+0	17	0xff
+0	19	0x14
+0	21	0x38
+0	27	0x12
+0	29	0x38
+0	38	0x45
+0	42	0xe0
+0	43	0xfc
+0	44	0xff
+0	45	0xff
+0	46	0xa6
+0	47	0x01
+0	50	0x00
+0	51	0x00
+0	52	0x64
+0	8	0x07
+0	9	0x00
+0	10	0x00
+0	12	0x00
+0	16	0xff
+0	17	0xff
+0	19	0x14
+0	21	0x38
+0	27	0x12
+0	29	0x38
+0	38	0x45
+0	42	0xe0
+0	43	0xfc
+0	44	0xff
+0	45	0xff
+0	46	0xa6
+0	47	0x01
+0	50	0x00
+0	51	0x00
+0	52	0x59
+0	53	0x01
+
+follow calls 11
+called	argument_count	result	arguments
+0	3	0	0:22	0	0
+1	2	0	0:22	2:0
+0	3	0	0:22	0	0
+1	2	0	0:22	2:0
+0	3	0	0:22	0	0
+1	2	0	0:22	2:0
+2	1	305397761	3:0
+0	3	0	0:22	0	0
+1	2	0	0:22	2:0
+2	1	305397761	3:0
+2	1	305397761	3:0
+
+seek cases 1
+goal_ref	order_ref	start_ref	delta_ref	goal_owner	goal_order	goal_flags	goal_hold	goal_heading	order_bound	start_point[3]	delta_step[3]	result	first_change	change_count
+0:0	1:0	2:0	3:0	939528448	1:0	11	234	456	54321	111	222	333	-123	456	98765	0:0	0	17
+
+seek changes 17
+buffer	offset	value
+0	8	0x00
+0	10	0x6f
+0	14	0xde
+0	18	0x4d
+0	19	0x01
+0	22	0x85
+0	23	0xff
+0	24	0xff
+0	25	0xff
+0	26	0xc8
+0	27	0x01
+0	30	0xcd
+0	31	0x81
+0	32	0x01
+0	34	0x00
+0	40	0x31
+0	41	0xd4
+
+advance cases 10
+goal_ref	out_ref	goal_flags	goal_point[3]	goal_step[3]	goal_heading	goal_unit	unit_motion	unit_definition	motion_flags	definition_rate	definition_road	definition_water	result	first_change	change_count
+0:0	1:0	0	2147483640	35	-2147483640	101	19	-222	31000	2:0	3:0	4:0	0	1211	98304	32768	1	0	15
+0:0	1:0	1	2147483640	35	-2147483640	0	19	-65536	0	2:0	3:0	4:0	0	1024	98304	32768	1	15	9
+0:0	1:0	1	2147483640	35	-2147483640	0	19	-65536	12345	2:0	3:0	4:0	0	8192	98304	32768	1	24	16
+0:0	1:0	1	2147483640	35	-2147483640	0	19	-65536	53000	2:0	3:0	4:0	2048	8192	98304	32768	1	40	14
+0:0	1:0	1	2147483640	35	-2147483640	0	19	-65536	12345	2:0	3:0	4:0	4096	8192	98304	32768	1	54	15
+0:0	1:0	1	2147483640	35	-2147483640	0	19	-65536	65510	2:0	3:0	4:0	6144	8192	98304	32768	1	69	11
+0:0	1:0	1	2147483640	35	-2147483640	100000	19	-300000	17111	2:0	3:0	4:0	6144	50177	98304	32768	1	80	21
+0:0	1:0	1	2147483640	35	-2147483640	-200000	19	300000	120	2:0	3:0	4:0	0	0	98304	32768	1	101	14
+0:0	1:0	1	2147483640	35	-2147483640	0	19	-65536	12	2:0	3:0	4:0	0	8192	98304	32768	1	115	14
+0:0	1:0	1	2147483640	35	-2147483640	0	19	-65536	32768	2:0	3:0	4:0	0	8192	98304	32768	1	129	14
+
+advance changes 143
+buffer	offset	value
+0	10	0x5d
+0	11	0x00
+0	12	0x00
+0	13	0x80
+0	18	0x2a
+0	19	0xff
+0	20	0xff
+0	21	0x7f
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+0	20	0xff
+0	21	0x7f
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+0	20	0xff
+0	21	0x7f
+0	22	0xe8
+0	23	0xe6
+0	24	0xff
+0	25	0xff
+0	26	0x00
+0	30	0x3c
+0	31	0x01
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+0	20	0xff
+0	21	0x7f
+0	22	0x90
+0	23	0x25
+0	26	0x00
+0	30	0xc5
+0	31	0x02
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+0	20	0xff
+0	21	0x7f
+0	22	0x70
+0	23	0xf3
+0	24	0xff
+0	25	0xff
+0	26	0x00
+0	30	0x4f
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+0	20	0xff
+0	21	0x7f
+0	22	0xa3
+0	26	0x00
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+0	10	0x98
+0	11	0x86
+0	12	0x01
+0	13	0x80
+0	18	0x28
+0	19	0x6c
+0	20	0xfb
+0	21	0x7f
+0	22	0xaa
+0	23	0xfb
+0	24	0x00
+0	26	0x00
+0	30	0xa5
+0	31	0x46
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+0	10	0xb8
+0	11	0xf2
+0	12	0xfc
+0	18	0xe8
+0	19	0x93
+0	20	0x04
+0	26	0x00
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+0	20	0xff
+0	21	0x7f
+0	22	0xb5
+0	23	0xff
+0	24	0xff
+0	25	0xff
+0	26	0x00
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+0	20	0xff
+0	21	0x7f
+0	22	0x18
+0	23	0x19
+0	26	0x00
+0	30	0x3c
+0	31	0x01
+1	0	0xf8
+1	1	0xff
+1	2	0xff
+1	3	0x7f
+1	4	0x23
+1	8	0x08
+1	11	0x80
+
+near cases 7
+goal_ref	unit_ref	goal_point[3]	unit_point[3]	result
+0:0	1:0	11	3	17	11	5	3145745	0
+0:0	1:0	0	3	11	3145727	5	11	1
+0:0	1:0	999	3	-3	3000000	5	3000000	0
+0:0	1:0	0	3	0	0	5	3145727	1
+0:0	1:0	0	3	0	3145728	5	0	0
+0:0	1:0	2147483640	3	-2147483640	-2147483640	5	2147483640	1
+0:0	1:0	12345	3	77	2222222	5	2000000	1
+
+facing cases 4
+goal_ref	out_ref	goal_flags	goal_point[3]	goal_heading	goal_unit	unit_point[3]	unit_heading	result	first_change	change_count
+0:0	1:0	0	2	44	12	4444	2:0	20	8	17	2121	1	0	2
+0:0	1:0	1	2	44	12	4444	2:0	30	8	17	2121	1	2	2
+0:0	1:0	0	2	44	12	4444	2:0	4000000	8	17	2121	1	4	1
+0:0	1:0	1	2	44	12	4444	2:0	4000000	8	17	2121	1	5	1
+
+facing changes 6
+buffer	offset	value
+1	0	0x49
+1	1	0x08
+1	0	0x5c
+1	1	0x11
+1	1	0x40
+1	1	0x40

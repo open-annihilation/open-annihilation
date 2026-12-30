@@ -25,7 +25,7 @@ constexpr const char* kJose = "Jos\xC3\xA9";
 constexpr const char* kSkoda = "\xC5\xA0koda";
 constexpr const char* kGreek = "\xCE\x95\xCE\xBB\xCE\xBB\xCE\xAC\xCE\xB4\xCE\xB1";
 constexpr const char* kCyrillic = "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82";
-// Three characters: a registration name is three to fifteen characters.
+// Three characters: a registration name is three to sixteen characters.
 constexpr const char* kTokyo = "\xE6\x9D\xB1\xE4\xBA\xAC\xE9\x83\xBD";
 constexpr const char* kNames[] = {kJose, kSkoda, kGreek, kCyrillic, kTokyo};
 

@@ -30,6 +30,7 @@
 #include "oa/data/mod_profile.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/zip/stream.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
 
 #include <cstddef>
@@ -50,7 +51,7 @@ struct Problem;
 struct InstallPlan;
 struct FolderHooks;
 struct PackageKind;
-struct KindPrompts;
+struct KindWords;
 struct Incoming;
 
 /// The folder inside an installed package's folder that keeps the version an
@@ -199,13 +200,29 @@ struct PackageOptions {
     /// The player's preferences, whose registry section the oamod profile's
     /// registry bindings read; null for none.
     const oa::platform::preferences::Values* preferences{};
-    /// The game folder the oamod kind layers over, whose INI file the
-    /// profile's settings come from when the package holds none; empty for none.
+    /// The folder checked for a shader's expansions, or the folder a mod
+    /// layers over for INI settings the package omits. Empty for none.
     std::filesystem::path game_folder{};
+    /// When set, a graphics pack is not refused for naming a game other than
+    /// the one being played. The install leaves this false. Packing and
+    /// checking set it, because those are not an install into the game in play.
+    bool graphics_any_game{};
+    /// When set, a mod is resolved for the base game its manifest names, and
+    /// game is not read. Packing and checking set it, as they do
+    /// graphics_any_game. The install leaves this false.
+    bool mod_own_game{};
     /// What a kind's hooks need from the app, which the runtime sets per kind
     /// (Runtime::package_options). Null for oamod. A map pack's points at
     /// oamap::FitHooks.
     void* context{};
+    /// The game a mod is resolved for, `ta-3.1c` or `tak-30bb`. Empty resolves
+    /// as Total Annihilation, which is what an install does when this is left unset.
+    /// The view must outlive open_package.
+    std::string_view game{};
+    /// A download may replace a copy without asking only for a newer
+    /// release of the same entry in the same registry. A caller that cannot
+    /// ask sets this so a copy from somewhere else stays in place.
+    bool refuse_to_ask{};
 };
 
 /// A package read, or why not.
@@ -241,11 +258,7 @@ open_package(const std::filesystem::path& file, const PackageOptions& options = 
 /// @return the reason, in English; empty when it can be unpacked
 [[nodiscard]] std::string portable_name_problem(std::string_view relative_name);
 
-/// Tells whether a name is one Windows keeps for a device, in any case.
-///
-/// @param name the name, without an extension
-/// @return true for CON, PRN, AUX, NUL, COM0 to COM9, LPT0 to LPT9, and the others
-[[nodiscard]] bool windows_device_name(std::string_view name) noexcept;
+using oa::platform::windows_device_name;
 
 /// What a folder in a kind's root holds.
 enum class FolderKind : uint8_t {
@@ -277,6 +290,9 @@ struct InstalledPackage {
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
+    /// How many packages a mod's bundledPackages lists, each a graphics pack
+    /// inside its folder; 0 for every other kind and when it lists none.
+    std::size_t bundled_packages{};
 };
 
 /// Tells whether two reads of a folder found the same: kind, id, version
@@ -403,13 +419,14 @@ struct PackageKind {
         const PackageOptions& options,
         Problem& problem
     ){};
-    const KindPrompts* prompts{};
+    /// What its questions and notices say; null shows none.
+    const KindWords* words{};
 };
 
 /// Returns every kind the game installs, in table order.
 ///
 /// @return the kinds; oamod, then oamap, then oalang, then expansion, then oamut, then oabrain,
-///         then oakeys
+///         then oakeys, then oagfx
 [[nodiscard]] std::span<const PackageKind> package_kinds() noexcept;
 
 /// Returns the kind whose extension a file's name ends with, matched without case.
@@ -630,8 +647,8 @@ enum class Change : uint8_t {
 /// Stand-ins for the change's renames and its waits between tries.
 struct ChangeHooks {
     void* context{}; ///< passed back to each function
-    /// Renames `from` to `to`, failing when `to` exists, and sets `error`
-    /// when it fails; null renames exclusively (rename_exclusively).
+    /// Renames `from` to `to`, setting `error` on failure. Like the default,
+    /// replaces individual expansion files but never replaces a folder.
     void (*rename)(
         void* context,
         const std::filesystem::path& from,
@@ -641,6 +658,10 @@ struct ChangeHooks {
     /// Waits a while before a rename is tried again, as another program,
     /// such as a file sync or a virus scanner, may hold its files; null sleeps.
     void (*wait)(void* context, uint32_t milliseconds){};
+    /// Tells whether the change is given up, as the game closes: no rename
+    /// waits any longer, and what is half done stays for recover_changes to
+    /// settle; null never gives up. Asked on the thread that makes the change.
+    bool (*stopped)(void* context){};
 };
 
 /// How a change runs.
@@ -710,6 +731,110 @@ void rename_exclusively(
     const ChangeOptions& options = {}
 );
 
+/// The folder and the change an install plan names.
+struct PlannedChange {
+    std::string folder{}; ///< the folder in the root; empty when the plan names none
+    Change change{Change::install};
+    /// What the target must still hold. Empty for a new install.
+    InstalledPackage expected{};
+};
+
+/// Chooses the folder and the change a plan asks for.
+///
+/// ask_install and ask_alongside use `alongside` when it is set, and the
+/// target otherwise. ask_reinstall, and a plan that is reinstalling, reinstall.
+/// ask_update, ask_version and a plan that is replacing replace. Every other
+/// plan installs. A replace or a reinstall expects what the target holds now.
+///
+/// @param plan the plan
+/// @return the folder, the change and what the target must hold
+[[nodiscard]] PlannedChange change_from_plan(const InstallPlan& plan);
+
+/// Tells whether a kind accepts the files unpacked into its staging folder.
+///
+/// A kind that checks nothing accepts them. A kind whose check refuses sets
+/// `problem` and returns false.
+///
+/// @param kind the kind
+/// @param staging the staging folder
+/// @param package the package
+/// @param options how its manifest was resolved
+/// @param[out] problem why it was refused, when this returns false
+/// @return true when the files may be put in place
+[[nodiscard]] bool accept_staged(
+    const PackageKind& kind,
+    const std::filesystem::path& staging,
+    const Package& package,
+    const PackageOptions& options,
+    Problem& problem
+);
+
+/// What checking staged files and putting them in place did.
+struct StagedCommit {
+    /// False when the kind refused the staged files. The change was not
+    /// started, and `result.changed` is false.
+    bool accepted{true};
+    ChangeResult result{}; ///< what the change did, when the files were accepted
+};
+
+/// Checks the staged files, then puts the change in place.
+///
+/// When the check refuses, nothing is renamed. `problem` then says why,
+/// including the manifest's lines. The caller still deletes what it must.
+///
+/// @param kind the kind
+/// @param package the package
+/// @param package_options how its manifest was resolved
+/// @param staging the staging folder
+/// @param root the kind's root folder
+/// @param target the folder in the root
+/// @param change what to do
+/// @param timing the waits and what the target must hold
+/// @param[out] problem why the check refused, when it did
+/// @return whether the files were accepted, and what the change did
+[[nodiscard]] StagedCommit commit_staged(
+    const PackageKind& kind,
+    const Package& package,
+    const PackageOptions& package_options,
+    const std::filesystem::path& staging,
+    const std::filesystem::path& root,
+    std::string_view target,
+    Change change,
+    const ChangeOptions& timing,
+    Problem& problem
+);
+
+/// What putting one package file into the player's folder did.
+struct PlacedPackage {
+    bool placed{};                    ///< the files are in the folder
+    bool would_ask{};                 ///< PackageOptions::refuse_to_ask kept the held copy
+    bool same_source{};               ///< the copy kept is the same registry's, and no older
+    std::string detail{};             ///< English, for the log, when they are not
+    std::vector<std::string> lines{}; ///< the manifest's lines
+    std::filesystem::path folder{};   ///< the folder the files were put in
+};
+
+/// Opens a package, plans it, unpacks it and puts it in place.
+///
+/// The folder and the change come from change_from_plan. The staged files
+/// are accepted and put in place by commit_staged. An empty installed date
+/// is written as 2000-01-01. The staging folder is discarded before this
+/// returns. Errors are values: this function does not throw.
+///
+/// @param file the package
+/// @param origin where it came from
+/// @param user_folder the player's folder
+/// @param options how its manifest is resolved; `game` must outlive this call
+/// @param timing the waits and hooks of the change that puts the files in place
+/// @return what it did
+[[nodiscard]] PlacedPackage install_package_file(
+    const std::filesystem::path& file,
+    Origin origin,
+    const std::filesystem::path& user_folder,
+    const PackageOptions& options,
+    const ChangeOptions& timing = {}
+);
+
 /// What an uninstall did.
 struct UninstallResult {
     /// The package's folder, with the copy ROLL BACK keeps inside it, left
@@ -718,7 +843,7 @@ struct UninstallResult {
     /// Why it removed nothing: unsafe_name, busy, link, changed or not_placed.
     Refusal refusal{Refusal::none};
     std::string detail{}; ///< English, for the log
-    /// The discard folder the package's folder became, to delete (Discarder).
+    /// The package and any abandoned staging moved aside for the Discarder.
     std::vector<std::filesystem::path> discards{};
 };
 
@@ -744,8 +869,8 @@ struct UninstallResult {
 /// (busy); for a target that is a link or junction (link), which is never
 /// followed; for one that is missing, not a folder, holds no package of the
 /// kind or not what `options.expected` names (changed); while the target's
-/// staging, old, replaced or restore folder lies in the root, which an
-/// unfinished change or recovery would put back (busy); and when the rename
+/// staging folder is in use or recovery could put back its old, replaced
+/// or restore folder (busy); and when the rename
 /// fails (not_placed), the folder then staying whole where it was. Once the
 /// folder has moved, the root is synced and, on macOS, the drive's cache
 /// written to its storage.

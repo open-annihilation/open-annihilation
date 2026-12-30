@@ -1,0 +1,653 @@
+open-annihilation reference cases, format 1
+checksum 977e33c47d6fa68b
+What the game does in fixed cases, for messages_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+start_wait cases 1
+self	owner	label_left	label_top	ok_enabled	result	first_change	change_count	first_call	call_count
+0:0	1234	-20	7	1	0:0	0	6	0	5
+
+start_wait changes 6
+buffer	offset	value
+1	4	0x5a
+1	5	0x00
+1	6	0x00
+1	7	0x00
+1	8	0x11
+3	20	0x00
+
+start_wait calls 5
+called	argument_count	result	arguments
+0	5	0:0	0:0	-3:0	1	1	1
+1	3	1:0	0:0	-3:0	-3:0
+2	1	0	0:0
+1	3	2:0	0:0	-3:0	-3:0
+1	3	3:0	0:0	-3:0	-3:0
+
+end_wait cases 1
+self	active_written	active_after	first_call	call_count
+0:0	1	0	0	1
+
+end_wait calls 1
+called	argument_count	result	arguments
+0	1	0	0:0
+
+tick_wait cases 9
+self	box_counter	box_stride	box_enabled	first_change	change_count	first_call	call_count
+0:0	49	50	0	0	0	0	0
+0:0	48	50	1	0	1	0	0
+0:0	49	50	1	1	1	0	1
+0:0	99	50	1	2	1	1	1
+0:0	148	50	1	3	1	2	0
+0:0	149	50	1	4	1	2	1
+0:0	150	50	1	5	1	3	1
+0:0	2	3	1	6	1	4	1
+0:0	8	3	1	7	1	5	1
+
+tick_wait changes 8
+buffer	offset	value
+0	177	0x31
+0	177	0x32
+0	177	0x64
+0	177	0x95
+0	177	0x00
+0	177	0x00
+0	177	0x03
+0	177	0x00
+
+tick_wait calls 6
+called	argument_count	result	arguments
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+
+click_wait cases 4
+self	event_ptr	box_cancel	event_source	button_state	first_change	change_count
+0:0	1:0	2:0	3:0	1	0	0
+0:0	1:0	2:0	2:0	0	0	0
+0:0	1:0	2:0	2:0	256	0	1
+0:0	1:0	2:0	2:0	-1	1	1
+
+click_wait changes 2
+buffer	offset	value
+0	23	0x01
+0	23	0x01
+
+wait_text cases 1
+self	box_label	box_counter	box_stride	box_average	label_methods	first_change	change_count	first_call	call_count
+0:0	1:0	50	50	1	2:0	0	46	0	3
+
+wait_text changes 46
+buffer	offset	value
+3	1	0x53
+3	2	0x65
+3	3	0x61
+3	4	0x72
+3	5	0x63
+3	6	0x68
+3	7	0x69
+3	8	0x6e
+3	9	0x67
+3	10	0x20
+3	11	0x66
+3	12	0x6f
+3	13	0x72
+3	14	0x20
+3	15	0x67
+3	16	0x61
+3	17	0x6d
+3	18	0x65
+3	19	0x2e
+3	20	0x2e
+3	21	0x0a
+3	22	0x0a
+3	23	0x41
+3	24	0x76
+3	25	0x65
+3	26	0x72
+3	27	0x61
+3	28	0x67
+3	29	0x65
+3	30	0x20
+3	31	0x77
+3	32	0x61
+3	33	0x69
+3	34	0x74
+3	35	0x3a
+3	36	0x20
+3	37	0x31
+3	38	0x20
+3	39	0x6d
+3	40	0x69
+3	41	0x6e
+3	42	0x75
+3	43	0x74
+3	44	0x65
+3	45	0x73
+3	46	0x2e
+
+wait_text calls 3
+called	argument_count	result	arguments
+0	1	3:0	65
+2	3	0	1:0	3:1	17
+1	1	0	3:0
+
+same_options cases 1
+self	source	result
+0:0	0:0	0:0
+
+load_name cases 1
+self	read	box_edit	first_change	change_count	first_call	call_count
+0:0	1	1:0	0	3	0	5
+
+load_name changes 3
+buffer	offset	value
+2	1	0x5a
+2	2	0x65
+2	3	0x64
+
+load_name calls 5
+called	argument_count	result	arguments
+0	3	3141608	-2:0	1	-3:0
+1	5	0	-2:0	-3:0	-2:0	16	0
+4	1	2:0	33
+3	5	0	1:0	-3:0	2:1	3	31
+2	1	0	-2:0
+
+copy_options cases 1
+name	self	other	dest_blocks[7]	source_blocks[7]	result	first_change	change_count	first_call	call_count
+two sets	0:0	1:0	2:0	3:0	4:0	5:0	6:0	7:0	8:0	9:0	10:0	11:0	12:0	13:0	14:0	15:0	0:0	0	150	0	14
+
+copy_options changes 150
+buffer	offset	value
+0	1	0x20
+0	5	0x21
+0	9	0x22
+0	13	0x23
+0	17	0x24
+0	21	0x25
+0	25	0x26
+16	0	0x10
+16	1	0xc1
+16	2	0x97
+16	3	0x00
+16	4	0x1d
+16	5	0x20
+16	6	0x23
+16	7	0x26
+16	8	0x29
+16	9	0x2c
+16	10	0x2f
+16	11	0x32
+16	12	0x35
+16	13	0x38
+17	0	0x10
+17	1	0x2f
+17	2	0xb9
+17	3	0x00
+17	4	0x2d
+17	5	0x30
+17	6	0x33
+17	7	0x36
+17	8	0x39
+17	9	0x3c
+17	10	0x3f
+17	11	0x42
+18	0	0x10
+18	1	0x4f
+18	2	0xce
+18	3	0x00
+18	4	0x3d
+18	5	0x40
+18	6	0x43
+18	7	0x46
+18	8	0x49
+18	9	0x4c
+18	10	0x4f
+18	11	0x52
+18	12	0x55
+18	13	0x58
+18	14	0x5b
+18	15	0x5e
+18	16	0x61
+18	17	0x64
+18	18	0x67
+18	19	0x6a
+18	20	0x6d
+18	21	0x70
+18	22	0x73
+18	23	0x76
+18	24	0x79
+18	25	0x7c
+18	26	0x7f
+18	27	0x82
+18	28	0x85
+18	29	0x88
+18	30	0x8b
+18	31	0x8e
+18	32	0x91
+18	33	0x94
+18	34	0x97
+18	35	0x9a
+18	36	0x9d
+19	0	0x10
+19	1	0xc6
+19	2	0x83
+19	3	0x00
+19	4	0x4d
+19	5	0x50
+19	6	0x53
+19	7	0x56
+19	8	0x59
+19	9	0x5c
+19	10	0x5f
+19	11	0x62
+19	12	0x65
+19	13	0x68
+19	14	0x6b
+19	15	0x6e
+19	16	0x71
+19	17	0x74
+19	18	0x77
+19	19	0x7a
+19	20	0x7d
+19	21	0x80
+19	22	0x83
+19	23	0x86
+19	24	0x89
+19	25	0x8c
+19	26	0x8f
+19	27	0x92
+20	0	0x10
+20	1	0xc9
+20	2	0x96
+20	3	0x00
+20	4	0x5d
+20	5	0x60
+20	6	0x63
+20	7	0x66
+20	8	0x69
+21	0	0x10
+21	1	0x8b
+21	2	0xd2
+21	3	0x00
+21	4	0x6d
+21	5	0x70
+21	6	0x73
+21	7	0x76
+21	8	0x79
+21	9	0x7c
+22	0	0x10
+22	1	0x63
+22	2	0xd8
+22	3	0x00
+22	4	0x7d
+22	5	0x80
+22	6	0x83
+22	7	0x86
+22	8	0x89
+22	9	0x8c
+22	10	0x8f
+22	11	0x92
+22	12	0x95
+22	13	0x98
+22	14	0x9b
+22	15	0x9e
+22	16	0xa1
+22	17	0xa4
+22	18	0xa7
+22	19	0xaa
+22	20	0xad
+22	21	0xb0
+22	22	0xb3
+22	23	0xb6
+22	24	0xb9
+22	25	0xbc
+22	26	0xbf
+22	27	0xc2
+22	28	0xc5
+22	29	0xc8
+22	30	0xcb
+22	31	0xce
+22	32	0xd1
+
+copy_options calls 14
+called	argument_count	result	arguments
+1	1	0	2:0
+1	1	0	3:0
+1	1	0	4:0
+1	1	0	5:0
+1	1	0	6:0
+1	1	0	7:0
+1	1	0	8:0
+0	1	16:0	14
+0	1	17:0	12
+0	1	18:0	37
+0	1	19:0	28
+0	1	20:0	9
+0	1	21:0	10
+0	1	22:0	33
+
+copy_rules cases 1
+out	source	first_change	change_count
+0:0	1:0	0	14
+
+copy_rules changes 14
+buffer	offset	value
+0	140	0x11
+0	142	0x15
+0	143	0x33
+0	144	0x2e
+0	145	0x32
+0	146	0x41
+0	147	0x41
+0	149	0x42
+0	150	0x18
+0	151	0xcd
+0	152	0xab
+0	153	0x07
+0	154	0x4e
+0	155	0x08
+
+join_mode cases 5
+rule	info_bytes_per_player	info_players	online_mode	result
+0:0	21	0	0	1
+0:0	21	16	1	1
+0:0	21	16	0	0
+0:0	22	16	1	0
+0:0	21	16	2	0
+
+no_list cases 1
+self	box_rows
+0:0	0
+
+no_items cases 1
+self	box_rows	rows_count
+0:0	1:0	0
+
+join_room cases 1
+self	box_rows	box_games	game_seat	first_change	change_count	first_call	call_count
+0:0	1:0	2:0	3	0	1	0	4
+
+join_room changes 1
+buffer	offset	value
+0	23	0x01
+
+join_room calls 4
+called	argument_count	result	arguments
+0	6	256	9	8	7	6	3	-2:0
+1	1	4:0	436
+2	3	0	4:0	1	0
+3	2	0	0:0	0
+
+address_click cases 1
+self	click	event_kind	event_source	button_name	first_call	call_count
+0:0	1:0	2	2:0	3:0	0	2
+
+address_click calls 2
+called	argument_count	result	arguments
+0	1	4:0	165
+1	1	0	4:0
+
+fill_none cases 1
+name	self	screen_rows	screen_descriptions	label_methods	methods_set	current_written	current_after	first_change	change_count	first_call	call_count
+all rejected	0:0	1:0	2:0	6:0	8900624	0	0	0	37	0	30
+
+fill_none changes 37
+buffer	offset	value
+0	330	0x14
+3	180	0x47
+3	181	0x61
+3	182	0x6d
+3	183	0x65
+3	184	0x32
+3	196	0x48
+3	197	0x6f
+3	198	0x73
+3	199	0x74
+3	200	0x21
+3	344	0x12
+3	346	0x15
+3	572	0x47
+3	573	0x61
+3	574	0x6d
+3	575	0x65
+3	576	0x32
+3	588	0x48
+3	589	0x6f
+3	590	0x73
+3	591	0x74
+3	592	0x21
+3	736	0x12
+3	738	0x15
+3	964	0x47
+3	965	0x61
+3	966	0x6d
+3	967	0x65
+3	968	0x32
+3	980	0x48
+3	981	0x6f
+3	982	0x73
+3	983	0x74
+3	984	0x21
+3	1128	0x12
+3	1130	0x15
+
+fill_none calls 30
+called	argument_count	result	arguments
+0	1	0	0:0
+1	1	0	2:0
+2	2	3:0	-3:0	100352
+3	3	3	268531304	3:0	0
+4	1	0	1:0
+5	0	17
+5	0	17
+5	0	17
+6	3	4:0	0:0	-3:0	0
+7	2	0	4:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+6	3	5:0	0:0	-3:0	-3:0
+8	3	0	5:0	-3:0	0
+
+describe_one cases 5
+name	self	screen_rows	screen_descriptions	rows_count	online_mode	label_methods	methods_set	first_call	call_count
+open game	0:0	1:0	2:0	2	0	5:0	8900624	0	27
+online game	0:0	1:0	2:0	2	0	5:0	8900624	27	27
+other version	0:0	1:0	2:0	2	0	5:0	8900624	54	26
+closed game	0:0	1:0	2:0	2	0	5:0	8900624	80	27
+other launch	0:0	1:0	2:0	2	1	5:0	8900624	107	26
+
+describe_one calls 133
+called	argument_count	result	arguments
+0	1	1	1:0
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:572	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:588	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:604	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	-2:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+0	1	1	1:0
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:572	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:588	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:604	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	-2:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+0	1	1	1:0
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:572	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:588	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:604	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	-2:0	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	-2:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+0	1	1	1:0
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:572	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:588	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:604	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	-2:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+0	1	1	1:0
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:572	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:588	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	2:604	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	-2:0	1
+1	3	4:0	0:0	-3:0	-3:0
+3	3	0	4:0	-2:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+1	3	4:0	0:0	-3:0	-3:0
+2	1	6:0	-3:0
+3	3	0	4:0	6:0	1
+
+host_click cases 3
+name	self	click	event_kind	event_source	first_call	call_count
+no disc check	0:0	1:0	1	2:0	0	9
+base disc found	0:0	1:0	1	2:0	9	10
+base disc missing	0:0	1:0	1	2:0	19	11
+
+host_click calls 30
+called	argument_count	result	arguments
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	1	2:0	-3:0
+1	0	0
+4	2	0	0:0	0
+5	1	3:0	177
+6	1	3:0	3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	1	2:0	-3:0
+1	0	1
+2	0	1
+4	2	0	0:0	0
+5	1	3:0	177
+6	1	3:0	3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	0	2:0	-3:0
+0	2	1	2:0	-3:0
+1	0	1
+2	0	0
+3	0	0
+4	2	0	0:0	0
+5	1	3:0	177
+6	1	3:0	3:0

@@ -72,9 +72,16 @@ struct Probe {
     int32_t notifies;
     NotifyCode last_notify;
     int32_t refreshes;
+    int32_t pulses{};
+    int32_t draws{};
 };
 
 WindowOps g_probe_ops;
+WindowOps g_counted_ops;
+WindowOps g_remover_ops;
+
+// The window the remover's pulse or draw slot destroys, once.
+Window* g_doomed = nullptr;
 
 bool probe_left_down(Window* self, const Message*) {
     ++reinterpret_cast<Probe*>(self)->left_downs;
@@ -105,11 +112,51 @@ void probe_destroy(Window* self) {
     std::free(self);
 }
 
-Probe* make_probe(const char* name, int32_t x, int32_t y, int32_t w, int32_t h, Window* parent) {
+Probe* make_probe_with(
+    const WindowOps* ops,
+    const char* name,
+    int32_t x,
+    int32_t y,
+    int32_t w,
+    int32_t h,
+    Window* parent
+) {
     auto* probe = static_cast<Probe*>(std::calloc(1, sizeof(Probe)));
-    window_init(&probe->base, &g_probe_ops);
+    window_init(&probe->base, ops);
     window_create(&probe->base, name, x, y, w, h, parent, true);
     return probe;
+}
+
+Probe* make_probe(const char* name, int32_t x, int32_t y, int32_t w, int32_t h, Window* parent) {
+    return make_probe_with(&g_probe_ops, name, x, y, w, h, parent);
+}
+
+void counted_pulse(Window* self) {
+    ++reinterpret_cast<Probe*>(self)->pulses;
+}
+
+bool counted_draw(Window* self) {
+    ++reinterpret_cast<Probe*>(self)->draws;
+    return true;
+}
+
+void destroy_doomed() {
+    Window* doomed = g_doomed;
+    g_doomed = nullptr;
+    if (doomed != nullptr) {
+        window_destroy(doomed);
+    }
+}
+
+void remover_pulse(Window* self) {
+    counted_pulse(self);
+    destroy_doomed();
+}
+
+bool remover_draw(Window* self) {
+    counted_draw(self);
+    destroy_doomed();
+    return true;
 }
 
 void test_tree_and_hit_test(Desktop* desktop) {
@@ -373,6 +420,37 @@ void test_geometry_setters() {
     );
     check(p->refreshes == 4 && kid->base.x == 35 && kid->base.y == 45, "children not moved");
     window_destroy(&p->base);
+
+    Window* loose = window_create_plain();
+    loose->width = 20;
+    loose->height = 10;
+    window_move_by(loose, -100, -100);
+    check(loose->x == 5 - 20 && loose->y == 5 - 10, "top-level margin is 5");
+    window_destroy(loose);
+}
+
+// A pulse or draw slot that destroys a later sibling shortens the parent's
+// list during the walk: the walk reads the count again on every pass, so it
+// visits the sibling that moved into the gap once and stops there.
+void test_walks_after_removal() {
+    for (int32_t walk = 0; walk < 2; ++walk) {
+        Probe* parent = make_probe_with(&g_counted_ops, "parent", 0, 0, 100, 100, nullptr);
+        Probe* remover = make_probe_with(&g_remover_ops, "remover", 0, 0, 10, 10, &parent->base);
+        Probe* doomed = make_probe_with(&g_counted_ops, "doomed", 20, 0, 10, 10, &parent->base);
+        Probe* last = make_probe_with(&g_counted_ops, "last", 40, 0, 10, 10, &parent->base);
+        g_doomed = &doomed->base;
+        if (walk == 0) {
+            window_pulse_tree(&parent->base);
+            check(parent->pulses == 1 && remover->pulses == 1, "pulse walk runs each slot once");
+            check(last->pulses == 1, "pulse walk visits the moved sibling once");
+        } else {
+            window_draw_children(&parent->base);
+            check(parent->draws == 0 && remover->draws == 1, "draw walk draws the children");
+            check(last->draws == 1, "draw walk draws the moved sibling once");
+        }
+        check(parent->base.children.count == 2, "the doomed sibling is gone");
+        window_destroy(&parent->base);
+    }
 }
 
 } // namespace
@@ -387,6 +465,12 @@ int main() {
     g_probe_ops.mouse_leave = probe_leave;
     g_probe_ops.on_notify = probe_notify;
     g_probe_ops.refresh = probe_refresh;
+    g_counted_ops = g_probe_ops;
+    g_counted_ops.pulse = counted_pulse;
+    g_counted_ops.draw = counted_draw;
+    g_remover_ops = g_probe_ops;
+    g_remover_ops.pulse = remover_pulse;
+    g_remover_ops.draw = remover_draw;
 
     Desktop desktop{};
     desktop_init(&desktop, 0, 0, 640, 480);
@@ -406,6 +490,7 @@ int main() {
     test_installed_desktop();
     test_installed_desktop_lists();
     test_names_equal();
+    test_walks_after_removal();
     desktop_release(&desktop);
     services_install(Services{});
 

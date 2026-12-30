@@ -4,17 +4,20 @@ The in-engine locator (`oa/ui/folder_chooser.hpp`, `oa::ui::folder_chooser`):
 the screen that asks for the Total Annihilation folder when the system's
 picker cannot. It is driven by touch, a pointer, the keys or a gamepad, and
 has no SDL and no app header. The app (`folder_chooser_screen.cpp` in
-[src/app](../../app/README.md)) fills a `Model`, lays it out with `lay_out`
+[src/totala/app](../../totala/app/README.md)) fills a `Model`, lays it out with `lay_out`
 and paints it with the Game files screen's painter. One usable folder found
 is still played without asking. On macOS, Windows and a Linux desktop whose
-folder dialog opens, that dialog asks. The locator opens in Steam Deck Game
-Mode, in a build with no dialog, and when the dialog cannot open. Game Mode
+folder dialog opens, that dialog asks for a folder to play. The locator opens
+in Steam Deck Game Mode, in a build with no dialog, and when the dialog cannot
+open. It always asks for a place to copy a game from, since a folder dialog
+marks no disk image and no installer. Game Mode
 does not offer **Use the system picker…**, and shows pad hints instead
 (A open, X choose, Y filter, B back). Where the button is offered, it opens
 the system's dialog.
 
-The header says what to choose, and a line under it says what qualifies: a
-folder that holds `totala1.hpi`, or a Commander Pack or the 1997 demo
+The header says what to choose (`Model::title`, which names the game where one
+is asked for), and a line under it says what qualifies: a
+folder that holds the game's marker archive, or a Commander Pack or the 1997 demo
 installer. Each row is an icon, a name and a size, folders first. Typing
 filters those names, and the filter shows the text. The list sits on a panel,
 with the standard buttons in a footer.
@@ -37,8 +40,9 @@ read out.
 - `lay_out` lays out the title, the line that says what qualifies, the
   sidebar (places, found installs, volumes, games), the folder's rows, the
   selection's panel and the footer. A window whose shorter side is under 600
-  points, or one too narrow for the panel, hides the panel. Every control is
-  at least 44 points high. The rows scroll; the sidebar, the panel and the
+  points, or one too narrow for the panel, hides the panel. Words, gaps and
+  marks are drawn at `Model::scale_percent`, the setup's scale, and every
+  control is still at least 44 of the window's own points high. The rows scroll; the sidebar, the panel and the
   buttons stay put. On a Steam Deck the rows are taller and the system picker
   is absent.
 - `key` moves the focus. The first key shows it. Enter activates the focused
@@ -62,8 +66,9 @@ the 1997 demo installer, a game folder, a demo folder, an expansion that
 cannot be played on its own, a plain file and an archive), the order of rows
 and the name filter, the desktop and Deck layouts (the system picker only on
 the desktop, pad hints on the Deck, the side panel hidden on a phone, the
-title and the qualifying line, a row's icon and size, every control at least
-44 points high, only the rows in the scroll group) and selection (Tab onto a
+title and the qualifying line, a row's icon and size, the setup's scale, the
+icon beside a place's name, the room round the footer's buttons, a long path
+shown whole, every control at least 44 points high, only the rows in the scroll group) and selection (Tab onto a
 row, the choose key, the filter key, Escape up or cancel, a press that
 activates a row, and the scroll's limits). Each of those layouts at the Steam
 Deck's size and at a phone's size keeps the digest `tests/layout-digests.txt`

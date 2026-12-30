@@ -1,0 +1,18 @@
+open-annihilation reference cases, format 1
+checksum 225104f91c145eb6
+What the game does in fixed cases, for wide_record_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+command_binds_cursor_unit cases 11
+name	command	result
+zero	0	1
+before_unload	4	1
+unload	5	0
+after_unload	6	1
+before_stop	9	1
+stop	10	0
+after_stop	11	1
+before_build	13	1
+build	14	0
+after_build	15	1
+max_byte	255	1

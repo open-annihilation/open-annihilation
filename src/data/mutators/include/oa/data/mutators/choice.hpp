@@ -133,6 +133,48 @@ struct ResolvedMutator {
     std::string* error = nullptr
 );
 
+/// Reads and finds one mutator a run names, as `--mutator` writes it.
+///
+/// The text is read by `parse_choice` and found by `resolve_choice` in
+/// `listing`. A `version` that is not empty must be the installed
+/// manifest's version; otherwise the run is refused with the version asked
+/// for and the one installed. The words carry no option or file in front.
+///
+/// @param text the choice, as `--mutator` writes it
+/// @param version the version the launch required; empty when it named none
+/// @param listing the player's Mutators folder, listed
+/// @param[out] error what is wrong, when the mutator cannot be used; may be null
+/// @return the package and its typed options, or nothing when it cannot be used
+[[nodiscard]] std::optional<ResolvedMutator> resolve_run_choice(
+    std::string_view text,
+    std::string_view version,
+    const oa::data::mutator_library::Listing& listing,
+    std::string* error = nullptr
+);
+
+/// The choices resolved before the first error, in request order.
+struct RunList {
+    std::vector<ResolvedMutator> chosen;
+    std::string error; ///< empty on success, otherwise for the choice at chosen.size()
+
+    /// Checks the order and compatibility of the resolved list.
+    ///
+    /// @return the list's refusal, or an empty string when it can run
+    [[nodiscard]] std::string refusal() const;
+};
+
+/// Resolves the mutators named for a run, stopping at the first bad choice.
+///
+/// @param texts the choices in play order
+/// @param versions required versions by position, with missing entries unrestricted
+/// @param listing the player's installed mutators
+/// @return the resolved choices and any error, before list checks
+[[nodiscard]] RunList resolve_run_list(
+    const std::vector<std::string>& texts,
+    const std::vector<std::string>& versions,
+    const oa::data::mutator_library::Listing& listing
+);
+
 /// Types the options of an installed mutator a choice already names.
 ///
 /// This is the id branch of `resolve_choice` after the Mutators folder has

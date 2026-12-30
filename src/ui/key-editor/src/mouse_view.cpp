@@ -10,6 +10,7 @@
 #include "oa/ui/key_bindings/chord.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -80,8 +81,26 @@ struct PlaceWant {
 /// @return the name
 std::string action_name(const keys::Bound& bound, const TextHooks& hooks) {
     if (bound.entry != nullptr && !bound.entry->words.name.empty())
-        return show(hooks, bound.entry->words.name);
+        return key_editor::action_name(hooks, bound.id, bound.entry->words.name);
     return bound.id;
+}
+
+/// What a row of the table says a chord does: the action's name, and for a
+/// double click or a button held down a phrase that says so.
+///
+/// @param bound the action
+/// @param gesture how the button is pressed
+/// @param hooks the lookup
+/// @return the words
+std::string role_words(const keys::Bound& bound, keys::Gesture gesture, const TextHooks& hooks) {
+    std::string name = action_name(bound, hooks);
+    if (gesture == keys::Gesture::hold)
+        return fill(show(hooks, words::role_hold), {{"role", name}});
+    if (gesture != keys::Gesture::double_press)
+        return name;
+    if (bound.id == "pointer.select-type")
+        name = show(hooks, words::role_select_type);
+    return fill(show(hooks, words::role_double_click), {{"role", name}});
 }
 
 /// The photo context's bit, or 0 when the table has no photo context.
@@ -241,6 +260,23 @@ bool better_role(const Role& role, const Role& best) noexcept {
     return false;
 }
 
+/// Reports whether the game has an action for a place, an option of the game
+/// that is off among them.
+///
+/// @param place the place
+/// @param input the editor's resolution input
+/// @return false for a place that nothing in the game points at
+bool place_in_game(const PlaceWant& place, const keys::ResolveInput& input) {
+    return std::ranges::any_of(acts::actions(), [&](const acts::Action& action) {
+        const bool here = place.photo_only
+                              ? photo_alone(action.context)
+                              : action.target == place.target && !photo_alone(action.context);
+        return here && (input.action_use == nullptr ||
+                        input.action_use(input.action_context, action.id, input.scheme) !=
+                            keys::ActionUse::none);
+    });
+}
+
 } // namespace
 
 kit::MouseLook mouse_look(const Editor& editor, keys::PointerScheme scheme) {
@@ -338,6 +374,7 @@ std::vector<RoleLine> mouse_table(const Editor& editor, keys::PointerScheme sche
     const PlaceWant places[] = {
         {"playing", words::card_while_playing, acts::Target::battlefield, false},
         {"minimap", words::place_minimap, acts::Target::minimap, false},
+        {"megamap", words::place_megamap, acts::Target::megamap, false},
         {"build-button", words::place_build, acts::Target::build_button, false},
         {"whiteboard", words::place_whiteboard, acts::Target::marker, false},
         {"photo", words::card_in_photo_mode, acts::Target::none, true},
@@ -367,16 +404,21 @@ std::vector<RoleLine> mouse_table(const Editor& editor, keys::PointerScheme sche
                 line.place = show(hooks, place.word);
                 line.place_id = std::string(place.id);
                 line.button = show(hooks, button_word(slot));
-                line.role = action_name(action, hooks);
+                line.role = role_words(action, chord.chord.gesture, hooks);
                 line.action = action.id;
                 line.chord = chord.chord;
                 line.has_chord = true;
-                if (chord.step == keys::Step::own)
+                if (action.fixed)
+                    line.mark = kit::KeyMark::fixed;
+                else if (chord.step == keys::Step::own)
                     line.mark = kit::KeyMark::changed;
                 rows.push_back(std::move(line));
             }
         }
-        if (rows.size() == before) {
+        // The megamap is an option of the game. Its place shows only while a
+        // button or a turn works there.
+        if (rows.size() == before && place.target != acts::Target::megamap &&
+            place_in_game(place, editor.resolve_input())) {
             RoleLine empty;
             empty.place = show(hooks, place.word);
             empty.place_id = std::string(place.id);

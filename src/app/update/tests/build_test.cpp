@@ -6,7 +6,7 @@
 
 #include "oa/app/update/build.hpp"
 
-#include "oa/app/version_line.hpp"
+#include "oa/app/shell/version_line.hpp"
 #include "oa/data/engine_feed/feed.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
 #include "oa/test/check.hpp"

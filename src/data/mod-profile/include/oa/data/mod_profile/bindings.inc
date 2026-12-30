@@ -29,6 +29,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("limits.category-mask-types", "types", profile.limits.category_masks.types);
     visitor.parameter("limits.weapon-types", "types", profile.limits.weapon_types.types);
     visitor.parameter("limits.sides", "count", profile.limits.sides.count);
+    visitor.parameter("limits.map-side", "cells", profile.limits.map_side.cells);
     visitor.hack("ai.income-multipliers", profile.rules.ai.income_multipliers.enabled);
     visitor.parameter("ai.income-multipliers", "production", profile.rules.ai.income_multipliers.production);
     visitor.parameter("ai.income-multipliers", "reclaim", profile.rules.ai.income_multipliers.reclaim);
@@ -72,6 +73,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("orders.con-patrol-guard-options", "guard-hook", profile.rules.orders.con_patrol_guard_options.guard_hook);
     visitor.hack("orders.ground-guards-aircraft", profile.rules.orders.ground_guards_aircraft.enabled);
     visitor.hack("orders.factory-prequeue", profile.rules.orders.factory_prequeue.enabled);
+    visitor.hack("orders.factory-repeat", profile.rules.orders.factory_repeat.enabled);
     visitor.hack("orders.patrol-reclaim-thresholds", profile.rules.orders.patrol_reclaim_thresholds.enabled);
     visitor.parameter("orders.patrol-reclaim-thresholds", "metal-percent", profile.rules.orders.patrol_reclaim_thresholds.metal_percent);
     visitor.parameter("orders.patrol-reclaim-thresholds", "energy-percent", profile.rules.orders.patrol_reclaim_thresholds.energy_percent);
@@ -248,6 +250,8 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("ui.unit-counters", "stockpile-colour", profile.ui.unit_counters.stockpile_colour);
     visitor.parameter("ui.unit-counters", "transport-colour", profile.ui.unit_counters.transport_colour);
     visitor.parameter("ui.unit-counters", "group-colour", profile.ui.unit_counters.group_colour);
+    visitor.hack("ui.self-destruct-countdown", profile.ui.self_destruct_countdown.enabled);
+    visitor.hack("ui.select-commander-at-start", profile.ui.select_commander_at_start.enabled);
     visitor.hack("ui.aircraft-repair-spray", profile.ui.aircraft_repair_spray.enabled);
     visitor.hack("ui.chat-layout", profile.ui.chat_layout.enabled);
     visitor.parameter("ui.chat-layout", "anchor", profile.ui.chat_layout.anchor);

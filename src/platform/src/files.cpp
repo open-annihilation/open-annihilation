@@ -6,7 +6,9 @@
 #include "oa/base/threads.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cerrno>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -20,9 +22,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <fcntl.h>
+#include <io.h>
 #include <share.h>
 #else
-#include <cerrno>
 #include <climits>
 #include <fcntl.h>
 #include <unistd.h>
@@ -30,6 +33,14 @@
 
 namespace oa::platform {
 namespace {
+
+/// The names Windows keeps for devices, lowered, without the numbered ones.
+constexpr std::array<std::string_view, 6> device_names{
+    "con", "prn", "aux", "nul", "conin$", "conout$"
+};
+/// The superscript digits 1, 2 and 3 in UTF-8, which Windows takes as
+/// device numbers after COM and LPT.
+constexpr std::array<std::string_view, 3> superscript_digits{"\xc2\xb9", "\xc2\xb2", "\xc2\xb3"};
 
 std::FILE* stream(FileHandle* file) noexcept {
     return reinterpret_cast<std::FILE*>(file);
@@ -109,10 +120,48 @@ std::FILE* open_file(const std::filesystem::path& path, const char* mode) noexce
     // A mode is a few ASCII letters; one too long to be valid opens nothing.
     constexpr std::size_t mode_capacity = 16;
     wchar_t wide_mode[mode_capacity]{};
+    std::size_t length = 0;
+    bool only_new = false;
+    bool update = false;
+    bool binary = false;
     for (std::size_t index = 0; mode[index] != '\0'; ++index) {
-        if (index + 1 >= mode_capacity)
+        if (length + 1 >= mode_capacity)
             return nullptr;
-        wide_mode[index] = static_cast<wchar_t>(static_cast<unsigned char>(mode[index]));
+        only_new = only_new || mode[index] == 'x';
+        update = update || mode[index] == '+';
+        binary = binary || mode[index] == 'b';
+        if (mode[index] != 'x')
+            wide_mode[length++] = static_cast<wchar_t>(static_cast<unsigned char>(mode[index]));
+    }
+    // The C library of the releases ignores an 'x' and opens a file that is
+    // there, so the file is made by the call below it, which does refuse one.
+    if (only_new) {
+        const HANDLE made = CreateFileW(
+            path.c_str(),
+            update ? GENERIC_READ | GENERIC_WRITE : GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            nullptr,
+            CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL,
+            nullptr
+        );
+        if (made == INVALID_HANDLE_VALUE) {
+            const DWORD failure = GetLastError();
+            errno =
+                failure == ERROR_FILE_EXISTS || failure == ERROR_ALREADY_EXISTS ? EEXIST : EACCES;
+            return nullptr;
+        }
+        // The descriptor closes the handle, and the stream the descriptor.
+        const int descriptor =
+            _open_osfhandle(reinterpret_cast<intptr_t>(made), binary ? _O_BINARY : _O_TEXT);
+        if (descriptor < 0) {
+            CloseHandle(made);
+            return nullptr;
+        }
+        std::FILE* const file = _wfdopen(descriptor, wide_mode);
+        if (file == nullptr)
+            _close(descriptor);
+        return file;
     }
     return _wfsopen(path.c_str(), wide_mode, _SH_DENYNO);
 #else
@@ -269,6 +318,44 @@ std::string path_to_utf8(const std::filesystem::path& path) {
 #endif
 }
 
+bool windows_device_name(std::string_view name) noexcept {
+    std::string lowered(name);
+    for (char& character : lowered)
+        if (character >= 'A' && character <= 'Z')
+            character = static_cast<char>(character - 'A' + 'a');
+    for (const std::string_view device : device_names)
+        if (lowered == device)
+            return true;
+    if (lowered.size() < 4 || (!lowered.starts_with("com") && !lowered.starts_with("lpt")))
+        return false;
+    const std::string_view number = std::string_view(lowered).substr(3);
+    if (number.size() == 1 && number[0] >= '0' && number[0] <= '9')
+        return true;
+    for (const std::string_view digit : superscript_digits)
+        if (number == digit)
+            return true;
+    return false;
+}
+
+std::string dialog_location(const std::filesystem::path& start) {
+    if (start.empty())
+        return {};
+    std::error_code error;
+    auto folder = std::filesystem::absolute(start, error);
+    if (error)
+        return {};
+    while (!std::filesystem::is_directory(folder, error)) {
+        const auto parent = folder.parent_path();
+        if (parent.empty() || parent == folder)
+            return {};
+        folder = parent;
+    }
+    auto text = path_to_utf8(folder.make_preferred());
+    if (text.back() != static_cast<char>(std::filesystem::path::preferred_separator))
+        text += static_cast<char>(std::filesystem::path::preferred_separator);
+    return text;
+}
+
 std::string path_to_generic_utf8(const std::filesystem::path& path) {
     std::string text = path_to_utf8(path);
 #if defined(_WIN32)
@@ -394,7 +481,39 @@ struct TemporaryFile {
     }
 };
 
+#if defined(_WIN32)
+/// The waits between two tries to replace a file, in milliseconds.
+constexpr uint32_t replace_wait_ms = 10;
+/// How long a file that a program has open is tried for in all.
+constexpr uint32_t replace_most_wait_ms = 2000;
+#endif
+
 } // namespace
+
+std::error_code
+rename_over(const std::filesystem::path& from, const std::filesystem::path& file) noexcept {
+#if defined(_WIN32)
+    for (uint32_t waited = 0;; waited += replace_wait_ms) {
+        if (MoveFileExW(
+                from.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+            ))
+            return {};
+        const DWORD error = GetLastError();
+        // A file that is open is refused as any of these, by who has it open and how.
+        const bool open = error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION ||
+                          error == ERROR_LOCK_VIOLATION;
+        if (!open || waited >= replace_most_wait_ms)
+            return {static_cast<int>(error), std::system_category()};
+        base::threads::sleep_ms(replace_wait_ms);
+    }
+#else
+    while (::rename(from.c_str(), file.c_str()) != 0) {
+        if (errno != EINTR)
+            return {errno, std::generic_category()};
+    }
+    return {};
+#endif
+}
 
 bool replace_file(
     const std::filesystem::path& file, std::span<const uint8_t> bytes, std::string* error
@@ -452,14 +571,6 @@ bool replace_file(
             set_error(error, "cannot write the temporary file", temporary, failure);
             return false;
         }
-        // The replace is flushed through to the disk, so the folder needs no
-        // sync of its own.
-        if (!MoveFileExW(
-                temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
-            )) {
-            set_error(error, "cannot replace the file", file, last_error());
-            return false;
-        }
 #else
         const int descriptor = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
         if (descriptor < 0) {
@@ -495,20 +606,13 @@ bool replace_file(
             set_error(error, "cannot write the temporary file", temporary, failure);
             return false;
         }
-        bool renamed = false;
-        for (;;) {
-            if (::rename(temporary.c_str(), file.c_str()) == 0) {
-                renamed = true;
-                break;
-            }
-            if (errno != EINTR)
-                break;
-        }
-        if (!renamed) {
-            set_error(error, "cannot replace the file", file, last_error());
+#endif
+        // On Windows the replace is flushed through to the disk, so the folder
+        // needs no sync of its own.
+        if (const std::error_code refused = rename_over(temporary, file)) {
+            set_error(error, "cannot replace the file", file, refused.value());
             return false;
         }
-#endif
         cleanup.owned = false;
 #if !defined(_WIN32)
         const auto folder =

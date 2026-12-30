@@ -219,6 +219,8 @@ struct Model {
     std::string slow_lock{}; ///< on the Slow button; empty when it runs
     std::string step_lock{};
     std::string between_lock{};
+    /// The game draws moments between two ticks. False leaves the row out.
+    bool between_offered{true};
     int32_t between_stop{8};
     int32_t between_stops{9};
     std::string between_value{};
@@ -348,6 +350,8 @@ struct Model {
     std::string haze_note{"Follows the ground, not the units."};
     /// Why haze is locked. Empty when the slider moves.
     std::string haze_lock{};
+    /// The game can draw a depth of field. False leaves the row out.
+    bool depth_of_field_offered{true};
     std::string depth_of_field_label{"Depth of field"};
     int32_t depth_of_field_stop{0}; ///< the battlefield's pixels, 0 to 32
     int32_t depth_of_field_stops{33};

@@ -3,7 +3,7 @@
 
 // The canvas's primitives in both forms: the crisp form through the artless
 // painter at a whole scale in the game's fonts, the smooth form through the
-// painter at any scale in the modern fonts, every edge on a whole pixel; and
+// painter at any scale, every edge on a whole pixel; and
 // a coverage map blended at either form's own pixels. In the modern look
 // both forms draw text in Barlow, laid out at its measure in points.
 
@@ -11,10 +11,10 @@
 
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/kit/text.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/paint/painter.hpp"
 
+#include "glyphs.hpp"
 #include "kept_coverage.hpp"
 
 #include <algorithm>
@@ -24,12 +24,14 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::ui::kit {
 
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = artless;
 namespace paint = oa::ui::paint;
 namespace text_font = oa::platform::text_font;
 
@@ -68,14 +70,6 @@ int32_t pixel_length(const Canvas& canvas, int32_t points) noexcept {
     return std::max(int32_t{1}, to_canvas({0, 0, points, 0}, canvas.smooth.scale_percent).width);
 }
 
-/// Returns a colour as the painter takes it.
-///
-/// @param ink the colour
-/// @return the painter's colour, its opacity kept
-paint::Rgba rgba_of(Colour ink) noexcept {
-    return {ink.r, ink.g, ink.b, ink.a};
-}
-
 /// Readies a smooth canvas's painter for one primitive: its clip set to the
 /// canvas's own.
 ///
@@ -103,15 +97,15 @@ paint::Painter* painter_of(const Canvas& canvas) noexcept {
 /// @param light the top and left edges' colour
 /// @param dark the bottom and right edges' colour
 void paint_bevel(
-    paint::Painter& painter, paint::Box box, int32_t thickness, Colour light, Colour dark
+    paint::Painter& painter, paint::Box box, int32_t thickness, paint::Rgba light, paint::Rgba dark
 ) noexcept {
     if (box.empty())
         return;
     const int32_t edge = std::min({thickness, box.width, box.height});
-    painter.fill_rect({box.x, box.y, box.width - edge, edge}, rgba_of(light));
-    painter.fill_rect({box.x, box.y, edge, box.height - edge}, rgba_of(light));
-    painter.fill_rect({box.x, box.y + box.height - edge, box.width, edge}, rgba_of(dark));
-    painter.fill_rect({box.x + box.width - edge, box.y, edge, box.height}, rgba_of(dark));
+    painter.fill_rect({box.x, box.y, box.width - edge, edge}, light);
+    painter.fill_rect({box.x, box.y, edge, box.height - edge}, light);
+    painter.fill_rect({box.x, box.y + box.height - edge, box.width, edge}, dark);
+    painter.fill_rect({box.x + box.width - edge, box.y, edge, box.height}, dark);
 }
 
 /// The pixel size of a font's text on a smooth canvas, and its weight.
@@ -182,103 +176,16 @@ bool modern_canvas(const Canvas& canvas) noexcept {
     return canvas.fonts != nullptr && modern_look(*canvas.fonts);
 }
 
-/// Draws a line of text in the modern look on a smooth canvas in a box:
-/// aligned in points by its measure, its capitals centred on the box's
-/// pixels, each character at its pen in points times the scale.
-///
-/// @param canvas the canvas, smooth, with fonts in the modern look
-/// @param role which font
-/// @param text the text, in UTF-8
-/// @param box the box, in points
-/// @param align where the text sits along the box
-/// @param ink the colour
-/// @param tracking extra points after each character but the last
-void modern_smooth_text(
+/// Records a line at the painter's pixel positions, including its clip.
+void note_smooth_line(
     const Canvas& canvas,
-    FontRole role,
     std::string_view text,
-    const Rect& box,
-    Align align,
-    Colour ink,
-    int32_t tracking
+    paint::Box pixels,
+    int32_t pen,
+    int32_t width,
+    int32_t baseline,
+    int32_t capitals_tall
 ) {
-    text_font::FontStack& fonts = *canvas.fonts->modern;
-    const ModernType type = modern_type(role, tracking > 0, canvas.fonts->size_class);
-    const int32_t percent = std::max(canvas.smooth.scale_percent, int32_t{1});
-    const ModernLine line = modern_line(fonts, text, type, tracking, percent);
-    int32_t pen_points = box.x;
-    if (align == Align::centre)
-        pen_points = box.x + (box.width - line.width) / 2;
-    else if (align == Align::right)
-        pen_points = box.x + box.width - line.width;
-    const paint::Box pixels = pixels_of(canvas, box);
-    const int32_t pen = pixels_of(canvas, {pen_points, box.y, 0, 0}).x;
-    const int32_t width = to_canvas({0, 0, line.width, 0}, percent).width;
-    const int32_t capitals_tall = modern_capitals(fonts, type, percent);
-    const int32_t baseline = pixels.y + (pixels.height - capitals_tall) / 2 + capitals_tall;
-    int32_t ink_y = pixels.y;
-    int32_t ink_height = pixels.height;
-    if (capitals_tall > 0) {
-        ink_y = baseline - capitals_tall;
-        ink_height = capitals_tall;
-    }
-    if (canvas.smooth.clip && canvas.smooth.clip->empty())
-        note_text_fit(text, width, pixels.x, ink_y, pixels.width, ink_height, pen, 0, 0, -1, 0);
-    else if (canvas.smooth.clip)
-        note_text_fit(
-            text,
-            width,
-            pixels.x,
-            ink_y,
-            pixels.width,
-            ink_height,
-            pen,
-            static_cast<int32_t>(canvas.smooth.clip->x),
-            static_cast<int32_t>(canvas.smooth.clip->y),
-            static_cast<int32_t>(canvas.smooth.clip->width),
-            static_cast<int32_t>(canvas.smooth.clip->height)
-        );
-    else
-        note_text_fit(text, width, pixels.x, ink_y, pixels.width, ink_height, pen);
-    paint::Painter* painter = painter_of(canvas);
-    if (painter == nullptr)
-        return;
-    for (const ModernGlyph& glyph : line.glyphs)
-        paint::paint_line(
-            *painter, paint::TextLine{glyph.coverage, true}, pen + glyph.pen, baseline, rgba_of(ink)
-        );
-}
-
-/// Draws a line of text on a smooth canvas in a box, as box_text says.
-///
-/// @param canvas the canvas, smooth, with fonts
-/// @param role which font
-/// @param text the text, in UTF-8
-/// @param box the box, in points
-/// @param align where the text sits along the box
-/// @param ink the colour
-/// @param tracking extra points after each character but the last
-void smooth_text(
-    const Canvas& canvas,
-    FontRole role,
-    std::string_view text,
-    const Rect& box,
-    Align align,
-    Colour ink,
-    int32_t tracking
-) {
-    text_font::FontStack& fonts = *canvas.smooth.fonts;
-    const paint::Box pixels = pixels_of(canvas, box);
-    SmoothFace face = smooth_face(canvas, role);
-    const int32_t spacing = tracking == 0 ? 0 : pixel_length(canvas, tracking);
-    const int32_t width = tracked_line_width(fonts, text, face, spacing);
-    int32_t pen = pixels.x;
-    if (align == Align::centre)
-        pen = pixels.x + (pixels.width - width) / 2;
-    else if (align == Align::right)
-        pen = pixels.x + pixels.width - width;
-    const int32_t capitals_tall = capital_rows(fonts, face);
-    const int32_t baseline = pixels.y + (pixels.height - capitals_tall) / 2 + capitals_tall;
     // Capitals only. The line box is taller than the glyphs, and two boxes
     // that share that padding are not two texts crossing.
     int32_t ink_y = pixels.y;
@@ -307,6 +214,127 @@ void smooth_text(
         );
     else
         note_text_fit(text, width, pixels.x, ink_y, pixels.width, ink_height, pen);
+}
+
+/// Draws a line of text in a given modern type on a smooth canvas in a box:
+/// aligned in points by its measure, its capitals centred on the box's
+/// pixels, each character at its pen in points times the scale.
+///
+/// @param canvas the canvas, smooth, with fonts in the modern look
+/// @param type the modern type to draw
+/// @param text the text, in UTF-8
+/// @param box the box, in points
+/// @param align where the text sits along the box
+/// @param ink the colour
+/// @param tracking extra points after each character but the last
+void modern_smooth_text_type(
+    const Canvas& canvas,
+    const ModernType& type,
+    std::string_view text,
+    const Rect& box,
+    Align align,
+    Colour ink,
+    int32_t tracking
+) {
+    text_font::FontStack& fonts = *canvas.fonts->modern;
+    const int32_t percent = std::max(canvas.smooth.scale_percent, int32_t{1});
+    const ModernLine line = modern_line(fonts, text, type, tracking, percent);
+    int32_t pen_points = box.x;
+    if (align == Align::centre)
+        pen_points = box.x + (box.width - line.width) / 2;
+    else if (align == Align::right)
+        pen_points = box.x + box.width - line.width;
+    const paint::Box pixels = pixels_of(canvas, box);
+    const int32_t pen = pixels_of(canvas, {pen_points, box.y, 0, 0}).x;
+    const int32_t width = to_canvas({0, 0, line.width, 0}, percent).width;
+    const int32_t capitals_tall = modern_capitals(fonts, type, percent);
+    const int32_t baseline = pixels.y + (pixels.height - capitals_tall) / 2 + capitals_tall;
+    note_smooth_line(canvas, text, pixels, pen, width, baseline, capitals_tall);
+    paint::Painter* painter = painter_of(canvas);
+    if (painter == nullptr)
+        return;
+    for (const ModernGlyph& glyph : line.glyphs)
+        paint::paint_line(
+            *painter,
+            paint::TextLine{glyph.coverage, true},
+            pen + glyph.pen,
+            baseline,
+            canvas.rgba(ink)
+        );
+}
+
+/// Draws a line of text in the modern look on a smooth canvas in a box:
+/// aligned in points by its measure, its capitals centred on the box's
+/// pixels, each character at its pen in points times the scale.
+///
+/// @param canvas the canvas, smooth, with fonts in the modern look
+/// @param role which font
+/// @param text the text, in UTF-8
+/// @param box the box, in points
+/// @param align where the text sits along the box
+/// @param ink the colour
+/// @param tracking extra points after each character but the last
+void modern_smooth_text(
+    const Canvas& canvas,
+    FontRole role,
+    std::string_view text,
+    const Rect& box,
+    Align align,
+    Colour ink,
+    int32_t tracking
+) {
+    modern_smooth_text_type(
+        canvas,
+        modern_type(role, tracking > 0, canvas.fonts->size_class),
+        text,
+        box,
+        align,
+        ink,
+        tracking
+    );
+}
+
+/// Tells whether the smooth canvas has a game font for the Classic look.
+bool classic_canvas(const Canvas& canvas, FontRole role) {
+    if (canvas.fonts == nullptr || modern_canvas(canvas))
+        return false;
+    const auto& face = role == FontRole::small ? canvas.fonts->small : canvas.fonts->regular;
+    return face.font.nominal_height != 0;
+}
+
+/// Draws a line of text on a smooth canvas in a given face, as box_text says.
+///
+/// @param canvas the canvas, smooth, with fonts
+/// @param face the size and weight
+/// @param text the text, in UTF-8
+/// @param box the box, in points
+/// @param align where the text sits along the box
+/// @param ink the colour
+/// @param tracking extra points after each character but the last
+/// @param record_line false for a symbol in an already recorded line
+void smooth_text_face(
+    const Canvas& canvas,
+    SmoothFace face,
+    std::string_view text,
+    const Rect& box,
+    Align align,
+    Colour ink,
+    int32_t tracking,
+    bool record_line = true
+) {
+    text_font::FontStack& fonts = *canvas.smooth.fonts;
+    const paint::Box pixels = pixels_of(canvas, box);
+    const int32_t spacing = tracking == 0 ? 0 : pixel_length(canvas, tracking);
+    const int32_t width = tracked_line_width(fonts, text, face, spacing);
+    int32_t pen = pixels.x;
+    if (align == Align::centre)
+        pen = pixels.x + (pixels.width - width) / 2;
+    else if (align == Align::right)
+        pen = pixels.x + pixels.width - width;
+    const int32_t capitals_tall = capital_rows(fonts, face);
+    const int32_t baseline = pixels.y + (pixels.height - capitals_tall) / 2 + capitals_tall;
+    if (record_line)
+        note_smooth_line(canvas, text, pixels, pen, width, baseline, capitals_tall);
     paint::Painter* painter = painter_of(canvas);
     if (painter == nullptr)
         return;
@@ -316,7 +344,7 @@ void smooth_text(
             paint::draw_line(fonts, text, face.pixel_size, face.bold),
             pen,
             baseline,
-            rgba_of(ink)
+            canvas.rgba(ink)
         );
         return;
     }
@@ -330,11 +358,180 @@ void smooth_text(
             paint::draw_line(fonts, character, face.pixel_size, face.bold),
             pen,
             baseline,
-            rgba_of(ink)
+            canvas.rgba(ink)
         );
         pen += paint::text_width(fonts, character, face.pixel_size, face.bold) + spacing;
         at += bytes;
     }
+}
+
+/// Measures the bundled face at the pixel size and spacing smooth_text_face
+/// draws. Round up to whole points so the next run clears the last pixel.
+///
+/// @param canvas the smooth canvas
+/// @param face the bundled size and weight
+/// @param text the UTF-8 run
+/// @param tracking extra points between characters
+/// @return the advance in points
+int32_t
+smooth_width(const Canvas& canvas, SmoothFace face, std::string_view text, int32_t tracking) {
+    const int32_t spacing = tracking == 0 ? 0 : pixel_length(canvas, tracking);
+    const int32_t pixels = tracked_line_width(*canvas.smooth.fonts, text, face, spacing);
+    const int32_t percent = std::max(canvas.smooth.scale_percent, int32_t{1});
+    return (pixels * 100 + percent - 1) / percent;
+}
+
+/// One font's part of a Classic line, placed in points.
+struct ClassicRun {
+    present::TextRun run;
+    int32_t pen{};
+    int32_t width{};
+};
+
+/// The line after substitutions and its advances in the two faces.
+struct ClassicLine {
+    std::string shown;
+    std::vector<ClassicRun> runs;
+    int32_t width{};
+};
+
+/// Lays out a fractional Classic line for both measurement and drawing.
+/// Game runs have one byte per glyph. The bundled face reads UTF-8 and
+/// needs no game text hooks, which Kingdoms leaves unset.
+///
+/// @param canvas the smooth canvas
+/// @param role the Classic face
+/// @param text the UTF-8 line
+/// @param tracking extra points between characters
+/// @return the positioned runs and total advance
+ClassicLine
+classic_line(const Canvas& canvas, FontRole role, std::string_view text, int32_t tracking) {
+    const Fonts& fonts = *canvas.fonts;
+    const auto& face = role == FontRole::small ? fonts.small : fonts.regular;
+    const auto& characters =
+        role == FontRole::small ? fonts.small_characters : fonts.regular_characters;
+    ClassicLine line;
+    line.shown = with_stand_ins(fonts, role, text);
+    for (auto& run : present::split_text(line.shown, characters)) {
+        if (!line.runs.empty())
+            line.width += tracking;
+        const int32_t width =
+            run.modern ? smooth_width(canvas, smooth_face(canvas, role), run.text, tracking)
+                       : renderer::text_width(face, run.text) +
+                             tracking * (static_cast<int32_t>(run.text.size()) - 1);
+        line.runs.push_back({std::move(run), line.width, width});
+        line.width += width;
+    }
+    return line;
+}
+
+/// Draws each point of the shared game raster between its rounded edges.
+void classic_smooth_text(
+    const Canvas& canvas,
+    FontRole role,
+    std::string_view text,
+    const Rect& box,
+    Align align,
+    Colour ink,
+    int32_t tracking
+) {
+    const auto line = classic_line(canvas, role, text, tracking);
+    if (line.runs.empty())
+        return;
+    int32_t left = box.x;
+    if (align == Align::centre)
+        left += (box.width - line.width) / 2;
+    else if (align == Align::right)
+        left += box.width - line.width;
+    const auto& face = role == FontRole::small ? canvas.fonts->small : canvas.fonts->regular;
+    const int32_t height = face.font.nominal_height;
+    const int32_t top = box.y + (box.height - height) / 2;
+    const auto bounds = pixels_of(canvas, {left, top, line.width, height});
+    note_smooth_line(
+        canvas,
+        line.shown,
+        pixels_of(canvas, box),
+        bounds.x,
+        bounds.width,
+        bounds.y + bounds.height,
+        bounds.height
+    );
+    const auto* painter = painter_of(canvas);
+    if (!painter)
+        return;
+    // Allow a point on each side for rounded edges. The painter clips
+    // the final blocks to the pixel.
+    const auto clip = painter->clip();
+    const auto& smooth = canvas.smooth;
+    const auto first = to_points({clip.x, clip.y}, smooth.scale_percent);
+    const auto last = to_points({clip.x + clip.width, clip.y + clip.height}, smooth.scale_percent);
+    const renderer::Span64 visible{
+        int64_t{first.x} - smooth.origin.x - 1,
+        int64_t{first.y} - smooth.origin.y - 1,
+        int64_t{last.x} - smooth.origin.x + 1,
+        int64_t{last.y} - smooth.origin.y + 1
+    };
+    const auto blend = [&](const renderer::SourceRect& point, uint32_t share) {
+        blend_rect(canvas, {point.x, point.y, point.width, point.height}, ink, share);
+    };
+    for (const auto& [run, offset, width] : line.runs) {
+        int32_t pen = left + offset;
+        if (run.modern) {
+            smooth_text_face(
+                canvas,
+                smooth_face(canvas, role),
+                run.text,
+                {pen, box.y, width, box.height},
+                Align::left,
+                ink,
+                tracking,
+                false
+            );
+        } else if (tracking == 0) {
+            renderer::raster_glyphs(visible, face.font, &face.ink, run.text, pen, top - 1, blend);
+        } else {
+            for (const char& byte : run.text)
+                pen = renderer::raster_glyphs(
+                          visible, face.font, &face.ink, {&byte, 1}, pen, top - 1, blend
+                      ) +
+                      tracking;
+        }
+    }
+}
+
+/// Draws a line of text on a smooth canvas in a box, as box_text says.
+///
+/// @param canvas the canvas, smooth, with fonts
+/// @param role which font
+/// @param text the text, in UTF-8
+/// @param box the box, in points
+/// @param align where the text sits along the box
+/// @param ink the colour
+/// @param tracking extra points after each character but the last
+void smooth_text(
+    const Canvas& canvas,
+    FontRole role,
+    std::string_view text,
+    const Rect& box,
+    Align align,
+    Colour ink,
+    int32_t tracking
+) {
+    smooth_text_face(canvas, smooth_face(canvas, role), text, box, align, ink, tracking);
+}
+
+/// Returns the size and weight a level of the type scale takes on a smooth
+/// canvas without Fonts::modern.
+///
+/// @param canvas the canvas, smooth
+/// @param level the level of the type scale
+/// @return pixel size and weight
+SmoothFace smooth_level_face(const Canvas& canvas, TextLevel level) noexcept {
+    const SizeClass size_class =
+        canvas.fonts != nullptr ? canvas.fonts->size_class : SizeClass::compact;
+    const int32_t points = text_size(metrics_of(size_class), level);
+    const bool bold = level == TextLevel::title || level == TextLevel::label;
+    return {pixel_length(canvas, points), bold};
 }
 
 } // namespace
@@ -427,15 +624,15 @@ void fill_rect(const Canvas& canvas, const Rect& rect, Colour ink) {
         paint::Box pixels = pixels_of(canvas, rect);
         if (canvas.smooth.clip)
             pixels = paint::intersect(pixels, *canvas.smooth.clip);
-        painter->fill_rect(pixels, rgba_of(ink));
+        painter->fill_rect(pixels, canvas.rgba(ink));
         // A translucent fill leaves the text under it showing.
-        if (ink.a == 255)
+        if (canvas.rgba(ink).a == 255)
             cover_text_fit(pixels.x, pixels.y, pixels.width, pixels.height);
         return;
     }
     if (canvas.surface == nullptr || canvas.placement.scale == 0)
         return;
-    renderer::fill_source_rect(*canvas.surface, canvas.placement, rect, rgb(ink));
+    renderer::fill_source_rect(*canvas.surface, canvas.placement, rect, rgb(canvas.rgba(ink)));
     // The crisp painter fills opaquely. Only the part inside the clip shows,
     // and it covers the text under it.
     cover_text_under(canvas, rect);
@@ -444,14 +641,16 @@ void fill_rect(const Canvas& canvas, const Rect& rect, Colour ink) {
 void blend_rect(const Canvas& canvas, const Rect& rect, Colour ink, uint32_t opacity) {
     if (is_smooth(canvas)) {
         // The share in 256ths as the painter's opacity in 255ths, to the nearest.
-        Colour over = ink;
+        paint::Rgba over = canvas.rgba(ink);
         over.a = static_cast<uint8_t>(std::min<uint32_t>((opacity * 255U + 128U) / 256U, 255U));
         if (paint::Painter* painter = painter_of(canvas))
-            painter->fill_rect(pixels_of(canvas, rect), rgba_of(over));
+            painter->fill_rect(pixels_of(canvas, rect), over);
         return;
     }
     if (canvas.surface != nullptr)
-        renderer::blend_source_rect(*canvas.surface, canvas.placement, rect, rgb(ink), opacity);
+        renderer::blend_source_rect(
+            *canvas.surface, canvas.placement, rect, rgb(canvas.rgba(ink)), opacity
+        );
 }
 
 void outline_rect(const Canvas& canvas, const Rect& rect, Colour ink) {
@@ -463,11 +662,19 @@ void bevel_rect(const Canvas& canvas, const Rect& rect, Colour light, Colour dar
         if (rect.width <= 0 || rect.height <= 0)
             return;
         if (paint::Painter* painter = painter_of(canvas))
-            paint_bevel(*painter, pixels_of(canvas, rect), pixel_length(canvas, 1), light, dark);
+            paint_bevel(
+                *painter,
+                pixels_of(canvas, rect),
+                pixel_length(canvas, 1),
+                canvas.rgba(light),
+                canvas.rgba(dark)
+            );
         return;
     }
     if (canvas.surface != nullptr)
-        renderer::draw_bevel(*canvas.surface, canvas.placement, rect, rgb(light), rgb(dark));
+        renderer::draw_bevel(
+            *canvas.surface, canvas.placement, rect, rgb(canvas.rgba(light)), rgb(canvas.rgba(dark))
+        );
 }
 
 namespace {
@@ -752,7 +959,7 @@ namespace {
 /// @param radius the corners' radius, in points
 /// @param ink the fill's colour; a translucent one covers nothing
 void cover_rounded_text(const Canvas& canvas, const Rect& rect, int32_t radius, Colour ink) {
-    if (ink.a != 255 || !can_draw(canvas))
+    if (canvas.rgba(ink).a != 255 || !can_draw(canvas))
         return;
     const int32_t corner = std::clamp(radius, int32_t{0}, std::min(rect.width, rect.height) / 2);
     cover_text_under(canvas, {rect.x + corner, rect.y, rect.width - 2 * corner, rect.height});
@@ -781,6 +988,23 @@ void blend_corner_rect(
     if (opacity == 0)
         return;
     blend_round(canvas, rect, radius, 0, ink, true, std::min(opacity, 256U));
+}
+
+void blend_outside_corners(
+    const Canvas& canvas, const Rect& rect, int32_t radius, Colour ink, uint32_t opacity
+) {
+    const Point size = covered_pixels(canvas, rect);
+    if (opacity == 0 || size.x > kMostRoundedPixels || size.y > kMostRoundedPixels)
+        return;
+    const int32_t radius_px = round_radius_px(canvas, rect, radius);
+    if (radius_px <= 0)
+        return;
+    const uint32_t share = std::min(opacity, 256U);
+    std::vector<uint8_t> outside =
+        kept_capsule_coverage(size.x, size.y, radius_px, 0, round_stepped(canvas), true);
+    for (uint8_t& pixel : outside)
+        pixel = static_cast<uint8_t>(((255U - pixel) * share + 128U) / 256U);
+    blend_coverage(canvas, rect, outside, ink);
 }
 
 void outline_corner_rect(const Canvas& canvas, const Rect& rect, int32_t radius, Colour ink) {
@@ -851,7 +1075,7 @@ void rule_rect(const Canvas& canvas, const Rect& rect, Colour ink) {
     else
         pixels.width = pixel_length(canvas, rect.width);
     if (paint::Painter* painter = painter_of(canvas))
-        painter->fill_rect(pixels, rgba_of(ink));
+        painter->fill_rect(pixels, canvas.rgba(ink));
 }
 
 void box_text(
@@ -863,6 +1087,10 @@ void box_text(
     Colour ink,
     int32_t tracking
 ) {
+    if (is_smooth(canvas) && canvas.smooth.fonts != nullptr && classic_canvas(canvas, role)) {
+        classic_smooth_text(canvas, role, text, box, align, ink, tracking);
+        return;
+    }
     if (is_smooth(canvas)) {
         if (canvas.smooth.fonts != nullptr && !text.empty()) {
             if (modern_canvas(canvas))
@@ -875,26 +1103,93 @@ void box_text(
     if (canvas.surface == nullptr || canvas.fonts == nullptr)
         return;
     draw_boxed_text(
-        *canvas.surface, canvas.placement, *canvas.fonts, role, text, box, align, rgb(ink), tracking
+        *canvas.surface,
+        canvas.placement,
+        *canvas.fonts,
+        role,
+        text,
+        box,
+        align,
+        rgb(canvas.rgba(ink)),
+        tracking
     );
 }
 
-int32_t measure_text(const Canvas& canvas, FontRole role, std::string_view text) {
+void box_text(
+    const Canvas& canvas,
+    TextLevel level,
+    std::string_view text,
+    const Rect& box,
+    Align align,
+    Colour ink,
+    int32_t tracking
+) {
+    if (is_smooth(canvas) && canvas.smooth.fonts != nullptr &&
+        classic_canvas(canvas, classic_font(level))) {
+        classic_smooth_text(canvas, classic_font(level), text, box, align, ink, tracking);
+        return;
+    }
+    if (is_smooth(canvas)) {
+        if (canvas.smooth.fonts != nullptr && !text.empty()) {
+            if (modern_canvas(canvas))
+                modern_smooth_text_type(
+                    canvas,
+                    modern_type(level, canvas.fonts->size_class),
+                    text,
+                    box,
+                    align,
+                    ink,
+                    tracking
+                );
+            else
+                smooth_text_face(
+                    canvas, smooth_level_face(canvas, level), text, box, align, ink, tracking
+                );
+        }
+        return;
+    }
+    if (canvas.surface == nullptr || canvas.fonts == nullptr)
+        return;
+    draw_boxed_text(
+        *canvas.surface,
+        canvas.placement,
+        *canvas.fonts,
+        level,
+        text,
+        box,
+        align,
+        rgb(canvas.rgba(ink)),
+        tracking
+    );
+}
+
+int32_t measure_text(const Canvas& canvas, FontRole role, std::string_view text, int32_t tracking) {
     if (is_smooth(canvas)) {
         if (canvas.smooth.fonts == nullptr || text.empty())
             return 0;
-        // The modern look measures in points at every scale.
-        if (modern_canvas(canvas))
-            return text_width(*canvas.fonts, role, text);
-        const SmoothFace face = smooth_face(canvas, role);
-        const int32_t pixels =
-            paint::text_width(*canvas.smooth.fonts, text, face.pixel_size, face.bold);
-        const int32_t percent = std::max(canvas.smooth.scale_percent, int32_t{1});
-        return (pixels * 100 + percent - 1) / percent;
+        if (classic_canvas(canvas, role))
+            return classic_line(canvas, role, text, tracking).width;
+        if (!modern_canvas(canvas))
+            return smooth_width(canvas, smooth_face(canvas, role), text, tracking);
     }
     if (canvas.fonts == nullptr)
         return 0;
-    return text_width(*canvas.fonts, role, text);
+    return tracking == 0 ? text_width(*canvas.fonts, role, text)
+                         : tracked_width(*canvas.fonts, role, text, tracking);
+}
+
+int32_t measure_text(const Canvas& canvas, TextLevel level, std::string_view text) {
+    if (is_smooth(canvas)) {
+        if (canvas.smooth.fonts == nullptr || text.empty())
+            return 0;
+        if (classic_canvas(canvas, classic_font(level)))
+            return measure_text(canvas, classic_font(level), text);
+        if (!modern_canvas(canvas))
+            return smooth_width(canvas, smooth_level_face(canvas, level), text, 0);
+    }
+    if (canvas.fonts == nullptr)
+        return 0;
+    return text_width(*canvas.fonts, level, text);
 }
 
 void draw_picture(const Canvas& canvas, const Rect& rect, const renderer::RgbaPicture& picture) {
@@ -912,6 +1207,206 @@ void draw_picture(const Canvas& canvas, const Rect& rect, const renderer::RgbaPi
     }
     if (canvas.surface != nullptr)
         renderer::draw_picture(*canvas.surface, canvas.placement, rect, picture);
+}
+
+void draw_picture_cover(
+    const Canvas& canvas,
+    const Rect& rect,
+    const renderer::RgbaPicture& picture,
+    int32_t top_radius,
+    int32_t vertical_bias_percent
+) {
+    if (!can_draw(canvas) || !renderer::picture_drawable(picture))
+        return;
+    const Point dst = covered_pixels(canvas, rect);
+    if (dst.x <= 0 || dst.y <= 0)
+        return;
+
+    const uint32_t src_w = picture.width;
+    const uint32_t src_h = picture.height;
+    uint32_t crop_x = 0;
+    uint32_t crop_y = 0;
+    uint32_t crop_w = src_w;
+    uint32_t crop_h = src_h;
+    const int64_t left = static_cast<int64_t>(src_w) * static_cast<int64_t>(dst.y);
+    const int64_t right = static_cast<int64_t>(src_h) * static_cast<int64_t>(dst.x);
+    if (left > right) {
+        crop_w =
+            std::clamp<uint32_t>(static_cast<uint32_t>((right + dst.y / 2) / dst.y), 1U, src_w);
+        crop_x = (src_w - crop_w) / 2U;
+    } else if (left < right) {
+        crop_h = std::clamp<uint32_t>(static_cast<uint32_t>((left + dst.x / 2) / dst.x), 1U, src_h);
+        const int32_t bias = std::clamp(vertical_bias_percent, int32_t{0}, int32_t{100});
+        crop_y = static_cast<uint32_t>((static_cast<int64_t>(src_h - crop_h) * bias + 50) / 100);
+    }
+
+    std::vector<uint8_t> cropped_bytes;
+    renderer::RgbaPicture shown = picture;
+    if (crop_w != src_w || crop_h != src_h) {
+        cropped_bytes.resize(
+            static_cast<std::size_t>(crop_w) * static_cast<std::size_t>(crop_h) * 4U
+        );
+        for (uint32_t row = 0; row < crop_h; ++row) {
+            const std::size_t src_at =
+                (static_cast<std::size_t>(crop_y + row) * src_w + crop_x) * 4U;
+            const std::size_t dst_at = static_cast<std::size_t>(row) * crop_w * 4U;
+            std::copy_n(
+                picture.pixels.data() + src_at,
+                static_cast<std::size_t>(crop_w) * 4U,
+                cropped_bytes.data() + dst_at
+            );
+        }
+        shown = {crop_w, crop_h, cropped_bytes};
+    }
+
+    int32_t radius_px = top_radius > 0 ? round_radius_px(canvas, rect, top_radius) : 0;
+    radius_px = std::min({radius_px, dst.x / 2, dst.y, kMostRoundedPixels / 2});
+    if (radius_px <= 0) {
+        draw_picture(canvas, rect, shown);
+        return;
+    }
+
+    const std::vector<uint8_t> coverage = corner_coverage(radius_px, 0, round_stepped(canvas));
+    const auto patch_pixels =
+        static_cast<std::size_t>(radius_px) * static_cast<std::size_t>(radius_px);
+
+    if (is_smooth(canvas)) {
+        paint::Painter* painter = painter_of(canvas);
+        if (painter == nullptr)
+            return;
+        paint::Canvas& buf = painter->canvas();
+        const paint::Box box = pixels_of(canvas, rect);
+        const paint::Box clip = painter->clip();
+        std::vector<uint8_t> saved_left(patch_pixels * 4U, 0);
+        std::vector<uint8_t> saved_right(patch_pixels * 4U, 0);
+        const auto in_clip = [&](int32_t px, int32_t py) {
+            return px >= clip.x && py >= clip.y && px < clip.x + clip.width &&
+                   py < clip.y + clip.height && px >= 0 && py >= 0 && px < buf.width &&
+                   py < buf.height;
+        };
+        const int32_t right_x0 = box.x + box.width - radius_px;
+        for (int32_t r = 0; r < radius_px; ++r) {
+            for (int32_t c = 0; c < radius_px; ++c) {
+                const std::size_t idx =
+                    (static_cast<std::size_t>(r) * static_cast<std::size_t>(radius_px) +
+                     static_cast<std::size_t>(c)) *
+                    4U;
+                const int32_t py = box.y + r;
+                if (in_clip(box.x + c, py)) {
+                    const std::size_t at =
+                        (static_cast<std::size_t>(py) * static_cast<std::size_t>(buf.width) +
+                         static_cast<std::size_t>(box.x + c)) *
+                        4U;
+                    std::copy_n(&buf.rgba[at], 4U, &saved_left[idx]);
+                }
+                if (in_clip(right_x0 + c, py)) {
+                    const std::size_t at =
+                        (static_cast<std::size_t>(py) * static_cast<std::size_t>(buf.width) +
+                         static_cast<std::size_t>(right_x0 + c)) *
+                        4U;
+                    std::copy_n(&buf.rgba[at], 4U, &saved_right[idx]);
+                }
+            }
+        }
+        draw_picture(canvas, rect, shown);
+        const auto blend_back = [&](int32_t px, int32_t py, const uint8_t* bg, uint32_t cov) {
+            if (!in_clip(px, py))
+                return;
+            const std::size_t at =
+                (static_cast<std::size_t>(py) * static_cast<std::size_t>(buf.width) +
+                 static_cast<std::size_t>(px)) *
+                4U;
+            const uint32_t inv = 255U - cov;
+            for (std::size_t ch = 0; ch < 4U; ++ch)
+                buf.rgba[at + ch] =
+                    static_cast<uint8_t>((buf.rgba[at + ch] * cov + bg[ch] * inv + 127U) / 255U);
+        };
+        for (int32_t r = 0; r < radius_px; ++r) {
+            for (int32_t c = 0; c < radius_px; ++c) {
+                const std::size_t cov_l =
+                    static_cast<std::size_t>(r) * static_cast<std::size_t>(radius_px) +
+                    static_cast<std::size_t>(c);
+                const std::size_t cov_r =
+                    static_cast<std::size_t>(r) * static_cast<std::size_t>(radius_px) +
+                    static_cast<std::size_t>(radius_px - 1 - c);
+                const int32_t py = box.y + r;
+                blend_back(box.x + c, py, &saved_left[cov_l * 4U], coverage[cov_l]);
+                blend_back(right_x0 + c, py, &saved_right[cov_l * 4U], coverage[cov_r]);
+            }
+        }
+        return;
+    }
+
+    if (canvas.surface == nullptr || canvas.placement.scale < 1)
+        return;
+    renderer::Surface& surface = *canvas.surface;
+    const int64_t scale = canvas.placement.scale;
+    const int64_t left_x0 = canvas.placement.x + static_cast<int64_t>(rect.x) * scale;
+    const int64_t top_y0 = canvas.placement.y + static_cast<int64_t>(rect.y) * scale;
+    const int64_t right_x0 = left_x0 + dst.x - radius_px;
+    const int64_t surf_w = surface.width;
+    const int64_t surf_h = surface.height;
+    int64_t clip_l = 0;
+    int64_t clip_t = 0;
+    int64_t clip_r = surf_w;
+    int64_t clip_b = surf_h;
+    if (canvas.placement.clip.width > 0 && canvas.placement.clip.height > 0) {
+        clip_l = std::max(clip_l, canvas.placement.x + canvas.placement.clip.x * scale);
+        clip_t = std::max(clip_t, canvas.placement.y + canvas.placement.clip.y * scale);
+        clip_r = std::min(
+            clip_r,
+            canvas.placement.x + (canvas.placement.clip.x + canvas.placement.clip.width) * scale
+        );
+        clip_b = std::min(
+            clip_b,
+            canvas.placement.y + (canvas.placement.clip.y + canvas.placement.clip.height) * scale
+        );
+    }
+    const auto in_clip = [&](int64_t px, int64_t py) {
+        return px >= clip_l && py >= clip_t && px < clip_r && py < clip_b;
+    };
+    std::vector<uint8_t> saved_left(patch_pixels * 3U, 0);
+    std::vector<uint8_t> saved_right(patch_pixels * 3U, 0);
+    for (int32_t r = 0; r < radius_px; ++r) {
+        for (int32_t c = 0; c < radius_px; ++c) {
+            const std::size_t idx =
+                (static_cast<std::size_t>(r) * static_cast<std::size_t>(radius_px) +
+                 static_cast<std::size_t>(c)) *
+                3U;
+            const int64_t py = top_y0 + r;
+            if (in_clip(left_x0 + c, py)) {
+                const std::size_t at = static_cast<std::size_t>((py * surf_w + left_x0 + c) * 3);
+                std::copy_n(&surface.rgb[at], 3U, &saved_left[idx]);
+            }
+            if (in_clip(right_x0 + c, py)) {
+                const std::size_t at = static_cast<std::size_t>((py * surf_w + right_x0 + c) * 3);
+                std::copy_n(&surface.rgb[at], 3U, &saved_right[idx]);
+            }
+        }
+    }
+    draw_picture(canvas, rect, shown);
+    const auto blend_back = [&](int64_t px, int64_t py, const uint8_t* bg, uint32_t cov) {
+        if (cov >= 255U || !in_clip(px, py))
+            return;
+        const std::size_t at = static_cast<std::size_t>((py * surf_w + px) * 3);
+        const uint32_t inv = 255U - cov;
+        for (std::size_t ch = 0; ch < 3U; ++ch)
+            surface.rgb[at + ch] =
+                static_cast<uint8_t>((surface.rgb[at + ch] * cov + bg[ch] * inv + 127U) / 255U);
+    };
+    for (int32_t r = 0; r < radius_px; ++r) {
+        for (int32_t c = 0; c < radius_px; ++c) {
+            const std::size_t cov_l =
+                static_cast<std::size_t>(r) * static_cast<std::size_t>(radius_px) +
+                static_cast<std::size_t>(c);
+            const std::size_t cov_r =
+                static_cast<std::size_t>(r) * static_cast<std::size_t>(radius_px) +
+                static_cast<std::size_t>(radius_px - 1 - c);
+            const int64_t py = top_y0 + r;
+            blend_back(left_x0 + c, py, &saved_left[cov_l * 3U], coverage[cov_l]);
+            blend_back(right_x0 + c, py, &saved_right[cov_l * 3U], coverage[cov_r]);
+        }
+    }
 }
 
 Point covered_pixels(const Canvas& canvas, const Rect& rect) noexcept {
@@ -941,7 +1436,9 @@ void blend_coverage(
         if (painter == nullptr)
             return;
         const paint::Box box = pixels_of(canvas, rect);
-        painter->draw_coverage(coverage.first(count), size.x, size.y, box.x, box.y, rgba_of(ink));
+        painter->draw_coverage(
+            coverage.first(count), size.x, size.y, box.x, box.y, canvas.rgba(ink)
+        );
         return;
     }
     if (canvas.surface == nullptr)
@@ -974,7 +1471,7 @@ void blend_coverage(
     }
     if (first_column >= end_column || first_row >= end_row)
         return;
-    const std::array<uint8_t, 3> colour = rgb(ink);
+    const std::array<uint8_t, 3> colour = rgb(canvas.rgba(ink));
     for (int64_t row = first_row; row < end_row; ++row) {
         const uint8_t* covered_at =
             coverage.data() + static_cast<std::size_t>(row * size.x + first_column);
@@ -1020,7 +1517,9 @@ void draw_mark(const Canvas& canvas, const renderer::Mark& bits, Point at, Colou
         return;
     }
     if (canvas.surface != nullptr)
-        renderer::draw_mark(*canvas.surface, canvas.placement, bits, at.x, at.y, rgb(ink));
+        renderer::draw_mark(
+            *canvas.surface, canvas.placement, bits, at.x, at.y, rgb(canvas.rgba(ink))
+        );
 }
 
 namespace {
@@ -1143,7 +1642,22 @@ int32_t mix_thousandths(int32_t from, int32_t to, int32_t fraction) noexcept {
     return (from * (1000 - fraction) + to * fraction) / 1000;
 }
 
-/// Where a sample lies along one side of the smooth buffer.
+/// Returns a crisp pixel, clamped into the buffer. Every one is covered.
+///
+/// @param source the buffer, at least a pixel across and down
+/// @param column the column
+/// @param row the row
+/// @return the pixel
+Sampled crisp_at(const renderer::Surface& source, int column, int row) noexcept {
+    const int last_column = static_cast<int>(source.width) - 1;
+    const int last_row = static_cast<int>(source.height) - 1;
+    const auto index = (static_cast<std::size_t>(std::clamp(row, 0, last_row)) * source.width +
+                        static_cast<std::size_t>(std::clamp(column, 0, last_column))) *
+                       3U;
+    return {source.rgb[index], source.rgb[index + 1], source.rgb[index + 2], 255};
+}
+
+/// Where a sample lies along one side of a buffer.
 struct FilterAxis {
     int index{};    ///< the pixel at or before the sample
     int fraction{}; ///< how far it lies towards the next pixel, in thousandths
@@ -1172,18 +1686,42 @@ FilterAxis filter_axis(int32_t thousandths, int limit) noexcept {
     return {static_cast<int>(position / 1000), static_cast<int>(position % 1000)};
 }
 
-/// Samples the smooth buffer by blending the source pixels around the
-/// sample: a position between two pixels mixes them by the distance.
+/// Returns where a crisp sample lies along one side of its buffer: the first
+/// destination pixel on the first source pixel and the last on the last, so
+/// a copy of the same size takes each pixel as it is.
 ///
-/// @param source the buffer, at least a pixel across and down
-/// @param across where the sample lies across (filter_axis)
+/// @param at the destination pixel along the side, from 0
+/// @param count the destination side's pixels
+/// @param limit the buffer side's pixels
+/// @return the pixel at or before the sample and the fraction past it
+FilterAxis crisp_axis(int32_t at, int32_t count, int32_t limit) noexcept {
+    if (count <= 1 || limit <= 1)
+        return {};
+    const int64_t position = static_cast<int64_t>(at) * (limit - 1) * 1000 / (count - 1);
+    return {static_cast<int>(position / 1000), static_cast<int>(position % 1000)};
+}
+
+/// Returns the pixel nearest a crisp sample.
+///
+/// @param axis where the sample lies (crisp_axis)
+/// @return the pixel, from 0
+int nearest_pixel(FilterAxis axis) noexcept {
+    return axis.index + (axis.fraction >= 500 ? 1 : 0);
+}
+
+/// Samples a buffer by blending the source pixels around the sample: a
+/// position between two pixels mixes them by the distance.
+///
+/// @param pixel_at returns the buffer's pixel at a column and a row, clamped
+/// @param across where the sample lies across
 /// @param down where it lies down
 /// @return the sampled pixel
-Sampled sample_filtered(const paint::Canvas& source, FilterAxis across, FilterAxis down) noexcept {
-    const Sampled top_left = smooth_at(source, across.index, down.index);
-    const Sampled top_right = smooth_at(source, across.index + 1, down.index);
-    const Sampled bottom_left = smooth_at(source, across.index, down.index + 1);
-    const Sampled bottom_right = smooth_at(source, across.index + 1, down.index + 1);
+template <typename PixelAt>
+Sampled sample_filtered(const PixelAt& pixel_at, FilterAxis across, FilterAxis down) noexcept {
+    const Sampled top_left = pixel_at(across.index, down.index);
+    const Sampled top_right = pixel_at(across.index + 1, down.index);
+    const Sampled bottom_left = pixel_at(across.index, down.index + 1);
+    const Sampled bottom_right = pixel_at(across.index + 1, down.index + 1);
     const auto channel = [&](uint8_t a, uint8_t b, uint8_t c, uint8_t d) {
         return static_cast<uint8_t>(mix_thousandths(
             mix_thousandths(a, b, across.fraction),
@@ -1234,26 +1772,13 @@ int32_t share_of(float opacity) noexcept {
     return static_cast<int32_t>(std::lround(static_cast<double>(clamped) * 256.0));
 }
 
-/// Returns the crisp buffer's pixel a sample copies: the one it lies in, the
-/// last for a sample at the far edge.
-///
-/// @param thousandths thousandths along a side of the buffer
-/// @param limit the side's pixels, at least 1
-/// @return the pixel, from 0
-int32_t nearest_pixel(int32_t thousandths, int32_t limit) noexcept {
-    const auto pixel = static_cast<int32_t>((static_cast<int64_t>(thousandths) * limit) / 1000);
-    return std::clamp(pixel, int32_t{0}, limit - 1);
-}
-
 /// One column of a trapezoid: where it samples the buffer across, and its
-/// rows, the same for every row.
+/// rows.
 struct WarpColumn {
-    bool shown{};          ///< its pixels lie in the clip and on the destination
-    int32_t across{};      ///< thousandths across the source
-    int32_t edge{};        ///< its rows
-    int32_t top{};         ///< its first row
-    FilterAxis filtered{}; ///< the smooth form's sample across
-    int32_t nearest{};     ///< the crisp form's source column
+    bool shown{};        ///< its pixels lie in the clip and on the destination
+    int32_t edge{};      ///< its rows
+    int32_t top{};       ///< its first row
+    FilterAxis sample{}; ///< where it samples the buffer across
 };
 
 } // namespace
@@ -1274,6 +1799,7 @@ void release_offscreen() noexcept {
 
 Canvas begin_offscreen(const Canvas& dest, int32_t width, int32_t height) {
     Canvas off{};
+    off.tones = dest.tones;
     if (!can_draw(dest) || width <= 0 || height <= 0 || width > 4096 || height > 4096)
         return off;
     OffscreenBuffer& held = offscreen_buffer();
@@ -1313,6 +1839,8 @@ void warp_offscreen(
     if (share <= 0)
         return;
     const bool filtered = is_smooth(dest);
+    // The game's fonts keep whole pixels. Smooth letters would lose strokes.
+    const bool blended = modern_canvas(dest);
     int32_t pixel_width = 0;
     int32_t pixel_height = 0;
     int32_t origin_x = 0;
@@ -1384,18 +1912,16 @@ void warp_offscreen(
             at.shown =
                 at.shown &&
                 lies_in(place.x + column / dest.placement.scale, point_clip.x, point_clip.width);
-        at.across =
+        const int32_t across =
             pixel_width <= 1
                 ? 0
                 : static_cast<int32_t>((static_cast<int64_t>(column) * 1000) / (pixel_width - 1));
         at.edge =
             left_edge +
-            static_cast<int32_t>((static_cast<int64_t>(right_edge - left_edge) * at.across) / 1000);
+            static_cast<int32_t>((static_cast<int64_t>(right_edge - left_edge) * across) / 1000);
         at.top = (pixel_height - at.edge) / 2;
-        if (filtered)
-            at.filtered = filter_axis(at.across, held.smooth.width);
-        else
-            at.nearest = nearest_pixel(at.across, source_columns);
+        at.sample = filtered ? filter_axis(across, held.smooth.width)
+                             : crisp_axis(column, pixel_width, source_columns);
     }
     for (int32_t row = 0; row < pixel_height; ++row) {
         const int32_t dest_y = origin_y + row;
@@ -1410,17 +1936,21 @@ void warp_offscreen(
             const WarpColumn& at = columns[static_cast<std::size_t>(column)];
             if (!at.shown || row < at.top || row >= at.top + at.edge)
                 continue;
-            const int32_t down =
-                at.edge <= 1 ? 0
-                             : static_cast<int32_t>(
-                                   (static_cast<int64_t>(row - at.top) * 1000) / (at.edge - 1)
-                               );
             const auto dest_index =
                 static_cast<std::size_t>(dest_y) * static_cast<std::size_t>(dest_width) +
                 static_cast<std::size_t>(origin_x + column);
             if (filtered) {
+                const int32_t down =
+                    at.edge <= 1 ? 0
+                                 : static_cast<int32_t>(
+                                       (static_cast<int64_t>(row - at.top) * 1000) / (at.edge - 1)
+                                   );
                 const Sampled sampled = sample_filtered(
-                    held.smooth, at.filtered, filter_axis(down, held.smooth.height)
+                    [&held](int from_column, int from_row) {
+                        return smooth_at(held.smooth, from_column, from_row);
+                    },
+                    at.sample,
+                    filter_axis(down, held.smooth.height)
                 );
                 if (sampled.a == 0)
                     continue;
@@ -1434,16 +1964,14 @@ void warp_offscreen(
                 );
                 continue;
             }
-            const auto index = (static_cast<std::size_t>(nearest_pixel(down, source_rows)) *
-                                    static_cast<std::size_t>(source_columns) +
-                                static_cast<std::size_t>(at.nearest)) *
-                               3U;
+            const FilterAxis down = crisp_axis(row - at.top, at.edge, source_rows);
+            const auto crisp = [&held](int from_column, int from_row) {
+                return crisp_at(held.crisp, from_column, from_row);
+            };
+            const Sampled copied = blended ? sample_filtered(crisp, at.sample, down)
+                                           : crisp(nearest_pixel(at.sample), nearest_pixel(down));
             blend_crisp(
-                dest.surface->rgb.data() + dest_index * 3U,
-                held.crisp.rgb[index],
-                held.crisp.rgb[index + 1],
-                held.crisp.rgb[index + 2],
-                share
+                dest.surface->rgb.data() + dest_index * 3U, copied.r, copied.g, copied.b, share
             );
         }
     }

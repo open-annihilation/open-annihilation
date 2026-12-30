@@ -6,6 +6,7 @@
 
 #include "oa/base/sha256.hpp"
 #include "oa/data/mutator_library/library.hpp"
+#include "oa/data/mutators/pipeline.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/platform/files.hpp"
@@ -706,6 +707,68 @@ std::optional<ResolvedMutator> resolve_choice(
     if (installed == nullptr)
         return refuse_resolved(error, in_quotes(choice.target) + " is not an installed mutator");
     return resolve_installed(choice, *installed, error);
+}
+
+std::optional<ResolvedMutator> resolve_run_choice(
+    std::string_view text,
+    std::string_view version,
+    const oa::data::mutator_library::Listing& listing,
+    std::string* error
+) {
+    std::string parse_error;
+    const std::optional<MutatorChoice> choice = parse_choice(text, &parse_error);
+    if (!choice)
+        return refuse_resolved(error, std::move(parse_error));
+    std::string resolve_error;
+    std::optional<ResolvedMutator> found = resolve_choice(*choice, listing, &resolve_error);
+    if (!found)
+        return refuse_resolved(error, std::move(resolve_error));
+    if (!version.empty()) {
+        const std::optional<oamut::Version> asked = oamut::parse_version(version);
+        if (!asked || *asked != found->manifest.version) {
+            return refuse_resolved(
+                error,
+                in_quotes(choice->target) + " " + std::string(version) + " is not installed; " +
+                    oamut::version_text(found->manifest.version) + " is"
+            );
+        }
+    }
+    return found;
+}
+
+RunList resolve_run_list(
+    const std::vector<std::string>& texts,
+    const std::vector<std::string>& versions,
+    const oa::data::mutator_library::Listing& listing
+) {
+    RunList run;
+    run.chosen.reserve(texts.size());
+    for (std::size_t index = 0; index < texts.size(); ++index) {
+        std::string_view version;
+        if (index < versions.size())
+            version = versions[index];
+        auto found = resolve_run_choice(texts[index], version, listing, &run.error);
+        if (!found)
+            break;
+        run.chosen.push_back(std::move(*found));
+    }
+    return run;
+}
+
+std::string RunList::refusal() const {
+    std::vector<PipelineMutator> listed;
+    std::vector<std::string> installed;
+    listed.reserve(chosen.size());
+    installed.reserve(chosen.size());
+    for (const ResolvedMutator& one : chosen) {
+        listed.push_back(pipeline_mutator(one));
+        installed.push_back(oamut::version_text(one.manifest.version));
+    }
+    return list_refusal(listed, installed);
+}
+
+PipelineMutator pipeline_mutator(const ResolvedMutator& resolved) {
+    return {resolved.package_folder, resolved.manifest, resolved.options, resolved.clashes};
 }
 
 } // namespace oa::data::mutators

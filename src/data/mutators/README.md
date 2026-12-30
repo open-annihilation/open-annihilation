@@ -19,9 +19,13 @@ Target `oa-data-mutators`, alias `oa::data::mutators`, namespace
 `oa/data/mutators/integrity.hpp`,
 `oa/data/mutators/journal.hpp`, `oa/data/mutators/loadout.hpp`,
 `oa/data/mutators/map_rules.hpp`, `oa/data/mutators/maps.hpp`,
+`oa/data/mutators/match_apply.hpp`,
 `oa/data/mutators/menus.hpp`,
 `oa/data/mutators/pipeline.hpp`, `oa/data/mutators/rules_lua.hpp`,
 `oa/data/mutators/verdicts.hpp` and `oa/data/mutators/weapon_ids.hpp`.
+
+- A battle room's host list on the wire is
+  [room-loadout](../../netgame/room-loadout/README.md)'s.
 
 - `check_mutable_path` judges one file path.
 - `check_mutable_mask` judges one mask. The pattern's shape is
@@ -39,7 +43,23 @@ Target `oa-data-mutators`, alias `oa::data::mutators`, namespace
 - `run_pipeline` runs an ordered list of mutators against an asset store
   and returns each mutator's outcome, the layer it left mounted, the
   `Journal` of the changes kept and the `ConflictReport`. See
-  [Pipeline](#pipeline).
+  [Pipeline](#pipeline). A units, weapons, features, sides, tables or
+  menus hook receives `ctx.kingdoms` when `input.mod.game` is the Kingdoms
+  game id (`tak-30bb` or `kingdoms`). It edits a weapon written inside a
+  Kingdoms unit file, that unit's damage category, and one grant under
+  `canbuild/`. A Total Annihilation match does not receive it. A maps hook
+  does not receive it.
+- `run_match_mutators` runs one match start's list. It mounts the layer,
+  and when a mutator does not apply it runs the applied subset again so
+  the seed is the list that plays. Total Annihilation's match start and
+  Kingdoms' `check_match` both call it. `check_match` sets the integrity
+  check off and calls it before `load_installed` and before
+  `tdf_load_moveinfo_and_canbuild`, then records `canonical_loadout` on
+  the match. A resume plays the saved loadout, or no mutators when the
+  account is absent or the blob is empty.
+- `mutator_run_refusal` is why a run cannot be played, as one line both
+  match starts print, and `mutators_in_play` writes a loadout as the
+  `id version` entries a match start names after `mutators in play:`.
 - `hold_narrow_fields` holds a number the run changed at the end of the
   range its field stores. See [Held values](#held-values).
 - `integrity_issues` walks one state of the documents and reports every
@@ -462,11 +482,11 @@ This ticket moved two paths onto the allowed side:
 
 - `gamedata/los.tdf`. `load_gamedata_tables` reads it while
   `Runtime::bootstrap_match` prepares each match
-  (`src/app/runtime_skirmish_start.cpp`). The match's line-of-sight
+  (`src/totala/app/runtime_skirmish_start.cpp`). The match's line-of-sight
   tables come from that read.
 - `gamedata/meteor.tdf`. `Runtime::reset_meteors` reads it for the meteor
   defaults (the file name `kMeteorDefaults` in
-  `src/app/runtime_saveload.cpp`), and `bootstrap_match` calls
+  `src/totala/app/runtime_saveload.cpp`), and `bootstrap_match` calls
   `reset_meteors` for every match.
 
 `anims/<unit>_gadget.gaf` moved onto the allowed side the same way, for a
@@ -474,17 +494,17 @@ unit `is_unit_name` accepts. The path is one level under `anims/` (a
 variant folder such as `Anims-German/` follows it), and the suffix
 `_gadget.gaf` matches without regard to case.
 
-- `Runtime::bind_gadget_gaf_art` (`src/app/runtime_order_panel.cpp:249`)
+- `Runtime::bind_gadget_gaf_art` (`src/totala/app/runtime_order_panel.cpp:249`)
   appends `anims/<name>_gadget.gaf` for each button whose picture comes
   from a GAF and is not already in the panel. `Runtime::load_match_hud_layout`
-  (`src/app/runtime_match_menus.cpp:1565`) calls it (`:1635`) for every
+  (`src/totala/app/runtime_match_menus.cpp:1565`) calls it (`:1635`) for every
   panel a match shows, and a download page calls it again when it links
   buttons (the redraw on `Runtime::order_panel_loader`,
   `runtime_order_panel.cpp:350`).
-- `Runtime::append_gaf_file` (`src/app/runtime_gaf.cpp:284`) reads those
+- `Runtime::append_gaf_file` (`src/totala/app/runtime_gaf.cpp:284`) reads those
   bytes from the store each time. A path it could not read is remembered
   only for that match: `Runtime::teardown_match`
-  (`src/app/runtime_loading.cpp:243`) drops the panel (`:297`) and clears
+  (`src/totala/app/runtime_loading.cpp:243`) drops the panel (`:297`) and clears
   the set (`:299`). A GAF that fails to parse is still logged once in the
   run. A file the store does not hold stays silent.
 - `--check-gadget-art-per-match` (`native-gadget-art-per-match`) is the
@@ -492,6 +512,15 @@ variant folder such as `Anims-German/` follows it), and the suffix
   button with no picture, then draws the picture after the mod folder
   gains the button's GAF (the bytes of the lab's build-page art, read
   through the store), then shows no picture once that file is gone.
+
+`canbuild/` is allowed as a whole tree so a mutator can write a Kingdoms
+build-menu grant. A Kingdoms match start mounts that layer before
+`tdf_load_moveinfo_and_canbuild`
+(`src/kingdoms/data/defs/canbuild/src/match_definitions.cpp`) reads those
+files. It calls `load_installed`, and `load_installed` lists
+`canbuild\<unitname>\*.tdf` from the store on every call, so the mounted
+files are the ones the match loads. That loader does not keep the file
+bytes.
 
 ## Files layer
 
@@ -590,7 +619,7 @@ loose file and from an archive, and a spec mounted on an asset store. A link cas
 Still protected:
 
 - `sounds/`. `Runtime::load_all_sounds` runs once, from the `Runtime`
-  constructor (`src/app/runtime.cpp`), and not at match start. A mutator
+  constructor (`src/totala/app/runtime.cpp`), and not at match start. A mutator
   that changed a sound would leave the game half-changed until the next
   launch.
 

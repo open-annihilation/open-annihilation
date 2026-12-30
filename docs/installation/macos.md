@@ -100,7 +100,7 @@ Open Annihilation is the program Finder uses for that type, and a
 `.oalaunch` file to start the network game it describes
 ([opening a launch file](../command-line.md#opening-a-launch-file)).
 [Settings › System](../settings.md#system) lists a switch for each type
-under **File Type Registration**. On makes this copy the program Finder
+under **File type registration**. On makes this copy the program Finder
 opens that type with. Off hands it back to the program that opens a zip
 archive (the six packages, usually Archive Utility) or plain text (a
 registry file or a launch file). The type and its icon stay declared by the app; only the
@@ -195,3 +195,14 @@ show you the app in Finder.
   settings and logs too, delete the Application Support folder above; your
   saved games, screenshots, films, recordings and mods are in the Open
   Annihilation folder in Documents.
+
+## Kingdoms
+
+Open Annihilation checks the libraries listed by Steam in
+`~/Library/Application Support/Steam`.
+We've inferred the [Kingdoms folder layout](../game-files.md#kingdoms-in-a-steam-library).
+Please tell us if yours is not found. You can use **Locate…** to choose
+the folder with `data.hpi` and `maps.hpi`.
+
+[Kingdoms](../kingdoms/README.md) says what plays today.
+[The Atlas](../kingdoms/atlas.md) is opened from Settings › Games.

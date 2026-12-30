@@ -15,9 +15,11 @@ add_library(
   src/hold_range.cpp
   src/integrity.cpp
   src/journal.cpp
+  src/kingdoms_data.cpp
   src/loadout.cpp
   src/map_rules.cpp
   src/maps.cpp
+  src/match_apply.cpp
   src/menus.cpp
   src/pipeline.cpp
   src/rules_lua.cpp
@@ -29,9 +31,9 @@ target_include_directories(oa-data-mutators PUBLIC include)
 target_compile_features(oa-data-mutators PUBLIC cxx_std_20)
 target_link_libraries(
   oa-data-mutators
-  PUBLIC oa-base-sha256 oa-base-threads oa-data-defs oa-data-mod-profile oa-data-mutation-rules
+  PUBLIC oa-base-sha256 oa-base-threads oa-data-defs-layout oa-data-limits oa-data-mod-profile oa-data-mutation-rules
          oa-data-script-host oa-formats-hpi oa-formats-oamut
-  PRIVATE oa-data-defs-assets oa-data-field-schema oa-data-languages oa-data-mutator-library
+  PRIVATE oa-base-text oa-data-field-schema oa-data-languages oa-data-move-classes oa-data-mutator-library
           oa-formats-json oa-formats-tdf oa-platform-shims oa-options
 )
 if(BUILD_TESTING)
@@ -49,7 +51,9 @@ if(BUILD_TESTING)
   add_test(NAME data-mutators-charge COMMAND oa-data-mutators-charge-test)
 
   add_executable(oa-data-mutators-choice-test tests/choice_test.cpp)
-  target_link_libraries(oa-data-mutators-choice-test PRIVATE oa-data-mutators oa-test-support)
+  target_link_libraries(
+    oa-data-mutators-choice-test PRIVATE oa-data-mutators oa-data-mutator-library oa-test-support
+  )
   add_test(NAME data-mutators-choice COMMAND oa-data-mutators-choice-test)
 
   add_executable(oa-data-mutators-clashes-test tests/clashes_test.cpp)
@@ -166,6 +170,15 @@ if(BUILD_TESTING)
   add_test(NAME data-mutators-pipeline COMMAND oa-data-mutators-pipeline-test)
   set_tests_properties(data-mutators-pipeline PROPERTIES TIMEOUT 60)
 
+  add_executable(oa-data-mutators-kingdoms-test tests/kingdoms_test.cpp)
+  target_link_libraries(
+    oa-data-mutators-kingdoms-test
+    PRIVATE oa-data-mutators oa-kingdoms-data-defs-units oa-kingdoms-data-defs-canbuild
+            oa-formats-oamut oa-test-support
+  )
+  add_test(NAME data-mutators-kingdoms COMMAND oa-data-mutators-kingdoms-test)
+  set_tests_properties(data-mutators-kingdoms PROPERTIES TIMEOUT 60)
+
   add_executable(oa-data-mutators-integrity-test tests/integrity_test.cpp)
   target_link_libraries(
     oa-data-mutators-integrity-test PRIVATE oa-data-mutators oa-data-defs-assets oa-test-support
@@ -181,6 +194,7 @@ if(BUILD_TESTING)
   target_link_libraries(
     oa-data-mutators-menus-test
     PRIVATE oa-data-mutators
+            oa-data-defs
             oa-formats-tdf
             oa-test-support
             oa-ui-hud
@@ -199,6 +213,10 @@ if(BUILD_TESTING)
   )
   add_test(NAME data-mutators-weapon-ids COMMAND oa-data-mutators-weapon-ids-test)
   set_tests_properties(data-mutators-weapon-ids PROPERTIES TIMEOUT 30)
+
+  add_executable(oa-data-mutators-match-apply-test tests/match_apply_test.cpp)
+  target_link_libraries(oa-data-mutators-match-apply-test PRIVATE oa-data-mutators oa-test-support)
+  add_test(NAME data-mutators-match-apply COMMAND oa-data-mutators-match-apply-test)
 
   add_executable(oa-data-mutators-verdicts-test tests/verdicts_test.cpp)
   target_link_libraries(oa-data-mutators-verdicts-test PRIVATE oa-data-mutators oa-test-support)

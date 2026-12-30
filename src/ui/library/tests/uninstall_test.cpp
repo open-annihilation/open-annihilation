@@ -5,7 +5,8 @@
 // installed package, after ROLL BACK and before OPEN FOLDER, and on none
 // that is not installed; off for a map pack during a game and for a package
 // in the download queue until its item fails or is installed, and the note
-// that says why; what pressing it leads to for the mod being played, the
+// that says why; the entry's words and its buttons while it is removed or
+// rolled back; what pressing it leads to for the mod being played, the
 // language pack in use and every other package; the question's words, with
 // and without the copy ROLL BACK keeps, for a listed package and the
 // player's own, CANCEL marked and UNINSTALL primary; the default brain's
@@ -174,7 +175,7 @@ lib::Inputs fixture_inputs(bool in_match = false) {
 lib::Library built(lib::Inputs inputs) {
     lib::Library library;
     lib::refresh(library, std::move(inputs));
-    // A Library opens on Active, which lists no packages to select.
+    // A Library opens on Games, which lists no packages to select.
     lib::set_tab(library, lib::Tab::mods);
     return library;
 }
@@ -255,6 +256,38 @@ void test_button() {
     if (lattice != nullptr) {
         OA_CHECK(actions_of(library, *lattice) == Buttons({{Action::get, true}}));
         OA_CHECK(lib::uninstall_step(library, *lattice) == UninstallStep::off);
+    }
+}
+
+/// While a package is removed or rolled back, its entry says so and offers
+/// nothing, and no other package can be changed.
+void test_changing() {
+    for (const bool removes : {true, false}) {
+        lib::Inputs inputs = fixture_inputs();
+        inputs.changing = lib::PackageChange{std::string(core), Kind::mod, "ridge", removes};
+        const lib::Library library = built(std::move(inputs));
+        const lib::Entry* ridge = at(library, core, Kind::mod, "ridge");
+        const lib::Entry* own = at(library, "", Kind::mod, "own-mod");
+        OA_CHECK(ridge != nullptr && own != nullptr);
+        if (ridge == nullptr || own == nullptr)
+            return;
+        OA_CHECK_TEXT(lib::status_line(library, *ridge), removes ? "Uninstalling" : "Rolling back");
+        OA_CHECK(
+            actions_of(library, *ridge) == Buttons(
+                                               {{Action::play_now, false},
+                                                {Action::roll_back, false},
+                                                {Action::uninstall, false},
+                                                {Action::open_folder, false}}
+                                           )
+        );
+        OA_CHECK(lib::uninstall_step(library, *ridge) == UninstallStep::off);
+        OA_CHECK(lib::status_line(library, *own) != lib::status_line(library, *ridge));
+        OA_CHECK(
+            actions_of(library, *own) ==
+            Buttons(
+                {{Action::play_now, true}, {Action::uninstall, false}, {Action::open_folder, true}}
+            )
+        );
     }
 }
 
@@ -413,6 +446,13 @@ void test_question() {
                 "No registry lists it, so the Library cannot get it again."
             );
         }
+        // Nothing can bring it back, so Cancel is the bright button.
+        OA_CHECK(asked.buttons.size() == 2);
+        if (asked.buttons.size() == 2) {
+            OA_CHECK(asked.buttons[0].accent && !asked.buttons[0].danger);
+            OA_CHECK(!asked.buttons[1].accent && asked.buttons[1].danger);
+        }
+        OA_CHECK(asked.cancel_button == 0 && asked.primary_button == 1 && asked.marked == 0);
     }
 }
 
@@ -610,6 +650,7 @@ void test_layout_in_use() {
 
 int main() {
     test_button();
+    test_changing();
     test_off();
     test_steps();
     test_question();

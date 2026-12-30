@@ -3,7 +3,7 @@
 
 #include "oa/update_helper/window.hpp"
 
-#include "oa/app/long_work.hpp"
+#include "oa/app/startup/long_work.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components_more.hpp"
@@ -177,6 +177,7 @@ void ProgressWindow::show(
     canvas.smooth.painter = &painter;
     canvas.smooth.fonts = shown_->fonts.get();
     canvas.smooth.scale_percent = 100;
+    canvas.tones = &kit::olive_tones;
     kit::WorkDialog dialog;
     dialog.title = std::string(title);
     dialog.line = std::string(line);

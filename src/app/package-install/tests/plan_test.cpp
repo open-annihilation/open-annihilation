@@ -165,8 +165,9 @@ void test_prompts() {
     plan.installed = mod("example-mod", "1.0", 2);
     plan.backup = mod("example-mod", "1.0", 1);
     plan.older = true;
-    auto made =
-        install::oamod::question_prompt(plan, incoming, "example-mod-1.0.oamod", mods, true);
+    auto made = install::question_prompt(
+        install::mod_kind(), plan, incoming, "example-mod-1.0.oamod", mods, true
+    );
     OA_CHECK(made.prompt.title == "UPDATE MOD");
     OA_CHECK((captions_of(made) == std::vector<std::string>{"Cancel", "Replace"}));
     OA_CHECK(made.answers[made.prompt.cancel_button] == install::Answer::cancel);
@@ -179,18 +180,24 @@ void test_prompts() {
     OA_CHECK(says(made, "The game reloads its data"));
     OA_CHECK(oa::ui::engine_settings::prompt_fits(made.prompt));
     plan.backup.reset();
-    made = install::oamod::question_prompt(plan, incoming, "example-mod-1.0.oamod", mods, false);
+    made = install::question_prompt(
+        install::mod_kind(), plan, incoming, "example-mod-1.0.oamod", mods, false
+    );
     OA_CHECK(made.answers[made.prompt.marked] == install::Answer::replace);
     OA_CHECK(!says(made, "removed") && !says(made, "reloads"));
     plan.backup = InstalledPackage{FolderKind::other, {}, {}, {}, 0};
-    made = install::oamod::question_prompt(plan, incoming, "example-mod-1.0.oamod", mods, true);
+    made = install::question_prompt(
+        install::mod_kind(), plan, incoming, "example-mod-1.0.oamod", mods, true
+    );
     OA_CHECK(says(made, "which holds no mod that can be read, is removed."));
 
     plan.kind = PlanKind::ask_version;
     plan.installed = mod("example-mod", "0.9", 7);
     plan.alongside = "example-mod-1.0";
     plan.backup = mod("example-mod", "0.8", 2);
-    made = install::oamod::question_prompt(plan, incoming, "example-mod-1.0.oamod", mods, true);
+    made = install::question_prompt(
+        install::mod_kind(), plan, incoming, "example-mod-1.0.oamod", mods, true
+    );
     OA_CHECK(made.prompt.title == "ANOTHER VERSION");
     OA_CHECK(
         (captions_of(made) == std::vector<std::string>{"Cancel", "Install alongside", "Replace"})
@@ -203,7 +210,9 @@ void test_prompts() {
     plan.kind = PlanKind::ask_reinstall;
     plan.installed = mod("example-mod", "1.0", 3);
     plan.backup = mod("example-mod", "1.0", 2);
-    made = install::oamod::question_prompt(plan, incoming, "example-mod-1.0.oamod", mods, true);
+    made = install::question_prompt(
+        install::mod_kind(), plan, incoming, "example-mod-1.0.oamod", mods, true
+    );
     OA_CHECK(made.prompt.title == "ALREADY INSTALLED");
     OA_CHECK((captions_of(made) == std::vector<std::string>{"Cancel", "Reinstall"}));
     // A reinstall replaces files that cannot be brought back: CANCEL first.
@@ -213,21 +222,33 @@ void test_prompts() {
 
     plan.kind = PlanKind::ask_alongside;
     plan.target.clear();
-    made = install::oamod::question_prompt(plan, incoming, "example-mod-1.0.oamod", mods, false);
+    made = install::question_prompt(
+        install::mod_kind(), plan, incoming, "example-mod-1.0.oamod", mods, false
+    );
     OA_CHECK(made.prompt.title == "FOLDER IN USE");
     OA_CHECK((captions_of(made) == std::vector<std::string>{"Cancel", "Install alongside"}));
     OA_CHECK(made.answers[made.prompt.marked] == install::Answer::alongside);
     OA_CHECK(oa::ui::engine_settings::prompt_fits(made.prompt));
 
-    made = install::oamod::installing_prompt(
-        incoming, 500, 1000, install::InstallingPhase::unpacking, "example-mod-1.0.oamod"
+    made = install::installing_prompt(
+        install::mod_kind(),
+        incoming,
+        500,
+        1000,
+        install::InstallingPhase::unpacking,
+        "example-mod-1.0.oamod"
     );
     OA_CHECK(made.prompt.title == "INSTALLING MOD" && made.prompt.progress == 500);
     OA_CHECK(says(made, "Unpacking Example Mod 1.0...") && says(made, "500 bytes of"));
     OA_CHECK((captions_of(made) == std::vector<std::string>{"Cancel"}));
 
-    made = install::oamod::installing_prompt(
-        incoming, 500, 1000, install::InstallingPhase::checking, "example-mod-1.0.oamod"
+    made = install::installing_prompt(
+        install::mod_kind(),
+        incoming,
+        500,
+        1000,
+        install::InstallingPhase::checking,
+        "example-mod-1.0.oamod"
     );
     OA_CHECK(made.prompt.title == "INSTALLING MOD");
     OA_CHECK(made.answers[made.prompt.marked] == install::Answer::cancel);
@@ -235,13 +256,13 @@ void test_prompts() {
     OA_CHECK(says(made, "500 bytes of"));
     OA_CHECK(oa::ui::engine_settings::prompt_fits(made.prompt));
 
-    made = install::oamod::installed_prompt(incoming, mods / "example-mod", true);
+    made = install::installed_prompt(install::mod_kind(), incoming, mods / "example-mod", true);
     OA_CHECK(made.prompt.title == "MOD INSTALLED");
     OA_CHECK((captions_of(made) == std::vector<std::string>{"Open folder", "Play now", "OK"}));
     OA_CHECK(made.answers[made.prompt.marked] == install::Answer::ok);
     OA_CHECK(made.answers[made.prompt.cancel_button] == install::Answer::ok);
     OA_CHECK(oa::ui::engine_settings::prompt_fits(made.prompt));
-    made = install::oamod::installed_prompt(incoming, mods / "example-mod", false);
+    made = install::installed_prompt(install::mod_kind(), incoming, mods / "example-mod", false);
     OA_CHECK((captions_of(made) == std::vector<std::string>{"Open folder", "OK"}));
     OA_CHECK(says(made, "Choose it with Play now in the Library"));
 
@@ -249,7 +270,8 @@ void test_prompts() {
     result.changed = true;
     result.backup_kept = true;
     result.left_over = mods / "example-mod-left-over";
-    made = install::oamod::updated_prompt(
+    made = install::updated_prompt(
+        install::mod_kind(),
         install::Change::replace,
         incoming,
         mod("example-mod", "1.0", 2),
@@ -261,7 +283,8 @@ void test_prompts() {
     OA_CHECK(says(made, "Example Mod is now 1.0 revision 3. 1.0 revision 2 is kept"));
     OA_CHECK(says(made, "could not be kept as the earlier version"));
     OA_CHECK(oa::ui::engine_settings::prompt_fits(made.prompt));
-    made = install::oamod::updated_prompt(
+    made = install::updated_prompt(
+        install::mod_kind(),
         install::Change::roll_back,
         incoming,
         mod("example-mod", "2.0", 1),
@@ -280,7 +303,7 @@ void test_prompts() {
             "example-mod-1.0.oamod/oamod.yaml:" + std::to_string(line + 3) +
             ":1: hacks.example-hack: no standard hack of this name; this build knows none like it"
         );
-    made = install::oamod::refused_prompt("example-mod-1.0.oamod", problem, false);
+    made = install::refused_prompt(install::mod_kind(), "example-mod-1.0.oamod", problem, false);
     OA_CHECK(made.prompt.title == "MOD NOT INSTALLED");
     OA_CHECK(made.prompt.paragraphs.size() == 6);
     OA_CHECK(says(made, "And 5 more; the log has them all."));
@@ -288,7 +311,7 @@ void test_prompts() {
     OA_CHECK(oa::ui::engine_settings::prompt_fits(made.prompt));
     problem = {};
     problem.refusal = install::Refusal::not_placed;
-    made = install::oamod::refused_prompt("example-mod-1.0.oamod", problem, true);
+    made = install::refused_prompt(install::mod_kind(), "example-mod-1.0.oamod", problem, true);
     OA_CHECK(says(made, "virus scanner") && says(made, "Nothing was changed."));
     // Every refusal has its sentence.
     for (int refusal = 0; refusal <= static_cast<int>(install::Refusal::busy); ++refusal) {
@@ -296,7 +319,7 @@ void test_prompts() {
         problem.refusal = static_cast<install::Refusal>(refusal);
         problem.subject = "units/armcom.fbi";
         problem.detail = "the path is too long";
-        OA_CHECK(!install::oamod::refusal_text(problem).empty());
+        OA_CHECK(!install::refusal_text(install::mod_kind(), problem).empty());
     }
     // ROLL BACK's refusals, told over the settings dialog, wrap to fit.
     const std::string long_title =
@@ -317,8 +340,8 @@ void test_prompts() {
     OA_CHECK(says(made, "could not be rolled back; nothing was changed."));
     OA_CHECK((captions_of(made) == std::vector<std::string>{"OK"}));
     OA_CHECK(oa::ui::engine_settings::prompt_fits(made.prompt));
-    OA_CHECK(install::oamod::version_label("1.0", 0, true) == "1.0 of an unknown revision");
-    OA_CHECK(install::oamod::version_label("1.0", 2, false) == "1.0");
+    OA_CHECK(install::version_label("1.0", 0, true) == "1.0 of an unknown revision");
+    OA_CHECK(install::version_label("1.0", 2, false) == "1.0");
 }
 
 } // namespace

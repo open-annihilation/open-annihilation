@@ -20,12 +20,12 @@ to place a point of the canvas.
   640x480 and the match is laid out at it, and a click at the centre of the
   game menu's Options, in the window's own pixels, opens them again.
 """
-import argparse
 from pathlib import Path
 import sys
 import tempfile
 import time
-import native_offline
+
+import native_check
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_native_automation as automation  # noqa: E402
@@ -44,8 +44,8 @@ F2 = (59, 0x4000003B)
 
 
 def size_words(size):
-    """A size as Screen Size shows it, such as 800 x 600."""
-    return f"{size[0]} x {size[1]}"
+    """A size as Screen Size shows it once its slider moves, such as 800 X 600."""
+    return f"{size[0]} X {size[1]}"
 
 
 def wait_control(client, name, timeout=automation.TIMEOUT):
@@ -225,23 +225,12 @@ def check(native, game_dir, workdir):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", required=True, type=Path, help="the game's executable")
-    parser.add_argument("--game-dir", required=True, type=Path, help="the installed game")
-    parser.add_argument("--scratch-root", type=Path, help="where the check's own folder is made")
-    args = parser.parse_args(argv)
-    if args.scratch_root:
-        args.scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(__doc__)
     with tempfile.TemporaryDirectory(dir=args.scratch_root) as scratch:
-        try:
-            check(args.native, args.game_dir, Path(scratch))
-        except AutomationFailure as failure:
-            print(f"native-automation-screen-size: {failure}", file=sys.stderr)
-            return 1
+        check(args.native, args.game_dir, Path(scratch))
     print("native-automation-screen-size: the menus took the clicks where they are drawn, "
           "on the menus and in a match, after the Screen Size changed")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-automation-screen-size")

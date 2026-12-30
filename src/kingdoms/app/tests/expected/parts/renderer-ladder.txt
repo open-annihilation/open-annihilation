@@ -1,0 +1,5 @@
+Renderer: software (software)
+Renderer ladder: software, 0 differing pixels.
+Renderer ladder: hardware-2d, 0 differing pixels.
+Blend rule: outside it 0 opaque, 0 blended and N mesh pixels of N, 0 on a seam.
+Renderer ladder: full-3d, 0 pixels outside the blend rule.

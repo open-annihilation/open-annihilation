@@ -1,0 +1,702 @@
+open-annihilation reference cases, format 1
+checksum 263a26caff1f690e
+What the game does in fixed cases, for picture_surface_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+trim_to_clip cases 6
+name	src_arg	dst_arg	clip_arg	src_x1	src_y1	src_x2	src_y2	dst_x1	dst_y1	dst_x2	dst_y2	clip_x1	clip_y1	clip_x2	clip_y2	first_change	change_count
+inside	0:0	1:0	2:0	0	0	9	9	5	5	14	14	0	0	639	479	0	0
+left and top out	0:0	1:0	2:0	0	0	9	9	-3	-4	6	5	0	0	639	479	0	10
+right and bottom out	0:0	1:0	2:0	0	0	9	9	635	476	644	485	0	0	639	479	10	4
+edges equal	0:0	1:0	2:0	2	3	11	12	10	20	19	29	10	20	19	29	14	0
+all four out	0:0	1:0	2:0	0	0	99	99	-10	-20	89	79	5	6	50	60	14	14
+wholly outside	0:0	1:0	2:0	0	0	9	9	700	500	709	509	0	0	639	479	28	10
+
+trim_to_clip changes 38
+buffer	offset	value
+0	0	0x03
+0	4	0x04
+1	0	0x00
+1	1	0x00
+1	2	0x00
+1	3	0x00
+1	4	0x00
+1	5	0x00
+1	6	0x00
+1	7	0x00
+0	8	0x04
+0	12	0x03
+1	8	0x7f
+1	12	0xdf
+0	0	0x0f
+0	4	0x1a
+0	8	0x3c
+0	12	0x50
+1	0	0x05
+1	1	0x00
+1	2	0x00
+1	3	0x00
+1	4	0x06
+1	5	0x00
+1	6	0x00
+1	7	0x00
+1	8	0x32
+1	12	0x3c
+0	8	0xc3
+0	9	0xff
+0	10	0xff
+0	11	0xff
+0	12	0xeb
+0	13	0xff
+0	14	0xff
+0	15	0xff
+1	8	0x7f
+1	12	0xdf
+
+copy_surface_clipped cases 10
+name	dst_arg	src_arg	x	y	dst_width	dst_height	dst_pitch	dst_pixels	dst_after_pixels	dst_before_origin	dst_origin_x	dst_origin_y	dst_clip_x1	dst_clip_y1	dst_clip_x2	dst_clip_y2	dst_flags	src_width	src_height	src_pitch	src_pixels	src_after_pixels	src_before_origin	src_origin_x	src_origin_y	src_clip_x1	src_clip_y1	src_clip_x2	src_clip_y2	src_flags	first_change	change_count
+inside	0:0	1:0	2	1	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	3	2	4	3:0	10000	-1	0	0	0	0	2	1	1	0	6
+left out	0:0	1:0	-1	0	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	3	2	4	3:0	10000	-1	0	0	0	0	2	1	1	6	4
+top out	0:0	1:0	1	-1	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	3	2	4	3:0	10000	-1	0	0	0	0	2	1	1	10	3
+right and bottom out	0:0	1:0	6	5	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	3	2	4	3:0	10000	-1	0	0	0	0	2	1	1	13	2
+past right	0:0	1:0	8	0	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	3	2	4	3:0	10000	-1	0	0	0	0	2	1	1	15	0
+past bottom	0:0	1:0	0	6	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	3	2	4	3:0	10000	-1	0	0	0	0	2	1	1	15	0
+wholly left	0:0	1:0	-3	0	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	3	2	4	3:0	10000	-1	0	0	0	0	2	1	1	15	0
+wholly above	0:0	1:0	0	-2	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	3	2	4	3:0	10000	-1	0	0	0	0	2	1	1	15	0
+dword rows	0:0	1:0	4	1	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	4	2	5	3:0	10000	-1	0	0	0	0	3	1	1	15	8
+full width	0:0	1:0	0	2	8	6	8	2:0	10000	-1	0	0	0	0	7	5	1	8	3	9	3:0	10000	-1	0	0	0	0	7	2	1	23	24
+
+copy_surface_clipped changes 47
+buffer	offset	value
+2	10	0x10
+2	11	0x35
+2	12	0x5a
+2	18	0xa4
+2	19	0xc9
+2	20	0xee
+2	0	0x35
+2	1	0x5a
+2	8	0xc9
+2	9	0xee
+2	1	0xa4
+2	2	0xc9
+2	3	0xee
+2	46	0x10
+2	47	0x35
+2	12	0x10
+2	13	0x35
+2	14	0x5a
+2	15	0x7f
+2	20	0xc9
+2	21	0xee
+2	22	0x13
+2	23	0x38
+2	16	0x10
+2	17	0x35
+2	18	0x5a
+2	19	0x7f
+2	20	0xa4
+2	21	0xc9
+2	22	0xee
+2	23	0x13
+2	24	0x5d
+2	25	0x82
+2	26	0xa7
+2	27	0xcc
+2	28	0xf1
+2	29	0x16
+2	30	0x3b
+2	31	0x60
+2	32	0xaa
+2	33	0xcf
+2	34	0xf4
+2	35	0x19
+2	36	0x3e
+2	37	0x63
+2	38	0x88
+2	39	0xad
+
+blit_rect cases 5
+name	dst_arg	src_arg	src_rect_arg	dst_pos_arg	dst_width	dst_height	dst_pitch	dst_pixels	dst_after_pixels	dst_before_origin	dst_origin_x	dst_origin_y	dst_clip_x1	dst_clip_y1	dst_clip_x2	dst_clip_y2	dst_flags	src_width	src_height	src_pitch	src_pixels	src_after_pixels	src_before_origin	src_origin_x	src_origin_y	src_clip_x1	src_clip_y1	src_clip_x2	src_clip_y2	src_flags	src_rect_x1	src_rect_y1	src_rect_x2	src_rect_y2	dst_pos_x1	dst_pos_y1	dst_pos_x2	dst_pos_y2	first_change	change_count
+one pixel	0:0	1:0	2:0	3:0	8	6	8	4:0	10000	-1	0	0	0	0	7	5	1	5	4	6	5:0	10000	-1	0	0	0	0	4	3	1	1	1	1	1	0	0	0	0	0	1
+odd width	0:0	1:0	2:0	3:0	8	6	8	4:0	10000	-1	0	0	0	0	7	5	1	5	4	6	5:0	10000	-1	0	0	0	0	4	3	1	0	0	2	1	4	3	0	0	1	6
+even width	0:0	1:0	2:0	3:0	8	6	8	4:0	10000	-1	0	0	0	0	7	5	1	5	4	6	5:0	10000	-1	0	0	0	0	4	3	1	1	0	2	2	5	1	0	0	7	6
+dword width	0:0	1:0	2:0	3:0	8	6	8	4:0	10000	-1	0	0	0	0	7	5	1	5	4	6	5:0	10000	-1	0	0	0	0	4	3	1	0	1	3	2	2	4	0	0	13	8
+whole source	0:0	1:0	2:0	3:0	8	6	8	4:0	10000	-1	0	0	0	0	7	5	1	5	4	6	5:0	10000	-1	0	0	0	0	4	3	1	0	0	4	3	3	2	0	0	21	20
+
+blit_rect changes 41
+buffer	offset	value
+4	0	0x1e
+4	28	0x1b
+4	29	0x40
+4	30	0x65
+4	36	0xf9
+4	37	0x1e
+4	38	0x43
+4	13	0x40
+4	14	0x65
+4	21	0x1e
+4	22	0x43
+4	29	0xfc
+4	30	0x21
+4	34	0xf9
+4	35	0x1e
+4	36	0x43
+4	37	0x68
+4	42	0xd7
+4	43	0xfc
+4	44	0x21
+4	45	0x46
+4	19	0x1b
+4	20	0x40
+4	21	0x65
+4	22	0x8a
+4	23	0xaf
+4	27	0xf9
+4	28	0x1e
+4	29	0x43
+4	30	0x68
+4	31	0x8d
+4	35	0xd7
+4	36	0xfc
+4	37	0x21
+4	38	0x46
+4	39	0x6b
+4	43	0xb5
+4	44	0xda
+4	45	0xff
+4	46	0x24
+4	47	0x49
+
+init_surface cases 3
+name	surface_arg	width	height	pitch	pixels	surface_width	surface_height	surface_pitch	surface_pixels	surface_after_pixels	surface_before_origin	surface_origin_x	surface_origin_y	surface_clip_x1	surface_clip_y1	surface_clip_x2	surface_clip_y2	surface_flags	first_change	change_count
+small	0:0	6	5	8	1:0	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	9	-4	77	1515870810	1515870810	1515870810	0	0	41
+flags kept	0:0	3	2	4	1:0	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	9	-4	77	1515870810	1515870810	1515870810	4294967286	41	41
+flag bits cleared	0:0	320	200	320	1:0	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	9	-4	77	1515870810	1515870810	1515870810	3	82	41
+
+init_surface changes 123
+buffer	offset	value
+0	0	0x06
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x05
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x08
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	12	0x00
+0	13	0x11
+0	14	0x00
+0	15	0x38
+0	16	0x10
+0	17	0x27
+0	18	0x00
+0	19	0x00
+0	20	0xff
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x05
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x04
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	44	0x01
+0	0	0x03
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x02
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x04
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	12	0x00
+0	13	0x11
+0	14	0x00
+0	15	0x38
+0	16	0x10
+0	17	0x27
+0	18	0x00
+0	19	0x00
+0	20	0xff
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x02
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x01
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	44	0xf5
+0	0	0x40
+0	1	0x01
+0	2	0x00
+0	3	0x00
+0	4	0xc8
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x40
+0	9	0x01
+0	10	0x00
+0	11	0x00
+0	12	0x00
+0	13	0x11
+0	14	0x00
+0	15	0x38
+0	16	0x10
+0	17	0x27
+0	18	0x00
+0	19	0x00
+0	20	0xff
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x3f
+0	37	0x01
+0	38	0x00
+0	39	0x00
+0	40	0xc7
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	44	0x01
+
+surface_from_sprite cases 3
+name	surface_arg	sprite_arg	surface_width	surface_height	surface_pitch	surface_pixels	surface_after_pixels	surface_before_origin	surface_origin_x	surface_origin_y	surface_clip_x1	surface_clip_y1	surface_clip_x2	surface_clip_y2	surface_flags	sprite_width	sprite_height	sprite_origin_x	sprite_origin_y	sprite_key	sprite_encoding	sprite_child_count	sprite_child_draw_mode	sprite_data	sprite_aux	first_change	change_count
+small	0:0	1:0	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	0	7	3	2	-1	9	0	0	0	2:0	0	0	45
+hotspot negative	0:0	1:0	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	2	4	9	-5	6	9	0	0	0	2:0	0	45	45
+flags kept	0:0	1:0	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	4294967284	1	1	0	0	9	0	0	0	2:0	0	90	45
+
+surface_from_sprite changes 135
+buffer	offset	value
+0	0	0x07
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x03
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x07
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	12	0x00
+0	13	0x12
+0	14	0x00
+0	15	0x38
+0	16	0x10
+0	17	0x27
+0	18	0x00
+0	19	0x00
+0	20	0xff
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0x02
+0	25	0x00
+0	26	0xff
+0	27	0xff
+0	28	0x00
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x06
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x02
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	44	0x01
+0	0	0x04
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x09
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x04
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	12	0x00
+0	13	0x12
+0	14	0x00
+0	15	0x38
+0	16	0x10
+0	17	0x27
+0	18	0x00
+0	19	0x00
+0	20	0xff
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0xfb
+0	25	0xff
+0	26	0x06
+0	27	0x00
+0	28	0x00
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x03
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x08
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	44	0x01
+0	0	0x01
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x01
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x01
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	12	0x00
+0	13	0x12
+0	14	0x00
+0	15	0x38
+0	16	0x10
+0	17	0x27
+0	18	0x00
+0	19	0x00
+0	20	0xff
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0x00
+0	25	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x00
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x00
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x00
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	44	0xf5
+
+reset_clip cases 3
+name	surface_arg	surface_width	surface_height	surface_pitch	surface_pixels	surface_after_pixels	surface_before_origin	surface_origin_x	surface_origin_y	surface_clip_x1	surface_clip_y1	surface_clip_x2	surface_clip_y2	surface_flags	first_change	change_count
+small	0:0	7	3	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	1515870810	0	16
+one pixel	0:0	1	1	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	1515870810	16	16
+empty	0:0	0	0	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	1515870810	32	16
+
+reset_clip changes 48
+buffer	offset	value
+0	28	0x00
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x06
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x02
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	28	0x00
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x00
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x00
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	28	0x00
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0xff
+0	37	0xff
+0	38	0xff
+0	39	0xff
+0	40	0xff
+0	41	0xff
+0	42	0xff
+0	43	0xff
+
+set_surface_clip cases 2
+name	surface_arg	x1	y1	x2	y2	surface_width	surface_height	surface_pitch	surface_pixels	surface_after_pixels	surface_before_origin	surface_origin_x	surface_origin_y	surface_clip_x1	surface_clip_y1	surface_clip_x2	surface_clip_y2	surface_flags	first_change	change_count
+inside	0:0	1	2	30	40	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	1515870810	0	16
+not checked against the surface	0:0	-5	9	-6	100000	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	1515870810	16	16
+
+set_surface_clip changes 32
+buffer	offset	value
+0	28	0x01
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x02
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x1e
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x28
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	28	0xfb
+0	29	0xff
+0	30	0xff
+0	31	0xff
+0	32	0x09
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0xfa
+0	37	0xff
+0	38	0xff
+0	39	0xff
+0	40	0xa0
+0	41	0x86
+0	42	0x01
+0	43	0x00
+
+clear_surface cases 3
+name	surface_arg	color	surface_width	surface_height	surface_pitch	surface_pixels	surface_after_pixels	surface_before_origin	surface_origin_x	surface_origin_y	surface_clip_x1	surface_clip_y1	surface_clip_x2	surface_clip_y2	surface_flags	result	first_change	change_count
+in memory	0:0	171	5	3	6	1:0	10000	-1	0	0	0	0	4	2	1	1	0	18
+pitch times height, odd count	0:0	127	3	3	5	1:0	10000	-1	0	0	0	0	2	2	3	1	18	15
+not in memory	0:0	171	5	3	6	1:0	10000	-1	0	0	0	0	4	2	4294967294	0	33	0
+
+clear_surface changes 33
+buffer	offset	value
+1	0	0xab
+1	1	0xab
+1	2	0xab
+1	3	0xab
+1	4	0xab
+1	5	0xab
+1	6	0xab
+1	7	0xab
+1	8	0xab
+1	9	0xab
+1	10	0xab
+1	11	0xab
+1	12	0xab
+1	13	0xab
+1	14	0xab
+1	15	0xab
+1	16	0xab
+1	17	0xab
+1	0	0x7f
+1	1	0x7f
+1	2	0x7f
+1	3	0x7f
+1	4	0x7f
+1	5	0x7f
+1	6	0x7f
+1	7	0x7f
+1	8	0x7f
+1	9	0x7f
+1	10	0x7f
+1	11	0x7f
+1	12	0x7f
+1	13	0x7f
+1	14	0x7f
+
+lock_display_surface cases 3
+name	out_arg	out_width	out_height	out_pitch	out_pixels	out_after_pixels	out_before_origin	out_origin_x	out_origin_y	out_clip_x1	out_clip_y1	out_clip_x2	out_clip_y2	out_flags	display_active	display_use_active	active_width	active_height	active_pitch	active_pixels	active_after_pixels	active_before_origin	active_origin_x	active_origin_y	active_clip_x1	active_clip_y1	active_clip_x2	active_clip_y2	active_flags	result	first_change	change_count
+not drawing on the active surface	0:0	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	1515870810	2:0	0	4	3	4	3:0	10000	-1	1	2	0	0	3	2	1	1	0	0
+drawing on the active surface	0:0	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	1515870810	2:0	1	4	3	4	3:0	10000	-1	1	2	0	0	3	2	1	1	0	48
+any non-zero word	0:0	1515870810	1515870810	1515870810	1515870810	1515870810	1515870810	23130	23130	1515870810	1515870810	1515870810	1515870810	1515870810	2:0	-7	9	2	12	3:0	10000	-1	0	0	1	0	5	1	6	1	48	48
+
+lock_display_surface changes 96
+buffer	offset	value
+0	0	0x04
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x03
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x04
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	12	0x00
+0	13	0x13
+0	14	0x00
+0	15	0x38
+0	16	0x10
+0	17	0x27
+0	18	0x00
+0	19	0x00
+0	20	0xff
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0x01
+0	25	0x00
+0	26	0x02
+0	27	0x00
+0	28	0x00
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x03
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x02
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	44	0x01
+0	45	0x00
+0	46	0x00
+0	47	0x00
+0	0	0x09
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x02
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x0c
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	12	0x00
+0	13	0x13
+0	14	0x00
+0	15	0x38
+0	16	0x10
+0	17	0x27
+0	18	0x00
+0	19	0x00
+0	20	0xff
+0	21	0xff
+0	22	0xff
+0	23	0xff
+0	24	0x00
+0	25	0x00
+0	26	0x00
+0	27	0x00
+0	28	0x01
+0	29	0x00
+0	30	0x00
+0	31	0x00
+0	32	0x00
+0	33	0x00
+0	34	0x00
+0	35	0x00
+0	36	0x05
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	40	0x01
+0	41	0x00
+0	42	0x00
+0	43	0x00
+0	44	0x06
+0	45	0x00
+0	46	0x00
+0	47	0x00
+
+set_active_surface cases 2
+name	surface_arg	display_active	display_use_active	first_change	change_count
+from idle	1:0	0	0	0	3
+replaces the active surface	1:0	0:0	5	3	2
+
+set_active_surface changes 5
+buffer	offset	value
+0	33	0x11
+0	35	0x38
+0	64	0x01
+0	33	0x11
+0	64	0x01

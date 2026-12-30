@@ -11,14 +11,17 @@
 #include "oa/platform/memory_status.hpp"
 #include "oa/platform/perf.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/test/program_end.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <csignal>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -29,8 +32,6 @@
 
 #ifndef _WIN32
 #include <new>
-#include <sys/wait.h>
-#include <unistd.h>
 #endif
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -223,6 +224,16 @@ void test_open_file() {
     if (writer != nullptr)
         std::fclose(writer);
     check(open_file(directory / "missing.txt", "rb") == nullptr, "a missing file does not open");
+    const auto fresh = directory / "fresh.txt";
+    std::FILE* first = open_file(fresh, "wx");
+    check(first != nullptr, "a new file is made");
+    if (first)
+        std::fclose(first);
+    errno = 0;
+    std::FILE* second = open_file(fresh, "wx");
+    check(second == nullptr && errno == EEXIST, "a file that is there is not opened as a new one");
+    if (second)
+        std::fclose(second);
     const std::string narrow = (directory / "narrow.txt").string();
     std::FILE* narrow_file = open_file(narrow.c_str(), "wb");
     check(narrow_file != nullptr, "a file opens by its narrow path");
@@ -597,34 +608,22 @@ void test_error_log() {
 } // namespace
 
 #ifndef _WIN32
-// Runs a crash test in a child process and returns its wait status.
-template <typename Crash>
-int child_status(Crash crash) {
-    std::fflush(nullptr);
-    const pid_t child = fork();
-    if (child == 0) {
-        crash();
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    return status;
-}
-
 constexpr int kOutOfMemoryStatus = 3;
 
 void test_crash_tests() {
     using namespace oa::platform;
-    const int trap = child_status([] { break_into_debugger(); });
-    check(WIFSIGNALED(trap) && WTERMSIG(trap) == SIGTRAP, "debug break traps");
-    const int divide = child_status([] { raise_divide_fault(); });
-    check(WIFSIGNALED(divide) && WTERMSIG(divide) == SIGFPE, "divide fault raises SIGFPE");
-    const int heap = child_status([] {
-        std::set_new_handler([] { _exit(kOutOfMemoryStatus); });
+    using oa::test::Ending;
+    using oa::test::run_apart;
+    const auto trap = run_apart([] { break_into_debugger(); });
+    check(trap.ending == Ending::crashed && trap.code == SIGTRAP, "debug break traps");
+    const auto divide = run_apart([] { raise_divide_fault(); });
+    check(divide.ending == Ending::crashed && divide.code == SIGFPE, "divide fault raises SIGFPE");
+    const auto heap = run_apart([] {
+        std::set_new_handler([] { std::_Exit(kOutOfMemoryStatus); });
         exhaust_heap("heap exhaustion test");
     });
     check(
-        WIFEXITED(heap) && WEXITSTATUS(heap) == kOutOfMemoryStatus,
+        heap.ending == Ending::exited && heap.code == kOutOfMemoryStatus,
         "heap exhaustion runs the handler"
     );
 }

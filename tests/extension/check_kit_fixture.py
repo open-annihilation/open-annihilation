@@ -71,10 +71,11 @@ SHOW_CHIP_OFF = PAGE_PREFIX + "show-chip.off"
 # The page's rows as Tab focuses them, in the order the page declares them.
 PAGE_TAB_ORDER = (PAGE_PREFIX + "show-chip", PAGE_PREFIX + "mode")
 SHOW_CHIP_KEY = "kit-fixture.show-chip"
-# The kit screen's automation dialog and its controls in their tab order.
+# The kit screen's automation dialog and its controls as Tab focuses them. The
+# screen opens on its first control, so Tab comes to that one last.
 SCREEN_DIALOG = "oa.kit-fixture.screen"
-SCREEN_TAB_ORDER = ("oa.kit-fixture.screen.first", "oa.kit-fixture.screen.second",
-                    "oa.kit-fixture.screen.third", "oa.kit-fixture.screen.close")
+SCREEN_TAB_ORDER = ("oa.kit-fixture.screen.second", "oa.kit-fixture.screen.third",
+                    "oa.kit-fixture.screen.close", "oa.kit-fixture.screen.first")
 SCREEN_CLOSE = "oa.kit-fixture.screen.close"
 PROMPT_YES = "oa.prompt.yes"
 # Tab's scancode and key code, as a keyboard sends them.
@@ -314,6 +315,10 @@ def check_screen(native, game_dir, workdir, resolution):
         if sorted(names) != sorted(SCREEN_TAB_ORDER):
             raise automation.AutomationFailure(f"the screen lists {names}, not {list(SCREEN_TAB_ORDER)}")
         check_laid_out(controls, window, "the screen")
+        opened_on = focused(client)
+        if opened_on != SCREEN_TAB_ORDER[-1]:
+            raise automation.AutomationFailure(
+                f"the screen opened on {opened_on}, not {SCREEN_TAB_ORDER[-1]}")
         tab_through(client, SCREEN_TAB_ORDER)
         settings.click(client, SCREEN_CLOSE)
         wait_line(session.game, CLOSED_LINE)

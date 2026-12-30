@@ -4,28 +4,30 @@
 # oa-tool's commands. The executable stays in the root CMakeLists.txt, where
 # the Windows DLL copy and the packaged notices attach to it.
 add_library(oa-tool-commands STATIC commands.cpp arguments.cpp files.cpp archive_commands.cpp
-  pack.cpp pack_map.cpp check.cpp check_map.cpp check_brain.cpp check_mutator.cpp check_keys.cpp
+  pack.cpp pack_map.cpp package_entries.cpp check.cpp check_map.cpp check_brain.cpp
+  check_mutator.cpp check_keys.cpp
+  check_language.cpp
   keys.cpp brain.cpp
   brain_net.cpp onnx.cpp
   mutator.cpp mutator_diff.cpp
   mutator_report.cpp catalogue.cpp engine_feed.cpp passphrase.cpp registry.cpp expansion.cpp
-  replay.cpp replay_builds.cpp interface_words.cpp)
+  replay.cpp replay_builds.cpp interface_words.cpp cob.cpp tnt_describe.cpp)
 add_library(oa::tool::commands ALIAS oa-tool-commands)
 target_include_directories(oa-tool-commands PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The interface-word lists are headers in the modules that look the texts up.
 # The command includes those headers and does not link the modules.
 target_include_directories(oa-tool-commands PRIVATE
-  ${PROJECT_SOURCE_DIR}/src/app/include
+  ${PROJECT_SOURCE_DIR}/src/totala/app/include
   ${PROJECT_SOURCE_DIR}/src/app/package-install/include
   ${PROJECT_SOURCE_DIR}/src/app/update/include
   ${PROJECT_SOURCE_DIR}/src/data/input-actions/include
   ${PROJECT_SOURCE_DIR}/src/data/replays/include
-  ${PROJECT_SOURCE_DIR}/src/netgame/match/include
+  ${PROJECT_SOURCE_DIR}/src/totala/netgame/match/include
   ${PROJECT_SOURCE_DIR}/src/ui/engine-settings/include
   ${PROJECT_SOURCE_DIR}/src/ui/first-run/include
   ${PROJECT_SOURCE_DIR}/src/ui/folder-chooser/include
-  ${PROJECT_SOURCE_DIR}/src/ui/frontend-dialogs/include
-  ${PROJECT_SOURCE_DIR}/src/ui/frontend-multiplayer/include
+  ${PROJECT_SOURCE_DIR}/src/totala/ui/frontend-dialogs/include
+  ${PROJECT_SOURCE_DIR}/src/totala/ui/frontend-multiplayer/include
   ${PROJECT_SOURCE_DIR}/src/ui/game-files/include
   ${PROJECT_SOURCE_DIR}/src/ui/key-bindings/include
   ${PROJECT_SOURCE_DIR}/src/ui/key-editor/include
@@ -35,20 +37,25 @@ target_include_directories(oa-tool-commands PRIVATE
   ${PROJECT_SOURCE_DIR}/src/ui/mutator-picker/include
   ${PROJECT_SOURCE_DIR}/src/ui/brain-picker/include
   ${PROJECT_SOURCE_DIR}/src/ui/touch-hud/include
-  ${PROJECT_SOURCE_DIR}/src/ui/replay-viewer/include)
+  ${PROJECT_SOURCE_DIR}/src/ui/replay-viewer/include
+  ${PROJECT_SOURCE_DIR}/src/kingdoms/ui/settings/include
+  ${PROJECT_SOURCE_DIR}/src/ui/game-picker/include)
 target_include_directories(oa-tool-commands SYSTEM PRIVATE
   ${PROJECT_SOURCE_DIR}/third_party/monocypher)
 target_compile_features(oa-tool-commands PUBLIC cxx_std_20)
 target_link_libraries(oa-tool-commands
-  PRIVATE oa-options oa-app-brain-check oa-app-package-install oa-app-game-directory
+  PRIVATE oa-options oa-app-brain-check oa-app-package-install oa-app-game-files-folder
+    oa-app-profile-data-layout
     oa-data-content-bundles oa-data-languages
     oa-data-map-pack oa-data-map-fit oa-data-script-host oa-data-mutator-import
     oa-data-mutators oa-data-defs oa-data-defs-assets oa-formats-tdf
     oa-formats-oamod oa-formats-oamut oa-formats-oabrain oa-formats-oakeys oa-formats-oann
+    oa-formats-graphics-pack
     oa-data-key-library oa-ui-key-bindings oa-ui-kit
     oa-data-neural
     oa-formats-soft-mutator oa-formats-json oa-formats-ota oa-formats-tnt
-    oa-formats-zip oa-formats-oademo oa-formats-tad oa-data-replays oa-base-sha256 oa-base-text
+    oa-formats-zip oa-formats-oademo oa-formats-tad oa-formats-cob oa-data-replays oa-base-sha256
+    oa-base-text
     oa-platform-shims
     oa-core-types oa-data-brain-library oa-present oa-session-demo
     oa-base-signing oa-data-catalogue
@@ -59,7 +66,8 @@ target_compile_definitions(oa-tool-commands PRIVATE "OA_ENGINE_VERSION=\"${PROJE
 
 if(BUILD_TESTING)
   add_executable(oa-tool-test tests/oa_tool_test.cpp)
-  target_link_libraries(oa-tool-test PRIVATE oa-tool-commands oa-test-support oa-options)
+  target_include_directories(oa-tool-test PRIVATE ${PROJECT_SOURCE_DIR}/src/formats/hpi/tests)
+  target_link_libraries(oa-tool-test PRIVATE oa-tool-commands oa-formats-content-needs oa-test-support oa-options)
   add_test(NAME tools-oa-tool COMMAND oa-tool-test)
   set_tests_properties(tools-oa-tool PROPERTIES TIMEOUT 60)
 
@@ -76,10 +84,13 @@ if(BUILD_TESTING)
   # source and stand-in game folders are left in the test's working folder.
   add_executable(oa-tool-pack-map-test tests/pack_map_test.cpp)
   target_link_libraries(oa-tool-pack-map-test PRIVATE oa-tool-commands oa-data-map-pack
-    oa-formats-zip oa-formats-png oa-formats-tnt oa-base-sha256 oa-platform-shims oa-test-support
-    oa-options)
+    oa-data-map-fit oa-app-package-install oa-app-map-packs oa-formats-hpi oa-formats-zip
+    oa-formats-png oa-formats-tnt oa-base-sha256 oa-platform-shims oa-test-support
+    oa-test-game-data oa-options)
   add_test(NAME tools-oa-tool-pack-map COMMAND oa-tool-pack-map-test)
   set_tests_properties(tools-oa-tool-pack-map PROPERTIES TIMEOUT 60)
+  oa_add_kingdoms_game_data_test(kingdoms-map-pack-data oa-tool-pack-map-test --kingdoms)
+  set_tests_properties(kingdoms-map-pack-data PROPERTIES TIMEOUT 180)
 
   # check: a made-up mod's catalogue facts, the refusals that still report
   # the file's size and hash, and a language manifest read on its own.

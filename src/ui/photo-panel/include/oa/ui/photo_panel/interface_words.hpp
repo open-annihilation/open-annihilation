@@ -22,6 +22,7 @@ inline constexpr std::string_view interface_words[] = {
     words::show_health,
     words::player_names,
     words::shared_game,
+    words::recording_only,
     words::hold_picture,
     words::thirds,
     words::safe_area,

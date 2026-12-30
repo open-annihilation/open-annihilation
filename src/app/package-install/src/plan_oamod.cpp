@@ -6,11 +6,12 @@
 
 #include "files.hpp"
 
-#include "oa/app/mod_profile_loader.hpp"
+#include "oa/app/mod_profile.hpp"
 #include "oa/app/package_install/oamod.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/data/content_bundles/content_needs.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <cstdint>
 #include <exception>
@@ -133,6 +134,10 @@ bool read_manifest(
 ) {
     mod_profile::ResolveOptions resolve{};
     resolve.accept_unimplemented_hacks = context.options->accept_unimplemented_hacks;
+    if (context.options->mod_own_game)
+        resolve.game = mod_profile::named_base_game(manifest);
+    else if (!context.options->game.empty())
+        resolve.game = context.options->game;
     const auto first = mod_profile::resolve_profile(manifest, context.source, resolve);
     if (!first.resolution) {
         problem = problem_of(Refusal::manifest_errors);
@@ -211,6 +216,9 @@ InstalledPackage read_installed_mod(const fs::path& folder) {
         installed.name = scalar_text(root, "name");
         installed.version = scalar_text(root, "version");
         installed.description = scalar_text(root, "description");
+        if (const oamod_format::Node* bundled = oamod_format::find_entry(root, "bundledPackages");
+            bundled != nullptr && bundled->kind == oamod_format::NodeKind::sequence)
+            installed.bundled_packages = bundled->children.size();
         if (const oamod_format::Node* author = oamod_format::find_entry(root, "author");
             author != nullptr && author->kind == oamod_format::NodeKind::mapping)
             installed.author = scalar_text(*author, "name");
@@ -233,7 +241,7 @@ InstalledPackage read_installed_mod(const fs::path& folder) {
         oa::data::content_bundles::read_content_needs(
             root,
             requires_block,
-            oa::data::content_bundles::GamesWhenOmitted::totala,
+            oa::data::content_bundles::GamesWhenOmitted::default_game,
             needs,
             problems
         );
@@ -241,7 +249,7 @@ InstalledPackage read_installed_mod(const fs::path& folder) {
             installed.supported_games = std::move(needs.supported_games);
             installed.required_expansions = std::move(needs.required_expansions);
         } else {
-            installed.supported_games = {"totala"};
+            installed.supported_games = {std::string(oa::platform::first_game().id)};
         }
         installed.origin = read_origin(folder);
         return installed;

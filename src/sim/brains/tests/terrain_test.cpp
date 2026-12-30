@@ -8,7 +8,7 @@
 
 #include "match_fixture.hpp"
 
-#include "internal.hpp"
+#include "oa/sim/match_brains/detail/match_internal.hpp"
 
 #include "oa/base/game_loop.hpp"
 #include "oa/core/unit.h"

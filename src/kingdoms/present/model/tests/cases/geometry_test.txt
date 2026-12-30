@@ -1,0 +1,113 @@
+open-annihilation reference cases, format 1
+checksum 7e5de874336c9b02
+What the game does in fixed cases, for geometry_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+piece_count cases 4
+name	root	nodes_sibling	nodes_child	result
+root	0:0	0	0	1
+child	0:0	0	0:52	2
+sibling	0:0	0:104	0	2
+both	0:0	0:104	0:52	3
+
+relocate cases 4
+name	base	root	file_root[13]	file_child[13]	file_sibling[13]	file_tip[13]	file_faces[16]	file_points[6]	file_indices[2]	file_words[3]	file_names[3]	first_change	change_count	first_call	call_count
+empty arrays	0:0	0:0	1	0	0	-1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4	0	1
+empty face	0:0	0:0	1	0	1	0	-5	6	7	316	0	0	208	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	53	0	0	0	0	43	-57	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	65	0	0	4	8	1	1
+two faces and optional data	0:0	0:0	1	2	2	-1	-1	2	3	316	320	272	208	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12	3	304	296	324	11	-39	-23	76	1	0	302	0	17	27	5	4	-7	8	-9	10	11	65536	65537	37	38	39	97	98	99	12	16	2	1
+sibling subtree before child	0:0	0:0	1	0	0	0	0	0	0	0	316	0	208	104	52	1	0	0	-1	0	0	0	320	0	272	0	0	0	1	0	0	-1	0	0	0	0	0	0	0	0	156	1	2	1	-1	0	-4	0	0	0	272	208	0	0	18	1	0	296	324	33	34	3	0	0	0	0	0	0	0	0	8	10	12	14	-12	19	1	0	0	0	0	100	101	102	28	30	3	4
+
+relocate changes 58
+buffer	offset	value
+0	37	0x10
+0	39	0x38
+0	41	0x10
+0	43	0x38
+0	29	0x11
+0	31	0x38
+0	37	0x10
+0	39	0x38
+0	41	0x10
+0	43	0x38
+0	221	0x10
+0	223	0x38
+0	29	0x11
+0	31	0x38
+0	33	0x11
+0	35	0x38
+0	37	0x11
+0	39	0x38
+0	41	0x10
+0	43	0x38
+0	217	0x11
+0	219	0x38
+0	221	0x11
+0	223	0x38
+0	225	0x11
+0	227	0x38
+0	253	0x11
+0	255	0x38
+0	33	0x11
+0	35	0x38
+0	37	0x10
+0	39	0x38
+0	41	0x10
+0	43	0x38
+0	45	0x10
+0	47	0x38
+0	49	0x10
+0	51	0x38
+0	81	0x11
+0	83	0x38
+0	89	0x11
+0	91	0x38
+0	93	0x10
+0	95	0x38
+0	141	0x10
+0	143	0x38
+0	145	0x10
+0	147	0x38
+0	153	0x10
+0	155	0x38
+0	193	0x11
+0	195	0x38
+0	197	0x10
+0	199	0x38
+0	221	0x11
+0	223	0x38
+0	225	0x11
+0	227	0x38
+
+relocate calls 7
+called	argument_count	result	arguments
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:156
+0	1	0	0:104
+0	1	0	0:52
+0	1	0	0:0
+
+selected cases 1
+name	base	root	file_root[13]	file_faces[16]	first_change	change_count
+select second face	0:0	0:0	1	0	2	1	0	0	0	0	0	0	52	0	0	15	0	0	0	0	18	55	7	98	0	0	0	0	33	77	13	0	17
+
+selected changes 17
+buffer	offset	value
+0	12	0x00
+0	37	0x10
+0	39	0x38
+0	41	0x10
+0	43	0x38
+0	52	0x62
+0	65	0x10
+0	67	0x38
+0	72	0x21
+0	76	0x4d
+0	80	0x0d
+0	84	0x0f
+0	97	0x10
+0	99	0x38
+0	104	0x12
+0	108	0x37
+0	112	0x07

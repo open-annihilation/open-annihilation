@@ -92,8 +92,9 @@ bool run_once(
 
 #if defined(__MINGW32__)
 /// Names an open file's path as the final-path call does on Windows Vista and
-/// later, from the device path Windows XP has: `\\?\X:\...` for a file on
-/// drive X, `\\?\UNC\...` for one in a shared folder on another computer.
+/// later, from the device path Windows XP has: `//?/X:/...` for a file on
+/// drive X, `//?/UNC/...` for one in a shared folder on another computer, each
+/// with backslashes for the slashes here.
 /// The path keeps the spelling the file was opened by, short (8.3) names
 /// included.
 ///

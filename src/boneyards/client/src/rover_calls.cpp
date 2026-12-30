@@ -275,6 +275,57 @@ bool rover_call_join_game(
            g_module.table->join_game(area_id, game_id, password, launch, debriefing);
 }
 
+bool rover_call_enter_battles_fields(
+    uint32_t area_id,
+    RoverBattlesDoneFn entered,
+    RoverBattleInfoKvFn battle_info,
+    RoverIntelMsgFn intel_msg
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->enter_battles_kv(area_id, entered, battle_info, intel_msg);
+}
+
+bool rover_call_get_battle_fields(
+    uint32_t area_id,
+    const char* game_id,
+    RoverBattleIntelKvFn battle_intel,
+    RoverBattleReportKvFn battle_report
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->get_battle_kv(area_id, game_id, battle_intel, battle_report);
+}
+
+bool rover_call_host_game_fields(
+    uint32_t area_id,
+    int32_t game_type,
+    const char* name,
+    const char* password,
+    RoverPropertyBag* fields,
+    RoverLaunchGameKvFn launch,
+    RoverDebriefingFn debriefing
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->host_game_kv(
+               area_id, game_type, name, password, nullptr, fields, launch, debriefing
+           );
+}
+
+bool rover_call_join_game_fields(
+    uint32_t area_id,
+    const char* game_id,
+    const char* password,
+    RoverLaunchGameKvFn launch,
+    RoverDebriefingFn debriefing
+) {
+    TableCall call;
+    return g_module.table != nullptr && g_module.table->join_game_with_fields(
+                                            area_id, game_id, password, nullptr, launch, debriefing
+                                        );
+}
+
 bool rover_call_send_left_game(uint32_t area_id, const char* game_id) {
     TableCall call;
     return g_module.table != nullptr && g_module.table->send_left_game(area_id, game_id);
@@ -317,6 +368,14 @@ bool rover_call_send_game_settings(
                                         );
 }
 
+bool rover_call_send_game_settings_fields(
+    uint32_t area_id, const char* game_id, RoverPropertyBag* fields
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->send_game_settings_fields(area_id, game_id, fields);
+}
+
 bool rover_call_send_player_info(
     uint32_t area_id,
     const char* game_id,
@@ -328,6 +387,14 @@ bool rover_call_send_player_info(
     TableCall call;
     return g_module.table != nullptr &&
            g_module.table->send_player_info(area_id, game_id, dpid, name, allegiance, team);
+}
+
+bool rover_call_send_player_info_fields(
+    uint32_t area_id, const char* game_id, uint32_t dpid, const char* name, RoverPropertyBag* fields
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->send_player_info_fields(area_id, game_id, dpid, name, fields);
 }
 
 bool rover_call_send_score_report(
@@ -363,6 +430,14 @@ bool rover_call_send_score_report(
                                             victory,
                                             last
                                         );
+}
+
+bool rover_call_send_score_report_props(
+    uint32_t area_id, const char* game_id, uint32_t dpid, RoverPropertyBag* props, bool last
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->send_score_report_props(area_id, game_id, dpid, props, last);
 }
 
 bool rover_call_send_score_report_message(
@@ -463,6 +538,12 @@ void rover_call_send_page_by_name(const char* user_name, const char* message) {
         g_module.table->send_page_by_name(user_name, message);
 }
 
+void rover_call_send_page_by_id(int32_t user_id, const char* message) {
+    TableCall call;
+    if (g_module.table != nullptr)
+        g_module.table->send_page_by_id(user_id, message);
+}
+
 void rover_call_set_latency_reply_flags(uint32_t flags) {
     TableCall call;
     if (g_module.table != nullptr)
@@ -512,6 +593,16 @@ bool rover_call_get_field_string(RoverPropertyBag* bag, const char* key, RoverSt
     return found;
 }
 
+bool rover_call_set_field_int(RoverPropertyBag* bag, const char* key, int32_t value) {
+    TableCall call;
+    if (g_module.table == nullptr)
+        return false;
+    RoverString key_string = key_object(key);
+    const bool stored = g_module.table->set_field_int(bag, &key_string, value);
+    rover_string_release(&key_string, true);
+    return stored;
+}
+
 bool rover_call_set_bag_string(RoverPropertyBag* bag, const char* key, const RoverString* value) {
     TableCall call;
     if (g_module.table == nullptr)
@@ -553,6 +644,12 @@ void rover_call_locate_game(const char* name, RoverGameLocatedFn located) {
     TableCall call;
     if (g_module.table != nullptr)
         g_module.table->locate_target(name, located);
+}
+
+void rover_call_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas) {
+    TableCall call;
+    if (g_module.table != nullptr)
+        g_module.table->request_areas(area_mask, area_id, areas);
 }
 
 void rover_call_create_room(

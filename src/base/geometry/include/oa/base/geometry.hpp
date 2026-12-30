@@ -6,7 +6,7 @@
 // Integer rectangles, fixed-point trigonometry and rotation, and the small
 // float vector helpers shared across the engine.
 
-#include "oa/core/types.h"
+#include "oa/base/layout/types.h"
 
 #include <cstdint>
 

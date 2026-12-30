@@ -1128,6 +1128,10 @@ is 2. It returns nil when the seat's table does not reach the type.
 
 `me` is read-only. Assigning a field raises `me is read-only`.
 
+The economy is interface version 1 until a script selects version 2 with
+`brain.interface`. Version 1 is the metal and energy fields in this table.
+Version 2 is `me.resources`. [7.5.1 The economy](#751-the-economy).
+
 | Name | What it is |
 | --- | --- |
 | `me.player` | The player index, 0 to 9. |
@@ -1144,6 +1148,7 @@ is 2. It returns nil when the seat's table does not reach the type.
 | `me.energy_requested`, `me.metal_requested` | Demand, per second, as `f32`: what the seat's units asked for, paid or not. |
 | `me.energy_spent`, `me.metal_spent` | What was actually paid out, per second, as `f32`. Never more than the store and the income could pay. Nil with no match. |
 | `me.energy_surplus`, `me.metal_surplus` | Produced less requested, per second, as Lua numbers. |
+| `me.resources` | Nil on interface version 1. On version 2, the game's resources, one read-only row per resource. [7.5.1 The economy](#751-the-economy). |
 | `me.tick` | The match tick. |
 | `me.handed_over` | False when the seat is made before the built-in player's set-up has run. |
 | `me.replay` | True for a replay seat, false for every other seat. [10.3 Replay seats](#103-replay-seats). |
@@ -1273,6 +1278,45 @@ as a live seat reads its player's rates. `surplus` is produced less
 requested. `spent` is not on the player. From the second sample, it is
 how far produced grew, less wasted, less the change in the store, per
 second, and never below 0. Until a second sample arrives, `spent` stays 0.
+
+`brain.interface` selects how the seat reports those figures. A seat
+starts on version 1, including a seat made again for a reload: the script
+selects when it runs. `brain.interface()` returns the version.
+`brain.interface(1)` and `brain.interface(2)` select that version and
+return it. Any other call raises
+`brain.interface: argument 1 must be 1 or 2`. The charge is one unit.
+
+Version 1 is the twelve fields above. `me.resources` is nil.
+
+Version 2 leaves those twelve fields nil. `me.resources` is the game's
+resources, built again each time it is read, in the order the resource bar
+draws them. In this game the list is metal, then energy. `#me.resources`
+is how many there are. A brain finds a resource by comparing `name`. The
+order `pairs` walks is not part of the interface. A write to the list or
+to an entry raises `me is read-only`. The charge is one unit plus one
+unit per resource.
+
+Each entry is a read-only table:
+
+| Field | What it is |
+| --- | --- |
+| `name` | The resource's name. |
+| `stored` | What the store holds now, as `f32`. |
+| `storage` | How much the store can hold, as `f32`. |
+| `produced` | Income, per second, as `f32`. |
+| `requested` | Demand, per second, as `f32`. |
+| `spent` | What was paid out, per second, as `f32`. Nil when the seat has no match. |
+| `surplus` | Produced less requested, per second, as a Lua number. |
+
+`stored`, `storage`, `produced`, `requested` and `surplus` are nil when
+the seat has no player record. The name is still reported, so a script
+can see which resources the game has. `spent` is nil whenever the seat
+has no match, including when the other figures are present. The figures
+are the same ones version 1 reads, including the spending playback computes
+from the recorded totals.
+
+A brain that never calls `brain.interface` stays on version 1. Its metal
+and energy fields keep the readings this section describes.
 
 #### 7.5.2 Counting units
 
@@ -1523,6 +1567,157 @@ not change the movement map or any unit. It charges one instruction per
 expanded cell, plus 16, and stops after 1,048,576 expanded cells. Asking
 for the turning points searches and charges a second time. A brain that
 only needs to know whether two places meet should ask `reachable` first.
+
+### 8.5 The kingdoms library
+
+In Total Annihilation: Kingdoms a brain also has the global `kingdoms`:
+what that game's own computer player reads and writes, one record, one
+table row or one order at a time. No call decides anything. In Total
+Annihilation `kingdoms` is nil, so a brain for both games asks for it
+before it calls. The library came with engine 0.9.14. A package that needs
+it says `requires: {engine: ">= 0.9.14"}`. It does not depend on the
+interface version.
+
+Units are named by their slot, a whole number from 0, and not by a handle.
+Slot 0 is no unit. Unit types and weapons are named by their number, from 1.
+Coordinates are 16.16 fixed point, as whole numbers. A cell is 16 map pixels
+wide, and is named by a column and a row. Marks are bit sets, as the game's
+records hold them. A `flag` argument left out is false.
+
+An argument that is not what a call takes is an error that names both, such
+as `unit.x: argument 1 is not a unit of this match`. A number that is too
+small or too large `is out of range`. Without `fullAwareness`
+([3.3 fullAwareness](#33-fullawareness)) a call about a unit that is not the
+seat's own and that the seat does not see is an error:
+`argument 1 names a unit this seat does not see, which needs fullAwareness in the manifest`.
+A call that gives an order, aims a weapon or moves a unit to a squad takes
+the seat's own units alone: any other `is not a unit of this seat`. A call is
+charged as any call is, and a list one unit more for each entry.
+
+`kingdoms.unit` answers for any slot. Everywhere else a slot has to hold a
+live unit, and one that is empty or whose unit has just died
+`is not a live unit`. Only `map.fits` and `schedule.set_cursor` take an empty
+slot too. A unit that is dying holds its slot until the game takes it away,
+and takes orders until then. A brain that keeps slots from one tick to the
+next should look at the mark of a live unit in `flags` before it uses one, or
+make the call with `pcall`.
+
+`kingdoms.unit` answers for one unit slot. A slot that no unit holds still
+answers, with what the last one left; `flags` has the mark of a live unit.
+
+| Call | What it gives |
+| --- | --- |
+| `flags(slot)`, `activity(slot)`, `motion_marks(slot)` | The unit's marks, its activity, and the marks of its motion, 0 for a unit that cannot move. |
+| `type(slot)`, `seat(slot)`, `squad(slot)` | Its type, the index of its player, and its squad, -1 for none. |
+| `x(slot)`, `y(slot)`, `z(slot)`, `heading(slot)`, `speed(slot)` | Where it is, where it faces (65536 is a full turn) and how fast it goes. |
+| `cell(slot)`, `footprint(slot)` | Two numbers each: the column and row of its first cell, and its cells across and down. |
+| `health(slot)`, `mana(slot)`, `max_mana(slot)` | Its health, its own mana and the most it can hold. |
+| `finished(slot)`, `building(slot)` | Whether nothing is left to build, and whether something is. |
+| `mobile(slot)`, `has_class(slot)`, `follows(slot)` | Whether it can move, whether it has a movement class, and whether it moves with another unit. |
+| `carrier(slot)` | The unit that carries it, or nil. |
+| `seen(slot)` | Whether the seat sees it. This one takes any slot. |
+| `order(slot [, behind])` | The order at the head of its queue, or as many places behind it: kind, marks, target or nil, x, z and count. Nil when there is none. |
+| `weapon(slot, 0 to 2)`, `attached(slot, 0 to 2)`, `target(slot, 0 to 2)` | The weapon in that place or nil, whether the unit holds it, and the unit it is aimed at or nil. |
+
+`kingdoms.type` answers for one unit type.
+
+| Call | What it gives |
+| --- | --- |
+| `name(type)`, `side(type)` | Its unit name, and the side it belongs to. |
+| `traits(type)`, `capabilities(type)`, `specials(type)` | Its marks. |
+| `footprint(type)` | Cells across and down. |
+| `max_damage(type)`, `sight(type)`, `cost(type)`, `build_distance(type)`, `shallowest(type)`, `turn_rate(type)`, `road_scale(type)`, `water_scale(type)` | What its file says. `shallowest` is the least water it needs, and below 0 for a type of the land. |
+| `structure(type)`, `on_sacred_site(type)`, `downloadable(type)`, `has_menu(type)` | Whether it stands still, needs a sacred site, came as a download, and has a build menu. |
+| `choices(type)`, `menu(type)` | How many types it builds, and the list of them. |
+| `weapon(type, 0 to 2)` | The weapon in that place, or nil. |
+| `avoids(type, 0 to 3, other)` | Whether the list of targets that weapon 0, 1 or 2 avoids holds the other type. List 3 is what the type never aims at. |
+| `profile(type)` | The lines its file adds to a computer player's profile. |
+| `find(name)`, `in_category(name)` | The type of a unit name or nil, and the list of the types in a category. A unit name gives an empty list. |
+
+`kingdoms.weapon` answers for one weapon: `flags`, `range`, `area`, `damage`
+and `reload` as its file has them, and whether it is `melee`, `stones`,
+`freezes` or `captures`. `damage_to(weapon, slot)` is what a hit does to a
+unit, and `shot_cost(weapon, slot)` the mana a shot costs that unit.
+
+`kingdoms.seat` answers for the seat, and `kingdoms.match` for the match.
+
+| Call | What it gives |
+| --- | --- |
+| `seat.index()`, `seat.first_unit()`, `seat.last_unit()`, `seat.unit_count()` | The player's index, the first and last slot it may fill, and how many units it has. |
+| `seat.allied(0 to 10)` | Whether the seat is allied with that player. |
+| `seat.player(0 to 9)` | A player's place: whether it is taken, its status, index, how many units it has, and first and last slot. |
+| `seat.pace()` | The share of its demand that the seat's mana covers. |
+| `seat.mana()`, `seat.setup_mana()` | Mana produced and requested a second, held, and the most it can hold: now, and when the seat was set up. |
+| `seat.start_site()`, `seat.gathering_tick()` | Its start site, from 0, and the tick at which the map sends its units out as one army, or 0. |
+| `match.tick()`, `match.kind()`, `match.restored()` | The tick, the kind of match, and whether it came from a saved game. |
+| `match.last_unit()`, `match.units_per_player()`, `match.unit_modulus()`, `match.type_count()`, `match.computer_seats()` | The last unit slot, the units a player may have as the game holds the number and as the match's rules set it, the number of types plus one, and how many computer players there are. |
+| `match.profile()` | The text of the computer player's profile that the map names, or of the game's own. |
+
+The seat's record holds 100 squads, 0 to 99, which a unit joins when the
+brain assigns it. The engine's own computer player keeps its state in the
+first 99, and a saved game keeps every squad that has a unit. A brain may
+use them as it likes.
+
+| Call | What it does |
+| --- | --- |
+| `squad.size(squad)`, `squad.members(squad)`, `squad.member(squad, index)` | How many units it has, their slots, and the one at an index from 1 or nil. |
+| `squad.assign(slot, squad)` | Moves a unit to a squad, or with -1 out of every squad. |
+| `squad.value(squad, 0 to 7)`, `squad.set_value(squad, 0 to 7, value)` | Eight whole numbers the squad keeps. |
+| `squad.wake(squad)`, `squad.set_wake(squad, tick)` | The tick its next turn is due. Squad 0 is never woken: `wake` gives nil, and `set_wake` is an error. |
+| `squad.set_engaged(squad, 0 or 1)` | Marks a squad as one that fights. |
+| `schedule.countdown()`, `schedule.opened()`, `schedule.ready_tick()`, `schedule.cursor()` | The ticks to the next muster, whether the opening units were assigned, the tick from which a monarch builds as any builder does, and the slot that the walk over units has reached. |
+| `schedule.set_countdown(ticks)`, `schedule.set_opened(flag)`, `schedule.set_ready_tick(tick)`, `schedule.set_cursor(slot)` | Write them. |
+| `schedule.works_gates()` | Whether the seat's gates are to be worked. |
+
+The seat's tables have a row for every type. The game counts units in them.
+
+| Call | What it does |
+| --- | --- |
+| `tables.counts(type)`, `tables.total()` | The live and the finished units of a type, and of all types. |
+| `tables.percent(type)`, `tables.set_percent(type, 0 to 255, locked)` | The profile's weight, and whether a later line may not change it. |
+| `tables.limit(type)`, `tables.set_limit(type, limit, locked)` | The profile's limit, and the same mark. |
+| `tables.priority(type)`, `tables.set_priority(type, priority, score)` | How much the seat wants one more, -128 to 127. |
+| `tables.pull(type)` | How much the seat wants a type that makes mana. |
+| `grid.read(water)`, `grid.set(water, step_x, step_z, phase_x, phase_z, margin)` | The grid that buildings are laid out on, on land or on water. |
+| `picture.enemies()`, `picture.marked()`, `picture.allies()` | The units of the picture of the map that the game draws every seventh tick. |
+| `picture.drawn_at()`, `picture.targeting()`, `picture.middle()` | When it was drawn, whether marked units are targets, and the middle of the seat's units. |
+
+`kingdoms.map` and `kingdoms.site` answer for the ground.
+
+| Call | What it gives |
+| --- | --- |
+| `map.size()` | The map's width and height in pixels. |
+| `map.marks(column, row)`, `map.unit_at(column, row)` | A cell's marks, and the unit on it or nil. A unit the seat may not read is nil. |
+| `map.fits(type, slot, column, row, own)` | Whether a type can stand there. The unit in `slot` is not in the way, and 0 is none. With `own` the type's yard map is left out, which is an error for a building. |
+| `map.on_sacred_site(column, row, across, down)` | Whether any of these cells, at most 255 each way, is a sacred site. None beyond the map's edge is. |
+| `map.reaches(slot, column, row, across, down, column, row, across, down, afloat)` | Whether the unit can go from the first rectangle of cells to the second. The first is at most 255 cells each way. A unit that cannot move is an error. |
+| `map.distance(x, z)`, `map.heading(x, z, to_x, to_z)` | The game's own length and heading, which the brain's own arithmetic may round otherwise. |
+| `site.count(sacred)`, `site.cell(sacred, index)` | How many start sites or sacred sites the map has, and the column and row of one, from 0, or nil. |
+| `site.grouped(slot)`, `site.group(slot, sacred, index)` | Whether sites are grouped by where the unit can go, and the group of one. |
+
+`kingdoms.order` and `kingdoms.aim` act for the seat's own units. An order
+takes effect at once, in the unit's queue.
+
+| Call | What it does |
+| --- | --- |
+| `order.choose(command, slot, x, y, z)` | The kind of order the game gives when a player points at a place with a command, or 0. |
+| `order.issue(kind, behind, slot, x, y, z, count, extra)` | Gives that kind of order, behind the others or in their place. It has to be a kind that `order.choose` gives for the same unit and place. `count` is the weapon's place for an attack, and the type for a building to raise; one the unit does not have is an error. |
+| `order.squad(squad, command, x, y, z, count, extra)` | Gives a command to every unit of a squad. `count` is as in `order.issue`, and has to serve every unit that takes the command. |
+| `order.train(slot, type)` | Trains one unit of a type at a finished building that has the type on its menu. |
+| `order.perform(name, slot)` | Gives a named order that needs no place, such as one that opens a gate. An order that needs a place, a target or a count is an error. |
+| `order.drop(slot)` | Empties the unit's queue. |
+| `order.kind(name)`, `order.code(kind)` | The kind of a named order or 0, and what sort of order a kind is. |
+| `order.reach(x, z)` | The length the game counts for an order between two places so far apart: the longer side and a quarter of the shorter. |
+| `aim.set(slot, target, weapon)`, `aim.clear(slot, weapon)` | Aims a weapon at a unit, or at nothing. |
+| `aim.switch(slot, weapon)` | Chooses the weapon the unit uses. |
+| `aim.stance(slot, 0 to 2)` | Passive, defensive or offensive, as the player's buttons set it, without an order. |
+| `aim.range(slot, weapon)`, `aim.in_range(slot, target, weapon)`, `aim.too_close(slot, target, weapon)` | How far the weapon reaches, 0 for a place that holds none, whether it reaches the unit, and whether the unit is nearer than it can shoot. |
+
+While a brain plays a seat, the game still does two things for it each tick
+as for its own computer player. `duty.take("retarget")` ends the walk that
+gives finished units their targets and works the gates, and
+`duty.take("priorities")` the draws for new priorities. The brain does them
+from then on, or nobody does. A brain that stops gives both back.
 
 ## 9. Neural networks
 
@@ -2071,6 +2266,16 @@ folder's `.backup` is not among a seat's files
 that text. A missing folder, or one with no other file, has an
 empty fingerprint, and then no package is Classic.
 
+Total Annihilation: Kingdoms has a Classic of its own, Classic Kingdoms,
+this build's `brains/classic-kingdoms/` folder. There it is what Classic is
+in Total Annihilation: the same test with that folder's fingerprint, the
+same two random calls, and its own package, `classic-kingdoms.oabrain`,
+shipped with the game. It works with `tak-30bb` and is not offered in Total
+Annihilation. Total Annihilation's Classic is not offered in Kingdoms. The
+rest of this chapter holds for each in its own game. Kingdoms has no
+`stance` with `direct`: any brain there has
+[`aim.stance`](#85-the-kingdoms-library).
+
 An installed brain whose id is `classic`, and whose files are not that
 fingerprint, is not Classic. A match that asks for that installed id, in a
 setup or by name, plays the `classic.oabrain` shipped with the game when
@@ -2114,7 +2319,8 @@ the draw. Otherwise it is nil. A call raises
 `brain.shared_random: there is no match` when there is no match to draw,
 and `brain.shared_random: the stream is not ready` when the stream is not
 ready. A shadow draws a copy of the stream. Its orders are recorded and
-not applied. The direct write is not given to a shadow.
+not applied. In Kingdoms the shadow plays its turn on the match itself, and
+the match is then put back as it was. The direct write is not given to a shadow.
 `brain.setup_random` is installed for Classic and for a shadow whether or
 not a match is open. A bad bound raises
 `brain.setup_random: argument 1 must be an integer from 0 to 4294967295`.
@@ -2222,6 +2428,20 @@ three-part releases, one to four comparisons, at most 64 bytes, and the
 value quoted when it starts with `>`. The installer and `oa-tool brain check`
 ask whether this build meets it. Reading the manifest does not.
 
+### 15.1 The interface version
+
+A script selects the interface version at run time with `brain.interface`,
+described in [7.5.1 The economy](#751-the-economy). `oabrain` stays the
+package format, and `version` stays the mutator version. Version 1 is the
+default. A package written for version 1 loads and runs with no change to
+its manifest, and `oabrain` stays 1.
+
+A game may have a library of its own, such as
+[`kingdoms`](#85-the-kingdoms-library). It is no part of the interface
+version, and a script that never names it plays as before. Calls are added to
+it with an engine release, which a package names in `requires.engine`. A
+call that is there keeps its arguments and its answers.
+
 ## 16. Glossary
 
 | Term | Meaning |
@@ -2239,6 +2459,7 @@ ask whether this build meets it. Reading the manifest does not.
 | Settlement | A player's economy settling, once a second of game time: the second's income comes in and the units' requests are paid. |
 | `fixed` | A 16.16 count, 65536 to one world unit. |
 | `f32` | One binary32 value, the width of a player's resources. |
+| Interface version | The economy shape `brain.interface` selects. Version 1 is the metal and energy fields. Version 2 is `me.resources`. |
 | Network | A format-1 `.oann` file the manifest names, run with `brain.network`. |
 | Replay seat | A read-only copy of a brain beside a recorded player of a recording played back. It reads that player's view and changes nothing. [10.3 Replay seats](#103-replay-seats). |
 | Classic | The example brain whose files match this build's `brains/classic/` bytes. It draws the shared stream and may write standing bits directly. |

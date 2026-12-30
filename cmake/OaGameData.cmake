@@ -17,34 +17,52 @@
 # install lacks optional content (another edition's archive, a music folder)
 # or the build lacks a decoder still reports skipped.
 include_guard(GLOBAL)
-set(OA_GAME_DIR "$ENV{OA_GAME_DIR}" CACHE PATH
-  "Total Annihilation 3.1c installation (the folder holding totala1.hpi) that game-data tests and native checks read")
-# set() never replaces an existing entry, and a build tree configured before
-# OA_GAME_DIR was exported holds an empty one: take the environment's value.
-if(OA_GAME_DIR STREQUAL "" AND NOT "$ENV{OA_GAME_DIR}" STREQUAL "")
-  set_property(CACHE OA_GAME_DIR PROPERTY VALUE "$ENV{OA_GAME_DIR}")
-endif()
-# Tests run in their own build directories, so a relative path would name a
-# different folder for each; CMake turns only an untyped -D value absolute.
-# The entry is cleared before stopping, so the next configure takes a
-# corrected -D value or the environment's.
-if(NOT OA_GAME_DIR STREQUAL "" AND NOT IS_ABSOLUTE "${OA_GAME_DIR}")
-  set(oa_relative_game_dir "${OA_GAME_DIR}")
-  set_property(CACHE OA_GAME_DIR PROPERTY VALUE "")
-  message(FATAL_ERROR "OA_GAME_DIR (\"${oa_relative_game_dir}\") is a relative path; pass the absolute "
-    "path of the Total Annihilation folder that holds totala1.hpi, as -DOA_GAME_DIR=/absolute/path "
-    "or in the OA_GAME_DIR environment variable")
-endif()
-option(OA_REQUIRE_GAME_DATA "Fail game-data tests instead of skipping them when OA_GAME_DIR names no installation" OFF)
+
+# Declares the cache entry <variable>, the path of what the tests read. It
+# defaults to the environment variable of the same name.
+#   oa_test_data_path(<variable> <type> <help> <what it names>
+#     [SUFFIX <end of the example path>] [REQUIRE <option> <tests>])
+# REQUIRE declares <option>, which makes a missing installation a failure of
+# <tests>: with it on, configure fails when the entry names no directory.
+function(oa_test_data_path variable type help what)
+  cmake_parse_arguments(PARSE_ARGV 4 data "" "SUFFIX" "REQUIRE")
+  set(${variable} "$ENV{${variable}}" CACHE ${type} "${help}")
+  # set() never replaces an existing entry, and a build tree configured before
+  # the variable was exported holds an empty one: take the environment's value.
+  if("${${variable}}" STREQUAL "" AND NOT "$ENV{${variable}}" STREQUAL "")
+    set_property(CACHE ${variable} PROPERTY VALUE "$ENV{${variable}}")
+  endif()
+  # Tests run in their own build directories, so a relative path would name a
+  # different folder for each; CMake turns only an untyped -D value absolute.
+  # The entry is cleared before stopping, so the next configure takes a
+  # corrected -D value or the environment's.
+  set(path "${${variable}}")
+  if(NOT path STREQUAL "" AND NOT IS_ABSOLUTE "${path}")
+    set_property(CACHE ${variable} PROPERTY VALUE "")
+    message(FATAL_ERROR "${variable} (\"${path}\") is a relative path; pass the absolute path of "
+      "the ${what}, as -D${variable}=/absolute/path${data_SUFFIX} "
+      "or in the ${variable} environment variable")
+  endif()
+  if(data_REQUIRE)
+    list(GET data_REQUIRE 0 require)
+    list(GET data_REQUIRE 1 tests)
+    option(${require} "Fail ${tests} instead of skipping them when ${variable} names no installation" OFF)
+    if(${require} AND NOT IS_DIRECTORY "${path}")
+      message(FATAL_ERROR "${require} is ON but ${variable} (\"${path}\") names no directory; "
+        "set it to the ${what}")
+    endif()
+  endif()
+endfunction()
+
+oa_test_data_path(OA_GAME_DIR PATH
+  "Total Annihilation 3.1c installation (the folder holding totala1.hpi) that game-data tests and native checks read"
+  "Total Annihilation folder that holds totala1.hpi"
+  REQUIRE OA_REQUIRE_GAME_DATA "game-data tests")
+
 # Exit code of a skipped game-data test; ctest's SKIP_RETURN_CODE. A cache
 # entry, so projects that add the engine see it too, and the one definition:
 # oa-test-game-data hands it to the locator as a compile definition.
 set(OA_GAME_DATA_SKIP_CODE 77 CACHE INTERNAL "Exit code of a skipped game-data test")
-
-if(OA_REQUIRE_GAME_DATA AND NOT IS_DIRECTORY "${OA_GAME_DIR}")
-  message(FATAL_ERROR "OA_REQUIRE_GAME_DATA is ON but OA_GAME_DIR (\"${OA_GAME_DIR}\") names no directory; "
-    "set it to the Total Annihilation folder that holds totala1.hpi")
-endif()
 
 # The locator the game-data tests include: oa/test/game_data.hpp finds the
 # installation, reading the environment through oa-platform-shims, and
@@ -57,20 +75,28 @@ target_compile_features(oa-test-game-data INTERFACE cxx_std_20)
 target_compile_definitions(oa-test-game-data INTERFACE OA_GAME_DATA_SKIP_CODE=${OA_GAME_DATA_SKIP_CODE})
 target_link_libraries(oa-test-game-data INTERFACE oa-platform-shims)
 
-# Marks registered tests as reading the installed game: each sees
-# OA_GAME_DIR in its environment, and OA_REQUIRE_GAME_DATA=1 when that option
-# is on, and reports OA_GAME_DATA_SKIP_CODE as skipped. With OA_GAME_DIR empty
-# the environment ctest runs in is passed through unchanged.
-function(oa_game_data_tests)
+# Marks registered tests as reading what <variable> names: each sees it in its
+# environment, and <require>=1 when that option is on, and reports
+# OA_GAME_DATA_SKIP_CODE as skipped. With the variable empty the environment
+# ctest runs in is passed through unchanged, so one build serves a path named
+# when the tests run. An empty <require> is no option.
+function(oa_mark_data_tests variable require)
   foreach(test IN LISTS ARGN)
-    if(OA_GAME_DIR)
-      set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR}")
+    if(${variable})
+      set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "${variable}=${${variable}}")
     endif()
-    if(OA_REQUIRE_GAME_DATA)
-      set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "OA_REQUIRE_GAME_DATA=1")
+    if(require)
+      if(${require})
+        set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "${require}=1")
+      endif()
     endif()
     set_property(TEST ${test} PROPERTY SKIP_RETURN_CODE ${OA_GAME_DATA_SKIP_CODE})
   endforeach()
+endfunction()
+
+# Marks registered tests as reading the installed game.
+function(oa_game_data_tests)
+  oa_mark_data_tests(OA_GAME_DIR OA_REQUIRE_GAME_DATA ${ARGN})
 endfunction()
 
 # Registers a test that reads the installed game: add_test(NAME <name>

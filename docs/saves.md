@@ -22,7 +22,9 @@ the same sentence. A film keeps the note and does not ask on its own: nothing
 loads a film as a game.
 
 Saved games stay in `Saves/<mod>/`, and recordings and films stay in their
-own folders for that mod. A network game's recording is a `.oademo` replay or
+own folders for that mod. The lists that **Save List** in the battle room's
+Unit Restrictions writes lie beside the saved games as `.LST` files, which the
+original game reads and writes too. A network game's recording is a `.oademo` replay or
 the game recorder's `.tad`, and the note is written beside either one, also
 for a recording a crash cut short that the next start finished
 ([Replays](replays.md#recording-a-game)). No recording holds a player's
@@ -47,7 +49,14 @@ quotes the question.
 
 ## What a saved game keeps
 
-A saved game keeps what a 3.1c saved game keeps. Shots in flight are not
+A saved game keeps what a 3.1c saved game keeps. When Factory Repeat is on,
+Open Annihilation's own part of the save also keeps one byte for each unit
+slot: whether that factory repeats, whether production is paused, and
+whether a paused factory with an empty queue was left open. The unit record
+a 3.1c save writes is unchanged. With the hack off a save adds nothing, and
+a save from before this loads with both off.
+
+Shots in flight are not
 among them, as in 3.1c: shells, rockets, beams and missiles are gone when
 the game loads. A stockpiled round that is still in flight, a nuclear
 missile or an anti-nuke missile, is written back into its weapon's

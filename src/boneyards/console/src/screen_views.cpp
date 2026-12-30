@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <span>
+#include <string>
 
 #include "battle_console.hpp"
 #include "console_layer.hpp"
@@ -57,6 +59,9 @@ struct LoginView {
     screens::LobbyRadio* guest;
     Handle logo[3];
     RegistrationView* registration;
+    const char* hint{}; ///< the hint that ends the status list, or null
+    int32_t hint_row{}; ///< the hint's first row
+    int32_t hint_end{}; ///< the row after its last
 };
 
 // Update console; its update state is MainFrame::update_console. The pass is
@@ -148,6 +153,48 @@ void login_view_control(LoginView* view, screens::LoginControl control) {
     }
 }
 
+/// Tells the player why a grey control does nothing, at the end of the status
+/// list.
+///
+/// A hint that still ends the list is not said twice, and another one takes
+/// its place, so that pointing about leaves one hint.
+///
+/// @param[in,out] view the login console
+/// @param text the hint, in English
+void login_view_hint(LoginView* view, const char* text) {
+    ListBox* rows = &view->status->list;
+    if (view->hint != nullptr && rows->count == view->hint_end) {
+        if (view->hint == text)
+            return;
+        while (rows->count > view->hint_row) {
+            Window* row = list_box_item(rows, rows->count - 1);
+            list_box_remove(rows, row);
+            window_destroy(row);
+        }
+    }
+    view->hint = text;
+    view->hint_row = rows->count;
+    screens::login_set_status(&view->view.owner->navigation->login, text);
+    view->hint_end = rows->count;
+}
+
+/// Gives the hint of a control that is grey: Guest Login while guests are not
+/// offered, and LOGIN while the name or the password is empty.
+///
+/// @param control the control pointed at or pressed
+void login_view_explain(Window* control) {
+    if (control->states.current != button_state::disabled)
+        return;
+    auto* view = reinterpret_cast<LoginView*>(control->parent);
+    if (control == &view->guest->base)
+        login_view_hint(view, screens::kNoGuestsHint);
+    else if (
+        control == view->login &&
+        (single_edit_text(view->name)[0] == '\0' || single_edit_text(view->password)[0] == '\0')
+    )
+        login_view_hint(view, screens::kLoginMissingHint);
+}
+
 void login_view_notify(Window* self, const Notify* notify) {
     LoginView* view = as_login(self);
     if (notify->source == view->login)
@@ -229,7 +276,47 @@ bool login_field_key_down(Window* self, const Message* msg);
 const WindowOps k_login_field_ops =
     make_field_ops(*screens::lobby_edit_ops(), login_field_key_down);
 
-bool (*g_radio_key_down)(Window*, const Message*) = nullptr;
+/// A control's own slots, which its slots here go on to.
+struct ExplainedOps {
+    WindowOps ops{};        ///< the slots the control has here
+    const WindowOps* own{}; ///< the slots it was made with
+};
+
+/// The slots of the two radios and of LOGIN.
+ExplainedOps g_radio_slots;
+ExplainedOps g_login_slots;
+
+/// Explains a grey control as the pointer comes over it.
+template <ExplainedOps& Slots>
+void explained_mouse_enter(Window* self) {
+    if (Slots.own->mouse_enter != nullptr)
+        Slots.own->mouse_enter(self);
+    login_view_explain(self);
+}
+
+/// Explains a grey control as it is pressed, which a finger does without
+/// pointing first.
+template <ExplainedOps& Slots>
+bool explained_left_down(Window* self, const Message* msg) {
+    login_view_explain(self);
+    return Slots.own->left_down(self, msg);
+}
+
+/// Gives a control slots that explain why it is grey.
+///
+/// @param[in,out] control the control, with the slots it was made with
+/// @return the slots, for a control that changes another of them
+template <ExplainedOps& Slots>
+WindowOps& explain_when_grey(Window* control) {
+    if (Slots.own == nullptr) {
+        Slots.own = control->ops;
+        Slots.ops = *control->ops;
+        Slots.ops.mouse_enter = explained_mouse_enter<Slots>;
+        Slots.ops.left_down = explained_left_down<Slots>;
+    }
+    control->ops = &Slots.ops;
+    return Slots.ops;
+}
 
 bool login_radio_key_down(Window* self, const Message* msg) {
     auto* view = reinterpret_cast<LoginView*>(self->parent);
@@ -240,27 +327,17 @@ bool login_radio_key_down(Window* self, const Message* msg) {
             login_view_control(view, screens::LoginControl::login_button);
         return true;
     }
-    if (g_radio_key_down != nullptr)
-        return g_radio_key_down(self, msg);
-    return false;
+    return g_radio_slots.own->key_down(self, msg);
 }
 
-WindowOps g_login_radio_ops{};
-bool g_login_radio_ready = false;
-
 void install_login_radio(Window* radio) {
-    if (!g_login_radio_ready) {
-        g_login_radio_ops = *radio->ops;
-        g_radio_key_down = radio->ops->key_down;
-        g_login_radio_ops.key_down = login_radio_key_down;
-        g_login_radio_ready = true;
-    }
-    radio->ops = &g_login_radio_ops;
+    explain_when_grey<g_radio_slots>(radio).key_down = login_radio_key_down;
     radio->radio_group = 1;
 }
 
 // Enter in either field presses LOGIN once the name, and a member's password,
-// are filled. The fields are read first, so the press does not wait for a pulse.
+// are filled, and says so before that. The fields are read first, so the press
+// does not wait for a pulse.
 bool login_field_key_down(Window* self, const Message* msg) {
     auto* view = reinterpret_cast<LoginView*>(self->parent);
     if (msg != nullptr && msg->key == key::enter &&
@@ -269,21 +346,23 @@ bool login_field_key_down(Window* self, const Message* msg) {
         screens::login_update_button(&view->view.owner->navigation->login);
         if (view->view.owner->navigation->login.login_value != 0)
             login_view_control(view, screens::LoginControl::login_button);
+        else
+            login_view_hint(view, screens::kLoginMissingHint);
         return true;
     }
     return k_single_edit_ops.key_down(self, msg);
 }
 
-/// Appends a nonempty Rover location to the login server list.
-///
-/// @param context the LoginView
-/// @param location server location text; null or empty is skipped
-void login_server_entry(void* context, const char* location) {
+/// Replaces the login list with the dialog's rows and highlights its selection.
+void login_show_servers(void* context, std::span<const std::string> locations, int32_t selected) {
     auto* view = static_cast<LoginView*>(context);
-    if (location != nullptr && location[0] != '\0')
+    screens::by_list_box_clear(view->servers);
+    for (const auto& location : locations)
         screens::by_text_row_create(
-            view->servers, location, &view->view.owner->system.hat_fonts, true
+            view->servers, location.c_str(), &view->view.owner->system.hat_fonts, true
         );
+    if (selected >= 0)
+        view->servers->selected_item = list_box_item(&view->servers->list, selected);
 }
 
 screens::ByListBox*
@@ -317,6 +396,7 @@ void login_view_destroy(Window* self) {
     if (dialog.status_user == view) {
         dialog.status_user = nullptr;
         dialog.append_status = nullptr;
+        dialog.show_servers = nullptr;
     }
 }
 
@@ -351,7 +431,8 @@ void login_show_registration(void* user) {
 /// runs LOGIN. REGISTER opens the registration console. The server list
 /// selects the current server (else its first row). Registered User is
 /// chosen and the password is shown. Guest Login is drawn from the dialog,
-/// disabled while guests are not offered. A saved user name puts the focus
+/// disabled while guests are not offered. Pointing at Guest Login or LOGIN
+/// while it is grey says why in the status list. A saved user name puts the focus
 /// on the password. A saved guest choice is not restored. The controls start
 /// zeroed from console_window_alloc.
 ///
@@ -368,16 +449,21 @@ void login_view_build(LoginView* view) {
     screens::lobby_radio_add_member(view->guest, &view->member->base);
     install_login_radio(&view->member->base);
     install_login_radio(&view->guest->base);
-    view->name = screens::lobby_edit_create(&v->base, 0x6f, 0x2c, 0x63, f.small, 0xf, false);
+    view->name = screens::lobby_edit_create(
+        &v->base, 0x6f, 0x2c, 0x63, f.small, oa::boneyards::kPlayerNameCharacters, false
+    );
     window_set_name(&view->name->base, "Username");
     view->name->scroll = 1;
     view->name->base.ops = &k_login_field_ops;
-    view->password = screens::lobby_edit_create(&v->base, 0x6f, 0x44, 0x63, f.small, 0xf, false);
+    view->password = screens::lobby_edit_create(
+        &v->base, 0x6f, 0x44, 0x63, f.small, oa::boneyards::kPasswordCharacters, false
+    );
     window_set_name(&view->password->base, "Password");
     view->password->scroll = 1;
     view->password->mask = '*';
     view->password->base.ops = &k_login_field_ops;
     view->login = add_function_button(v, 0x6f, 0xf2, "LOGIN");
+    explain_when_grey<g_login_slots>(view->login);
     view->register_button = add_function_button(v, 0x6f, 0x7e, "REGISTER");
     view->cancel = add_function_button(v, 0x6f, 0x10a, "CANCEL");
     window_set_name(view->register_button, "REGISTER");
@@ -389,20 +475,6 @@ void login_view_build(LoginView* view) {
     view->status = login_list(v, 0xd5, 0x96, 0xe5, 0x89);
     window_set_name(&view->servers->list.base, "Server List");
     window_set_name(&view->status->list.base, "Status");
-    const auto& service = v->owner->config.service;
-    if (service.list_servers != nullptr)
-        service.list_servers(service.user, login_server_entry, view);
-    const char* current =
-        service.current_server != nullptr ? service.current_server(service.user) : nullptr;
-    for (int32_t i = 0; i < view->servers->list.count; ++i) {
-        Window* row = list_box_item(&view->servers->list, i);
-        if (i == 0)
-            view->servers->selected_item = row;
-        if (current != nullptr && std::strcmp(row->ops->state_text(row, -1), current) == 0) {
-            view->servers->selected_item = row;
-            break;
-        }
-    }
     for (int32_t i = 0; i < 3; ++i)
         view->logo[i] = image_load("Main_Console.gaf", "Login_Logo", i, screens::kWidgetKey);
     window_set_state_image(&v->base, 1, view->logo[0]);
@@ -410,7 +482,7 @@ void login_view_build(LoginView* view) {
     const auto& settings = v->owner->config.settings;
     char saved[0x20]{};
     if (settings.read_string != nullptr &&
-        settings.read_string(settings.user, "Username", saved, sizeof saved))
+        settings.read_string(settings.user, screens::kUsernameKey, saved, sizeof saved))
         view->name->base.ops->set_caption(&view->name->base, saved, 0);
     screens::login_on_control(&dialog, screens::LoginControl::member_radio);
     window_set_state(&view->member->base, dialog.member_value);
@@ -418,6 +490,8 @@ void login_view_build(LoginView* view) {
     window_set_state(&view->password->base, dialog.password_field_value);
     dialog.status_user = view;
     dialog.append_status = login_append_status;
+    dialog.show_servers = login_show_servers;
+    screens::login_refresh_servers(&dialog);
     dialog.open_registration = login_show_registration;
     dialog.registration_user = view;
     screens::login_set_status(&dialog, "Ready...");

@@ -51,7 +51,7 @@ tests, which `--list` names.
 
 A scene is one function in the tool, under the `scene` decorator, which holds
 the hack's id, the value the profile gives it, one sentence on what should
-happen, the map and the [stage](../../src/app/README.md) to play:
+happen, the map and the [stage](../../src/totala/app/README.md) to play:
 
 ```python
 @scene("repair.heal-per-second", ticks=300,
@@ -73,7 +73,9 @@ def heal(off, on):
   judge returns such a sentence when it passes.
 - A gesture a stage has no line for, such as a drag with Alt held, goes in a
   function given as `live`. It is handed a `Player`, whose keys and pointer
-  reach the game through the [automation endpoint](../automation.md).
+  reach the game through the [automation endpoint](../automation.md). A battle
+  opens with nothing selected unless `ui.select-commander-at-start` is on;
+  `player.select_commander()` selects the commander and opens the build page.
 
 Check the judge both ways before trusting it: give the scene a value under
 which the hack should do nothing, and see it fail.

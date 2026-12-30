@@ -10,7 +10,8 @@ executables that also run on Windows XP, as a build configured with
 -DOA_WINDOWS_XP=ON links them. Every library gets its own install prefix
 under the prefix root, which the toolchain files search. Build trees live
 beside the root (<root>-build) so they are never mistaken for prefixes.
-Nothing outside local/ is modified.
+With --shader-sources, prepare only the two shader libraries in the named
+build folder. CMake builds them with the engine for the chosen configuration.
 """
 import argparse
 import pathlib
@@ -19,6 +20,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import bootstrap_sdl  # noqa: E402
+import bootstrap_shader_compiler  # noqa: E402
 import bootstrap_text_fonts  # noqa: E402
 
 ROOT = bootstrap_sdl.ROOT
@@ -44,8 +46,27 @@ def cross_build(source, build, install, toolchain, jobs, options):
     subprocess.run(["cmake", "--install", str(build)], check=True)
 
 
+def shader_sources(folder):
+    """Prepares the pinned projects for the engine's Windows CMake build.
+
+    @param folder the build tree's source cache for both libraries
+    """
+    # Keep the options local to the compiler projects. SPIRV-Cross's
+    # minimum CMake version predates option() honouring a parent's values.
+    lines = ["set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)", "set(SPIRV_CROSS_SKIP_INSTALL ON)"]
+    for library in bootstrap_shader_compiler.LIBRARIES:
+        source = library.source(folder)
+        for option in library.options:
+            key, value = option.removeprefix("-D").split("=", 1)
+            lines.append(f"set({key} {value})")
+        lines.append(f"add_subdirectory({source.name} {library.project.lower()})")
+    (folder / "CMakeLists.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--shader-sources", type=pathlib.Path,
+                        help="prepare the shader compiler sources under this build folder only")
     parser.add_argument("--deps", type=pathlib.Path, default=ROOT / "local" / "deps",
                         help="archive and source cache (default: local/deps)")
     parser.add_argument("--prefix-root", type=pathlib.Path,
@@ -58,6 +79,9 @@ def main():
     parser.add_argument("--win95", action="store_true",
                         help="build for executables that also run on Windows 95 (OA_WINDOWS_95)")
     args = parser.parse_args()
+    if args.shader_sources:
+        shader_sources(args.shader_sources / "shader-sources")
+        return
     deps = args.deps.resolve()
     prefixes = (args.prefix_root or deps / "windows").resolve()
     builds = prefixes.parent / f"{prefixes.name}-build"

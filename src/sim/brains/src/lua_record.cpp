@@ -4,13 +4,12 @@
 // brain.record. The checks and the charge run whether or not a file is
 // open. A sample is handed over only while a match is recording.
 
-#include "internal.hpp"
-#include "lua_networks.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
+#include "oa/sim/brains/detail/lua_networks.hpp"
 
-#include "handles_internal.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
 
 #include "oa/data/script_host/script_host.hpp"
-#include "oa/sim/match_runtime.hpp"
 
 #include "lua.hpp"
 
@@ -131,11 +130,11 @@ int brain_record(lua_State* state) {
     const uint64_t charge = 64u + elements / 64u;
     script_host::charge_work(state, charge);
 
-    const LogHooks hooks = seat_log_hooks(*seat);
+    const LogHooks hooks = seat->hooks.log(*seat);
     if (seat->match != nullptr && hooks.sample != nullptr) {
         RecordSample sample{};
         sample.player = seat->player;
-        sample.tick = seat->match->state().game.tick;
+        seat->hooks.match_tick(seat->hooks.context, &sample.tick);
         sample.feature_count = count;
         for (uint8_t index = 0; index < count; ++index)
             fill_feature(sample.features[index], held[index]);

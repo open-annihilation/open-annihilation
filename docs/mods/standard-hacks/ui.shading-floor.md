@@ -43,7 +43,7 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `shade_row` in `src/present/gpu-world/src/model_meshes.cpp`, and the same rule in `src/present/model/src/model_draw.cpp`.
+- `shade_row` in `src/present/gpu-world/src/model_meshes.cpp`, and the same rule in `src/totala/present/model/src/model_draw.cpp`.
 - Test: `present-gpu-world-model-meshes`.
 
 ## Full configuration schema

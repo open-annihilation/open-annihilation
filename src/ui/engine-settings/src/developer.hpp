@@ -60,7 +60,7 @@ DialogAction step(Dialog& dialog, const geometry::ListRow& row, bool up);
 /// @return what it asks of the host
 DialogAction drag_to(Dialog& dialog, const geometry::ListRow& row, int32_t column);
 
-/// Sets Show Active Only's switch On or Off.
+/// Sets Show active only's switch On or Off.
 ///
 /// @param[in,out] dialog the dialog
 /// @param on true for On

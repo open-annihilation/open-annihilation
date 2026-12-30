@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "oa/netgame/dplay.hpp"
-#include "oa/netgame/overlay_route.hpp"
-#include "oa/netgame/socket_host.hpp"
-#include "oa/netgame/stream_socket.hpp"
+#include "oa/netgame/transport/dplay.hpp"
+#include "oa/netgame/socket/overlay_route.hpp"
+#include "oa/netgame/socket/socket_host.hpp"
+#include "oa/netgame/socket/stream_socket.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -52,6 +52,7 @@ namespace {
 
 constexpr std::size_t datagram_buffer_bytes = dplay::max_datagram_bytes + 64;
 constexpr int datagrams_per_pump = 64;
+constexpr int reads_per_pump = 64; // of one connection, so that none holds the pump
 constexpr int accept_backlog = 16;
 constexpr std::size_t max_wait_entries = 3 + max_connections;
 constexpr std::size_t max_local_interfaces = 64;
@@ -487,6 +488,8 @@ void init_connection(Connection* c, intptr_t fd, const Address& peer) {
     c->peer = peer;
     c->target = Address{};
     c->rx_used = c->tx_used = 0;
+    c->fresh = true;
+    c->waiting = c->busy = false;
 }
 
 void reset_connection(Host* h, Connection* c) {
@@ -530,7 +533,7 @@ void flush(Host* h, Connection* c) {
         }
         note_in_flight(h, sent);
         if (sent > 0) {
-            h->last_stream_send_ms = host_now_ms(h);
+            h->last_stream_send_ms = c->used_at = host_now_ms(h);
             h->stream_sent = true;
         }
         std::memmove(c->tx, c->tx + sent, c->tx_used - static_cast<uint32_t>(sent));
@@ -538,11 +541,66 @@ void flush(Host* h, Connection* c) {
     }
 }
 
-Connection* free_connection(Host* h) {
-    for (auto& c : h->connections)
-        if (!socket_valid(c.fd) && !c.carried)
+/// The connections one machine needs: one it opens and one opened to it.
+constexpr uint32_t connections_per_machine = 2;
+
+/// Finds the connection that gives way when every one is taken.
+///
+/// Those of addresses outside the session go first, from the address that
+/// holds the most. Then those of an address holding more than its machines
+/// need. Of one address, the connection unused for longest goes.
+///
+/// @param h the host
+/// @return the connection, or null when none may go
+Connection* yielding_connection(Host* h) {
+    const uint32_t now = host_now_ms(h);
+    const auto address = [](const Connection& c) { return c.outbound ? c.target : c.peer; };
+    Connection* chosen = nullptr;
+    bool chosen_stranger = false;
+    uint32_t chosen_held = 0;
+    for (auto& c : h->connections) {
+        if (c.paired || c.busy || c.waiting)
+            continue;
+        if (c.failed)
             return &c;
-    return nullptr;
+        const Address from = address(c);
+        const uint32_t machines = dplay::engine_machines_at(&h->engine, from);
+        uint32_t held = 0;
+        for (const auto& other : h->connections)
+            held += std::memcmp(address(other).ip, from.ip, 4) == 0 ? 1 : 0;
+        const bool stranger = machines == 0;
+        if (!stranger && held <= machines * connections_per_machine)
+            continue;
+        const bool better =
+            chosen == nullptr || (stranger != chosen_stranger ? stranger
+                                  : held != chosen_held ? held > chosen_held
+                                                        : now - c.used_at > now - chosen->used_at);
+        if (!better)
+            continue;
+        chosen = &c;
+        chosen_stranger = stranger;
+        chosen_held = held;
+    }
+    return chosen;
+}
+
+/// Returns a connection for a new stream, closing one that gives way when all are taken.
+///
+/// @param[in,out] h the host
+/// @return the connection, not open, or null when all are needed
+Connection* free_connection(Host* h) {
+    Connection* found = nullptr;
+    for (auto& c : h->connections)
+        if (found == nullptr && !socket_valid(c.fd) && !c.carried)
+            found = &c;
+    if (found == nullptr) {
+        found = yielding_connection(h);
+        if (found == nullptr)
+            return nullptr;
+        reset_connection(h, found);
+    }
+    found->used_at = host_now_ms(h);
+    return found;
 }
 
 /// True when the installed route carries this address.
@@ -668,11 +726,26 @@ void append_rx(Connection* connection, const uint8_t* bytes, std::size_t size) {
     connection->rx_used += static_cast<uint32_t>(size);
 }
 
+/// The index of a connection in its host's table.
+///
+/// @param h the host
+/// @param connection a connection of that host
+/// @return the index
+uint8_t connection_slot(const Host* h, const Connection* connection) {
+    return static_cast<uint8_t>(connection - h->connections);
+}
+
 /// Hands complete stream messages in a connection's receive buffer to the engine.
+///
+/// A message the receive queue has no room for stays, and with it the messages
+/// of every other connection until the next pump. That pump starts with this
+/// connection if it had no turn in this one, else with the one after it.
 ///
 /// @param[in,out] h the host
 /// @param[in,out] connection the connection; failed when a header is malformed
 void consume_stream_messages(Host* h, Connection* connection) {
+    bool read = false;
+    connection->waiting = false;
     while (connection->rx_used >= 4 && !connection->failed) {
         const std::size_t size = dplay::stream_message_size(connection->rx);
         if (size == 0) {
@@ -681,7 +754,19 @@ void consume_stream_messages(Host* h, Connection* connection) {
         }
         if (connection->rx_used < size)
             break;
+        if (h->queue_full || !dplay::engine_can_take_stream(&h->engine, size)) {
+            connection->waiting = true;
+            if (!h->queue_full)
+                h->first_read = static_cast<uint8_t>(
+                    (connection_slot(h, connection) + (read ? 1u : 0u)) % max_connections
+                );
+            h->queue_full = true;
+            return;
+        }
+        read = true;
+        connection->busy = true;
         dplay::engine_on_stream(&h->engine, connection->peer, connection->rx, size, host_now_ms(h));
+        connection->busy = false;
         std::memmove(
             connection->rx, connection->rx + size, connection->rx_used - static_cast<uint32_t>(size)
         );
@@ -703,6 +788,8 @@ void flush_carried(Host* h, Connection* connection) {
             return;
         }
         Connection& other = h->connections[connection->pair_slot];
+        if (other.waiting)
+            return;
         if (!other.carried || !other.paired ||
             connection_rx_bytes - other.rx_used < connection->tx_used) {
             connection->failed = true;
@@ -759,15 +846,6 @@ uint16_t next_ephemeral(Host* h) {
             return candidate;
     }
     return 0;
-}
-
-/// The index of a connection in its host's table.
-///
-/// @param h the host
-/// @param connection a connection of that host
-/// @return the index
-uint8_t connection_slot(const Host* h, const Connection* connection) {
-    return static_cast<uint8_t>(connection - h->connections);
 }
 
 /// Queues one datagram for an address the route claims.
@@ -850,6 +928,9 @@ bool carry_stream(Host* h, const Address& to, const uint8_t* bytes, std::size_t 
             outbound->outbound = true;
             outbound->target = to;
             outbound->local_port = ephemeral;
+            // Paired with itself until it has its other end, so that it does not give way.
+            outbound->paired = true;
+            outbound->pair_slot = connection_slot(h, outbound);
             Connection* inbound = free_connection(h);
             if (inbound == nullptr) {
                 init_connection(outbound, invalid_socket, Address{});
@@ -861,7 +942,6 @@ bool carry_stream(Host* h, const Address& to, const uint8_t* bytes, std::size_t 
             init_connection(inbound, invalid_socket, from);
             inbound->carried = true;
             inbound->local_port = to.port;
-            outbound->paired = true;
             outbound->pair_slot = connection_slot(h, inbound);
             inbound->paired = true;
             inbound->pair_slot = connection_slot(h, outbound);
@@ -932,6 +1012,7 @@ void deliver_stream_packet(Host* h, const OverlayPacket& packet) {
         connection->carried = true;
         connection->local_port = packet.destination_port;
     }
+    connection->used_at = host_now_ms(h);
     append_rx(connection, packet.bytes, packet.size);
 }
 
@@ -985,6 +1066,17 @@ bool overlay_pending(const Host* h) {
     return false;
 }
 
+/// True when a carried connection holds a message the receive queue has no room for.
+///
+/// @param h the host
+/// @return true when the route should keep what it holds
+bool carried_waiting(const Host* h) {
+    for (const auto& candidate : h->connections)
+        if (candidate.carried && candidate.waiting)
+            return true;
+    return false;
+}
+
 /// Pumps the route and delivers what it and the loopback queue are holding.
 ///
 /// @param[in,out] h the host
@@ -996,6 +1088,9 @@ void service_overlay_once(Host* h) {
         route->pump(route->context);
     if (route->take != nullptr) {
         for (int taken = 0; taken < 64; ++taken) {
+            // What the route holds waits there while the receive queue is short of room.
+            if (carried_waiting(h) || !dplay::engine_can_take_datagram(&h->engine))
+                break;
             OverlayPacket packet{};
             if (!route->take(route->context, &packet))
                 break;
@@ -1021,9 +1116,11 @@ void service_overlay_once(Host* h) {
     for (auto& candidate : h->connections)
         if (candidate.carried && !candidate.failed && candidate.tx_used != 0)
             flush_carried(h, &candidate);
-    for (auto& candidate : h->connections)
+    for (std::size_t n = 0, first = h->first_read; n < max_connections; ++n) {
+        Connection& candidate = h->connections[(first + n) % max_connections];
         if (candidate.carried && !candidate.failed)
             consume_stream_messages(h, &candidate);
+    }
 }
 
 /// Services the route for a few rounds, so a reply queued by a delivery is delivered too.
@@ -1049,16 +1146,21 @@ bool io_send_stream(void* context, const Address& to, const uint8_t* bytes, std:
         c = free_connection(h);
         if (c == nullptr || to.port == 0)
             return false;
-        const intptr_t fd = open_socket(SOCK_STREAM);
+        intptr_t fd = open_socket(SOCK_STREAM);
         if (!socket_valid(fd))
             return false;
+        // The peer replies to the stream's source address on our listening port.
+        BindMiss miss{};
+        if (ipv4_value(h->config.bind_ip) && !bind_range(fd, h->config.bind_ip, 0, 0, &miss)) {
+            close_socket(&fd);
+            return false;
+        }
         set_option(fd, IPPROTO_TCP, TCP_NODELAY, 1);
         note_overlay_direct(to.ip);
         const sockaddr_in s = to_sockaddr(to);
         const int r = connect(native(fd), reinterpret_cast<const sockaddr*>(&s), sizeof s);
         if (r != 0 && !would_block()) {
-            intptr_t tmp = fd;
-            close_socket(&tmp);
+            close_socket(&fd);
             return false;
         }
         init_connection(c, fd, to);
@@ -1350,7 +1452,7 @@ bool io_send_datagram(void* context, const Address& to, const uint8_t* bytes, st
 
 void read_datagrams(Host* h, intptr_t fd) {
     uint8_t buffer[datagram_buffer_bytes];
-    for (int i = 0; i < datagrams_per_pump; ++i) {
+    for (int i = 0; i < datagrams_per_pump && dplay::engine_can_take_datagram(&h->engine); ++i) {
         sockaddr_in from{};
         socket_len len = sizeof from;
         const auto n = recvfrom(
@@ -1402,8 +1504,13 @@ void accept_connections(Host* h) {
     }
 }
 
+/// Reads what has arrived on a connection and hands its whole messages to the engine.
+///
+/// @param[in,out] h the host
+/// @param[in,out] c the connection; failed when it has closed or holds no message that can end
 void read_connection(Host* h, Connection* c) {
-    for (;;) {
+    // Even a connection its peer has closed keeps its messages until there is room.
+    for (int reads = 0; reads < reads_per_pump && !c->waiting; ++reads) {
         if (c->rx_used == connection_rx_bytes) {
             c->failed = true;
             return;
@@ -1422,6 +1529,7 @@ void read_connection(Host* h, Connection* c) {
             return;
         note_in_flight(h, -static_cast<int64_t>(n));
         c->rx_used += static_cast<uint32_t>(n);
+        c->used_at = host_now_ms(h);
         consume_stream_messages(h, c);
         if (c->failed)
             return;
@@ -1563,6 +1671,16 @@ bool host_listen_enumeration(Host* h) noexcept {
 }
 
 void host_pump(Host* h, uint32_t wait_ms) noexcept {
+    h->queue_full = false;
+    bool waited = false; // messages the last pump had no room for
+    const std::size_t first = h->first_read;
+    for (std::size_t n = 0; n < max_connections; ++n) {
+        Connection& c = h->connections[(first + n) % max_connections];
+        if (c.waiting && !c.failed) {
+            waited = true;
+            consume_stream_messages(h, &c);
+        }
+    }
     if (overlay_route() != nullptr)
         service_overlay(h);
     SocketWait waits[max_wait_entries]{};
@@ -1577,21 +1695,29 @@ void host_pump(Host* h, uint32_t wait_ms) noexcept {
         ++count;
     };
     add(h->listener, socket_readable, nullptr);
-    add(h->datagram, socket_readable, nullptr);
-    add(h->enumeration, socket_readable, nullptr);
-    for (auto& c : h->connections)
+    // Datagrams that stay where they are must not end the wait.
+    const unsigned datagrams =
+        dplay::engine_can_take_datagram(&h->engine) ? unsigned{socket_readable} : 0u;
+    add(h->datagram, datagrams, nullptr);
+    add(h->enumeration, datagrams, nullptr);
+    for (std::size_t n = 0; n < max_connections; ++n) {
+        Connection& c = h->connections[(first + n) % max_connections];
+        c.fresh = false;
         if (socket_valid(c.fd) && !c.failed)
             add(c.fd,
-                socket_readable | ((c.connecting || c.tx_used != 0) ? socket_writable : 0u),
+                (c.waiting ? 0u : socket_readable) |
+                    ((c.connecting || c.tx_used != 0) ? socket_writable : 0u),
                 &c);
+    }
     const HostClock& clock = h->config.clock;
     const bool simulated = clock.advance != nullptr;
     // Under a simulated clock, only bytes still on their way between the
     // hosts sharing it are worth a real wait, and at most 1 ms of one.
     const bool in_flight = simulated && clock.in_flight != nullptr && *clock.in_flight > 0;
-    const uint32_t real_wait = !simulated  ? wait_ms
-                               : in_flight ? std::min<uint32_t>(wait_ms, 1)
-                                           : 0;
+    const uint32_t real_wait = waited       ? 0
+                               : !simulated ? wait_ms
+                               : in_flight  ? std::min<uint32_t>(wait_ms, 1)
+                                            : 0;
     const uint32_t capped_wait = overlay_route() != nullptr && overlay_pending(h) ? 0 : real_wait;
     int ready = 0;
     if (count != 0)
@@ -1617,7 +1743,8 @@ void host_pump(Host* h, uint32_t wait_ms) noexcept {
                 read_datagrams(h, static_cast<intptr_t>(waits[i].fd));
             continue;
         }
-        if (!socket_valid(c->fd) || c->failed)
+        // A connection opened since the wait took the place of the one found ready.
+        if (!socket_valid(c->fd) || c->failed || c->fresh)
             continue;
         if (c->connecting && (found & (socket_writable | socket_failed)) != 0)
             finish_connect(c);

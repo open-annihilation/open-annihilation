@@ -1,0 +1,26 @@
+open-annihilation reference cases, format 1
+checksum eae082468f78ef6a
+What the game does in fixed cases, for desktop_services_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+gui_load_font_with_color cases 3
+name	file	color	result	first_call	call_count
+absent	2305114913	4279246896	-1	0	0
+present	2305114913	4279246896	11	0	1
+zero arguments	0	0	-1	1	1
+
+gui_load_font_with_color calls 2
+called	argument_count	result	arguments
+0	3	11	0:0	2305114913	4279246896
+0	3	4294967295	0:0	0	0
+
+gui_read_sound_id cases 3
+name	stream	result	first_call	call_count
+absent	2300802152	-1	0	0
+present	2300802152	127	0	1
+zero arguments	0	0	1	1
+
+gui_read_sound_id calls 2
+called	argument_count	result	arguments
+0	2	127	0:0	2300802152
+0	2	0	0:0	0

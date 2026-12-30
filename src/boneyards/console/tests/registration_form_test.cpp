@@ -141,13 +141,13 @@ void test_model() {
         "a blank name is not sent"
     );
 
-    put(form.name, sizeof form.name, "abcdefghijklmnop");
+    put(form.name, sizeof form.name, "abcdefghijklmnopq");
     check(
         screens::registration_form_submit(&form) == screens::registration_check::name_too_long,
-        "a name longer than 15 characters is refused"
+        "a name longer than 16 characters is refused"
     );
     check(
-        std::strcmp(form.status[2], "Choose a name of 3 to 15 characters.") == 0,
+        std::strcmp(form.status[2], "Choose a name of 3 to 16 characters.") == 0,
         "a long name is told the length"
     );
 
@@ -159,7 +159,7 @@ void test_model() {
 
     char long_mark[40];
     int32_t used = 0;
-    for (int32_t i = 0; i < 16; ++i) {
+    for (int32_t i = 0; i < 17; ++i) {
         long_mark[used++] = static_cast<char>(0xC3);
         long_mark[used++] = static_cast<char>(0xA9);
     }
@@ -167,7 +167,7 @@ void test_model() {
     put(form.name, sizeof form.name, long_mark);
     check(
         screens::registration_form_submit(&form) == screens::registration_check::name_too_long,
-        "length counts characters, so sixteen marks are too long"
+        "length counts characters, so seventeen marks are too long"
     );
 
     put(form.name, sizeof form.name, "\xC3\xA4\xC3\xB6\xC3\xBC");
@@ -766,7 +766,7 @@ void test_picture(StatusWidget* widget, RegistrationView* view) {
     );
     check(
         std::strcmp(
-            text_of(status_label(named(form, "Status"), 0)), "Choose a name of 3 to 15 characters."
+            text_of(status_label(named(form, "Status"), 0)), "Choose a name of 3 to 16 characters."
         ) == 0,
         "the name hint is shown"
     );
@@ -837,7 +837,7 @@ void test_form(StatusWidget* widget) {
     Window* enlist = registration_form_window(view);
     set_edit(named(enlist, "User"), "");
     expect_check(widget, view, screens::registration_check::empty_name, "empty name");
-    set_edit(named(enlist, "User"), "abcdefghijklmnop");
+    set_edit(named(enlist, "User"), "abcdefghijklmnopq");
     set_edit(named(enlist, "Pass"), "password");
     set_edit(named(enlist, "Confirm"), "password");
     set_edit(named(enlist, "Email"), "vex@example.net");

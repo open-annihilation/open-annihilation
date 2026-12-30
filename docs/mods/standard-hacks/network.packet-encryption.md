@@ -77,9 +77,9 @@ The game key is encrypted with ChaCha20 under SHA-256 of a label, the X25519 sec
 
 ### Implementation notes
 
-- `src/netgame/match/src/packet_cipher.cpp` holds the exchange and the packets, `packet_layer_start_cipher` puts it under the session's packets, and `net_match_enter_game` starts the encrypting.
+- `src/totala/netgame/match/src/packet_cipher.cpp` holds the exchange and the packets, `packet_layer_start_cipher` puts it under the session's packets, and `net_match_enter_game` starts the encrypting.
 - X25519 and ChaCha20 are Monocypher's (`src/base/signing/include/oa/base/signing/key_exchange.hpp`).
-- `NetOptions::platform_key` (`src/app/netgame/net_options.hpp`) holds the launch's key, and `WireRules::platform_key` carries it to the session.
+- `NetOptions::platform_key` (`src/totala/app/netgame/net_options.hpp`) holds the launch's key, and `WireRules::platform_key` carries it to the session.
 - Tests: `net-packet-cipher` for the exchange and who can open the copy, `netgame-launch-file` for which starts have a key.
 
 ## Full configuration schema

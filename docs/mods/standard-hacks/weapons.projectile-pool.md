@@ -54,7 +54,7 @@ machines that agree on it.
 
 ### Implementation notes
 
-- `projectile_pool_size` in `src/sim/match-runtime/src/match.cpp` sizes the pool, which every reader bounds
+- `projectile_pool_size` in `src/totala/sim/match-runtime/src/match.cpp` sizes the pool, which every reader bounds
   with `world_projectile_capacity`.
 - Tests: `match-mod-rules`.
 

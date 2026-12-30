@@ -20,18 +20,14 @@ Every run uses --skip-intro --mute and the scratch user folder. The script
 exits 77 when no game data is installed.
 """
 
-import argparse
-import os
 from pathlib import Path
-import shlex
 import shutil
-import subprocess
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import require
+from native_offline import Failure
+
 
 RUN_TIMEOUT_SECONDS = 900
 SAVE_TICK = 30
@@ -39,28 +35,6 @@ APPLIED = "mutators: applied ridge-tough"
 MISSING = "This needs a mutator you do not have:"
 PACKAGE_ID = "ridge-tough"
 PACKAGE = Path(__file__).resolve().parent.parent / "tests/data/mutators/packages" / PACKAGE_ID
-
-
-class ScriptFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-
-def _offline_preferences(path):
-    """Leaves both online checks off so the run does not fetch a catalogue."""
-    from pathlib import Path
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    text = target.read_text(encoding='utf-8') if target.is_file() else 'open-annihilation-preferences 1\n'
-    if 'open-annihilation.update-check' not in text:
-        if not text.endswith('\n'):
-            text += '\n'
-        text += '"open-annihilation.update-check" "never"\n'
-    if 'open-annihilation.content-updates' not in text:
-        if not text.endswith('\n'):
-            text += '\n'
-        text += '"open-annihilation.content-updates" "never"\n'
-    target.write_text(text, encoding='utf-8')
 
 
 def install_package(user):
@@ -73,38 +47,8 @@ def install_package(user):
 
 def launch(native, game_dir, work, user, *extra, timeout=RUN_TIMEOUT_SECONDS):
     """Runs one headless save or load. Returns the status and the combined log."""
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-    _offline_preferences(work / "preferences.conf")
-    command = [
-        *RUNNER,
-        str(native),
-        "--game-dir",
-        str(game_dir),
-        "--skip-intro",
-        "--mute",
-        "--headless-check",
-        "--preferences-file",
-        str(work / "preferences.conf"),
-        "--user-folder",
-        str(user),
-        *extra,
-    ]
-    result = subprocess.run(
-        command,
-        cwd=work,
-        env=environment,
-        timeout=timeout,
-        check=False,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    return result.returncode, result.stdout + result.stderr
+    return native_check.launch(native, game_dir, work, "preferences", "--headless-check", *extra,
+                               user_folder=user, timeout=timeout)
 
 
 def applied_line(output):
@@ -115,29 +59,16 @@ def applied_line(output):
     return found[0]
 
 
-def require(condition, output, message):
-    """Stops the check when a run did not do what it should."""
-    if condition:
-        return
-    print(output, end="" if output.endswith("\n") or output == "" else "\n")
-    raise ScriptFailure(message)
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    game_dir = args.game_dir.resolve()
+    args = native_check.arguments(__doc__)
+    game_dir = args.game_dir
     if not game_dir.is_dir():
         print("saveload mutators: skipped, no installed game")
         return 77
     if not PACKAGE.is_dir():
-        raise ScriptFailure(f"{PACKAGE} is not a mutator package")
-    native = args.native.resolve()
-    scratch_root = args.scratch_root.resolve()
-    scratch_root.mkdir(parents=True, exist_ok=True)
+        raise Failure(f"{PACKAGE} is not a mutator package")
+    native = args.native
+    scratch_root = args.scratch_root
     with tempfile.TemporaryDirectory(prefix="native-saveload-mutators-", dir=scratch_root) as temporary:
         work = Path(temporary)
         user = work / "user"
@@ -283,7 +214,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        raise SystemExit(main())
-    except ScriptFailure as failure:
-        raise SystemExit(str(failure)) from None
+    native_check.run(main, "saveload mutators")

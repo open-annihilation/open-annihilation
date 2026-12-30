@@ -17,6 +17,7 @@
 // throw into the game.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <WebKit/WebKit.h>
 #import <objc/runtime.h>
 
 #include <SDL3/SDL.h>
@@ -30,7 +31,8 @@
 
 #include "ios_game_files.hpp"
 #include "oa/app/extension.hpp"
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #ifndef OA_IOS_BUNDLED_GAME
 #define OA_IOS_BUNDLED_GAME 0
@@ -39,24 +41,29 @@
 namespace {
 
 /// The name of the game folder the player copies into the app's Documents folder (and of the
-/// copy a build may put in the bundle).
-NSString* const kGameFolderName = @"Total Annihilation";
+/// copy a build may put in the bundle), from the game's record.
+NSString* game_folder_name() {
+    const auto name = oa::platform::game_in_play().name;
+    static NSString* const folder = [[NSString alloc] initWithBytes:name.data()
+                                                             length:name.size()
+                                                           encoding:NSUTF8StringEncoding];
+    return folder;
+}
 
-/// What the game says on an iPad when it has no usable game folder, after its own first
-/// sentence: where the folder goes, how to put it there with the Files app or the Finder,
-/// and to come back to the Check again button when the copy has finished.
-constexpr const char* kMissingGameFolderAdviceIpad =
-    "In the Files app, open On My iPad › Open Annihilation and copy your Total Annihilation "
-    "folder there: the folder that holds totala1.hpi, named Total Annihilation. From a Mac, "
-    "drag the folder onto Open Annihilation in the Files tab of this iPad's window in the "
-    "Finder.\n\nWhen the copy has finished, come back and tap Check again.";
-
-/// The same on an iPhone.
-constexpr const char* kMissingGameFolderAdviceIphone =
-    "In the Files app, open On My iPhone › Open Annihilation and copy your Total Annihilation "
-    "folder there: the folder that holds totala1.hpi, named Total Annihilation. From a Mac, "
-    "drag the folder onto Open Annihilation in the Files tab of this iPhone's window in the "
-    "Finder.\n\nWhen the copy has finished, come back and tap Check again.";
+/// What the game says when it has no usable game folder, after its own first sentence:
+/// where the folder goes, how to put it there with the Files app or the Finder, and to
+/// come back to the Check again button when the copy has finished.
+std::string missing_game_folder_advice_text(bool ipad) {
+    const auto& game = oa::platform::game_in_play();
+    const char* device = ipad ? "iPad" : "iPhone";
+    return std::string("In the Files app, open On My ") + device +
+           " › Open Annihilation and copy your " + std::string(game.name) +
+           " folder there: the folder that holds " + std::string(game.marker_file) + ", named " +
+           std::string(game.name) +
+           ". From a Mac, drag the folder onto Open Annihilation in the Files tab of this " +
+           device +
+           "'s window in the Finder.\n\nWhen the copy has finished, come back and tap Check again.";
+}
 
 /// The label of the button that looks for the game folder again.
 constexpr const char* kCheckAgain = "Check again";
@@ -142,11 +149,12 @@ bool default_game_folder(void*, std::string* folder) noexcept {
                 NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
             if (documents.count > 0)
                 [candidates addObject:[documents.firstObject
-                                          stringByAppendingPathComponent:kGameFolderName]];
+                                          stringByAppendingPathComponent:game_folder_name()]];
             if (OA_IOS_BUNDLED_GAME != 0) {
                 NSString* bundle = NSBundle.mainBundle.bundlePath;
                 if (bundle != nil)
-                    [candidates addObject:[bundle stringByAppendingPathComponent:kGameFolderName]];
+                    [candidates
+                        addObject:[bundle stringByAppendingPathComponent:game_folder_name()]];
             }
             for (NSString* candidate in candidates) {
                 if (!is_folder(candidate))
@@ -168,7 +176,13 @@ bool default_game_folder(void*, std::string* folder) noexcept {
 ///
 /// @return the advice, in static storage
 const char* missing_game_folder_advice(void*) noexcept {
-    return g_ipad ? kMissingGameFolderAdviceIpad : kMissingGameFolderAdviceIphone;
+    try {
+        static const std::string ipad = missing_game_folder_advice_text(true);
+        static const std::string iphone = missing_game_folder_advice_text(false);
+        return (g_ipad ? ipad : iphone).c_str();
+    } catch (...) {
+        return "";
+    }
 }
 
 /// The look-again hook: the missing-folder message stays up with this button, so the player
@@ -306,6 +320,70 @@ void take_requested_landscape(UIWindow* window) {
     }
 }
 
+/// The game's view controller, kept weakly so a page can be shown over it once the window
+/// exists. Cleared by UIKit when the controller goes away.
+__weak UIViewController* g_atlas_root = nil;
+
+/// The Atlas page currently covering the game, or nil.
+UIView* g_atlas_page = nil;
+
+/// The page hook: covers the game with the converted Atlas and a Close button. The page is a
+/// file in the converted folder, and the view may read the rest of that folder so its pictures
+/// and links open.
+///
+/// @param file the index page, absolute, UTF-8
+/// @param why receives why the page cannot be shown
+/// @return true once the page is on screen
+bool show_html_page(void*, const char* file, std::string* why) noexcept {
+    @try {
+        @autoreleasepool {
+            UIViewController* root = g_atlas_root;
+            if (root == nil || root.view == nil || file == nullptr) {
+                if (why != nullptr)
+                    *why = "the Atlas page opens once the game's window is up";
+                return false;
+            }
+            NSString* path =
+                [NSFileManager.defaultManager stringWithFileSystemRepresentation:file
+                                                                          length:std::strlen(file)];
+            NSURL* url = path != nil ? [NSURL fileURLWithPath:path isDirectory:NO] : nil;
+            if (url == nil) {
+                if (why != nullptr)
+                    *why = "no page was named";
+                return false;
+            }
+            if (g_atlas_page != nil)
+                [g_atlas_page removeFromSuperview];
+            UIView* page = [[UIView alloc] initWithFrame:root.view.bounds];
+            page.autoresizingMask =
+                UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            page.backgroundColor = UIColor.blackColor;
+            WKWebView* web = [[WKWebView alloc] initWithFrame:page.bounds];
+            web.autoresizingMask =
+                UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            NSURL* folder = [url URLByDeletingLastPathComponent];
+            [web loadFileURL:url allowingReadAccessToURL:folder];
+            [page addSubview:web];
+            UIButton* close = [UIButton buttonWithType:UIButtonTypeSystem];
+            [close setTitle:@"Close" forState:UIControlStateNormal];
+            close.frame = CGRectMake(8, 8, 88, 36);
+            close.autoresizingMask =
+                UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
+            [close addTarget:page
+                          action:@selector(removeFromSuperview)
+                forControlEvents:UIControlEventTouchUpInside];
+            [page addSubview:close];
+            [root.view addSubview:page];
+            g_atlas_page = page;
+            return true;
+        }
+    } @catch (...) {
+        if (why != nullptr)
+            *why = "the Atlas page could not be shown";
+        return false;
+    }
+}
+
 /// The window hook: hands the window to the Game files screen's picker, turns the system's
 /// three-finger editing gestures off for the game's window, on its root view controller, that
 /// controller's view and the window itself, and turns the window to the landscape orientation
@@ -325,6 +403,7 @@ void window_ready(void*, void* window) noexcept {
             return;
         UIWindow* ui_window = (__bridge UIWindow*)pointer;
         UIViewController* root = ui_window.rootViewController;
+        g_atlas_root = root;
         refuse_editing_gestures(root);
         refuse_editing_gestures(root.view);
         // The renderer may give the controller another view later; the controller and the
@@ -864,6 +943,7 @@ void oa_extension_init_ios_platform(oa::app::Extension* table) {
     hooks.window_ready = window_ready;
     hooks.game_folder_check_again = game_folder_check_again;
     hooks.show_folder = show_folder;
+    hooks.show_html_page = show_html_page;
     hooks.take_opened_file = take_opened_file;
     hooks.release_opened_file = release_opened_file;
     oa::app::set_platform_hooks(hooks);

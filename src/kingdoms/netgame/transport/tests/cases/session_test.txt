@@ -1,0 +1,481 @@
+open-annihilation reference cases, format 1
+checksum c044d2511909b6e1
+What the game does in fixed cases, for session_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+net_init_multiplayer cases 3
+session	service	game	application_guid[16]	delivery	result	delivery_written	delivery_after	first_change	change_count	first_call	call_count
+0:0	1:0	2:0	99	7	130	178	241	27	210	17	148	154	0	16	75	31	172	16	1	1	1	0	0	19	0	2
+0:0	1:0	2:0	99	7	130	178	241	27	210	17	148	154	0	16	75	31	172	16	1	0	1	0	19	15	2	1
+0:0	1:0	2:0	99	7	130	178	241	27	210	17	148	154	0	16	75	31	172	16	1	0	1	0	34	17	3	2
+
+net_init_multiplayer changes 51
+buffer	offset	value
+0	1248	0x63
+0	1249	0x07
+0	1250	0x82
+0	1251	0xb2
+0	1252	0xf1
+0	1253	0x1b
+0	1254	0xd2
+0	1255	0x11
+0	1256	0x94
+0	1257	0x9a
+0	1259	0x10
+0	1260	0x4b
+0	1261	0x1f
+0	1262	0xac
+0	1263	0x10
+0	1377	0x18
+0	1379	0x38
+0	1381	0x1a
+0	1383	0x38
+0	1248	0x63
+0	1249	0x07
+0	1250	0x82
+0	1251	0xb2
+0	1252	0xf1
+0	1253	0x1b
+0	1254	0xd2
+0	1255	0x11
+0	1256	0x94
+0	1257	0x9a
+0	1259	0x10
+0	1260	0x4b
+0	1261	0x1f
+0	1262	0xac
+0	1263	0x10
+0	1248	0x63
+0	1249	0x07
+0	1250	0x82
+0	1251	0xb2
+0	1252	0xf1
+0	1253	0x1b
+0	1254	0xd2
+0	1255	0x11
+0	1256	0x94
+0	1257	0x9a
+0	1259	0x10
+0	1260	0x4b
+0	1261	0x1f
+0	1262	0xac
+0	1263	0x10
+0	1377	0x18
+0	1379	0x38
+
+net_init_multiplayer calls 5
+called	argument_count	result	arguments
+0	3	0	0:1264	0:1376	0
+1	3	0	3:0	-3:0	0:1380
+0	3	2147500037	0:1264	0:1376	0
+0	3	0	0:1264	0:1376	0
+1	3	2147500037	3:0	-3:0	0:1380
+
+net_join_session cases 4
+session	part_a	part_b	part_c	part_d	state_active	state_application[16]	state_limit	state_flags	reply_instance[16]	result	first_change	change_count	first_call	call_count
+0:0	1985229328	4275878552	541089920	19088743	0	99	7	130	178	241	27	210	17	148	154	0	16	75	31	172	16	8	65535	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+0:0	1985229328	4275878552	541089920	19088743	1:0	99	7	130	178	241	27	210	17	148	154	0	16	75	31	172	16	8	65535	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	35	0	1
+0:0	1985229328	4275878552	541089920	19088743	1:0	99	7	130	178	241	27	210	17	148	154	0	16	75	31	172	16	8	65535	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	35	35	1	2
+0:0	1985229328	4275878552	541089920	19088743	1:0	99	7	130	178	241	27	210	17	148	154	0	16	75	31	172	16	8	65535	34	51	68	85	102	119	136	153	170	187	204	221	238	255	17	34	1	70	35	3	5
+
+net_join_session changes 105
+buffer	offset	value
+0	1280	0x50
+0	1284	0x04
+0	1285	0x80
+0	1288	0x10
+0	1289	0x32
+0	1290	0x54
+0	1291	0x76
+0	1292	0x98
+0	1293	0xba
+0	1294	0xdc
+0	1295	0xfe
+0	1296	0x80
+0	1297	0x60
+0	1298	0x40
+0	1299	0x20
+0	1300	0x67
+0	1301	0x45
+0	1302	0x23
+0	1303	0x01
+0	1304	0x63
+0	1305	0x07
+0	1306	0x82
+0	1307	0xb2
+0	1308	0xf1
+0	1309	0x1b
+0	1310	0xd2
+0	1311	0x11
+0	1312	0x94
+0	1313	0x9a
+0	1315	0x10
+0	1316	0x4b
+0	1317	0x1f
+0	1318	0xac
+0	1319	0x10
+0	1320	0x00
+0	1280	0x50
+0	1284	0x04
+0	1285	0x80
+0	1288	0x10
+0	1289	0x32
+0	1290	0x54
+0	1291	0x76
+0	1292	0x98
+0	1293	0xba
+0	1294	0xdc
+0	1295	0xfe
+0	1296	0x80
+0	1297	0x60
+0	1298	0x40
+0	1299	0x20
+0	1300	0x67
+0	1301	0x45
+0	1302	0x23
+0	1303	0x01
+0	1304	0x63
+0	1305	0x07
+0	1306	0x82
+0	1307	0xb2
+0	1308	0xf1
+0	1309	0x1b
+0	1310	0xd2
+0	1311	0x11
+0	1312	0x94
+0	1313	0x9a
+0	1315	0x10
+0	1316	0x4b
+0	1317	0x1f
+0	1318	0xac
+0	1319	0x10
+0	1320	0x00
+0	1280	0x50
+0	1284	0x04
+0	1285	0x80
+0	1288	0x22
+0	1289	0x33
+0	1290	0x44
+0	1291	0x55
+0	1292	0x66
+0	1293	0x77
+0	1294	0x88
+0	1295	0x99
+0	1296	0xaa
+0	1297	0xbb
+0	1298	0xcc
+0	1299	0xdd
+0	1300	0xee
+0	1301	0xff
+0	1302	0x11
+0	1303	0x22
+0	1304	0x63
+0	1305	0x07
+0	1306	0x82
+0	1307	0xb2
+0	1308	0xf1
+0	1309	0x1b
+0	1310	0xd2
+0	1311	0x11
+0	1312	0x94
+0	1313	0x9a
+0	1315	0x10
+0	1316	0x4b
+0	1317	0x1f
+0	1318	0xac
+0	1319	0x10
+0	1320	0x00
+
+net_join_session calls 8
+called	argument_count	result	arguments
+0	3	2289500380	1:0	0:1280	1
+0	3	0	1:0	0:1280	1
+1	3	2147500037	1:0	0	-2:0
+0	3	0	1:0	0:1280	1
+1	3	2289500190	1:0	0	-2:0
+2	2	3:0	-3:0	80
+1	3	0	1:0	3:0	-2:0
+3	1	0	3:0
+
+net_password_required cases 6
+session	state_flags	state_lobby	description_flags	result
+0:0	32772	0	1024	0
+0:0	33796	0	0	1024
+0:0	4294966271	0	1024	0
+0:0	1024	1:0	32772	0
+0:0	0	1:0	1024	1024
+0:0	0	1:0	4294967295	1024
+
+net_leave_session cases 2
+session	state_active	result	first_call	call_count
+0:0	0	1	0	0
+0:0	1:0	1	0	1
+
+net_leave_session calls 1
+called	argument_count	result	arguments
+0	1	0	1:0
+
+net_set_guaranteed_packets cases 4
+setting	delivery	result	delivery_written	delivery_after
+1	0	0	1	1
+0	1	1	1	0
+1	1	1	0	0
+0	0	0	0	0
+
+net_guaranteed_packets cases 2
+delivery	result
+0	0
+1	1
+
+net_send_packet cases 5
+session	sender	target	payload	size	state_active	packet_content[4]	delivery	result	first_call	call_count
+0:0	41	42	3:0	4	0	18	52	86	120	0	2289500330	0	0
+0:0	41	42	3:0	4	1:0	18	52	86	120	0	0	0	1
+0:0	41	42	3:0	4	1:0	18	52	86	120	1	0	1	1
+0:0	41	43	3:0	4	1:0	18	52	86	120	1	2289500310	2	1
+0:0	41	42	3:0	4	1:0	18	52	86	120	256	0	3	1
+
+net_send_packet calls 4
+called	argument_count	result	arguments
+0	6	0	1:0	41	42	0	3:0	4
+0	6	0	1:0	41	42	1	3:0	4
+0	6	2289500310	1:0	41	43	1	3:0	4
+0	6	0	1:0	41	42	1	3:0	4
+
+net_send_packet_guaranteed cases 5
+session	sender	target	payload	size	state_active	packet_content[4]	delivery	result	first_call	call_count
+0:0	41	42	3:0	4	0	18	52	86	120	0	2289500330	0	0
+0:0	41	42	3:0	4	1:0	18	52	86	120	0	0	0	1
+0:0	41	42	3:0	4	1:0	18	52	86	120	1	0	1	1
+0:0	41	43	3:0	4	1:0	18	52	86	120	1	2289500310	2	1
+0:0	41	42	3:0	4	1:0	18	52	86	120	256	0	3	1
+
+net_send_packet_guaranteed calls 4
+called	argument_count	result	arguments
+0	6	0	1:0	41	42	1	3:0	4
+0	6	0	1:0	41	42	1	3:0	4
+0	6	2289500310	1:0	41	43	1	3:0	4
+0	6	0	1:0	41	42	1	3:0	4
+
+net_receive_packet cases 4
+name	session	dest	length	state_active	state_sender	state_target	capacity_size	result	first_change	change_count	first_call	call_count
+disconnected	0:0	3:0	4:0	0	7	9	8	2289500330	0	0	0	0
+empty	0:0	3:0	4:0	1:0	7	9	8	2289500350	0	0	0	1
+short buffer	0:0	3:0	4:0	1:0	7	9	3	2289500190	0	1	1	1
+one packet	0:0	3:0	4:0	1:0	7	9	8	0	1	7	2	1
+
+net_receive_packet changes 8
+buffer	offset	value
+4	0	0x04
+0	1364	0x29
+0	1368	0x2a
+3	0	0x12
+3	1	0x34
+3	2	0x56
+3	3	0x78
+4	0	0x04
+
+net_receive_packet calls 3
+called	argument_count	result	arguments
+0	6	2289500350	1:0	0:1364	0:1368	1	3:0	4:0
+0	6	2289500190	1:0	0:1364	0:1368	1	3:0	4:0
+0	6	0	1:0	0:1364	0:1368	1	3:0	4:0
+
+net_add_player cases 4
+name	session	id	short_name	long_name	password	word	mark	state_active	brief_text[20]	full_text[20]	tag_text[20]	result	first_change	change_count	first_call	call_count
+disconnected	0:0	3:0	4:0	5:0	6:0	17	0	0	78	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	78	97	109	101	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	97	98	99	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+short names	0:0	3:0	4:0	5:0	6:0	17	0	1:0	82	111	111	107	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	68	97	114	107	32	82	111	111	107	0	0	0	0	0	0	0	0	0	0	0	115	119	97	110	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	0	32	0	1
+long names	0:0	3:0	4:0	5:0	6:0	43981	30292	1:0	65	66	67	68	69	70	71	72	73	74	75	76	77	78	79	80	81	0	0	0	97	98	99	100	101	102	103	104	105	106	107	108	109	110	111	112	113	0	0	0	57	56	55	54	53	52	51	50	49	48	57	56	55	54	53	52	51	0	0	0	1	32	32	1	1
+full session	0:0	3:0	4:0	5:0	6:0	17	0	1:0	66	108	117	101	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	83	107	121	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	64	32	2	1
+
+net_add_player changes 96
+buffer	offset	value
+0	180	0x44
+0	181	0x61
+0	182	0x72
+0	183	0x6b
+0	184	0x20
+0	185	0x52
+0	186	0x6f
+0	187	0x6f
+0	188	0x6b
+0	189	0x00
+0	190	0x00
+0	191	0x00
+0	192	0x00
+0	193	0x00
+0	194	0x00
+0	195	0x00
+0	196	0x52
+0	197	0x6f
+0	198	0x6f
+0	199	0x6b
+0	200	0x00
+0	201	0x00
+0	202	0x00
+0	203	0x00
+0	204	0x00
+0	205	0x00
+0	206	0x00
+0	207	0x00
+0	208	0x00
+0	209	0x00
+0	210	0x00
+0	211	0x00
+0	180	0x61
+0	181	0x62
+0	182	0x63
+0	183	0x64
+0	184	0x65
+0	185	0x66
+0	186	0x67
+0	187	0x68
+0	188	0x69
+0	189	0x6a
+0	190	0x6b
+0	191	0x6c
+0	192	0x6d
+0	193	0x6e
+0	194	0x6f
+0	195	0x70
+0	196	0x41
+0	197	0x42
+0	198	0x43
+0	199	0x44
+0	200	0x45
+0	201	0x46
+0	202	0x47
+0	203	0x48
+0	204	0x49
+0	205	0x4a
+0	206	0x4b
+0	207	0x4c
+0	208	0x4d
+0	209	0x4e
+0	210	0x4f
+0	211	0x50
+0	180	0x53
+0	181	0x6b
+0	182	0x79
+0	183	0x00
+0	184	0x00
+0	185	0x00
+0	186	0x00
+0	187	0x00
+0	188	0x00
+0	189	0x00
+0	190	0x00
+0	191	0x00
+0	192	0x00
+0	193	0x00
+0	194	0x00
+0	195	0x00
+0	196	0x42
+0	197	0x6c
+0	198	0x75
+0	199	0x65
+0	200	0x00
+0	201	0x00
+0	202	0x00
+0	203	0x00
+0	204	0x00
+0	205	0x00
+0	206	0x00
+0	207	0x00
+0	208	0x00
+0	209	0x00
+0	210	0x00
+0	211	0x00
+
+net_add_player calls 3
+called	argument_count	result	arguments
+0	7	0	1:0	3:0	-2:0	0	-2:0	21	0
+0	7	0	1:0	3:0	-2:0	0	-2:0	21	0
+0	7	2289500220	1:0	3:0	-2:0	0	-2:0	21	0
+
+net_remove_player cases 3
+session	player	state_active	result	first_call	call_count
+0:0	41	0	0	0	0
+0:0	41	1:0	1	0	1
+0:0	43	1:0	0	1	1
+
+net_remove_player calls 2
+called	argument_count	result	arguments
+0	2	0	1:0	41
+0	2	2289500310	1:0	43
+
+net_get_player_name cases 3
+session	player	names	length	state_active	capacity_size	result	first_change	change_count	first_call	call_count
+0:0	41	3:0	4:0	0	64	2289500480	0	0	0	0
+0:0	41	3:0	4:0	1:0	64	0	0	14	0	1
+0:0	43	3:0	4:0	1:0	64	2289500310	14	0	1	1
+
+net_get_player_name changes 14
+buffer	offset	value
+3	16	0x52
+3	17	0x6f
+3	18	0x6f
+3	19	0x6b
+3	21	0x44
+3	22	0x61
+3	23	0x72
+3	24	0x6b
+3	25	0x20
+3	26	0x52
+3	27	0x6f
+3	28	0x6f
+3	29	0x6b
+4	0	0x1f
+
+net_get_player_name calls 2
+called	argument_count	result	arguments
+0	4	0	1:0	41	3:0	4:0
+0	4	2289500310	1:0	43	3:0	4:0
+
+net_set_player_name cases 2
+session	player	names	flags	state_active	names_in_size	names_in_short_name	names_in_long_name	brief_text[12]	full_text[12]	result	first_call	call_count
+0:0	41	3:0	0	1:0	16	4:0	5:0	78	101	119	0	0	0	0	0	0	0	0	0	78	101	119	32	78	97	109	101	0	0	0	0	0	0	1
+0:0	43	3:0	0	1:0	16	4:0	5:0	78	101	119	0	0	0	0	0	0	0	0	0	78	101	119	32	78	97	109	101	0	0	0	0	2289500310	1	1
+
+net_set_player_name calls 2
+called	argument_count	result	arguments
+0	4	0	1:0	41	3:0	0
+0	4	2289500310	1:0	43	3:0	0
+
+net_set_player_data cases 2
+session	player	source	size	state_active	payload_content[4]	result	first_call	call_count
+0:0	41	3:0	4	1:0	18	52	86	120	1	0	1
+0:0	43	3:0	4	1:0	18	52	86	120	0	1	1
+
+net_set_player_data calls 2
+called	argument_count	result	arguments
+0	5	0	1:0	41	3:0	4	2
+0	5	2289500310	1:0	43	3:0	4	2
+
+net_get_player_data cases 3
+session	player	dest	length	state_active	capacity_size	result	first_change	change_count	first_call	call_count
+0:0	41	3:0	4:0	0	8	0	0	0	0	0
+0:0	41	3:0	4:0	1:0	8	1	0	5	0	1
+0:0	43	3:0	4:0	1:0	8	0	5	0	1	1
+
+net_get_player_data changes 5
+buffer	offset	value
+3	0	0x12
+3	1	0x34
+3	2	0x56
+3	3	0x78
+4	0	0x04
+
+net_get_player_data calls 2
+called	argument_count	result	arguments
+0	5	0	1:0	41	3:0	4:0	0
+0	5	2289500310	1:0	43	3:0	4:0	0
+
+net_enumerate_players cases 2
+session	instance	visitor	context	flags	state_active	result	first_call	call_count
+0:0	0	1	2	0	0	2289500480	0	0
+0:0	0	1	2	0	1:0	0	0	1
+
+net_enumerate_players calls 1
+called	argument_count	result	arguments
+0	5	0	1:0	0	1	2	0

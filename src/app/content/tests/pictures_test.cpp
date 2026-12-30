@@ -9,7 +9,7 @@
 // refused.
 #include "oa/app/content/pictures.hpp"
 
-#include "oa/app/mod_summary.hpp"
+#include "oa/app/game_files/mod_summary.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/netgame/http/client.hpp"
@@ -162,6 +162,21 @@ void test_fetches() {
         OA_CHECK(!cache.waiting());
         cache.fetch_waiting(client, false);
         OA_CHECK(server.requests().empty());
+    }
+
+    // A catalogue worker gives a registry check a turn before it drains a long
+    // list. Missing pictures count too, and the next job finishes the list.
+    server.clear_log();
+    {
+        content::PictureCache cache({});
+        for (uint8_t red = 1; red <= 5; ++red)
+            cache.request(kRegistry, server.url(picture_path(sha::digest_of(badge_file(red)))));
+        cache.fetch_waiting(client, false);
+        OA_CHECK(server.requests().size() == 4);
+        OA_CHECK(cache.waiting());
+        cache.fetch_waiting(client, false);
+        OA_CHECK(server.requests().size() == 5);
+        OA_CHECK(!cache.waiting());
     }
 
     // A new cache over the same folder reads the good picture with no request.

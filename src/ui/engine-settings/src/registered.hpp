@@ -45,16 +45,38 @@ struct RegisteredContent {
 
 /// Places the open registered page's rows from their specs.
 ///
-/// @param dialog the dialog
-/// @param sizes the dialog's sizes; null uses the class's own
-/// @return the rows; empty when the open page is not a registered one
-[[nodiscard]] RegisteredContent
-registered_content(const Dialog& dialog, const geometry::Sizes* sizes = nullptr);
-
-/// Returns the open registered page's heading, as it was registered.
+/// Each row's hint breaks between words, and its button, lock and drop-down
+/// take the room their words need, as on every other section.
 ///
 /// @param dialog the dialog
-/// @return the title; empty when the open page is not a registered one
+/// @param sizes the dialog's sizes; null uses the class's own
+/// @param fonts the fonts the rows are drawn in; null for Dialog::drawn_fonts
+/// @return the rows; empty when the open page is not a registered one
+[[nodiscard]] RegisteredContent registered_content(
+    const Dialog& dialog, const geometry::Sizes* sizes = nullptr, const DialogFonts* fonts = nullptr
+);
+
+/// The choice row of the open registered page whose list is open.
+struct RegisteredChoice {
+    const oa::ui::kit::PreferenceRow* row{}; ///< the row's spec
+    geometry::SourceRect area{};             ///< its field, which the list hangs from
+};
+
+/// Returns the registered row whose list is open.
+///
+/// @param dialog the dialog
+/// @param sizes the dialog's sizes; null uses the class's own
+/// @param fonts the fonts the rows are drawn in; null for Dialog::drawn_fonts
+/// @return the row; nothing while no registered row's list is open
+[[nodiscard]] std::optional<RegisteredChoice> registered_choice(
+    const Dialog& dialog, const geometry::Sizes* sizes = nullptr, const DialogFonts* fonts = nullptr
+);
+
+/// Returns the open registered page's heading: its title in the language
+/// shown and in capitals, as every section's heading is.
+///
+/// @param dialog the dialog
+/// @return the heading; empty when the open page is not a registered one
 [[nodiscard]] std::string registered_heading(const Dialog& dialog);
 
 /// Appends the open registered page's row parts that lie wholly in its view.
@@ -62,8 +84,12 @@ registered_content(const Dialog& dialog, const geometry::Sizes* sizes = nullptr)
 /// @param dialog the dialog
 /// @param[in,out] parts the parts
 /// @param sizes the dialog's sizes; null uses the class's own
+/// @param fonts the fonts the rows are drawn in; null for Dialog::drawn_fonts
 void append_registered_content(
-    const Dialog& dialog, std::vector<LayoutPart>& parts, const geometry::Sizes* sizes = nullptr
+    const Dialog& dialog,
+    std::vector<LayoutPart>& parts,
+    const geometry::Sizes* sizes = nullptr,
+    const DialogFonts* fonts = nullptr
 );
 
 /// Presses a registered row with Space, or shows the registered page a nav

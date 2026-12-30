@@ -19,6 +19,7 @@
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/boneyards/utf8.hpp"
 #include "oa/formats/gaf.hpp"
+#include "oa/ui/toolkit/operations.hpp"
 
 namespace oa::boneyards {
 namespace {
@@ -158,7 +159,7 @@ bool name_has_extension(const char* name, const char* extension) {
 
 struct Toolkit {
     ToolkitConfig config;
-    Surface overlay;
+    Surface overlay{};
     Surface* target; // replaces the overlay as the drawing surface when set
     Desktop desktop;
     GafFile gafs[k_gaf_slots];
@@ -2419,22 +2420,19 @@ void toolkit_set_cursor_images(Toolkit* toolkit, const ImageService* images) {
 
 void toolkit_step_cursor(Toolkit* toolkit) {
     CursorTable& table = toolkit->cursors;
-    const CursorEntry* shown = cursor_table_shown_frame(table);
-    if (shown == nullptr || --table.countdown >= 0) {
+    const int32_t shown = cursor_table_shown(table);
+    if (shown == -1) {
         return;
     }
-    CursorEntry& e = table.entries[shown - table.entries];
-    if (++e.frame >= e.image_count) {
-        e.frame = 0;
-    }
-    const ImageService* images = table.images;
-    if (images == nullptr) {
-        table.countdown = k_cursor_unlinked_delay;
-    } else {
-        table.countdown = images->frame_delay != nullptr
-                              ? images->frame_delay(images->self, e.images[e.frame])
-                              : 0;
-    }
+    CursorEntry& e = table.entries[shown];
+    ops::cursor_step_frame(e.frame, e.image_count, table.countdown, [&](int32_t frame) {
+        const ImageService* images = table.images;
+        if (images == nullptr) {
+            return k_cursor_unlinked_delay;
+        }
+        return images->frame_delay != nullptr ? images->frame_delay(images->self, e.images[frame])
+                                              : 0;
+    });
 }
 
 void toolkit_draw_cursor(Toolkit* toolkit, int32_t x, int32_t y) {
@@ -2478,6 +2476,16 @@ Handle toolkit_font_tint(Toolkit* toolkit, Handle base, uint8_t color) {
         return k_no_handle;
     }
     const Font& source = toolkit->fonts[base];
+    // Kept consoles use the same colour on several labels. Share the
+    // glyphs so a message box can still load its own face.
+    for (int32_t index = 0; index < k_font_slots; ++index) {
+        Font& f = toolkit->fonts[index];
+        if (f.refs != 0 && f.face_key[0] != '\0' && f.body == color &&
+            equal_nocase(f.face_key, source.name)) {
+            ++f.refs;
+            return index;
+        }
+    }
     for (int32_t index = 0; index < k_font_slots; ++index) {
         Font& f = toolkit->fonts[index];
         if (f.refs != 0) {
@@ -2517,7 +2525,10 @@ Handle toolkit_font_tint(Toolkit* toolkit, Handle base, uint8_t color) {
         if (key != nullptr) {
             std::snprintf(f.face_key, sizeof f.face_key, "%s", key);
         }
-        f.ink_known = 0;
+        f.body = color;
+        f.edge = color;
+        f.shaded = 0;
+        f.ink_known = 1;
         ++f.refs;
         return index;
     }

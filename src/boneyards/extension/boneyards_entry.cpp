@@ -25,7 +25,7 @@
 #include "oa/app/check_host.hpp"
 #include "oa/app/expansion_entry.hpp"
 #include "oa/app/extension.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/boneyards/shown_text.hpp"
@@ -52,29 +52,6 @@ namespace {
 
 namespace console = oa::boneyards::console;
 
-/// The update question, in English; "{version}" is the offered release.
-constexpr std::string_view k_question =
-    "Open Annihilation {version} is out. The Boneyards needs the latest version.";
-
-/// The question about the online features, in English.
-constexpr std::string_view k_services_question =
-    "The Boneyards needs Open Annihilation's online features: update checks and the content "
-    "catalogue. Turn them on and continue?";
-
-/// The same question when it also names one registry's install ID, in English.
-/// "{registry}" is that registry's name.
-constexpr std::string_view k_services_and_id_question =
-    "The Boneyards needs Open Annihilation's online features: update checks, the content "
-    "catalogue and {registry}'s install ID. Turn them on and continue?";
-
-/// The question that names only that registry's install ID, in English.
-/// "{registry}" is that registry's name.
-constexpr std::string_view k_install_id_question =
-    "The Boneyards needs {registry}'s install ID turned on. Turn it on and continue?";
-
-/// The failed update check's sentence, in English.
-constexpr std::string_view k_retry_question = "Open Annihilation could not check for updates.";
-
 /// The line a first install that is not in use shows when it cannot start
 /// the run again.
 constexpr std::string_view k_not_in_use =
@@ -95,6 +72,12 @@ constexpr int k_check_linger_pumps = 240;
 
 /// The fetch line, in English. "{percent}" is filled in as the download moves.
 constexpr std::string_view k_progress = "Fetching the Boneyards… {percent}%";
+
+/// What the entry is doing while it asks nothing, in English.
+constexpr std::string_view k_files_line = "Checking Total Annihilation's files…";
+constexpr std::string_view k_feed_line = "Checking for a newer Open Annihilation…";
+constexpr std::string_view k_package_line = "Checking for a newer Boneyards…";
+constexpr std::string_view k_restart_line = "Starting again to enter the Boneyards…";
 
 /// The package the entry asks for.
 constexpr std::string_view k_package = "boneyards";
@@ -186,45 +169,24 @@ const oa::data::languages::InterfaceText& entry_words() {
 ///
 /// @return the ask; the package id is the Boneyards expansion
 ExpansionEntryAsk make_ask() {
-    namespace languages = oa::data::languages;
     // Each shown word is copied before the next call: the pointer is reused.
     const char* ok_word = oa::boneyards::shown_text("OK");
     const std::string ok_label(ok_word != nullptr ? ok_word : "");
     const oa::data::languages::InterfaceText& words = entry_words();
     const oa::data::languages::Language& language = expansion_entry_language(*g_runtime);
-    ExpansionEntryAsk ask;
+    auto ask = entry_prompts(oa::data::languages::interface_text);
     ask.key = std::string(k_package);
-    ask.question = std::string(languages::interface_text(k_question));
     ask.progress = std::string(words.text(k_progress, language));
-    ask.update_label = std::string(languages::interface_text("Update"));
-    ask.cancel_label = std::string(languages::interface_text("Cancel"));
+    ask.files_line = std::string(words.text(k_files_line, language));
+    ask.feed_line = std::string(words.text(k_feed_line, language));
+    ask.package_line = std::string(words.text(k_package_line, language));
+    ask.restart_line = std::string(words.text(k_restart_line, language));
     ask.ok_label = ok_label;
-    ask.services_question = std::string(languages::interface_text(k_services_question));
-    ask.services_and_id_question =
-        std::string(languages::interface_text(k_services_and_id_question));
-    ask.install_id_question = std::string(languages::interface_text(k_install_id_question));
-    ask.turn_on_label = std::string(languages::interface_text("Turn on"));
-    ask.retry_question = std::string(languages::interface_text(k_retry_question));
-    ask.retry_label = std::string(languages::interface_text("Try again"));
     // "-y" opens once a result already in hand has been taken; ENTER, and the
     // entry a restart carried, wait for the update check's answer.
     ask.skip_unanswered_check = boneyards_options().setup_requested;
     ask.carried = g_carried;
     return ask;
-}
-
-/// Replaces `{mod}` once.
-///
-/// @param pattern the sentence, already translated
-/// @param name the mod's name
-/// @return the sentence to show
-std::string fill_mod(std::string_view pattern, std::string_view name) {
-    std::string text(pattern);
-    constexpr std::string_view token = "{mod}";
-    const std::size_t at = text.find(token);
-    if (at != std::string::npos)
-        text.replace(at, token.size(), name);
-    return text;
 }
 
 /// The name a question shows for the mod that is playing.
@@ -270,10 +232,6 @@ EntryWay entry_way(const Runtime& runtime) {
     return EntryWay::player;
 }
 
-/// The sentence a command-line mod is told, in English. The catalogue has it.
-constexpr std::string_view k_command_mod =
-    "Start Open Annihilation without the mod on its command line to enter the Boneyards.";
-
 /// Fills the mod question when another mod is playing.
 ///
 /// The Boneyards' own profile, and a run with no mod, leave the fields empty.
@@ -287,28 +245,14 @@ void fill_mod_ask(Runtime& runtime, ExpansionEntryAsk& ask) {
     const bool command_line = !options.mod_dir.empty() || !options.mod_file.empty();
     const EntryDecision decision =
         decide_mod_entry(played_kind(playing), entry_way(runtime), command_line);
-    if (decision == EntryDecision::proceed)
-        return;
-    if (decision == EntryDecision::command_notice || decision == EntryDecision::command_stay) {
-        // The folder stays empty: the mod is not switched off, whatever a
-        // quiet run would do with a folder.
-        ask.mod_command_line = true;
-        ask.mod_switch_quietly = decision == EntryDecision::command_stay;
-        ask.mod_question = std::string(oa::data::languages::interface_text(k_command_mod));
-        return;
-    }
-    const std::string name = mod_display_name(playing);
-    ask.mod_name = name;
-    ask.mod_folder = playing.folder;
-    ask.mod_switch_quietly = decision == EntryDecision::switch_quietly;
-    ask.mod_switch_label = std::string(oa::data::languages::interface_text("Switch off and enter"));
-    ask.mod_cancel_label = std::string(oa::data::languages::interface_text("Cancel"));
-    ask.mod_question = fill_mod(
-        oa::data::languages::interface_text(
-            "The Boneyards plays Total Annihilation without mods. Switch {mod} off and enter the "
-            "Boneyards?"
-        ),
-        name
+    set_entry_mod(
+        ask,
+        decision,
+        playing.folder,
+        mod_display_name(playing),
+        "The Boneyards plays Total Annihilation without mods. Switch {mod} off and enter the "
+        "Boneyards?",
+        oa::data::languages::interface_text
     );
 }
 
@@ -689,8 +633,9 @@ void consider_leave(Runtime& runtime) {
             expansion_preference(runtime, kExpansionSwitchedFolder)
     )
         name = oa::platform::path_to_utf8(oa::platform::path_from_utf8(*folder).filename());
-    const std::string question =
-        fill_mod(oa::data::languages::interface_text("Switch {mod} back on?"), name);
+    const std::string question = fill_entry_token(
+        oa::data::languages::interface_text("Switch {mod} back on?"), "{mod}", name
+    );
     const std::string on_label(oa::data::languages::interface_text("Switch on"));
     const std::string later_label(oa::data::languages::interface_text("Not now"));
     ask_remembered_mod(runtime, question, on_label, later_label);
@@ -778,14 +723,22 @@ void run_mod_entry_check(Runtime& runtime) {
         return;
     }
     if (restarts == 1) {
+        // The entry says that it checks the game's files before it asks, so
+        // the question comes some pumps after the press.
+        if (!g_entry_begun) {
+            const ActiveMod playing = active_mod(runtime);
+            require_mod_entry(
+                playing.active && playing.has_profile && playing.profile_id == "ridge",
+                "Ridge is not on"
+            );
+            on_request(widget);
+            return;
+        }
+        if (!expansion_mod_question_open(runtime)) {
+            require_mod_entry(expansion_entry_busy(runtime), "the entry ended before its question");
+            return;
+        }
         g_mod_check_ran = true;
-        const ActiveMod playing = active_mod(runtime);
-        require_mod_entry(
-            playing.active && playing.has_profile && playing.profile_id == "ridge",
-            "Ridge is not on"
-        );
-        on_request(widget);
-        require_mod_entry(expansion_mod_question_open(runtime), "the question is not open");
         answer_expansion_mod_question(runtime, true);
         require_mod_entry(expansion_will_restart(runtime), "the mod was not switched off");
         std::cout << "mod entry check: switching Ridge off\n";

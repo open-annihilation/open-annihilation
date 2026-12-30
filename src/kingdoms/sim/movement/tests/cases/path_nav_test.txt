@@ -1,0 +1,478 @@
+open-annihilation reference cases, format 1
+checksum e0128b1daebab718
+What the game does in fixed cases, for path_nav_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+path_init_path_navigator cases 2
+name	self	unit	nav_flags	result	first_change	change_count
+keeps the held marks	0:0	1:312	255	0:0	0	7
+null unit	0:0	0	23	0:0	7	4
+
+path_init_path_navigator changes 11
+buffer	offset	value
+0	0	0x10
+0	1	0xe3
+0	2	0xa3
+0	8	0x38
+0	9	0x13
+0	11	0x38
+0	276	0xe8
+0	0	0x10
+0	1	0xe3
+0	2	0xa3
+0	276	0x08
+
+path_store_waypoints cases 2
+name	self	pairs	count	nav_goal	nav_unit	nav_ax	nav_az	nav_gx	nav_gz	nav_point_count	nav_stamp	nav_flags	points_x0	points_z0	points_x1	points_z1	units_motion	units_pos_x	units_pos_y	units_pos_z	units_heading	units_defn	units_seat	units_flag_tail	motion_due	goal_klass	klass_accept	klass_finished	seat_index	count0	count1	count2	count3	count4	count5	count6	count7	count8	count9	count0_written	count0_after	count1_written	count1_after	count2_written	count2_after	count3_written	count3_after	count4_written	count4_after	count5_written	count5_after	count6_written	count6_after	count7_written	count7_after	count8_written	count8_after	count9_written	count9_after	first_change	change_count	first_call	call_count
+two points clear the hold	0:0	1:0	2	0	2:312	0	0	0	0	0	0	0	1	2	3	4	3:0	0	0	0	0	0	6:0	0	99	0	14433040	16171280	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	0
+a reject marks the goal	0:0	1:0	0	4:0	2:312	0	0	0	0	3	0	1	0	0	0	0	3:0	0	0	0	0	0	6:0	0	99	5:0	14433040	16171280	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	2	0	2
+
+path_store_waypoints changes 9
+buffer	offset	value
+0	12	0x01
+0	14	0x02
+0	16	0x03
+0	18	0x04
+0	268	0x02
+0	276	0x09
+3	48	0x00
+0	276	0x08
+3	48	0x00
+
+path_store_waypoints calls 2
+called	argument_count	result	arguments
+0	2	0	4:0	2:312
+0	2	0	4:0	512
+
+path_note_path_active cases 3
+name	self	active	nav_unit	nav_flags	units_seat	units_flag_tail	seat_index	count3	count0	count1	count2	count4	count5	count6	count7	count8	count9	count3_written	count3_after	count0_written	count0_after	count1_written	count1_after	count2_written	count2_after	count4_written	count4_after	count5_written	count5_after	count6_written	count6_after	count7_written	count7_after	count8_written	count8_after	count9_written	count9_after	first_change	change_count
+engage clears the order bits	0:0	1	1:312	0	2:0	2147483935	3	5	0	0	0	0	0	0	0	0	0	1	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2
+release drops the count	0:0	0	1:312	2	2:0	0	3	5	0	0	0	0	0	0	0	0	0	1	4	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	1
+already counted	0:0	1	1:312	2	2:0	7	3	5	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	0
+
+path_note_path_active changes 3
+buffer	offset	value
+0	276	0x02
+1	620	0x10
+0	276	0x00
+
+path_toggle_nav_bit cases 3
+name	self	held	nav_klass	nav_flags	first_change	change_count
+sets the held mark	0:0	1	10740496	0	0	1
+clears the held mark	0:0	0	10740496	17	1	1
+already held	0:0	1	10740496	16	2	0
+
+path_toggle_nav_bit changes 2
+buffer	offset	value
+0	276	0x18
+0	276	0x09
+
+path_drop_waypoint_prefix cases 2
+name	self	drop	nav_ax	nav_az	nav_gx	nav_gz	nav_px	nav_pz	nav_point_count	nav_flags	first_change	change_count
+a drop of zero	0:0	0	1	10	2	20	3	30	3	1	0	0
+slides the next point down	0:0	1	1	10	2	20	3	30	3	1	0	6
+
+path_drop_waypoint_prefix changes 6
+buffer	offset	value
+0	12	0x02
+0	14	0x14
+0	16	0x03
+0	18	0x1e
+0	268	0x02
+0	276	0x09
+
+path_expand_waypoints cases 2
+name	self	dest	request	nav_ax	nav_az	nav_gx	nav_gz	nav_point_count	first_change	change_count
+one point	0:0	1:0	1	2	-2	5	6	2	0	3
+repeats the last point	0:0	1:0	4	2	-2	5	6	2	3	9
+
+path_expand_waypoints changes 12
+buffer	offset	value
+1	2	0x02
+1	10	0xfe
+1	11	0xff
+1	2	0x02
+1	10	0xfe
+1	11	0xff
+1	14	0x05
+1	22	0x06
+1	26	0x05
+1	34	0x06
+1	38	0x05
+1	46	0x06
+
+path_poll_path_goal cases 3
+name	self	nav_goal	nav_unit	nav_ax	nav_az	nav_gx	nav_gz	nav_point_count	nav_stamp	nav_flags	units_motion	units_pos_x	units_pos_y	units_pos_z	units_heading	units_defn	units_seat	units_flag_tail	motion_due	motion_flags	defn_depth	defn_speed	defn_trait	seat_index	goal_klass	klass_accept	klass_finished	world_tick	game	state	count0	count1	count2	count3	count4	count5	count6	count7	count8	count9	state_written	state_after	count0_written	count0_after	count1_written	count1_after	count2_written	count2_after	count3_written	count3_after	count4_written	count4_after	count5_written	count5_after	count6_written	count6_after	count7_written	count7_after	count8_written	count8_after	count9_written	count9_after	first_change	change_count	first_call	call_count
+no goal returns	0:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14433040	16171280	0	7:0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+still waiting	0:0	5:0	1:312	0	0	7	3	2	1000	0	2:0	0	0	0	0	3:0	4:0	1	0	0	0	2	0	0	6:0	14433040	16171280	1071	7:0	1	0	0	0	0	0	0	0	0	0	0	1	282475249	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1
+the wait ends	0:0	5:0	1:312	0	0	7	3	2	1000	0	2:0	0	0	0	0	3:0	4:0	1	0	0	0	2	0	0	6:0	14433040	16171280	1072	7:0	1	0	0	0	0	0	0	0	0	0	0	1	282475249	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	1	1
+
+path_poll_path_goal changes 2
+buffer	offset	value
+0	276	0x02
+1	620	0x00
+
+path_poll_path_goal calls 2
+called	argument_count	result	arguments
+0	2	0	5:0	1:312
+0	2	0	5:0	1:312
+
+path_init_remote_path cases 2
+name	self	unit	nav_px	nav_count	nav_spare	nav_copied	result	first_change	change_count
+clears the three words	0:0	1:312	8	9	9	9	0:0	0	9
+null unit	0:0	0	8	4	5	6	0:0	9	6
+
+path_init_remote_path changes 15
+buffer	offset	value
+0	0	0x10
+0	1	0xd0
+0	2	0xdd
+0	8	0x38
+0	9	0x12
+0	11	0x38
+0	24	0x00
+0	28	0x00
+0	32	0x00
+0	0	0x10
+0	1	0xd0
+0	2	0xdd
+0	24	0x00
+0	28	0x00
+0	32	0x00
+
+path_expand_remote_points cases 1
+name	self	dest	request	nav_x0	nav_z0	nav_x1	nav_z1	nav_x2	nav_z2	nav_count	first_change	change_count
+repeats the third point	0:0	1:0	4	1	2	3	4	5	6	3	0	8
+
+path_expand_remote_points changes 8
+buffer	offset	value
+1	2	0x01
+1	10	0x02
+1	14	0x03
+1	22	0x04
+1	26	0x05
+1	34	0x06
+1	38	0x05
+1	46	0x06
+
+path_drop_remote_prefix cases 1
+name	self	drop	nav_x0	nav_z0	nav_x1	nav_z1	nav_x2	nav_z2	nav_count	first_change	change_count
+slides one point	0:0	1	1	2	3	4	5	6	3	0	5
+
+path_drop_remote_prefix changes 5
+buffer	offset	value
+0	12	0x03
+0	14	0x04
+0	16	0x05
+0	18	0x06
+0	24	0x02
+
+path_clear_dword cases 1
+name	ignored	slot	word_value	first_change	change_count
+stores zero	0	0:0	7	0	1
+
+path_clear_dword changes 1
+buffer	offset	value
+0	0	0x00
+
+path_copy_remote_dword cases 1
+name	self	out	nav_copied	word_value	first_change	change_count
+copies the word	0:0	1:0	44	1	0	1
+
+path_copy_remote_dword changes 1
+buffer	offset	value
+1	0	0x2c
+
+path_init_vtol_navigator cases 2
+name	self	unit	nav_pos_x	nav_pos_y	nav_pos_z	nav_next_x	nav_next_y	nav_next_z	nav_heading	units_pos_x	units_pos_y	units_pos_z	units_heading	result	first_change	change_count
+null unit leaves the pose	0:0	0	5	0	0	6	0	0	9	0	0	0	0	0:0	0	3
+copies the unit	0:0	1:312	5	0	0	6	7	8	9	11	22	33	43981	0:0	3	14
+
+path_init_vtol_navigator changes 17
+buffer	offset	value
+0	0	0x10
+0	1	0x0e
+0	2	0x91
+0	0	0x10
+0	1	0x0e
+0	2	0x91
+0	8	0x38
+0	9	0x12
+0	11	0x38
+0	12	0x0b
+0	16	0x16
+0	20	0x21
+0	24	0x00
+0	28	0x00
+0	32	0x00
+0	36	0xcd
+0	37	0xab
+
+path_copy_vtol_pose cases 1
+name	self	pos_out	next_out	head_out	nav_pos_x	nav_pos_y	nav_pos_z	nav_next_x	nav_next_y	nav_next_z	nav_heading	first_change	change_count
+copies the pose	0:0	1:0	2:0	3:0	11	22	33	70	80	90	43981	0	8
+
+path_copy_vtol_pose changes 8
+buffer	offset	value
+1	0	0x0b
+1	4	0x16
+1	8	0x21
+2	0	0x46
+2	4	0x50
+2	8	0x5a
+3	0	0xcd
+3	1	0xab
+
+release_ground_path cases 2
+name	self	game_search	nav_kind	nav_flags	current	first_change	change_count	first_call	call_count
+counted	2:0	1:0	10740496	10	0:0	0	2	0	2
+idle	2:0	1:0	10740496	8	0:0	2	2	2	2
+
+release_ground_path changes 4
+buffer	offset	value
+2	1	0x43
+2	2	0xea
+2	1	0x43
+2	2	0xea
+
+release_ground_path calls 4
+called	argument_count	result	arguments
+0	2	0	1:0	2:0
+1	2	0	2:0	0
+0	2	0	1:0	2:0
+1	2	0	2:0	0
+
+path_query cases 12
+name	self	nav_flags	result
+bits-00	0:0	0	0
+bits-01	0:0	1	1
+bits-02	0:0	2	0
+bits-03	0:0	3	1
+bits-08	0:0	8	0
+bits-09	0:0	9	1
+bits-10	0:0	16	0
+bits-20	0:0	32	0
+bits-40	0:0	64	0
+bits-80	0:0	128	0
+bits-fe	0:0	254	0
+bits-ff	0:0	255	1
+
+path_held cases 12
+name	self	nav_flags	result
+bits-00	0:0	0	0
+bits-01	0:0	1	0
+bits-02	0:0	2	0
+bits-03	0:0	3	0
+bits-08	0:0	8	0
+bits-09	0:0	9	0
+bits-10	0:0	16	1
+bits-20	0:0	32	0
+bits-40	0:0	64	0
+bits-80	0:0	128	0
+bits-fe	0:0	254	1
+bits-ff	0:0	255	1
+
+face_heading cases 10
+name	self	wanted	motion_path	motion_heading	motion_flags	nav_methods	nav_flags	table_refresh	first_change	change_count
+heading-0	0:0	0	1:0	0	0	2:0	0	10251536	0	2
+heading-1	0:0	5	1:0	4	0	2:0	1	10251536	2	3
+heading-2	0:0	1	1:0	1	16	2:0	0	10251536	5	0
+heading-3	0:0	2	1:0	1	16	2:0	2	10251536	5	2
+heading-4	0:0	32768	1:0	-32768	65535	2:0	255	10251536	7	0
+heading-5	0:0	65535	1:0	32767	65535	2:0	16	10251536	7	2
+heading-6	0:0	0	1:0	-1	65519	2:0	64	10251536	9	4
+heading-7	0:0	65536	1:0	0	16	2:0	128	10251536	13	0
+heading-8	0:0	32769	1:0	42	16	2:0	0	10251536	13	3
+heading-9	0:0	32767	1:0	-12	32768	2:0	8	10251536	16	3
+
+face_heading changes 19
+buffer	offset	value
+0	54	0x10
+1	276	0x08
+0	52	0x05
+0	54	0x10
+1	276	0x09
+0	52	0x02
+1	276	0x0a
+0	53	0xff
+1	276	0x18
+0	52	0x00
+0	53	0x00
+0	54	0xff
+1	276	0x48
+0	52	0x01
+0	53	0x80
+1	276	0x08
+0	52	0xff
+0	53	0x7f
+0	54	0x10
+
+release_heading cases 10
+name	self	motion_path	motion_heading	motion_flags	nav_methods	nav_flags	table_refresh	first_change	change_count
+heading-0	0:0	1:0	0	0	2:0	0	10251536	0	0
+heading-1	0:0	1:0	4	0	2:0	1	10251536	0	0
+heading-2	0:0	1:0	1	16	2:0	0	10251536	0	2
+heading-3	0:0	1:0	1	16	2:0	2	10251536	2	2
+heading-4	0:0	1:0	-32768	65535	2:0	255	10251536	4	1
+heading-5	0:0	1:0	32767	65535	2:0	16	10251536	5	2
+heading-6	0:0	1:0	-1	65519	2:0	64	10251536	7	0
+heading-7	0:0	1:0	0	16	2:0	128	10251536	7	2
+heading-8	0:0	1:0	42	16	2:0	0	10251536	9	2
+heading-9	0:0	1:0	-12	32768	2:0	8	10251536	11	0
+
+release_heading changes 11
+buffer	offset	value
+0	54	0x00
+1	276	0x08
+0	54	0x00
+1	276	0x0a
+0	54	0xef
+0	54	0xef
+1	276	0x18
+0	54	0x00
+1	276	0x88
+0	54	0x00
+1	276	0x08
+
+fly_face cases 10
+name	self	wanted	motion_path	motion_heading	motion_flags	nav_flags	first_change	change_count
+heading-0	0:0	0	1:0	0	0	0	0	1
+heading-1	0:0	5	1:0	4	0	1	1	2
+heading-2	0:0	1	1:0	1	16	0	3	0
+heading-3	0:0	2	1:0	1	16	2	3	1
+heading-4	0:0	32768	1:0	-32768	65535	255	4	0
+heading-5	0:0	65535	1:0	32767	65535	16	4	1
+heading-6	0:0	0	1:0	-1	65519	64	5	3
+heading-7	0:0	65536	1:0	0	16	128	8	0
+heading-8	0:0	32769	1:0	42	16	0	8	2
+heading-9	0:0	32767	1:0	-12	32768	8	10	3
+
+fly_face changes 13
+buffer	offset	value
+0	54	0x10
+0	52	0x05
+0	54	0x10
+0	52	0x02
+0	53	0xff
+0	52	0x00
+0	53	0x00
+0	54	0xff
+0	52	0x01
+0	53	0x80
+0	52	0xff
+0	53	0x7f
+0	54	0x10
+
+fly_release cases 10
+name	self	motion_path	motion_heading	motion_flags	nav_flags	first_change	change_count
+heading-0	0:0	1:0	0	0	0	0	0
+heading-1	0:0	1:0	4	0	1	0	0
+heading-2	0:0	1:0	1	16	0	0	1
+heading-3	0:0	1:0	1	16	2	1	1
+heading-4	0:0	1:0	-32768	65535	255	2	1
+heading-5	0:0	1:0	32767	65535	16	3	1
+heading-6	0:0	1:0	-1	65519	64	4	0
+heading-7	0:0	1:0	0	16	128	4	1
+heading-8	0:0	1:0	42	16	0	5	1
+heading-9	0:0	1:0	-12	32768	8	6	0
+
+fly_release changes 6
+buffer	offset	value
+0	54	0x00
+0	54	0x00
+0	54	0xef
+0	54	0xef
+0	54	0x00
+0	54	0x00
+
+remote_step cases 11
+name	nav	path_kind	path_unit	path_x0	path_z0	path_x1	path_z1	path_x2	path_z2	path_count	path_extra	unit_x	unit_z	first_change	change_count
+negative	0:0	14536720	1:0	11	23	0	0	70	99	-1	-1	123	65000	0	0
+empty	0:0	14536720	1:0	11	23	0	0	70	99	0	0	123	65000	0	0
+single	0:0	14536720	1:0	11	23	0	0	70	99	1	1	123	65000	0	0
+near	0:0	14536720	1:0	11	23	22	13	70	99	2	2	1441915	916968	0	3
+radius	0:0	14536720	1:0	11	23	25	17	70	99	3	9	1441915	916968	3	5
+outside	0:0	14536720	1:0	11	23	27	14	70	99	3	-42	1441915	916968	8	0
+axial	0:0	14536720	1:0	11	23	-7	-14	70	99	2	4	-458629	-524824	8	5
+further	0:0	14536720	1:0	11	23	-7	-15	70	99	2	-99	-458629	-524824	13	0
+x alone	0:0	14536720	1:0	11	23	16	10	70	99	3	32767	655483	720360	13	0
+signed wrap	0:0	14536720	1:0	11	23	32767	32767	70	99	3	-2147483648	-2147483525	-2147418648	13	9
+third close	0:0	14536720	1:0	11	23	70	123	70	99	3	2147483647	4587643	6553064	22	0
+
+remote_step changes 22
+buffer	offset	value
+0	12	0x16
+0	14	0x0d
+0	24	0x01
+0	12	0x19
+0	14	0x11
+0	16	0x46
+0	18	0x63
+0	24	0x02
+0	12	0xf9
+0	13	0xff
+0	14	0xf2
+0	15	0xff
+0	24	0x01
+0	12	0xff
+0	13	0x7f
+0	14	0xff
+0	15	0x7f
+0	16	0x46
+0	17	0x00
+0	18	0x63
+0	19	0x00
+0	24	0x02
+
+remote_ready cases 11
+name	nav	path_kind	path_unit	path_x0	path_z0	path_x1	path_z1	path_x2	path_z2	path_count	path_extra	unit_x	unit_z	result
+negative	0:0	14536720	1:0	11	23	0	0	70	99	-1	-1	123	65000	0
+empty	0:0	14536720	1:0	11	23	0	0	70	99	0	0	123	65000	0
+single	0:0	14536720	1:0	11	23	0	0	70	99	1	1	123	65000	0
+near	0:0	14536720	1:0	11	23	22	13	70	99	2	2	1441915	916968	1
+radius	0:0	14536720	1:0	11	23	25	17	70	99	3	9	1441915	916968	1
+outside	0:0	14536720	1:0	11	23	27	14	70	99	3	-42	1441915	916968	1
+axial	0:0	14536720	1:0	11	23	-7	-14	70	99	2	4	-458629	-524824	1
+further	0:0	14536720	1:0	11	23	-7	-15	70	99	2	-99	-458629	-524824	1
+x alone	0:0	14536720	1:0	11	23	16	10	70	99	3	32767	655483	720360	1
+signed wrap	0:0	14536720	1:0	11	23	32767	32767	70	99	3	-2147483648	-2147483525	-2147418648	1
+third close	0:0	14536720	1:0	11	23	70	123	70	99	3	2147483647	4587643	6553064	1
+
+remote_extra cases 11
+name	nav	path_kind	path_unit	path_x0	path_z0	path_x1	path_z1	path_x2	path_z2	path_count	path_extra	unit_x	unit_z	result
+negative	0:0	14536720	1:0	11	23	0	0	70	99	-1	-1	123	65000	-1
+empty	0:0	14536720	1:0	11	23	0	0	70	99	0	0	123	65000	0
+single	0:0	14536720	1:0	11	23	0	0	70	99	1	1	123	65000	1
+near	0:0	14536720	1:0	11	23	22	13	70	99	2	2	1441915	916968	2
+radius	0:0	14536720	1:0	11	23	25	17	70	99	3	9	1441915	916968	9
+outside	0:0	14536720	1:0	11	23	27	14	70	99	3	-42	1441915	916968	-42
+axial	0:0	14536720	1:0	11	23	-7	-14	70	99	2	4	-458629	-524824	4
+further	0:0	14536720	1:0	11	23	-7	-15	70	99	2	-99	-458629	-524824	-99
+x alone	0:0	14536720	1:0	11	23	16	10	70	99	3	32767	655483	720360	32767
+signed wrap	0:0	14536720	1:0	11	23	32767	32767	70	99	3	-2147483648	-2147483525	-2147418648	-2147483648
+third close	0:0	14536720	1:0	11	23	70	123	70	99	3	2147483647	4587643	6553064	2147483647
+
+path_claim_search cases 9
+path	nav_stamp	nav_flags	game_tick	game_ptr	result	first_change	change_count
+0:0	10	0	25	1:0	0	0	0
+0:0	10	1	25	1:0	0	0	0
+0:0	10	2	24	1:0	0	0	0
+0:0	10	2	25	1:0	0:0	0	1
+0:0	10	255	26	1:0	0:0	1	1
+0:0	10	253	26	1:0	0	2	0
+0:0	4294967288	2	6	1:0	0	2	0
+0:0	4294967288	2	7	1:0	0:0	2	4
+0:0	10	2	4294967295	1:0	0:0	6	4
+
+path_claim_search changes 10
+buffer	offset	value
+0	272	0x19
+0	272	0x1a
+0	272	0x07
+0	273	0x00
+0	274	0x00
+0	275	0x00
+0	272	0xff
+0	273	0xff
+0	274	0xff
+0	275	0xff

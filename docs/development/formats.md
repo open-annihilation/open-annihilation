@@ -120,3 +120,18 @@ a folder are mounted wherever their links lead. A corrupt
 winning archive entry raises an error rather than selecting a different copy.
 Archives can disagree: an installation's overlay CCX may hold a 2308-byte
 main-menu layout where `totala1.hpi` holds a 2310-byte one.
+
+## Kingdoms Atlas
+
+The Atlas of Darien is a folder of HTML pages and pictures in the Kingdoms
+install (`atlas/`). Open Annihilation does not ship those pages. The first
+time **Atlas of Darien** is chosen, and again when the install's copy
+changes, the pages are written to `kingdoms-atlas` in the application's
+data folder. A Flash movie on a page becomes a still picture of its last
+frame, with a note where the movie was. A one-frame map keeps a picture
+and a link for each place. The Aramon map that was a Java applet becomes
+its map picture in a scrolling box, with the same places. Java class files
+and the pages that only asked whether Flash was installed are not copied.
+Scripts are left out of every copied page. Nothing is written back into
+the game folder, including a managed copy of the install. See
+[the Atlas](../kingdoms/atlas.md).

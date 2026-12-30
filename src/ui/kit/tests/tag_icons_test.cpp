@@ -5,11 +5,11 @@
 // nav entry and questions with no items are pinned to the pixels the kit
 // drew before those parts existed.
 
+#include "ink.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
-#include "oa/ui/frontend_renderer.hpp"
-#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/chrome.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/components_more.hpp"
@@ -28,11 +28,12 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+using oa::test::Ink;
 namespace paint = oa::ui::paint;
 namespace renderer = oa::ui::frontend_renderer;
 
-constexpr kit::Colour kBlack{0, 0, 0};
-constexpr kit::Colour kWhite{255, 255, 255};
+constexpr Ink kBlack{0, 0, 0};
+constexpr Ink kWhite{255, 255, 255};
 
 kit::Fonts block_fonts() {
     renderer::TextFont font;
@@ -71,10 +72,10 @@ renderer::Surface black(int32_t width, int32_t height) {
 }
 
 kit::Canvas canvas_on(renderer::Surface& surface, int32_t scale = 1) {
-    return {&surface, {0, 0, scale, {}}, &fonts(), {}};
+    return {&surface, {0, 0, scale, {}}, &fonts(), {}, &kit::olive_tones};
 }
 
-kit::Colour pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
+Ink pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
     const std::size_t at =
         (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3;
     return {surface.rgb[at], surface.rgb[at + 1], surface.rgb[at + 2]};
@@ -139,7 +140,7 @@ kit::Question long_question() {
 struct Smooth {
     paint::Canvas pixels;
     paint::Painter painter;
-    kit::Canvas canvas{};
+    kit::Canvas canvas{.tones = &kit::olive_tones};
 
     Smooth(int width, int height, int32_t scale_percent)
         : pixels(paint::make_canvas(width, height)), painter(pixels) {
@@ -171,9 +172,7 @@ void ids_map_exactly() {
 /// @param rect the rectangle
 /// @param icon which icon
 /// @param ink the colour
-void draw_icon(
-    const kit::Canvas& canvas, const kit::Rect& rect, kit::TagIcon icon, kit::Colour ink
-) {
+void draw_icon(const kit::Canvas& canvas, const kit::Rect& rect, kit::TagIcon icon, Ink ink) {
     kit::draw_tag_icon(canvas, rect, icon, ink);
 }
 
@@ -183,9 +182,7 @@ void draw_icon(
 /// @param rect the rectangle
 /// @param icon which icon
 /// @param ink the colour
-void draw_icon(
-    const kit::Canvas& canvas, const kit::Rect& rect, kit::ToolIcon icon, kit::Colour ink
-) {
+void draw_icon(const kit::Canvas& canvas, const kit::Rect& rect, kit::ToolIcon icon, Ink ink) {
     kit::draw_tool_icon(canvas, rect, icon, ink);
 }
 
@@ -204,7 +201,7 @@ void icon_on_crisp(Icon icon, int32_t side, int32_t scale) {
     bool covered = false;
     for (int32_t y = 0; y < height; ++y) {
         for (int32_t x = 0; x < width; ++x) {
-            const kit::Colour got = pixel(first, x, y);
+            const Ink got = pixel(first, x, y);
             if (!inside(x, y, pixels))
                 OA_CHECK(got == kBlack);
             covered = covered || got != kBlack;
@@ -222,7 +219,7 @@ void two_times_is_not_one_times_doubled(Icon icon, int32_t side) {
     bool doubled = true;
     for (int32_t y = 0; y < side && doubled; ++y) {
         for (int32_t x = 0; x < side && doubled; ++x) {
-            const kit::Colour source = pixel(one, x, y);
+            const Ink source = pixel(one, x, y);
             doubled = pixel(two, x * 2, y * 2) == source &&
                       pixel(two, x * 2 + 1, y * 2) == source &&
                       pixel(two, x * 2, y * 2 + 1) == source &&
@@ -373,8 +370,7 @@ std::vector<uint8_t> checker_pixels() {
     std::vector<uint8_t> pixels(4 * 4 * 4, 255);
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
-            const kit::Colour ink =
-                ((x / 2) ^ (y / 2)) == 0 ? kit::colour::hint : kit::colour::text;
+            const Ink ink = ((x / 2) ^ (y / 2)) == 0 ? kit::colour::hint : kit::colour::text;
             const std::size_t at =
                 (static_cast<std::size_t>(y) * 4 + static_cast<std::size_t>(x)) * 4;
             pixels[at] = ink.r;
@@ -433,37 +429,37 @@ void unchanged_parts_keep_their_pixels() {
     const kit::Metrics& metrics = kit::metrics_of(kit::SizeClass::compact);
     renderer::Surface row = black(220, metrics.list_row_height);
     kit::draw_list_row(canvas_on(row), {0, 0, 220, metrics.list_row_height}, row_look());
-    OA_CHECK(hex_of(row) == "fb0fba7f9356bd2bfdaf4db5f5b811ffdd050cd1906770bd8461d05f7d21d778");
+    OA_CHECK(hex_of(row) == "aa58fb4e8c08054ec9c0e8f8a8fd947e9c5d748c6282c4f79b588285c22765c5");
 
     const kit::PillLook pill = plain_pill();
     const int32_t pill_across = kit::pill_width(fonts(), pill);
     renderer::Surface pill_surface = black(pill_across, metrics.chip_height);
     kit::draw_pill(canvas_on(pill_surface), {0, 0, pill_across, metrics.chip_height}, pill);
-    OA_CHECK(pill_across == 30);
+    OA_CHECK(pill_across == 36);
     OA_CHECK(
-        hex_of(pill_surface) == "a952fceaa9c263736875cb3c1d13fb9de3be8898fc0bde45d7e141cd91ba32c1"
+        hex_of(pill_surface) == "95b4309b3b2f2c04e00d77b730cd0d0f006a8d2cee06a4a0bd06f99ac4859c1f"
     );
 
     renderer::Surface nav = black(120, 140);
     kit::draw_nav(canvas_on(nav), plain_nav());
-    OA_CHECK(hex_of(nav) == "1097701854a992b48b7a0e8d1c32ed2b2883c1cccce584125dea90a9e1bc63de");
+    OA_CHECK(hex_of(nav) == "a37e304ac47ce03a5299b95496641ce227717b062ce20f73e0a02f6a2e39e7ad");
 
     const kit::Question brief = short_question();
     const kit::PlacedQuestion placed_brief = kit::place_question(brief, &fonts());
-    OA_CHECK(placed_brief.height == 150);
+    OA_CHECK(placed_brief.height == 98);
     renderer::Surface brief_surface = black(400, placed_brief.height);
     kit::draw_question(canvas_on(brief_surface), brief);
     OA_CHECK(
-        hex_of(brief_surface) == "73e84c3399ce20898a2624b34076a55e8a612a6622024104d08cf24c93f1393a"
+        hex_of(brief_surface) == "5b443cb02a0ac832d3960e20548981e6e1d795da883331f3420af042e211b2d0"
     );
 
     const kit::Question long_text = long_question();
     const kit::PlacedQuestion placed_long = kit::place_question(long_text, &fonts());
-    OA_CHECK(placed_long.height == 178);
+    OA_CHECK(placed_long.height == 182);
     renderer::Surface long_surface = black(400, placed_long.height);
     kit::draw_question(canvas_on(long_surface), long_text);
     OA_CHECK(
-        hex_of(long_surface) == "7da66e918c9f4876f51565be49d1ee30783c858a30e6dda751d7e5b79afb3a22"
+        hex_of(long_surface) == "d3cd66bd47fa50c73e44492c3f2ae25799db1a539b535c6e42a3f129cdd356e8"
     );
 }
 
@@ -480,8 +476,8 @@ void by_colour_changes_only_the_byline() {
     bool recolored = false;
     for (int32_t y = 0; y < rect.height; ++y) {
         for (int32_t x = 0; x < rect.width; ++x) {
-            const kit::Colour was = pixel(before, x, y);
-            const kit::Colour now = pixel(after, x, y);
+            const Ink was = pixel(before, x, y);
+            const Ink now = pixel(after, x, y);
             if (was == kit::colour::text)
                 OA_CHECK(now == kit::colour::text);
             if (was == kit::colour::hint && now == kit::colour::lock)
@@ -498,7 +494,7 @@ void grips_take_their_colours() {
         {.held = true},
         {.disabled = true},
     };
-    const kit::Colour inks[] = {
+    const Ink inks[] = {
         kit::colour::quiet,
         kit::colour::text,
         kit::colour::accent,
@@ -566,5 +562,5 @@ int main() {
     grips_take_their_colours();
     questions_grow_by_their_items();
     std::puts("ui-kit-tag-icons passed");
-    return 0;
+    return oa::test::check_exit_status();
 }

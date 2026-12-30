@@ -55,7 +55,7 @@ percentage exists.
 
 ### Implementation notes
 
-- `give_to_ally` and `set_share_threshold` in `src/ui/console/src/commands.cpp`; `console_apply_rules` adds the
+- `give_to_ally` and `set_share_threshold` in `src/totala/ui/console/src/commands.cpp`; `console_apply_rules` adds the
   commands.
 - Tests: `ui-console` (`test_give_commands`).
 

@@ -28,6 +28,15 @@ names a recording past it, is a long replay (`oa/data/replays/long_replay.hpp`).
 Nothing of it is held: it is listed, imported and exported a piece at a time,
 and gives what the whole read gives.
 
+A game with recordings of its own passes a `ReplayReader` to `read_file`,
+`list_folder` and `scan`. It names the file endings that game writes, the
+ending hidden when a file of the same name and folder is listed, and `fill`,
+which reads one file into a `Replay`. A file `fill` reads but the game cannot
+play keeps its row and says why in `Replay::refusal`; a later scan reads it
+again, since a later build may play it. A file `fill` cannot read is damaged.
+`Replay::title` is what the row shows instead of the map. Without a reader
+only `.oademo` and `.tad` files are listed.
+
 ## Entry points
 
 `oa/data/replays/replays.hpp` (namespace `oa::data::replays`):
@@ -115,6 +124,8 @@ and gives what the whole read gives.
   sentence that says so. It never throws. A long replay is read to its end a
   piece at a time and copied a piece at a time; a long `.oademo` whose
   recording holds sector 6 is cleaned as an export cleans it and written again.
+  With a game's own reader (`ReplayReader`) it takes that game's files alone
+  and copies them as they are.
 - `oa/data/replays/long_replay.hpp` reads and exports replays a piece at a
   time. `ReplayFile` gives a file as a replay's source, read at offsets, or as
   a recording read in order; `ReplayOutput` writes a replay at offsets, or
@@ -128,6 +139,10 @@ and gives what the whole read gives.
   long), and otherwise cleaning it and compressing it a piece at a time at
   the level a game ends at. `write_replay_in_pieces` stores the cleaned
   recording of a `.tad` or replay file under a description the caller makes.
+- `oa/data/replays/scratch_file.hpp` gives an export a scratch file of its own in
+  `Recordings/.replays`, which every running copy of the game shares. The Library
+  removes those of a program that ended in the middle, an hour after their last
+  write (`remove_left_over_scratch_files`), each time it reads the folder.
 - `register_kind` adds a kind of game an extension records, with the English
   title the Library looks up and shows; `registered_kinds` lists them.
 - `oa/data/replays/feed.hpp` reads Core Prime's JSON list. `parse_replay_page`

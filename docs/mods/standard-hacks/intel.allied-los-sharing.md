@@ -61,10 +61,10 @@ Each machine works out its own view from the alliance rows every machine holds. 
 
 ### Implementation notes
 
-- The match side is in `src/sim/match-runtime/src/intel.cpp` (`Match::add_allied_sight_state`, `Match::follow_alliances_in_sight`, `Match::owner_allies`), `src/sim/match-runtime/src/match.cpp` (`Match::unit_visible`, `Match::sight_context`) and `src/sim/match-runtime/src/tick_detection.cpp` (`Match::scan_contacts`). The alliance rows it followed are kept as the match rule state `intel.allied-sight`, saved and restored with the game.
-- The stamps are (`SightContext::allied_vision`) in `src/sim/visibility-state/include/oa/sim/visibility_state.hpp` and `src/sim/visibility-state/src/visibility.cpp`.
+- The match side is in `src/totala/sim/match-runtime/src/intel.cpp` (`Match::add_allied_sight_state`, `Match::follow_alliances_in_sight`, `Match::owner_allies`), `src/totala/sim/match-runtime/src/match.cpp` (`Match::unit_visible`, `Match::sight_context`) and `src/totala/sim/match-runtime/src/tick_detection.cpp` (`Match::scan_contacts`). The alliance rows it followed are kept as the match rule state `intel.allied-sight`, saved and restored with the game.
+- The stamps are (`SightContext::allied_vision`) in `src/totala/sim/visibility-state/include/oa/sim/visibility_state.hpp` and `src/totala/sim/visibility-state/src/visibility.cpp`.
 - It reads the rules record field `rules.intel.allied_los_sharing.enabled`.
-- Tests: `match-intel` (`src/sim/match-runtime/tests/intel_test.cpp`: `allied_vision_shares_sight`, `allied_vision_sees_allied_units`, `allied_vision_follows_alliances`, `allied_vision_rule_state`, `allied_vision_merges_radar`, `allied_vision_needs_a_viewer_with_units`, `allied_vision_jams_in_each_pass`) and `visibility-state` (`src/sim/visibility-state/tests/visibility_test.cpp`: `allied_vision_stamps`, `allied_vision_keeps_last_ally`).
+- Tests: `match-intel` (`src/totala/sim/match-runtime/tests/intel_test.cpp`: `allied_vision_shares_sight`, `allied_vision_sees_allied_units`, `allied_vision_follows_alliances`, `allied_vision_rule_state`, `allied_vision_merges_radar`, `allied_vision_needs_a_viewer_with_units`, `allied_vision_jams_in_each_pass`) and `visibility-state` (`src/totala/sim/visibility-state/tests/visibility_test.cpp`: `allied_vision_stamps`, `allied_vision_keeps_last_ally`).
 
 ## Full configuration schema
 

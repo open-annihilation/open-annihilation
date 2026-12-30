@@ -1,0 +1,212 @@
+open-annihilation reference cases, format 1
+checksum 6e23a1d113c1d9da
+What the game does in fixed cases, for channels_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+alarm cases 7
+unused	clock_ticks	clock_high	frequency_slot	counter_slot	deadline	deadline_written	deadline_after	first_call	call_count
+22	12509	0	196864	197120	1251	0	0	0	2
+22	12509	0	196864	197120	1250	1	16250	2	3
+22	12509	0	196864	197120	1249	1	16250	5	3
+22	4294967286	4	196864	197120	0	1	-2147468649	8	3
+22	12509	0	196864	197120	0	1	16250	11	3
+22	0	5	196864	197120	-2147483648	1	-2147468648	14	3
+22	9	0	196864	197120	0	1	15000	17	3
+
+alarm calls 20
+called	argument_count	result	arguments
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	-3:0	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	-3:0	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	-3:0	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	-3:0	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	-3:0	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	-3:0	7	0	127
+
+category cases 4
+key	table_first	table_second	stored	count	classes	stored_written	stored_after
+0	0	0	73	2	1:0	1	-1
+0:10	0:0	0:5	73	2	1:0	1	1
+0:15	0:0	0:5	73	2	1:0	1	-1
+0:17	0:0	0:5	73	2	1:0	1	0
+
+free_handles cases 6
+name	game_count	game_slots[4]	match_ref	first_change	change_count	first_call	call_count
+case 0	-2	87	0	55	99	0:0	0	4	0	0
+case 1	0	87	0	55	99	0:0	4	0	0	0
+case 2	1	87	0	55	99	0:0	4	1	0	1
+case 3	3	87	0	55	99	0:0	5	1	1	3
+case 4	4	87	0	55	99	0:0	6	1	4	4
+shrink during release	4	44	53	52	51	0:0	7	1	8	1
+
+free_handles changes 8
+buffer	offset	value
+0	15992	0x00
+0	15993	0x00
+0	15994	0x00
+0	15995	0x00
+0	15992	0x00
+0	15992	0x00
+0	15992	0x00
+0	15992	0x00
+
+free_handles calls 9
+called	argument_count	result	arguments
+0	1	0	87
+0	1	0	87
+0	1	0	0
+0	1	0	55
+0	1	0	87
+0	1	0	0
+0	1	0	55
+0	1	0	99
+0	1	0	44
+
+stop_all cases 3
+game_device	match_ref	failed	first_call	call_count
+329	0:0	0	0	1
+329	0:0	1	1	0
+329	0:0	128	1	0
+
+stop_all calls 1
+called	argument_count	result	arguments
+0	1	0	329
+
+unit_alert cases 7
+actor	unit_definition	definition_side	side_delay	side_initial	clock_ticks	clock_high	frequency_slot	counter_slot	deadline	deadline_written	deadline_after	first_call	call_count
+0:0	1:0	2:0	0x3f000000	72	12509	0	196864	197120	1251	0	0	0	2
+0:0	1:0	2:0	0x3e008312	72	12509	0	196864	197120	1250	1	1375	2	3
+0:0	1:0	2:0	0x00000000	0	12509	0	196864	197120	1249	0	0	5	2
+0:0	1:0	2:0	0x3f800000	90	4294967286	4	196864	197120	0	1	-2147482649	7	3
+0:0	1:0	2:0	0xbe008312	76	12509	0	196864	197120	0	1	1124	10	3
+0:0	1:0	2:0	0x3e4ccccd	77	0	5	196864	197120	-2147483648	1	-2147483447	13	3
+0:0	1:0	2:0	0x3fa00000	78	9	0	196864	197120	0	1	1250	16	3
+
+unit_alert calls 19
+called	argument_count	result	arguments
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	2:132	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	2:132	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	2:132	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	2:132	7	0	127
+0	1	1	-2:0
+1	1	1	-2:0
+2	4	0	2:132	7	0	127
+
+weighted cases 13
+group	event	priority	volume	classes_count	classes_pools	pools_count	pools_first_name	weights_first	weights_second	choices_lazy	choices_index	thread_seed	bank	first_change	change_count	first_call	call_count
+-1	1:5	6	113	2	2:0	2	1:0	0x3f800000	0x3f800000	1:15	25	1	0:0	0	0	0	0
+1	0	6	113	2	2:0	2	1:0	0x3f800000	0x3f800000	1:15	25	1	0:0	0	3	0	2
+1	1:10	6	113	2	2:0	2	1:0	0x3f800000	0x3f800000	1:15	25	1	0:0	3	3	2	2
+1	1:5	6	113	2	2:0	0	1:0	0x3f800000	0x3f800000	1:15	25	1	0:0	6	0	4	0
+1	1:5	6	113	2	2:0	2	1:0	0x3f800000	0x3f800000	1:15	25	1	0:0	6	3	4	2
+1	1:5	6	113	2	2:0	2	1:0	0x3f800000	0x3f800000	1:15	25	10000	0:0	9	8	6	4
+1	1:5	6	113	2	2:0	2	1:0	0x3f800000	0x3f800000	0	25	10000	0:0	17	4	10	2
+1	1:0	6	113	2	2:0	2	1:0	0x3f800000	0x3f800000	1:15	25	10000	0:0	21	4	12	2
+1	1:5	6	113	2	2:0	2	1:0	0x3e800000	0x3fe00000	1:15	25	5500	0:0	25	8	14	4
+1	1:5	6	113	2	2:0	1	1:0	0x3f800000	0x3f800000	1:15	25	10000	0:0	33	4	18	2
+1	1:5	6	113	2	2:0	2	1:0	0x3f800000	0x3f800000	1:15	25	0	0:0	37	3	20	2
+0	1:5	6	113	2	2:0	2	1:0	0x3f800000	0x3f800000	0	25	1	0:0	40	3	22	2
+1	1:5	6	113	2	2:0	2	1:5	0x3f800000	0x3f800000	1:15	25	1	0:0	43	3	24	2
+
+weighted changes 46
+buffer	offset	value
+5	20	0xc0
+5	21	0xe2
+5	22	0x29
+5	20	0xc0
+5	21	0xe2
+5	22	0x29
+5	20	0xc0
+5	21	0xe2
+5	22	0x29
+4	16	0x00
+4	17	0x00
+4	19	0x00
+4	20	0x51
+5	20	0x93
+5	21	0x69
+5	22	0xb6
+5	23	0x7f
+5	20	0x93
+5	21	0x69
+5	22	0xb6
+5	23	0x7f
+5	20	0x93
+5	21	0x69
+5	22	0xb6
+5	23	0x7f
+4	16	0x00
+4	17	0x00
+4	19	0x00
+4	20	0x00
+5	20	0x4f
+5	21	0x4e
+5	22	0x4f
+5	23	0x46
+5	20	0x93
+5	21	0x69
+5	22	0xb6
+5	23	0x7f
+5	20	0xc3
+5	21	0x9e
+5	22	0x26
+5	20	0xc0
+5	21	0xe2
+5	22	0x29
+5	20	0xc0
+5	21	0xe2
+5	22	0x29
+
+weighted calls 26
+called	argument_count	result	arguments
+0	0	5:0
+3	4	1	11	6	0	113
+0	0	5:0
+3	4	1	11	6	0	113
+0	0	5:0
+3	4	1	71	6	0	113
+0	0	5:0
+1	2	81	0	1:15
+2	1	0	1:15
+3	4	1	81	6	0	113
+0	0	5:0
+3	4	1	25	6	0	113
+0	0	5:0
+3	4	1	11	6	0	113
+0	0	5:0
+1	2	0	0	1:15
+2	1	0	1:15
+3	4	1	0	6	0	113
+0	0	5:0
+3	4	1	71	6	0	113
+0	0	5:0
+3	4	1	71	6	0	113
+0	0	5:0
+3	4	1	71	6	0	113
+0	0	5:0
+3	4	1	11	6	0	113

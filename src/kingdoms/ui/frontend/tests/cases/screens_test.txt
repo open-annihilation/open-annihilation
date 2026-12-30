@@ -1,0 +1,827 @@
+open-annihilation reference cases, format 1
+checksum d502c6a46fcefcda
+What the game does in fixed cases, for screens_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+clear_screen_file cases 2
+name	self	result	first_change	change_count
+filled	0:0	0:0	0	8
+again	0:0	0:0	8	8
+
+clear_screen_file changes 16
+buffer	offset	value
+0	0	0x00
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+0	0	0x00
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+
+expand_help_newlines cases 6
+name	line_arg	first_change	change_count
+plain	0:0	0	0
+one	0:0	0	2
+two	0:0	2	4
+keep	0:0	6	2
+lone	0:0	8	0
+empty	0:0	8	0
+
+expand_help_newlines changes 8
+buffer	offset	value
+0	0	0x0d
+0	1	0x0a
+0	0	0x0d
+0	1	0x0a
+0	2	0x0d
+0	3	0x0a
+0	1	0x0d
+0	2	0x0a
+
+help_keyword_token cases 4
+name	key_arg	body_arg	kept0	kept1	kept2	kept3	kept4	kept5	kept6	kept7	kept8	kept9	kept10	kept11	kept12	kept13	kept14	kept15	kept16	kept17	kept18	kept19	kept20	kept21	kept22	kept23	kept24	kept25	kept26	kept27	kept28	kept29	kept30	kept31	result	kept0_written	kept0_after	kept1_written	kept1_after	kept2_written	kept2_after	kept3_written	kept3_after	kept4_written	kept4_after	kept5_written	kept5_after	kept6_written	kept6_after	kept7_written	kept7_after	kept8_written	kept8_after	kept9_written	kept9_after	kept10_written	kept10_after	kept11_written	kept11_after	kept12_written	kept12_after	kept13_written	kept13_after	kept14_written	kept14_after	kept15_written	kept15_after	kept16_written	kept16_after	kept17_written	kept17_after	kept18_written	kept18_after	kept19_written	kept19_after	kept20_written	kept20_after	kept21_written	kept21_after	kept22_written	kept22_after	kept23_written	kept23_after	kept24_written	kept24_after	kept25_written	kept25_after	kept26_written	kept26_after	kept27_written	kept27_after	kept28_written	kept28_after	kept29_written	kept29_after	kept30_written	kept30_after	kept31_written	kept31_after	first_change	change_count	first_call	call_count
+enter	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12700694	1	1702129253	1	1866989682	1	561603703	1	1668506880	1	1702445603	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	0	2
+esc	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12700705	1	1702129253	1	1866989682	1	561603703	1	1668506880	1	1702445568	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	3	3	2	4
+miss	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12700688	1	1702129152	1	1699217522	1	7302252	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6	3	6	3
+case	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12700694	1	1702129253	1	1766326386	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	3	9	2
+
+help_keyword_token changes 12
+buffer	offset	value
+2	24	0x1d
+2	25	0xcc
+2	26	0xc1
+2	24	0x24
+2	25	0xcc
+2	26	0xc1
+2	24	0x1b
+2	25	0xcc
+2	26	0xc1
+2	24	0x18
+2	25	0xcc
+2	26	0xc1
+
+help_keyword_token calls 11
+called	argument_count	result	arguments
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+
+count_opening_dialog cases 5
+name	dialog_arg	dialog_enabled	dialog_count_when_open	open_dialogs_written	open_dialogs_after	counted_dialogs_written	counted_dialogs_after	first_change	change_count	first_call	call_count
+showing	0:0	0	0	0	0	0	0	0	1	0	1
+hidden	0:0	0	0	1	6	0	0	1	1	1	1
+both	0:0	0	1	1	6	1	8	2	1	2	2
+second_showing	0:0	0	1	1	6	0	0	3	1	4	2
+visible	0:0	0	1	0	0	0	0	4	1	6	2
+
+count_opening_dialog changes 5
+buffer	offset	value
+0	20	0x01
+0	20	0x01
+0	20	0x01
+0	20	0x01
+0	20	0x01
+
+count_opening_dialog calls 8
+called	argument_count	result	arguments
+0	1	1	0:0
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+0	1	0	0:0
+0	1	1	0:0
+0	1	1	0:0
+0	1	1	0:0
+
+click_control cases 2
+name	control_arg	window_methods	window_left	window_top	table_press	table_release	first_call	call_count
+origin	0:0	1:0	11	22	9131536	13993744	0	2
+absent	0	0	0	0	0	0	2	0
+
+click_control calls 2
+called	argument_count	result	arguments
+0	2	0	0:0	-2:0
+1	2	0	0:0	-2:0
+
+build_empty_panel cases 1
+name	self	result	first_change	change_count	first_call	call_count
+filled	0:0	0:0	0	30	0	1
+
+build_empty_panel changes 30
+buffer	offset	value
+0	0	0x10
+0	1	0x7d
+0	2	0x95
+0	3	0x00
+0	121	0x38
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	136	0x00
+0	137	0x38
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	152	0x00
+
+build_empty_panel calls 1
+called	argument_count	result	arguments
+0	1	0	0:0
+
+open_named_screen_file cases 1
+name	self	path	result	first_change	change_count	first_call	call_count
+empty	0:0	1:0	0:0	0	8	0	1
+
+open_named_screen_file changes 8
+buffer	offset	value
+0	0	0x00
+0	1	0x00
+0	2	0x00
+0	3	0x00
+0	4	0x00
+0	5	0x00
+0	6	0x00
+0	7	0x00
+
+open_named_screen_file calls 1
+called	argument_count	result	arguments
+0	2	0	0:0	1:0
+
+build_panel_from_file cases 2
+name	self	path	flag	result	first_change	change_count	first_call	call_count
+low	0:0	1:0	1	0:0	0	30	0	2
+high	0:0	1:0	16777216	0:0	30	30	2	2
+
+build_panel_from_file changes 60
+buffer	offset	value
+0	0	0x10
+0	1	0x7d
+0	2	0x95
+0	3	0x00
+0	121	0x00
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	136	0x00
+0	137	0x00
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	152	0x00
+0	0	0x10
+0	1	0x7d
+0	2	0x95
+0	3	0x00
+0	121	0x01
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	136	0x00
+0	137	0x01
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	152	0x00
+
+build_panel_from_file calls 4
+called	argument_count	result	arguments
+0	1	0	0:0
+1	3	0	0:0	1:0	1
+0	1	0	0:0
+1	3	0	0:0	1:0	16777216
+
+build_empty_dialog cases 2
+name	self	first	second	third	result	first_change	change_count	first_call	call_count
+ones	0:0	1	1	1	0:0	0	38	0	2
+high	0:0	16777216	2	3	0:0	38	38	2	2
+
+build_empty_dialog changes 76
+buffer	offset	value
+0	0	0x10
+0	1	0xba
+0	2	0xe6
+0	3	0x00
+0	121	0x00
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	136	0x00
+0	137	0x00
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	152	0x00
+0	153	0x01
+0	154	0x01
+0	155	0x4d
+0	156	0x00
+0	157	0x00
+0	158	0x00
+0	159	0x01
+0	160	0x01
+0	0	0x10
+0	1	0xba
+0	2	0xe6
+0	3	0x00
+0	121	0x01
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	136	0x00
+0	137	0x01
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	152	0x00
+0	153	0x00
+0	154	0x02
+0	155	0x4d
+0	156	0x00
+0	157	0x00
+0	158	0x00
+0	159	0x01
+0	160	0x03
+
+build_empty_dialog calls 4
+called	argument_count	result	arguments
+0	1	0	0:0
+1	5	77	0:1	0	0	0	128
+0	1	0	0:0
+1	5	77	0:2	0	0	0	128
+
+build_dialog_from_file cases 1
+name	self	path	flag	place	dismiss	result	first_change	change_count	first_call	call_count
+ones	0:0	1:0	1	1	1	0:0	0	38	0	3
+
+build_dialog_from_file changes 38
+buffer	offset	value
+0	0	0x10
+0	1	0xba
+0	2	0xe6
+0	3	0x00
+0	121	0x00
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	136	0x00
+0	137	0x00
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	152	0x00
+0	153	0x01
+0	154	0x01
+0	155	0x4d
+0	156	0x00
+0	157	0x00
+0	158	0x00
+0	159	0x01
+0	160	0x01
+
+build_dialog_from_file calls 3
+called	argument_count	result	arguments
+0	1	0	0:0
+1	2	0	0:0	1:0
+2	5	77	0:0	0	0	0	128
+
+ui_submit_help_line cases 1
+name	self	path	flag	first_change	change_count	first_call	call_count
+plain	0:0	1:0	0	0	1	0	17
+
+ui_submit_help_line changes 1
+buffer	offset	value
+0	20	0x01
+
+ui_submit_help_line calls 17
+called	argument_count	result	arguments
+0	2	0	-2:0	1:0
+1	2	0	0	-2:0
+2	2	0	0:0	0
+3	3	0	0:0	-3:0	-3:0
+4	2	0	0:0	0
+5	1	0	0:0
+6	1	0	0
+7	3	2:0	0	2779096485	-2:0
+8	2	2:0	-3:0	2:0
+9	3	0	0:121	0	1
+8	2	2:0	-3:0	2:0
+9	3	0	0:137	0	1
+10	1	0	2:0
+11	2	0	0:0	0
+5	1	0	0:0
+12	1	0	0
+13	1	0	-2:0
+
+ui_commit_help_text cases 1
+name	self	path	open_count	counted	open_count_written	open_count_after	counted_written	counted_after	first_call	call_count
+plain	0:0	1:0	5	7	1	6	0	0	0	20
+
+ui_commit_help_text calls 20
+called	argument_count	result	arguments
+0	2	0	-2:0	20
+1	2	0	-2:0	1:0
+2	2	0	0	-2:0
+3	2	0	0:0	0
+4	3	0	0:0	-3:0	-3:0
+5	2	0	0:0	0
+6	1	0	0:0
+7	1	0	0:0
+8	1	0	0
+9	3	2:0	0	0	-2:0
+10	2	2:0	-3:0	2:0
+11	3	0	0:121	0	1
+10	2	2:0	-3:0	2:0
+11	3	0	0:137	0	1
+12	1	0	2:0
+13	2	0	0:0	0
+7	1	0	0:0
+14	1	0	0
+15	1	0	-2:0
+16	2	0	-2:0	0:137
+
+open_widget_file cases 1
+name	self	path	result	first_change	change_count	first_call	call_count
+empty	0:0	1:0	0:0	0	4	0	3
+
+open_widget_file changes 4
+buffer	offset	value
+0	0	0x00
+0	1	0x00
+0	2	0x00
+0	3	0x00
+
+open_widget_file calls 3
+called	argument_count	result	arguments
+0	2	0	-2:0	1:0
+1	2	0	0	0
+2	1	0	-2:0
+
+build_help_static cases 1
+name	self	replaced	source_methods	result	first_change	change_count	first_call	call_count
+live	0:0	1:0	2:0	0:0	0	4	0	12
+
+build_help_static changes 4
+buffer	offset	value
+0	0	0x10
+0	1	0x3d
+0	2	0xcd
+0	3	0x00
+
+build_help_static calls 12
+called	argument_count	result	arguments
+0	1	0	0:0
+1	3	0	-2:0	-2:0	0
+2	2	0	-2:0	0
+3	3	0	92	-2:0	1:0
+4	2	0	-2:0	-2:0
+5	2	0	0:0	-2:0
+6	2	0	0:0	0
+7	3	0	0:0	-3:0	0
+8	1	0	1:0
+9	2	0	1:0	1
+10	1	0	-2:0
+11	1	0	-2:0
+
+ui_bind_interface_options cases 1
+name	self	parent	options	result	first_change	change_count	first_call	call_count
+bound	0:0	1:0	8	0:0	0	75	0	20
+
+ui_bind_interface_options changes 75
+buffer	offset	value
+0	0	0x10
+0	1	0x6a
+0	2	0xa6
+0	3	0x00
+0	121	0x38
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	136	0x00
+0	137	0x38
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	152	0x00
+0	153	0x08
+0	154	0x00
+0	155	0x00
+0	156	0x00
+0	157	0x00
+0	158	0x12
+0	159	0x00
+0	160	0x38
+0	161	0x00
+0	162	0x12
+0	163	0x00
+0	164	0x38
+0	165	0x00
+0	166	0x12
+0	167	0x00
+0	168	0x38
+0	169	0x00
+0	170	0x12
+0	171	0x00
+0	172	0x38
+0	173	0x00
+0	174	0x12
+0	175	0x00
+0	176	0x38
+0	177	0x00
+0	178	0x12
+0	179	0x00
+0	180	0x38
+0	181	0x00
+0	182	0x12
+0	183	0x00
+0	184	0x38
+0	185	0x00
+0	186	0x12
+0	187	0x00
+0	188	0x38
+0	189	0x00
+0	190	0x12
+0	191	0x00
+0	192	0x38
+0	193	0x00
+0	194	0x12
+0	195	0x00
+0	196	0x38
+2	129	0x01
+
+ui_bind_interface_options calls 20
+called	argument_count	result	arguments
+0	1	0	0:0
+1	3	0	0:0	-3:0	1
+2	3	2:0	1:0	-3:0	-3:0
+3	2	0	0:0	2:0
+4	3	0	0:0	0	0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+5	2	0	2:0	20
+5	2	0	2:0	63
+5	2	0	2:0	20
+5	2	0	2:0	20
+6	1	0	0:0
+
+ui_open_sound_options cases 1
+name	self	parent	options	result	first_change	change_count	first_call	call_count
+bound	0:0	1:0	9	0:0	0	59	0	11
+
+ui_open_sound_options changes 59
+buffer	offset	value
+0	0	0x10
+0	1	0x48
+0	2	0xa9
+0	3	0x00
+0	121	0x38
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	136	0x00
+0	137	0x38
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	152	0x00
+0	153	0x09
+0	154	0x00
+0	155	0x00
+0	156	0x00
+0	157	0x00
+0	158	0x12
+0	159	0x00
+0	160	0x38
+0	161	0x00
+0	162	0x12
+0	163	0x00
+0	164	0x38
+0	165	0x00
+0	166	0x12
+0	167	0x00
+0	168	0x38
+0	169	0x00
+0	170	0x12
+0	171	0x00
+0	172	0x38
+0	173	0x00
+0	174	0x00
+0	175	0x80
+0	176	0x42
+0	177	0x00
+0	178	0x00
+0	179	0xc8
+0	180	0x42
+2	129	0x01
+
+ui_open_sound_options calls 11
+called	argument_count	result	arguments
+0	1	0	0:0
+1	3	0	0:0	-3:0	1
+2	3	2:0	1:0	-3:0	-3:0
+3	2	0	0:0	2:0
+4	3	0	0:0	0	0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+2	3	2:0	0:0	-3:0	-3:0
+5	2	0	2:0	100
+6	1	0	0:0
+
+build_key_bindings cases 1
+name	self	parent	result	first_change	change_count	first_call	call_count
+empty	0:0	0	0:0	0	18	0	14
+
+build_key_bindings changes 18
+buffer	offset	value
+0	0	0x10
+0	1	0x78
+0	2	0xd1
+0	3	0x00
+0	153	0x10
+0	154	0x9d
+0	155	0xd9
+0	156	0x00
+0	161	0x10
+0	162	0xb3
+0	163	0xab
+0	164	0x00
+0	245	0x10
+0	246	0xd3
+0	247	0xbf
+0	248	0x00
+1	23	0x01
+1	150	0x01
+
+build_key_bindings calls 14
+called	argument_count	result	arguments
+0	3	0	0:0	-3:0	1
+1	1	0	0:245
+2	3	0	0:153	0:165	0
+3	2	0	0:165	0
+4	3	1:0	0	-3:0	-3:0
+5	2	0	0:0	1:0
+6	3	0	0:0	0	0
+4	3	1:0	0:0	-3:0	-3:0
+7	3	0	0:0	0:161	1:0
+4	3	1:0	1:0	-3:0	-3:0
+4	3	1:0	0:0	-3:0	-3:0
+8	1	0	1:0
+9	1	0	0
+10	2	0	1:0	0
+
+panel_key cases 10
+name	dialog_ref	key_event	dialog_enter_characters	dialog_enter_length	dialog_escape_characters	dialog_escape_length	dialog_kept	event_code	result	first_call	call_count
+no event	0:0	0	0	0	0	0	0	0	0	0	0
+other key is forwarded	0:0	1:0	0	2	0	6	1	65	42	0	1
+enter with no name is forwarded	0:0	1:0	0	0	0	6	1	13	42	1	1
+enter with kept clear	0:0	1:0	2:0	2	0	0	0	13	42	2	3
+enter presses the named child	0:0	1:0	2:0	2	0	0	1	13	42	5	3
+enter with a one-character name presses	0:0	1:0	2:8	1	0	0	1	13	42	8	3
+escape with no name is forwarded	0:0	1:0	0	2	0	0	1	27	42	11	1
+escape presses when kept is clear	0:0	1:0	0	0	2:16	6	0	27	42	12	3
+a missing child is still pressed	0:0	1:0	2:0	2	0	0	1	13	42	15	3
+forward result	0:0	1:0	0	0	0	0	0	9	7	18	1
+
+panel_key calls 19
+called	argument_count	result	arguments
+2	2	42	0:0	1:0
+2	2	42	0:0	1:0
+0	3	3:0	0:0	2:0	0
+1	1	0	3:0
+2	2	42	0:0	1:0
+0	3	3:0	0:0	2:0	0
+1	1	0	3:0
+2	2	42	0:0	1:0
+0	3	3:0	0:0	2:8	0
+1	1	0	3:0
+2	2	42	0:0	1:0
+2	2	42	0:0	1:0
+0	3	3:0	0:0	2:16	0
+1	1	0	3:0
+2	2	42	0:0	1:0
+0	3	0	0:0	2:0	0
+1	1	0	0
+2	2	42	0:0	1:0
+2	2	263	0:0	1:0
+
+binding_row cases 4
+self	key_arg	action_arg	page_stream	page_status	page_source	source_table	label_table	first_call	call_count
+0:0	5:0	6:0	1:0	0	2:0	3:0	3:0	0	8
+0:0	0	6:0	1:0	2	2:0	3:0	3:0	8	7
+0:0	5:0	6:0	1:0	4	2:0	3:0	3:0	15	7
+0:0	5:0	6:0	1:0	1	2:0	3:0	3:0	22	8
+
+binding_row calls 30
+called	argument_count	result	arguments
+0	5	0	2:0	-2:0	0	0	1
+1	3	0	-2:0	0:153	-2:0
+2	3	7:0	4:0	-3:0	-3:0
+2	3	7:0	4:0	-3:0	-3:0
+3	3	0	7:0	5:0	1
+3	3	0	7:0	6:0	1
+2	3	8:0	0:0	-3:0	-3:0
+4	2	0	8:0	4:0
+1	3	0	-2:0	0:153	-2:0
+2	3	7:0	4:0	-3:0	-3:0
+2	3	7:0	4:0	-3:0	-3:0
+3	3	0	7:0	0	1
+3	3	0	7:0	6:0	1
+2	3	8:0	0:0	-3:0	-3:0
+4	2	0	8:0	4:0
+1	3	0	-2:0	0:153	-2:0
+2	3	7:0	4:0	-3:0	-3:0
+2	3	7:0	4:0	-3:0	-3:0
+3	3	0	7:0	5:0	1
+3	3	0	7:0	6:0	1
+2	3	8:0	0:0	-3:0	-3:0
+4	2	0	8:0	4:0
+0	5	0	2:0	-2:0	0	0	1
+1	3	0	-2:0	0:153	-2:0
+2	3	7:0	4:0	-3:0	-3:0
+2	3	7:0	4:0	-3:0	-3:0
+3	3	0	7:0	5:0	1
+3	3	0	7:0	6:0	1
+2	3	8:0	0:0	-3:0	-3:0
+4	2	0	8:0	4:0
+
+interface_labels cases 2
+self	page_choices	page_value0	page_value1	page_value2	page_value3	settings_chat	settings_left	settings_delay	settings_lines	settings_scroll	settings_speed	widget_methods	first_call	call_count
+0:0	1:0	2:0	2:0	2:0	2:0	1	0	0	9	19	25	3:0	0	10
+0:0	1:0	2:0	2:0	2:0	2:0	0	1	20	0	1	0	3:0	10	11
+
+interface_labels calls 21
+called	argument_count	result	arguments
+0	2	0	0	25
+0	2	0	0	18
+0	2	0	0	0
+0	2	0	0	9
+1	3	0	2:0	-2:0	0
+1	3	0	2:0	-2:0	0
+1	3	0	2:0	-2:0	0
+1	3	0	2:0	-2:0	0
+3	2	0	0	4
+3	2	0	0	4
+0	2	0	0	0
+0	2	0	0	0
+0	2	0	0	20
+0	2	0	0	0
+1	3	0	2:0	-2:0	0
+1	3	0	2:0	-2:0	0
+1	3	0	2:0	-2:0	0
+2	1	4:0	-3:0
+1	3	0	2:0	4:0	0
+3	2	0	0	3
+3	2	0	0	3

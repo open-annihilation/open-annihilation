@@ -9,6 +9,7 @@
 // (anims/<unit>_gadget.gaf) is not copied: its sequences are named after the
 // built units, so the file under the new name would draw nothing.
 #include "clone.hpp"
+#include "oa/base/text.hpp"
 
 #include "oa/data/field_schema.hpp"
 #include "oa/data/mutators/allow_list.hpp"
@@ -37,6 +38,9 @@
 #include <vector>
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace tdf = oa::formats::tdf;
 namespace fields = oa::data::field_schema;
 namespace rules = oa::data::mutation_rules;
@@ -129,17 +133,6 @@ unsigned char fold_byte(unsigned char byte) noexcept {
     if (byte >= 'A' && byte <= 'Z')
         return static_cast<unsigned char>(byte - 'A' + 'a');
     return byte;
-}
-
-bool same_text(std::string_view left, std::string_view right) noexcept {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t index = 0; index < left.size(); ++index) {
-        if (fold_byte(static_cast<unsigned char>(left[index])) !=
-            fold_byte(static_cast<unsigned char>(right[index])))
-            return false;
-    }
-    return true;
 }
 
 bool is_separator(unsigned char byte) noexcept {
@@ -360,7 +353,7 @@ bool precheck_fields(
             );
             return false;
         }
-        if (weapons && same_text(key, "id")) {
+        if (weapons && iequals(key, "id")) {
             error = request_error(weapons, source, name, "ID is set by the clone");
             return false;
         }
@@ -413,7 +406,7 @@ FieldNow field_now(const tdf::Block* block, std::string_view key) {
     const uint32_t count = tdf::property_count(block);
     for (uint32_t index = 0; index < count; ++index) {
         const char* stored = tdf::property_key_at(block, static_cast<int32_t>(index));
-        if (stored == nullptr || !same_text(stored, trimmed))
+        if (stored == nullptr || !iequals(stored, trimmed))
             continue;
         now.present = true;
         now.key = stored;
@@ -1333,7 +1326,7 @@ int clone_collection(
             bill_bytes(units, final_text->size() - body.size());
     }
     std::string asked_name;
-    if (!same_text(name, stored_name))
+    if (!iequals(name, stored_name))
         asked_name = name;
     publish(
         collections,
@@ -1352,9 +1345,9 @@ int clone_collection(
 bool clone_names_unit(std::string_view asked, std::string_view unit) {
     if (asked.empty() || unit.empty())
         return false;
-    if (same_text(asked, unit))
+    if (iequals(asked, unit))
         return true;
-    if (unit.size() <= asked.size() || !same_text(unit.substr(0, asked.size()), asked))
+    if (unit.size() <= asked.size() || !iequals(unit.substr(0, asked.size()), asked))
         return false;
     for (std::size_t index = asked.size(); index < unit.size(); ++index) {
         const unsigned char byte = static_cast<unsigned char>(unit[index]);
@@ -1371,14 +1364,14 @@ bool clone_build_page(std::string_view path, std::string_view gui_folder, std::s
     const std::string_view folder =
         slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash);
     const std::string_view file = slash == std::string_view::npos ? path : path.substr(slash + 1);
-    if (!same_text(folder, gui_folder))
+    if (!iequals(folder, gui_folder))
         return false;
     constexpr std::string_view extension = ".GUI";
     if (file.size() <= extension.size() ||
-        !same_text(file.substr(file.size() - extension.size()), extension))
+        !iequals(file.substr(file.size() - extension.size()), extension))
         return false;
     const std::string_view stem = file.substr(0, file.size() - extension.size());
-    if (stem.size() <= unit.size() || !same_text(stem.substr(0, unit.size()), unit))
+    if (stem.size() <= unit.size() || !iequals(stem.substr(0, unit.size()), unit))
         return false;
     for (std::size_t index = unit.size(); index < stem.size(); ++index) {
         const unsigned char byte = static_cast<unsigned char>(stem[index]);

@@ -42,6 +42,7 @@ inline constexpr std::string_view interface_words[] = {
     words::empty_brains,
     words::load_built_in_title,
     words::saved_with_missing,
+    words::saved_with_failed,
     words::built_in_takes_seats,
     words::load_built_in_button,
 };

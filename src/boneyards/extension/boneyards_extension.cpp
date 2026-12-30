@@ -15,13 +15,13 @@
 // Page, a failed launched join). The strip's MULTI calls
 // answer_multiplayer_entry, so a demo with no multiplayer map still shows
 // that notice.
-#include "boneyards_data.hpp"
 #include "boneyards_exit_prompt.hpp"
 #include "boneyards_launch.hpp"
 #include "boneyards_launch_check.hpp"
 #include "boneyards_menu_check.hpp"
 #include "boneyards_options.hpp"
 #include "boneyards_report.hpp"
+#include "boneyards_words.hpp"
 #include "console_state.hpp"
 #include "expansion_folder.hpp"
 #include "shipped_archive.hpp"
@@ -30,7 +30,7 @@
 #include "oa/app/check_host.hpp"
 #include "oa/app/expansion_entry.hpp"
 #include "oa/app/extension.hpp"
-#include "oa/app/game_directory.hpp"
+#include "oa/app/game_files/game_directory.hpp"
 #include "oa/app/netgame/extension_api.hpp"
 #include "oa/boneyards/console/menu_entry.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
@@ -61,6 +61,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <optional>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -103,8 +104,16 @@
 // do these consoles, the frame and the war map. spoken_updates_open, which
 // this module asks before it composes a spoken line, is the same version.
 // This extension table fills no new hook. None of 15 to 21 is a hook
-// this module fills.
-constexpr uint32_t kExtensionApiVersionFollowed = 22;
+// this module fills. Version 23: the kit's colour tokens read the active
+// tone set. It is not a hook, and this module does not select one.
+// Version 24 moves take_option, check_options, switch_handler, text,
+// startup, ready, shutdown, frame and release_runtime onto the shell
+// table. This module fills both tables. No hook was added.
+// Version 25 moves RGB drawing into the kit and keeps both hook tables.
+// Version 26 adds focus_chosen and dialog_opened to ScreenServices.
+// Version 28: the kit's colour tokens name tones, and the canvas an extension
+// is handed carries the table they are read from. No hook was added.
+constexpr uint32_t kExtensionApiVersionFollowed = 28;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "
@@ -2047,6 +2056,18 @@ void release_boneyards_text_fonts(oa::boneyards::console::StatusWidget* widget) 
     g_page_font_library = nullptr;
 }
 
+/// Puts the faces of the language shown on the pages' text faces.
+///
+/// @param stack the pages' text faces
+/// @param[in,out] generation the faces the stack holds; empty before it took any
+/// @return true when they changed; false without a runtime
+bool follow_page_language(
+    oa::platform::text_font::FontStack* stack, std::optional<uint64_t>& generation
+) {
+    return g_player_folder_runtime != nullptr &&
+           follow_language_fonts(*g_player_folder_runtime, stack, generation);
+}
+
 /// Names the analogue atlas beside the bundled fonts.
 ///
 /// The folder is the one SDL_GetBasePath() names, as for the pages' fonts:
@@ -2135,7 +2156,7 @@ void place_focused_text_field(void* host, int x, int y, int width, int height, i
 /// @param context unused
 /// @return the facts
 DataFacts played_data_facts(void*) {
-    DataFacts facts{};
+    DataFacts facts{.words = kBoneyardsDataWords};
     if (g_player_folder_runtime == nullptr)
         return facts;
     try {
@@ -2156,7 +2177,7 @@ DataFacts played_data_facts(void*) {
         facts.stock_file = files.file;
         facts.stock_folder = files.folder;
     } catch (const std::exception&) {
-        facts = DataFacts{};
+        facts = DataFacts{.words = kBoneyardsDataWords};
         facts.unreadable = true;
     }
     return facts;
@@ -2191,7 +2212,8 @@ bool answer_strip_multiplayer(void* /*user*/) {
 ///
 /// @param context Extension context (unused).
 /// @param runtime The runtime being built.
-void startup(void* /*context*/, Runtime& runtime) {
+void startup(void* /*context*/, ShellSession* session) {
+    Runtime& runtime = session_runtime(session);
     g_quiet_load = false;
     // Before the loop, so the inactive-loop check does not release after its
     // first frames, while the login console is still opening. Only when a
@@ -2250,6 +2272,8 @@ void startup(void* /*context*/, Runtime& runtime) {
     oa::boneyards::console::boneyards_status_widget_set_font_lifetime(
         install_boneyards_text_fonts, release_boneyards_text_fonts
     );
+    // The pages draw a language pack's letters from the pack's own faces.
+    oa::boneyards::html::page_fonts_follow(follow_page_language);
     install_analogue_atlas();
     boneyards_console_set_text_field_place(place_focused_text_field);
     // The faces that travel with the game, and the player's text settings.
@@ -2315,7 +2339,10 @@ void register_screens(void* /*context*/, ScreenRegistry* registry) {
     if constexpr (self_checks_built) {
         if (boneyards_options().boneyards_launch)
             register_boneyards_launch_check(
-                registry, *boneyards_options().boneyards_launch, boneyards_options().launch_for_fun
+                registry,
+                *boneyards_options().boneyards_launch,
+                boneyards_options().launch_for_fun,
+                boneyards_options().launch_names
             );
         if (boneyards_options().boneyards_features)
             register_boneyards_features_check(registry, *boneyards_options().boneyards_features);
@@ -2377,7 +2404,8 @@ void check_multiplayer_menu(void* /*context*/, [[maybe_unused]] Runtime& runtime
 ///              after_pump does nothing.
 ///              presented, the call after the frame is shown, reads the
 ///              presented frame when --check-boneyards-overlay is set.
-void frame(void* /*context*/, Runtime& runtime, FrameStage stage) {
+void frame(void* /*context*/, ShellSession* session, FrameStage stage) {
+    Runtime& runtime = session_runtime(session);
     // A quiet saved-game load has no Boneyards window and no login, so this
     // pump does nothing.
     if (g_quiet_load)
@@ -2469,7 +2497,7 @@ void match_game(void* /*context*/, oa::Game& /*game*/) {
 /// @param runtime The running app.
 /// @param event What happened to the match.
 void match_event(void* /*context*/, Runtime& runtime, MatchEvent event) {
-    // boneyards_match_event_leaves knows these values. A reorder has to change it.
+    // boneyards_match_event_ends knows these values. A reorder has to change it.
     static_assert(static_cast<uint8_t>(MatchEvent::finished) == 0);
     static_assert(static_cast<uint8_t>(MatchEvent::torn_down) == 1);
     static_assert(static_cast<uint8_t>(MatchEvent::left) == 2);
@@ -2485,7 +2513,7 @@ void match_event(void* /*context*/, Runtime& runtime, MatchEvent event) {
     // way out.
     if (event == MatchEvent::finished || event == MatchEvent::left)
         oa::boneyards::screens::mark_after_battle_recorded(battle_has_recording(runtime));
-    if (boneyards_match_event_leaves(static_cast<uint8_t>(event)))
+    if (boneyards_match_event_ends(static_cast<uint8_t>(event)))
         boneyards_match_ended();
 }
 
@@ -2515,11 +2543,13 @@ const char* return_label(void* /*context*/) {
 /// @param context Extension context (unused).
 /// @param runtime The runtime being destroyed. Only its address is used, to
 ///                drop the player-folder query and the file reader that name it.
-void release_runtime(void* /*context*/, Runtime& runtime) {
+void release_runtime(void* /*context*/, ShellSession* session) {
+    Runtime& runtime = session_runtime(session);
     boneyards_runtime_released();
     oa::boneyards::console::boneyards_console_set_driver_note(nullptr);
     g_lobby_seen = {};
     if (g_player_folder_runtime == &runtime) {
+        oa::boneyards::html::page_fonts_follow(nullptr);
         set_extension_window_source(runtime, &g_player_folder_runtime, nullptr);
         g_player_folder_runtime = nullptr;
         oa::boneyards::screens::profile_on_unit_limit(nullptr);
@@ -2552,25 +2582,27 @@ void register_expansion_overlay() {
 
 } // namespace oa::app
 
-/// Fills the Boneyards' extension table (its oa_add_extension INIT) and network play's hooks.
+/// Fills the Boneyards' Total Annihilation table (its oa_add_extension INIT)
+/// and network play's hooks.
+///
+/// The option hooks and startup, frame and release_runtime are on the shell
+/// table (oa_extension_init_boneyards_shell). Both tables hold the same
+/// context. This registration names no release function.
 ///
 /// @param[out] table the Boneyards' table, zeroed on entry
 void oa_extension_init_boneyards(oa::app::Extension* table) {
     namespace app = oa::app;
     *table = {};
-    app::fill_boneyards_option_hooks(*table, app::boneyards_option_context());
-    table->startup = app::startup;
+    table->context = &app::boneyards_option_context();
     table->register_screens = app::register_screens;
     table->run_mode = app::run_mode;
     table->check_multiplayer_menu = app::check_multiplayer_menu;
-    table->frame = app::frame;
     table->close_requested = app::close_requested;
     table->app_mode_set = app::app_mode_set;
     table->match_game = app::match_game;
     table->match_event = app::match_event;
     table->keep_stored_password = app::keep_stored_password;
     table->return_label = app::return_label;
-    table->release_runtime = app::release_runtime;
     oa::app::netgame::extension_api::Hooks hooks{};
     app::fill_boneyards_report_hooks(hooks);
     hooks.page = app::boneyards_page;
@@ -2579,4 +2611,15 @@ void oa_extension_init_boneyards(oa::app::Extension* table) {
     oa::app::netgame::extension_api::set_hooks(hooks);
     oa::app::register_expansion_overlay();
     oa::app::register_boneyards_replay_kind();
+}
+
+/// Fills the Boneyards' shell table (its oa_add_extension SHELL_INIT).
+///
+/// @param[out] table the Boneyards' shell table, zeroed on entry
+void oa_extension_init_boneyards_shell(oa::app::ShellExtension* table) {
+    namespace app = oa::app;
+    app::fill_boneyards_option_hooks(*table, app::boneyards_option_context());
+    table->startup = app::startup;
+    table->frame = app::frame;
+    table->release_runtime = app::release_runtime;
 }

@@ -5,15 +5,13 @@
 // and the set-up record a seat keeps.
 #pragma once
 
-#include "oa/sim/brains/seat_calls.hpp"
-#include "oa/sim/match_runtime/script.hpp"
-#include "oa/sim/match_runtime/seat_hooks.hpp"
-
 #include <cstdint>
+#include <span>
 
 namespace oa::sim::match_runtime {
 class Match;
-}
+struct SetUpRecord;
+} // namespace oa::sim::match_runtime
 
 namespace oa::sim::brains {
 
@@ -31,29 +29,36 @@ enum class LogKind : uint8_t {
     attack_point, ///< `attack_point <slot> <x> <y> <z>`
     stance,       ///< `stance <slot> <move> <fire>`
     refused,      ///< `refused <name> <slot>`
-    resync        ///< `resync <state>`
+    resync,       ///< `resync <state>`
+    order,        ///< `order <slot> <name> <target> <x> <y> <z> <count> <extra> <queued>`
+    target,       ///< `target <slot> <weapon> <unit>`, with unit 0 for none
+    draws,        ///< `draws <count> <state>`, every draw of one section
+    record        ///< `record <name> <slot> <digest>`, one part of a unit, or of the seat for 0
 };
 
 /// One recorded call. Coordinates are signed 16.16 integers.
 struct LogEntry {
     LogKind kind{};
-    /// Section name, or the refused order's name. Empty otherwise.
+    /// Name of a section, a refused order, an order or a table. Empty otherwise.
     char name[16]{};
     uint16_t slot{};
-    /// Squad, target or type, where the line has one.
+    /// Squad, target or type, where the line has one. The unit an `order` or a
+    /// `target` names.
     uint16_t extra{};
     int32_t x{};
     int32_t y{};
     int32_t z{};
-    /// Factory count, or the standing move when `kind` is `stance`.
+    /// Factory count, or the standing move when `kind` is `stance`. The first
+    /// number of an `order`, and how many `draws` there were.
     int32_t count{};
     uint32_t bound{};
+    /// Value drawn, the second number of an `order`, or the digest of a `record`.
     uint32_t value{};
     /// Stream state before a draw, or the state a `resync` names.
     uint32_t state_before{};
-    /// Stream state after a draw.
+    /// Stream state after a draw, or after the last of the `draws`.
     uint32_t state_after{};
-    /// Queue flag, or 0 or 1 for `on`.
+    /// Queue flag, 0 or 1 for `on`, or the weapon of a `target`.
     uint8_t flag{};
     /// Standing fire when `kind` is `stance`.
     int32_t fire{};
@@ -85,56 +90,6 @@ bool log_push(CallLog& log, const LogEntry& entry) noexcept;
 ///
 /// @param log the log
 void log_clear(CallLog& log) noexcept;
-
-/// The built-in player's host, forwarding each call and recording the ones
-/// that act. It cannot be copied or moved: `host.context` points at it.
-struct LoggingHost {
-    /// Pass this to the built-in player. `context` is this object.
-    sim::ai::ComputerHost host{};
-    /// The host the calls are forwarded to.
-    sim::ai::ComputerHost inner{};
-    /// The log the calls are recorded in. Not owned.
-    CallLog* log{};
-    uint8_t player{};
-    /// Stream state, or null when the host has no stream. A null reads as 0.
-    uint32_t (*stream_state)(void* context){};
-    void* stream_context{};
-    /// True after this turn's log recorded `sort`, until the stances are noted.
-    bool saw_sort{};
-
-    LoggingHost() = default;
-    LoggingHost(const LoggingHost&) = delete;
-    LoggingHost& operator=(const LoggingHost&) = delete;
-    LoggingHost(LoggingHost&&) = delete;
-    LoggingHost& operator=(LoggingHost&&) = delete;
-};
-
-/// Points `session.host` at the forwarders.
-///
-/// `session` must outlive every call made through `session.host`.
-///
-/// @param session the logging host
-/// @param inner the host to forward to
-/// @param log the log
-/// @param player the seat
-/// @param stream_state reads the stream, or null
-/// @param stream_context passed to `stream_state`
-void logging_arm(
-    LoggingHost& session,
-    const sim::ai::ComputerHost& inner,
-    CallLog& log,
-    uint8_t player,
-    uint32_t (*stream_state)(void* context),
-    void* stream_context
-) noexcept;
-
-/// Records the standing move and fire of the seat's selectable units.
-///
-/// Called after the built-in turn. It records only when that turn logged
-/// `sort`, and then only once.
-///
-/// @param session the logging host
-void logging_note_stances(LoggingHost& session) noexcept;
 
 /// Writes one call-log entry the way a shadow turn writes it.
 ///
@@ -170,61 +125,6 @@ int format_tick_heading(
 /// @return the text, or null
 char* render_call_log(const CallLog& log, uint32_t tick, uint8_t player, bool brain) noexcept;
 
-/// The brain's calls: orders are recorded, reads of the seat come from a
-/// snapshot, and every other read goes to `live`. It cannot be copied or
-/// moved: `calls.host.context` points at it.
-struct Recording {
-    /// Pass the brain's Lua through this table.
-    SeatCalls calls{};
-    /// The match, or a test host. Reads that are not snapshotted go here.
-    SeatCalls live{};
-    /// The brain's log for this turn. Not owned.
-    CallLog* brain{};
-    /// The built-in player's log for this turn. Not owned. Null reads nothing.
-    const CallLog* builtin{};
-    /// The copy of the shared stream.
-    match_runtime::SharedRandom copy{1};
-    uint8_t player{};
-    /// True while a turn's copy may be drawn.
-    bool turn_ready{};
-    /// Snapshot and section cursor. Owned. Null until `recording_bind`.
-    struct RecordDetail* detail{};
-
-    Recording() = default;
-    /// Frees the snapshot.
-    ~Recording();
-    Recording(const Recording&) = delete;
-    Recording& operator=(const Recording&) = delete;
-    Recording(Recording&&) = delete;
-    Recording& operator=(Recording&&) = delete;
-};
-
-/// Installs the recording table over `live`.
-///
-/// `rec` must outlive every call made through `rec.calls`.
-///
-/// @param rec the recording
-/// @param live the match or the test host
-/// @param player the seat
-void recording_bind(Recording& rec, const SeatCalls& live, uint8_t player) noexcept;
-
-/// Snapshots `live` and arms the stream copy for one turn.
-///
-/// @param rec the recording
-/// @param brain the brain's log; it is not cleared
-/// @param builtin the built-in player's log for this turn, or null
-/// @param stream the stream state at the start of the turn
-void recording_begin(
-    Recording& rec, CallLog& brain, const CallLog* builtin, uint32_t stream
-) noexcept;
-
-/// Records `refused <name> <slot>` and does nothing else.
-///
-/// @param rec the recording
-/// @param name the order's name
-/// @param slot the unit
-void recording_refuse(Recording& rec, const char* name, uint16_t slot) noexcept;
-
 /// Where two logs of one tick first disagree.
 struct TickDifference {
     /// True when a compared section disagrees.
@@ -250,6 +150,15 @@ inline constexpr uint32_t shadow_mask_all = (1u << 12) - 1u;
     return task >= 1 && task <= 9 ? (1u << (2u + task)) : 0u;
 }
 
+/// The sections one game's player has, in the order of their mask bits.
+///
+/// `start` and `schedule` stand first in every game. The names must outlive
+/// every call that takes them.
+using SectionNames = std::span<const char* const>;
+
+/// The sections of the built-in Total Annihilation player.
+[[nodiscard]] SectionNames shadow_sections() noexcept;
+
 /// Compares two logs of one tick.
 ///
 /// `resync` lines are left out. Stance lines are compared on their own, and a
@@ -259,18 +168,25 @@ inline constexpr uint32_t shadow_mask_all = (1u << 12) - 1u;
 /// @param builtin the built-in player's log
 /// @param brain the brain's log
 /// @param mask the sections to compare
+/// @param names the sections the game's player has
 /// @return the first difference, or none
-[[nodiscard]] TickDifference
-compare_logs(const CallLog& builtin, const CallLog& brain, uint32_t mask) noexcept;
+[[nodiscard]] TickDifference compare_logs(
+    const CallLog& builtin,
+    const CallLog& brain,
+    uint32_t mask,
+    SectionNames names = shadow_sections()
+) noexcept;
 
 /// Parses a comma-separated section list.
 ///
-/// Empty or null means every section. A token that is not `start`, `schedule`,
-/// `sort` or `task1` to `task9` is ignored.
+/// Empty or null means every section. A token that is not one of `names` is
+/// ignored.
 ///
 /// @param list the list, or null
+/// @param names the sections the game's player has
 /// @return the mask
-[[nodiscard]] uint32_t shadow_section_mask(const char* list) noexcept;
+[[nodiscard]] uint32_t
+shadow_section_mask(const char* list, SectionNames names = shadow_sections()) noexcept;
 
 /// The name of a built-in section.
 ///
@@ -283,6 +199,20 @@ enum class ShadowStart : uint8_t {
     not_compared, ///< `start` was left out of the section list
     same,         ///< the draws match
     differs       ///< a bound, a value or the count disagrees
+};
+
+/// What a brain's turns have cost so far.
+struct TurnCosts {
+    /// Turns that ran.
+    uint32_t turns{};
+    /// The most instructions one turn ran, and its tick.
+    uint64_t most_instructions{};
+    uint32_t most_tick{};
+    /// The least the instruction bank held after a turn, and the most it holds.
+    uint64_t lowest_bank{};
+    uint64_t bank_limit{};
+    /// The longest turn on this computer.
+    uint32_t longest_microseconds{};
 };
 
 /// What one shadowed seat has to report. Pointers address the seat's memory.
@@ -309,7 +239,62 @@ struct ShadowReport {
     uint32_t tick_numbers[3]{};
     /// How many of `tick_builtin` are filled.
     uint8_t tick_files{};
+    /// What the brain's turns cost. No turns when the game does not measure.
+    TurnCosts costs{};
 };
+
+/// The two logs of a tick as text. It owns both.
+struct TickText {
+    uint32_t tick{};
+    char* builtin{};
+    char* brain{};
+};
+
+/// How many ticks of text a shadow keeps: the first that differs and the two
+/// before it.
+inline constexpr uint8_t shadow_kept_ticks = 3;
+
+/// The ticks of one shadowed seat: both logs of the tick being played, and
+/// what the comparison has found so far. It cannot be copied or moved.
+struct ShadowTicks {
+    CallLog builtin_log{};
+    CallLog brain_log{};
+    uint32_t mask{shadow_mask_all};
+    SectionNames names{shadow_sections()};
+    uint32_t ticks{};
+    uint32_t differ_count{};
+    uint32_t first_tick{};
+    /// The first disagreeing section, or empty.
+    char section[16]{};
+    /// Nothing more is kept once a tick has differed.
+    bool frozen{};
+    TickText ring[shadow_kept_ticks]{};
+    uint8_t ring_count{};
+    TickText frozen_ticks[shadow_kept_ticks]{};
+    uint8_t frozen_count{};
+
+    ShadowTicks() = default;
+    /// Frees every text.
+    ~ShadowTicks();
+    ShadowTicks(const ShadowTicks&) = delete;
+    ShadowTicks& operator=(const ShadowTicks&) = delete;
+    ShadowTicks(ShadowTicks&&) = delete;
+    ShadowTicks& operator=(ShadowTicks&&) = delete;
+};
+
+/// Compares the two logs of the tick that has just been played.
+///
+/// @param[in,out] ticks the seat's ticks
+/// @param tick the tick
+/// @param player the seat
+void shadow_compare_tick(ShadowTicks& ticks, uint32_t tick, uint8_t player) noexcept;
+
+/// Fills in the tick part of a report. The report points at the texts in
+/// `ticks`.
+///
+/// @param ticks the seat's ticks
+/// @param[in,out] report the report
+void shadow_report_ticks(const ShadowTicks& ticks, ShadowReport& report) noexcept;
 
 /// Whether a shadow is seated for one player.
 ///

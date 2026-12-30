@@ -15,6 +15,7 @@
 
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oamap.hpp"
+#include "oa/app/package_install/prompts.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/map_fit/map_fit.hpp"
 #include "oa/data/map_pack/manifest.hpp"
@@ -31,6 +32,7 @@
 #include <initializer_list>
 #include <iostream>
 #include <iterator>
+#include <set>
 #include <span>
 #include <sstream>
 #include <streambuf>
@@ -49,6 +51,13 @@ namespace pack = oa::data::map_pack;
 namespace png = oa::formats::png;
 namespace zip = oa::formats::zip;
 using install::Change;
+
+/// Returns the kind the tests install, whose words the prompts show.
+///
+/// @return the map pack kind
+const install::PackageKind& tested_kind() {
+    return *install::find_kind("oamap");
+}
 
 /// The pack the tests install.
 constexpr std::string_view kPackId = "ridge-pack";
@@ -160,6 +169,15 @@ std::vector<Piece> pieces_of(const pack::Manifest& manifest, std::vector<uint8_t
         pieces.push_back({"maps/" + map.stem + ".ota", bytes_of("ota\n")});
         pieces.push_back({"maps/" + map.stem + ".tnt", bytes_of("tnt\n")});
         pieces.push_back({map.preview, preview});
+    }
+    std::set<std::string> have;
+    for (const Piece& piece : pieces)
+        have.insert(piece.name);
+    for (const pack::MapEntry& map : manifest.maps) {
+        for (const std::string& path : map.files) {
+            if (have.insert(path).second)
+                pieces.push_back({path, bytes_of("extra\n")});
+        }
     }
     return pieces;
 }
@@ -303,7 +321,7 @@ void expect_refused(
     const auto opened = install::open_package(file);
     OA_CHECK(!opened.package);
     OA_CHECK(opened.problem.refusal == refusal);
-    const std::string sentence = oamap::refusal_text(opened.problem);
+    const std::string sentence = install::refusal_text(tested_kind(), opened.problem);
     OA_CHECK(sentence.find(phrase) != std::string::npos);
     if (sentence.find(phrase) == std::string::npos)
         std::fprintf(stderr, "refusal: %s\n", sentence.c_str());
@@ -328,7 +346,8 @@ oa::data::map_fit::Fit fail_first(
     const fs::path&,
     const pack::MapEntry&,
     std::string_view,
-    std::span<const std::string> required
+    std::span<const std::string> required,
+    std::span<const std::string>
 ) {
     auto* state = static_cast<HookState*>(context);
     ++state->calls;
@@ -465,7 +484,8 @@ void test_installs(const Scratch& scratch) {
     write_zip(third_file, pieces_of(third_manifest, preview));
     const Installed asked = open_and_plan(third_file, maps, file_origin(), nullptr);
     OA_CHECK(asked.plan.kind == install::PlanKind::ask_version);
-    const install::PackagePrompt version_prompt = oamap::question_prompt(
+    const install::PackagePrompt version_prompt = install::question_prompt(
+        tested_kind(),
         asked.plan,
         [&] {
             install::Incoming incoming{};
@@ -493,8 +513,9 @@ void test_installs(const Scratch& scratch) {
     harbour.name = "Ridge Pack";
     harbour.version = "2.0";
     harbour.origin = catalogue_origin("harbour", 1, {});
-    const install::PackagePrompt registry_prompt =
-        oamap::question_prompt(other.plan, harbour, "ridge-pack-2.0.oamap", maps, false);
+    const install::PackagePrompt registry_prompt = install::question_prompt(
+        tested_kind(), other.plan, harbour, "ridge-pack-2.0.oamap", maps, false
+    );
     OA_CHECK(!registry_prompt.prompt.paragraphs.empty());
     OA_CHECK(
         registry_prompt.prompt.paragraphs[0].text.find("from ridge") != std::string::npos &&
@@ -610,13 +631,68 @@ void test_fit_hook(const Scratch& scratch) {
     OA_CHECK(state.required == std::vector<std::string>{"core-contingency"});
     OA_CHECK(unfit.refusal == install::Refusal::unfit);
     const std::string sentence = oa::data::map_fit::describe(failure);
-    OA_CHECK(oamap::refusal_text(unfit).find(sentence) != std::string::npos);
+    OA_CHECK(install::refusal_text(tested_kind(), unfit).find(sentence) != std::string::npos);
     unpacking.cancel();
     install::Discarder discarder;
     discarder.add(unpacking.discards());
     while (discarder.step()) {
     }
     OA_CHECK(!fs::exists(maps / std::string(kPackId)));
+}
+
+/// A Kingdoms pack may hold a terrain picture. It is not fit-checked against
+/// Total Annihilation, so a hook that would refuse is not called.
+///
+/// @param scratch the scratch folder
+void test_kingdoms_install(const Scratch& scratch) {
+    const fs::path maps = scratch.path() / "kingdoms" / "Maps";
+    const fs::path file = scratch.path() / "kingdoms" / "shores.oamap";
+    const std::vector<uint8_t> preview = png_rgb(1, 1);
+    pack::Manifest manifest = manifest_of("1.0", 1, {});
+    manifest.requires_base = "tak-30bb";
+    manifest.supported_games = {"kingdoms"};
+    manifest.maps[0].files.push_back("terrain/00000007.jpg");
+    write_zip(file, pieces_of(manifest, preview));
+    const auto opened = install::open_package(file);
+    OA_CHECK(opened.package.has_value());
+    if (!opened.package) {
+        std::fprintf(
+            stderr,
+            "kingdoms pack: %s\n",
+            install::refusal_text(tested_kind(), opened.problem).c_str()
+        );
+        return;
+    }
+    const install::PackageKind* kind = opened.package->kind;
+    OA_CHECK(kind != nullptr && kind->check_staged != nullptr);
+    if (kind == nullptr || kind->check_staged == nullptr)
+        return;
+    install::Problem problem{};
+    install::Unpacking unpacking;
+    const install::InstalledPackage expected{};
+    OA_CHECK(unpacking.start(*opened.package, maps, kPackId, expected, file_origin(), problem));
+    auto step = zip::StreamStep::more;
+    while (step == zip::StreamStep::more)
+        step = unpacking.step(uint64_t{1} << 20, problem);
+    OA_CHECK(step == zip::StreamStep::done);
+    HookState state{};
+    oamap::FitHooks hooks{};
+    hooks.context = &state;
+    hooks.check_base_fit = &fail_first;
+    install::PackageOptions options{};
+    options.context = &hooks;
+    OA_CHECK(kind->check_staged(unpacking.staging(), *opened.package, options, problem));
+    OA_CHECK(state.calls == 0);
+    unpacking.cancel();
+
+    auto sound = pieces_of(manifest, preview);
+    sound.push_back({"sounds/horn.wav", bytes_of("wav\n")});
+    expect_refused(
+        scratch,
+        sound,
+        "The pack holds sounds/horn.wav, which no map uses",
+        install::Refusal::outside_folder
+    );
 }
 
 void test_reinstall_after_uninstall(const Scratch& scratch) {
@@ -682,7 +758,7 @@ void test_own_file_refused(const Scratch& scratch) {
         problem.refusal = refused.plan.refusal;
         problem.subject = std::string(kPackId);
         OA_CHECK(
-            oamap::refusal_text(problem) ==
+            install::refusal_text(tested_kind(), problem) ==
             "The folder ridge-pack does not hold this map pack. It is left as it is."
         );
     }
@@ -735,6 +811,7 @@ int main() {
     test_installs(scratch);
     test_refusals(scratch);
     test_fit_hook(scratch);
+    test_kingdoms_install(scratch);
     test_reinstall_after_uninstall(scratch);
     test_empty_folders_free(scratch);
     test_own_file_refused(scratch);

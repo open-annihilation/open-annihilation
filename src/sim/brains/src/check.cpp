@@ -7,7 +7,7 @@
 
 #include "oa/sim/brains/check.hpp"
 
-#include "internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
 
 #include <memory>
 #include <new>

@@ -10,6 +10,7 @@
 #include "oa/ui/screen_registry.hpp"
 
 #include <cstdint>
+#include <string>
 
 namespace oa::app {
 
@@ -17,6 +18,12 @@ namespace oa::app {
 enum class LaunchCheckRole : uint8_t {
     host, // hosts the battle, starts it and wins it
     join, // joins the battle and loses it
+};
+
+// The names both sides log in with; empty for the replays' own.
+struct LaunchCheckNames {
+    std::string host;
+    std::string join;
 };
 
 // The battle both sides' replays launch: its area, game id and password.
@@ -87,7 +94,7 @@ inline constexpr int wrong = 57;
 /// Registers the overlay that plays --check-boneyards-launch, ticked on every screen.
 ///
 /// From the main menu the check enters the Boneyards and logs in as the guest
-/// its replay confirms (oa_host or oa_joiner), waits for the galactic map and
+/// its replay confirms (oa_host or oa_joiner, or the names given), waits for the galactic map and
 /// presses the planet of area kLaunchCheckArea. It opens that planet's battle
 /// list. The host presses HOST, names the battle, picks Galactic War (or For
 /// Fun, with --boneyards-launch-for-fun) and
@@ -97,7 +104,8 @@ inline constexpr int wrong = 57;
 /// battle room,
 /// the host printing "the battle room is hosted" once there; the room must show
 /// the launch: the host's role and map, the side from the allegiance, the
-/// options locked and "Boneyards" on PREVMENU. Both sides mark themselves ready
+/// options locked and "Boneyards" on PREVMENU, and both names whole, as the
+/// battle does after it. Both sides mark themselves ready
 /// once the other is in; the host starts the battle when START comes on. In the
 /// battle each side sends a chat line; the joiner then selects its commander
 /// (Ctrl+C) and self-destructs it (Ctrl+D), which ends the battle, as a loss
@@ -119,8 +127,12 @@ inline constexpr int wrong = 57;
 /// @param[in,out] registry the runtime's registry
 /// @param role the side the check plays
 /// @param for_fun the host picks For Fun; otherwise it picks Galactic War
+/// @param names the names both sides' replays confirm
 void register_boneyards_launch_check(
-    ScreenRegistry* registry, LaunchCheckRole role, bool for_fun = false
+    ScreenRegistry* registry,
+    LaunchCheckRole role,
+    bool for_fun = false,
+    const LaunchCheckNames& names = {}
 );
 
 /// The after-battle notice is up and has not been pictured yet.

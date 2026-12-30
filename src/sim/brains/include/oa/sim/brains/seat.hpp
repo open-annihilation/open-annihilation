@@ -9,7 +9,7 @@
 #include "oa/base/sha256.hpp"
 #include "oa/data/brain_facts.hpp"
 #include "oa/data/script_host/script_host.hpp"
-#include "oa/sim/brains/seat_calls.hpp"
+#include "oa/sim/brains/seat_hooks.hpp"
 
 #include <array>
 #include <chrono>
@@ -22,13 +22,9 @@
 
 struct lua_State;
 
-namespace oa::data::unit_definitions {
-struct UnitDefinition;
-}
-
 namespace oa::sim::match_runtime {
 class Match;
-struct SetUpRecord;
+
 } // namespace oa::sim::match_runtime
 
 namespace oa::sim::brains {
@@ -39,6 +35,18 @@ inline constexpr std::size_t id_bytes = 64;
 inline constexpr std::size_t name_bytes = 128;
 /// Most bytes of a version, not counting the terminating NUL.
 inline constexpr std::size_t version_bytes = 32;
+
+/// The interface a brain sees until it asks for another.
+///
+/// Metal and energy are fields of `me`. `me.resources` is nil.
+inline constexpr uint8_t interface_version_fields = 1;
+/// The interface that reports each resource by name.
+///
+/// `me.resources` is the game's resources. The metal and energy fields of
+/// `me` are nil.
+inline constexpr uint8_t interface_version_list = 2;
+/// The newest interface this build speaks.
+inline constexpr uint8_t interface_version_newest = interface_version_list;
 /// Most bytes of a level id, not counting the terminating NUL.
 inline constexpr std::size_t level_bytes = 64;
 /// Most bytes of every network in one brain, taken together.
@@ -104,7 +112,7 @@ struct SeatSpec {
     std::string_view entry{};
     /// The chosen level's id.
     std::string_view level{};
-    /// OA_DIFFICULTY_EASY, MEDIUM or HARD.
+    /// 0, MEDIUM or HARD.
     int32_t difficulty{};
     /// The manifest's full-awareness flag. Later tickets read it.
     bool full_awareness{};
@@ -126,7 +134,8 @@ struct SeatSpec {
     /// same: `brain.shared_random`, `brain.setup_random` and the direct
     /// stance write. The first use of each prints a line saying it is
     /// Classic's alone. Brain Lab sets it for its Workbench copy of Classic,
-    /// changed, in a match only this machine plays; nothing else sets it.
+    /// changed, in a match only this machine plays, and Kingdoms for a brain
+    /// in shadow, whose draws are put back. Nothing else sets it.
     bool classic_calls{};
     /// Per-tick bank. The default is the brain profile's bank.
     oa::data::script_host::Bank bank{
@@ -452,7 +461,7 @@ void publish_match_starts(
     match_runtime::Match& match,
     oa::data::brain_facts::StartRule rule,
     std::span<const oa::data::brain_facts::MapStart> starts,
-    const std::array<int16_t, OA_PLAYER_COUNT>& player_start
+    const std::array<int16_t, most_players>& player_start
 );
 
 /// Notes that playback put `slot` in the world already complete, or clears that note.
@@ -529,7 +538,7 @@ void publish_replay_start_list(
     match_runtime::Match& match,
     oa::data::brain_facts::StartRule rule,
     std::span<const oa::data::brain_facts::MapStart> starts,
-    const std::array<int16_t, OA_PLAYER_COUNT>& dealt
+    const std::array<int16_t, most_players>& dealt
 );
 
 /// Where a seat reports printed lines, a turn cut short, a rest and a stop.
@@ -570,27 +579,37 @@ struct ReportHooks {
 /// @param hooks the hooks; empty functions report nothing
 void set_report_hooks(match_runtime::Match& match, ReportHooks hooks) noexcept;
 
-/// What a tool seat loads. The views need only last for `ToolSeat::open`.
-///
-/// The seat has no match. It reads the world, the random stream and the
-/// squad calls in `calls`, and the unit definitions beside them.
+/// The game keeps the hook context and the published spans alive for the seat.
 struct ToolSeatSpec {
-    /// The package, the level and the options. `shadow` stays false.
+    /// Package views are copied at open.
     SeatSpec spec{};
-    /// Calls into the world this seat plays. Copied into the seat.
-    SeatCalls calls{};
+    SeatHooks hooks{unanswered_seat_hooks(nullptr, "a tool seat")};
+    /// A host whose callbacks need the address of the finished seat.
+    void (*bind)(struct Seat&, void*){};
+    void* binding{};
     /// Facts `game` is built from. Copied into the seat.
     oa::data::brain_facts::GameFacts facts{};
-    /// Unit definitions indexed like the world's unit defs. May be null.
-    const oa::data::unit_definitions::UnitDefinition* definitions{};
-    /// How many `definitions` entries are addressable.
-    std::size_t definition_count{};
-    /// Set-up draws `brain.setup_random` replays. Null leaves the seat
-    /// without a record.
-    const match_runtime::SetUpRecord* setup{};
+    /// The shared stream just before the seat's first set-up draw, for a game
+    /// that keeps no record of the draws. `brain.setup_random` then draws
+    /// them again.
+    std::optional<uint32_t> setup_stream{};
 };
 
-/// One brain seated with no match, for a test or a tool.
+/// How one turn of a tool seat ended.
+enum class ToolTurn : uint8_t {
+    /// The turn ran to its end.
+    played,
+    /// The turn ran past its overrun and was cut short. The brain plays on
+    /// from its next turn, and owes what it ran past its budget.
+    cut,
+    /// The brain owes too much: the turn was skipped, and paid some of it back.
+    rested,
+    /// The turn or an earlier phase failed, or the turns hung. The seat plays
+    /// no more.
+    failed,
+};
+
+/// One brain seated with no match: a Kingdoms seat, a test's or a tool's.
 ///
 /// `open` loads the package, runs fits and start, and keeps the sandbox.
 /// It does not take a player slot and it does not note a difficulty. `tick`
@@ -600,7 +619,10 @@ class ToolSeat {
   public:
 
     /// An empty seat. `open` makes one that holds a brain.
-    ToolSeat() = default;
+    ///
+    /// Defined beside the seat's body, so another game can keep an empty
+    /// seat without seeing that body.
+    ToolSeat();
     ToolSeat(const ToolSeat&) = delete;
     ToolSeat& operator=(const ToolSeat&) = delete;
     /// Moves the brain and leaves `other` empty.
@@ -625,13 +647,14 @@ class ToolSeat {
     /// Runs `hooks.onTick` for `tick`.
     ///
     /// The world's tick is set to `tick` first, so `me.tick` matches the
-    /// argument. A seat with no `onTick` runs nothing and succeeds.
+    /// argument. A seat with no `onTick` runs nothing and counts as played.
+    /// The bank is refilled first. While it rests the turn is skipped, as a
+    /// match seat's is.
     ///
     /// @param tick the turn, the same value `onTick` receives
-    /// @param[out] error set when the call returns false
-    /// @return false when this turn was cut short, or this turn or an earlier
-    ///     phase failed; after a cut the seat can tick again
-    [[nodiscard]] bool tick(uint32_t tick, oa::data::script_host::ScriptError& error);
+    /// @param[out] error set when the turn was cut short or failed
+    /// @return how the turn ended
+    [[nodiscard]] ToolTurn tick(uint32_t tick, oa::data::script_host::ScriptError& error);
 
     /// Whether this package matched the Classic fingerprint.
     ///

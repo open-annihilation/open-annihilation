@@ -8,6 +8,9 @@
 namespace oa::ui::key_bindings {
 namespace {
 
+constexpr uint32_t default_delay_ms = 500;
+constexpr uint32_t default_rate = 10;
+
 /// The clock of one key position. A position past the map shares the unused slot.
 ///
 /// @param clocks the clocks
@@ -25,13 +28,15 @@ void clear_clocks(KeyClocks& clocks) noexcept {
 }
 
 bool custom_repeat(const Timings& timings) noexcept {
-    return timings.repeat_delay_ms != 0 && timings.repeat_rate != 0;
+    return timings.repeat_delay_ms != 0 || timings.repeat_rate != 0;
 }
 
-uint32_t repeat_interval_ms(const Timings& timings) noexcept {
-    if (timings.repeat_rate == 0)
-        return 0;
-    return 1000U / timings.repeat_rate;
+void step_repeat(KeyClock& clock, const Timings& timings) noexcept {
+    const uint32_t rate = timings.repeat_rate == 0 ? default_rate : timings.repeat_rate;
+    // Carry the fraction so a rate such as 30 per second stays on time.
+    clock.remainder += 1000U;
+    clock.next_repeat_ms += clock.remainder / rate;
+    clock.remainder %= rate;
 }
 
 KeyFate
@@ -95,7 +100,9 @@ void note_accepted_down(KeyClocks& clocks, const Timings& timings, const InputEv
         return;
     }
     clock.repeat_on = true;
-    clock.next_repeat_ms = event.time_ms + timings.repeat_delay_ms;
+    clock.remainder = 0;
+    const auto delay = timings.repeat_delay_ms == 0 ? default_delay_ms : timings.repeat_delay_ms;
+    clock.next_repeat_ms = event.time_ms + delay;
 }
 
 std::vector<InputEvent> take_admissions(KeyClocks& clocks, uint64_t now_ms) {

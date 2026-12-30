@@ -5,6 +5,8 @@
 
 #include "requests.h"
 
+#include "oa/base/rand15.hpp"
+#include "oa/rover/profile.hpp"
 #include "protocol.h"
 #include "wire_text.h"
 
@@ -61,11 +63,8 @@ constexpr char kYardMasterConnectCommand[] = "connect";
 // go in the others.
 constexpr uint32_t kLatencySequenceRandomMask = 0xfe6bdeb7u;
 
-// State of the random sequence, one per thread as in 3.1c: the linear
-// congruential generator x = x * 214013 + 2531011, read as bits 16-30.
+// Each thread starts its own latency reply sequence.
 thread_local uint32_t t_rand_state = 1;
-constexpr uint32_t kRandMultiplier = 214013u;
-constexpr uint32_t kRandIncrement = 2531011u;
 
 // Spreads the eight latency flags over the bits the random value leaves free,
 // inverting flags 2, 3, 4 and 6 (part of the latency reply builder).
@@ -87,6 +86,11 @@ const char* rover_service_name(RoverService service) {
     int32_t index = static_cast<int32_t>(service);
     if (index < 0 || index >= kServiceCount)
         return nullptr;
+    if (service == RoverService::HouseManager) {
+        const char* override_name = oa::rover::active_profile().houses_service_name;
+        if (override_name)
+            return override_name;
+    }
     return kServiceNames[index];
 }
 
@@ -212,6 +216,5 @@ RoverRecord* rover_request_yard_master_connect() {
 }
 
 int32_t rover_rand() {
-    t_rand_state = t_rand_state * kRandMultiplier + kRandIncrement;
-    return static_cast<int32_t>((t_rand_state >> 16) & 0x7fffu);
+    return oa::base::rand15::draw15(t_rand_state);
 }

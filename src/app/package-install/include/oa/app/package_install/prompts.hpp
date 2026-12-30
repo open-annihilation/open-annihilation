@@ -3,7 +3,7 @@
 
 // What the player is shown and asked while a package installs: each prompt's
 // title, text and buttons, and what each button answers. A kind supplies the
-// words (KindPrompts). Every text is an English template looked up in the
+// words (PackageKind::words). Every text is an English template looked up in the
 // interface catalogue (oa/data/languages/interface_text.hpp) and then filled
 // with its values, which are never looked up: names, versions, file names,
 // paths and sizes. The captions shared with the settings' own dialogs are
@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,9 +35,36 @@ enum class Answer : uint8_t {
 
 /// A prompt and what its buttons answer.
 struct PackagePrompt {
+    /// Names the controls for the actions their buttons perform.
+    void name_buttons();
     oa::ui::engine_settings::Prompt prompt{};
     std::vector<Answer> answers{}; ///< one for each button, left to right
 };
+
+/// Applies a button's choice to a plan without re-reading the destination.
+///
+/// @param plan the plan shown
+/// @param answer the chosen button
+/// @return the change to make, or nothing when cancelled
+[[nodiscard]] std::optional<PlannedChange> answered_change(const InstallPlan& plan, Answer answer);
+
+/// Unpacks up to a frame's worth of work, or to completion when nobody is watching.
+///
+/// @param[in,out] unpacking the files in progress
+/// @param watched whether the game is drawing progress
+/// @param[out] problem why the unpacking stopped on failure
+/// @return how the unpacking stands
+[[nodiscard]] oa::formats::zip::StreamStep
+unpack_frame(Unpacking& unpacking, bool watched, Problem& problem);
+
+/// Builds the current progress question for a package.
+///
+/// @param package the opened package
+/// @param incoming the manifest with its origin
+/// @param unpacking the files in progress
+/// @return progress and cancellation while the package is read
+[[nodiscard]] PackagePrompt
+unpacking_prompt(const Package& package, const Incoming& incoming, const Unpacking& unpacking);
 
 /// What an installing prompt is showing.
 enum class InstallingPhase : uint8_t {
@@ -45,38 +73,14 @@ enum class InstallingPhase : uint8_t {
     placing,   ///< the files being put in place
 };
 
-/// The words one kind shows. Null asks nothing of that kind.
-struct KindPrompts {
-    PackagePrompt (*installing)(
-        const Incoming& incoming,
-        uint64_t done_bytes,
-        uint64_t total_bytes,
-        InstallingPhase phase,
-        std::string_view file_name
-    ){};
-    PackagePrompt (*question)(
-        const InstallPlan& plan,
-        const Incoming& incoming,
-        std::string_view file_name,
-        const std::filesystem::path& root,
-        bool played
-    ){};
-    PackagePrompt (*installed)(
-        const Incoming& incoming, const std::filesystem::path& folder, bool play_now
-    ){};
-    PackagePrompt (*updated)(
-        Change change,
-        const Incoming& now,
-        const InstalledPackage& before,
-        const std::filesystem::path& folder,
-        const ChangeResult& result,
-        bool play_now
-    ){};
-    std::string (*refusal_text)(const Problem& problem){};
-    PackagePrompt (*refused)(
-        std::string_view file_name, const Problem& problem, bool change_failed
-    ){};
-};
+/// Returns a version as a player reads it.
+///
+/// @param version the version, as the manifest writes it
+/// @param revision its packaging revision; 0 for one that is not known
+/// @param with_revision true to name the revision
+/// @return the text, in the language shown
+[[nodiscard]] std::string
+version_label(std::string_view version, int64_t revision, bool with_revision);
 
 /// Returns the prompt shown while a package is checked, unpacked or put in
 /// place, from the kind's words.
@@ -129,8 +133,8 @@ struct KindPrompts {
     bool play_now
 );
 
-/// Returns the prompt that says a package's folder was updated, installed
-/// again or rolled back.
+/// Returns the result of a change to a package folder, including a fresh
+/// install, a replacement, a reinstall or a roll back.
 ///
 /// @param kind the kind
 /// @param change what was done

@@ -4,18 +4,23 @@
 // The first-run setup: whether it shows, and the steps a player walks.
 // A player who already has the game walks the welcome (language, online
 // features, the OA buttons). A player who does not walks the setup: language,
-// the game, copying, then those two. The host fills the model and applies
-// what the player asks. This module reads no preference, clock or network.
+// the games, copying, then those two. Installing one more game later walks
+// its game step and copying alone. Each game shows the welcome over its own
+// main menu. The host fills the model and applies what the player asks. This
+// module reads no preference, clock or network.
 
 #pragma once
 
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/first_run.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/library/library.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,11 +29,23 @@
 namespace oa::ui::first_run {
 
 /// The preference that records a finished setup. Absent, or any other word, means it
-/// has not been finished.
-inline constexpr std::string_view preference_key = "open-annihilation.first-run";
+/// has not been finished. The setup asks for Open Annihilation as a whole, so the
+/// answer any game keeps under its own first_run_preference counts too (welcome_done).
+inline constexpr std::string_view preference_key = oa::platform::first_game().first_run_preference;
 
 /// The value a finished setup writes. Show again erases the key.
 inline constexpr std::string_view preference_done = "done";
+
+/// Tells whether the player has finished the welcome, in whichever game showed it.
+///
+/// @param values the stored preferences
+/// @return true when either game recorded it as finished
+[[nodiscard]] bool welcome_done(const std::map<std::string, std::string>& values);
+
+/// Forgets a finished welcome, whichever game recorded it, for SHOW AGAIN.
+///
+/// @param[in,out] values the stored preferences
+void forget_welcome(std::map<std::string, std::string>& values);
 
 /// Why the setup stays hidden, or that it shows.
 enum class Hold : uint8_t {
@@ -73,25 +90,32 @@ struct GateFacts {
 /// One step of the setup.
 enum class Step : uint8_t {
     language, ///< the language carousel
-    game,     ///< where the game is, or locate another
+    game,     ///< which games to set up, and where each one is
     copying,  ///< the copy and its check
     online,   ///< online features
     buttons,  ///< the OA buttons over the main menu
 };
 
 /// Which walk the step line counts. The welcome is what a player who already
-/// has the game sees, and what SHOW AGAIN runs. The setup is the five steps
-/// a player walks the first time the game is copied.
+/// has the game sees, and what SHOW AGAIN runs. The setup is the steps a
+/// player walks the first time a game is set up, counted as four: the copy is
+/// part of the game step, for a game played from its own folder has none. The
+/// install is the two steps that set up one more game from the Library.
 enum class Walk : uint8_t {
     welcome, ///< language, online features, the OA buttons
     setup,   ///< language, the game, copying, online features, the OA buttons
+    install, ///< the game and copying
+    /// The setup's last two steps, counted as the setup counts them, after a
+    /// game that needed no copy: it has no copying step to go back to.
+    located,
 };
 
 /// What the left footer button does on every step of one walk. The host sets
 /// it for the whole walk. The module does not read the preference.
 enum class Leave : uint8_t {
-    quit, ///< Quit: leave, and do not record the welcome as done
-    skip, ///< Skip: record the welcome as done
+    quit,   ///< Quit: leave, and do not record the welcome as done
+    skip,   ///< Skip: record the welcome as done
+    cancel, ///< Cancel: go back to the running game with nothing set up
 };
 
 /// Where a step sits on its walk's step line, and the catalogue word of its name.
@@ -120,6 +144,20 @@ struct StepPlace {
 /// @return the place and the step's catalogue name
 [[nodiscard]] StepPlace step_place(Step step, Walk walk) noexcept;
 
+/// The step a walk shows before another, which Back returns to.
+///
+/// @param step the step
+/// @param walk which walk
+/// @return the step before it; nothing on the walk's first step
+[[nodiscard]] std::optional<Step> step_before(Step step, Walk walk) noexcept;
+
+/// The step a walk shows after another.
+///
+/// @param step the step
+/// @param walk which walk
+/// @return the step after it; nothing on the walk's last step
+[[nodiscard]] std::optional<Step> step_after(Step step, Walk walk) noexcept;
+
 /// Where a language card's language comes from.
 enum class CardKind : uint8_t {
     built_in,  ///< a language the game ships
@@ -139,6 +177,7 @@ enum class PackState : uint8_t {
 /// Why catalogue packs are not offered as downloads.
 enum class CatalogueNote : uint8_t {
     none,          ///< packs that are listed can be downloaded
+    reading,       ///< the catalogue is still being read
     unread,        ///< the catalogue could not be read
     downloads_off, ///< downloads are off
 };
@@ -166,24 +205,54 @@ enum class SourceMark : uint8_t {
     package, ///< a package
     demo,    ///< the demo installer
     disc,    ///< a disk image
+    app,     ///< a macOS application
 };
 
-/// One bundle a source holds or lacks, drawn as a pill.
+/// One bundle a source holds or lacks, named with its size on the place's card.
 struct SourceChip {
     std::string name{}; ///< the bundle's name, already the words to show
     bool held{true};    ///< the source holds it
     std::string id{};   ///< the bundle's id, which the host matches it by; never shown
+    uint64_t bytes{};   ///< how much of it is copied; 0 names no size
 };
 
 /// One place the game can be copied from. The host fills it.
 struct GameSource {
     std::string token{};                 ///< the host's name for this place
-    std::string title{};                 ///< the row's title
-    std::string detail{};                ///< the line under the title
-    SourceMark mark{SourceMark::folder}; ///< the badge
+    std::string title{};                 ///< the place's own name; a folder shows its path instead
+    std::string detail{};                ///< the folder it is in, or a folder's own path
+    SourceMark mark{SourceMark::folder}; ///< which kind of place it is
     std::string status{};                ///< a short line such as a match, or empty
-    std::string footnote{};              ///< the size and the free space, or how the source is read
+    uint64_t bytes{};                    ///< what a copy from it takes; 0 names no size
     std::vector<SourceChip> chips{};     ///< what the source holds
+};
+
+/// How a game the game step offers is set up.
+enum class How : uint8_t {
+    locate,  ///< play from the folder it is installed in
+    copy,    ///< copy it from a disc, an installer or a folder
+    demo,    ///< play its demo
+    not_now, ///< leave it out
+};
+
+/// One game the game step offers. The host fills it and keeps it current;
+/// `tick` and `choose_how` change what the player chose.
+struct GameOffer {
+    std::string token{};     ///< its word in automation names, such as "totala"
+    std::string name{};      ///< its name, already the words to show
+    std::string title{};     ///< the step's title when it is the only game offered
+    bool offered{};          ///< the step shows it
+    bool ticked{};           ///< it is to be set up
+    How how{How::not_now};   ///< how; not_now while it is not ticked
+    std::string folder{};    ///< the folder it was located in, as the player reads it
+    std::string problem{};   ///< why the folder the player located was refused, or empty
+    bool ways{};             ///< the step asks how; false leaves only the places to copy from
+    bool demo_offered{};     ///< a demo of it can be played
+    bool demo_downloading{}; ///< the demo is arriving, so its button cancels
+    bool demo_ready{};       ///< the demo is here
+    std::string demo_line{}; ///< the demo's progress, or why it is unavailable
+    int32_t source{-1};      ///< the chosen place to copy from; -1 is none
+    std::vector<GameSource> sources{}; ///< the places it can be copied from
 };
 
 /// How far one bundle of a copy has got.
@@ -198,9 +267,10 @@ enum class CopyPhase : uint8_t {
 struct CopyBundle {
     std::string name{};                  ///< the bundle's name, in the language shown
     std::string id{};                    ///< the bundle's id, which the host matches it by
-    std::string file{};                  ///< the file being copied, or empty
-    std::string amount{};                ///< how much, as the player reads it
-    int32_t done{};                      ///< the bar's filled part
+    std::string amount{};                ///< what the check said of it, or empty before it
+    uint64_t bytes_done{};               ///< how much of the bundle has been copied
+    uint64_t bytes{};                    ///< the bundle's own size
+    int32_t done{};                      ///< the bar's filled part, of this bundle alone
     int32_t whole{1};                    ///< the bar's whole
     CopyPhase phase{CopyPhase::waiting}; ///< where this bundle is
     /// The amount is a note, such as tracks the source did not hold. It is
@@ -209,8 +279,8 @@ struct CopyBundle {
 };
 
 /// An archive of the base game or of an expansion that the place copied
-/// from holds at another size than Total Annihilation 3.1c's, as a mod or
-/// another program leaves it. Such an archive stops the copy before
+/// from holds at another size than the game's own, as a mod or another
+/// program leaves it. Such an archive stops the copy before
 /// anything is copied.
 struct ChangedFile {
     std::string name{}; ///< the archive's name, as the game stores it
@@ -224,13 +294,25 @@ struct ChangedFile {
 
 /// The copying step's progress. The host keeps it current.
 struct CopyView {
-    std::string from{};                ///< where the bytes are read from
-    std::string overall{};             ///< how far the whole copy has got
-    std::string remaining{};           ///< about how long is left, or empty
-    int32_t done{};                    ///< the overall bar's filled part
-    int32_t whole{1};                  ///< the overall bar's whole
+    /// The step's title, a catalogue text that names the game copied.
+    std::string title{"Copying Total Annihilation"};
+    /// The step's title once the copy is checked, a catalogue text.
+    std::string ready_title{"Total Annihilation is ready"};
+    /// The short game name for a wide title in the classic look at Compact.
+    std::string compact_name{};
+    /// Where the copies go, a catalogue text.
+    std::string destination{"To Games and Expansions in Documents › Open Annihilation"};
+    int32_t game{1};         ///< which of the games copied one after the other this is, from 1
+    int32_t games{1};        ///< how many games are copied
+    std::string next_game{}; ///< the game copied after this one, already looked up; empty for none
+    std::string from{};      ///< where the bytes are read from
+    std::string overall{};   ///< how far the whole copy, or its check, has got
+    std::string remaining{}; ///< about how long is left, or empty
+    int32_t done{};          ///< the overall bar's filled part, as `overall` counts it
+    int32_t whole{1};        ///< the overall bar's whole
     std::vector<CopyBundle> bundles{}; ///< one row a bundle
     bool running{};                    ///< a copy is under way
+    bool opening{};                    ///< it is still opening the place, so nothing is counted
     bool paused{};                     ///< the copy is paused
     bool checked{};                    ///< the copy has finished and been checked
     std::string verdict{};             ///< what the check said, when it has
@@ -242,6 +324,17 @@ struct CopyView {
     /// are any, the step asks over itself (changed_question) whether to
     /// choose another place to copy from or to leave.
     std::vector<ChangedFile> changed{};
+    /// The title, the reason and the advice of that question, catalogue texts that name the
+    /// game copied.
+    std::string changed_title{"Your Total Annihilation has been changed"};
+    std::string changed_reason{
+        "Some of its files are not the size they are in Total Annihilation 3.1c and its "
+        "expansions. A mod or another program may have changed them."
+    };
+    std::string changed_advice{
+        "Open Annihilation needs a fresh Total Annihilation install, without mods, to set up "
+        "its copy. Nothing has been copied. Choose another place to copy from."
+    };
 };
 
 /// What the steps show. The host keeps it current.
@@ -252,18 +345,28 @@ struct Model {
     /// and on the welcome a player who already has the game sees. The same
     /// word on every step of the walk.
     Leave leave{Leave::skip};
-    std::vector<Card> cards{};                    ///< the carousel, built-in languages then packs
-    int32_t source{-1};                           ///< the chosen source; -1 is none
-    std::vector<GameSource> sources{};            ///< the places the game step lists
-    CopyView copy{};                              ///< the copying step
+    /// A key opened this walk, as when the setup's window went on over the
+    /// menu, so its first step shows the focus ring.
+    bool opened_by_key{};
+    std::vector<Card> cards{}; ///< the carousel, built-in languages then packs
+    std::array<GameOffer, platform::game_count> games{}; ///< the games the game step offers
+    CopyView copy{};                                     ///< the copying step
+    /// The check a registry asks for before it hands out a demo, over the
+    /// game step: the window the Library shows. Its buttons answer as
+    /// Ask::answer_check. None while no check waits.
+    std::optional<kit::Question> check{};
     bool controller{};                            ///< a controller is connected, so the hint shows
     bool online_on{true};                         ///< Turn on online features is chosen
     CatalogueNote catalogue{CatalogueNote::none}; ///< why packs stay offline
     kit::Rect library_button{};                   ///< the Library button, in the screen's points
     kit::Rect settings_button{};                  ///< the Settings button, in the screen's points
     int32_t library_count{};                      ///< the number the Library button shows
-    std::string sample_own{};                     ///< the sample Library's language, in itself
-    std::string sample_english{};                 ///< that language's English name
+    /// The game the sample Library plays, whose menu is behind it.
+    library::GameSlot sample_game{};
+    library::Games sample_games{};                 ///< the player's games, on its Games page
+    formats::oamod::EngineVersion sample_engine{}; ///< the version that is running, in its header
+    std::string sample_own{};                      ///< the sample Library's language, in itself
+    std::string sample_english{};                  ///< that language's English name
     /// How the sample Library looks its words up. The same hook the live
     /// Library uses: each pattern from the Library's texts, whole, then filled.
     /// Empty shows those words in English.
@@ -309,6 +412,19 @@ inline constexpr kit::Point setup_room{960, 540};
     int32_t room_width, int32_t room_height, int32_t least_percent, bool fractional
 ) noexcept;
 
+/// Returns the frame the setup lays out in on a canvas, over either game's
+/// main menu.
+///
+/// With the Interface size at Auto the scale is setup_scale_percent's, never
+/// below the canvas's own scale, with fractions while Auto offers them. A
+/// size the player chose is kept as it is.
+///
+/// @param canvas the canvas, its safe insets and the scale of the layer on it
+/// @param interface_percent the Interface size, as kit::layer_viewport takes it
+/// @return the frame, from the top left of the canvas's clear room
+[[nodiscard]] kit::Frame
+setup_frame(const kit::Viewport& canvas, int32_t interface_percent) noexcept;
+
 /// How long a finished, matching copy shows the countdown on Continue.
 inline constexpr int32_t copy_continue_wait_ms = 3000;
 
@@ -341,8 +457,10 @@ struct Session {
     kit::CarouselModel carousel{};  ///< which card is selected, and the move
     kit::CarouselDrag drag{};       ///< a press on the carousel
     kit::Interaction interaction{}; ///< the pointer and the focus
-    uint32_t pulse_ms{};            ///< how long Start playing has been pulsing
+    uint32_t pulse_ms{};            ///< how long Start playing, or a bar that waits, has moved
     bool focus_ready{};             ///< the focus has been placed for this step
+    /// The player's last press was a key, so the next step opens with its ring.
+    bool by_keys{};
     /// Milliseconds left before Continue presses itself. Negative means the
     /// countdown is not running. Zero means the moment has come.
     int32_t copy_continue_ms{-1};
@@ -355,6 +473,40 @@ struct Session {
     ListScroll copy_list{};   ///< the copying step's bundles
 };
 
+/// Counts the games the game step offers.
+///
+/// @param model the model
+/// @return how many are offered
+[[nodiscard]] std::size_t offered_games(const Model& model) noexcept;
+
+/// Sets how a game is set up, and ticks it, or unticks it for `not_now`.
+///
+/// @param[in,out] offer the game
+/// @param how how it is set up
+void choose_how(GameOffer& offer, How how) noexcept;
+
+/// Ticks a game or unticks it. A game just ticked is set up the first way
+/// that has all it needs: from the folder it was located in, from the places
+/// found to copy from, or else by locating it.
+///
+/// @param[in,out] offer the game
+/// @param ticked true to set it up
+void tick(GameOffer& offer, bool ticked) noexcept;
+
+/// Tells whether a game has all its chosen way needs: the folder, a place to
+/// copy from, or the demo.
+///
+/// @param offer the game
+/// @return true when it can be set up; false for `not_now`
+[[nodiscard]] bool offer_ready(const GameOffer& offer) noexcept;
+
+/// Tells whether the game step can go on: a game is ticked, and every ticked
+/// game is ready.
+///
+/// @param model the model
+/// @return true when Next takes a press
+[[nodiscard]] bool games_ready(const Model& model) noexcept;
+
 /// What the player asked the host to do.
 enum class Ask : uint8_t {
     none,            ///< the picture may have changed; nothing was asked
@@ -366,18 +518,23 @@ enum class Ask : uint8_t {
     retry_download,  ///< Retry
     choose_on,       ///< Turn on online features
     choose_off,      ///< Not now
-    locate,          ///< Locate another…
+    tick_game,       ///< a game was ticked or unticked; the model already says which
+    choose_how,      ///< a way to set a game up was pressed; the host applies it
+    locate,          ///< a place to copy from was asked for, for one game
+    answer_check,    ///< a button of the check was pressed; index is its place
     pause_copy,      ///< Pause, or continue a paused copy
     cancel_copy,     ///< Cancel the copy and return to the game step
-    quit,            ///< Quit, leaving the game uncopied
+    quit,            ///< Quit or Cancel, leaving the games as they are
 };
 
 /// What a key, a pointer or a tick did.
 struct Outcome {
     Ask ask{Ask::none}; ///< what the host should do
-    int32_t index{-1};  ///< the card, when ask is pick
-    bool redraw{};      ///< what the screen draws changed
-    bool pass{};        ///< the screen did not take it
+    /// The card when ask is pick; the game when it is about one; the check's button.
+    int32_t index{-1};
+    How how{How::not_now}; ///< the way pressed, when ask is choose_how
+    bool redraw{};         ///< what the screen draws changed
+    bool pass{};           ///< the screen did not take it
 };
 
 /// A laid-out step.
@@ -409,9 +566,11 @@ struct Scene {
     /// The question's parts, in points from its top left corner, drawn there
     /// over the dim.
     kit::DisplayList question_list{};
+    kit::Rect code{};        ///< the check's code, in the question's points; empty for none
+    std::string code_text{}; ///< its characters, drawn in a title's size
 };
 
-/// The left footer button: Skip, or Quit when the host set Leave::quit.
+/// The left footer button: Skip, Quit or Cancel, as the host set Leave.
 inline constexpr kit::ControlId skip_id = 1;
 /// Back.
 inline constexpr kit::ControlId back_id = 2;
@@ -431,21 +590,57 @@ inline constexpr kit::ControlId on_id = 8;
 inline constexpr kit::ControlId off_id = 9;
 /// Start playing.
 inline constexpr kit::ControlId start_id = 10;
-/// Locate another…
+/// The button that asks for a place to copy the first game from. `another_id`
+/// numbers each game's.
 inline constexpr kit::ControlId locate_id = 11;
 /// Choose another place, on the question a changed install asks.
 inline constexpr kit::ControlId changed_choose_id = 12;
-/// That question's Quit, or Skip when the host set Leave::skip.
+/// That question's Quit, Skip or Cancel, as the host set Leave.
 inline constexpr kit::ControlId changed_leave_id = 13;
 /// That question's text, which takes no press and which automation reads.
 inline constexpr kit::ControlId changed_text_id = 14;
 /// The language cards, one stop. Tab leaves the group; the arrows move
 /// inside it. Card n is still card_id + n.
 inline constexpr kit::ControlId language_cards_id = 15;
+/// The first game's tick. Game n's is tick_id + n.
+inline constexpr kit::ControlId tick_id = 16;
+/// The button that asks for a place to copy the second game from.
+inline constexpr kit::ControlId second_locate_id = 18;
+/// The line beside Next that says why it takes no press. It takes no press
+/// itself, and automation reads it.
+inline constexpr kit::ControlId missing_id = 19;
 /// The first language card. Card n is card_id + n.
 inline constexpr kit::ControlId card_id = 20;
-/// The first source row. Source n is source_id + n.
+/// The first source row. Source n is source_id + n, counted over the places
+/// of every game that lists them, in the games' order.
 inline constexpr kit::ControlId source_id = 40;
+/// The first game's first way. Way h of game n is way_id + n * ways_count + h.
+inline constexpr kit::ControlId way_id = 200;
+/// The check's first button. Button n is check_id + n.
+inline constexpr kit::ControlId check_id = 190;
+/// The check's text, which takes no press and which automation reads.
+inline constexpr kit::ControlId check_text_id = 194;
+/// The check's code, which takes no press and which automation reads.
+inline constexpr kit::ControlId check_code_id = 195;
+/// How many ways a game has, not_now among them.
+inline constexpr int32_t ways_count = 4;
+
+/// Returns the number of the button that asks for a place to copy a game from.
+///
+/// @param game the game's index in the model
+/// @return the control's number
+[[nodiscard]] constexpr kit::ControlId another_id(std::size_t game) noexcept {
+    return game == 0 ? locate_id : second_locate_id;
+}
+
+/// Returns the number of the button of one way to set a game up.
+///
+/// @param game the game's index in the model
+/// @param how the way
+/// @return the control's number
+[[nodiscard]] constexpr kit::ControlId way_control(std::size_t game, How how) noexcept {
+    return way_id + static_cast<int32_t>(game) * ways_count + static_cast<int32_t>(how);
+}
 
 /// The most changed archives the question names one by one. With more, it
 /// names one fewer and counts the rest, which the game's log names, so the
@@ -463,13 +658,34 @@ inline constexpr std::size_t changed_files_shown = 6;
 /// copy and that nothing was copied, and asks where to go next. Past
 /// changed_files_shown archives the rest are counted in one line.
 /// Choose another place, marked and in the accent, goes back to the game
-/// step, and so do Escape and No; the walk's Quit or Skip is beside it. Its
+/// step, and so do Escape and No; the walk's Quit, Skip or Cancel is beside it. Its
 /// words are in the language shown.
 ///
 /// @param model the walk's leave word and the copy's changed archives
 /// @param size_class the class the question is laid out at
-/// @return the question; its buttons are Choose another place, then Quit or Skip
+/// @return the question; its buttons are Choose another place, then the walk's leave word
 [[nodiscard]] kit::Question changed_question(const Model& model, kit::SizeClass size_class);
+
+/// Tells whether a copy ended without being made, and its verdict says why.
+/// The step then offers to choose another place.
+///
+/// @param copy the copying step's progress
+/// @return true when the copy failed
+[[nodiscard]] bool copy_failed(const CopyView& copy) noexcept;
+
+/// Says why catalogue packs are not offered, or that they are.
+///
+/// @param online downloads are on
+/// @param readable a catalogue has been read
+/// @param reading a catalogue is still being read, so nothing is known to be wrong
+/// @return the note the language step shows
+[[nodiscard]] CatalogueNote catalogue_note(bool online, bool readable, bool reading) noexcept;
+
+/// Tells whether the note keeps the packs from being downloaded.
+///
+/// @param note the note
+/// @return true when the packs' cards say Offline
+[[nodiscard]] bool packs_offline(CatalogueNote note) noexcept;
 
 /// Tells whether a download is running, so Next stays disabled.
 ///
@@ -490,6 +706,25 @@ void bind(Session& session) noexcept;
 /// @return the scene
 [[nodiscard]] Scene
 lay_out(const Session& session, const kit::Frame& frame, const kit::Fonts* fonts);
+
+/// Writes a size as every step does, in three digits, such as "174 MB".
+///
+/// @param bytes the size
+/// @return the words, in the language in use
+[[nodiscard]] std::string size_words(uint64_t bytes);
+
+/// Names the place being opened until the copy can report its progress.
+///
+/// @param copy the current copy
+/// @return the line in the language in use
+[[nodiscard]] std::string copy_progress_text(const CopyView& copy);
+
+/// Tells whether the step on screen moves with nothing pressed, as the bar
+/// does while a copy opens its place. The host then draws it each frame.
+///
+/// @param session the session
+/// @return true while it moves
+[[nodiscard]] bool moves_by_itself(const Session& session) noexcept;
 
 /// Advances the carousel's move, Start playing's pulse, and the copying
 /// step's countdown.
@@ -516,13 +751,15 @@ bool stop_copy_continue(Session& session) noexcept;
 /// @param[in,out] session the session
 void reset_copy_continue(Session& session) noexcept;
 
-/// Places the focus on the step's first tab stop, once per step, with the
-/// ring hidden unless `show` is set. On the language step a focus that is
-/// already on a card follows the card the carousel turns to.
+/// Places the focus once per step: on the choice that is made now, or on the
+/// button that goes on. The ring shows when a key opened the step, or
+/// when `show` is set. On the language step a focus that is already on a card
+/// follows the card the carousel turns to. A focus on a control that is
+/// switched off moves to the one the step opens on.
 ///
 /// @param[in,out] session the session
 /// @param list the scene's controls
-/// @param show true draws the ring on that first stop
+/// @param show true draws the ring however the step was opened
 void ensure_focus(Session& session, const kit::DisplayList& list, bool show = false);
 
 /// Where a finger is.
@@ -554,7 +791,12 @@ enum class PointerKind : uint8_t {
 
 /// Takes a key. Escape does nothing on the language step, goes back on the
 /// game step and the online step, and cancels a copy that is still running.
-/// On the buttons step Escape and Enter finish the walk. While a list of the
+/// On the game step of an install, which has no step before it, Escape is
+/// Cancel.
+/// On the buttons step Escape and Enter finish the walk, but Enter on Back
+/// goes back. The first key shows the focus ring, and Tab does nothing more
+/// then; the ring stays after Enter. Enter on the language in use, or on the
+/// online choice that is on, goes on as Next does. While a list of the
 /// game or copying step does not fit, Page Up, Page Down, Home and End
 /// scroll it, and on the copying step Up and Down do too.
 ///
@@ -576,13 +818,14 @@ enum class PointerKind : uint8_t {
 /// @return what the setup did
 [[nodiscard]] Outcome wheel(Session& session, const Scene& scene, float notches);
 
-/// Words the sample Library looks up through the model's text hook: the Active
-/// and Mods tabs, Playing, Unload mod and Built in, one a line.
+/// Words of the sample Library, one a line: the Games and Mods tabs and
+/// Playing, looked up through the model's text hook, then the game it plays
+/// and the version in its header.
 ///
 /// The picture well draws the same Library. A hook that marks each text
 /// changes these words; an empty hook leaves them in English.
 ///
-/// @param model the sample's language and its text hook
+/// @param model the sample's game and language and its text hook
 /// @return the looked-up words
 [[nodiscard]] std::string sample_words(const Model& model);
 

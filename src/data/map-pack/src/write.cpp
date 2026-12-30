@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/data/map_pack/manifest.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <string>
 
@@ -96,9 +97,9 @@ std::string write_manifest(const Manifest& manifest) {
         for (const std::string& tag : manifest.tags)
             line(out, 1, "- " + quoted(tag));
     }
-    const bool only_totala =
-        manifest.supported_games.size() == 1 && manifest.supported_games[0] == "totala";
-    if (!manifest.supported_games.empty() && !only_totala) {
+    const bool only_first = manifest.supported_games.size() == 1 &&
+                            manifest.supported_games[0] == oa::platform::first_game().id;
+    if (!manifest.supported_games.empty() && !only_first) {
         line(out, 0, "supportedGames:");
         for (const std::string& id : manifest.supported_games)
             line(out, 1, "- " + quoted(id));

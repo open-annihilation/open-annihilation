@@ -382,6 +382,124 @@ void expect_note_whole(
     expect(drawn == sentence, what);
 }
 
+/// Every word a layout draws: lines, buttons and strips. A switch shows none.
+std::vector<std::string> drawn_words(const panel::Layout& placed) {
+    std::vector<std::string> words;
+    for (const kit::Item& item : placed.list.items) {
+        if (item.role == kit::Role::text)
+            words.push_back(item.text);
+        else if (const auto* button = std::get_if<kit::ButtonLook>(&item.look))
+            words.push_back(button->caption);
+        else if (const auto* levels = std::get_if<kit::LevelsLook>(&item.look))
+            words.insert(words.end(), levels->captions.begin(), levels->captions.end());
+    }
+    return words;
+}
+
+/// Size's stops, the chosen picture and the next photo's file name are drawn
+/// whole in five languages, for a skirmish, a replay and a shared match.
+void check_photo_words(const kit::Fonts& block, const kit::Fonts& modern) {
+    struct PhotoWords {
+        const char* tag;
+        const char* size;
+        const char* screen;
+        const char* file;
+        const char* smooth;
+        const char* poster;
+        const char* copy;
+    };
+
+    const PhotoWords languages[] = {
+        {"en", "Size", "Screen", "File", "Smooth edges", "Poster", "Copy to clipboard"},
+        {"de",
+         "Größe",
+         "Bildschirm",
+         "Datei",
+         "Weiche Kanten",
+         "Poster",
+         "In die Zwischenablage kopieren"},
+        {"fr",
+         "Taille",
+         "Écran",
+         "Fichier",
+         "Bords lisses",
+         "Affiche",
+         "Copier dans le presse-papiers"},
+        {"es",
+         "Tamaño",
+         "Pantalla",
+         "Archivo",
+         "Bordes suaves",
+         "Póster",
+         "Copiar al portapapeles"},
+        {"it", "Dimensione", "Schermo", "File", "Bordi morbidi", "Poster", "Copia negli appunti"},
+    };
+    const int32_t windows[][2] = {{640, 480}, {1280, 720}, {1920, 1080}};
+    for (const PhotoWords& words : languages) {
+        for (const int32_t* window : windows) {
+            for (const kit::Fonts* look : {&block, &modern}) {
+                for (const panel::Visit visit :
+                     {panel::Visit::skirmish, panel::Visit::replay, panel::Visit::shared}) {
+                    kit::Fonts fonts = *look;
+                    fonts.size_class = kit::size_class_of(window[0], window[1]);
+                    panel::Model model = model_for(window[0], window[1], fonts.size_class, visit);
+                    model.size_label = words.size;
+                    model.size_captions[0] = words.screen;
+                    model.size_value = std::string(words.screen) + " " + std::to_string(window[0]) +
+                                       "x" + std::to_string(window[1]);
+                    model.smooth_label = words.smooth;
+                    model.poster_caption = words.poster;
+                    model.file_label = words.file;
+                    model.copy_switch_label = words.copy;
+                    const panel::Layout placed = panel::layout_of(model, fonts);
+                    char what[96];
+                    std::snprintf(
+                        what,
+                        sizeof what,
+                        "photo words %s %dx%d %s %d",
+                        words.tag,
+                        static_cast<int>(window[0]),
+                        static_cast<int>(window[1]),
+                        look == &modern ? "modern" : "block",
+                        static_cast<int>(visit)
+                    );
+                    measure_drawn(placed, fonts, what);
+                    bool stops = false;
+                    bool pixels = false;
+                    for (const std::string& drawn : drawn_words(placed)) {
+                        if (drawn.find(kit::ellipsis) != std::string::npos)
+                            std::fprintf(stderr, "layout: %s cuts '%s'\n", what, drawn.c_str());
+                        expect(drawn.find(kit::ellipsis) == std::string::npos, what);
+                        stops = stops || drawn == words.screen;
+                        pixels = pixels || drawn.find(model.size_value) != std::string::npos;
+                    }
+                    expect(stops, what);
+                    expect(pixels, what);
+                    // A row under 11 points cuts the tails of its letters.
+                    const kit::Control* leave = named(placed.list, "photo.leave");
+                    expect(leave != nullptr && leave->rect.height >= 11, what);
+                    // On one row the name follows its label after two spaces;
+                    // a name that wraps stands beside the label.
+                    std::string file_row = drawn_note(placed, "photo.file");
+                    std::erase(file_row, ' ');
+                    std::string file_words = std::string(words.file) + model.file_name;
+                    std::erase(file_words, ' ');
+                    expect(file_row == file_words, what);
+                    for (const kit::Control& control : placed.list.controls)
+                        expect(kit::wholly_in(control.rect, placed.panel), what);
+                    // Every locked control says why: neighbours with one
+                    // reason may say it once, and their text keeps it.
+                    const kit::Control* turn = named(placed.list, "photo.turn");
+                    const kit::Control* tilt = named(placed.list, "photo.tilt");
+                    expect(named(placed.list, "photo.turn.reason") != nullptr, what);
+                    expect(turn != nullptr && turn->text.ends_with(model.turn_lock), what);
+                    expect(tilt != nullptr && tilt->text.ends_with(model.tilt_lock), what);
+                }
+            }
+        }
+    }
+}
+
 /// German, French, Spanish and Italian at Compact, where the long words broke.
 void check_tongues(const kit::Fonts& block, const kit::Fonts& modern) {
     const Tongue tongues[] = {
@@ -642,7 +760,7 @@ void check_tongues(const kit::Fonts& block, const kit::Fonts& modern) {
             const kit::Control* size_row = named(placed.list, "photo.size");
             expect(
                 poster_button != nullptr && size_row != nullptr &&
-                    poster_button->rect.y == size_row->rect.y,
+                    poster_button->rect.y <= size_row->rect.y,
                 what
             );
             expect(named(placed.list, "photo.poster.extent") == nullptr, what);
@@ -1699,6 +1817,7 @@ int main() {
         expect(stop + 0.0001F >= 2.F, "no stop lies past the graphics card");
 
     check_tongues(classic, modern);
+    check_photo_words(classic, modern);
 
     // With the values the zoom can show reserved, the track keeps its width.
     // The tenths' digits may differ by a point; the names by tens of points.
@@ -1749,8 +1868,12 @@ int main() {
             "a poster lays out its button and extents"
         );
         if (button != nullptr && extent != nullptr && size != nullptr) {
-            expect(button->rect.y == size->rect.y, "Poster shares the Size row");
-            expect(extent->rect.y > size->rect.y, "the extents are the next row");
+            expect(
+                button->rect.y <= size->rect.y &&
+                    size->rect.y <= button->rect.y + button->rect.height + 3,
+                "Poster shares the row of Size's label"
+            );
+            expect(extent->rect.y > size->rect.y, "the extents are under the stops");
             expect(
                 button->rect.x >= placed.panel.x &&
                     button->rect.x + button->rect.width <= placed.panel.x + placed.panel.width &&

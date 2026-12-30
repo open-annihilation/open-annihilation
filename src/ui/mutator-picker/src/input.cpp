@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The mutator picker's input: the pointer and a finger, the keys, typed
-// text, the wheel, and the controller's own buttons. What it knows of the
-// screen it reads from the display list the screen shows. A drop, a switch
-// and a move go through the model, which keeps the order.
+// The mutator picker's input: what a press, a drag, a key, typed text, the
+// wheel and the controller mean for the model. The panes, the drop-down, the
+// list's moves and the focus are both pickers' (picker_screen/input.hpp). A
+// drop, a switch and a move go through the model, which keeps the order.
 #include "oa/ui/mutator_picker/screen.hpp"
+#include "oa/base/game_math/wrap.hpp"
 
 #include "internal.hpp"
 #include "screen_controls.hpp"
@@ -15,9 +16,9 @@
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/theme.hpp"
+#include "oa/ui/picker_screen/input.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -28,96 +29,38 @@
 #include <vector>
 
 namespace oa::ui::mutator_picker {
+
+using namespace picker_screen;
+
 namespace {
 
 /// How far a mouse moves, in points, before a grip becomes a drag.
 constexpr int32_t mouse_drag_points = 3;
 /// How close to the list's edge, in points, the pointer scrolls while dragging.
 constexpr int32_t scroll_edge = 16;
-/// A row's height when the list shows none, in points.
-constexpr int32_t fallback_row_height = 34;
 
 using Hold = ScreenState::PointerHold;
 using Bar = ScreenState::Bar;
 
-/// A pane's scroll, as the display list shows it.
-struct PaneScroll {
-    kit::Rect port{}; ///< what the pane is seen through
-    int32_t offset{}; ///< how far it is scrolled, in points
-    int32_t limit{};  ///< the greatest offset, in points
-    int32_t step{};   ///< how far one row moves it, in points
-    bool ok{};        ///< the pane is on the screen
-};
+using oa::base::game_math::wrap_abs;
 
-/// Returns |value| without calling the C library.
-///
-/// @param value the number
-/// @return its distance from 0
-int32_t absolute(int32_t value) {
-    return value < 0 ? -value : value;
-}
-
-/// Returns a size as a point count, capped so the cast is exact.
-///
-/// @param value the size
-/// @return the count
-int32_t as_int(std::size_t value) {
-    constexpr auto most = static_cast<std::size_t>(INT32_MAX);
-    if (value > most)
-        return INT32_MAX;
-    return static_cast<int32_t>(value);
-}
+/// How far a notch of the wheel moves the details, in points.
+constexpr int32_t details_step = kit::compact_metrics.list_row_height;
 
 /// Returns a result that only redraws.
 ///
+/// @param redraw whether the screen changed
 /// @return the result
-ScreenResult redrawn() {
-    ScreenResult answered;
-    answered.redraw = true;
-    return answered;
+ScreenResult redrawn(bool redraw = true) {
+    return {PickerAction::none, {}, redraw};
 }
 
-/// Tells whether two rectangles are the same place.
+/// Ends a drag and whatever else is held. Changes nothing in the model.
 ///
-/// @param left one rectangle
-/// @param right the other
-/// @return true when they match
-bool same_rect(const kit::Rect& left, const kit::Rect& right) {
-    return left.x == right.x && left.y == right.y && left.width == right.width &&
-           left.height == right.height;
-}
-
-/// Tells whether the pointer is inside the window. The window is the first
-/// thing the layout draws.
-///
-/// @param list the display list
-/// @param at the pointer
-/// @return true when the pointer is inside the window
-bool inside_window(const kit::DisplayList& list, kit::Point at) {
-    if (list.items.empty())
-        return false;
-    return kit::contains(list.items.front().rect, at);
-}
-
-/// Returns the list's rows. The vector is named so nothing points into it
-/// after the call that made it.
-///
-/// @param picker the picker
-/// @return the rows
-std::vector<Row> shown_rows(const Picker& picker) {
-    return rows(picker);
-}
-
-/// Returns a row control's place, or a negative number when `id` is not one.
-///
-/// @param id the control
-/// @param first the first id of that band
-/// @param next the first id of the next band
-/// @return the place
-int32_t band_place(kit::ControlId id, kit::ControlId first, kit::ControlId next) {
-    if (id < first || id >= next)
-        return -1;
-    return id - first;
+/// @param[in,out] state the screen's state
+void end_hold(ScreenState& state) {
+    state.drag.reset();
+    picker_screen::end_hold(state);
 }
 
 /// Returns the mutator id of a row, a grip or a switch.
@@ -133,19 +76,11 @@ std::string row_id_of(const Picker& picker, kit::ControlId id) {
         place = band_place(id, controls::first_switch, controls::first_option);
     if (place < 0)
         return {};
-    const std::vector<Row> shown = shown_rows(picker);
+    const std::vector<Row> shown = rows(picker);
     const auto index = static_cast<std::size_t>(place);
     if (index >= shown.size())
         return {};
     return shown[index].id;
-}
-
-/// Tells whether a control is one item of the open menu.
-///
-/// @param id the control
-/// @return true for an item
-bool menu_item_control(kit::ControlId id) {
-    return id >= controls::first_menu_item;
 }
 
 /// Tells whether a control is a part of one of the layout's groups: the
@@ -162,124 +97,6 @@ bool group_part(const kit::DisplayList& list, kit::ControlId id) {
     return false;
 }
 
-/// Returns the height of a row the list shows.
-///
-/// @param list the display list
-/// @return the height, in points
-int32_t row_height_of(const kit::DisplayList& list) {
-    for (const kit::Control& control : list.controls) {
-        if (band_place(control.id, controls::first_row, controls::first_grip) >= 0 &&
-            control.rect.height > 0)
-            return control.rect.height;
-    }
-    return fallback_row_height;
-}
-
-/// Grows an extent to cover one rectangle.
-///
-/// @param[in,out] top the top so far; unchanged when `any` is false and the
-///     rectangle is the first
-/// @param[in,out] bottom the bottom so far
-/// @param[in,out] any true once a rectangle has been seen
-/// @param rect the rectangle
-void grow_extent(int32_t& top, int32_t& bottom, bool& any, const kit::Rect& rect) {
-    const int32_t rect_bottom = rect.y + rect.height;
-    if (!any) {
-        top = rect.y;
-        bottom = rect_bottom;
-        any = true;
-        return;
-    }
-    if (rect.y < top)
-        top = rect.y;
-    if (rect_bottom > bottom)
-        bottom = rect_bottom;
-}
-
-/// Returns how far a pane is scrolled, from the parts clipped to its port.
-///
-/// @param list the display list
-/// @param port the pane
-/// @param step how far one step moves, in points
-/// @return the scroll
-PaneScroll scroll_geometry(const kit::DisplayList& list, const kit::Rect& port, int32_t step) {
-    PaneScroll scroll;
-    scroll.port = port;
-    scroll.step = step > 0 ? step : fallback_row_height;
-    int32_t top = 0;
-    int32_t bottom = 0;
-    bool any = false;
-    for (const kit::Item& item : list.items) {
-        if (same_rect(item.clip, port))
-            grow_extent(top, bottom, any, item.rect);
-    }
-    for (const kit::Control& control : list.controls) {
-        if (same_rect(control.clip, port))
-            grow_extent(top, bottom, any, control.rect);
-    }
-    if (!any)
-        return scroll;
-    scroll.ok = true;
-    scroll.offset = std::max(port.y - top, int32_t{0});
-    scroll.limit = kit::ScrollArea::limit_for(bottom - top, port.height);
-    if (scroll.offset > scroll.limit)
-        scroll.offset = scroll.limit;
-    return scroll;
-}
-
-/// Returns the list's scroll.
-///
-/// @param list the display list
-/// @return the scroll; not ok while the list is not shown
-PaneScroll list_scroll_of(const kit::DisplayList& list) {
-    const kit::Control* pane = kit::control_of(list, controls::list);
-    if (pane == nullptr)
-        return {};
-    return scroll_geometry(list, pane->rect, row_height_of(list));
-}
-
-/// Returns the details' port: the clip the details share.
-///
-/// @param list the display list
-/// @return the port; empty while the details show nothing that scrolls
-kit::Rect details_port(const kit::DisplayList& list) {
-    for (const kit::Control& control : list.controls) {
-        if (control.group != controls::details_group ||
-            control.kind == kit::ControlKind::scroll_bar)
-            continue;
-        if (control.clip.width > 0 && control.clip.height > 0)
-            return control.clip;
-    }
-    return {};
-}
-
-/// Returns the details' scroll.
-///
-/// @param list the display list
-/// @return the scroll; not ok while no details show
-PaneScroll details_scroll_of(const kit::DisplayList& list) {
-    const kit::Rect port = details_port(list);
-    if (port.height <= 0)
-        return {};
-    return scroll_geometry(list, port, kit::compact_metrics.list_row_height);
-}
-
-/// Returns the offset nearest another that shows a part of a pane whole.
-///
-/// @param offset the offset now
-/// @param top the part's top when the pane is not scrolled, from the port's top
-/// @param height the part's height
-/// @param port_height the port's height
-/// @param limit the greatest offset
-/// @return the offset
-int32_t
-offset_showing(int32_t offset, int32_t top, int32_t height, int32_t port_height, int32_t limit) {
-    const int32_t lowest = top + height - port_height;
-    return std::clamp(
-        std::min(std::max(offset, lowest), top), int32_t{0}, std::max(limit, int32_t{0})
-    );
-}
-
 /// Scrolls the list so the selected row shows whole.
 ///
 /// @param picker the picker
@@ -288,41 +105,8 @@ offset_showing(int32_t offset, int32_t top, int32_t height, int32_t port_height,
 void show_selected(const Picker& picker, ScreenState& state, const kit::DisplayList& list) {
     if (!picker.selected)
         return;
-    const PaneScroll scroll = list_scroll_of(list);
-    if (!scroll.ok)
-        return;
-    const std::vector<Row> shown = shown_rows(picker);
-    std::optional<std::size_t> place;
-    for (std::size_t index = 0; index < shown.size(); ++index) {
-        if (shown[index].id == *picker.selected)
-            place = index;
-    }
-    if (!place)
-        return;
-    const kit::Control* row =
-        kit::control_of(list, controls::first_row + static_cast<kit::ControlId>(as_int(*place)));
-    if (row == nullptr)
-        return;
-    const int32_t top = row->rect.y + scroll.offset - scroll.port.y;
-    state.list_scroll =
-        offset_showing(scroll.offset, top, row->rect.height, scroll.port.height, scroll.limit);
-}
-
-/// Scrolls the details so a control in them shows whole.
-///
-/// @param[in,out] state the screen's state
-/// @param list the display list
-/// @param id the control
-void show_in_details(ScreenState& state, const kit::DisplayList& list, kit::ControlId id) {
-    const kit::Control* control = kit::control_of(list, id);
-    if (control == nullptr || control->group != controls::details_group)
-        return;
-    const PaneScroll scroll = details_scroll_of(list);
-    if (!scroll.ok)
-        return;
-    const int32_t top = control->rect.y + scroll.offset - scroll.port.y;
-    state.details_scroll =
-        offset_showing(scroll.offset, top, control->rect.height, scroll.port.height, scroll.limit);
+    if (const std::optional<std::size_t> place = row_place(rows(picker), *picker.selected))
+        show_row(state, list, *place);
 }
 
 /// Selects a row. A new selection closes a menu and shows the details from
@@ -337,7 +121,7 @@ void show_in_details(ScreenState& state, const kit::DisplayList& list, kit::Cont
 void select_row(
     Picker& picker, ScreenState& state, const kit::DisplayList& list, std::string id, bool reveal
 ) {
-    const bool same = picker.selected && *picker.selected == id;
+    const bool same = picker.selected == id;
     picker.selected = std::move(id);
     if (same)
         return;
@@ -347,24 +131,23 @@ void select_row(
         show_selected(picker, state, list);
 }
 
-/// Ends a drag, a finger scroll, a slider hold and a scroll-bar hold.
-/// Changes nothing in the model.
+/// Moves the selected row through the shown rows, On then Off, by a key.
 ///
+/// @param[in,out] picker the picker
 /// @param[in,out] state the screen's state
-void end_hold(ScreenState& state) {
-    state.drag.reset();
-    state.hold = {};
-    state.bar = Bar::none;
-    state.interaction.pressed = kit::no_control;
-    state.interaction.finger_shift = {};
-}
-
-/// Tells whether a press is holding the pointer.
-///
-/// @param state the screen's state
-/// @return true while a drag, a finger, a slider or a scroll bar is held
-bool holding(const ScreenState& state) {
-    return state.drag.has_value() || state.hold.kind != Hold::Kind::none || state.bar != Bar::none;
+/// @param list the display list
+/// @param pressed the key
+/// @return true when the selection changed
+bool move_selection(
+    Picker& picker, ScreenState& state, const kit::DisplayList& list, kit::Key pressed
+) {
+    const std::vector<Row> shown = rows(picker);
+    const std::optional<std::size_t> place =
+        picker.selected ? row_place(shown, *picker.selected) : std::nullopt;
+    const std::optional<std::size_t> next = moved_row(list, pressed, shown.size(), place);
+    if (next)
+        select_row(picker, state, list, shown[*next].id, true);
+    return next.has_value();
 }
 
 /// Returns the On ids that were not on before and are not installed.
@@ -417,7 +200,7 @@ ScreenResult switched(
 /// @return what the host is to do
 ScreenResult flip_switch(Picker& picker, std::string_view id) {
     const std::vector<std::string> before = detail::on_ids(picker);
-    const std::vector<Row> shown = shown_rows(picker);
+    const std::vector<Row> shown = rows(picker);
     bool on = false;
     bool found = false;
     for (const Row& row : shown) {
@@ -434,6 +217,17 @@ ScreenResult flip_switch(Picker& picker, std::string_view id) {
     return switched(picker, before, std::nullopt);
 }
 
+/// Returns the value an On mutator holds for an option.
+///
+/// @param picker the picker
+/// @param id the mutator's id
+/// @param option the option's id
+/// @return the value; empty when the mutator is off
+std::string value_now(const Picker& picker, std::string_view id, std::string_view option) {
+    const std::optional<std::size_t> at = detail::on_index(picker, id);
+    return at ? detail::chosen_value(picker.on[*at], option) : std::string{};
+}
+
 /// Sets an option when the value changes, and answers check only then.
 ///
 /// @param[in,out] picker the picker
@@ -442,15 +236,10 @@ ScreenResult flip_switch(Picker& picker, std::string_view id) {
 /// @param value the value
 /// @return what the host is to do
 ScreenResult assign_option(Picker& picker, std::string id, std::string option, std::string value) {
-    std::string before;
-    if (const std::optional<std::size_t> at = detail::on_index(picker, id))
-        before = detail::chosen_value(picker.on[*at], option);
+    const std::string before = value_now(picker, id, option);
     const bool kept = set_option(picker, id, option, value);
-    std::string after;
-    if (const std::optional<std::size_t> at = detail::on_index(picker, id))
-        after = detail::chosen_value(picker.on[*at], option);
     ScreenResult answered = redrawn();
-    if (kept && before != after) {
+    if (kept && before != value_now(picker, id, option)) {
         answered.action = PickerAction::check;
         answered.ids.push_back(std::move(id));
     }
@@ -473,32 +262,6 @@ const OptionSpec* option_of(const Picker& picker, kit::ControlId id) {
     if (index >= mutator->options.size())
         return nullptr;
     return &mutator->options[index];
-}
-
-/// Returns the level strip's item.
-///
-/// @param list the display list
-/// @param id the control
-/// @return the item; null when the list draws no strip for it
-const kit::Item* levels_item(const kit::DisplayList& list, kit::ControlId id) {
-    for (const kit::Item& item : list.items) {
-        if (item.control == id && std::holds_alternative<kit::LevelsLook>(item.look))
-            return &item;
-    }
-    return nullptr;
-}
-
-/// Returns the slider's item.
-///
-/// @param list the display list
-/// @param id the control
-/// @return the item; null when the list draws no slider for it
-const kit::Item* slider_item(const kit::DisplayList& list, kit::ControlId id) {
-    for (const kit::Item& item : list.items) {
-        if (item.control == id && std::holds_alternative<kit::SliderLook>(item.look))
-            return &item;
-    }
-    return nullptr;
 }
 
 /// Sets a level strip's level. A level past the ones offered is ignored.
@@ -611,23 +374,6 @@ drag_slider(Picker& picker, const kit::DisplayList& list, kit::ControlId id, int
     return set_stop(picker, list, id, kit::stop_at(control->rect, column, look->stops));
 }
 
-/// The level under a point on a strip.
-///
-/// @param list the display list
-/// @param id the control
-/// @param at the point
-/// @return the level; none when the strip is not drawn
-std::optional<std::size_t>
-level_under(const kit::DisplayList& list, kit::ControlId id, kit::Point at) {
-    const kit::Item* item = levels_item(list, id);
-    if (item == nullptr)
-        return std::nullopt;
-    const auto* look = std::get_if<kit::LevelsLook>(&item->look);
-    if (look == nullptr || look->captions.empty())
-        return std::nullopt;
-    return kit::level_at(item->rect, look->captions.size(), look->level_width, at.x);
-}
-
 /// Flips a toggle option.
 ///
 /// @param[in,out] picker the picker
@@ -637,9 +383,7 @@ ScreenResult flip_option(Picker& picker, kit::ControlId id) {
     const OptionSpec* spec = option_of(picker, id);
     if (spec == nullptr || spec->values.size() < 2 || !picker.selected)
         return redrawn();
-    std::string current;
-    if (const std::optional<std::size_t> at = detail::on_index(picker, *picker.selected))
-        current = detail::chosen_value(picker.on[*at], spec->id);
+    const std::string current = value_now(picker, *picker.selected, spec->id);
     const std::string& value = current == spec->values[1] ? spec->values[0] : spec->values[1];
     return assign_option(picker, *picker.selected, spec->id, value);
 }
@@ -668,9 +412,7 @@ ScreenResult cycle_choice(Picker& picker, kit::ControlId id, bool toward_right) 
     const OptionSpec* spec = option_of(picker, id);
     if (spec == nullptr || spec->values.empty() || !picker.selected)
         return {};
-    std::string current;
-    if (const std::optional<std::size_t> at = detail::on_index(picker, *picker.selected))
-        current = detail::chosen_value(picker.on[*at], spec->id);
+    const std::string current = value_now(picker, *picker.selected, spec->id);
     std::size_t index = 0;
     for (std::size_t place = 0; place < spec->values.size(); ++place) {
         if (spec->values[place] == current)
@@ -682,154 +424,6 @@ ScreenResult cycle_choice(Picker& picker, kit::ControlId id, bool toward_right) 
     else
         index = index == 0 ? last : index - 1;
     return assign_option(picker, *picker.selected, spec->id, spec->values[index]);
-}
-
-/// Moves the selected row through the list.
-///
-/// Past either end, and upward with nothing selected, the move is refused
-/// so the focus can leave the list. Home, End and the page keys clamp.
-/// With nothing selected, a downward key and Home select the first row, and
-/// End selects the last.
-///
-/// @param[in,out] picker the picker
-/// @param[in,out] state the screen's state
-/// @param list the display list
-/// @param delta how many rows; negative moves up
-/// @param clamp_ends true when the move stays in the list
-/// @param to_last true for End, which selects the last row when none is
-/// @return true when the selection changed
-bool move_selection(
-    Picker& picker,
-    ScreenState& state,
-    const kit::DisplayList& list,
-    int delta,
-    bool clamp_ends,
-    bool to_last
-) {
-    const std::vector<Row> shown = shown_rows(picker);
-    if (shown.empty())
-        return false;
-    std::optional<std::size_t> place;
-    if (picker.selected) {
-        for (std::size_t index = 0; index < shown.size(); ++index) {
-            if (shown[index].id == *picker.selected)
-                place = index;
-        }
-    }
-    std::size_t next = 0;
-    if (!place) {
-        if (to_last)
-            next = shown.size() - 1;
-        else if (delta < 0 && !clamp_ends)
-            return false;
-        else
-            next = 0;
-    } else {
-        const int64_t wanted = static_cast<int64_t>(*place) + static_cast<int64_t>(delta);
-        if (!clamp_ends && (wanted < 0 || wanted >= static_cast<int64_t>(shown.size())))
-            return false;
-        if (wanted < 0)
-            next = 0;
-        else if (wanted >= static_cast<int64_t>(shown.size()))
-            next = shown.size() - 1;
-        else
-            next = static_cast<std::size_t>(wanted);
-    }
-    if (place && *place == next)
-        return false;
-    select_row(picker, state, list, shown[next].id, true);
-    return true;
-}
-
-/// How many rows the list shows, at least one.
-///
-/// @param list the display list
-/// @return the rows
-int rows_on_screen(const kit::DisplayList& list) {
-    const PaneScroll scroll = list_scroll_of(list);
-    if (!scroll.ok || scroll.step <= 0)
-        return 1;
-    return std::max(scroll.port.height / scroll.step, int32_t{1});
-}
-
-/// Scrolls a pane to an offset.
-///
-/// @param[in,out] state the screen's state
-/// @param in_details true for the details
-/// @param offset the offset
-void scroll_to(ScreenState& state, bool in_details, int32_t offset) {
-    if (in_details)
-        state.details_scroll = offset;
-    else
-        state.list_scroll = offset;
-}
-
-/// Turns a pane by the wheel.
-///
-/// @param[in,out] state the screen's state
-/// @param scroll the pane
-/// @param in_details true for the details
-/// @param notches the turn; positive towards the top
-/// @return what the host is to do
-ScreenResult
-turn_pane(ScreenState& state, const PaneScroll& scroll, bool in_details, float notches) {
-    if (!scroll.ok || !std::isfinite(notches) || notches > 1000000.f || notches < -1000000.f)
-        return {};
-    kit::WheelCarry& carry = in_details ? state.details_wheel : state.list_wheel;
-    const int32_t next =
-        kit::wheel_offset(carry, notches, scroll.step, scroll.offset, scroll.limit);
-    if (next == scroll.offset)
-        return {};
-    scroll_to(state, in_details, next);
-    return redrawn();
-}
-
-/// Scrolls the details by a page, or to an end.
-///
-/// @param[in,out] state the screen's state
-/// @param list the display list
-/// @param pressed the key
-/// @return what the host is to do
-ScreenResult scroll_details(ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
-    const PaneScroll scroll = details_scroll_of(list);
-    if (!scroll.ok)
-        return {};
-    int32_t next = scroll.offset;
-    if (pressed == kit::Key::home) {
-        next = 0;
-    } else if (pressed == kit::Key::end) {
-        next = scroll.limit;
-    } else {
-        const int32_t page =
-            std::max(scroll.port.height - kit::compact_metrics.small_line, int32_t{1});
-        const int32_t delta = pressed == kit::Key::page_up ? -page : page;
-        next = std::clamp(scroll.offset + delta, int32_t{0}, scroll.limit);
-    }
-    if (next == scroll.offset)
-        return {};
-    state.details_scroll = next;
-    return redrawn();
-}
-
-/// Tells whether the details page is showing.
-///
-/// @param state the screen's state
-/// @param list the display list
-/// @return true while it is
-bool page_open(const ScreenState& state, const kit::DisplayList& list) {
-    return state.details_page || kit::control_of(list, controls::back) != nullptr;
-}
-
-/// Leaves the details page.
-///
-/// @param[in,out] state the screen's state
-/// @return what the host is to do
-ScreenResult leave_page(ScreenState& state) {
-    state.details_page = false;
-    state.menu = Menu::none;
-    if (state.interaction.focus_shown)
-        state.interaction.focused = controls::list;
-    return redrawn();
 }
 
 /// The focus the details page takes when the keys opened it.
@@ -862,11 +456,8 @@ ScreenResult open_page(const Picker& picker, ScreenState& state) {
     state.details_page = true;
     state.details_scroll = 0;
     state.menu = Menu::none;
-    if (state.interaction.focus_shown) {
-        state.interaction.focused = page_focus(picker);
-        state.interaction.focus_shown = true;
-        state.interaction.pointer_hid_ring = false;
-    }
+    if (state.interaction.focus_shown)
+        take_focus(state, page_focus(picker));
     return redrawn();
 }
 
@@ -883,42 +474,6 @@ void apply_query(Picker& picker, ScreenState& state, const kit::DisplayList& lis
     show_selected(picker, state, list);
 }
 
-/// Gives the search the focus. The details page is left first, so the field
-/// is on the screen the host lays out next.
-///
-/// @param[in,out] state the screen's state
-void focus_search(ScreenState& state) {
-    state.details_page = false;
-    state.menu = Menu::none;
-    state.interaction.focused = controls::search;
-    state.interaction.focus_shown = true;
-    state.interaction.pointer_hid_ring = false;
-}
-
-/// The first control the layout put in Tab's order.
-///
-/// @param list the display list
-/// @return the control; none when the order is empty
-kit::ControlId first_stop(const kit::DisplayList& list) {
-    if (list.tab_order.empty())
-        return kit::no_control;
-    return list.tab_order.front();
-}
-
-/// The first details control in the layout's Tab order. A clipped one stays
-/// in that order, so the keys can scroll it into view.
-///
-/// @param list the display list
-/// @return the control; none when the details have none
-kit::ControlId first_detail(const kit::DisplayList& list) {
-    for (const kit::ControlId id : list.tab_order) {
-        const kit::Control* control = kit::control_of(list, id);
-        if (control != nullptr && control->group == controls::details_group)
-            return id;
-    }
-    return kit::no_control;
-}
-
 /// Moves the focus to the list when the focused control is gone.
 ///
 /// @param[in,out] state the screen's state
@@ -931,7 +486,8 @@ void repair_focus(ScreenState& state, const kit::DisplayList& list) {
     if (kit::control_of(list, controls::list) != nullptr)
         state.interaction.focused = controls::list;
     else
-        state.interaction.focused = first_stop(list);
+        state.interaction.focused =
+            list.tab_order.empty() ? kit::no_control : list.tab_order.front();
 }
 
 /// How many tags the TAGS menu holds: the ones with no pill.
@@ -943,8 +499,7 @@ int32_t overflow_count(const Picker& picker, const kit::DisplayList& list) {
     const std::vector<std::string> tags = tags_shown(picker);
     int32_t count = 0;
     for (std::size_t index = 0; index < tags.size(); ++index) {
-        const kit::ControlId id =
-            controls::first_tag_pill + static_cast<kit::ControlId>(as_int(index));
+        const kit::ControlId id = controls::first_tag_pill + as_int(index);
         if (kit::control_of(list, id) == nullptr)
             ++count;
     }
@@ -963,8 +518,7 @@ std::string overflow_tag(const Picker& picker, const kit::DisplayList& list, int
     const std::vector<std::string> tags = tags_shown(picker);
     int32_t seen = 0;
     for (std::size_t index = 0; index < tags.size(); ++index) {
-        const kit::ControlId id =
-            controls::first_tag_pill + static_cast<kit::ControlId>(as_int(index));
+        const kit::ControlId id = controls::first_tag_pill + as_int(index);
         if (kit::control_of(list, id) != nullptr)
             continue;
         if (seen == place)
@@ -993,6 +547,24 @@ int32_t menu_count_of(const Picker& picker, Menu which, const kit::DisplayList& 
     return 0;
 }
 
+/// Returns the option whose drop-down is open.
+///
+/// @param picker the picker
+/// @param state the screen's state
+/// @return the option; null when no option's is open or the option has gone
+const OptionSpec* menu_option(const Picker& picker, const ScreenState& state) {
+    if (state.menu != Menu::choice || !picker.selected)
+        return nullptr;
+    const Mutator* mutator = detail::find_mutator(picker, *picker.selected);
+    if (mutator == nullptr)
+        return nullptr;
+    for (const OptionSpec& spec : mutator->options) {
+        if (spec.id == state.menu_option)
+            return &spec;
+    }
+    return nullptr;
+}
+
 /// How many items the open menu has.
 ///
 /// @param picker the picker
@@ -1000,26 +572,9 @@ int32_t menu_count_of(const Picker& picker, Menu which, const kit::DisplayList& 
 /// @param list the display list
 /// @return the count
 int32_t menu_count(const Picker& picker, const ScreenState& state, const kit::DisplayList& list) {
-    switch (state.menu) {
-    case Menu::filter:
-    case Menu::tags:
-        return menu_count_of(picker, state.menu, list);
-    case Menu::choice: {
-        if (!picker.selected)
-            return 0;
-        const Mutator* mutator = detail::find_mutator(picker, *picker.selected);
-        if (mutator == nullptr)
-            return 0;
-        for (const OptionSpec& spec : mutator->options) {
-            if (spec.id == state.menu_option)
-                return as_int(spec.values.size());
-        }
-        return 0;
-    }
-    case Menu::none:
-        break;
-    }
-    return 0;
+    if (const OptionSpec* spec = menu_option(picker, state))
+        return as_int(spec->values.size());
+    return menu_count_of(picker, state.menu, list);
 }
 
 /// Returns the control the open menu belongs to.
@@ -1028,46 +583,15 @@ int32_t menu_count(const Picker& picker, const ScreenState& state, const kit::Di
 /// @param state the screen's state
 /// @return the control; none when no menu is open
 kit::ControlId menu_field(const Picker& picker, const ScreenState& state) {
-    switch (state.menu) {
-    case Menu::filter:
+    if (state.menu == Menu::filter)
         return controls::filter;
-    case Menu::tags:
+    if (state.menu == Menu::tags)
         return controls::tags;
-    case Menu::choice: {
-        if (!picker.selected)
-            return kit::no_control;
-        const Mutator* mutator = detail::find_mutator(picker, *picker.selected);
-        if (mutator == nullptr)
-            return kit::no_control;
-        for (std::size_t index = 0; index < mutator->options.size(); ++index) {
-            if (mutator->options[index].id == state.menu_option)
-                return controls::first_option + static_cast<kit::ControlId>(as_int(index));
-        }
+    const OptionSpec* spec = menu_option(picker, state);
+    if (spec == nullptr)
         return kit::no_control;
-    }
-    case Menu::none:
-        break;
-    }
-    return kit::no_control;
-}
-
-/// Moves the menu's mark, keeping it among the items shown.
-///
-/// @param[in,out] state the screen's state
-/// @param count how many items the menu holds
-/// @param marked the item to mark
-void mark_item(ScreenState& state, int32_t count, int32_t marked) {
-    if (count <= 0) {
-        state.menu_marked = -1;
-        state.menu_first = 0;
-        return;
-    }
-    const int32_t shown = kit::shown_choices(static_cast<std::size_t>(count));
-    state.menu_marked = std::clamp(marked, int32_t{0}, count - 1);
-    state.menu_first =
-        std::clamp(state.menu_first, state.menu_marked - shown + 1, state.menu_marked);
-    state.menu_first =
-        std::clamp(state.menu_first, int32_t{0}, std::max(count - shown, int32_t{0}));
+    const Mutator* mutator = detail::find_mutator(picker, *picker.selected);
+    return controls::first_option + static_cast<kit::ControlId>(spec - mutator->options.data());
 }
 
 /// Sets the filter. A status item also clears the tag. The list starts at
@@ -1145,23 +669,12 @@ choose_item(Picker& picker, ScreenState& state, const kit::DisplayList& list, in
         toggle_tag(picker, state, list, overflow_tag(picker, list, place));
         return redrawn();
     }
-    if (which == Menu::choice && picker.selected) {
-        const Mutator* mutator = detail::find_mutator(picker, *picker.selected);
-        const std::string option = state.menu_option;
-        state.menu = Menu::none;
-        if (mutator == nullptr)
-            return redrawn();
-        for (const OptionSpec& spec : mutator->options) {
-            if (spec.id != option)
-                continue;
-            const auto index = static_cast<std::size_t>(place);
-            if (index >= spec.values.size())
-                return redrawn();
-            return assign_option(picker, *picker.selected, spec.id, spec.values[index]);
-        }
-    }
+    const OptionSpec* spec = menu_option(picker, state);
     state.menu = Menu::none;
-    return redrawn();
+    if (spec == nullptr)
+        return redrawn();
+    const auto index = static_cast<std::size_t>(place);
+    return assign_option(picker, *picker.selected, spec->id, spec->values[index]);
 }
 
 /// The item a filter or TAGS menu would mark. The menu need not be open.
@@ -1190,8 +703,7 @@ int32_t chosen_in(const Picker& picker, Menu which, const kit::DisplayList& list
         const std::vector<std::string> tags = tags_shown(picker);
         int32_t seen = 0;
         for (std::size_t index = 0; index < tags.size(); ++index) {
-            const kit::ControlId id =
-                controls::first_tag_pill + static_cast<kit::ControlId>(as_int(index));
+            const kit::ControlId id = controls::first_tag_pill + as_int(index);
             if (kit::control_of(list, id) != nullptr)
                 continue;
             if (tags[index] == picker.tag)
@@ -1209,23 +721,13 @@ int32_t chosen_in(const Picker& picker, Menu which, const kit::DisplayList& list
 /// @param list the display list
 /// @return the item
 int32_t chosen_item(const Picker& picker, const ScreenState& state, const kit::DisplayList& list) {
-    if (state.menu == Menu::filter || state.menu == Menu::tags)
+    const OptionSpec* spec = menu_option(picker, state);
+    if (spec == nullptr)
         return chosen_in(picker, state.menu, list);
-    if (state.menu == Menu::choice && picker.selected) {
-        const Mutator* mutator = detail::find_mutator(picker, *picker.selected);
-        if (mutator == nullptr)
-            return 0;
-        for (const OptionSpec& spec : mutator->options) {
-            if (spec.id != state.menu_option)
-                continue;
-            std::string current;
-            if (const std::optional<std::size_t> at = detail::on_index(picker, *picker.selected))
-                current = detail::chosen_value(picker.on[*at], spec.id);
-            for (std::size_t index = 0; index < spec.values.size(); ++index) {
-                if (spec.values[index] == current)
-                    return as_int(index);
-            }
-        }
+    const std::string current = value_now(picker, *picker.selected, spec->id);
+    for (std::size_t index = 0; index < spec->values.size(); ++index) {
+        if (spec->values[index] == current)
+            return as_int(index);
     }
     return 0;
 }
@@ -1266,29 +768,9 @@ ScreenResult toggle_menu(
 /// @return what the host is to do; none when the key goes on
 std::optional<ScreenResult>
 menu_key(Picker& picker, ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
-    const int32_t count = menu_count(picker, state, list);
-    const int32_t page = kit::shown_choices(static_cast<std::size_t>(std::max(count, int32_t{0})));
     switch (pressed) {
     case kit::Key::escape:
         state.menu = Menu::none;
-        return redrawn();
-    case kit::Key::up:
-        mark_item(state, count, state.menu_marked - 1);
-        return redrawn();
-    case kit::Key::down:
-        mark_item(state, count, state.menu_marked + 1);
-        return redrawn();
-    case kit::Key::page_up:
-        mark_item(state, count, state.menu_marked - page);
-        return redrawn();
-    case kit::Key::page_down:
-        mark_item(state, count, state.menu_marked + page);
-        return redrawn();
-    case kit::Key::home:
-        mark_item(state, count, 0);
-        return redrawn();
-    case kit::Key::end:
-        mark_item(state, count, count - 1);
         return redrawn();
     case kit::Key::enter:
     case kit::Key::space:
@@ -1298,7 +780,7 @@ menu_key(Picker& picker, ScreenState& state, const kit::DisplayList& list, kit::
         state.menu = Menu::none;
         return std::nullopt;
     default:
-        return ScreenResult{};
+        return redrawn(move_mark(state, menu_count(picker, state, list), pressed));
     }
 }
 
@@ -1322,7 +804,7 @@ struct Gap {
 std::vector<Gap>
 gaps_of(const Picker& picker, const kit::DisplayList& list, std::string_view dragged) {
     std::vector<Gap> gaps;
-    const std::vector<Row> shown = shown_rows(picker);
+    const std::vector<Row> shown = rows(picker);
     const PaneScroll scroll = list_scroll_of(list);
     int32_t last_bottom = 0;
     bool any_on = false;
@@ -1330,8 +812,7 @@ gaps_of(const Picker& picker, const kit::DisplayList& list, std::string_view dra
     for (std::size_t place = 0; place < shown.size(); ++place) {
         if (!shown[place].on)
             continue;
-        const kit::Control* control =
-            kit::control_of(list, controls::first_row + static_cast<kit::ControlId>(as_int(place)));
+        const kit::Control* control = kit::control_of(list, controls::first_row + as_int(place));
         if (control == nullptr)
             continue;
         Gap gap;
@@ -1402,7 +883,7 @@ std::optional<Drop> nearest_gap(
     int32_t best = 0;
     bool current = false;
     for (const Gap& gap : gaps) {
-        const int32_t distance = absolute(gap.y - pointer_y);
+        const int32_t distance = wrap_abs(gap.y - pointer_y);
         if (!nearest || distance < best || (distance == best && gap.current && !current)) {
             nearest = gap.where;
             best = distance;
@@ -1424,8 +905,8 @@ int32_t auto_scroll(ScreenState& state, const kit::DisplayList& list, kit::Point
     const PaneScroll scroll = list_scroll_of(list);
     if (!scroll.ok || scroll.step <= 0 || scroll.limit <= 0)
         return 0;
-    const int32_t from_top = absolute(at.y - scroll.port.y);
-    const int32_t from_bottom = absolute(at.y - (scroll.port.y + scroll.port.height));
+    const int32_t from_top = wrap_abs(at.y - scroll.port.y);
+    const int32_t from_bottom = wrap_abs(at.y - (scroll.port.y + scroll.port.height));
     int32_t delta = 0;
     if (from_top <= scroll_edge && from_bottom <= scroll_edge)
         delta = from_top <= from_bottom ? -1 : 1;
@@ -1453,7 +934,7 @@ void follow_drag(
 ) {
     if (!state.drag)
         return;
-    const std::vector<Row> shown = shown_rows(picker);
+    const std::vector<Row> shown = rows(picker);
     bool found = false;
     for (const Row& row : shown) {
         if (row.id == state.drag->id)
@@ -1495,7 +976,7 @@ release_drag(Picker& picker, ScreenState& state, const kit::DisplayList& list, k
     end_hold(state);
     if (!inside || !where)
         return redrawn();
-    const std::vector<Row> shown = shown_rows(picker);
+    const std::vector<Row> shown = rows(picker);
     bool found = false;
     for (const Row& row : shown) {
         if (row.id == id)
@@ -1506,130 +987,6 @@ release_drag(Picker& picker, ScreenState& state, const kit::DisplayList& list, k
     const std::vector<std::string> before = detail::on_ids(picker);
     const std::optional<TurnOff> asked = drop(picker, id, *where);
     return switched(picker, before, asked);
-}
-
-/// The scroll bar under a point. Each bar is its named control, and that
-/// control's rectangle is the well, thumb included.
-///
-/// @param list the display list
-/// @param at the pointer
-/// @return the bar; none when the point misses both
-Bar bar_at(const kit::DisplayList& list, kit::Point at) {
-    if (const kit::Control* bar = kit::control_of(list, controls::list_bar);
-        bar != nullptr && kit::contains(bar->rect, at))
-        return Bar::list;
-    if (const kit::Control* bar = kit::control_of(list, controls::details_bar);
-        bar != nullptr && kit::contains(bar->rect, at))
-        return Bar::details;
-    return Bar::none;
-}
-
-/// The scroll area of a held bar. The well is the named control's rectangle.
-///
-/// @param list the display list
-/// @param which the bar
-/// @return the area; none while that pane does not scroll
-std::optional<kit::ScrollArea> bar_area(const kit::DisplayList& list, Bar which) {
-    const PaneScroll scroll =
-        which == Bar::details ? details_scroll_of(list) : list_scroll_of(list);
-    if (!scroll.ok || scroll.limit <= 0)
-        return std::nullopt;
-    const kit::ControlId id = which == Bar::details ? controls::details_bar : controls::list_bar;
-    const kit::Control* bar = kit::control_of(list, id);
-    if (bar == nullptr)
-        return std::nullopt;
-    kit::ScrollArea area;
-    area.view = scroll.port;
-    area.well = bar->rect;
-    area.content_height = scroll.limit + scroll.port.height;
-    area.limit = scroll.limit;
-    area.offset = scroll.offset;
-    return area;
-}
-
-/// Holds a scroll bar, grabbing the thumb or jumping its middle to the pointer.
-///
-/// @param[in,out] state the screen's state
-/// @param list the display list
-/// @param which the bar
-/// @param at the pointer, before a finger's shift
-/// @return what the host is to do
-ScreenResult take_bar(ScreenState& state, const kit::DisplayList& list, Bar which, kit::Point at) {
-    const std::optional<kit::ScrollArea> area = bar_area(list, which);
-    if (!area)
-        return {};
-    const kit::Rect thumb = area->thumb(kit::compact_metrics.least_thumb_height);
-    state.bar = which;
-    state.interaction.pressed = kit::no_control;
-    if (kit::contains(thumb, at)) {
-        state.bar_grab = at.y - thumb.y;
-    } else {
-        state.bar_grab = thumb.height / 2;
-        scroll_to(
-            state,
-            which == Bar::details,
-            area->offset_at(at.y - state.bar_grab, kit::compact_metrics.least_thumb_height)
-        );
-    }
-    return redrawn();
-}
-
-/// Moves a held scroll bar.
-///
-/// @param[in,out] state the screen's state
-/// @param list the display list
-/// @param at the pointer
-/// @return what the host is to do
-ScreenResult move_bar(ScreenState& state, const kit::DisplayList& list, kit::Point at) {
-    const std::optional<kit::ScrollArea> area = bar_area(list, state.bar);
-    if (!area)
-        return {};
-    const int32_t next =
-        area->offset_at(at.y - state.bar_grab, kit::compact_metrics.least_thumb_height);
-    if (next == area->offset)
-        return {};
-    scroll_to(state, state.bar == Bar::details, next);
-    return redrawn();
-}
-
-/// The point a later move uses after a finger's press shifted onto a control.
-///
-/// @param state the screen's state
-/// @param at the pointer
-/// @return the point
-kit::Point shifted_point(const ScreenState& state, kit::Point at) {
-    at.x += state.interaction.finger_shift.x;
-    at.y += state.interaction.finger_shift.y;
-    return at;
-}
-
-/// Tells whether a point lies in the list or the details.
-///
-/// @param list the display list
-/// @param at the point
-/// @param in_details set when the point is in the details
-/// @return true when it lies in either pane
-bool pane_at(const kit::DisplayList& list, kit::Point at, bool& in_details) {
-    in_details = false;
-    const PaneScroll listed = list_scroll_of(list);
-    if (listed.ok && kit::contains(listed.port, at))
-        return true;
-    const PaneScroll details = details_scroll_of(list);
-    if (details.ok && kit::contains(details.port, at)) {
-        in_details = true;
-        return true;
-    }
-    if (const kit::Control* bar = kit::control_of(list, controls::details_bar);
-        bar != nullptr && kit::contains(bar->rect, at)) {
-        in_details = true;
-        return true;
-    }
-    if (const kit::Control* bar = kit::control_of(list, controls::list_bar);
-        bar != nullptr && kit::contains(bar->rect, at)) {
-        in_details = false;
-        return true;
-    }
-    return false;
 }
 
 /// Starts a drag from a grip, or remembers the press until the mouse moves.
@@ -1658,8 +1015,7 @@ void take_grip(
     int32_t top = at.y;
     const int32_t place = band_place(id, controls::first_grip, controls::first_switch);
     if (place >= 0) {
-        const kit::Control* row =
-            kit::control_of(list, controls::first_row + static_cast<kit::ControlId>(place));
+        const kit::Control* row = kit::control_of(list, controls::first_row + place);
         if (row != nullptr)
             top = row->rect.y;
     }
@@ -1674,6 +1030,42 @@ void take_grip(
     shown.y = top;
     state.drag = std::move(shown);
     follow_drag(state, picker, list, at);
+}
+
+/// Takes a pointer's move while a grip is held: past a few points it drags
+/// the row, and outside the window it lets the row go.
+///
+/// @param picker the picker
+/// @param[in,out] state the screen's state
+/// @param list the display list
+/// @param at the pointer
+/// @return what the host is to do
+ScreenResult
+move_grip(const Picker& picker, ScreenState& state, const kit::DisplayList& list, kit::Point at) {
+    if (!inside_window(list, at)) {
+        end_hold(state);
+        return redrawn();
+    }
+    if (!state.drag) {
+        const int32_t across = wrap_abs(at.x - state.hold.from.x);
+        const int32_t along = wrap_abs(at.y - state.hold.from.y);
+        DragShown shown;
+        shown.id = row_id_of(picker, state.hold.control);
+        shown.y = at.y - state.hold.grab;
+        if (std::max(across, along) >= mouse_drag_points && !shown.id.empty())
+            state.drag = std::move(shown);
+    }
+    follow_drag(state, picker, list, at);
+    return redrawn(holding(state));
+}
+
+/// Tells whether USE THESE can be pressed now.
+///
+/// @param list the display list
+/// @return true when it is shown and enabled
+bool can_use(const kit::DisplayList& list) {
+    const kit::Control* control = kit::control_of(list, controls::use);
+    return control != nullptr && control->enabled;
 }
 
 /// What a press on a control does, once it is released over that control.
@@ -1738,23 +1130,14 @@ ScreenResult activate(
     }
     if (id == controls::details)
         return open_page(picker, state);
-    if (id == controls::back)
-        return leave_page(state);
-    if (id == controls::cancel || id == controls::done || id == controls::close_mark) {
-        ScreenResult answered;
-        answered.action = PickerAction::cancel;
-        answered.redraw = true;
-        return answered;
+    if (id == controls::back) {
+        leave_page(state);
+        return redrawn();
     }
-    if (id == controls::use) {
-        const kit::Control* control = kit::control_of(list, controls::use);
-        if (control == nullptr || !control->enabled)
-            return redrawn();
-        ScreenResult answered;
-        answered.action = PickerAction::use;
-        answered.redraw = true;
-        return answered;
-    }
+    if (id == controls::cancel || id == controls::done || id == controls::close_mark)
+        return {PickerAction::cancel, {}, true};
+    if (id == controls::use)
+        return {can_use(list) ? PickerAction::use : PickerAction::none, {}, true};
     if (id == controls::filter)
         return toggle_menu(picker, state, list, Menu::filter, {});
     if (id == controls::tags)
@@ -1772,9 +1155,7 @@ ScreenResult activate(
         if (index < tags.size())
             toggle_tag(picker, state, list, tags[index]);
     } else if (id == controls::search) {
-        state.interaction.focused = controls::search;
-        state.interaction.focus_shown = true;
-        state.interaction.pointer_hid_ring = false;
+        take_focus(state, controls::search);
     } else if (finger) {
         return {};
     }
@@ -1865,20 +1246,6 @@ cycle_field(Picker& picker, ScreenState& state, const kit::DisplayList& list, bo
     return choose_item(picker, state, list, marked);
 }
 
-/// Tells whether the focus is in the details, or the details page is the screen.
-///
-/// @param state the screen's state
-/// @param list the display list
-/// @return true when page keys scroll the details
-bool details_focused(const ScreenState& state, const kit::DisplayList& list) {
-    if (page_open(state, list) && kit::control_of(list, controls::list) == nullptr)
-        return true;
-    if (!state.interaction.focus_shown)
-        return false;
-    const kit::Control* control = kit::control_of(list, state.interaction.focused);
-    return control != nullptr && control->group == controls::details_group;
-}
-
 /// What Enter does on the list.
 ///
 /// @param picker the picker
@@ -1888,31 +1255,19 @@ bool details_focused(const ScreenState& state, const kit::DisplayList& list) {
 ScreenResult enter_list(const Picker& picker, ScreenState& state, const kit::DisplayList& list) {
     if (kit::control_of(list, controls::details) != nullptr)
         return open_page(picker, state);
-    const kit::ControlId detail = first_detail(list);
-    if (detail == kit::no_control)
-        return {};
-    state.interaction.focused = detail;
-    state.interaction.focus_shown = true;
-    state.interaction.pointer_hid_ring = false;
-    show_in_details(state, list, detail);
-    return redrawn();
+    return redrawn(focus_details(state, list));
 }
 
-/// USE THESE, when the screen is offering it.
+/// Leaves the details page, or asks the host to close the picker.
 ///
-/// Waiting does not disable it. The host asks to get a mutator that is not
-/// installed yet.
-///
+/// @param[in,out] state the screen's state
 /// @param list the display list
 /// @return what the host is to do
-ScreenResult use_set(const kit::DisplayList& list) {
-    const kit::Control* control = kit::control_of(list, controls::use);
-    if (control == nullptr || !control->enabled)
-        return {};
-    ScreenResult answered;
-    answered.action = PickerAction::use;
-    answered.redraw = true;
-    return answered;
+ScreenResult go_back(ScreenState& state, const kit::DisplayList& list) {
+    if (!page_open(state, list))
+        return {PickerAction::cancel, {}, false};
+    leave_page(state);
+    return redrawn();
 }
 
 } // namespace
@@ -1936,158 +1291,52 @@ ScreenResult picker_pointer(
     kit::Point at,
     int32_t finger_reach
 ) {
-    kit::Interaction& interaction = state.interaction;
-    switch (kind) {
-    case PointerKind::move: {
-        if (state.bar != Bar::none)
-            return move_bar(state, list, at);
-        if (state.hold.kind == Hold::Kind::slider) {
-            interaction.hovered = state.hold.control;
-            interaction.pressed = state.hold.control;
-            return drag_slider(picker, list, state.hold.control, shifted_point(state, at).x);
-        }
-        if (state.hold.kind == Hold::Kind::grip || state.drag) {
-            if (!inside_window(list, at)) {
-                end_hold(state);
-                return redrawn();
-            }
-            if (!state.drag) {
-                const int32_t across = absolute(at.x - state.hold.from.x);
-                const int32_t along = absolute(at.y - state.hold.from.y);
-                if (std::max(across, along) >= mouse_drag_points) {
-                    DragShown shown;
-                    shown.id = row_id_of(picker, state.hold.control);
-                    shown.y = at.y - state.hold.grab;
-                    if (!shown.id.empty())
-                        state.drag = std::move(shown);
-                }
-            }
-            if (state.drag)
-                follow_drag(state, picker, list, at);
-            return state.drag || state.hold.kind == Hold::Kind::grip ? redrawn() : ScreenResult{};
-        }
-        if (state.hold.kind == Hold::Kind::finger) {
-            const int32_t across = absolute(at.x - state.hold.from.x);
-            const int32_t along = absolute(at.y - state.hold.from.y);
-            if (!state.hold.scrolling && std::max(across, along) > finger_reach) {
-                state.hold.scrolling = true;
-                interaction.pressed = kit::no_control;
-                interaction.finger_shift = {};
-            }
-            if (state.hold.scrolling) {
-                const PaneScroll scroll =
-                    state.hold.in_details ? details_scroll_of(list) : list_scroll_of(list);
-                if (!scroll.ok)
-                    return {};
-                const int32_t next = std::clamp(
-                    state.hold.offset - (at.y - state.hold.from.y), int32_t{0}, scroll.limit
-                );
-                if (next == scroll.offset)
-                    return {};
-                scroll_to(state, state.hold.in_details, next);
-                return redrawn();
-            }
-        }
-        const kit::PointerOutcome moved = kit::pointer_move(interaction, list, at);
-        ScreenResult answered;
-        answered.redraw = moved.result != kit::PointerResult::none;
-        if (state.menu != Menu::none && menu_item_control(moved.control) &&
-            moved.control - controls::first_menu_item != state.menu_marked) {
-            state.menu_marked = moved.control - controls::first_menu_item;
-            answered.redraw = true;
-        }
-        return answered;
+    const bool finger = finger_reach > 0;
+    if (kind == PointerKind::move) {
+        if (state.hold.kind == Hold::Kind::slider)
+            return drag_slider(picker, list, state.hold.control, slider_column(state, at));
+        if (state.hold.kind == Hold::Kind::grip)
+            return move_grip(picker, state, list, at);
+        return redrawn(move_pointer(state, list, at, finger_reach));
     }
-    case PointerKind::down: {
-        if (button != 1)
-            return {};
-        const bool cancelled = holding(state);
-        end_hold(state);
-        if (state.menu != Menu::none) {
-            const kit::ControlId under =
-                finger_reach > 0 ? kit::reach(list, at, finger_reach).control : kit::hit(list, at);
-            if (!menu_item_control(under) && under != menu_field(picker, state)) {
-                state.menu = Menu::none;
-                return redrawn();
-            }
-        }
-        if (const Bar which = bar_at(list, at); which != Bar::none)
-            return take_bar(state, list, which, at);
-        const bool finger = finger_reach > 0;
-        const kit::PointerOutcome pressed =
-            finger ? kit::finger_down(interaction, list, at, finger_reach)
-                   : kit::pointer_down(interaction, list, at);
-        ScreenResult answered;
-        answered.redraw = pressed.result != kit::PointerResult::none || cancelled;
-        const kit::Control* control = kit::control_of(list, pressed.control);
-        if (control != nullptr && control->enabled &&
-            band_place(control->id, controls::first_grip, controls::first_switch) >= 0) {
-            take_grip(picker, state, list, control->id, at, finger);
+    if (button != 1)
+        return {};
+    if (kind == PointerKind::up) {
+        if (release_hold(state))
             return redrawn();
-        }
-        if (control != nullptr && control->enabled && control->kind == kit::ControlKind::slider &&
-            option_of(picker, control->id) != nullptr) {
-            state.hold.kind = Hold::Kind::slider;
-            state.hold.control = control->id;
-            state.hold.from = at;
-            interaction.hovered = control->id;
-            interaction.pressed = control->id;
-            return drag_slider(picker, list, control->id, pressed.at.x);
-        }
-        if (!finger && !row_id_of(picker, pressed.control).empty())
-            select_row(picker, state, list, row_id_of(picker, pressed.control), false);
-        if (pressed.control == controls::search) {
-            interaction.focused = controls::search;
-            interaction.focus_shown = true;
-            interaction.pointer_hid_ring = false;
-            answered.redraw = true;
-        }
-        if (finger && !menu_item_control(pressed.control)) {
-            bool in_details = false;
-            if (pane_at(list, at, in_details)) {
-                const PaneScroll scroll =
-                    in_details ? details_scroll_of(list) : list_scroll_of(list);
-                if (scroll.ok) {
-                    state.hold.kind = Hold::Kind::finger;
-                    state.hold.from = at;
-                    state.hold.offset = scroll.offset;
-                    state.hold.in_details = in_details;
-                }
-            }
-        }
-        return answered;
-    }
-    case PointerKind::up: {
-        if (button != 1)
-            return {};
-        if (state.bar != Bar::none) {
-            end_hold(state);
-            return redrawn();
-        }
-        if (state.hold.kind == Hold::Kind::slider) {
-            end_hold(state);
-            return redrawn();
-        }
-        if (state.hold.scrolling) {
-            end_hold(state);
-            return redrawn();
-        }
-        if (state.drag || state.hold.kind == Hold::Kind::grip) {
-            if (!state.drag) {
-                end_hold(state);
-                return redrawn();
-            }
+        if (state.hold.kind == Hold::Kind::grip)
             return release_drag(picker, state, list, at);
-        }
-        const kit::PointerOutcome released = kit::pointer_up(interaction, list, at);
+        // A tap still has to activate. end_hold would clear the press, and
+        // pointer_up would then see nothing held.
+        state.hold = {};
+        const kit::PointerOutcome released = kit::pointer_up(state.interaction, list, at);
         if (released.result == kit::PointerResult::activated)
-            return activate(picker, state, list, released.control, released.at, finger_reach > 0);
-        ScreenResult answered;
-        answered.redraw = released.result != kit::PointerResult::none;
-        return answered;
+            return activate(picker, state, list, released.control, released.at, finger);
+        return redrawn(released.result != kit::PointerResult::none);
     }
+    state.drag.reset();
+    const Press pressed = press(state, list, at, finger_reach, menu_field(picker, state));
+    if (pressed.taken)
+        return redrawn(pressed.redraw);
+    const kit::ControlId under = pressed.outcome.control;
+    const kit::Control* control = kit::control_of(list, under);
+    if (control != nullptr && control->enabled &&
+        band_place(under, controls::first_grip, controls::first_switch) >= 0) {
+        take_grip(picker, state, list, under, at, finger);
+        return redrawn();
     }
-    return {};
+    if (control != nullptr && control->enabled && control->kind == kit::ControlKind::slider &&
+        option_of(picker, under) != nullptr) {
+        hold_slider(state, under, at);
+        return drag_slider(picker, list, under, pressed.outcome.at.x);
+    }
+    if (const std::string row = row_id_of(picker, under); !finger && !row.empty())
+        select_row(picker, state, list, row, false);
+    if (under == controls::search)
+        take_focus(state, controls::search);
+    if (finger && !menu_item_control(under))
+        hold_finger(state, list, at);
+    return redrawn(pressed.redraw || under == controls::search);
 }
 
 ScreenResult
@@ -2122,13 +1371,7 @@ picker_key(Picker& picker, ScreenState& state, const kit::DisplayList& list, kit
             apply_query(picker, state, list);
             return redrawn();
         }
-        if (page_open(state, list))
-            return leave_page(state);
-        {
-            ScreenResult answered;
-            answered.action = PickerAction::cancel;
-            return answered;
-        }
+        return go_back(state, list);
     case kit::Key::enter:
         if (on_search) {
             if (kit::control_of(list, controls::list) != nullptr)
@@ -2167,8 +1410,7 @@ picker_key(Picker& picker, ScreenState& state, const kit::DisplayList& list, kit
         break;
     case kit::Key::up:
     case kit::Key::down:
-        if (on_list &&
-            move_selection(picker, state, list, pressed == kit::Key::up ? -1 : 1, false, false))
+        if (on_list && move_selection(picker, state, list, pressed))
             return redrawn();
         break;
     case kit::Key::left:
@@ -2194,34 +1436,19 @@ picker_key(Picker& picker, ScreenState& state, const kit::DisplayList& list, kit
     case kit::Key::home:
     case kit::Key::end:
         if (on_search)
-            return kit::edit_text(state.search, pressed) ? redrawn() : ScreenResult{};
-        if (in_details)
-            return scroll_details(state, list, pressed);
+            return redrawn(kit::edit_text(state.search, pressed));
         // With the ring on a filter pill or a tag pill, Home and End go to
         // the first and the last pill of that group, as a group's do.
-        if (focus != kit::no_control && group_part(list, focus))
+        if (!in_details && focus != kit::no_control && group_part(list, focus))
             break;
-        if (kit::control_of(list, controls::list) == nullptr)
-            return {};
-        {
-            const std::vector<Row> shown = shown_rows(picker);
-            const int delta =
-                pressed == kit::Key::home ? -as_int(shown.size()) : as_int(shown.size());
-            std::ignore =
-                move_selection(picker, state, list, delta, true, pressed == kit::Key::end);
-        }
-        return redrawn();
+        [[fallthrough]];
     case kit::Key::page_up:
     case kit::Key::page_down:
         if (in_details)
-            return scroll_details(state, list, pressed);
+            return redrawn(scroll_details(state, list, pressed));
         if (kit::control_of(list, controls::list) == nullptr)
             return {};
-        {
-            const int page_rows = rows_on_screen(list);
-            const int delta = pressed == kit::Key::page_up ? -page_rows : page_rows;
-            std::ignore = move_selection(picker, state, list, delta, true, false);
-        }
+        std::ignore = move_selection(picker, state, list, pressed);
         return redrawn();
     case kit::Key::yes:
     case kit::Key::no:
@@ -2265,30 +1492,8 @@ ScreenResult picker_text(
 ScreenResult picker_wheel(
     Picker& picker, ScreenState& state, const kit::DisplayList& list, kit::Point at, float notches
 ) {
-    if (state.menu != Menu::none) {
-        for (const kit::Item& item : list.items) {
-            if (item.role != kit::Role::choice_menu || !kit::contains(item.rect, at))
-                continue;
-            if (!std::isfinite(notches) || notches > 1000000.f || notches < -1000000.f)
-                return {};
-            const int32_t count = menu_count(picker, state, list);
-            const int32_t shown =
-                kit::shown_choices(static_cast<std::size_t>(std::max(count, int32_t{0})));
-            const auto turned = static_cast<int32_t>(std::lround(notches));
-            const int32_t first = std::clamp(
-                state.menu_first - turned, int32_t{0}, std::max(count - shown, int32_t{0})
-            );
-            if (first == state.menu_first)
-                return {};
-            state.menu_first = first;
-            return redrawn();
-        }
-    }
-    bool in_details = false;
-    if (!pane_at(list, at, in_details))
-        return {};
-    const PaneScroll scroll = in_details ? details_scroll_of(list) : list_scroll_of(list);
-    return turn_pane(state, scroll, in_details, notches);
+    const int32_t items = menu_count(picker, state, list);
+    return redrawn(turn_wheel(state, list, at, notches, items, details_step));
 }
 
 ScreenResult picker_command(
@@ -2298,38 +1503,26 @@ ScreenResult picker_command(
         end_hold(state);
     switch (command) {
     case ScreenCommand::find:
-        focus_search(state);
+        state.details_page = false;
+        state.menu = Menu::none;
+        take_focus(state, controls::search);
         return redrawn();
     case ScreenCommand::back:
-        if (state.menu != Menu::none) {
-            state.menu = Menu::none;
-            return redrawn();
-        }
-        if (page_open(state, list))
-            return leave_page(state);
-        {
-            ScreenResult answered;
-            answered.action = PickerAction::cancel;
-            return answered;
-        }
+        if (state.menu == Menu::none)
+            return go_back(state, list);
+        state.menu = Menu::none;
+        return redrawn();
     case ScreenCommand::flip:
-        if (!picker.selected)
-            return {};
-        return flip_switch(picker, *picker.selected);
+        return picker.selected ? flip_switch(picker, *picker.selected) : ScreenResult{};
     case ScreenCommand::use:
-        return use_set(list);
+        return can_use(list) ? ScreenResult{PickerAction::use, {}, true} : ScreenResult{};
     }
     return {};
 }
 
 ScreenResult
-picker_stick(Picker& picker, ScreenState& state, const kit::DisplayList& list, float notches) {
-    static_cast<void>(picker);
-    if (!std::isfinite(notches))
-        return {};
-    const bool in_details = details_focused(state, list);
-    const PaneScroll scroll = in_details ? details_scroll_of(list) : list_scroll_of(list);
-    return turn_pane(state, scroll, in_details, notches);
+picker_stick(Picker& /*picker*/, ScreenState& state, const kit::DisplayList& list, float notches) {
+    return redrawn(turn_stick(state, list, notches, details_step));
 }
 
 } // namespace oa::ui::mutator_picker

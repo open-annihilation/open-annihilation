@@ -1,0 +1,394 @@
+open-annihilation reference cases, format 1
+checksum 28e7619ce21b41e5
+What the game does in fixed cases, for receive_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+join_word cases 3
+base	result
+0	17
+4660	4677
+4294967288	9
+
+send_body cases 7
+sender	target	p_payload	length	game_stored	options_loss	loss_enabled	loss_percent	match	settings	guaranteed	remembered	staged	wire	pending	size	result	remembered_written	remembered_after	pending_written	pending_after	size_written	size_after	first_change	change_count	first_call	call_count
+41	17	1:0	7	0	5:0	1	0	0:0	4:0	0	123	2:0	3:0	0	0	1	1	17	0	0	0	0	0	17	0	2
+11	0	1:0	12	0	5:0	1	0	0:0	4:0	0	123	2:0	3:0	0	0	0	1	0	0	0	0	0	17	27	2	1
+33	71	1:0	3	0	5:0	1	100	0:0	4:0	1	123	2:0	3:0	0	0	1	1	71	0	0	0	0	44	7	3	2
+23	99	1:0	0	0	5:0	1	0	0:0	4:0	0	123	2:0	3:0	0	0	1	1	99	0	0	0	0	51	1	5	2
+33	31	1:0	9	0	5:0	1	100	0:0	4:0	0	123	2:0	3:0	0	0	1	1	31	0	0	0	0	52	21	7	2
+41	17	1:0	13	0	5:0	1	0	0:0	4:0	0	123	2:0	3:0	0	0	1	1	17	0	0	0	0	73	19	9	3
+41	17	1:0	13	1	5:0	0	100	0:0	4:0	0	123	2:0	3:0	0	0	1	1	17	0	0	0	0	92	29	12	3
+
+send_body changes 121
+buffer	offset	value
+2	0	0x61
+2	1	0x61
+2	2	0x61
+2	3	0x61
+2	4	0x61
+2	5	0x61
+2	6	0x61
+3	0	0x03
+3	1	0x92
+3	2	0x01
+3	3	0x62
+3	4	0x65
+3	5	0x64
+3	6	0x67
+3	7	0x61
+3	8	0x61
+3	9	0x61
+2	0	0x61
+2	1	0x61
+2	2	0x61
+2	3	0x61
+2	4	0x61
+2	5	0x61
+2	6	0x61
+2	7	0x61
+2	8	0x61
+2	9	0x61
+2	10	0x61
+2	11	0x61
+3	0	0x03
+3	1	0x9e
+3	2	0x03
+3	3	0x62
+3	4	0x65
+3	5	0x64
+3	6	0x67
+3	7	0x66
+3	8	0x69
+3	9	0x68
+3	10	0x6b
+3	11	0x6a
+3	12	0x61
+3	13	0x61
+3	14	0x61
+2	0	0x61
+2	1	0x61
+2	2	0x61
+3	0	0x03
+3	3	0x61
+3	4	0x61
+3	5	0x61
+3	0	0x03
+2	0	0x61
+2	1	0x61
+2	2	0x61
+2	3	0x61
+2	4	0x61
+2	5	0x61
+2	6	0x61
+2	7	0x61
+2	8	0x61
+3	0	0x03
+3	1	0x61
+3	2	0x02
+3	3	0x62
+3	4	0x65
+3	5	0x64
+3	6	0x67
+3	7	0x66
+3	8	0x69
+3	9	0x61
+3	10	0x61
+3	11	0x61
+2	0	0x61
+2	1	0x61
+2	2	0x61
+2	3	0x61
+2	4	0x61
+2	5	0x61
+2	6	0x61
+2	7	0x61
+2	8	0x61
+2	9	0x61
+2	10	0x61
+2	11	0x61
+2	12	0x61
+3	0	0x04
+3	1	0x8f
+3	3	0x05
+3	4	0x65
+3	5	0x1f
+3	6	0x06
+2	0	0x61
+2	1	0x61
+2	2	0x61
+2	3	0x61
+2	4	0x61
+2	5	0x61
+2	6	0x61
+2	7	0x61
+2	8	0x61
+2	9	0x61
+2	10	0x61
+2	11	0x61
+2	12	0x61
+3	0	0x03
+3	1	0x0b
+3	2	0x04
+3	3	0x62
+3	4	0x65
+3	5	0x64
+3	6	0x67
+3	7	0x66
+3	8	0x69
+3	9	0x68
+3	10	0x6b
+3	11	0x6a
+3	12	0x6d
+3	13	0x61
+3	14	0x61
+3	15	0x61
+
+send_body calls 15
+called	argument_count	result	arguments
+1	5	0	0:95848	41	17	3:0	10
+2	3	0	10	10	1
+1	5	2289500350	0:95848	11	0	3:0	15
+1	5	0	0:95848	33	71	3:0	6
+2	3	0	6	6	1
+1	5	0	0:95848	23	99	3:0	3
+2	3	0	3	3	1
+3	0	17461
+2	3	0	12	12	1
+0	3	7	3:3	2:0	13
+1	5	0	0:95848	41	17	3:0	10
+2	3	0	16	10	1
+0	3	7	3:3	2:0	13
+1	5	0	0:95848	41	17	3:0	16
+2	3	0	16	16	1
+
+find_peer cases 5
+p_receiver	peer	receiver_slot0	receiver_slot1	receiver_slot2	receiver_slot3	receiver_slot4	receiver_slot5	receiver_slot6	receiver_slot7	receiver_slot8	receiver_slot9	game_seat0	game_seat1	game_seat2	game_seat3	game_seat4	game_seat5	game_seat6	game_seat7	game_seat8	game_seat9	match	result	first_call	call_count
+0:0	70	61	62	63	64	65	66	67	68	69	70	61	62	63	64	65	66	67	68	69	70	1:0	0:500	0	0
+0:0	89	61	62	63	64	65	66	67	68	69	-1	61	62	63	64	65	66	67	68	69	70	1:0	0:500	0	1
+0:0	70	61	-1	63	64	65	66	67	68	69	70	61	62	63	64	65	66	67	68	69	70	1:0	0:84	1	1
+0:0	93	61	62	63	64	65	66	67	68	69	70	61	62	63	64	65	66	67	68	69	87	1:0	0:500	2	1
+0:0	93	61	62	63	64	65	66	67	68	69	70	61	62	63	64	65	66	67	68	69	70	1:0	0	3	0
+
+find_peer calls 3
+called	argument_count	result	arguments
+0	2	0	0:500	89
+0	2	0	0:84	70
+0	2	0	0:500	93
+
+split_frame cases 7
+p_queue	p_frame	length	tick	source	destination	fresh	queue_previous	queue_capacity	queue_retries	queue_copy	queue_ring	queue_sender	queue_target	frame_data[20]	ring_used	ring_read	ring_write	ring_last_tick	ring_last_data	ring_last_length	short_record	first_record	small_record	result	first_change	change_count
+0:0	1:0	20	102	74	62	1	100	20	2	2:0	3:0	77	43	254	255	255	255	20	44	3	0	45	4	0	187	46	5	0	171	205	3	170	187	0	0	-1	0	0	0	1	9	3	1	0	41
+0:0	1:0	20	200	74	62	0	100	20	2	2:0	3:0	77	43	254	255	255	255	20	44	3	0	45	4	0	187	46	5	0	171	205	3	170	187	0	0	-1	0	0	0	1	9	3	1	41	41
+0:0	1:0	20	17	74	62	1	3	20	2	2:0	3:0	77	43	254	255	255	255	20	44	3	0	45	4	0	187	46	5	0	171	205	3	170	187	1	511	511	18	2:4	3	1	9	3	0	82	8
+0:0	1:0	11	2147483647	74	62	1	2147483644	20	2	2:0	3:0	77	43	254	255	255	255	20	44	3	0	45	4	0	0	0	0	0	0	0	0	0	0	0	0	-1	0	0	0	1	9	3	1	90	27
+0:0	1:0	0	18	74	62	1	10	20	2	2:0	3:0	77	43	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	0	0	0	1	9	3	1	117	1
+0:0	1:0	6	12	74	62	1	9	20	2	2:0	3:0	77	43	254	255	255	255	1	20	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	0	0	0	1	9	3	1	118	10
+0:0	1:0	15	17	74	62	1	9	20	2	2:0	3:0	77	43	254	255	255	255	2	0	1	2	3	4	5	6	7	47	20	0	0	0	0	0	0	0	-1	0	0	0	1	9	3	1	128	26
+
+split_frame changes 154
+buffer	offset	value
+0	0	0x66
+0	8	0x00
+0	20	0x4a
+0	24	0x3e
+2	0	0xfe
+2	1	0xff
+2	2	0xff
+2	3	0xff
+2	4	0x14
+2	5	0x2c
+2	6	0x03
+2	8	0x2d
+2	9	0x04
+2	11	0xbb
+2	12	0x2e
+2	13	0x05
+2	15	0xab
+2	16	0xcd
+2	17	0x03
+2	18	0xaa
+2	19	0xbb
+3	0	0x05
+3	8	0x04
+3	9	0x00
+3	10	0x00
+3	11	0x00
+3	12	0x66
+3	16	0x04
+3	20	0x01
+3	24	0x67
+3	28	0x05
+3	32	0x03
+3	36	0x67
+3	40	0x08
+3	44	0x04
+3	48	0x68
+3	52	0x0c
+3	56	0x05
+3	60	0x68
+3	64	0x11
+3	68	0x03
+0	0	0xc8
+0	8	0x00
+0	20	0x4a
+0	24	0x3e
+2	0	0xfe
+2	1	0xff
+2	2	0xff
+2	3	0xff
+2	4	0x14
+2	5	0x2c
+2	6	0x03
+2	8	0x2d
+2	9	0x04
+2	11	0xbb
+2	12	0x2e
+2	13	0x05
+2	15	0xab
+2	16	0xcd
+2	17	0x03
+2	18	0xaa
+2	19	0xbb
+3	0	0x05
+3	8	0x04
+3	9	0x00
+3	10	0x00
+3	11	0x00
+3	12	0xc8
+3	16	0x04
+3	20	0x01
+3	24	0xc8
+3	28	0x05
+3	32	0x03
+3	36	0xc8
+3	40	0x08
+3	44	0x04
+3	48	0xc8
+3	52	0x0c
+3	56	0x05
+3	60	0xc8
+3	64	0x11
+3	68	0x03
+0	8	0x03
+3	4	0x00
+3	5	0x00
+3	8	0x00
+3	9	0x00
+3	12	0x11
+3	16	0x04
+3	20	0x03
+0	0	0xff
+0	8	0x00
+0	20	0x4a
+0	24	0x3e
+2	0	0xfe
+2	1	0xff
+2	2	0xff
+2	3	0xff
+2	4	0x14
+2	5	0x2c
+2	6	0x03
+2	8	0x2d
+2	9	0x04
+3	0	0x02
+3	8	0x01
+3	9	0x00
+3	10	0x00
+3	11	0x00
+3	12	0xff
+3	13	0xff
+3	14	0xff
+3	15	0x7f
+3	16	0x04
+3	20	0x01
+3	27	0x80
+3	28	0x05
+3	32	0x03
+0	0	0x12
+0	0	0x0c
+0	8	0x00
+0	20	0x4a
+0	24	0x3e
+2	0	0xfe
+2	1	0xff
+2	2	0xff
+2	3	0xff
+2	4	0x01
+2	5	0x14
+0	0	0x11
+0	8	0x00
+0	20	0x4a
+0	24	0x3e
+2	0	0xfe
+2	1	0xff
+2	2	0xff
+2	3	0xff
+2	4	0x02
+2	6	0x01
+2	7	0x02
+2	8	0x03
+2	9	0x04
+2	10	0x05
+2	11	0x06
+2	12	0x07
+2	13	0x2f
+2	14	0x14
+3	0	0x01
+3	8	0x00
+3	9	0x00
+3	10	0x00
+3	11	0x00
+3	12	0x11
+3	16	0x04
+3	20	0x09
+
+due_record cases 6
+p_receiver	p_session	p_packet	p_size	receiver_first	receiver_ring	receiver_from	receiver_to	receiver_next	receiver_buffer	receiver_capacity	size_capacity	ring_count	ring_read	ring_write	ring_stamp	ring_data	ring_length	body_data[8]	match	result	first_change	change_count	first_call	call_count
+0:0	1:0	2:0	3:0	19	4:0	19	27	-1	5:0	8	8	1	511	511	17	5:0	3	3	250	9	0	0	0	0	0	6:0	0	0	9	0	1
+0:0	1:0	2:0	3:0	19	4:0	19	27	-1	5:0	8	8	1	511	511	18	5:0	3	3	250	9	0	0	0	0	0	6:0	2289500350	9	0	1	2
+0:0	1:0	2:0	3:0	19	4:0	19	27	-1	5:0	8	8	1	511	511	47	5:0	3	3	250	9	0	0	0	0	0	6:0	2289500350	9	0	3	2
+0:0	1:0	2:0	3:0	19	4:0	19	27	-1	5:0	8	8	1	511	511	48	5:0	3	3	250	9	0	0	0	0	0	6:0	0	9	9	5	1
+0:0	1:0	2:0	3:0	19	4:0	19	27	-1	5:0	8	8	1	511	511	29	5:0	3	3	250	9	0	0	0	0	0	6:0	0	18	9	6	1
+0:0	1:0	2:0	3:0	19	4:0	19	27	-1	5:0	8	8	1	511	511	-2147483648	5:0	3	3	250	9	0	0	0	0	0	6:0	2289500350	27	0	7	2
+
+due_record changes 27
+buffer	offset	value
+1	1364	0x13
+1	1368	0x1b
+2	0	0x03
+2	1	0xfa
+2	2	0x09
+3	0	0x03
+4	0	0x00
+4	4	0x00
+4	5	0x00
+1	1364	0x13
+1	1368	0x1b
+2	0	0x03
+2	1	0xfa
+2	2	0x09
+3	0	0x03
+4	0	0x00
+4	4	0x00
+4	5	0x00
+1	1364	0x13
+1	1368	0x1b
+2	0	0x03
+2	1	0xfa
+2	2	0x09
+3	0	0x03
+4	0	0x00
+4	4	0x00
+4	5	0x00
+
+due_record calls 9
+called	argument_count	result	arguments
+0	0	17
+0	0	17
+1	4	2289500350	-3:0	6:95848	5:0	0:556
+0	0	17
+1	4	2289500350	-3:0	6:95848	5:0	0:556
+0	0	17
+0	0	0
+0	0	2147483647
+1	4	2289500350	-3:0	6:95848	5:0	0:556

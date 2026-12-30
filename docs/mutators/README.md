@@ -3,7 +3,13 @@
 A mutator is a small package that changes one game on top of the base game
 or a mod. It can hide and add files, and it can change the unit, weapon and
 feature data, the sides, the `gamedata` tables the match reads again, the
-build menus, the map settings and the hacks a mutator may set. Each mutator
+build menus, the map settings and the hacks a mutator may set. A Kingdoms
+match start, including one named with `--mutator`, runs that pipeline with
+the integrity check off and mounts the layer before the unit and build-menu
+loaders, so a weapon written inside a
+unit file, that unit's damage category, and a grant under `canbuild/` are
+what the match loads. The canonical loadout is recorded on the match save,
+and loading that save plays it again. Each mutator
 is a sandboxed Lua script. The engine writes the results as ordinary text
 in a layer above everything else. The match then loads as it would for any
 mod, and no mutator code runs during it.

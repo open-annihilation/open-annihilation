@@ -104,6 +104,16 @@ int main() {
         return skipped_exit_code;
     }
     print_sample("at start", before);
+#if defined(_WIN32)
+    // The committed figure is the process's private commit charge. A system
+    // that reports none cannot be checked for it, and a zero is not a report.
+    if (!before.committed_known) {
+        std::printf(
+            "platform-system-memory: skipped: this system reports no committed-memory figure\n"
+        );
+        return skipped_exit_code;
+    }
+#endif
     check_sense(before);
     OA_CHECK(!oa::platform::sample_system_memory(nullptr));
 

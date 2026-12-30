@@ -9,6 +9,7 @@
 #include "oa/app/update/plan.hpp"
 #include "oa/formats/json.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
+#include "oa/platform/files.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -19,16 +20,6 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
-
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 
 namespace oa::app::update::fields {
 
@@ -254,27 +245,13 @@ inline bool replace_file(
             return false;
         }
     }
-#if defined(_WIN32)
-    // Rename leaves an existing file where it is and fails. One replace keeps
-    // the previous state when the new file cannot take its place.
-    if (MoveFileExW(
-            beside.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
-        ) == 0) {
+    // The previous state stays when the new file cannot take its place.
+    if (platform::rename_over(beside, path)) {
         set_error(reason, std::string(what) + " could not be replaced");
         std::error_code ignored;
         fs::remove(beside, ignored);
         return false;
     }
-#else
-    std::error_code io;
-    fs::rename(beside, path, io);
-    if (io) {
-        set_error(reason, std::string(what) + " could not be replaced");
-        std::error_code ignored;
-        fs::remove(beside, ignored);
-        return false;
-    }
-#endif
     return true;
 }
 

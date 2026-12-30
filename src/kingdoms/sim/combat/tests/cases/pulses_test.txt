@@ -1,0 +1,1415 @@
+open-annihilation reference cases, format 1
+checksum 645e3e8d09f09fd1
+What the game does in fixed cases, for pulses_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+area cases 10
+name	arg_hail	arg_shot	hail_rate	shot_weapon	shot_child	shot_x	shot_y	shot_z	shot_first	shot_second	shot_end	game_tick	weapon_area	weapon_art	weapon_explosion	weapon_flags	weapon_delay	stream_seed	match	first_change	change_count	first_call	call_count
+both due	0:0	1:0	3	3:0	4:0	2147483632	52	2147483656	1	1	100	100	201	432	324	65536	7	983	2:0	0	6	0	5
+drained with impact	0:0	1:0	7	3:0	4:0	2147483632	52	2147483656	1	1	100	120	201	432	324	0	7	917	2:0	6	6	5	3
+outside window	0:0	1:0	5	3:0	4:0	2147483632	52	2147483656	0	0	100	121	201	432	324	0	7	1	2:0	12	8	8	1
+no trail	0:0	1:0	31	3:0	4:0	2147483632	52	2147483656	2	0	100	99	201	432	324	0	7	367	2:0	20	4	9	4
+wait	0:0	1:0	9	3:0	4:0	2147483632	52	2147483656	2	2	100	99	201	432	324	0	7	7	2:0	24	2	13	1
+wrap	0:0	1:0	1	3:0	4:0	2147483632	52	2147483656	2147483648	2147483648	4294967295	0	201	432	324	0	7	7	2:0	26	8	14	1
+negative rate	0:0	1:0	-3	3:0	4:0	2147483632	52	2147483656	0	0	100	80	201	432	324	0	7	8	2:0	34	12	15	5
+one per second	0:0	1:0	1	3:0	4:0	2147483632	52	2147483656	1	1	101	100	201	432	324	0	7	2427	2:0	46	6	20	5
+released while waiting	0:0	1:0	1	3:0	4:0	2147483632	52	2147483656	3	8	100	99	201	432	324	0	7	917	2:0	52	6	25	2
+released after burst	0:0	1:0	1	3:0	4:0	2147483632	52	2147483656	3	1	101	100	201	432	324	0	7	2427	2:0	58	10	27	5
+
+area changes 68
+buffer	offset	value
+1	104	0x0a
+1	108	0x0a
+5	20	0x09
+5	21	0x09
+5	22	0x5b
+5	23	0xd6
+1	104	0x04
+1	108	0x00
+1	173	0x00
+1	174	0x00
+1	175	0x00
+1	216	0x02
+1	104	0xff
+1	105	0xff
+1	106	0xff
+1	107	0xff
+1	108	0xff
+1	109	0xff
+1	110	0xff
+1	111	0xff
+1	104	0x01
+5	20	0x61
+5	21	0xb3
+5	23	0xcf
+1	104	0x01
+1	108	0x01
+1	104	0xff
+1	105	0xff
+1	106	0xff
+1	107	0x7f
+1	108	0xff
+1	109	0xff
+1	110	0xff
+1	111	0x7f
+1	104	0xf6
+1	105	0xff
+1	106	0xff
+1	107	0xff
+1	108	0xf6
+1	109	0xff
+1	110	0xff
+1	111	0xff
+5	20	0xc2
+5	21	0xce
+5	22	0x0a
+5	23	0x6e
+1	104	0x1e
+1	108	0x1e
+5	20	0xcd
+5	21	0xdb
+5	22	0x15
+5	23	0xaa
+1	104	0x02
+1	108	0x07
+1	173	0x00
+1	174	0x00
+1	175	0x00
+1	216	0x02
+1	104	0x02
+1	108	0x1e
+1	173	0x00
+1	174	0x00
+1	175	0x00
+1	216	0x02
+5	20	0xcd
+5	21	0xdb
+5	22	0x15
+5	23	0xaa
+
+area calls 32
+called	argument_count	result	arguments
+0	0	5:0
+0	0	5:0
+1	6	0	4:0	1	-2:0	432	324	7
+2	1	1	4:0
+4	5	0	1:0	0	0	0	0
+2	1	0	4:0
+3	1	0	1:0
+4	5	0	1:0	0	0	0	0
+2	1	1	4:0
+0	0	5:0
+0	0	5:0
+1	6	0	4:0	1	-2:0	432	324	4294967295
+2	1	1	4:0
+2	1	1	4:0
+2	1	1	4:0
+0	0	5:0
+0	0	5:0
+1	6	0	4:0	1	-2:0	432	324	4294967295
+2	1	1	4:0
+4	5	0	1:0	0	0	0	0
+0	0	5:0
+0	0	5:0
+1	6	0	4:0	1	-2:0	432	324	4294967295
+2	1	1	4:0
+4	5	0	1:0	0	0	0	0
+2	1	0	4:0
+3	1	0	1:0
+0	0	5:0
+0	0	5:0
+1	6	0	4:0	1	-2:0	432	324	4294967295
+2	1	0	4:0
+3	1	0	1:0
+
+arm cases 3
+name	arg_wander	arg_shot	wander_start	wander_loop	wander_end	wander_duration	wander_interval	shot_weapon	shot_owner	shot_x	shot_y	shot_z	shot_dx	shot_dy	shot_dz	shot_art	shot_ready	shot_due	shot_end	shot_seed	shot_spread_x	shot_spread_z	shot_base_x	shot_base_y	shot_base_z	unit_x	unit_y	unit_z	unit_flags	game_tick	weapon_steps	match	first_change	change_count	first_call	call_count
+initial	0:0	1:0	0	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	10	3	3:0	0	15	0	1
+wrap	0:0	1:0	0	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	0	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	4294967290	3	3:0	15	14	1	1
+upper half	0:0	1:0	0	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	4027725208	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	10	3	3:0	29	16	2	1
+
+arm changes 45
+buffer	offset	value
+1	28	0x3a
+1	29	0xc5
+1	30	0xf8
+1	31	0x7f
+1	32	0x3f
+1	36	0x08
+1	37	0xe2
+1	38	0xfd
+1	62	0x02
+1	100	0x13
+1	112	0x21
+1	184	0x9a
+1	185	0x36
+1	186	0xcb
+1	187	0x45
+1	29	0x40
+1	30	0x07
+1	31	0x80
+1	32	0x3f
+1	36	0x35
+1	37	0xf2
+1	38	0xf1
+1	62	0x02
+1	100	0x03
+1	112	0x11
+1	184	0xff
+1	185	0xff
+1	186	0xff
+1	187	0x7f
+1	28	0x31
+1	29	0x7d
+1	30	0xff
+1	31	0x7f
+1	32	0x3f
+1	36	0x1b
+1	37	0x57
+1	38	0x09
+1	39	0x00
+1	62	0x02
+1	100	0x13
+1	112	0x21
+1	184	0xc9
+1	185	0xf7
+1	186	0xec
+1	187	0x0d
+
+arm calls 3
+called	argument_count	result	arguments
+0	3	0	1:60	20	0
+0	3	0	1:60	20	0
+0	3	0	1:60	20	0
+
+attach cases 2
+name	arg_hail	arg_shot	arg_unit	arg_slot	hail_duration	shot_x	shot_y	shot_z	shot_first	shot_second	game_tick	emitter_count	nodes_head	match	available	first_change	change_count	first_call	call_count
+claim child	0:0	1:0	2:0	3:0	4294967280	987	564	432	55	23	97	12	6:56	4:0	6:0	0	24	0	2
+no child	0:0	1:0	2:0	3:0	18	33	99	82	4	3	97	0	0	4:0	6:0	24	9	2	2
+
+attach changes 33
+buffer	offset	value
+1	4	0xdb
+1	5	0x03
+1	8	0x34
+1	9	0x02
+1	12	0xb0
+1	13	0x01
+1	96	0x62
+1	100	0x61
+1	104	0x14
+1	108	0x00
+1	112	0x51
+1	116	0x61
+1	173	0xb5
+1	174	0x01
+1	175	0x38
+5	9	0xb6
+5	10	0x01
+5	11	0x38
+5	12	0x00
+5	16	0x1e
+6	0	0x00
+6	5	0xb6
+6	6	0x01
+6	7	0x38
+1	4	0x21
+1	8	0x63
+1	12	0x52
+1	96	0x62
+1	100	0x61
+1	104	0x14
+1	108	0x00
+1	112	0x73
+1	116	0x61
+
+attach calls 4
+called	argument_count	result	arguments
+0	4	0	0:0	1:0	2:0	3:0
+1	1	5:0	20
+0	4	0	0:0	1:0	2:0	3:0
+1	1	0	20
+
+child_draw cases 1
+name	arg_hail	arg_shot	shot_child	first_call	call_count
+draw child	0:0	1:0	2:0	0	1
+
+child_draw calls 1
+called	argument_count	result	arguments
+0	1	0	2:0
+
+convert cases 8
+name	arg_bolt	arg_shot	shot_weapon	shot_owner	shot_due	shot_stamp	shot_index	unit_x	unit_y	unit_z	unit_flags	game_tick	weapon_area	stream_seed	match	first_change	change_count	first_call	call_count
+dead	0:0	1:0	4:0	2:0	33	33	15	2147483653	123	2147483646	0	33	101	7	3:0	0	1	0	1
+disabled	0:0	1:0	4:0	2:0	33	33	15	2147483653	123	2147483646	16781312	33	101	9	3:0	1	1	1	1
+waiting	0:0	1:0	4:0	2:0	34	32	15	2147483653	123	2147483646	16777217	33	101	29	3:0	2	0	2	0
+empty	0:0	1:0	4:0	2:0	33	33	15	2147483653	123	2147483646	16777216	33	101	294	3:0	2	18	2	5
+foreign	0:0	1:0	4:0	2:0	50	76	15	2147483653	123	2147483646	16777216	77	101	6473	3:0	20	6	7	3
+far edge	0:0	1:0	4:0	2:0	12	40	15	2147483653	123	2147483646	16777216	33	65535	3724	3:0	26	18	10	4
+late	0:0	1:0	4:0	2:0	4294967295	4294967295	15	2147483653	123	2147483646	16777216	4294967295	101	439	3:0	44	21	14	5
+impact only	0:0	1:0	4:0	2:0	13	12	15	2147483653	123	2147483646	16777216	12	101	17	3:0	65	0	19	1
+
+convert changes 65
+buffer	offset	value
+1	216	0x02
+1	216	0x02
+1	16	0x2d
+1	17	0xf6
+1	18	0xf9
+1	19	0x7f
+1	20	0x7b
+1	24	0x4e
+1	25	0x8e
+1	26	0xdf
+1	27	0x7f
+1	104	0x26
+1	180	0xff
+1	181	0xff
+1	182	0xff
+1	183	0x7f
+5	20	0xd0
+5	21	0x08
+5	22	0x07
+5	23	0x56
+1	104	0x37
+1	180	0x03
+5	20	0xe8
+5	21	0xb6
+5	22	0xb8
+5	23	0x52
+1	16	0x6d
+1	17	0x16
+1	18	0x1e
+1	19	0x39
+1	20	0x7b
+1	24	0x76
+1	25	0x4e
+1	26	0x7d
+1	27	0xc3
+1	104	0x11
+1	180	0xff
+1	181	0xff
+1	182	0xff
+1	183	0x7f
+5	20	0x66
+5	21	0xf1
+5	22	0xe0
+5	23	0xe1
+1	16	0x95
+1	17	0xef
+1	18	0xfc
+1	19	0x7f
+1	20	0x7b
+1	24	0x5e
+1	25	0x6f
+1	26	0xf5
+1	27	0x7f
+1	104	0x04
+1	105	0x00
+1	106	0x00
+1	107	0x00
+1	180	0xff
+1	181	0xff
+1	182	0xff
+1	183	0x7f
+5	20	0xe9
+5	21	0xf5
+5	22	0xfd
+5	23	0x9d
+
+convert calls 20
+called	argument_count	result	arguments
+0	1	0	1:0
+0	1	0	1:0
+1	5	0	1:0	0	0	0	-3:0
+2	3	0	2:104	3276800	-2:0
+3	0	5:0
+3	0	5:0
+4	1	0	0
+2	3	0	2:104	3276800	-2:0
+3	0	5:0
+4	1	0	6:0
+2	3	0	2:104	2147418112	-2:0
+3	0	5:0
+3	0	5:0
+4	1	0	0
+1	5	0	1:0	0	0	0	-3:0
+2	3	0	2:104	3276800	-2:0
+3	0	5:0
+3	0	5:0
+4	1	0	0
+1	5	0	1:0	0	0	0	-3:0
+
+dispatch_draw cases 1
+name	arg_hail	arg_shot	shot_child	first_call	call_count
+draw child	0:0	1:0	2:0	0	1
+
+dispatch_draw calls 1
+called	argument_count	result	arguments
+0	1	0	2:0
+
+dispatch_pulse cases 2
+name	arg_hail	arg_shot	hail_rate	shot_child	shot_first	shot_second	shot_weapon	shot_x	shot_y	shot_z	game_tick	game_mission	weapon_sound_class	match	first_change	change_count	first_call	call_count
+between bursts	0:0	1:0	3	3:0	2	2	4:0	11	12	13	0	5:0	4294967295	2:0	0	2	0	1
+impact after reap	0:0	1:0	3	3:0	1	2	4:0	11	12	13	0	5:0	4294967295	2:0	2	2	1	4
+
+dispatch_pulse changes 4
+buffer	offset	value
+1	104	0x01
+1	108	0x01
+1	104	0x0a
+1	108	0x01
+
+dispatch_pulse calls 5
+called	argument_count	result	arguments
+0	1	1	3:0
+0	1	1	3:0
+1	1	0	1:4
+2	3	0	0	4	1:4
+3	2	0	1:0	0
+
+freeze cases 8
+name	arg_bolt	arg_shot	shot_weapon	shot_owner	shot_due	shot_stamp	shot_index	unit_x	unit_y	unit_z	unit_flags	game_tick	weapon_area	stream_seed	match	first_change	change_count	first_call	call_count
+dead	0:0	1:0	4:0	2:0	33	33	15	2147483653	123	2147483646	0	33	101	7	3:0	0	1	0	1
+disabled	0:0	1:0	4:0	2:0	33	33	15	2147483653	123	2147483646	16781312	33	101	9	3:0	1	1	1	1
+waiting	0:0	1:0	4:0	2:0	34	32	15	2147483653	123	2147483646	16777217	33	101	29	3:0	2	0	2	0
+empty	0:0	1:0	4:0	2:0	33	33	15	2147483653	123	2147483646	16777216	33	101	294	3:0	2	18	2	5
+foreign	0:0	1:0	4:0	2:0	50	76	15	2147483653	123	2147483646	16777216	77	101	6473	3:0	20	6	7	3
+far edge	0:0	1:0	4:0	2:0	12	40	15	2147483653	123	2147483646	16777216	33	65535	3724	3:0	26	18	10	4
+late	0:0	1:0	4:0	2:0	4294967295	4294967295	15	2147483653	123	2147483646	16777216	4294967295	101	439	3:0	44	21	14	5
+impact only	0:0	1:0	4:0	2:0	13	12	15	2147483653	123	2147483646	16777216	12	101	17	3:0	65	0	19	1
+
+freeze changes 65
+buffer	offset	value
+1	216	0x02
+1	216	0x02
+1	16	0x2d
+1	17	0xf6
+1	18	0xf9
+1	19	0x7f
+1	20	0x7b
+1	24	0x4e
+1	25	0x8e
+1	26	0xdf
+1	27	0x7f
+1	104	0x26
+1	180	0xff
+1	181	0xff
+1	182	0xff
+1	183	0x7f
+5	20	0xd0
+5	21	0x08
+5	22	0x07
+5	23	0x56
+1	104	0x37
+1	180	0x03
+5	20	0xe8
+5	21	0xb6
+5	22	0xb8
+5	23	0x52
+1	16	0x6d
+1	17	0x16
+1	18	0x1e
+1	19	0x39
+1	20	0x7b
+1	24	0x76
+1	25	0x4e
+1	26	0x7d
+1	27	0xc3
+1	104	0x11
+1	180	0xff
+1	181	0xff
+1	182	0xff
+1	183	0x7f
+5	20	0x66
+5	21	0xf1
+5	22	0xe0
+5	23	0xe1
+1	16	0x95
+1	17	0xef
+1	18	0xfc
+1	19	0x7f
+1	20	0x7b
+1	24	0x5e
+1	25	0x6f
+1	26	0xf5
+1	27	0x7f
+1	104	0x04
+1	105	0x00
+1	106	0x00
+1	107	0x00
+1	180	0xff
+1	181	0xff
+1	182	0xff
+1	183	0x7f
+5	20	0xe9
+5	21	0xf5
+5	22	0xfd
+5	23	0x9d
+
+freeze calls 20
+called	argument_count	result	arguments
+0	1	0	1:0
+0	1	0	1:0
+1	5	0	1:0	0	0	0	-3:0
+2	3	0	2:104	3276800	-2:0
+3	0	5:0
+3	0	5:0
+4	1	0	0
+2	3	0	2:104	3276800	-2:0
+3	0	5:0
+4	1	0	6:0
+2	3	0	2:104	2147418112	-2:0
+3	0	5:0
+3	0	5:0
+4	1	0	0
+1	5	0	1:0	0	0	0	-3:0
+2	3	0	2:104	3276800	-2:0
+3	0	5:0
+3	0	5:0
+4	1	0	0
+1	5	0	1:0	0	0	0	-3:0
+
+ground cases 6
+name	arg_wander	arg_shot	arg_unit	arg_slot	wander_variation	shot_weapon	shot_target_x	shot_target_z	shot_base_y	unit_x	unit_z	unit_definition	unit_machine	slot_a	slot_b	weapon_step	weapon_count	weapon_flags	weapon_delay	defn_side	side_nimbus	game_tick	match	first_change	change_count	first_call	call_count
+unit axis	0:0	1:0	2:0	3:0	31	4:0	2687009	2752603	7	2626102	2752592	5:0	7:0	65283	35158	65432	1	0	7	6:0	0	5	8:0	0	18	0	0
+oblique	0:0	1:0	2:0	3:0	31	4:0	6619169	4849755	7	2626102	2752592	5:0	7:0	65283	35158	999999	3	0	7	6:0	0	10	8:0	18	29	0	0
+delayed	0:0	1:0	2:0	3:0	31	4:0	1966113	5832795	7	2626102	2752592	5:0	7:0	65283	35158	4044427537	2	262144	7	6:0	55	4294967292	8:0	47	34	0	1
+absent	0:0	1:0	2:0	3:0	31	4:0	4587553	131163	7	2626102	2752592	5:0	7:0	65283	35158	70001	4	262144	7	6:0	0	144	8:0	81	30	1	0
+same	0:0	1:0	2:0	3:0	31	4:0	2621473	2752603	7	2626102	2752592	5:0	7:0	65283	35158	286	1	0	7	6:0	0	4	8:0	111	18	1	0
+negative	0:0	1:0	2:0	3:0	31	4:0	1376289	2424923	7	2626102	2752592	5:0	7:0	65283	35158	4294967295	3	0	7	6:0	0	55	8:0	129	31	1	0
+
+ground changes 160
+buffer	offset	value
+1	4	0x36
+1	5	0x12
+1	6	0x48
+1	10	0xff
+1	11	0xff
+1	12	0x50
+1	14	0x2a
+1	96	0x06
+1	116	0x05
+1	184	0x03
+1	185	0xff
+1	186	0x56
+1	187	0x89
+1	194	0xf8
+1	195	0x41
+1	196	0x98
+1	197	0xff
+1	200	0x00
+1	4	0x9d
+1	5	0x68
+1	6	0x44
+1	10	0xff
+1	11	0xff
+1	12	0xe6
+1	13	0xdd
+1	14	0x38
+1	96	0x0b
+1	116	0x0a
+1	184	0x03
+1	185	0xff
+1	186	0x56
+1	187	0x89
+1	188	0x9f
+1	189	0x6a
+1	190	0x66
+1	191	0x41
+1	192	0x9f
+1	193	0x9d
+1	194	0xdb
+1	195	0x41
+1	196	0x7f
+1	197	0x89
+1	198	0x28
+1	200	0x00
+1	204	0xee
+1	205	0x43
+1	206	0x15
+1	4	0x65
+1	5	0x69
+1	6	0x21
+1	10	0xff
+1	11	0xff
+1	12	0xf4
+1	13	0x4c
+1	14	0x49
+1	96	0x04
+1	116	0xfc
+1	117	0xff
+1	118	0xff
+1	119	0xff
+1	184	0x03
+1	185	0xff
+1	186	0x56
+1	187	0x89
+1	188	0xfd
+1	189	0x91
+1	190	0xf2
+1	191	0x41
+1	192	0x5b
+1	193	0x71
+1	194	0xce
+1	195	0xc0
+1	196	0xd2
+1	197	0x9e
+1	198	0xf0
+1	199	0xd0
+1	200	0x00
+1	204	0xc1
+1	205	0xae
+1	206	0x2e
+1	207	0xdd
+1	4	0x69
+1	5	0x45
+1	6	0x3b
+1	10	0xff
+1	11	0xff
+1	12	0xb7
+1	13	0x66
+1	14	0x10
+1	96	0x91
+1	116	0x90
+1	184	0x03
+1	185	0xff
+1	186	0x56
+1	187	0x89
+1	188	0x66
+1	189	0x66
+1	190	0xc6
+1	191	0xc1
+1	192	0xcd
+1	193	0xcc
+1	194	0x94
+1	195	0x41
+1	196	0x42
+1	197	0x90
+1	198	0x02
+1	200	0x00
+1	204	0xfd
+1	205	0x94
+1	206	0xfc
+1	207	0xff
+1	4	0x36
+1	5	0x12
+1	6	0x28
+1	10	0xff
+1	11	0xff
+1	12	0x50
+1	14	0x2a
+1	96	0x05
+1	116	0x04
+1	184	0x03
+1	185	0xff
+1	186	0x56
+1	187	0x89
+1	190	0xc0
+1	191	0xff
+1	194	0xc0
+1	195	0xff
+1	200	0x00
+1	4	0xf0
+1	5	0x1f
+1	6	0x09
+1	10	0xff
+1	11	0xff
+1	12	0x81
+1	13	0xdb
+1	14	0x21
+1	96	0x38
+1	116	0x37
+1	184	0x03
+1	185	0xff
+1	186	0x56
+1	187	0x89
+1	188	0x15
+1	189	0x75
+1	190	0xfc
+1	191	0xc0
+1	192	0xa0
+1	193	0xd5
+1	194	0xef
+1	195	0xc1
+1	196	0x03
+1	197	0xce
+1	198	0x6d
+1	199	0x08
+1	200	0x00
+1	204	0xf4
+1	205	0x86
+1	206	0xd9
+1	207	0xbe
+
+ground calls 1
+called	argument_count	result	arguments
+0	3	0	7:420	55	0
+
+phased cases 15
+name	arg_wander	arg_shot	wander_start	wander_loop	wander_end	wander_duration	wander_interval	shot_weapon	shot_owner	shot_x	shot_y	shot_z	shot_dx	shot_dy	shot_dz	shot_art	shot_ready	shot_due	shot_end	shot_seed	shot_spread_x	shot_spread_z	shot_base_x	shot_base_y	shot_base_z	unit_x	unit_y	unit_z	unit_flags	game_tick	weapon_steps	match	first_change	change_count	first_call	call_count
+waiting	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	9	3	3:0	0	0	0	0
+owner gone	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	0	9	3	3:0	0	1	0	1
+disabled	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16781312	9	3	3:0	1	1	1	1
+start	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	10	3	3:0	2	2	2	1
+no start	0:0	1:0	0	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	10	3	3:0	4	15	3	1
+starting	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	10	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	3	3:0	19	0	4	1
+ready	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	10	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	3	3:0	19	16	5	2
+ending	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	30	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	3	3:0	35	6	7	1
+finished	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	30	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	3	3:0	41	3	8	2
+flight	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	3	3:0	44	18	10	2
+no change	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	13	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	3	3:0	62	6	12	2
+end now	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	12	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	3	3:0	68	20	14	3
+expire	0:0	1:0	10	20	0	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	11	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	3	3:0	88	19	17	3
+stationary	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	12	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	0	3:0	107	12	20	2
+late change	0:0	1:0	10	20	30	23	9	4:0	2:0	2147483647	68	73	5	9	4294967280	20	10	9	14	179	0x40e80000	0xc1520000	2147483654	63	4294906420	0	0	0	16777216	12	3	3:0	119	18	22	2
+
+phased changes 137
+buffer	offset	value
+1	216	0x02
+1	216	0x02
+1	62	0x02
+1	68	0x0a
+1	28	0x3a
+1	29	0xc5
+1	30	0xf8
+1	31	0x7f
+1	32	0x3f
+1	36	0x08
+1	37	0xe2
+1	38	0xfd
+1	62	0x02
+1	100	0x13
+1	112	0x21
+1	184	0x9a
+1	185	0x36
+1	186	0xcb
+1	187	0x45
+1	28	0x3a
+1	29	0xc5
+1	30	0xf8
+1	31	0x7f
+1	32	0x3f
+1	36	0x08
+1	37	0xe2
+1	38	0xfd
+1	62	0x02
+1	68	0x14
+1	100	0x15
+1	112	0x23
+1	184	0x9a
+1	185	0x36
+1	186	0xcb
+1	187	0x45
+1	4	0x0e
+1	5	0x00
+1	6	0x00
+1	7	0x80
+1	8	0x5f
+1	12	0x19
+1	60	0x01
+1	68	0x00
+1	216	0x02
+1	4	0x0e
+1	5	0x00
+1	6	0x00
+1	7	0x80
+1	8	0x5f
+1	12	0x19
+1	28	0x3a
+1	29	0xc5
+1	30	0xf8
+1	31	0x7f
+1	36	0x08
+1	37	0xe2
+1	38	0xfd
+1	100	0x15
+1	184	0x9a
+1	185	0x36
+1	186	0xcb
+1	187	0x45
+1	4	0x0e
+1	5	0x00
+1	6	0x00
+1	7	0x80
+1	8	0x5f
+1	12	0x19
+1	4	0x0e
+1	5	0x00
+1	6	0x00
+1	7	0x80
+1	8	0x5f
+1	12	0x19
+1	28	0x3a
+1	29	0xc5
+1	30	0xf8
+1	31	0x7f
+1	36	0x08
+1	37	0xe2
+1	38	0xfd
+1	62	0x02
+1	68	0x1e
+1	100	0x15
+1	184	0x9a
+1	185	0x36
+1	186	0xcb
+1	187	0x45
+1	4	0x0e
+1	5	0x00
+1	6	0x00
+1	7	0x80
+1	8	0x5f
+1	12	0x19
+1	28	0x3a
+1	29	0xc5
+1	30	0xf8
+1	31	0x7f
+1	36	0x08
+1	37	0xe2
+1	38	0xfd
+1	100	0x15
+1	184	0x9a
+1	185	0x36
+1	186	0xcb
+1	187	0x45
+1	216	0x02
+1	28	0x3a
+1	29	0xc5
+1	30	0xf8
+1	31	0x7f
+1	36	0x08
+1	37	0xe2
+1	38	0xfd
+1	100	0x15
+1	184	0x9a
+1	185	0x36
+1	186	0xcb
+1	187	0x45
+1	4	0x0e
+1	5	0x00
+1	6	0x00
+1	7	0x80
+1	8	0x5f
+1	12	0x19
+1	28	0x3a
+1	29	0xc5
+1	30	0xf8
+1	31	0x7f
+1	36	0x08
+1	37	0xe2
+1	38	0xfd
+1	100	0x12
+1	184	0x9a
+1	185	0x36
+1	186	0xcb
+1	187	0x45
+
+phased calls 24
+called	argument_count	result	arguments
+3	1	0	1:0
+3	1	0	1:0
+0	3	0	1:60	10	0
+0	3	0	1:60	20	0
+1	1	0	1:60
+1	1	0	1:60
+0	3	0	1:60	20	0
+1	1	0	1:60
+1	1	0	1:60
+3	1	0	1:0
+1	1	0	1:60
+2	5	0	1:0	0	0	0	0
+1	1	0	1:60
+2	5	0	1:0	0	0	0	0
+1	1	0	1:60
+2	5	0	1:0	0	0	0	0
+0	3	0	1:60	30	0
+1	1	0	1:60
+2	5	0	1:0	0	0	0	0
+3	1	0	1:0
+1	1	0	1:60
+2	5	0	1:0	0	0	0	0
+1	1	0	1:60
+2	5	0	1:0	0	0	0	0
+
+pulse_mark cases 2
+name	shot_ptr	second	third	shot_owner	shot_flags	unit_bits	first_change	change_count
+live	0:0	3	1	1:0	0	0	0	1
+released	0:0	3	1	1:0	2	0	1	1
+
+pulse_mark changes 2
+buffer	offset	value
+1	211	0x01
+1	211	0x01
+
+score_mind cases 1
+name	input_shot	input_unit	scale	shot_weapon	shot_owner	shot_seat	weapon_picture	weapon_extra	unit_motion	unit_xyz[3]	unit_def	unit_seat	definition_capabilities	runtime_seed	match	result
+capture immune	0:0	3:0	0x00000000	1:0	2:0	0	0	0	1	0	0	0	4:0	1	1048576	7	5:0	0
+
+score_freeze cases 1
+name	input_shot	input_unit	scale	shot_weapon	shot_owner	shot_seat	weapon_picture	weapon_extra	unit_motion	unit_xyz[3]	unit_def	unit_seat	definition_capabilities	runtime_seed	match	result	first_change	change_count	first_call	call_count
+capture immune	0:0	3:0	0x00000000	1:0	2:0	0	0	0	1	0	0	0	4:0	1	1048576	7	5:0	1	0	3	0	2
+
+score_freeze changes 3
+buffer	offset	value
+6	20	0xae
+6	21	0x7a
+6	22	0x3d
+
+score_freeze calls 2
+called	argument_count	result	arguments
+0	1	0	3:0
+1	0	6:0
+
+start_rings cases 10
+name	arg_remote	arg_shot	remote_radius_begin	remote_radius_end	remote_sprites	remote_rings	remote_duration	remote_delay	shot_emitter	shot_weapon	shot_x	shot_y	shot_z	shot_remaining	shot_deadline	game_tick	weapon_area	emitter_operations	emitter_head	emitter_size	emitter_limit	active	first_change	change_count	first_call	call_count
+no art	0:0	1:0	0	0	8	2	30	9	0	4:0	-65536	987	354545	1	100	100	127	0	0	77	99	3:0	0	0	0	0
+empty list	0:0	1:0	2:0	2:0	8	2	30	9	0	4:0	-65536	987	354545	1	100	100	127	0	0	77	99	3:0	0	0	0	0
+one ring	0:0	1:0	2:0	2:4	8	1	7	9	0	4:0	-65536	987	354545	1	100	100	65	0	0	77	99	3:0	0	13	0	3
+two rings	0:0	1:0	2:0	2:8	14	2	30	9	0	4:0	-65536	987	354545	1	100	100	190	0	0	77	99	3:0	13	12	3	3
+three rings	0:0	1:0	2:0	2:12	12	3	13	17	0	4:0	-65536	987	354545	1	100	100	391	0	0	77	99	3:0	25	13	6	3
+clock wraps	0:0	1:0	2:0	2:8	8	2	1	5	0	4:0	-65536	987	354545	1	100	4294967293	65535	0	0	77	99	3:0	38	12	9	3
+negative duration	0:0	1:0	2:0	2:4	8	1	-3	9	0	4:0	-65536	987	354545	1	100	100	93	0	0	77	99	3:0	50	13	12	3
+zero duration	0:0	1:0	2:0	2:4	8	1	0	9	0	4:0	-65536	987	354545	1	100	100	16	0	0	77	99	3:0	63	13	15	3
+long duration	0:0	1:0	2:0	2:12	8	3	65543	9	0	4:0	-65536	987	354545	1	100	100	257	0	0	77	99	3:0	76	13	18	3
+empty burst	0:0	1:0	2:0	2:4	0	2	30	0	0	4:0	-65536	987	354545	1	100	100	8	0	0	77	99	3:0	89	11	21	3
+
+start_rings changes 100
+buffer	offset	value
+1	177	0xb4
+1	178	0x01
+1	179	0x38
+1	208	0x00
+1	212	0x6d
+5	0	0x10
+5	1	0xeb
+5	2	0xd5
+5	9	0xb5
+5	10	0x01
+5	11	0x38
+5	12	0x00
+5	16	0x08
+1	177	0xb4
+1	178	0x01
+1	179	0x38
+1	212	0x6d
+5	0	0x10
+5	1	0xeb
+5	2	0xd5
+5	9	0xb5
+5	10	0x01
+5	11	0x38
+5	12	0x00
+5	16	0x1c
+1	177	0xb4
+1	178	0x01
+1	179	0x38
+1	208	0x02
+1	212	0x75
+5	0	0x10
+5	1	0xeb
+5	2	0xd5
+5	9	0xb5
+5	10	0x01
+5	11	0x38
+5	12	0x00
+5	16	0x24
+1	177	0xb4
+1	178	0x01
+1	179	0x38
+1	212	0x02
+5	0	0x10
+5	1	0xeb
+5	2	0xd5
+5	9	0xb5
+5	10	0x01
+5	11	0x38
+5	12	0x00
+5	16	0x10
+1	177	0xb4
+1	178	0x01
+1	179	0x38
+1	208	0x00
+1	212	0x6d
+5	0	0x10
+5	1	0xeb
+5	2	0xd5
+5	9	0xb5
+5	10	0x01
+5	11	0x38
+5	12	0x00
+5	16	0x08
+1	177	0xb4
+1	178	0x01
+1	179	0x38
+1	208	0x00
+1	212	0x6d
+5	0	0x10
+5	1	0xeb
+5	2	0xd5
+5	9	0xb5
+5	10	0x01
+5	11	0x38
+5	12	0x00
+5	16	0x08
+1	177	0xb4
+1	178	0x01
+1	179	0x38
+1	208	0x02
+1	212	0x6d
+5	0	0x10
+5	1	0xeb
+5	2	0xd5
+5	9	0xb5
+5	10	0x01
+5	11	0x38
+5	12	0x00
+5	16	0x18
+1	177	0xb4
+1	178	0x01
+1	179	0x38
+5	0	0x10
+5	1	0xeb
+5	2	0xd5
+5	9	0xb5
+5	10	0x01
+5	11	0x38
+5	12	0x00
+5	16	0x00
+
+start_rings calls 24
+called	argument_count	result	arguments
+0	1	5:0	20
+1	3	6:0	5:4	0	0
+2	6	0	5:0	8	1:40	7	299593	0:24
+0	1	5:0	20
+1	3	6:0	5:4	0	0
+2	6	0	5:0	14	1:40	30	207530	0:24
+0	1	5:0	20
+1	3	6:0	5:4	0	0
+2	6	0	5:0	12	1:40	13	983040	0:24
+0	1	5:0	20
+1	3	6:0	5:4	0	0
+2	6	0	5:0	8	1:40	1	2147418112	0:24
+0	1	5:0	20
+1	3	6:0	5:4	0	0
+2	6	0	5:0	8	1:40	4294967293	4293962411	0:24
+0	1	5:0	20
+1	3	6:0	5:4	0	0
+2	6	0	5:0	8	1:40	0	0	0:24
+0	1	5:0	20
+1	3	6:0	5:4	0	0
+2	6	0	5:0	8	1:40	65543	1198372	0:24
+0	1	5:0	20
+1	3	6:0	5:4	0	0
+2	6	0	5:0	0	1:40	30	8738	0:24
+
+step_rings cases 9
+name	arg_remote	arg_shot	remote_radius_begin	remote_radius_end	remote_sprites	remote_rings	remote_duration	remote_delay	shot_emitter	shot_weapon	shot_x	shot_y	shot_z	shot_remaining	shot_deadline	game_tick	weapon_area	active	first_change	change_count	first_call	call_count
+no art	0:0	1:0	0	0	8	2	30	9	5:0	4:0	-65536	987	354545	1	100	100	127	3:0	0	0	0	0
+empty list	0:0	1:0	2:0	2:0	8	2	30	9	5:0	4:0	-65536	987	354545	1	100	100	127	3:0	0	0	0	0
+before	0:0	1:0	2:0	2:4	8	2	30	9	5:0	4:0	-65536	987	354545	1	100	99	127	3:0	0	0	0	1
+after	0:0	1:0	2:0	2:4	8	2	30	9	5:0	4:0	-65536	987	354545	1	100	101	127	3:0	0	0	1	1
+spent	0:0	1:0	2:0	2:4	8	2	30	9	5:0	4:0	-65536	987	354545	0	100	100	127	3:0	0	0	2	1
+below zero	0:0	1:0	2:0	2:4	8	2	30	9	5:0	4:0	-65536	987	354545	-1	100	100	127	3:0	0	0	3	1
+last ring	0:0	1:0	2:0	2:4	8	2	7	9	5:0	4:0	-65536	987	354545	1	100	100	65	3:0	0	2	4	2
+next ring	0:0	1:0	2:0	2:12	9	3	30	17	5:0	4:0	-65536	987	354545	2	100	100	190	3:0	2	2	6	2
+clock wraps	0:0	1:0	2:0	2:8	8	2	1	9	5:0	4:0	-65536	987	354545	1	4294967293	4294967293	65535	3:0	4	5	8	2
+
+step_rings changes 9
+buffer	offset	value
+1	208	0x00
+1	212	0x6d
+1	208	0x01
+1	212	0x75
+1	208	0x00
+1	212	0x06
+1	213	0x00
+1	214	0x00
+1	215	0x00
+
+step_rings calls 10
+called	argument_count	result	arguments
+1	1	1	5:0
+1	1	1	5:0
+1	1	1	5:0
+1	1	1	5:0
+0	6	0	5:0	8	1:40	7	299593	0:24
+1	1	1	5:0
+0	6	0	5:0	9	1:40	30	207530	0:24
+1	1	1	5:0
+0	6	0	5:0	8	1:40	1	2147418112	0:24
+1	1	1	5:0
+
+draw_rings cases 4
+name	arg_remote	arg_shot	remote_radius_begin	remote_radius_end	shot_emitter	surface_operations	first_call	call_count
+no art	0:0	1:0	0	0	3:0	6:0	0	0
+empty list	0:0	1:0	2:0	2:0	3:0	6:0	0	0
+single art	0:0	1:0	2:0	2:4	3:0	6:0	0	6
+three images	0:0	1:0	2:0	2:12	3:0	6:0	6	6
+
+draw_rings calls 12
+called	argument_count	result	arguments
+0	0	4:0
+1	1	5:0	4:0
+2	2	0	5:0	5
+3	1	0	3:0
+0	0	4:0
+4	1	0	4:0
+0	0	4:0
+1	1	5:0	4:0
+2	2	0	5:0	5
+3	1	0	3:0
+0	0	4:0
+4	1	0	4:0
+
+wave_draw cases 3
+name	arg_behavior	arg_shot	game_tick	shot_ready	clock	first_call	call_count
+30	1:0	2:0	30	31	0:0	0	0
+31	1:0	2:0	31	31	0:0	0	1
+32	1:0	2:0	32	31	0:0	1	1
+
+wave_draw calls 2
+called	argument_count	result	arguments
+0	2	0	1:0	2:0
+0	2	0	1:0	2:0
+
+wave_launch cases 4
+name	arg_behavior	arg_shot	arg_unit	arg_slot	game_tick	shot_weapon	unit_x	unit_y	unit_z	unit_definition	unit_machine	spell_flags	spell_delay	kind_side	side_nimbus	clock	first_change	change_count	first_call	call_count
+plain	1:0	2:0	3:0	4:0	31	5:0	-423	813	1877	6:0	8:0	0	4	7:0	93	0:0	0	14	0	0
+no art	1:0	2:0	3:0	4:0	37	5:0	-423	813	1877	6:0	8:0	262144	6	7:0	0	0:0	14	14	0	0
+buildup	1:0	2:0	3:0	4:0	419	5:0	-423	813	1877	6:0	8:0	262144	17	7:0	93	0:0	28	16	0	1
+wrap	1:0	2:0	3:0	4:0	4294967290	5:0	-423	813	1877	6:0	8:0	262144	11	7:0	93	0:0	44	17	1	1
+
+wave_launch changes 61
+buffer	offset	value
+2	4	0x59
+2	5	0xfe
+2	6	0xff
+2	7	0xff
+2	8	0x2d
+2	9	0x03
+2	12	0x55
+2	13	0x07
+2	84	0xa8
+2	85	0xba
+2	86	0x01
+2	87	0x38
+2	96	0x20
+2	116	0x1f
+2	4	0x59
+2	5	0xfe
+2	6	0xff
+2	7	0xff
+2	8	0x2d
+2	9	0x03
+2	12	0x55
+2	13	0x07
+2	84	0xa8
+2	85	0xba
+2	86	0x01
+2	87	0x38
+2	96	0x26
+2	116	0x25
+2	4	0x59
+2	5	0xfe
+2	6	0xff
+2	7	0xff
+2	8	0x2d
+2	9	0x03
+2	12	0x55
+2	13	0x07
+2	84	0xa8
+2	85	0xba
+2	86	0x01
+2	87	0x38
+2	96	0xb5
+2	97	0x01
+2	116	0xa3
+2	117	0x01
+2	4	0x59
+2	5	0xfe
+2	6	0xff
+2	7	0xff
+2	8	0x2d
+2	9	0x03
+2	12	0x55
+2	13	0x07
+2	84	0xa8
+2	85	0xba
+2	86	0x01
+2	87	0x38
+2	96	0x06
+2	116	0xfa
+2	117	0xff
+2	118	0xff
+2	119	0xff
+
+wave_launch calls 2
+called	argument_count	result	arguments
+0	3	0	8:420	93	0
+0	3	0	8:420	93	0
+
+wave_pulse cases 3
+name	arg_behavior	arg_shot	game_tick	shot_strike	clock	first_call	call_count
+44	1:0	2:0	44	45	0:0	0	0
+45	1:0	2:0	45	45	0:0	0	1
+46	1:0	2:0	46	45	0:0	1	0
+
+wave_pulse calls 1
+called	argument_count	result	arguments
+0	5	0	2:0	0	0	1	0
+
+wave_step cases 9
+name	arg_behavior	arg_shot	game_tick	behavior_buildup	behavior_decay	unit_flags	shot_ready	shot_owner	shot_x	shot_y	shot_z	shot_a	shot_b	shot_c	shot_sequence	shot_first	shot_strike	shot_end	clock	first_change	change_count	first_call	call_count
+waiting	1:0	3:0	32	30	27	16777216	33	2:0	19	-21	35	-524291	445	129	0	0	0	0	0:0	0	0	0	0
+gone	1:0	3:0	32	30	27	0	33	2:0	19	-21	35	-524291	445	129	0	0	0	0	0:0	0	0	0	1
+disabled	1:0	3:0	32	30	27	16781312	33	2:0	19	-21	35	-524291	445	129	0	0	0	0	0:0	0	0	1	1
+begin	1:0	3:0	33	30	27	0	33	2:0	19	-21	35	-524291	445	129	51	0	0	0	0:0	0	13	2	1
+pulse	1:0	3:0	63	30	27	0	33	2:0	19	-21	35	-524291	445	129	0	33	63	90	0:0	13	0	3	2
+after	1:0	3:0	64	30	27	0	33	2:0	19	-21	35	-524291	445	129	0	33	63	90	0:0	13	0	5	1
+before end	1:0	3:0	89	30	27	0	33	2:0	19	-21	35	-524291	445	129	0	33	63	90	0:0	13	0	6	1
+end	1:0	3:0	90	30	27	0	33	2:0	19	-21	35	-524291	445	129	0	33	63	90	0:0	13	0	7	1
+late	1:0	3:0	91	30	27	0	33	2:0	19	-21	35	-524291	445	129	0	33	63	90	0:0	13	0	8	1
+
+wave_step changes 13
+buffer	offset	value
+3	4	0xfd
+3	5	0xff
+3	6	0xf7
+3	7	0xff
+3	8	0xbd
+3	9	0x01
+3	10	0x00
+3	11	0x00
+3	12	0x81
+3	68	0x00
+3	104	0x21
+3	108	0x3f
+3	112	0x5a
+
+wave_step calls 9
+called	argument_count	result	arguments
+0	1	0	3:0
+0	1	0	3:0
+1	2	0	1:0	3:0
+2	2	0	1:0	3:0
+3	5	0	3:0	0	0	1	0
+2	2	0	1:0	3:0
+2	2	0	1:0	3:0
+0	1	0	3:0
+0	1	0	3:0
+
+quake_draw cases 4
+name	arg_behavior	arg_shot	game_tick	game_left	game_top	shot_ready	shot_sequence	shot_x	shot_y	shot_z	clock	first_call	call_count
+30	1:0	2:0	30	55	71	31	71	6218801	2023224	6990966	0:0	0	0
+31	1:0	2:0	31	55	71	31	71	6218801	2023224	6990966	0:0	0	3
+32	1:0	2:0	32	55	71	31	71	6218801	2023224	6990966	0:0	3	3
+33	1:0	2:0	33	55	71	31	0	6218801	2023224	6990966	0:0	6	1
+
+quake_draw calls 7
+called	argument_count	result	arguments
+1	3	1	0:106052	39	20
+2	1	58	2:60
+3	6	0	58	39	20	0	0	0
+1	3	1	0:106052	39	20
+2	1	58	2:60
+3	6	0	58	39	20	0	0	0
+0	2	0	1:0	2:0
+
+quake_pulse cases 7
+name	arg_behavior	arg_shot	game_tick	shot_weapon	shot_first	spell_period	clock	first_call	call_count
+9	1:0	2:0	9	3:0	9	7	0:0	0	1
+15	1:0	2:0	15	3:0	9	7	0:0	1	0
+16	1:0	2:0	16	3:0	9	7	0:0	1	1
+17	1:0	2:0	17	3:0	9	7	0:0	2	0
+23	1:0	2:0	23	3:0	9	7	0:0	2	1
+2	1:0	2:0	2	3:0	4294967291	7	0:0	3	1
+3	1:0	2:0	3	3:0	4294967291	7	0:0	4	0
+
+quake_pulse calls 4
+called	argument_count	result	arguments
+0	5	0	2:0	0	0	1	0
+0	5	0	2:0	0	0	1	0
+0	5	0	2:0	0	0	1	0
+0	5	0	2:0	0	0	1	0
+
+quake_step cases 13
+name	arg_behavior	arg_shot	game_tick	behavior_buildup	behavior_decay	behavior_art	unit_flags	shot_ready	shot_owner	shot_x	shot_y	shot_z	shot_a	shot_b	shot_c	shot_sequence	shot_first	shot_strike	shot_end	shot_weapon	shot_dx	shot_dy	shot_dz	shot_frame	spell_step	spell_divisor	spell_period	clock	first_change	change_count	first_call	call_count
+launch	1:0	3:0	33	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	0	0	0	0	4:0	-122899	71013	46301	0	181333	2	30	0:0	0	12	0	1
+near	1:0	3:0	33	90	90	71	16777216	33	2:0	2490469	4390868	1376433	2490478	4390568	1376445	0	0	0	0	4:0	-122899	71013	46301	0	181333	2	30	0:0	12	9	1	2
+slope	1:0	3:0	33	90	90	71	16777216	33	2:0	2490469	4390868	1376433	-180073	2601999	21908845	0	0	0	0	4:0	-122899	71013	46301	0	181333	2	30	0:0	21	13	3	1
+zero	1:0	3:0	33	90	90	0	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	0	0	0	0	4:0	-122899	71013	46301	0	181333	2	30	0:0	34	11	4	1
+flight	1:0	3:0	34	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	71	0	0	39	4:0	-122899	71013	46301	0	181333	2	30	0:0	45	8	5	1
+arrival	1:0	3:0	39	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	71	0	0	39	4:0	-122899	71013	46301	0	181333	2	30	0:0	53	12	6	2
+last_frame	1:0	3:0	39	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	71	0	0	39	4:0	-122899	71013	46301	0	181333	2	30	0:0	65	13	8	2
+late	1:0	3:0	40	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	71	0	0	39	4:0	-122899	71013	46301	0	181333	2	30	0:0	78	12	10	2
+wrap	1:0	3:0	34	90	90	71	16777216	33	2:0	-2147483647	2147483647	2147483640	786445	4653153	2818032	71	0	0	39	4:0	-122899	71013	46301	0	181333	2	30	0:0	90	12	12	1
+early	1:0	3:0	68	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	0	39	129	219	4:0	-122899	71013	46301	0	181333	2	30	0:0	102	0	13	1
+shock	1:0	3:0	69	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	0	39	129	219	4:0	-122899	71013	46301	0	181333	2	30	0:0	102	0	14	2
+again	1:0	3:0	99	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	0	39	129	219	4:0	-122899	71013	46301	0	181333	2	30	0:0	102	0	16	2
+finish	1:0	3:0	219	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	0	39	129	219	4:0	-122899	71013	46301	0	181333	2	30	0:0	102	0	18	1
+
+quake_step changes 102
+buffer	offset	value
+3	28	0xc0
+3	29	0xcc
+3	30	0xfa
+3	32	0xe8
+3	33	0xcc
+3	34	0x00
+3	36	0x3b
+3	37	0x66
+3	38	0x04
+3	62	0x02
+3	68	0x47
+3	112	0x26
+3	4	0x6e
+3	8	0xa8
+3	9	0xfe
+3	12	0xbd
+3	62	0x02
+3	68	0x47
+3	104	0x21
+3	108	0x7b
+3	112	0xd5
+3	28	0x1b
+3	29	0x49
+3	30	0xff
+3	32	0x7c
+3	33	0x85
+3	34	0xff
+3	35	0xff
+3	36	0x2d
+3	37	0x7e
+3	38	0x05
+3	62	0x02
+3	68	0x47
+3	112	0x5a
+3	4	0x0d
+3	6	0x0c
+3	8	0x61
+3	9	0x00
+3	10	0x47
+3	12	0xf0
+3	13	0xff
+3	14	0x2a
+3	104	0x21
+3	108	0x7b
+3	112	0xd5
+3	4	0x52
+3	5	0x20
+3	6	0x24
+3	8	0x39
+3	9	0x15
+3	10	0x44
+3	12	0x8e
+3	13	0xb5
+3	4	0x0d
+3	6	0x0c
+3	8	0x61
+3	9	0x00
+3	10	0x47
+3	12	0xf0
+3	13	0xff
+3	14	0x2a
+3	68	0x00
+3	104	0x27
+3	108	0x81
+3	112	0xdb
+3	4	0x0d
+3	6	0x0c
+3	8	0x61
+3	9	0x00
+3	10	0x47
+3	12	0xf0
+3	13	0xff
+3	14	0x2a
+3	60	0x01
+3	68	0x00
+3	104	0x27
+3	108	0x81
+3	112	0xdb
+3	4	0x0d
+3	6	0x0c
+3	8	0x61
+3	9	0x00
+3	10	0x47
+3	12	0xf0
+3	13	0xff
+3	14	0x2a
+3	68	0x00
+3	104	0x28
+3	108	0x82
+3	112	0xdc
+3	4	0xee
+3	5	0x1f
+3	6	0xfe
+3	7	0x7f
+3	8	0x64
+3	9	0x15
+3	10	0x01
+3	11	0x80
+3	12	0xd5
+3	13	0xb4
+3	14	0x00
+3	15	0x80
+
+quake_step calls 19
+called	argument_count	result	arguments
+4	3	0	3:60	71	0
+4	3	0	3:60	71	0
+1	2	0	1:0	3:0
+4	3	0	3:60	71	0
+1	2	0	1:0	3:0
+5	1	0	3:60
+5	1	0	3:60
+1	2	0	1:0	3:0
+5	1	0	3:60
+1	2	0	1:0	3:0
+5	1	0	3:60
+1	2	0	1:0	3:0
+5	1	0	3:60
+2	2	0	1:0	3:0
+2	2	0	1:0	3:0
+3	5	0	3:0	0	0	1	0
+2	2	0	1:0	3:0
+3	5	0	3:0	0	0	1	0
+0	1	0	3:0
+
+bolt_expiry cases 2
+name	arg_behavior	arg_shot	game_tick	behavior_buildup	behavior_decay	behavior_art	unit_flags	shot_ready	shot_owner	shot_x	shot_y	shot_z	shot_a	shot_b	shot_c	shot_sequence	shot_first	shot_strike	shot_end	shot_weapon	shot_dx	shot_dy	shot_dz	shot_frame	spell_step	spell_divisor	spell_period	clock	first_call	call_count
+mind	1:0	3:0	4294967295	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	0	39	129	0	4:0	-122899	71013	46301	0	181333	2	30	0:0	0	1
+freeze	1:0	3:0	4294967295	90	90	71	16777216	33	2:0	2490469	4390868	1376433	786445	4653153	2818032	0	39	129	0	4:0	-122899	71013	46301	0	181333	2	30	0:0	1	1
+
+bolt_expiry calls 2
+called	argument_count	result	arguments
+0	1	0	3:0
+0	1	0	3:0
+
+bolt_draw cases 8
+name	arg_behavior	arg_shot	game_tick	game_left	game_top	shot_ready	shot_sequence	shot_x	shot_y	shot_z	clock	first_call	call_count
+mind 30	1:0	2:0	30	55	71	31	0	6218801	2023224	6990966	0:0	0	0
+mind 31	1:0	2:0	31	55	71	31	0	6218801	2023224	6990966	0:0	0	2
+mind 32	1:0	2:0	32	55	71	31	71	6218801	2023224	6990966	0:0	2	3
+mind 33	1:0	2:0	33	55	71	31	0	6218801	2023224	6990966	0:0	5	2
+freeze 30	1:0	2:0	30	55	71	31	0	6218801	2023224	6990966	0:0	7	0
+freeze 31	1:0	2:0	31	55	71	31	0	6218801	2023224	6990966	0:0	7	2
+freeze 32	1:0	2:0	32	55	71	31	71	6218801	2023224	6990966	0:0	9	3
+freeze 33	1:0	2:0	33	55	71	31	0	6218801	2023224	6990966	0:0	12	2
+
+bolt_draw calls 14
+called	argument_count	result	arguments
+4	2	0	1:0	2:0
+0	2	0	1:0	2:0
+1	3	1	0:106052	39	20
+2	1	58	2:60
+3	6	0	58	39	20	0	0	0
+4	2	0	1:0	2:0
+0	2	0	1:0	2:0
+5	2	0	1:0	2:0
+0	2	0	1:0	2:0
+1	3	1	0:106052	39	20
+2	1	58	2:60
+3	6	0	58	39	20	0	0	0
+5	2	0	1:0	2:0
+0	2	0	1:0	2:0

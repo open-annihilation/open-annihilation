@@ -1,0 +1,14 @@
+open-annihilation reference cases, format 1
+checksum 397face210560c32
+What the game does in fixed cases, for mission_players_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+mana_gift cases 2
+giver	receiver	amount	hops	game_local_id	game_local_status	game_peer_id	game_peer_status	match	first_call	call_count
+0	1	0x42480000	3	123	1	789	3	0:0	0	1
+0	1	0x41480000	2	789	1	123	3	0:0	1	1
+
+mana_gift calls 2
+called	argument_count	result	arguments
+0	4	1	123	789	-2:0	6
+0	4	1	789	123	-2:0	6

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The oamod kind: its manifest resolved as a mod's profile, what a folder of
-// Mods holds, where a mod package installs, and the words the player is shown.
+// Mods holds, where a mod package installs.
 #pragma once
 
 #include "oa/app/package_install.hpp"
@@ -87,99 +87,6 @@ namespace oa::app::package_install::oamod {
 /// @param hooks what each folder holds
 /// @return the plan
 [[nodiscard]] InstallPlan plan_install(const Incoming& incoming, const FolderHooks& hooks);
-
-/// Returns a version as a prompt names it: "{version}", or "{version}
-/// revision {n}" where the versions it is shown beside are the same.
-///
-/// @param version the version
-/// @param revision the revision; 0 names an unknown one
-/// @param with_revision the revision is named
-/// @return the label
-[[nodiscard]] std::string
-version_label(std::string_view version, int64_t revision, bool with_revision);
-
-/// Returns the prompt shown while a package is checked or unpacks (INSTALLING
-/// MOD), with its progress, or while its files are put in place.
-///
-/// @param incoming the mod
-/// @param done_bytes the bytes hashed or unpacked so far
-/// @param total_bytes the package file's size, or the bytes it unpacks to
-/// @param phase what the prompt says
-/// @param file_name the package's name, which the checking phase names
-/// @return the prompt: CANCEL
-[[nodiscard]] PackagePrompt installing_prompt(
-    const Incoming& incoming,
-    uint64_t done_bytes,
-    uint64_t total_bytes,
-    InstallingPhase phase,
-    std::string_view file_name
-);
-
-/// Returns the question a plan asks: UPDATE MOD, ANOTHER VERSION, ALREADY
-/// INSTALLED or FOLDER IN USE. Where the answer removes something that
-/// cannot be brought back (a .backup that exists, or the files a reinstall
-/// replaces), CANCEL is marked first.
-///
-/// @param plan the plan, one of the ask kinds
-/// @param incoming the mod
-/// @param file_name the package's name
-/// @param root the Mods folder, whose alongside folder the text shows
-/// @param played the target is the mod the game plays now
-/// @return the prompt
-[[nodiscard]] PackagePrompt question_prompt(
-    const InstallPlan& plan,
-    const Incoming& incoming,
-    std::string_view file_name,
-    const std::filesystem::path& root,
-    bool played
-);
-
-/// Returns the prompt that says a mod was installed in a folder of its own
-/// (MOD INSTALLED).
-///
-/// @param incoming the mod
-/// @param folder its folder
-/// @param play_now PLAY NOW is offered; else the text says where to choose it
-/// @return the prompt: OPEN FOLDER, PLAY NOW when offered, OK
-[[nodiscard]] PackagePrompt
-installed_prompt(const Incoming& incoming, const std::filesystem::path& folder, bool play_now);
-
-/// Returns the prompt that says a mod's folder was updated, installed
-/// again or rolled back (MOD UPDATED).
-///
-/// @param change what was done
-/// @param now what the folder holds now
-/// @param before what it held before
-/// @param folder the folder
-/// @param result what the change did: whether the earlier version was kept,
-///        and where it is when it could not be
-/// @param play_now PLAY NOW is offered
-/// @return the prompt: OPEN FOLDER, PLAY NOW when offered, OK
-[[nodiscard]] PackagePrompt updated_prompt(
-    Change change,
-    const Incoming& now,
-    const InstalledPackage& before,
-    const std::filesystem::path& folder,
-    const ChangeResult& result,
-    bool play_now
-);
-
-/// Returns the sentence that says why a package was not installed.
-///
-/// @param problem the problem
-/// @return the sentence
-[[nodiscard]] std::string refusal_text(const Problem& problem);
-
-/// Returns the prompt that says a package was not installed (MOD NOT
-/// INSTALLED): the reason, at most three of its profile's diagnostics, and
-/// whether a change failed.
-///
-/// @param file_name the package's name
-/// @param problem why
-/// @param change_failed a change was tried and undone
-/// @return the prompt: OK
-[[nodiscard]] PackagePrompt
-refused_prompt(std::string_view file_name, const Problem& problem, bool change_failed);
 
 /// Returns the prompt, shown over the settings dialog, that says the Mods
 /// page's ROLL BACK changed nothing (MOD NOT ROLLED BACK).

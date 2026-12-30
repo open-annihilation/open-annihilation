@@ -24,19 +24,15 @@ driver refuses and only SDL's software renderer starts:
   "open-annihilation: SDL_CreateRenderer: <reason>", no refusal logged and
   no start-up line.
 """
-import argparse
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
-import sys
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import RUNNER
+
 PREFIX = "open-annihilation: graphics: "
 # A refused driver's line: its name and the reason.
 REFUSAL = re.compile(re.escape(PREFIX) + r"renderer (\S+) refused: (.*)$")
@@ -55,24 +51,6 @@ FRAMES = "1"
 RUN_TIMEOUT = 900
 
 
-
-def _offline_preferences(path):
-    """Leaves both online checks off so the run does not fetch a catalogue."""
-    from pathlib import Path
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    text = target.read_text(encoding="utf-8") if target.is_file() else "open-annihilation-preferences 1\n"
-    if "open-annihilation.update-check" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.update-check" "never"\n'
-    if "open-annihilation.content-updates" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.content-updates" "never"\n'
-    target.write_text(text, encoding="utf-8")
-
-
 def start(args, workdir, name, render_driver):
     """Start the game once; return its exit status and its output's lines."""
     environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
@@ -80,7 +58,6 @@ def start(args, workdir, name, render_driver):
     environment.pop("SDL_FRAMEBUFFER_ACCELERATION", None)
     if render_driver is not None:
         environment["SDL_RENDER_DRIVER"] = render_driver
-    _offline_preferences(workdir / f"{name}.conf")
     result = subprocess.run(
         [*RUNNER, str(args.native.resolve()), "--game-dir", str(args.game_dir.resolve()),
          "--skip-intro", "--mute", "--frames", FRAMES,
@@ -148,15 +125,9 @@ def check_named_missing(status, lines):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", type=Path, required=True, help="open-annihilation")
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path, required=True)
-    args = parser.parse_args()
-    args.scratch_root.mkdir(parents=True, exist_ok=True)
+    args = native_check.arguments(__doc__)
     failed = False
-    with tempfile.TemporaryDirectory(prefix="native-renderer-walk-",
-                                     dir=args.scratch_root.resolve()) as scratch:
+    with tempfile.TemporaryDirectory(prefix="native-renderer-walk-", dir=args.scratch_root) as scratch:
         workdir = Path(scratch)
         # Standard output alone keeps the walk's lines in the order logged.
         status, out, err = start(args, workdir, "walk", None)
@@ -180,4 +151,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "renderer walk")

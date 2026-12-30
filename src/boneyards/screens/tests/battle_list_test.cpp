@@ -249,6 +249,48 @@ void test_shown_battle_changes() {
     CHECK(battle_list_find(list, "a") == kNoBattle);
 }
 
+// A battle a search found is shown from its own area without being listed, and
+// its record goes with its panel. One the list has is shown from its record.
+void test_found_battle() {
+    BattleList* list = fresh_list();
+    add(list, kGame, "test", 4, 1, 2);
+    battle_list_rebuild_rows(list);
+    const std::size_t rows = list->row_count;
+    GameLocateReport found{};
+    found.area_id = 2;
+    std::snprintf(found.game_id, sizeof found.game_id, "far1");
+    std::snprintf(found.name, sizeof found.name, "Ford Skirmish");
+    found.type = 1;
+    found.forming = true;
+    found.pass_required = true;
+    int32_t battle = battle_list_show(list, found);
+    const BattleEntry* b = battle_list_entry(list, battle);
+    CHECK(b != nullptr && b->area_id == 2 && b->has_password == 1 && b->type == 1);
+    CHECK_STR(b->name, "Ford Skirmish");
+    CHECK(g.calls.size() == 1 && g.calls[0] == "get 2 far1");
+    CHECK(list->join_visible && list->join_battle == battle);
+    battle_list_rebuild_rows(list);
+    CHECK(list->row_count == rows);
+
+    // Its area's own report lists it, while it is shown.
+    battle_list_on_battle_info(list, 2, 0, "far1", "Ford Skirmish", 1, 1, 2);
+    battle_list_rebuild_rows(list);
+    CHECK(list->row_count == rows + 1 && row_of(list, battle) < list->row_count);
+    battle_list_on_battle_info(list, 2, 1, "far1", "", 0, 0, 2);
+    CHECK(battle_list_find(list, "far1") == kNoBattle);
+
+    found.forming = false;
+    battle = battle_list_show(list, found);
+    CHECK(list->scoreboard_visible && list->scoreboard_battle == battle && !list->join_visible);
+    // The next one closes it, and its record goes.
+    std::snprintf(found.game_id, sizeof found.game_id, "%s", kGame);
+    g.calls.clear();
+    battle = battle_list_show(list, found);
+    CHECK(battle == battle_list_find(list, kGame) && list->join_battle == battle);
+    CHECK(battle_list_find(list, "far1") == kNoBattle);
+    CHECK(g.calls.size() == 1 && g.calls[0] == "get 1801 9bfaa0d0f7b93f12");
+}
+
 // The intel stops the light and fills the record; a failed one fills
 // nothing. The report hands a line with a message to the Scoreboard showing
 // the battle, and fills score lines: rows by user id, the rank title before
@@ -269,6 +311,22 @@ void test_intel_and_report() {
     BattleIntel failed{kGame, 9, "other", 1, "Gods of War", 2, 1, 3, true};
     battle_list_on_battle_intel(list, &failed);
     CHECK_STR(b->host_name, "kestrel");
+
+    // A name of sixteen letters is kept whole.
+    static BattleEntry entry;
+    const char* const names[][2] = {
+        {"Fifteen-letters", "Fifteen-letters"},
+        {"Sixteen--letters", "Sixteen--letters"},
+        {"Seventeen-letters", "Seventeen-letter"},
+    };
+    for (const auto& [told, kept] : names) {
+        const BattleIntel named{kGame, 1, told, 0, "Acid Pools", 0, 0, 2, false};
+        const BattleReport row{kGame, 1, 0, told, 0, 0, 0, 0, 0, ""};
+        battle_entry_set_intel(&entry, &named);
+        battle_entry_add_report(&entry, &row);
+        CHECK_STR(entry.host_name, kept);
+        CHECK_STR(entry.scores[0].name, kept);
+    }
 
     BattleReport first{kGame, 1, 0, "kestrel", 0, 0, 0, 0, 0, ""};
     BattleReport second{kGame, 2, 3, "second", 9, 2, 1500, 800, 40, ""};
@@ -427,6 +485,7 @@ int main() {
     test_battle_info();
     test_panel_choice();
     test_shown_battle_changes();
+    test_found_battle();
     test_intel_and_report();
     test_through_navigator();
     return by_test::finish("boneyards battle list");

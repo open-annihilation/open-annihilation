@@ -1,0 +1,533 @@
+open-annihilation reference cases, format 1
+checksum f8fcb7817cbc0bb1
+What the game does in fixed cases, for areas_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+find_record_by_name cases 2
+name	object_arg	sought_arg	object_begin	object_end	result
+first of two	0:0	2:0	1:0	939528992	0
+at is not backtick	0:0	2:0	1:272	939528992	-1
+
+stamp_sight_disk cases 1
+name	sight_arg	apply	mark	game_periodic	game_tiles_x	game_tiles_y	game_words	game_sea	game_heights	game_columns	game_rows	owner_settings	settings_los_on	settings_mapping	player_los	player_pitch	player_index	sight_player	sight_pos_x	sight_pos_y	sight_pos_z	sight_cell_x	sight_cell_z	sight_height	sight_distance	sight_extent	sight_live	game_ptr	owner_ptr	first_change	change_count	first_call	call_count
+paint	8:0	1	1	1	8	8	6:0	2	5:0	8	8	2:0	0	0	4:0	8	1	3:0	0	0	0	2	2	2	32	1	0	0:0	1:0	0	24	0	1
+
+stamp_sight_disk changes 24
+buffer	offset	value
+4	2	0x01
+4	9	0x01
+4	10	0x01
+4	11	0x01
+4	16	0x01
+4	17	0x01
+4	18	0x01
+4	19	0x01
+4	25	0x01
+4	26	0x01
+4	27	0x01
+6	4	0x02
+6	10	0x02
+6	12	0x02
+6	14	0x02
+6	16	0x02
+6	18	0x02
+6	20	0x02
+6	22	0x02
+6	26	0x02
+6	28	0x02
+6	30	0x02
+7	72	0x01
+8	31	0x01
+
+stamp_sight_disk calls 1
+called	argument_count	result	arguments
+0	0	7:0
+
+refresh_sight_disk cases 1
+name	sight_arg	game_periodic	game_tiles_x	game_tiles_y	game_words	game_sea	game_heights	game_columns	game_rows	owner_settings	settings_los_on	settings_mapping	player_los	player_pitch	player_index	sight_player	sight_pos_x	sight_pos_y	sight_pos_z	sight_cell_x	sight_cell_z	sight_height	sight_distance	sight_extent	sight_live	game_ptr	owner_ptr	first_change	change_count	first_call	call_count
+move x	8:0	1	8	8	6:0	2	5:0	8	8	2:0	1	0	4:0	8	1	3:0	4194304	0	2097152	1	1	0	0	0	0	0:0	1:0	0	4	0	1
+
+refresh_sight_disk changes 4
+buffer	offset	value
+4	10	0x01
+7	72	0x01
+8	20	0x02
+8	31	0x01
+
+refresh_sight_disk calls 1
+called	argument_count	result	arguments
+0	0	7:0
+
+clamp_height_above_sea cases 1
+name	unit_arg	game_periodic	game_tiles_x	game_tiles_y	game_words	game_sea	game_heights	game_columns	game_rows	owner_settings	settings_los_on	settings_mapping	player_los	player_pitch	player_index	unit_pos_x	unit_pos_y	unit_pos_z	unit_sight_player	unit_sight_pos_x	unit_sight_pos_y	unit_sight_pos_z	unit_sight_cell_x	unit_sight_cell_z	unit_sight_height	unit_sight_distance	unit_sight_extent	unit_sight_live	game_ptr	owner_ptr	first_change	change_count
+lift	8:0	9	8	8	6:0	2	5:0	8	8	2:0	0	0	4:0	8	1	4194304	0	6291456	3:0	0	0	0	2	3	3	0	0	0	0:0	1:0	0	3
+
+clamp_height_above_sea changes 3
+buffer	offset	value
+8	142	0x40
+8	146	0x03
+8	150	0x60
+
+decode_typed_fields cases 1
+name	object_arg	out_arg	inp_arg	object_begin	object_end	first_change	change_count
+type one	0:0	2:0	3:0	1:0	939528720	0	87
+
+decode_typed_fields changes 87
+buffer	offset	value
+2	0	0x01
+2	1	0x00
+2	2	0x00
+2	3	0x00
+2	4	0xfe
+2	5	0xff
+2	6	0xff
+2	7	0xff
+2	8	0x0c
+2	9	0x00
+2	10	0x00
+2	11	0x00
+2	12	0x00
+2	13	0x00
+2	14	0x00
+2	15	0x00
+2	16	0x00
+2	17	0x00
+2	18	0x00
+2	19	0x00
+2	20	0x00
+2	21	0x00
+2	22	0x00
+2	23	0x00
+2	24	0x00
+2	25	0x00
+2	26	0x00
+2	27	0x00
+2	28	0x00
+2	29	0x00
+2	30	0x00
+2	31	0x00
+2	32	0x00
+2	33	0x00
+2	34	0x00
+2	35	0x00
+2	36	0x00
+2	37	0x00
+2	38	0x00
+2	39	0x00
+2	40	0x00
+2	41	0x00
+2	42	0x00
+2	43	0x00
+2	44	0x00
+2	45	0x00
+2	46	0x00
+2	47	0x00
+2	48	0x00
+2	49	0x00
+2	50	0x00
+2	51	0x00
+2	52	0x00
+2	53	0x00
+2	54	0x00
+2	55	0x00
+2	56	0x00
+2	57	0x00
+2	58	0x00
+2	59	0x00
+2	60	0x00
+2	61	0x00
+2	62	0x00
+2	63	0x00
+2	64	0x00
+2	65	0x00
+2	66	0x00
+2	67	0x00
+2	68	0x00
+2	69	0x00
+2	70	0x00
+2	71	0x00
+2	72	0x00
+2	73	0x00
+2	74	0x00
+2	75	0x00
+2	76	0x00
+2	77	0x00
+2	78	0x00
+2	79	0x00
+2	80	0x00
+2	81	0x00
+2	82	0x00
+2	83	0x00
+2	84	0x00
+2	85	0x00
+2	86	0x00
+
+find_free_cell cases 2
+name	out_arg	window_arg	def_index	game_periodic	game_tiles_x	game_tiles_y	game_words	game_sea	game_heights	game_columns	game_rows	game_defs	game_plots	game_units	game_units_end	window_x0	window_z0	window_x1	window_z1	defn_foot_x	defn_foot_z	game_ptr	first_change	change_count	first_call	call_count
+null window	1:0	0	0	0	4	2	4:0	0	4:0	4	2	3:0	4:0	5:0	5:0	0	0	0	0	0	0	0:0	0	12	0	0
+wrap centre	1:0	2:0	0	0	4	2	4:0	0	4:0	4	2	3:0	4:0	5:0	5:0	1	1	-2147483648	-2147483648	0	0	0:0	12	12	0	1
+
+find_free_cell changes 24
+buffer	offset	value
+1	0	0x00
+1	1	0x00
+1	2	0x00
+1	3	0x00
+1	4	0x00
+1	5	0x00
+1	6	0x00
+1	7	0x00
+1	8	0x00
+1	9	0x00
+1	10	0x00
+1	11	0x00
+1	0	0x00
+1	1	0x00
+1	2	0x00
+1	3	0x00
+1	4	0x00
+1	5	0x00
+1	6	0x00
+1	7	0x00
+1	8	0x00
+1	9	0x00
+1	10	0x00
+1	11	0x00
+
+find_free_cell calls 1
+called	argument_count	result	arguments
+0	2	0	3:0	-2:0
+
+release_member_buffers cases 1
+name	object_arg	object_areas	object_pairs	object_pairs_end	object_nines	object_notes	object_slot0_first	object_slot0_second	object_slot9_first	object_slot9_second	packed_rule	packed_field	first_change	change_count	first_call	call_count
+one pair	0:0	11	1:0	939528737	22	33	44	55	66	77	88	99	0	282	0	26
+
+release_member_buffers changes 282
+buffer	offset	value
+0	12	0x00
+0	16	0x00
+0	17	0x00
+0	18	0x00
+0	19	0x00
+0	20	0x00
+0	21	0x00
+0	22	0x00
+0	23	0x00
+0	29	0x00
+0	31	0x00
+0	32	0x00
+0	33	0x00
+0	35	0x00
+0	36	0x00
+0	37	0x00
+0	38	0x00
+0	39	0x00
+0	44	0x00
+0	48	0x00
+0	49	0x00
+0	50	0x00
+0	51	0x00
+0	52	0x00
+0	53	0x00
+0	54	0x00
+0	55	0x00
+0	60	0x00
+0	64	0x00
+0	65	0x00
+0	66	0x00
+0	67	0x00
+0	68	0x00
+0	69	0x00
+0	70	0x00
+0	71	0x00
+0	76	0x00
+0	80	0x00
+0	81	0x00
+0	82	0x00
+0	83	0x00
+0	84	0x00
+0	85	0x00
+0	86	0x00
+0	87	0x00
+0	92	0x00
+0	96	0x00
+0	97	0x00
+0	98	0x00
+0	99	0x00
+0	100	0x00
+0	101	0x00
+0	102	0x00
+0	103	0x00
+0	108	0x00
+0	109	0x00
+0	110	0x00
+0	111	0x00
+0	112	0x00
+0	113	0x00
+0	114	0x00
+0	115	0x00
+0	116	0x00
+0	117	0x00
+0	118	0x00
+0	119	0x00
+0	124	0x00
+0	125	0x00
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x00
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+0	134	0x00
+0	135	0x00
+0	140	0x00
+0	141	0x00
+0	142	0x00
+0	143	0x00
+0	144	0x00
+0	145	0x00
+0	146	0x00
+0	147	0x00
+0	148	0x00
+0	149	0x00
+0	150	0x00
+0	151	0x00
+0	156	0x00
+0	157	0x00
+0	158	0x00
+0	159	0x00
+0	160	0x00
+0	161	0x00
+0	162	0x00
+0	163	0x00
+0	164	0x00
+0	165	0x00
+0	166	0x00
+0	167	0x00
+0	172	0x00
+0	173	0x00
+0	174	0x00
+0	175	0x00
+0	176	0x00
+0	177	0x00
+0	178	0x00
+0	179	0x00
+0	180	0x00
+0	181	0x00
+0	182	0x00
+0	183	0x00
+0	188	0x00
+0	189	0x00
+0	190	0x00
+0	191	0x00
+0	192	0x00
+0	193	0x00
+0	194	0x00
+0	195	0x00
+0	196	0x00
+0	197	0x00
+0	198	0x00
+0	199	0x00
+0	204	0x00
+0	205	0x00
+0	206	0x00
+0	207	0x00
+0	208	0x00
+0	209	0x00
+0	210	0x00
+0	211	0x00
+0	212	0x00
+0	213	0x00
+0	214	0x00
+0	215	0x00
+0	220	0x00
+0	221	0x00
+0	222	0x00
+0	223	0x00
+0	224	0x00
+0	225	0x00
+0	226	0x00
+0	227	0x00
+0	228	0x00
+0	229	0x00
+0	230	0x00
+0	231	0x00
+0	236	0x00
+0	237	0x00
+0	238	0x00
+0	239	0x00
+0	240	0x00
+0	241	0x00
+0	242	0x00
+0	243	0x00
+0	244	0x00
+0	245	0x00
+0	246	0x00
+0	247	0x00
+0	252	0x00
+0	253	0x00
+0	254	0x00
+0	255	0x00
+0	256	0x00
+0	257	0x00
+0	258	0x00
+0	259	0x00
+0	260	0x00
+0	261	0x00
+0	262	0x00
+0	263	0x00
+0	268	0x00
+0	269	0x00
+0	270	0x00
+0	271	0x00
+0	272	0x00
+0	273	0x00
+0	274	0x00
+0	275	0x00
+0	276	0x00
+0	277	0x00
+0	278	0x00
+0	279	0x00
+0	284	0x00
+0	285	0x00
+0	286	0x00
+0	287	0x00
+0	288	0x00
+0	289	0x00
+0	290	0x00
+0	291	0x00
+0	292	0x00
+0	293	0x00
+0	294	0x00
+0	295	0x00
+0	300	0x00
+0	301	0x00
+0	302	0x00
+0	303	0x00
+0	304	0x00
+0	305	0x00
+0	306	0x00
+0	307	0x00
+0	308	0x00
+0	309	0x00
+0	310	0x00
+0	311	0x00
+0	316	0x00
+0	317	0x00
+0	318	0x00
+0	319	0x00
+0	320	0x00
+0	321	0x00
+0	322	0x00
+0	323	0x00
+0	324	0x00
+0	325	0x00
+0	326	0x00
+0	327	0x00
+0	332	0x00
+0	333	0x00
+0	334	0x00
+0	335	0x00
+0	336	0x00
+0	337	0x00
+0	338	0x00
+0	339	0x00
+0	340	0x00
+0	341	0x00
+0	342	0x00
+0	343	0x00
+0	348	0x00
+0	349	0x00
+0	350	0x00
+0	351	0x00
+0	352	0x00
+0	353	0x00
+0	354	0x00
+0	355	0x00
+0	356	0x00
+0	357	0x00
+0	358	0x00
+0	359	0x00
+0	364	0x00
+0	368	0x00
+0	369	0x00
+0	370	0x00
+0	371	0x00
+0	372	0x00
+0	373	0x00
+0	374	0x00
+0	375	0x00
+0	380	0x00
+0	384	0x00
+0	385	0x00
+0	386	0x00
+0	387	0x00
+0	388	0x00
+0	389	0x00
+0	390	0x00
+0	391	0x00
+1	5	0x00
+1	9	0x00
+1	10	0x00
+1	11	0x00
+1	12	0x00
+1	13	0x00
+1	14	0x00
+1	15	0x00
+1	16	0x00
+1	21	0x00
+1	25	0x00
+1	26	0x00
+1	27	0x00
+1	28	0x00
+1	29	0x00
+1	30	0x00
+1	31	0x00
+1	32	0x00
+
+release_member_buffers calls 26
+called	argument_count	result	arguments
+0	1	0	77
+0	1	0	66
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	2779096485
+0	1	0	55
+0	1	0	44
+0	1	0	33
+0	1	0	22
+0	1	0	99
+0	1	0	88
+0	1	0	1:0
+0	1	0	11
+
+load_areas cases 3
+name	this_arg	path_arg	group_seat	seat_index	first_call	call_count
+version two	0:0	1:0	0	3	0	3
+version half	0:0	1:0	0	3	3	3
+missing	0:0	1:0	0	3	6	1
+
+load_areas calls 7
+called	argument_count	result	arguments
+0	1	1	0:5
+1	3	0	1	-2:0	4
+2	1	0	1
+0	1	1	0:5
+1	3	0	1	-2:0	4
+2	1	0	1
+0	1	0	0:5

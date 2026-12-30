@@ -11,6 +11,7 @@
 #include <source_location>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -36,6 +37,45 @@ void rejects(F f) {
 }
 } // namespace
 
+void test_total_annihilation_record();
+void test_application_record();
+void test_kingdoms_record();
+void test_game_in_play();
+
+/// Checks the shared game choice and each game's user folder.
+void test_game_choice(const std::filesystem::path& directory) {
+    namespace preferences = oa::platform::preferences;
+    preferences::Values values;
+    preferences::remember_last_game(values, "unknown");
+    require(values.empty());
+    require(!preferences::last_game(values));
+    preferences::remember_last_game(values, "totala");
+    preferences::remember_last_game(values, "");
+    require(values.at("open-annihilation.last-game") == "totala");
+    require(preferences::last_game(values) == "totala");
+    values["open-annihilation.last-game"] = "other";
+    require(!preferences::last_game(values));
+    for (const auto* id : {"totala-demo", "kingdoms-demo"}) {
+        preferences::remember_last_game(values, id);
+        require(preferences::last_game(values) == id);
+    }
+    preferences::remember_last_game(values, "kingdoms");
+    const auto file = directory / "game-choice.conf";
+    preferences::save(file, values);
+    const auto loaded = preferences::load(file);
+    require(loaded.at("open-annihilation.last-game") == "kingdoms");
+    require(preferences::last_game(loaded) == std::optional<std::string>("kingdoms"));
+    const auto root = std::filesystem::path("Documents") / "Open Annihilation";
+    require(preferences::game_files_folder(root, oa::platform::GameId::totala) == root);
+    require(
+        preferences::game_files_folder(root, oa::platform::GameId::kingdoms) == root / "Kingdoms"
+    );
+    require(
+        std::string(oa::platform::kingdoms().install_folder_preference) ==
+        "open-annihilation.kingdoms.game-directory"
+    );
+}
+
 int main() {
     const auto temporary =
         std::filesystem::temp_directory_path() /
@@ -52,6 +92,11 @@ int main() {
     } cleanup{temporary};
 
     try {
+        test_total_annihilation_record();
+        test_application_record();
+        test_kingdoms_record();
+        test_game_in_play();
+        test_game_choice(temporary);
         const auto file = temporary / "nested" / "preferences.conf";
         require(oa::platform::preferences::load(file).empty());
         const oa::platform::preferences::Values values{
@@ -66,6 +111,23 @@ int main() {
         changed["Total Annihilation|Game Speed"] = "20";
         oa::platform::preferences::save(file, changed);
         require(oa::platform::preferences::load(file) == changed);
+        // Another copy of the game reads the file for a moment while this one saves.
+        std::ifstream other_copy(file, std::ios::binary);
+        require(other_copy.is_open());
+        std::thread done([&other_copy] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            other_copy.close();
+        });
+        std::string refused;
+        try {
+            oa::platform::preferences::save(file, values);
+        } catch (const std::exception& error) {
+            refused = error.what();
+        }
+        done.join();
+        require(refused.empty());
+        require(oa::platform::preferences::load(file) == values);
+        oa::platform::preferences::save(file, changed);
         auto excessive = changed;
         excessive["too big"] = std::string(70000, 'x');
         rejects([&] { oa::platform::preferences::save(file, excessive); });
@@ -100,6 +162,26 @@ int main() {
                  std::filesystem::directory_iterator(synced.parent_path()))
                 ++entries;
             require(entries == 1); // no temporary file is left behind
+        }
+        {
+            // What a save could not store is read in place of what the file
+            // has, until a save succeeds.
+            namespace preferences = oa::platform::preferences;
+            const auto refusing = temporary / "held" / "preferences.conf";
+            const auto other = temporary / "held" / "other.conf";
+            const preferences::Values old{{"id", "7f3a"}, {"gone", "1"}, {"same", "2"}};
+            const preferences::Values chosen{{"id", "off"}, {"new", "3"}, {"same", "2"}};
+            preferences::save(refusing, old);
+            preferences::save(other, old);
+            preferences::hold(refusing, chosen);
+            require(preferences::load(refusing) == chosen);
+            require(preferences::load(other) == old);
+            std::ifstream input(refusing, std::ios::binary);
+            const std::string bytes{std::istreambuf_iterator<char>(input), {}};
+            input.close();
+            require(bytes.find("7f3a") != std::string::npos);
+            preferences::save(refusing, old);
+            require(preferences::load(refusing) == old);
         }
         {
             // overwrite() makes a missing folder and writes the same format
@@ -168,9 +250,8 @@ int main() {
             std::ofstream(file, std::ios::binary) << "open-annihilation-preferences 2\r\n";
             rejects([&] { (void)oa::platform::preferences::load(file); });
         }
-        std::ofstream(
-            file
-        ) << "open-annihilation-preferences 1\n\"duplicate\" \"a\"\n\"duplicate\" \"b\"\n";
+        std::ofstream(file) << "open-annihilation-preferences 1\n\"duplicate\" "
+                               "\"a\"\n\"duplicate\" \"b\"\n";
         rejects([&] { (void)oa::platform::preferences::load(file); });
         std::ofstream(file) << "open-annihilation-preferences 1\n\"unfinished";
         rejects([&] { (void)oa::platform::preferences::load(file); });
@@ -226,7 +307,9 @@ int main() {
             );
             require(
                 preferences::xdg_documents_directory(
-                    "XDG_DOCUMENTS_DIR=\"$HOME/first\"\nXDG_DOCUMENTS_DIR=\"$HOME/second\"\n", home
+                    "XDG_DOCUMENTS_DIR=\"$HOME/"
+                    "first\"\nXDG_DOCUMENTS_DIR=\"$HOME/second\"\n",
+                    home
                 ) == home / "second"
             );
             require(
@@ -234,9 +317,11 @@ int main() {
             );
             // A relative path, another variable, a missing quote or '=': none.
             require(!preferences::xdg_documents_directory(
-                "XDG_DOCUMENTS_DIR=\"Documents\"\nXDG_DOCUMENTS_DIR=\"$XDG/Documents\"\n"
+                "XDG_DOCUMENTS_DIR=\"Documents\"\nXDG_DOCUMENTS_DIR=\"$XDG/"
+                "Documents\"\n"
                 "XDG_DOCUMENTS_DIR=\"$HOME/open\nXDG_DOCUMENTS_DIR \"$HOME/x\"\n"
-                "#XDG_DOCUMENTS_DIR=\"$HOME/comment\"\nXDG_DOCUMENTS_DIRS=\"$HOME/y\"\n",
+                "#XDG_DOCUMENTS_DIR=\"$HOME/comment\"\nXDG_DOCUMENTS_DIRS=\"$HOME/"
+                "y\"\n",
                 home
             ));
             // The player's own folder is "Open Annihilation" in an absolute

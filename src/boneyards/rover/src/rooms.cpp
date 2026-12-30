@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Chat rooms (slots 9-13 and 69): the room list of an area, entering,
-// switching and leaving a room, saying something in it and creating one;
-// with the handlers of their replies (16-21 and 44). Requests go to the chat
+// Chat rooms (slots 9-13, 68 and 69): the chat areas, the room list of one,
+// entering, switching and leaving a room, saying something in it and creating
+// one; with the handlers of their replies (16-21, 43 and 44). Requests go to the chat
 // manager.
 
 #include "connect.h"
@@ -17,6 +17,7 @@
 
 namespace {
 
+constexpr char kCommandGetAreas[] = "get_areas";
 constexpr char kCommandGetRooms[] = "get_rooms";
 constexpr char kCommandEnterRoom[] = "enter_room";
 constexpr char kCommandLeaveRoom[] = "leave_room";
@@ -27,12 +28,16 @@ constexpr char kCommandRoomInfo[] = "room_info";
 constexpr char kCommandEnteredRoom[] = "entered_room";
 constexpr char kCommandLeftRoom[] = "left_room";
 constexpr char kCommandChatMessage[] = "chat_msg";
+constexpr char kCommandChatArea[] = "chat_area";
 constexpr char kCommandRoomCreated[] = "room_created";
 
+constexpr char kKeyAreaMask[] = "area_mask";
+constexpr char kKeyActivity[] = "activity";
 constexpr char kKeyUsers[] = "users";
 constexpr char kKeyFull[] = "full";
 constexpr char kKeyNeedsPassword[] = "needs_pw";
 constexpr char kKeyGlobal[] = "global";
+constexpr char kKeyHouse[] = "TEAM_ID";
 constexpr char kKeyTag[] = "tag";
 constexpr char kKeyLatency[] = "latency";
 constexpr char kKeyRank[] = "rank";
@@ -51,6 +56,21 @@ constexpr int32_t kLatencyWorst = 3;
 constexpr int32_t kEnteredOk = 0;
 constexpr int32_t kEnteredFailed = 1;
 constexpr int32_t kEnteredOnOtherYard = 2;
+
+/// Builds get_areas, addressed to the chat manager.
+///
+/// @param area_mask bits of an area's id that are compared
+/// @param area_id value those bits must have
+/// @return a new request record, or null when it could not be built
+RoverRecord* request_get_areas(uint32_t area_mask, uint32_t area_id) {
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = rover_add_request(&record, RoverService::ChatManager, kCommandGetAreas);
+    if (entry) {
+        rover_entry_set_uint(*entry, kKeyAreaMask, area_mask);
+        rover_entry_set_uint(*entry, kRoverKeyAreaId, area_id);
+    }
+    return record;
+}
 
 /// Builds get_rooms for an area, addressed to the chat manager.
 ///
@@ -175,6 +195,18 @@ void report_room_global(const RoverEntry& entry) {
 void drop_room_global() {
     int32_t global = 0;
     (void)rover_take_room_global(&global);
+}
+
+// Notes the member's house for the room member callback, then drops it if the callback did not.
+void report_member_house(const RoverEntry& entry) {
+    uint32_t house_id = 0;
+    const bool known = rover_entry_get_uint(entry, kKeyHouse, &house_id, 0);
+    rover_note_member_house(known, house_id);
+}
+
+void drop_member_house() {
+    uint32_t house_id = 0;
+    (void)rover_take_member_house(&house_id);
 }
 
 /// Takes a room_list row answering get_rooms and reports it; the row marked "last" ends the list
@@ -317,16 +349,49 @@ bool accept_room_info(
     rover_entry_get_int(entry, kKeyRank, &rank, 0);
     rover_entry_get_string(entry, kRoverKeyAllegiance, &allegiance, kRoverNoText);
     uint32_t user_id = rover_field_uint(*user, 0);
-    if (username->value_length != 0 && handler.callback) {
-        handler.callback(
-            static_cast<int32_t>(change),
-            static_cast<int32_t>(user_id),
-            rover_show(rover_field_text(*username)),
-            latency,
-            icon,
-            rank,
-            rover_show(allegiance)
-        );
+    if (username->value_length != 0) {
+        report_member_house(entry);
+        if (handler.callback) {
+            handler.callback(
+                static_cast<int32_t>(change),
+                static_cast<int32_t>(user_id),
+                rover_show(rover_field_text(*username)),
+                latency,
+                icon,
+                rank,
+                rover_show(allegiance)
+            );
+        } else if (handler.kingdoms_callback) {
+            constexpr const char* kSkipped[] = {
+                kRoverKeyAllegiance,
+                kKeyRank,
+                kRoverKeyIcon,
+                kKeyLatency,
+                kRoverKeyChange,
+                kRoverKeyRoomId,
+                kRoverKeyAreaId,
+                kRoverKeyUserId,
+                kRoverKeyUsername,
+            };
+            RoverPropertyBag* extra = rover_collect_field_bag(
+                entry,
+                kSkipped,
+                static_cast<int32_t>(sizeof kSkipped / sizeof kSkipped[0]),
+                RoverBagCommand::Kept
+            );
+            handler.kingdoms_callback(
+                static_cast<int32_t>(change),
+                static_cast<int32_t>(user_id),
+                rover_show(rover_field_text(*username)),
+                latency,
+                icon,
+                rank,
+                rover_show(allegiance),
+                extra
+            );
+            rover_release_field_bag(extra);
+        }
+        drop_member_house();
     }
     return true;
 }
@@ -344,6 +409,7 @@ void reset_entered_room_handler(RoverEnteredRoomHandler& handler) {
     handler.old_room_id = 0;
     handler.old_area_id = 0;
     handler.room_info = nullptr;
+    handler.kingdoms_room_info = nullptr;
     handler.room_list = nullptr;
     handler.chat_msg = nullptr;
 }
@@ -392,8 +458,9 @@ bool accept_entered_room(
             rover_handler_rearm(handlers, RoverHandlerId::RoomList);
             lobby.room_list = RoverRoomUpdateHandler{handler.area_id, handler.room_list};
             rover_handler_rearm(handlers, RoverHandlerId::RoomInfo);
-            lobby.room_info =
-                RoverRoomInfoHandler{handler.room_id, handler.area_id, handler.room_info};
+            lobby.room_info = RoverRoomInfoHandler{
+                handler.room_id, handler.area_id, handler.room_info, handler.kingdoms_room_info
+            };
             rover_handler_rearm(handlers, RoverHandlerId::ChatMessage);
             lobby.chat_msg = RoverChatHandler{handler.room_id, handler.area_id, handler.chat_msg};
             rover_send_to_boneyard(request_leave_room(
@@ -501,6 +568,31 @@ bool accept_room_created(
     return true;
 }
 
+/// Takes a chat_area message and reports the area: an id, a name, an activity or an end mark it
+/// lacks is 0 or "". The handler stays armed.
+///
+/// @param handlers handler set holding the area callback
+/// @param command the entry's command field
+/// @param entry the entry's fields
+/// @return true when the message is chat_area, false otherwise
+bool accept_chat_area(
+    const RoverHandlerSet& handlers, const RoverField& command, const RoverEntry& entry
+) {
+    if (!rover_command_is(command, kCommandChatArea))
+        return false;
+    uint32_t area_id = 0;
+    const char* name = nullptr;
+    int32_t activity = 0;
+    int32_t last = 0;
+    rover_entry_get_uint(entry, kRoverKeyAreaId, &area_id, 0);
+    rover_entry_get_string(entry, kRoverKeyName, &name, kRoverNoText);
+    rover_entry_get_int(entry, kKeyActivity, &activity, 0);
+    rover_entry_get_int(entry, kRoverKeyLast, &last, 0);
+    if (handlers.lobby.chat_area)
+        handlers.lobby.chat_area(&area_id, rover_show(name), activity, last);
+    return true;
+}
+
 } // namespace
 
 RoverRecord* rover_request_enter_room(uint32_t area_id, uint32_t room_id, const char* password) {
@@ -531,6 +623,8 @@ bool rover_offer_room_message(
         return accept_left_room(handlers, command, entry);
     case RoverHandlerId::ChatMessage:
         return accept_chat_message(handlers, command, entry);
+    case RoverHandlerId::ChatArea:
+        return accept_chat_area(handlers, command, entry);
     case RoverHandlerId::RoomCreated:
         return accept_room_created(handlers, command, entry);
     default:
@@ -563,7 +657,7 @@ bool ROVER_CALL rover_enter_room(
     RoverLobbyHandlers& lobby = handlers.lobby;
     rover_handler_rearm(handlers, RoverHandlerId::RoomList);
     lobby.room_list = RoverRoomUpdateHandler{area_id, room_list};
-    lobby.room_info = RoverRoomInfoHandler{room_id, area_id, room_info};
+    lobby.room_info = RoverRoomInfoHandler{room_id, area_id, room_info, nullptr};
     rover_handler_arm(handlers, RoverHandlerId::RoomInfo);
     char password_in[kRoverInterfaceTextBytes];
     const char* password_text = rover_take_text(password_in, kRoverInterfaceTextBytes, password);
@@ -581,6 +675,21 @@ bool ROVER_CALL rover_enter_room(
     rover_send_to_boneyard(rover_request_enter_room(
         static_cast<uint32_t>(area_id), static_cast<uint32_t>(room_id), password_text
     ));
+    return true;
+}
+
+bool ROVER_CALL rover_kingdoms_enter_room(
+    int32_t room_id,
+    int32_t area_id,
+    const char* password,
+    RoverRoomEnteredFn entered,
+    RoverKingdomsRoomInfoFn room_info,
+    RoverRoomUpdateFn room_list,
+    RoverChatMsgFn chat_msg
+) {
+    if (!rover_enter_room(room_id, area_id, password, entered, nullptr, room_list, chat_msg))
+        return false;
+    g_rover_state->handlers.lobby.room_info.kingdoms_callback = room_info;
     return true;
 }
 
@@ -610,6 +719,7 @@ bool ROVER_CALL rover_switch_room(
     enter.old_room_id = old_room_id;
     enter.old_area_id = old_area_id;
     enter.room_info = room_info;
+    enter.kingdoms_room_info = nullptr;
     enter.room_list = room_list;
     enter.switching = true;
     enter.chat_msg = chat_msg;
@@ -617,6 +727,34 @@ bool ROVER_CALL rover_switch_room(
     rover_send_to_boneyard(rover_request_enter_room(
         static_cast<uint32_t>(area_id), static_cast<uint32_t>(room_id), password_text
     ));
+    return true;
+}
+
+bool ROVER_CALL rover_kingdoms_switch_room(
+    int32_t room_id,
+    int32_t area_id,
+    const char* password,
+    int32_t old_room_id,
+    int32_t old_area_id,
+    RoverRoomEnteredFn entered,
+    RoverKingdomsRoomInfoFn room_info,
+    RoverRoomUpdateFn room_list,
+    RoverChatMsgFn chat_msg
+) {
+    if (!rover_switch_room(
+            room_id,
+            area_id,
+            password,
+            old_room_id,
+            old_area_id,
+            entered,
+            nullptr,
+            room_list,
+            chat_msg
+        )) {
+        return false;
+    }
+    g_rover_state->handlers.lobby.entered_room.kingdoms_room_info = room_info;
     return true;
 }
 
@@ -654,6 +792,15 @@ rover_send_chat(int32_t room_id, int32_t area_id, int32_t target_user_id, const 
         static_cast<uint32_t>(target_user_id)
     ));
     return true;
+}
+
+void ROVER_CALL rover_request_areas(uint32_t area_mask, uint32_t area_id, RoverAreaListFn areas) {
+    if (!g_rover_state)
+        return;
+    RoverHandlerSet& handlers = g_rover_state->handlers;
+    handlers.lobby.chat_area = areas;
+    rover_handler_rearm(handlers, RoverHandlerId::ChatArea);
+    rover_send_to_boneyard(request_get_areas(area_mask, area_id));
 }
 
 void ROVER_CALL rover_create_room(

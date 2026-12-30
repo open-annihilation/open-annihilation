@@ -8,9 +8,9 @@
 if(NOT TARGET SDL3::SDL3)
   return()
 endif()
-add_library(oa-platform-render-probe src/names.cpp src/probe.cpp src/probe_gl.cpp src/probe_gpu.cpp
-  src/probe_memory.cpp src/graphics_cards.cpp src/gpu_environment.cpp)
-add_library(oa::platform::render_probe ALIAS oa-platform-render-probe)
+oa_add_module_library(oa-platform-render-probe src/names.cpp src/probe.cpp src/probe_gl.cpp
+  src/probe_gpu.cpp src/probe_memory.cpp src/graphics_cards.cpp src/gpu_environment.cpp
+  PRIVATE SDL3::SDL3 oa-options)
 if(WIN32)
   target_sources(oa-platform-render-probe PRIVATE src/probe_windows.cpp)
 endif()
@@ -24,9 +24,6 @@ if(APPLE)
     OBJCXX_STANDARD_REQUIRED ON)
   target_link_libraries(oa-platform-render-probe PRIVATE "-framework Foundation")
 endif()
-target_include_directories(oa-platform-render-probe PUBLIC include)
-target_compile_features(oa-platform-render-probe PUBLIC cxx_std_20)
-target_link_libraries(oa-platform-render-probe PRIVATE SDL3::SDL3 oa-options)
 
 if(BUILD_TESTING)
   # The software and virtual rasteriser names, the drivers that report a
@@ -40,10 +37,8 @@ if(BUILD_TESTING)
   # list made from what a system lists, and the machine's own list; what
   # the Graphics card choice asks of the environment on Linux, and the card
   # an adapter's name is.
-  add_executable(oa-platform-render-probe-test tests/render_probe_test.cpp)
-  target_link_libraries(oa-platform-render-probe-test PRIVATE oa-platform-render-probe SDL3::SDL3
-    oa-test-support oa-options)
-  add_test(NAME platform-render-probe COMMAND oa-platform-render-probe-test)
+  oa_add_module_test(platform-render-probe tests/render_probe_test.cpp
+    PRIVATE oa-platform-render-probe SDL3::SDL3 oa-test-support oa-options)
   set_tests_properties(platform-render-probe PROPERTIES TIMEOUT 60
     ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
 endif()

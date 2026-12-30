@@ -23,23 +23,23 @@ SLOW line, and a view file with a key the bench does not know stops the
 bench with a FAILED line naming the file's line, and the game with status 1.
 Short paused runs also check Enhanced Mode off, Revision 1 and explicit
 feature lists without making a running-gameplay or frame-rate claim.
+
+With --kingdoms, check the three Full 3D battle views on the dummy driver
+or measure them on a graphics device, with a fresh skirmish for each view.
 """
-import argparse
 import math
 import os
 from pathlib import Path
 import re
-import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through (tools/build_windows.sh --run-tests
-# sets it); empty runs the executable directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_check import fail
+import native_offline
+from native_offline import Failure, RUNNER
+
 
 BENCH = Path(__file__).resolve().parent / "bench"
 RUN_TIMEOUT = 300
@@ -263,49 +263,37 @@ INITIAL = re.compile(
     rf" requested_revision (\d+) requested_features ({FEATURES})$")
 
 
-class BenchFailure(Exception):
-    """A bench run that did not print what it should."""
-
-
-def _offline_preferences(path):
-    """Leaves both online checks off so the run does not fetch a catalogue."""
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    text = (target.read_text(encoding="utf-8") if target.is_file()
-            else "open-annihilation-preferences 1\n")
-    if "open-annihilation.update-check" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.update-check" "never"\n'
-    if "open-annihilation.content-updates" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.content-updates" "never"\n'
-    target.write_text(text, encoding="utf-8")
-
-
-def run_bench(native, game_dir, workdir, name, view_text, enhanced=False):
+def run_bench(native, game_dir, workdir, name, view_text, enhanced=False, *, kingdoms=False,
+              measure=False):
     """Runs the game with --bench on a view file and returns its result."""
     folder = workdir / name
     (folder / "data").mkdir(parents=True)
     preferences = folder / "preferences.conf"
-    shutil.copyfile(BENCH / "preferences.conf", preferences)
+    offline = native_offline.preferences_text().partition("\n")[2]
+    if kingdoms:
+        preferences.write_text(native_offline.preferences_text(), encoding="utf-8")
+    else:
+        preferences.write_text((BENCH / "preferences.conf").read_text(encoding="utf-8") + offline, encoding="utf-8")
     view = folder / f"{name}.bench"
     view.write_text(view_text, encoding="utf-8")
     environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
     mode = ["--enhanced-mode"] if enhanced else []
-    _offline_preferences(preferences)
+    size = "640x480"
+    if kingdoms:
+        size = "1512x917"
+        mode = ["--game", "kingdoms", "--headless-check", "--check-live-renderer",
+                "--renderer=full-3d", "--terrain", "Abnar's Terrace", "--seed", "7",
+                "--snapshot", str(folder / "last.ppm")]
+        environment = native_offline.private_home(dict(environment, HOME=str(folder)))
+        if measure:
+            environment["SDL_VIDEO_DRIVER"] = {"darwin": "cocoa", "win32": "windows"}.get(
+                sys.platform, "offscreen")
     return subprocess.run(
         [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
-         "--bench", str(view), "--preferences-file", str(preferences), "--data-dir",
-         str(folder / "data"), "--resolution", "640x480", *mode],
+         "--bench", str(view), "--preferences-file", str(preferences),
+         "--user-folder" if kingdoms else "--data-dir", str(folder / "data"), "--resolution", size, *mode],
         cwd=folder, env=environment, timeout=RUN_TIMEOUT, check=False, capture_output=True,
         text=True, errors="replace")
-
-
-def fail(result, message):
-    print(result.stdout + result.stderr, end="")
-    raise BenchFailure(message)
 
 
 def check_rules_rejection(result, expected):
@@ -1093,173 +1081,204 @@ def check_slow_and_frame_lines(result, lines, frames, frame_spread):
         fail(result, f"the frame log's mean frame {mean:.3f} is not the span's {frame_spread[0]}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", type=Path, required=True)
-    parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--scratch-root", type=Path)
-    arguments = parser.parse_args()
-    # The runs start in the scratch folder.
-    arguments.native = arguments.native.absolute()
-    arguments.game_dir = arguments.game_dir.absolute()
-    if arguments.scratch_root:
-        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
-    stage = BENCH / "battle.stage"
-    try:
-        with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
-            workdir = Path(scratch)
-            timed = run_bench(arguments.native, arguments.game_dir, workdir, "timed", VIEW.format(
-                stage=stage, warmup=WARMUP_TICKS, seconds=MEASURE_SECONDS, timers=1))
-            lines = check_lines(timed, True)
-            check_path_lines(timed)
-            check_work_record_presence(timed, lines)
-            for family in ("GROUND_INDEX", "POSE", "MATERIAL"):
-                if not any(line.split()[1] == family for line in lines):
-                    fail(timed, f"the timed bench omitted its {family} renderer counters")
-            queued = QUEUED.findall(timed.stdout)
-            if len(queued) != 12 or ("60", "ARMWAR") not in queued or ("30", "CORVENG") not in queued:
-                fail(timed, f"the stage queued {queued}")
-            if any(int(GROUND_INDEX_FRAME.fullmatch(line).group(2)) != 0
-                   for line in lines if GROUND_INDEX_FRAME.fullmatch(line)) and not any(
-                       line.startswith("bench: GROUND_INDEX_BUILD_FRAME ") for line in lines):
-                fail(timed, "the timed bench omitted its ground-index BUILD diagnostics")
-            # The summariser reads the run.
-            log = workdir / "timed" / "bench.txt"
-            log.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            table = subprocess.run(
-                [sys.executable, str(BENCH / "summarise.py"), str(log)], timeout=60,
-                check=False, capture_output=True, text=True, errors="replace")
-            if table.returncode != 0 or "| check " not in table.stdout:
-                print(table.stdout + table.stderr, end="")
-                raise BenchFailure("tools/bench/summarise.py did not read the run")
-            untimed = run_bench(arguments.native, arguments.game_dir, workdir, "untimed",
-                                VIEW.format(stage=stage, warmup=WARMUP_TICKS, seconds=1, timers=0))
-            if any(line.startswith(("bench: STAGE", "bench: SLOW", "bench: FRAME", "bench: SIM_FRAME",
-                                    "bench: SHADOW_INDEX", "bench: PLAN_WORK")) or
-                   (line.startswith("bench: ") and
-                    line.split()[1] in RENDERER_TAGS | UNIT_DETAIL_TAGS)
-                   for line in untimed.stdout.splitlines()):
-                fail(untimed, "the bench printed its stage timers with them off")
-            if untimed.returncode != 0 or "bench: DONE label=check" not in untimed.stdout:
-                fail(untimed, "the bench with its timers off did not finish")
-            check_initial(untimed)
-            # The toured span's frames fall in its two segments, keyed to
-            # its ticks.
-            toured = run_bench(arguments.native, arguments.game_dir, workdir, "toured",
-                               TOUR_VIEW.format(stage=stage, warmup=WARMUP_TICKS))
-            if toured.returncode != 0 or "bench: DONE label=toured" not in toured.stdout:
-                fail(toured, "the toured bench did not finish")
-            check_path_lines(toured)
-            segments = [SEGMENT.fullmatch(line) for line in toured.stdout.splitlines()
-                        if line.startswith("bench: SEGMENT ")]
-            span = re.search(r"^bench: RESULT label=toured .* frames (\d+) .* ticks (\d+) ",
-                             toured.stdout, re.M)
-            if len(segments) != 2 or not all(segments) or not span or \
-                    [(m.group(1), m.group(2), m.group(3)) for m in segments] != \
-                    [("0", "0", "30"), ("1", "30", "60")] or \
-                    sum(int(m.group(4)) for m in segments) != int(span.group(1)) or \
-                    int(span.group(2)) < 60:
-                fail(toured, "the toured span's segments do not hold its frames by its ticks")
-            refused = run_bench(arguments.native, arguments.game_dir, workdir, "refused",
-                                "label refused\nspeed 3\n")
-            view = workdir / "refused" / "refused.bench"
-            expected = f"bench: FAILED {view}: line 2: the bench has no key speed"
-            if refused.returncode != 1 or expected not in refused.stdout.splitlines():
-                fail(refused, "a view file with a key the bench does not know was not refused")
+def kingdoms_battle(native, game_dir, workdir, measure):
+    """Measure the same fight from above, low across it and while turning."""
+    frames = 28 if measure else 4
+    for name, yaw, pitch, rate in (("above", 20, 0, 0), ("low-across", 20, -53, 0),
+                                   ("turning", 0, -53, 6)):
+        view = (f"label {name}\nwarmup_ticks 0\nwarmup_frames 1\nmeasure_frames {frames}\n"
+                f"yaw {yaw}\npitch {pitch}\nturn_rate {rate}\nzoom 1\n")
+        result = run_bench(native, game_dir, workdir, name, view, kingdoms=True, measure=measure)
+        lines = [line for line in result.stdout.splitlines() if line.startswith("bench: ")]
+        if result.returncode or f"bench: DONE label={name}" not in lines:
+            fail(result, f"the {name} battle did not finish")
+        stages = [STAGE.fullmatch(line) for line in lines if line.startswith("bench: STAGE ")]
+        if tuple(match.group(1).rstrip() if match else "" for match in stages) != STAGES:
+            fail(result, "the Kingdoms stage names or their order differ")
+        records = [line.split()[2:] for line in lines if line.startswith("bench: CROWD ")]
+        rows = [dict(zip(row[::2], map(float, row[1::2]))) for row in records]
+        if len(rows) != frames or any(row["units"] < LEAST_UNITS or row["fighting"] < 200
+                                      for row in rows):
+            fail(result, f"the {name} view lost the crowd")
+        if not any(row["spells"] and row["explosions"] for row in rows):
+            fail(result, f"no spell and explosion together in the {name} view")
+        for index, row in enumerate(rows):
+            if (row["tick"] != 4 + index * 2 or row["pitch"] != pitch or
+                    not math.isclose(row["yaw"], yaw + index * rate / 15, abs_tol=0.001)):
+                fail(result, f"wrong tick or camera for {name} frame {index}")
+        results = [line.split() for line in lines if line.startswith(f"bench: RESULT label={name} ")]
+        if len(results) != 1:
+            fail(result, "missing battle result")
+        summary = dict(zip(results[0][3::2], results[0][4::2]))
+        if int(summary["frames"]) != frames or float(summary["fps"]) <= 0:
+            fail(result, "missing measured frames")
+        if measure and int(summary["processor"]):
+            fail(result, "the live picture did not reach a graphics device")
+        if measure and int(summary["shooters"]) < 200:
+            fail(result, "fewer than 200 distinct visible shooters")
+        print(*lines, sep="\n", flush=True)
 
-            # A paused render span must warm actual frames without advancing
-            # the world and must refuse a partially staged population.
-            paused_stage = workdir / "paused.stage"
-            paused_stage.write_text("key Pause\n", encoding="utf-8")
-            paused_view = (
-                f"label paused\nstage {paused_stage}\nmenu_seconds 0\n"
-                "warmup_ticks 0\nwarmup_frames 2\nmeasure_frames 3\n"
-                "measure_seconds 30\nexpected_live_units 2\nrequire_paused 1\n"
-                "stage_timers 0\nframe_log 1\n"
-            )
-            paused = run_bench(arguments.native, arguments.game_dir, workdir,
-                               "paused", paused_view)
-            check_initial(paused)
-            if paused.returncode != 0 or not re.search(
+
+def main():
+    arguments = native_check.arguments(__doc__, kingdoms={
+        "choices": ("check", "measure"),
+        "help": "play all three Kingdoms views on the dummy driver or a graphics device"})
+    stage = BENCH / "battle.stage"
+    with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
+        workdir = Path(scratch)
+        if arguments.kingdoms:
+            return kingdoms_battle(arguments.native, arguments.game_dir, workdir,
+                                   arguments.kingdoms == "measure")
+        timed = run_bench(arguments.native, arguments.game_dir, workdir, "timed", VIEW.format(
+            stage=stage, warmup=WARMUP_TICKS, seconds=MEASURE_SECONDS, timers=1))
+        lines = check_lines(timed, True)
+        check_path_lines(timed)
+        check_work_record_presence(timed, lines)
+        for family in ("GROUND_INDEX", "POSE", "MATERIAL"):
+            if not any(line.split()[1] == family for line in lines):
+                fail(timed, f"the timed bench omitted its {family} renderer counters")
+        queued = QUEUED.findall(timed.stdout)
+        if len(queued) != 12 or ("60", "ARMWAR") not in queued or ("30", "CORVENG") not in queued:
+            fail(timed, f"the stage queued {queued}")
+        if any(int(GROUND_INDEX_FRAME.fullmatch(line).group(2)) != 0
+               for line in lines if GROUND_INDEX_FRAME.fullmatch(line)) and not any(
+                   line.startswith("bench: GROUND_INDEX_BUILD_FRAME ") for line in lines):
+            fail(timed, "the timed bench omitted its ground-index BUILD diagnostics")
+        # The summariser reads the run.
+        log = workdir / "timed" / "bench.txt"
+        log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        table = subprocess.run(
+            [sys.executable, str(BENCH / "summarise.py"), str(log)], timeout=60,
+            check=False, capture_output=True, text=True, errors="replace")
+        if table.returncode != 0 or "| check " not in table.stdout:
+            print(table.stdout + table.stderr, end="")
+            raise Failure("tools/bench/summarise.py did not read the run")
+        untimed = run_bench(arguments.native, arguments.game_dir, workdir, "untimed",
+                            VIEW.format(stage=stage, warmup=WARMUP_TICKS, seconds=1, timers=0))
+        if any(line.startswith(("bench: STAGE", "bench: SLOW", "bench: FRAME", "bench: SIM_FRAME",
+                                "bench: SHADOW_INDEX", "bench: PLAN_WORK")) or
+               (line.startswith("bench: ") and
+                line.split()[1] in RENDERER_TAGS | UNIT_DETAIL_TAGS)
+               for line in untimed.stdout.splitlines()):
+            fail(untimed, "the bench printed its stage timers with them off")
+        if untimed.returncode != 0 or "bench: DONE label=check" not in untimed.stdout:
+            fail(untimed, "the bench with its timers off did not finish")
+        check_initial(untimed)
+        # The toured span's frames fall in its two segments, keyed to
+        # its ticks.
+        toured = run_bench(arguments.native, arguments.game_dir, workdir, "toured",
+                           TOUR_VIEW.format(stage=stage, warmup=WARMUP_TICKS))
+        if toured.returncode != 0 or "bench: DONE label=toured" not in toured.stdout:
+            fail(toured, "the toured bench did not finish")
+        check_path_lines(toured)
+        segments = [SEGMENT.fullmatch(line) for line in toured.stdout.splitlines()
+                    if line.startswith("bench: SEGMENT ")]
+        span = re.search(r"^bench: RESULT label=toured .* frames (\d+) .* ticks (\d+) ",
+                         toured.stdout, re.M)
+        if len(segments) != 2 or not all(segments) or not span or \
+                [(m.group(1), m.group(2), m.group(3)) for m in segments] != \
+                [("0", "0", "30"), ("1", "30", "60")] or \
+                sum(int(m.group(4)) for m in segments) != int(span.group(1)) or \
+                int(span.group(2)) < 60:
+            fail(toured, "the toured span's segments do not hold its frames by its ticks")
+        refused = run_bench(arguments.native, arguments.game_dir, workdir, "refused",
+                            "label refused\nspeed 3\n")
+        view = workdir / "refused" / "refused.bench"
+        expected = f"bench: FAILED {view}: line 2: the bench has no key speed"
+        if refused.returncode != 1 or expected not in refused.stdout.splitlines():
+            fail(refused, "a view file with a key the bench does not know was not refused")
+
+        # A paused render span must warm actual frames without advancing
+        # the world and must refuse a partially staged population.
+        paused_stage = workdir / "paused.stage"
+        paused_stage.write_text("key Pause\n", encoding="utf-8")
+        paused_view = (
+            f"label paused\nstage {paused_stage}\nmenu_seconds 0\n"
+            "warmup_ticks 0\nwarmup_frames 2\nmeasure_frames 3\n"
+            "measure_seconds 30\nexpected_live_units 2\nrequire_paused 1\n"
+            "stage_timers 0\nframe_log 1\n"
+        )
+        paused = run_bench(arguments.native, arguments.game_dir, workdir,
+                           "paused", paused_view)
+        check_initial(paused)
+        if paused.returncode != 0 or not re.search(
+                r"^bench: STATIC tick \d+ units 2 world [0-9a-f]{16} "
+                r"warmup_frames 2 verified_frames 3$", paused.stdout, re.M):
+            fail(paused, "the paused rendering span was not verified")
+        if len(re.findall(r"^bench: FRAME ", paused.stdout, re.M)) != 3 or not re.search(
+                r"^bench: RESULT label=paused .* frames 3 .* ticks 0 ", paused.stdout, re.M):
+            fail(paused, "the paused rendering span did not measure three frames without ticks")
+        if not re.search(
+                r"^bench: RENDER accelerated [01] full [01] turned 0 drawn \d+ "
+                r"cpu_image_bytes \d+ cpu_image_sha256 (?:[0-9a-f]{64}|-)$",
+                paused.stdout, re.M):
+            fail(paused, "the paused rendering span did not identify its actual renderer")
+        check_renderer_records(
+            paused, [line for line in paused.stdout.splitlines() if line.startswith("bench: ")],
+            3, False)
+        wrong_population = run_bench(
+            arguments.native, arguments.game_dir, workdir, "wrong-population",
+            paused_view.replace("expected_live_units 2", "expected_live_units 3"))
+        if wrong_population.returncode != 1 or \
+                "bench: FAILED the live unit roster differs from expected_live_units" \
+                not in wrong_population.stdout:
+            fail(wrong_population, "a wrong rendering population was not refused")
+        # "on" turns Enhanced Mode on and names nothing, "revision" names
+        # revision 1 alone, and each named set names its list.
+        for chosen in ("on", "revision", *NAMED_FEATURES):
+            rules_view = paused_view
+            if chosen == "revision":
+                rules_view += "enhanced_revision 1\n"
+            elif chosen != "on":
+                rules_view += (
+                    "enhanced_revision 1\n"
+                    f"enhanced_features {NAMED_FEATURES[chosen]}\n")
+            if chosen == "without-dispatch-retention":
+                rules_view += "plan_work 1\n"
+            selected = run_bench(
+                arguments.native, arguments.game_dir, workdir, f"rules-{chosen}",
+                rules_view, enhanced=True)
+            if selected.returncode != 0 or not re.search(
                     r"^bench: STATIC tick \d+ units 2 world [0-9a-f]{16} "
-                    r"warmup_frames 2 verified_frames 3$", paused.stdout, re.M):
-                fail(paused, "the paused rendering span was not verified")
-            if len(re.findall(r"^bench: FRAME ", paused.stdout, re.M)) != 3 or not re.search(
-                    r"^bench: RESULT label=paused .* frames 3 .* ticks 0 ", paused.stdout, re.M):
-                fail(paused, "the paused rendering span did not measure three frames without ticks")
-            if not re.search(
-                    r"^bench: RENDER accelerated [01] full [01] turned 0 drawn \d+ "
-                    r"cpu_image_bytes \d+ cpu_image_sha256 (?:[0-9a-f]{64}|-)$",
-                    paused.stdout, re.M):
-                fail(paused, "the paused rendering span did not identify its actual renderer")
-            check_renderer_records(
-                paused, [line for line in paused.stdout.splitlines() if line.startswith("bench: ")],
-                3, False)
-            wrong_population = run_bench(
-                arguments.native, arguments.game_dir, workdir, "wrong-population",
-                paused_view.replace("expected_live_units 2", "expected_live_units 3"))
-            if wrong_population.returncode != 1 or \
-                    "bench: FAILED the live unit roster differs from expected_live_units" \
-                    not in wrong_population.stdout:
-                fail(wrong_population, "a wrong rendering population was not refused")
-            # "on" turns Enhanced Mode on and names nothing, "revision" names
-            # revision 1 alone, and each named set names its list.
-            for chosen in ("on", "revision", *NAMED_FEATURES):
-                rules_view = paused_view
-                if chosen == "revision":
-                    rules_view += "enhanced_revision 1\n"
-                elif chosen != "on":
-                    rules_view += (
-                        "enhanced_revision 1\n"
-                        f"enhanced_features {NAMED_FEATURES[chosen]}\n")
-                if chosen == "without-dispatch-retention":
-                    rules_view += "plan_work 1\n"
-                selected = run_bench(
-                    arguments.native, arguments.game_dir, workdir, f"rules-{chosen}",
-                    rules_view, enhanced=True)
-                if selected.returncode != 0 or not re.search(
-                        r"^bench: STATIC tick \d+ units 2 world [0-9a-f]{16} "
-                        r"warmup_frames 2 verified_frames 3$", selected.stdout, re.M):
-                    fail(selected, "the Enhanced paused span did not finish")
-                if chosen == "on":
-                    check_initial(selected, 1, REVISION_1)
-                elif chosen == "revision":
-                    check_initial(selected, 1, REVISION_1, 1, "-")
-                else:
-                    names = NAMED_FEATURES[chosen]
-                    check_initial(selected, 1, names, 1, names)
-                selected_lines = [line for line in selected.stdout.splitlines()
-                                  if line.startswith("bench: ")]
-                check_renderer_records(selected, selected_lines, 3, False)
-                check_work_record_presence(
-                    selected, selected_lines, plan_enabled=chosen == "without-dispatch-retention")
-            mode_off = run_bench(
-                arguments.native, arguments.game_dir, workdir, "rules-off",
-                "label rules-off\nenhanced_revision 1\n")
-            if mode_off.returncode != 1 or \
-                    "bench: FAILED enhanced_revision requires Enhanced Mode" \
-                    not in mode_off.stdout.splitlines():
-                fail(mode_off, "an Enhanced Mode revision without Enhanced Mode was not refused")
-            features_off = run_bench(
-                arguments.native, arguments.game_dir, workdir, "features-off",
-                "label features-off\nenhanced_features capacity\n")
-            if features_off.returncode != 1 or \
-                    "bench: FAILED enhanced_features requires Enhanced Mode" \
-                    not in features_off.stdout.splitlines():
-                fail(features_off, "a feature list without Enhanced Mode was not refused")
-            for revision in (9, 12, 14):
-                name = f"rules-unsupported-{revision}"
-                unsupported = run_bench(
-                    arguments.native, arguments.game_dir, workdir, name,
-                    f"label {name}\nenhanced_revision {revision}\n", enhanced=True)
-                view = workdir / name / (name + ".bench")
-                expected = (f"bench: FAILED {view}: line 2: enhanced_revision takes a revision "
-                            "this build plays")
-                check_rules_rejection(unsupported, expected)
-    except BenchFailure as failure:
-        raise SystemExit(f"bench check: {failure}")
+                    r"warmup_frames 2 verified_frames 3$", selected.stdout, re.M):
+                fail(selected, "the Enhanced paused span did not finish")
+            if chosen == "on":
+                check_initial(selected, 1, REVISION_1)
+            elif chosen == "revision":
+                check_initial(selected, 1, REVISION_1, 1, "-")
+            else:
+                names = NAMED_FEATURES[chosen]
+                check_initial(selected, 1, names, 1, names)
+            selected_lines = [line for line in selected.stdout.splitlines()
+                              if line.startswith("bench: ")]
+            check_renderer_records(selected, selected_lines, 3, False)
+            check_work_record_presence(
+                selected, selected_lines, plan_enabled=chosen == "without-dispatch-retention")
+        mode_off = run_bench(
+            arguments.native, arguments.game_dir, workdir, "rules-off",
+            "label rules-off\nenhanced_revision 1\n")
+        if mode_off.returncode != 1 or \
+                "bench: FAILED enhanced_revision requires Enhanced Mode" \
+                not in mode_off.stdout.splitlines():
+            fail(mode_off, "an Enhanced Mode revision without Enhanced Mode was not refused")
+        features_off = run_bench(
+            arguments.native, arguments.game_dir, workdir, "features-off",
+            "label features-off\nenhanced_features capacity\n")
+        if features_off.returncode != 1 or \
+                "bench: FAILED enhanced_features requires Enhanced Mode" \
+                not in features_off.stdout.splitlines():
+            fail(features_off, "a feature list without Enhanced Mode was not refused")
+        for revision in (9, 12, 14):
+            name = f"rules-unsupported-{revision}"
+            unsupported = run_bench(
+                arguments.native, arguments.game_dir, workdir, name,
+                f"label {name}\nenhanced_revision {revision}\n", enhanced=True)
+            view = workdir / name / (name + ".bench")
+            expected = (f"bench: FAILED {view}: line 2: enhanced_revision takes a revision "
+                        "this build plays")
+            check_rules_rejection(unsupported, expected)
     print(f"bench check: the battle played, measured and reported {len(lines)} well-formed lines")
 
 
 if __name__ == "__main__":
-    main()
+    native_check.run(main, "bench check")

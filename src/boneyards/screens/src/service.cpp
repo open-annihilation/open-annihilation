@@ -38,6 +38,10 @@ ServiceResult offline_page_user(void*, const char*, const char*) {
     return ServiceResult::not_connected;
 }
 
+ServiceResult offline_page_user_id(void*, uint32_t, const char*) {
+    return ServiceResult::not_connected;
+}
+
 ServiceResult offline_locate_user(void*, const char*, LocateCallback, void*) {
     return ServiceResult::not_connected;
 }
@@ -82,12 +86,53 @@ bool offline_quickplay_take(void*, QuickPlayNotice*) {
     return false;
 }
 
+ServiceResult offline_house_info_req(void*, const char*, uint32_t) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_set_house_member_info(void*, const char*, uint32_t, uint32_t) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_find_house_default_crest(void*, uint32_t) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_create_house(void*, const char*, uint32_t, int32_t) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult
+offline_set_house_info(void*, uint32_t, const char*, const char*, const char*, const char*) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_set_affiliation(void*, int32_t) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_enter_metagame(void*) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_leave_metagame(void*) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_request_territory_info(void*, int32_t, const char*) {
+    return ServiceResult::not_connected;
+}
+
 ServiceResult offline_join_room(void*, uint32_t, uint32_t, const char*, const char*) {
     return ServiceResult::not_connected;
 }
 
 ServiceResult
 offline_switch_room(void*, uint32_t, uint32_t, const char*, uint32_t, uint32_t, const char*) {
+    return ServiceResult::not_connected;
+}
+
+ServiceResult offline_request_areas(void*, uint32_t, uint32_t) {
     return ServiceResult::not_connected;
 }
 
@@ -255,6 +300,8 @@ void boneyards_service_fill_offline(BoneyardsService* s) {
         s->send_chat = offline_send_chat;
     if (s->page_user == nullptr)
         s->page_user = offline_page_user;
+    if (s->page_user_id == nullptr)
+        s->page_user_id = offline_page_user_id;
     if (s->locate_user == nullptr)
         s->locate_user = offline_locate_user;
     if (s->locate_game == nullptr)
@@ -263,6 +310,8 @@ void boneyards_service_fill_offline(BoneyardsService* s) {
         s->join_room = offline_join_room;
     if (s->switch_room == nullptr)
         s->switch_room = offline_switch_room;
+    if (s->request_areas == nullptr)
+        s->request_areas = offline_request_areas;
     if (s->request_room_list == nullptr)
         s->request_room_list = offline_request_room_list;
     if (s->leave_room == nullptr)
@@ -333,6 +382,24 @@ void boneyards_service_fill_offline(BoneyardsService* s) {
         s->quickplay_answer = offline_quickplay_answer;
     if (s->quickplay_take == nullptr)
         s->quickplay_take = offline_quickplay_take;
+    if (s->house_info_req == nullptr)
+        s->house_info_req = offline_house_info_req;
+    if (s->set_house_member_info == nullptr)
+        s->set_house_member_info = offline_set_house_member_info;
+    if (s->find_house_default_crest == nullptr)
+        s->find_house_default_crest = offline_find_house_default_crest;
+    if (s->create_house == nullptr)
+        s->create_house = offline_create_house;
+    if (s->set_house_info == nullptr)
+        s->set_house_info = offline_set_house_info;
+    if (s->set_affiliation == nullptr)
+        s->set_affiliation = offline_set_affiliation;
+    if (s->request_territory_info == nullptr)
+        s->request_territory_info = offline_request_territory_info;
+    if (s->enter_metagame == nullptr)
+        s->enter_metagame = offline_enter_metagame;
+    if (s->leave_metagame == nullptr)
+        s->leave_metagame = offline_leave_metagame;
 }
 
 BoneyardsService boneyards_offline_service(OfflineServiceState* state) {

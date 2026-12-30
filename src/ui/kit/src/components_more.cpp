@@ -851,7 +851,7 @@ void narrow_row(std::vector<int32_t>& widths, int32_t room, int32_t gap) {
     }
 }
 
-namespace renderer = oa::ui::frontend_renderer;
+namespace renderer = artless;
 
 /// A check, 9 by 7: a step that finished, and an ok callout.
 constexpr std::array<uint8_t, 9 * 7> kCheckBits{
@@ -1063,6 +1063,7 @@ Rect mark_place(const renderer::Mark& bits, int32_t left, int32_t line_top) noex
 /// @param first_row the row the first part starts on
 /// @param width the question's width
 /// @param small a text's width in the small font
+/// @param size_class the question's class, whose controls' height a code takes
 /// @param[out] bottom the row under the last part
 /// @return each part, placed
 std::vector<PlacedPart> place_parts(
@@ -1070,6 +1071,7 @@ std::vector<PlacedPart> place_parts(
     int32_t first_row,
     int32_t width,
     const Measure& small,
+    SizeClass size_class,
     int32_t& bottom
 ) {
     const int32_t line_width = line_width_in(width);
@@ -1176,6 +1178,17 @@ std::vector<PlacedPart> place_parts(
             row = top + tallest;
             break;
         }
+        case PartKind::code: {
+            const Metrics& sized = metrics_of(size_class);
+            out.rect = {text_left, row, line_width, sized.control_height + sized.space};
+            PlacedPartLine placed_line;
+            placed_line.text = part.text;
+            placed_line.rect = out.rect;
+            placed_line.colour = colour::accent;
+            out.lines.push_back(std::move(placed_line));
+            row += out.rect.height;
+            break;
+        }
         }
         placed.push_back(std::move(out));
     }
@@ -1188,6 +1201,20 @@ std::vector<PlacedPart> place_parts(
 /// @param canvas where it is drawn
 /// @param part the part
 void draw_part(const Canvas& canvas, const PlacedPart& part) {
+    if (part.kind == PartKind::code) {
+        outline_corner_rect(canvas, part.rect, kBoxRadius, colour::accent);
+        for (const PlacedPartLine& line : part.lines)
+            box_text(
+                canvas,
+                TextLevel::title,
+                line.text,
+                line.rect,
+                Align::centre,
+                line.colour,
+                question_code_tracking
+            );
+        return;
+    }
     if (part.kind == PartKind::callout) {
         fill_corner_rect(canvas, part.rect, kBoxRadius, tone_tint(part.tone));
         if (part.mark.width > 0)
@@ -1228,6 +1255,13 @@ void add_part(DisplayList& list, const PlacedPart& part) {
         icon.colour = ink;
         list.items.push_back(std::move(icon));
     };
+    if (part.kind == PartKind::code) {
+        Item frame;
+        frame.role = Role::outline;
+        frame.rect = part.rect;
+        frame.colour = colour::accent;
+        list.items.push_back(std::move(frame));
+    }
     if (part.kind == PartKind::callout) {
         Item ground;
         ground.role = Role::fill;
@@ -1264,9 +1298,13 @@ void add_part(DisplayList& list, const PlacedPart& part) {
         text.role = Role::text;
         text.rect = line.rect;
         text.text = line.text;
-        text.font = FontRole::small;
-        text.align = Align::left;
+        text.font = part.kind == PartKind::code ? FontRole::regular : FontRole::small;
+        text.align = part.kind == PartKind::code ? Align::centre : Align::left;
         text.colour = line.colour;
+        if (part.kind == PartKind::code) {
+            text.tracking = question_code_tracking;
+            text.control = question_code;
+        }
         list.items.push_back(std::move(text));
     }
 }
@@ -1327,16 +1365,29 @@ int32_t widest_line(std::string_view text, const Measure& measure) {
     return widest;
 }
 
-/// The footer under a question: the control height and a space above and
-/// below at Compact, and the window footer at Regular and Large.
+/// The rows from one row of a question's buttons to the next: a control and a
+/// space.
 ///
 /// @param size_class the question's class
-/// @return the footer's height, in points
-int32_t question_footer_height(SizeClass size_class) noexcept {
+/// @return the rows, in points
+int32_t question_button_step(SizeClass size_class) noexcept {
     const Metrics& sized = metrics_of(size_class);
+    return sized.control_height + sized.space;
+}
+
+/// The footer under a question: the control height and a space above and
+/// below at Compact, and the window footer at Regular and Large. A second row
+/// of buttons, and a third, add a step each.
+///
+/// @param size_class the question's class
+/// @param button_rows how many rows its buttons take
+/// @return the footer's height, in points
+int32_t question_footer_height(SizeClass size_class, int32_t button_rows) noexcept {
+    const Metrics& sized = metrics_of(size_class);
+    const int32_t more = std::max(button_rows - 1, int32_t{0}) * question_button_step(size_class);
     if (size_class == SizeClass::compact)
-        return sized.control_height + 2 * sized.space;
-    return sized.window_footer_height;
+        return sized.control_height + 2 * sized.space + more;
+    return sized.window_footer_height + more;
 }
 
 /// A question's height from the row under its text: the text, the gap under
@@ -1345,10 +1396,12 @@ int32_t question_footer_height(SizeClass size_class) noexcept {
 ///
 /// @param text_bottom the row under the text
 /// @param size_class the question's class
+/// @param button_rows how many rows its buttons take
 /// @return the height
-int32_t question_height_for(int32_t text_bottom, SizeClass size_class) noexcept {
+int32_t
+question_height_for(int32_t text_bottom, SizeClass size_class, int32_t button_rows) noexcept {
     const int32_t grown = text_bottom + metrics.text_bottom_gap + 1 +
-                          question_footer_height(size_class) + metrics.edge;
+                          question_footer_height(size_class, button_rows) + metrics.edge;
     return std::min(std::max(grown, int32_t{1}), metrics_of(size_class).greatest_notice_height);
 }
 
@@ -1356,20 +1409,22 @@ int32_t question_height_for(int32_t text_bottom, SizeClass size_class) noexcept 
 ///
 /// @param height the question's height
 /// @param size_class the question's class
+/// @param button_rows how many rows its buttons take
 /// @return the row
-int32_t question_footer_rule(int32_t height, SizeClass size_class) noexcept {
-    return height - metrics.edge - question_footer_height(size_class) - 1;
+int32_t question_footer_rule(int32_t height, SizeClass size_class, int32_t button_rows) noexcept {
+    return height - metrics.edge - question_footer_height(size_class, button_rows) - 1;
 }
 
-/// The top row of a question's buttons, centred in its footer.
+/// The top of a question's lowest row of buttons, as far over the window's
+/// edge as one row centred in a footer of its own.
 ///
 /// @param height the question's height
 /// @param size_class the question's class
 /// @return the row
 int32_t question_button_top(int32_t height, SizeClass size_class) noexcept {
-    const int32_t footer = question_footer_height(size_class);
+    const int32_t footer = question_footer_height(size_class, 1);
     const int32_t button = metrics_of(size_class).control_height;
-    return question_footer_rule(height, size_class) + 1 + (footer - button) / 2;
+    return question_footer_rule(height, size_class, 1) + 1 + (footer - button) / 2;
 }
 
 /// A question's button's width, as Settings sizes its buttons: its caption
@@ -1446,49 +1501,92 @@ int32_t question_box_width(const Question& question, const Measure& regular, con
     return std::clamp(wanted, sized.notice_width / 2, sized.notice_width);
 }
 
+/// Which row each of a question's buttons stands in, and its width.
+struct ButtonRows {
+    std::vector<int32_t> widths{}; ///< the buttons' widths, left to right
+    std::vector<int32_t> rows{};   ///< each button's row, from 0 at the bottom
+    int32_t count{1};              ///< how many rows there are
+};
+
+/// Shares a question's buttons out over rows. They stand in one, narrowed
+/// where the room is short, while every caption keeps a space either side of
+/// its words. Where one would not, the row is filled from its last button,
+/// and those that are left over stand in a row above it.
+///
+/// @param question the question
+/// @param width the question's width
+/// @param caption a caption's width in the regular font
+/// @return the rows
+ButtonRows question_button_rows(const Question& question, int32_t width, const Measure& caption) {
+    const Metrics& sized = metrics_of(question.size_class);
+    const int32_t gap = question_button_gap(question.size_class);
+    const std::size_t count = std::min(question.buttons.size(), most_question_buttons);
+    ButtonRows placed;
+    placed.rows.assign(count, 0);
+    for (std::size_t index = 0; index < count; ++index)
+        placed.widths.push_back(
+            question_button_width(question.buttons[index].caption, caption, question.size_class)
+        );
+    const std::vector<int32_t> whole = placed.widths;
+    const int32_t line = width - 2 * metrics.padding;
+    // A first button marked quiet stands alone at the footer's left, and the
+    // others share what is left.
+    const std::size_t first_right = count > 1 && question.buttons.front().quiet ? 1 : 0;
+    const int32_t room = first_right == 1 ? line - whole.front() - gap : line;
+    std::vector<int32_t> right(
+        whole.begin() + static_cast<std::ptrdiff_t>(first_right), whole.end()
+    );
+    narrow_row(right, room, gap);
+    std::copy(
+        right.begin(), right.end(), placed.widths.begin() + static_cast<std::ptrdiff_t>(first_right)
+    );
+    bool words_fit = true;
+    for (std::size_t index = first_right; index < count; ++index)
+        words_fit = words_fit && placed.widths[index] >= whole[index] - 2 * sized.space;
+    if (words_fit)
+        return placed;
+    placed.widths = whole;
+    int32_t used = 0;
+    for (std::size_t index = count; index-- > 0;) {
+        placed.widths[index] = std::min(placed.widths[index], line);
+        if (used > 0 && used + gap + placed.widths[index] > line) {
+            ++placed.count;
+            used = 0;
+        }
+        used += (used > 0 ? gap : 0) + placed.widths[index];
+        placed.rows[index] = placed.count - 1;
+    }
+    return placed;
+}
+
 /// A question's buttons, right-aligned in a box of a width and a height, as
-/// Settings places its buttons (question_button_width, question_button_gap).
+/// Settings places its buttons (question_button_width, question_button_gap),
+/// a quiet first one at the left.
 ///
 /// @param question the question
 /// @param height the question's height
 /// @param width the question's width
-/// @param caption a caption's width in the regular font
+/// @param placed the buttons' rows and widths
 /// @return the buttons' rectangles, left to right
 std::vector<Rect> place_question_buttons(
-    const Question& question, int32_t height, int32_t width, const Measure& caption
+    const Question& question, int32_t height, int32_t width, const ButtonRows& placed
 ) {
-    const int32_t top = question_button_top(height, question.size_class);
+    const int32_t bottom_top = question_button_top(height, question.size_class);
     const int32_t button_height = metrics_of(question.size_class).control_height;
     const int32_t gap = question_button_gap(question.size_class);
-    const std::size_t count = std::min(question.buttons.size(), most_question_buttons);
-    std::vector<int32_t> widths(count);
-    for (std::size_t index = 0; index < count; ++index)
-        widths[index] =
-            question_button_width(question.buttons[index].caption, caption, question.size_class);
-    // A first button marked quiet stands alone at the footer's left, and the
-    // others share what is left.
-    const bool quiet_first = count > 1 && question.buttons.front().quiet;
-    const std::size_t first_right = quiet_first ? 1 : 0;
-    int32_t room = width - 2 * metrics.padding;
-    if (quiet_first)
-        room -= widths.front() + gap;
-    std::vector<int32_t> right_widths(
-        widths.begin() + static_cast<std::ptrdiff_t>(first_right), widths.end()
-    );
-    narrow_row(right_widths, room, gap);
-    std::copy(
-        right_widths.begin(),
-        right_widths.end(),
-        widths.begin() + static_cast<std::ptrdiff_t>(first_right)
-    );
+    const std::size_t count = placed.widths.size();
     std::vector<Rect> rects(count);
     int32_t right = width - metrics.padding;
-    for (std::size_t index = count; index-- > first_right;) {
-        rects[index] = {right - widths[index], top, widths[index], button_height};
-        right -= widths[index] + gap;
+    for (std::size_t index = count; index-- > 0;) {
+        if (index + 1 < count && placed.rows[index] != placed.rows[index + 1])
+            right = width - metrics.padding;
+        const int32_t top =
+            bottom_top - placed.rows[index] * question_button_step(question.size_class);
+        rects[index] = {right - placed.widths[index], top, placed.widths[index], button_height};
+        right -= placed.widths[index] + gap;
     }
-    if (quiet_first)
-        rects.front() = {metrics.padding, top, widths.front(), button_height};
+    if (count > 1 && question.buttons.front().quiet)
+        rects.front().x = metrics.padding;
     return rects;
 }
 
@@ -1536,8 +1634,9 @@ PlacedNotice place_notice(const Notice& notice, const Fonts* fonts) {
 
 std::vector<Rect>
 question_button_rects(const Question& question, int32_t height, const Measure& caption) {
+    const int32_t width = question_box_width(question, caption, caption);
     return place_question_buttons(
-        question, height, question_box_width(question, caption, caption), caption
+        question, height, width, question_button_rows(question, width, caption)
     );
 }
 
@@ -1545,8 +1644,9 @@ std::vector<Rect>
 question_button_rects(const Question& question, int32_t height, const Fonts* fonts) {
     const Measure regular = measure_in(fonts, FontRole::regular);
     const Measure small = measure_in(fonts, FontRole::small);
+    const int32_t width = question_box_width(question, regular, small);
     return place_question_buttons(
-        question, height, question_box_width(question, regular, small), regular
+        question, height, width, question_button_rows(question, width, regular)
     );
 }
 
@@ -1584,6 +1684,7 @@ place_question(const Question& question, const Measure& regular, const Measure& 
     PlacedQuestion placed{};
     placed.width = width;
     placed.title = title_rect(width, question_header_height(question.size_class));
+    const ButtonRows buttons = question_button_rows(question, width, regular);
     const int32_t top = question_text_top(question.size_class);
     if (question.items.empty() && question.parts.empty()) {
         PlacedText text = place_text(
@@ -1595,8 +1696,9 @@ place_question(const Question& question, const Measure& regular, const Measure& 
             placed.bar = {text_left, bottom, line_width_in(width), metrics.progress_bar_height};
             bottom += metrics.progress_bar_height;
         }
-        placed.height = question_height_for(bottom, question.size_class);
-        placed.footer_rule = question_footer_rule(placed.height, question.size_class);
+        placed.height = question_height_for(bottom, question.size_class, buttons.count);
+        placed.footer_rule =
+            question_footer_rule(placed.height, question.size_class, buttons.count);
         const std::size_t all_lines = text.lines.size();
         placed.lines = lines_that_fit(std::move(text.lines), placed.footer_rule);
         const bool bar_cut = question.progress >= 0 && !fits_over(placed.bar, placed.footer_rule);
@@ -1604,7 +1706,7 @@ place_question(const Question& question, const Measure& regular, const Measure& 
         // A bar the height cuts is left out.
         if (bar_cut)
             placed.bar = {};
-        placed.buttons = place_question_buttons(question, placed.height, width, regular);
+        placed.buttons = place_question_buttons(question, placed.height, width, buttons);
         return placed;
     }
 
@@ -1629,7 +1731,7 @@ place_question(const Question& question, const Measure& regular, const Measure& 
     if (!question.parts.empty()) {
         if (paragraphs || !question.items.empty())
             row += metrics.paragraph_gap;
-        placed.parts = place_parts(question.parts, row, width, small, row);
+        placed.parts = place_parts(question.parts, row, width, small, question.size_class, row);
     }
     if (!question.failure.empty()) {
         if (paragraphs || !question.items.empty() || !question.parts.empty())
@@ -1647,8 +1749,8 @@ place_question(const Question& question, const Measure& regular, const Measure& 
         placed.bar = {text_left, bottom, line_width, metrics.progress_bar_height};
         bottom += metrics.progress_bar_height;
     }
-    placed.height = question_height_for(bottom, question.size_class);
-    placed.footer_rule = question_footer_rule(placed.height, question.size_class);
+    placed.height = question_height_for(bottom, question.size_class, buttons.count);
+    placed.footer_rule = question_footer_rule(placed.height, question.size_class, buttons.count);
     const std::size_t all_lines = text.lines.size();
     const std::size_t all_items = placed.items.size();
     placed.lines = lines_that_fit(std::move(text.lines), placed.footer_rule);
@@ -1671,7 +1773,7 @@ place_question(const Question& question, const Measure& regular, const Measure& 
                  placed.parts.size() != all_parts || bar_cut;
     if (bar_cut)
         placed.bar = {};
-    placed.buttons = place_question_buttons(question, placed.height, width, regular);
+    placed.buttons = place_question_buttons(question, placed.height, width, buttons);
     return placed;
 }
 
@@ -1679,6 +1781,37 @@ PlacedQuestion place_question(const Question& question, const Fonts* fonts) {
     return place_question(
         question, measure_in(fonts, FontRole::regular), measure_in(fonts, FontRole::small)
     );
+}
+
+int32_t question_content_top(SizeClass size_class) noexcept {
+    return question_text_top(size_class);
+}
+
+PlacedQuestion
+place_question_window(const Question& question, int32_t content_bottom, const Fonts* fonts) {
+    PlacedQuestion placed{};
+    placed.width = box_width(question.size_class);
+    placed.title = title_rect(placed.width, question_header_height(question.size_class));
+    const ButtonRows buttons =
+        question_button_rows(question, placed.width, measure_in(fonts, FontRole::regular));
+    placed.height = question_height_for(content_bottom, question.size_class, buttons.count);
+    placed.footer_rule = question_footer_rule(placed.height, question.size_class, buttons.count);
+    placed.buttons = place_question_buttons(question, placed.height, placed.width, buttons);
+    return placed;
+}
+
+void add_question_window(
+    DisplayList& list, const Question& question, const PlacedQuestion& placed, const Fonts* fonts
+) {
+    const QuestionHeader header = question_header_words(question, placed.width, fonts);
+    add_face_and_header(
+        list,
+        placed.height,
+        placed.width,
+        question_header(header, placed.width, fonts),
+        header.header_height
+    );
+    add_question_footer(list, placed.footer_rule, placed.width, placed.height);
 }
 
 std::string_view notice_word_of(const Notice& notice) noexcept {
@@ -1829,6 +1962,19 @@ DisplayList question_list(const Question& question, const Fonts* fonts) {
         question_body(question, title, paragraphs),
         item_rects
     );
+    for (const PlacedPart& part : placed.parts) {
+        if (part.kind != PartKind::code || part.lines.empty())
+            continue;
+        Control code;
+        code.id = question_code;
+        code.rect = part.rect;
+        code.enabled = false;
+        code.name = named(question_word_of(question), "code");
+        code.kind = ControlKind::area;
+        code.focusable = false;
+        code.text = part.lines.front().text;
+        list.controls.push_back(std::move(code));
+    }
     add_face_and_header(
         list, placed.height, width, question_header(header, width, fonts), header.header_height
     );
@@ -2141,6 +2287,8 @@ QuestionAnswer question_key(Question& question, Key key) {
 }
 
 QuestionAnswer question_model_key(Question& question, Key key) {
+    if (key == Key::escape || key == Key::yes || key == Key::no)
+        return {};
     // The pointer hid the ring. The marked button still has the keys, and
     // this key shows the ring again there.
     const bool reveal = question.focus_shown && question.pointer_hid_ring && reveals_ring(key);

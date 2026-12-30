@@ -5,15 +5,15 @@
 // level, with which options, and the words each row, the details, the footer,
 // the seat's label and its hover card show. It draws nothing and reads no
 // file, clock, preference or network. The host fills the inputs. Every word
-// comes from text.hpp through the Library's TextHooks. Option values use the
-// mutator picker's OptionSpec and number_values.
+// comes from text.hpp through the Library's TextHooks. An option and
+// the values a number offers are picker_screen's.
 #pragma once
 
 #include "oa/data/brain_library/seats.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/text.hpp"
-#include "oa/ui/mutator_picker/model.hpp"
+#include "oa/ui/picker_screen/option.hpp"
 
 #include <array>
 #include <cstddef>
@@ -48,9 +48,8 @@ struct Brain {
     std::string description{};       ///< the longer text
     std::vector<std::string> tags{}; ///< catalogue tag ids, in the order written
     std::vector<Level> levels{};     ///< 1 to 6 levels, in the brain's order
-    /// The settings a player picks, in the order written. The mutator
-    /// picker's option, so a value is checked by the same rules.
-    std::vector<mutator_picker::OptionSpec> options{};
+    /// The settings a player picks, in the order written.
+    std::vector<picker_screen::OptionSpec> options{};
     bool full_awareness{};    ///< true when the brain sees every unit on the map
     uint64_t network_bytes{}; ///< the learned networks' size; 0 when it has none
     /// The mods it works with, already in words. The host writes it.
@@ -89,6 +88,8 @@ struct Inputs {
     /// seat has its own.
     bool built_in_level_fixed{};
     /// The built-in player's Easy, Medium and Hard, as the game names them.
+    /// All empty for a game whose built-in player has no levels: the picker
+    /// then shows and offers none for it.
     std::array<std::string, 3> built_in_level_names{};
     /// True when the picker offers to put the choice on every computer seat.
     bool offer_every_seat{};
@@ -144,7 +145,7 @@ struct Details {
     bool levels_locked{};         ///< true when the level cannot be changed here
     std::string level_note{};     ///< why the level is locked; empty when it is not
     /// The brain's options, in its order. Empty for the built-in player.
-    std::vector<mutator_picker::OptionSpec> options{};
+    std::vector<picker_screen::OptionSpec> options{};
     /// Each option's value, in the same order as `options`.
     std::vector<std::string> values{};
     std::vector<Fact> facts{}; ///< the facts, in the order they are drawn
@@ -196,8 +197,8 @@ void open(Picker& picker, Inputs inputs);
 /// Sets the chosen brain's level.
 ///
 /// Refuses a level the chosen brain does not have, and refuses every level
-/// of the built-in player while `built_in_level_fixed`. The built-in
-/// player's levels are `easy`, `medium` and `hard`.
+/// of the built-in player while `built_in_level_fixed`, or when the game
+/// names none. The built-in player's levels are `easy`, `medium` and `hard`.
 ///
 /// @param[in,out] picker the picker
 /// @param level the level id
@@ -207,7 +208,7 @@ void open(Picker& picker, Inputs inputs);
 /// Sets one option of the chosen brain.
 ///
 /// A choice's value must be one of its values, as written. A toggle's must
-/// be one of its two. A number must be one of `mutator_picker::number_values`,
+/// be one of its two. A number must be one of `picker_screen::number_values`,
 /// the canonical text, so a spelling that grammar would read as the same
 /// number is refused. An option the brain does not have is refused. The
 /// built-in player has none.
@@ -232,7 +233,7 @@ void open(Picker& picker, Inputs inputs);
 ///
 /// The built-in player's name is "Built-in computer player". Its line is
 /// its chosen level, or "Built into Open Annihilation" when it is not the
-/// choice. Another row's line is the first that holds: why it cannot play,
+/// choice or the game names no levels for it. Another row's line is the first that holds: why it cannot play,
 /// in the lock tone, the chosen row's level name, in the hint tone, or the
 /// summary.
 ///
@@ -244,6 +245,7 @@ void open(Picker& picker, Inputs inputs);
 ///
 /// The built-in player's level note is "Set by the Difficulty button:
 /// {level}" while `built_in_level_fixed`, and its levels are then locked.
+/// It has no level and no note when the game names no levels for it.
 /// A locked row's levels are locked too, and its reason is the first fact,
 /// in the lock tone, with no label. The other facts are Works with, Full
 /// awareness in the lock tone, and Network. A fact with nothing to say is
@@ -279,12 +281,18 @@ void open(Picker& picker, Inputs inputs);
 /// @return the choice a seat would store
 [[nodiscard]] Choice result(const Picker& picker);
 
+/// Resolves the words of an installed brain and one of its levels for a seat.
+/// @param brain the picker's entry, in the language shown
+/// @param level the level id
+/// @return the seat's names, falling back to ids where needed
+[[nodiscard]] SeatShown brain_shown(const Brain& brain, std::string_view level);
+
 /// Writes a seat as its screen shows it.
 ///
 /// "Built-in · Hard" for the built-in player, "Steady Commander · Firm"
 /// for a brain, and "Steady Commander 1.2 · Firm" when `with_version` and
 /// the brain names a version. The built-in player has no version in either
-/// form. An empty version uses the form without one.
+/// form, and is "Built-in" alone without a level. An empty version uses the form without one.
 ///
 /// @param shown the seat
 /// @param with_version true in the battle room, where the version is shown

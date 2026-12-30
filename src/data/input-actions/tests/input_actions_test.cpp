@@ -15,6 +15,8 @@
 namespace {
 
 namespace actions = oa::data::input_actions;
+using actions::condition_bit;
+using actions::context_bit;
 
 // The catalogue's ranges, written out. select.category-<x> and select.tag-<word>
 // are families, and watch.player-view-<n> is the one action watch.player-view.
@@ -34,32 +36,6 @@ bool same_chords(std::span<const std::string_view> got, const std::string_view (
             return false;
     }
     return true;
-}
-
-/// The bit of a context, or 0 when the table has no such name.
-///
-/// @param name the context
-/// @return its bit
-uint32_t context_bit(std::string_view name) {
-    const auto rows = actions::contexts();
-    for (size_t index = 0; index < rows.size(); ++index) {
-        if (rows[index].name == name)
-            return uint32_t{1} << static_cast<uint32_t>(index);
-    }
-    return 0;
-}
-
-/// The bit of a condition, or 0 when the table has no such name.
-///
-/// @param name the condition
-/// @return its bit
-uint32_t condition_bit(std::string_view name) {
-    const auto rows = actions::conditions();
-    for (size_t index = 0; index < rows.size(); ++index) {
-        if (rows[index] == name)
-            return uint32_t{1} << static_cast<uint32_t>(index);
-    }
-    return 0;
 }
 
 /// Reports whether every set bit of a mask lies inside a table.
@@ -224,6 +200,10 @@ int main() {
     OA_CHECK(actions::contexts().size() > 0);
     OA_CHECK(actions::contexts()[0].name == "global");
     OA_CHECK(actions::contexts()[0].parent == actions::no_parent);
+    OA_CHECK(context_bit("global") == 1);
+    OA_CHECK(context_bit("play") != 0);
+    OA_CHECK(context_bit("not-a-context") == 0);
+    OA_CHECK(condition_bit("not-a-condition") == 0);
     bool saw_display = false;
     for (const std::string_view hack : actions::hack_ids()) {
         if (hack == "ui.display-modes")

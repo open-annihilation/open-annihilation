@@ -236,7 +236,7 @@ kit::PlacedRows placed_rows(const settings::Dialog& dialog) {
 }
 
 /// Checks that a row's hint is the text, broken as the page breaks it.
-/// With no install ID, the last line is "Made at your first download".
+/// With no install ID, the last line is "Made at your first download.".
 ///
 /// @param view the row
 /// @param hint the hint
@@ -256,7 +256,7 @@ void hint_matches(
     const std::size_t expect = lines.size() + (unmade ? std::size_t{1} : std::size_t{0});
     OA_CHECK(view.hints.size() == expect);
     if (unmade && !view.hints.empty())
-        OA_CHECK(view.hints.back() == "Made at your first download");
+        OA_CHECK(view.hints.back() == "Made at your first download.");
     for (std::size_t index = 0; index < lines.size() && index < view.hints.size(); ++index) {
         if (view.hints[index] != lines[index]) {
             std::fprintf(
@@ -380,22 +380,24 @@ void rows_follow_the_registries() {
     three.scroll[static_cast<std::size_t>(Page::downloads)] = settings::scroll_limit(three);
     OA_CHECK(layout_has(three, "Install ID \u00b7 North Archive"));
 
-    // Off the main menu the page has no link. On it, REGISTRIES IN THE
-    // LIBRARY… is the last row and a click opens the Library on Registries.
+    // Off the main menu the page has no link. On it, Registries is the last
+    // row and a click on its button opens the Library on Registries.
     OA_CHECK(!control_named(none, "settings.registries-in-library").found);
     settings::Dialog linked = opened({});
     linked.library_link = true;
     const kit::PlacedRows linked_rows = placed_rows(linked);
     OA_CHECK(linked_rows.rows.size() == 3);
-    OA_CHECK(layout_has(linked, "Registries are in the Library."));
+    OA_CHECK(layout_has(linked, "Registries"));
     const kit::DisplayList linked_list = geometry::dialog_list(linked, nullptr);
     const kit::Control* link = kit::control_of(
         linked_list, kit::control_named(linked_list, "settings.registries-in-library")
     );
-    OA_CHECK(link != nullptr && link->text == "Registries in the Library…");
+    OA_CHECK(link != nullptr && link->text == "Open the Library…");
     if (link != nullptr) {
         linked.library_tab = settings::LibraryTab::mods;
-        const Point at = centre({link->rect.x, link->rect.y, link->rect.width, link->rect.height});
+        renderer::SourceRect rect{};
+        OA_CHECK(button_rect(linked, "Open the Library…", rect));
+        const Point at = centre(rect);
         OA_CHECK(click(linked, at) == DialogAction::open_library);
         OA_CHECK(linked.library_tab == settings::LibraryTab::registries);
     }
@@ -419,15 +421,15 @@ void values_show_each_state() {
     offer.install_ids[0].made = false;
     offer.install_ids[0].id_text.clear();
     dialog = opened(offer);
-    OA_CHECK(!value_has(dialog, "Made at your first download"));
-    OA_CHECK(layout_has(dialog, "Made at your first download"));
+    OA_CHECK(!value_has(dialog, "Made at your first download."));
+    OA_CHECK(layout_has(dialog, "Made at your first download."));
     OA_CHECK(placed_rows(dialog).rows.size() == 3);
 
     offer.install_ids[0].made = true;
     offer.install_ids[0].id_text = "abcd";
     dialog = opened(offer);
-    OA_CHECK(!value_has(dialog, "Made at your first download"));
-    OA_CHECK(layout_has(dialog, "Made at your first download"));
+    OA_CHECK(!value_has(dialog, "Made at your first download."));
+    OA_CHECK(layout_has(dialog, "Made at your first download."));
     OA_CHECK(placed_rows(dialog).rows.size() == 3);
 
     offer = offer_of({core_prime()});
@@ -470,7 +472,7 @@ void reset_and_empty_are_disabled_when_they_cannot_act() {
     offer.install_ids[0].made = false;
     dialog = opened(offer);
     OA_CHECK(!control_named(dialog, "settings.install-id.core-prime.reset").found);
-    OA_CHECK(layout_has(dialog, "Made at your first download"));
+    OA_CHECK(layout_has(dialog, "Made at your first download."));
     OA_CHECK(!layout_has(dialog, "Your install ID"));
 
     // EMPTY is the last row's button; the end of the scroll shows it whole.

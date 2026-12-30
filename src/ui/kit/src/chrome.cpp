@@ -37,58 +37,29 @@ bool drawable(const Canvas& canvas) noexcept {
     return can_draw(canvas);
 }
 
-/// A smooth line's width, in points, with the header's tracking. The smooth
-/// form draws the modern face even when the game's font has glyphs, and
-/// that face is wider than the game font the columns were kept for.
-///
-/// @param canvas a smooth canvas
-/// @param text the line
-/// @param tracking extra points after each character but the last
-/// @return the width; 0 when the modern fonts are not open
-int32_t smooth_header_width(const Canvas& canvas, std::string_view text, int32_t tracking) {
-    if (text.empty() || canvas.smooth.fonts == nullptr)
-        return 0;
-    // The modern look measures in points at every scale, a tracked line in
-    // its tracked type.
-    if (canvas.fonts != nullptr && modern_look(*canvas.fonts))
-        return tracked_width(*canvas.fonts, FontRole::regular, text, tracking);
-    if (tracking == 0)
-        return measure_text(canvas, FontRole::regular, text);
-    int32_t width = 0;
-    bool any = false;
-    for (std::size_t at = 0; at < text.size();) {
-        const std::size_t bytes = character_bytes(text.substr(at));
-        if (bytes == 0)
-            break;
-        if (any)
-            width += tracking;
-        width += measure_text(canvas, FontRole::regular, text.substr(at, bytes));
-        any = true;
-        at += bytes;
-    }
-    return width;
-}
-
-/// The title's right column: the columns kept for it, or, when the modern
-/// fonts stand in for the game's font wholly, the wider of that and the
-/// width they draw. A smooth canvas is measured apart from this, in
-/// draw_header, because the game font still has glyphs there.
+/// The title's right column on a crisp canvas: the wider of the columns kept
+/// for it and the width it is drawn at, in the game's font or in the modern
+/// one that stands in for it wholly. A smooth canvas is measured apart from
+/// this, in draw_header.
 int32_t title_right(const Canvas& canvas, const Rect& title, const HeaderLook& look) {
-    const bool modern_only =
-        canvas.fonts != nullptr && !std::any_of(
-                                       canvas.fonts->regular.font.glyphs.begin(),
-                                       canvas.fonts->regular.font.glyphs.end(),
-                                       [](const auto& glyph) { return glyph.has_value(); }
-                                   );
-    if (!modern_only)
-        return title.x + title.width;
-    return std::max(
-        title.x + title.width,
-        title.x +
-            modern_tracked_width(
-                *canvas.fonts, FontRole::regular, look.title, look.tracking, canvas.placement.scale
-            )
+    const int32_t kept = title.x + title.width;
+    if (canvas.fonts == nullptr)
+        return kept;
+    const bool modern_only = !std::any_of(
+        canvas.fonts->regular.font.glyphs.begin(),
+        canvas.fonts->regular.font.glyphs.end(),
+        [](const auto& glyph) { return glyph.has_value(); }
     );
+    const int32_t drawn =
+        modern_only ? modern_tracked_width(
+                          *canvas.fonts,
+                          FontRole::regular,
+                          look.title,
+                          look.tracking,
+                          canvas.placement.scale
+                      )
+                    : tracked_width(*canvas.fonts, FontRole::regular, look.title, look.tracking);
+    return std::max(kept, title.x + drawn);
 }
 
 void draw_line(
@@ -146,13 +117,12 @@ void draw_header(const Canvas& canvas, const HeaderLook& look) {
     // columns were kept for, and in the modern look Barlow Condensed at a
     // larger class's title size is too. Measure that face, or the second
     // word starts inside the title ("Open AnnihilationLibrary"). A crisp
-    // canvas in the classic look keeps the columns it was given.
+    // canvas in the classic look keeps the columns it was given, or its
+    // title's own where the game's font is wider (title_right).
     const bool smooth = canvas.smooth.painter != nullptr;
     const bool measured = smooth || (canvas.fonts != nullptr && modern_look(*canvas.fonts));
     const auto drawn_width = [&canvas, &look](std::string_view text) {
-        if (canvas.fonts != nullptr && modern_look(*canvas.fonts))
-            return tracked_width(*canvas.fonts, FontRole::regular, text, look.tracking);
-        return smooth_header_width(canvas, text, look.tracking);
+        return measure_text(canvas, FontRole::regular, text, look.tracking);
     };
     const int32_t title_span =
         measured ? std::max(look.title_width, drawn_width(look.title)) : look.title_width;
@@ -247,14 +217,17 @@ void draw_nav(const Canvas& canvas, const NavLook& look) {
             std::max(entry.rect.width - text_at - kTextMargin, int32_t{0}),
             entry.rect.height,
         };
-        if (entry.tag.has_value() && placed && entry.icon_side > 0) {
+        if ((entry.tag.has_value() || entry.icon.has_value()) && placed && entry.icon_side > 0) {
             const Rect icon{
                 entry.rect.x + entry.icon_column,
                 entry.rect.y + (entry.rect.height - entry.icon_side) / 2,
                 entry.icon_side,
                 entry.icon_side,
             };
-            draw_tag_icon(canvas, icon, *entry.tag, ink);
+            if (entry.tag.has_value())
+                draw_tag_icon(canvas, icon, *entry.tag, ink);
+            else
+                draw_state_icon(canvas, icon, *entry.icon, ink);
         } else if (entry.tag.has_value() && !placed) {
             const int32_t side = std::max(compact_metrics.regular_line - 4, int32_t{0});
             const Rect icon{

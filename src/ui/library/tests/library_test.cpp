@@ -10,6 +10,7 @@
 // with the sample numbers, the status lines, the bylines, the playing note,
 // the queue lines and every text.
 #include "oa/data/languages.hpp"
+#include "oa/formats/content_needs.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mod_profile/registry.hpp"
 #include "oa/data/mutators/verdicts.hpp"
@@ -36,6 +37,9 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
 
 namespace lib = oa::ui::library;
 namespace languages = oa::data::languages;
@@ -692,15 +696,15 @@ void test_tabs_filters_tags() {
         lib::set_tag(library, tag);
         for (const std::string_view query : {std::string_view(), std::string_view("gamma")}) {
             lib::set_query(library, query);
-            OA_CHECK(lib::filter_count(library, lib::Filter::all) == 4);
+            OA_CHECK(lib::filter_count(library, lib::Filter::all) == 5);
             OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 0);
-            OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 3);
+            OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 4);
             OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 1);
         }
     }
     lib::set_query(library, "");
     lib::set_tag(library, "");
-    OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::installed), "Installed (3)");
+    OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::installed), "Installed (4)");
     OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::newest), "New (0)");
     lib::set_tab(library, lib::Tab::updates);
     OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::all), "All (6)");
@@ -744,13 +748,16 @@ void test_tabs_filters_tags() {
     OA_CHECK_TEXT(lib::state_text(State::playing), "Playing");
 }
 
-void test_opens_on_active() {
+void test_opens_on_games() {
     lib::Inputs inputs = base_inputs();
     inputs.listings.push_back(listing(core, Kind::mod, "alpha-mod", "Alpha Mod"));
     lib::Library library;
     lib::refresh(library, inputs);
-    // A Library opens on Active, which lists no entry and selects none.
-    OA_CHECK(library.tab == lib::Tab::active);
+    // Games has its own rows and selects no package.
+    OA_CHECK(library.tab == lib::Tab::games);
+    OA_CHECK(lib::tab_count(library, lib::Tab::games) == 0);
+    OA_CHECK_TEXT(lib::tab_text(lib::Tab::games, true), "Games");
+    OA_CHECK_TEXT(lib::tab_text(lib::Tab::games, false), "Games");
     OA_CHECK(library.visible.empty() && !library.selected);
     lib::open_details(library);
     OA_CHECK(!library.details_open);
@@ -816,7 +823,7 @@ void test_new_filter() {
     };
     OA_CHECK(visible_keys(library) == newest_mods);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == lib::newest_count);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 13);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 14);
     OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::newest), "New (10)");
     // A search narrows New and leaves its count; an old one is never found there.
     lib::set_query(library, "m0");
@@ -853,6 +860,95 @@ void test_new_filter() {
     // Mods kept its own New.
     lib::set_tab(library, lib::Tab::mods);
     OA_CHECK(visible_keys(library) == newest_mods);
+}
+
+/// A single map's own dimensions take precedence over a smaller package size.
+/// Wind, tide, version numbers and a different map's size are not dimensions
+/// of the current map.
+void test_map_sizes() {
+    lib::Inputs inputs = base_inputs();
+    lib::Listing pack = listing(core, Kind::map_pack, "lake", "Lake");
+    pack.summary = "several hot springs feed an unfrozen lake. 3-28 wind, 25 tide, 10x10";
+    pack.maps = {{"Lake", 4, "9x9"}};
+    inputs.listings.push_back(pack);
+    pack.key = "islands";
+    pack.summary = "19 x 19 battle on the large coastline or on the islands at sea.";
+    pack.maps = {{"Islands", 10, "18x18"}};
+    inputs.listings.push_back(pack);
+    pack.key = "ambiguous";
+    pack.summary = "10x10 or 9x9";
+    pack.maps = {{"West", 4, "9x9"}};
+    inputs.listings.push_back(pack);
+    pack.key = "other";
+    pack.summary = "10x10 and 8x12";
+    pack.maps = {{"West", 4, "9x9"}, {"East", 4, "7x11"}};
+    inputs.listings.push_back(pack);
+    pack.key = "archipelago";
+    pack.summary = "8 x 12 Samsonseller!";
+    pack.maps = {{"Archipelago", 4, "7x11"}};
+    inputs.listings.push_back(pack);
+    inputs.map_packs.push_back(
+        {"Fixture",
+         {{"East", 4, "7x11", "Pic-Nic v2 (8 x 12 Map)"},
+          {"West", 4, "9x9", "110x100"},
+          {"Wind", 4, "16x16", "17 wind, 17 tide"}}}
+    );
+    pack.key = "version";
+    pack.summary = "Updated for 1.10x10";
+    pack.maps = {{"Version", 4, "9x9"}};
+    inputs.listings.push_back(pack);
+    const lib::Library library = built(std::move(inputs));
+    const auto& listings = library.inputs.listings;
+    OA_CHECK_TEXT(listings[0].maps.front().size, "10x10");
+    OA_CHECK_TEXT(listings[1].maps.front().size, "19x19");
+    OA_CHECK_TEXT(listings[2].maps.front().size, "9x9");
+    OA_CHECK_TEXT(listings[3].maps.front().size, "9x9");
+    OA_CHECK_TEXT(listings[4].maps.front().size, "8x12");
+    OA_CHECK_TEXT(listings[5].maps.front().size, "9x9");
+    const lib::ActiveSetup setup = lib::active_setup(library);
+    OA_CHECK(setup.maps.size() == 3);
+    if (setup.maps.size() == 3) {
+        OA_CHECK_TEXT(setup.maps[0].line, "East · 4 players · 8x12");
+        OA_CHECK_TEXT(setup.maps[1].size, "9x9");
+        OA_CHECK_TEXT(setup.maps[2].size, "16x16");
+    }
+
+    // A map may have a different local title. Either source can name its size.
+    for (const bool local : {false, true}) {
+        auto copies = base_inputs();
+        auto lake = listing(core, Kind::map_pack, "lake", "Lake");
+        lake.summary = local ? "Hot springs" : "Hot springs, 10x10";
+        lake.maps = {{"Lake", 4, "9x9", "", "lake-map"}};
+        copies.listings.push_back(lake);
+        copies.installed.push_back(installed(core, Kind::map_pack, "lake", "Lake"));
+        copies.map_packs.push_back(
+            {"Lake",
+             {{"Springs", 4, "9x9", local ? "10x10" : "Water", "lake-map"}},
+             "lake",
+             std::string(core)}
+        );
+        auto matched = built(copies);
+        lib::set_tab(matched, lib::Tab::maps);
+        const auto list = lib::library_layout(
+            matched, {}, screen_fixture::frames()[2].frame, {}, oa::ui::kit::olive_tones
+        );
+        OA_CHECK(std::any_of(list.items.begin(), list.items.end(), [](const auto& item) {
+            return item.text == "4 players · 10x10";
+        }));
+        const auto active = lib::active_setup(matched);
+        OA_CHECK(active.maps.size() == 1);
+        if (!active.maps.empty())
+            OA_CHECK_TEXT(active.maps.front().line, "Springs · 4 players · 10x10");
+
+        // Contradictory descriptions should not change either copy.
+        if (local)
+            copies.listings.front().summary = "8x12";
+        else
+            copies.map_packs.front().maps.front().description = "8x12";
+        lib::refresh(matched, std::move(copies));
+        OA_CHECK_TEXT(matched.inputs.listings.front().maps.front().size, "9x9");
+        OA_CHECK_TEXT(matched.inputs.map_packs.front().maps.front().size, "9x9");
+    }
 }
 
 void test_active_setup() {
@@ -1399,6 +1495,46 @@ void test_facts() {
         OA_CHECK(from->mark == Mark::none);
     }
 
+    // A mod that carries graphics packs says how many, after its rules.
+    for (lib::Installed& held : inputs.installed)
+        if (held.kind == Kind::mod && held.key == "fixture-mod")
+            held.bundled_packages = 2;
+    lib::refresh(library, inputs);
+    list = facts_now();
+    labels.clear();
+    for (const lib::Fact& item : list)
+        labels.push_back(item.long_label);
+    OA_CHECK(
+        labels == std::vector<std::string>(
+                      {"Installed",
+                       "Latest",
+                       "Author",
+                       "Size",
+                       "Base",
+                       "Needs",
+                       "Hacks",
+                       "Rules",
+                       "Graphics",
+                       "From"}
+                  )
+    );
+    if (const lib::Fact* graphics = fact(list, "Graphics"))
+        OA_CHECK_TEXT(graphics->long_value, "2 graphics packs");
+    for (lib::Installed& held : inputs.installed)
+        if (held.kind == Kind::mod && held.key == "fixture-mod")
+            held.bundled_packages = 1;
+    lib::refresh(library, inputs);
+    list = facts_now();
+    if (const lib::Fact* graphics = fact(list, "Graphics"))
+        OA_CHECK_TEXT(graphics->long_value, "1 graphics pack");
+    OA_CHECK(fact(list, "Graphics") != nullptr);
+    for (lib::Installed& held : inputs.installed)
+        if (held.kind == Kind::mod && held.key == "fixture-mod")
+            held.bundled_packages = 0;
+    lib::refresh(library, inputs);
+    list = facts_now();
+    OA_CHECK(fact(list, "Graphics") == nullptr);
+
     // An update that changes the rules says so, and which saved games stop loading.
     inputs.updates[0].to_rules = new_rules;
     inputs.updates[0].rules = lib::UpdateNote::Rules::changes;
@@ -1574,6 +1710,10 @@ void test_status_lines_and_bylines() {
     lib::Listing named = listing(core, Kind::mod, "named", "Named");
     named.author = "Fixture Author";
     inputs.listings.push_back(named);
+    // A listing without a registry does not give a local entry a byline.
+    lib::Entry local;
+    local.listing = &named;
+    OA_CHECK_TEXT(lib::byline(local), "");
     lib::Listing unnamed = listing(core, Kind::mod, "unnamed", "Unnamed");
     unnamed.author.clear();
     unnamed.publisher.clear();
@@ -1800,6 +1940,14 @@ void test_texts() {
     OA_CHECK_TEXT(lib::progress_text(19083674, 64 * mib), "18.2 of 64.0 MB");
     OA_CHECK_TEXT(lib::progress_text(512, 900 * 1024), "1 of 900 KB");
     OA_CHECK_TEXT(lib::progress_text(50 * mib, 188 * mib), "50 of 188 MB");
+    OA_CHECK_TEXT(lib::refusal_text("Too large.", 0, 0), "Too large.");
+    OA_CHECK_TEXT(
+        lib::refusal_text("Too large.", 84305510, 64 * mib), "Too large. (80.4 MB / 64.0 MB)"
+    );
+    OA_CHECK_TEXT(lib::refusal_text("Too large.", 0, 64 * mib), "Too large. (> 64.0 MB)");
+    OA_CHECK_TEXT(
+        lib::refusal_text("Too large.", 64 * mib + 1, 64 * mib), "Too large. (> 64.0 MB)"
+    );
 
     OA_CHECK_TEXT(lib::age_text(-5), "just now");
     OA_CHECK_TEXT(lib::age_text(59), "just now");
@@ -1887,31 +2035,31 @@ void test_registry_texts() {
     built.packages = 218;
     built.checked_ago = 4 * 60;
     OA_CHECK_TEXT(lib::registry_subtitle(built), "218 packages");
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "refreshed 4 min ago");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Refreshed 4 min ago");
     built.checked_ago.reset();
     OA_CHECK_TEXT(lib::registry_subtitle(built), "218 packages");
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "never refreshed");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Never refreshed");
     built.checked_ago = 2 * 3600;
     built.unreachable = true;
     OA_CHECK_TEXT(lib::registry_subtitle(built), "218 packages");
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "couldn't reach · 2 h ago");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Couldn't reach · 2 h ago");
     built.checked_ago.reset();
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "couldn't reach");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Couldn't reach");
     built.checked_ago = 2 * 86400;
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "couldn't reach · 2 days ago");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Couldn't reach · 2 days ago");
 
     lib::Registry added;
     added.address = "maps.example.org";
     added.packages = 31;
     OA_CHECK_TEXT(lib::registry_subtitle(added), "31 packages · not reviewed");
-    OA_CHECK_TEXT(lib::registry_refresh_line(added), "never refreshed");
+    OA_CHECK_TEXT(lib::registry_refresh_line(added), "Never refreshed");
     added.mirrors = 2;
     OA_CHECK_TEXT(lib::registry_subtitle(added), "31 packages · not reviewed · 2 mirrors");
     added.mirrors = 1;
     added.unreachable = true;
     added.checked_ago = 60;
     OA_CHECK_TEXT(lib::registry_subtitle(added), "31 packages · not reviewed · 1 mirror");
-    OA_CHECK_TEXT(lib::registry_refresh_line(added), "couldn't reach · 1 min ago");
+    OA_CHECK_TEXT(lib::registry_refresh_line(added), "Couldn't reach · 1 min ago");
     added = {};
     added.address = "192.168.1.20";
     added.packages = 1;
@@ -2051,8 +2199,8 @@ void test_base_game() {
     // No package: it is first, marked PLAYING, and offers no action.
     const lib::Library none = built({});
     OA_CHECK(visible_keys(none) == Keys({"@base-game@"}));
-    OA_CHECK(lib::filter_count(none, lib::Filter::all) == 0);
-    OA_CHECK(lib::filter_count(none, lib::Filter::installed) == 0);
+    OA_CHECK(lib::filter_count(none, lib::Filter::all) == 1);
+    OA_CHECK(lib::filter_count(none, lib::Filter::installed) == 1);
     OA_CHECK(lib::filter_count(none, lib::Filter::newest) == 0);
     OA_CHECK(lib::filter_count(none, lib::Filter::updates) == 0);
     OA_CHECK(lib::update_count(none) == 0);
@@ -2135,7 +2283,7 @@ void test_base_game() {
     OA_CHECK(clashes == 1);
 
     // First under All and Installed. Absent from New, Updates, Maps, Active and Registries.
-    // Never counted. A search of its name keeps it first, ahead of a name that also matches.
+    // A search of its name keeps it first, ahead of a name that also matches.
     inputs = base_inputs();
     lib::Listing dated = listing(core, Kind::mod, "dated", "Dated Mod");
     dated.published = "2026-10-01";
@@ -2148,8 +2296,8 @@ void test_base_game() {
     inputs.updates.push_back(update(core, Kind::mod, "dated"));
     library = built(std::move(inputs));
     OA_CHECK(visible_keys(library).front() == "@base-game@");
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 2);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 1);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 3);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 2);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 1);
     OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 1);
     OA_CHECK(lib::update_count(library) == 1);
@@ -2226,9 +2374,9 @@ void test_built_in_languages() {
     all_rows.push_back("zh-Hans@fixture-core");
     all_rows.push_back("xx@fixture-core");
     OA_CHECK(visible_keys(library) == all_rows);
-    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 2);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 2);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 7);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 7);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 6);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 0);
     OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 0);
 
@@ -2239,7 +2387,7 @@ void test_built_in_languages() {
         OA_CHECK(english->state == State::playing);
         OA_CHECK_TEXT(lib::entry_name(*english), "English");
         OA_CHECK(lib::entry_summary(*english).empty());
-        OA_CHECK_TEXT(lib::status_line(library, *english), "Built into the game");
+        OA_CHECK_TEXT(lib::status_line(library, *english), "Menus and game text.");
         OA_CHECK(lib::facts(library, *english).empty());
         OA_CHECK(actions_of(library, *english).empty());
     }
@@ -2247,7 +2395,7 @@ void test_built_in_languages() {
         OA_CHECK(german->state == State::installed);
         OA_CHECK_TEXT(lib::entry_name(*german), "Deutsch");
         OA_CHECK_TEXT(lib::entry_summary(*german), "German");
-        OA_CHECK_TEXT(lib::status_line(library, *german), "Built into the game");
+        OA_CHECK_TEXT(lib::status_line(library, *german), "Menus and game text.");
         OA_CHECK(lib::facts(library, *german).empty());
         OA_CHECK(actions_of(library, *german) == Buttons({{Action::use_now, true}}));
         OA_CHECK_TEXT(lib::entry_actions(library, *german).front().text, "Use now");
@@ -2340,7 +2488,7 @@ void test_built_in_languages() {
                 {{Action::use_now, true}, {Action::uninstall, true}, {Action::open_folder, true}}
             )
         );
-    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 2);
+    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 7);
     OA_CHECK_TEXT(lib::action_text(Action::use_now), "Use now");
 }
 
@@ -2358,14 +2506,14 @@ void test_tab_counts() {
     lib::set_tag(library, "missing");
     lib::set_query(library, "nothing-matches");
     OA_CHECK(lib::tab_count(library, lib::Tab::active) == 0);
-    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 2);
+    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 3);
     OA_CHECK(lib::tab_count(library, lib::Tab::maps) == 1);
     OA_CHECK(lib::tab_count(library, lib::Tab::mutators) == 0);
-    OA_CHECK(lib::tab_count(library, lib::Tab::brains) == 0);
-    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::brains) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 6);
     OA_CHECK(lib::tab_count(library, lib::Tab::updates) == lib::update_count(library));
     OA_CHECK(lib::tab_count(library, lib::Tab::registries) == 2);
-    // Base Game is not a mod: Mods' count leaves it out.
+    // The first row on Mods is No Mod, before the two packages.
     OA_CHECK(lib::find_entry(library, lib::base_game_id()) != nullptr);
 }
 
@@ -2404,9 +2552,9 @@ void test_added_package_count() {
     listed.playing_mod = lib::PlayingMod{"Basalt", "2.1", std::nullopt};
     // Bundles copied from an installation are the player's game, not added
     // packages; an expansion a registry delivered is.
-    listed.content.copied = {"totala", "totala-demo", "cavedog-units", "campaign"};
+    listed.content.copied = {"totala", "totala-demo", developer_units_id, "campaign"};
     OA_CHECK(lib::added_package_count(listed) == 4);
-    listed.content.downloaded = {"cavedog-units"};
+    listed.content.downloaded = {developer_units_id};
     OA_CHECK(lib::added_package_count(listed) == 5);
     listed.installed.push_back(
         installed(core, Kind::mutator, "counted-mutator", "Counted Mutator")
@@ -2481,12 +2629,12 @@ void test_tabs_list_what_their_counts_hold() {
 
     lib::set_tab(library, lib::Tab::mods);
     lib::set_filter(library, lib::Filter::installed);
-    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 2);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 3);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 2);
     OA_CHECK(visible_keys(library) == Keys({"@base-game@", "alpha-mod@fixture-core"}));
     OA_CHECK(library.tag == "translation");
     lib::set_filter(library, lib::Filter::all);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 2);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 3);
     OA_CHECK(
         visible_keys(library) ==
         Keys({"@base-game@", "alpha-mod@fixture-core", "ridge@fixture-core"})
@@ -2501,7 +2649,7 @@ void test_tabs_list_what_their_counts_hold() {
     lib::set_tag(library, "balance");
     lib::set_tab(library, lib::Tab::languages);
     OA_CHECK(library.tag == "balance");
-    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 6);
     Keys language_rows = built_in_language_rows();
     language_rows.push_back("zh-hans@fixture-core");
     OA_CHECK(visible_keys(library) == language_rows);
@@ -2520,8 +2668,8 @@ void test_tabs_list_what_their_counts_hold() {
     lib::set_filter(library, lib::Filter::installed);
     lib::set_query(library, "zzz");
     OA_CHECK(library.visible.empty());
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 1);
-    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 2);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 2);
+    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 3);
     lib::set_query(library, "");
     // balance is offered by the installed mod, so the base game stays out.
     OA_CHECK(visible_keys(library) == Keys({"alpha-mod@fixture-core"}));
@@ -2672,10 +2820,10 @@ void test_expansion_pills() {
     OA_CHECK(!holds_id(library.content.expansions, "campaign"));
     OA_CHECK(!holds_id(library.content.expansions, "core-contingency"));
 
-    inputs.content.copied = {"campaign", "cavedog-units"};
+    inputs.content.copied = {"campaign", developer_units_id};
     inputs.content.enabled = {};
     lib::refresh(library, inputs);
-    const lib::ContentPress refused = lib::press_expansion(library, "cavedog-units");
+    const lib::ContentPress refused = lib::press_expansion(library, developer_units_id);
     OA_CHECK(refused.kind == lib::ContentPressKind::none);
     OA_CHECK(!library.content.edited);
 
@@ -2765,10 +2913,10 @@ std::string_view ukrainian_bundles(void*, std::string_view english) {
         return "Кампанія";
     if (english == "Music")
         return "Музика";
-    if (english == "Cavedog units")
-        return "Підрозділи Cavedog";
-    if (english == "Cavedog tilesets")
-        return "Набори тайлів Cavedog";
+    if (english == "Units from the developer")
+        return "Підрозділи від розробника";
+    if (english == "Tilesets from the developer")
+        return "Набори тайлів від розробника";
     return english;
 }
 
@@ -2777,8 +2925,10 @@ std::string_view ukrainian_bundles(void*, std::string_view english) {
 void test_expansion_names_translated() {
     lib::Inputs inputs;
     inputs.content.base_id = "totala";
-    inputs.content.copied = {"totala", "campaign", "music", "cavedog-units", "cavedog-tilesets"};
-    inputs.content.enabled = {"campaign", "music", "cavedog-tilesets"};
+    inputs.content.copied = {
+        "totala", "campaign", "music", developer_units_id, developer_tilesets_id
+    };
+    inputs.content.enabled = {"campaign", "music", developer_tilesets_id};
     lib::Library library;
     library.text.shown = ukrainian_bundles;
     lib::refresh(library, inputs);
@@ -2786,14 +2936,14 @@ void test_expansion_names_translated() {
     const lib::ActiveContent face = lib::active_content(library);
     const lib::ExpansionPill* campaign = pill_of(face, "campaign");
     const lib::ExpansionPill* music = pill_of(face, "music");
-    const lib::ExpansionPill* units = pill_of(face, "cavedog-units");
-    const lib::ExpansionPill* tilesets = pill_of(face, "cavedog-tilesets");
+    const lib::ExpansionPill* units = pill_of(face, developer_units_id);
+    const lib::ExpansionPill* tilesets = pill_of(face, developer_tilesets_id);
     OA_CHECK(campaign != nullptr && campaign->text == "Кампанія");
     OA_CHECK(music != nullptr && music->text == "Музика");
-    OA_CHECK(units != nullptr && units->text == "Підрозділи Cavedog");
-    OA_CHECK(tilesets != nullptr && tilesets->text == "Набори тайлів Cavedog");
+    OA_CHECK(units != nullptr && units->text == "Підрозділи від розробника");
+    OA_CHECK(tilesets != nullptr && tilesets->text == "Набори тайлів від розробника");
     for (const lib::ExpansionPill& pill : face.pills)
-        OA_CHECK(pill.text.find("Cavedog units") == std::string::npos);
+        OA_CHECK(pill.text.find("Units from the developer") == std::string::npos);
 
     // The hint after a press names the expansion in the language.
     OA_CHECK(lib::press_expansion(library, "campaign").kind == lib::ContentPressKind::redraw);
@@ -2809,7 +2959,7 @@ void test_expansion_names_translated() {
         saw_retail = true;
         OA_CHECK(
             row.expansions ==
-            std::vector<std::string>({"Кампанія", "Музика", "Набори тайлів Cavedog"})
+            std::vector<std::string>({"Кампанія", "Музика", "Набори тайлів від розробника"})
         );
     }
     OA_CHECK(saw_retail);
@@ -2852,14 +3002,14 @@ void test_expansion_download() {
     inputs.registries = {built_in, added};
 
     lib::DownloadableExpansion units;
-    units.id = "cavedog-units";
+    units.id = developer_units_id;
     units.registry = std::string(core);
-    units.name = "Cavedog units";
+    units.name = "Units from the developer";
     units.extends = {"totala"};
     lib::DownloadableExpansion from_added = units;
     from_added.registry = std::string(example);
     lib::DownloadableExpansion nowhere;
-    nowhere.id = "cavedog-units";
+    nowhere.id = developer_units_id;
     nowhere.registry = std::string(core);
     nowhere.extends = {};
     inputs.downloadable_expansions = {nowhere, from_added, units};
@@ -2867,10 +3017,10 @@ void test_expansion_download() {
     lib::Library library;
     lib::refresh(library, inputs);
     const lib::ActiveContent offered = lib::active_content(library);
-    const lib::ExpansionPill* units_pill = pill_of(offered, "cavedog-units");
+    const lib::ExpansionPill* units_pill = pill_of(offered, developer_units_id);
     const lib::ExpansionPill* tactics = pill_of(offered, "battle-tactics");
     OA_CHECK(units_pill != nullptr && units_pill->face == lib::ExpansionFace::off);
-    OA_CHECK(units_pill != nullptr && units_pill->text == "Cavedog units");
+    OA_CHECK(units_pill != nullptr && units_pill->text == "Units from the developer");
     OA_CHECK(units_pill != nullptr && units_pill->arrow == lib::ExpansionArrow::get);
     OA_CHECK(units_pill != nullptr && units_pill->arrow_enabled);
     OA_CHECK(units_pill != nullptr && units_pill->download_registry == core);
@@ -2882,58 +3032,60 @@ void test_expansion_download() {
     OA_CHECK(add.kind == lib::ContentPressKind::add);
     OA_CHECK(!holds_id(library.content.expansions, "battle-tactics"));
 
-    const lib::ContentPress got = lib::press_expansion(library, "cavedog-units");
+    const lib::ContentPress got = lib::press_expansion(library, developer_units_id);
     OA_CHECK(got.kind == lib::ContentPressKind::download);
-    OA_CHECK(got.expansion == "cavedog-units");
+    OA_CHECK(got.expansion == developer_units_id);
     OA_CHECK(got.registry == core);
-    OA_CHECK(holds_id(library.content.downloads, "cavedog-units"));
+    OA_CHECK(holds_id(library.content.downloads, developer_units_id));
     OA_CHECK(!library.content.edited);
     OA_CHECK(!library.content.applied);
-    OA_CHECK(!holds_id(library.content.expansions, "cavedog-units"));
+    OA_CHECK(!holds_id(library.content.expansions, developer_units_id));
 
     lib::Inputs queued_inputs = library.inputs;
-    lib::QueueItem downloading = queued(core, "cavedog-units", "Cavedog units", Phase::downloading);
+    lib::QueueItem downloading =
+        queued(core, developer_units_id, "Old catalogue label", Phase::downloading);
     downloading.expansion = true;
     downloading.done_bytes = 19083674;
     downloading.total_bytes = 64 * mib;
     queued_inputs.queue.push_back(downloading);
     lib::refresh(library, queued_inputs);
-    OA_CHECK(holds_id(library.content.downloads, "cavedog-units"));
+    OA_CHECK(holds_id(library.content.downloads, developer_units_id));
     const lib::ActiveContent busy_face = lib::active_content(library);
-    const lib::ExpansionPill* busy = pill_of(busy_face, "cavedog-units");
+    const lib::ExpansionPill* busy = pill_of(busy_face, developer_units_id);
     OA_CHECK(busy != nullptr && busy->arrow == lib::ExpansionArrow::cancel && busy->arrow_enabled);
     OA_CHECK(lib::active_content(library).hint.find("Downloading") != std::string::npos);
     OA_CHECK(lib::queue_lines(library).first.find("Downloading") != std::string::npos);
-    OA_CHECK(lib::queue_lines(library).first.find("Cavedog units") != std::string::npos);
+    OA_CHECK(lib::queue_lines(library).first.find("Units from the developer") != std::string::npos);
 
-    const lib::ContentPress stopped = lib::press_expansion(library, "cavedog-units");
+    const lib::ContentPress stopped = lib::press_expansion(library, developer_units_id);
     OA_CHECK(stopped.kind == lib::ContentPressKind::cancel_download);
     OA_CHECK(stopped.registry == core);
-    OA_CHECK(!holds_id(library.content.downloads, "cavedog-units"));
+    OA_CHECK(!holds_id(library.content.downloads, developer_units_id));
 
     lib::Inputs failed_inputs = library.inputs;
     failed_inputs.queue.clear();
-    lib::QueueItem failed = queued(core, "cavedog-units", "Cavedog units", Phase::failed);
+    lib::QueueItem failed =
+        queued(core, developer_units_id, "Units from the developer", Phase::failed);
     failed.expansion = true;
     failed.retryable = true;
     failed.problem = "The server could not be reached";
     failed_inputs.queue.push_back(failed);
     lib::refresh(library, failed_inputs);
     const lib::ActiveContent again_face = lib::active_content(library);
-    const lib::ExpansionPill* again = pill_of(again_face, "cavedog-units");
+    const lib::ExpansionPill* again = pill_of(again_face, developer_units_id);
     OA_CHECK(again != nullptr && again->arrow == lib::ExpansionArrow::retry);
-    const lib::ContentPress retried = lib::press_expansion(library, "cavedog-units");
+    const lib::ContentPress retried = lib::press_expansion(library, developer_units_id);
     OA_CHECK(retried.kind == lib::ContentPressKind::retry_download);
-    OA_CHECK(holds_id(library.content.downloads, "cavedog-units"));
+    OA_CHECK(holds_id(library.content.downloads, developer_units_id));
 
     lib::Inputs stuck_inputs = library.inputs;
     stuck_inputs.queue[0].retryable = false;
     lib::refresh(library, stuck_inputs);
     const lib::ActiveContent stuck_face = lib::active_content(library);
-    const lib::ExpansionPill* stuck = pill_of(stuck_face, "cavedog-units");
+    const lib::ExpansionPill* stuck = pill_of(stuck_face, developer_units_id);
     OA_CHECK(stuck != nullptr && !stuck->arrow);
     OA_CHECK(lib::active_content(library).hint == "The server could not be reached");
-    OA_CHECK(lib::press_expansion(library, "cavedog-units").kind == lib::ContentPressKind::none);
+    OA_CHECK(lib::press_expansion(library, developer_units_id).kind == lib::ContentPressKind::none);
 
     lib::Inputs during = library.inputs;
     during.queue[0].phase = Phase::downloading;
@@ -2941,7 +3093,7 @@ void test_expansion_download() {
     during.in_match = true;
     lib::refresh(library, during);
     OA_CHECK(
-        lib::press_expansion(library, "cavedog-units").kind ==
+        lib::press_expansion(library, developer_units_id).kind ==
         lib::ContentPressKind::cancel_download
     );
     library.content.downloads.clear();
@@ -2949,7 +3101,7 @@ void test_expansion_download() {
     during.content.locked = true;
     during.queue.clear();
     lib::refresh(library, during);
-    OA_CHECK(lib::press_expansion(library, "cavedog-units").kind == lib::ContentPressKind::none);
+    OA_CHECK(lib::press_expansion(library, developer_units_id).kind == lib::ContentPressKind::none);
 
     lib::Inputs quiet = library.inputs;
     quiet.content.locked = false;
@@ -2959,10 +3111,10 @@ void test_expansion_download() {
     library.content.downloads.clear();
     lib::refresh(library, quiet);
     const lib::ActiveContent off_face = lib::active_content(library);
-    const lib::ExpansionPill* off = pill_of(off_face, "cavedog-units");
+    const lib::ExpansionPill* off = pill_of(off_face, developer_units_id);
     OA_CHECK(off != nullptr && off->arrow == lib::ExpansionArrow::get && !off->arrow_enabled);
     OA_CHECK(lib::active_content(library).hint.find("Downloads from") != std::string::npos);
-    OA_CHECK(lib::press_expansion(library, "cavedog-units").kind == lib::ContentPressKind::none);
+    OA_CHECK(lib::press_expansion(library, developer_units_id).kind == lib::ContentPressKind::none);
 
     // The copy arrived without the expansions it needs. The pill stays off.
     lib::Inputs short_copy = library.inputs;
@@ -2971,29 +3123,29 @@ void test_expansion_download() {
     short_copy.queue.clear();
     lib::refresh(library, short_copy);
     OA_CHECK(
-        lib::press_expansion(library, "cavedog-units").kind == lib::ContentPressKind::download
+        lib::press_expansion(library, developer_units_id).kind == lib::ContentPressKind::download
     );
-    short_copy.content.copied = {"cavedog-units"};
+    short_copy.content.copied = {developer_units_id};
     lib::refresh(library, short_copy);
     OA_CHECK(!library.content.edited);
-    OA_CHECK(!holds_id(library.content.downloads, "cavedog-units"));
-    OA_CHECK(!holds_id(library.content.expansions, "cavedog-units"));
+    OA_CHECK(!holds_id(library.content.downloads, developer_units_id));
+    OA_CHECK(!holds_id(library.content.expansions, developer_units_id));
     const lib::ActiveContent unmet_face = lib::active_content(library);
-    const lib::ExpansionPill* unmet = pill_of(unmet_face, "cavedog-units");
+    const lib::ExpansionPill* unmet = pill_of(unmet_face, developer_units_id);
     OA_CHECK(unmet != nullptr && unmet->face == lib::ExpansionFace::off && !unmet->arrow);
 
     lib::Library arriving;
     lib::Inputs copied = inputs;
     lib::refresh(arriving, copied);
     OA_CHECK(
-        lib::press_expansion(arriving, "cavedog-units").kind == lib::ContentPressKind::download
+        lib::press_expansion(arriving, developer_units_id).kind == lib::ContentPressKind::download
     );
-    copied.content.copied = {"campaign", "core-contingency", "cavedog-units"};
+    copied.content.copied = {"campaign", "core-contingency", developer_units_id};
     lib::refresh(arriving, copied);
     const lib::ActiveContent on_face = lib::active_content(arriving);
-    const lib::ExpansionPill* on = pill_of(on_face, "cavedog-units");
+    const lib::ExpansionPill* on = pill_of(on_face, developer_units_id);
     OA_CHECK(on != nullptr && on->face == lib::ExpansionFace::on && !on->arrow);
-    OA_CHECK(holds_id(arriving.content.expansions, "cavedog-units"));
+    OA_CHECK(holds_id(arriving.content.expansions, developer_units_id));
     OA_CHECK(holds_id(arriving.content.expansions, "campaign"));
     OA_CHECK(holds_id(arriving.content.expansions, "core-contingency"));
     OA_CHECK(arriving.content.edited);
@@ -3002,22 +3154,49 @@ void test_expansion_download() {
         lib::active_content(arriving).hint.find("turns on when the Library closes") !=
         std::string::npos
     );
-    OA_CHECK(!holds_id(arriving.content.downloads, "cavedog-units"));
+    OA_CHECK(!holds_id(arriving.content.downloads, developer_units_id));
 
     // A queue item for the expansion is not a mod row, even when a mod shares its key.
     lib::Inputs collided = copied;
     collided.content.copied.clear();
     collided.content.enabled.clear();
-    lib::Listing same_key = listing(core, Kind::mod, "cavedog-units", "Not the expansion");
+    lib::Listing same_key = listing(core, Kind::mod, developer_units_id, "Not the expansion");
     collided.listings.push_back(same_key);
-    lib::QueueItem row = queued(core, "cavedog-units", "Cavedog units", Phase::downloading);
+    lib::QueueItem row =
+        queued(core, developer_units_id, "Units from the developer", Phase::downloading);
     row.expansion = true;
     collided.queue = {row};
     lib::Library rows;
     lib::refresh(rows, std::move(collided));
-    const lib::Entry* entry = at(rows, core, Kind::mod, "cavedog-units");
+    const lib::Entry* entry = at(rows, core, Kind::mod, developer_units_id);
     OA_CHECK(entry != nullptr && entry->queued == nullptr);
-    OA_CHECK(lib::queue_lines(rows).first.find("Cavedog units") != std::string::npos);
+    OA_CHECK(lib::queue_lines(rows).first.find("Units from the developer") != std::string::npos);
+}
+
+/// Only the two renamed expansions take a new queue label. Other downloads
+/// keep the catalogue name, even a mod sharing an expansion's key.
+void test_expansion_queue_names() {
+    lib::Inputs inputs;
+    inputs.queue = {
+        queued(core, developer_tilesets_id, "Old tilesets", Phase::downloading),
+        queued(core, developer_units_id, "Old units", Phase::downloading),
+        queued(core, "campaign", "Campaign download", Phase::downloading),
+        queued(core, developer_units_id, "A separate mod", Phase::downloading),
+    };
+    inputs.queue[0].expansion = true;
+    inputs.queue[1].expansion = true;
+    inputs.queue[2].expansion = true;
+    lib::Library library;
+    library.text.shown = ukrainian_bundles;
+    lib::refresh(library, std::move(inputs));
+    const auto& queue = library.inputs.queue;
+    OA_CHECK(queue.size() == 4);
+    if (queue.size() == 4) {
+        OA_CHECK_TEXT(queue[0].name, "Набори тайлів від розробника");
+        OA_CHECK_TEXT(queue[1].name, "Підрозділи від розробника");
+        OA_CHECK_TEXT(queue[2].name, "Campaign download");
+        OA_CHECK_TEXT(queue[3].name, "A separate mod");
+    }
 }
 
 /// The base game chooser marks a game and keeps the choice on the draft.
@@ -3049,8 +3228,10 @@ void test_base_chooser() {
     const lib::BaseOpen opened = lib::open_base_chooser(library);
     OA_CHECK(opened.opened && library.chooser.open);
     OA_CHECK(library.chooser.marked == "totala");
+    OA_CHECK(library.chooser.rows.size() == 2);
     bool saw_demo = false;
     for (const lib::BaseGameRow& row : library.chooser.rows) {
+        OA_CHECK(row.id != "kingdoms" && row.id != "kingdoms-demo");
         if (row.id == "totala") {
             OA_CHECK(row.state == lib::BaseGameState::in_use && row.marked);
             OA_CHECK(row.badge == &*library.inputs.base_game_badge);
@@ -3168,7 +3349,12 @@ void test_base_chooser_through_refresh() {
     OA_CHECK(!library.chooser.rows.empty());
     for (const lib::BaseGameRow& row : library.chooser.rows) {
         OA_CHECK(row.marked == (row.id == "totala-demo"));
-        OA_CHECK(row.badge == &*library.inputs.base_game_badge);
+        // The stored picture is Total Annihilation's. The other titles keep
+        // their letters until a picture of their own arrives.
+        if (row.id == "totala" || row.id == "totala-demo")
+            OA_CHECK(row.badge == &*library.inputs.base_game_badge);
+        else
+            OA_CHECK(row.badge == nullptr);
     }
 
     // USE THIS GAME still asks for the demo's installer.
@@ -4342,12 +4528,13 @@ void test_command_line_lock() {
 }
 
 void test_mutators() {
-    // Replays sits second, under Active. Mutators sits between Maps and
+    // Replays sits third, under Active. Mutators sits between Maps and
     // Brains, Brains between Mutators and Keys, and Keys between Brains and
     // Languages. Updates still opens on Updates; Mutators, Brains and Keys
     // open on All. Each of those tabs keeps its full word.
-    OA_CHECK(lib::tab_total == 10);
+    OA_CHECK(lib::tab_total == 12);
     const lib::Tab order[] = {
+        lib::Tab::games,
         lib::Tab::active,
         lib::Tab::replays,
         lib::Tab::mods,
@@ -4356,6 +4543,7 @@ void test_mutators() {
         lib::Tab::brains,
         lib::Tab::keys,
         lib::Tab::languages,
+        lib::Tab::graphics,
         lib::Tab::updates,
         lib::Tab::registries,
     };
@@ -4368,6 +4556,7 @@ void test_mutators() {
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::brains)] == lib::Filter::all);
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::keys)] == lib::Filter::all);
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::languages)] == lib::Filter::all);
+    OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::graphics)] == lib::Filter::all);
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::updates)] == lib::Filter::updates);
     OA_CHECK(fresh.filters[static_cast<std::size_t>(lib::Tab::registries)] == lib::Filter::all);
     OA_CHECK_TEXT(lib::tab_text(lib::Tab::mutators, false), "Mutators");
@@ -4720,7 +4909,7 @@ void test_brains() {
         OA_CHECK_TEXT(lib::entry_name(*built_in), "Built-in computer player");
         OA_CHECK_TEXT(
             lib::entry_summary(*built_in),
-            "Open Annihilation's own computer player. It plays as Total Annihilation's does."
+            "Open Annihilation's own computer player. It plays as the original game's does."
         );
     }
 
@@ -4764,9 +4953,9 @@ void test_brains() {
                                      "ridge-raider@fixture-core",
                                  })
     );
-    OA_CHECK(lib::tab_count(library, lib::Tab::brains) == 5);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 5);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 3);
+    OA_CHECK(lib::tab_count(library, lib::Tab::brains) == 6);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 6);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 4);
     OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 1);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 2);
     lib::set_filter(library, lib::Filter::newest);
@@ -4820,7 +5009,7 @@ void test_brains() {
             OA_CHECK(action != Action::use_by_default);
         }
     }
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 5);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 6);
     inputs.default_brain = "missing-brain";
     lib::refresh(library, inputs);
     lib::set_tab(library, lib::Tab::brains);
@@ -4877,7 +5066,7 @@ bool has_action(const std::vector<std::pair<Action, bool>>& actions, Action want
     return false;
 }
 
-/// The Keys tab: OA default first and left out of every count, the package
+/// The Keys tab: OA default first and counted with the layouts, the package
 /// states, fit as information, the use question and the Active tile.
 void test_keys() {
     using Buttons = std::vector<std::pair<Action, bool>>;
@@ -4992,9 +5181,11 @@ void test_keys() {
                                      "ridge-keys@fixture-core",
                                  })
     );
-    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == 5);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 5);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 3);
+    // The counts are the rows a player sees, OA default's among them.
+    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == library.visible.size());
+    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == 6);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 6);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 4);
     OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 1);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 2);
     lib::set_filter(library, lib::Filter::newest);
@@ -5279,7 +5470,7 @@ void test_keys() {
         OA_CHECK(again.has_value() && again->for_mod);
         lib::close_key_use(library);
     }
-    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == 5);
+    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == 6);
 
     lib::set_tab(library, lib::Tab::active);
     lib::ActiveSetup playing = lib::active_setup(library);
@@ -5585,6 +5776,8 @@ void test_mutator_details() {
     walls.mutator->works_with.push_back({"ridge", {}, "Ridge"});
     listed_inputs.listings.push_back(std::move(walls));
     lib::Listing bare = listing(core, Kind::mutator, "bare", "Bare");
+    bare.version = "1";
+    bare.revision = 0;
     bare.homepage.clear();
     bare.requires_engine.clear();
     bare.mutator = lib::MutatorFacts{};
@@ -5595,7 +5788,7 @@ void test_mutator_details() {
     const lib::Entry* fast = at(listed_library, core, Kind::mutator, "fast-builders");
     OA_CHECK(fast != nullptr);
     if (fast != nullptr) {
-        OA_CHECK(lib::status_line(listed_library, *fast) == "Not installed · 2.0 · rev 1");
+        OA_CHECK(lib::status_line(listed_library, *fast) == "Not installed · version 2.0 · rev 1");
         OA_CHECK(fast->not_compatible);
         OA_CHECK(fast->can_act);
         const std::vector<lib::Fact> facts = lib::facts(listed_library, *fast);
@@ -5698,6 +5891,7 @@ void test_mutator_details() {
     const lib::Entry* bare_entry = at(listed_library, core, Kind::mutator, "bare");
     OA_CHECK(bare_entry != nullptr);
     if (bare_entry != nullptr) {
+        OA_CHECK_TEXT(lib::status_line(listed_library, *bare_entry), "Not installed · version 1");
         const std::vector<std::string> labels = fact_labels(listed_library, *bare_entry);
         OA_CHECK(fact(lib::facts(listed_library, *bare_entry), "Options") == nullptr);
         OA_CHECK(fact(lib::facts(listed_library, *bare_entry), "Changes") == nullptr);
@@ -5756,7 +5950,7 @@ void test_mutator_details() {
     lib::Verdict not_yet;
     not_yet.state = lib::Verdict::State::unchecked;
     const lib::Fact waiting = checked_of(not_yet);
-    OA_CHECK(waiting.long_value == "Not checked with No Mod" && waiting.mark == Mark::none);
+    OA_CHECK(waiting.long_value == "Not checked yet" && waiting.mark == Mark::none);
 
     // Unset verdict: no Checked fact and no CHECK WITH THIS MOD.
     {
@@ -5987,7 +6181,9 @@ void test_brain_details() {
         const lib::Fact* works = fact(facts, "Works with");
         OA_CHECK(works != nullptr && works->long_value == "Any mod" && works->mark == Mark::none);
         OA_CHECK(works != nullptr && works->short_value == works->long_value);
-        OA_CHECK_TEXT(lib::status_line(sparse, *lantern_row), "Not installed · 1.0 · rev 1");
+        OA_CHECK_TEXT(
+            lib::status_line(sparse, *lantern_row), "Not installed · version 1.0 · rev 1"
+        );
         OA_CHECK(
             actions_of(sparse, *lantern_row) ==
             Buttons({{Action::get, true}, {Action::homepage, true}})
@@ -6016,6 +6212,14 @@ void test_brain_details() {
         );
         OA_CHECK_TEXT(lib::status_line(built_in_library, *built_in), "Built in · Default");
     }
+    // Kingdoms has no difficulty, so its own computer player has no levels.
+    lib::Inputs kingdoms_inputs = base_inputs();
+    kingdoms_inputs.base_game = "tak-30bb";
+    const lib::Library in_kingdoms = built(std::move(kingdoms_inputs));
+    const lib::Entry* its_own = lib::find_entry(in_kingdoms, lib::built_in_brain_id());
+    OA_CHECK(its_own != nullptr);
+    if (its_own != nullptr)
+        OA_CHECK(fact_labels(in_kingdoms, *its_own) == std::vector<std::string>({"Works with"}));
 
     const auto brain_with = [](std::optional<lib::Verdict> verdict,
                                bool is_default,
@@ -6098,7 +6302,7 @@ void test_brain_details() {
     lib::Verdict not_yet;
     not_yet.state = lib::Verdict::State::unchecked;
     const lib::Fact waiting = checked_of(not_yet);
-    OA_CHECK(waiting.long_value == "Not checked with No Mod" && waiting.mark == Mark::none);
+    OA_CHECK(waiting.long_value == "Not checked yet" && waiting.mark == Mark::none);
 
     {
         lib::Inputs named = base_inputs();
@@ -6346,7 +6550,7 @@ const lib::ReplayRow& replay_at(const lib::Library& library, std::string_view pa
 void test_replays() {
     using paths = std::vector<std::string>;
     lib::Library library = screen_fixture::replay_library();
-    // Replays sits second and counts this month's replays.
+    // Replays sits third and counts this month's replays.
     OA_CHECK(lib::tab_count(library, lib::Tab::replays) == 6);
     OA_CHECK_TEXT(lib::tab_text(lib::Tab::replays, false), "Replays");
     OA_CHECK(library.visible.empty() && !library.selected);
@@ -6791,6 +6995,47 @@ void test_replays() {
     );
     OA_CHECK(lib::replay_note(library, replay_at(library, "default/caldera.oademo")).empty());
 
+    // A game's own reader names a replay with no map, and says why the game
+    // refuses it. The refusal is not damage: Watch stays, and the last one
+    // Watch gave is said in its place.
+    {
+        lib::ReplayRow read = replay_at(library, "default/caldera.oademo");
+        read.replay.title = "Core Prime: game 77, Ada";
+        read.replay.refusal = "A later version made this.";
+        OA_CHECK_TEXT(lib::replay_title(read), "Core Prime: game 77, Ada");
+        OA_CHECK_TEXT(lib::replay_note(library, read), "A later version made this.");
+        lib::ReplayRow large = read;
+        large.replay.refusal = "Too large.";
+        large.replay.refused_size = uint64_t{300} << 20;
+        large.replay.refused_limit = uint64_t{256} << 20;
+        OA_CHECK_TEXT(lib::replay_note(library, large), "Too large. (300 MB / 256 MB)");
+        lib::Library asked = library;
+        lib::refuse_replay(asked, "default/caldera.oademo", "Another mod.");
+        OA_CHECK_TEXT(lib::replay_note(asked, read), "Another mod.");
+    }
+
+    // What a game does not offer is not on the card or in the empty section.
+    {
+        lib::Library offered = library;
+        offered.inputs.replays.rows.clear();
+        offered.replays.source = lib::ReplaySource::computer;
+        OA_CHECK(lib::replay_empty(offered).browse);
+        offered.inputs.replays.core_prime_offered = false;
+        OA_CHECK(!lib::replay_empty(offered).browse);
+        lib::Library plain = library;
+        lib::select_replay(plain, "default/coast.oademo");
+        const auto exports = [&] {
+            return std::ranges::any_of(
+                lib::replay_buttons(plain), [](const lib::ReplayButton& button) {
+                    return button.action == lib::Action::export_replays;
+                }
+            );
+        };
+        OA_CHECK(exports());
+        plain.inputs.replays.export_offered = false;
+        OA_CHECK(!exports());
+    }
+
     // An imported replay is kept already: its card offers no Keep.
     lib::select_replay(library, "Imported/anteer.tad");
     OA_CHECK(lib::marked_all_imported(library));
@@ -6975,8 +7220,9 @@ int main() {
     test_installed_never_blocked();
     test_registries();
     test_tabs_filters_tags();
-    test_opens_on_active();
+    test_opens_on_games();
     test_new_filter();
+    test_map_sizes();
     test_active_setup();
     test_order_without_search();
     test_selection();
@@ -6985,6 +7231,7 @@ int main() {
     test_base_game();
     test_expansion_pills();
     test_expansion_download();
+    test_expansion_queue_names();
     test_expansion_names_translated();
     test_base_chooser();
     test_base_chooser_through_refresh();

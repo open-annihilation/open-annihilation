@@ -5,9 +5,14 @@
 // a file by name and size, and the table's own consistency. The demo
 // archive's size and hash are the ones demo_1997 already checks.
 
-#include "oa/app/demo_installer.hpp"
+#include "oa/app/game_files/demo_installer.hpp"
+#include "oa/formats/content_needs.hpp"
+#include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
+#include "oa/data/content_bundles/content_needs.hpp"
+#include "oa/data/content_bundles/file_names.hpp"
+#include "oa/formats/oamod.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -23,6 +28,9 @@
 #include <vector>
 
 namespace {
+
+using oa::formats::content_needs::developer_units_id;
+using oa::formats::content_needs::developer_tilesets_id;
 
 using oa::data::content_bundles::Bundle;
 using oa::data::content_bundles::ContentFile;
@@ -64,42 +72,79 @@ bool same_ids(std::span<const std::string_view> got, std::initializer_list<const
 
 void test_find_bundle() {
     const std::span<const Bundle> table = bundles();
-    OA_CHECK(table.size() == 9);
+    OA_CHECK(table.size() == 13);
     OA_CHECK(table[0].id == "totala");
     OA_CHECK(table[0].english_name == "Total Annihilation 3.1c");
     OA_CHECK(table[0].kind == Kind::base_game);
     OA_CHECK(table[0].files.size() == 6);
     const Bundle* totala = find_bundle("totala");
     OA_CHECK(totala == &table[0]);
-    const Bundle* units = find_bundle("cavedog-units");
+    const Bundle* units = find_bundle(developer_units_id);
     OA_CHECK(units != nullptr && units->kind == Kind::expansion);
-    OA_CHECK(units->english_name == "Cavedog units");
+    OA_CHECK(units->english_name == "Units from the developer");
     OA_CHECK(units->files.size() == 6);
     OA_CHECK(find_bundle("campaign")->files.size() == 3);
     OA_CHECK(find_bundle("core-contingency")->files.size() == 3);
     OA_CHECK(find_bundle("battle-tactics")->files.size() == 10);
     OA_CHECK(find_bundle("music")->files.size() == 18);
-    OA_CHECK(find_bundle("cavedog-tilesets")->files.size() == 1);
+    OA_CHECK(find_bundle(developer_tilesets_id)->files.size() == 1);
     const Bundle* lobby = find_bundle("boneyards");
     OA_CHECK(lobby != nullptr && lobby->kind == Kind::expansion);
     OA_CHECK(lobby->english_name == "The Boneyards");
     OA_CHECK(lobby->extends.size() == 1 && lobby->extends[0] == "totala");
     OA_CHECK(lobby->needs.empty());
     OA_CHECK(lobby->files.size() == 110);
+    const Bundle* kingdoms = find_bundle("kingdoms");
+    OA_CHECK(kingdoms != nullptr && kingdoms->kind == Kind::base_game);
+    OA_CHECK(kingdoms->english_name == "Total Annihilation: Kingdoms");
+    OA_CHECK(kingdoms->extends.empty() && kingdoms->needs.empty());
+    OA_CHECK(kingdoms->files.size() == 325);
+    const Bundle* plague = find_bundle("iron-plague");
+    OA_CHECK(plague != nullptr && plague->kind == Kind::expansion);
+    OA_CHECK(plague->english_name == "Iron Plague");
+    OA_CHECK(plague->extends.size() == 1 && plague->extends[0] == "kingdoms");
+    OA_CHECK(plague->files.size() == 4);
+    const Bundle* war_room = find_bundle("kingdoms-boneyards");
+    OA_CHECK(war_room != nullptr && war_room->kind == Kind::expansion);
+    if (war_room) {
+        OA_CHECK(war_room->extends.size() == 1 && war_room->extends.front() == "kingdoms");
+        OA_CHECK(war_room->files.size() == 2);
+        OA_CHECK(war_room->files.front().copy_name == "Boneyards/version.txt");
+        // The package chooses the server list, within its size.
+        const ContentFile& servers = war_room->files.back();
+        OA_CHECK(servers.copy_name == "Boneyards/server.byd" && servers.package_chooses);
+        OA_CHECK(!size_allowed(servers, 0) && size_allowed(servers, 1));
+        OA_CHECK(size_allowed(servers, 4096) && !size_allowed(servers, 4097));
+        OA_CHECK(known_hash(servers, {}));
+        OA_CHECK(!size_allowed(war_room->files.front(), 1));
+        OA_CHECK(!known_hash(war_room->files.front(), {}));
+        // An installation's own list, whatever its size, is not the package's.
+        OA_CHECK(match_file("Boneyards/server.byd", 4096).bundle != war_room);
+    }
+    const Bundle* kingdoms_demo = find_bundle("kingdoms-demo");
+    OA_CHECK(kingdoms_demo != nullptr && kingdoms_demo->kind == Kind::base_game);
+    OA_CHECK(kingdoms_demo->english_name == "Total Annihilation: Kingdoms demo");
+    OA_CHECK(kingdoms_demo->files.size() == 1);
+    OA_CHECK(kingdoms_demo->files[0].copy_name == "demo.hpi");
+    OA_CHECK(kingdoms_demo->files[0].size == 30058928);
+    const auto demo_hash = oa::base::sha256::parse_hex(
+        "8359b445eaa32bc4565a5885be7f458bbee7c3b6ead3a425d72b91d9d2bf2766"
+    );
+    OA_CHECK(demo_hash.has_value() && kingdoms_demo->files[0].sha256[0] == *demo_hash);
     OA_CHECK(find_bundle("Totala") == nullptr);
     OA_CHECK(find_bundle("ridge") == nullptr);
 }
 
 void test_closures() {
-    const std::string_view units_id[]{"cavedog-units"};
+    const std::string_view units_id[]{developer_units_id};
     const auto units_need = requirement_closure(units_id);
-    OA_CHECK(same_ids(units_need, {"totala", "campaign", "core-contingency", "cavedog-units"}));
+    OA_CHECK(same_ids(units_need, {"totala", "campaign", "core-contingency", developer_units_id}));
 
     const std::string_view campaign_id[]{"campaign"};
     const auto campaign_off = removal_closure(campaign_id);
-    OA_CHECK(
-        same_ids(campaign_off, {"campaign", "core-contingency", "battle-tactics", "cavedog-units"})
-    );
+    OA_CHECK(same_ids(
+        campaign_off, {"campaign", "core-contingency", "battle-tactics", developer_units_id}
+    ));
 
     const std::string_view totala_id[]{"totala"};
     const auto totala_off = removal_closure(totala_id);
@@ -110,8 +155,8 @@ void test_closures() {
          "core-contingency",
          "battle-tactics",
          "music",
-         "cavedog-units",
-         "cavedog-tilesets",
+         developer_units_id,
+         developer_tilesets_id,
          "boneyards"}
     ));
 
@@ -119,11 +164,23 @@ void test_closures() {
     OA_CHECK(same_ids(requirement_closure(demo_id), {"totala-demo"}));
     OA_CHECK(same_ids(removal_closure(demo_id), {"totala-demo"}));
 
-    const std::string_view both[]{"music", "cavedog-units"};
+    const std::string_view both[]{"music", developer_units_id};
     const auto both_need = requirement_closure(both);
     OA_CHECK(
-        same_ids(both_need, {"totala", "campaign", "core-contingency", "music", "cavedog-units"})
+        same_ids(both_need, {"totala", "campaign", "core-contingency", "music", developer_units_id})
     );
+
+    const std::string_view plague_id[]{"iron-plague"};
+    OA_CHECK(same_ids(requirement_closure(plague_id), {"kingdoms", "iron-plague"}));
+    OA_CHECK(same_ids(removal_closure(plague_id), {"iron-plague"}));
+    const std::string_view kingdoms_id[]{"kingdoms"};
+    const auto kingdoms_off = removal_closure(kingdoms_id);
+    OA_CHECK(same_ids(kingdoms_off, {"kingdoms", "iron-plague", "kingdoms-boneyards"}));
+    for (const std::string_view id : totala_off) {
+        OA_CHECK(id != "kingdoms");
+        OA_CHECK(id != "iron-plague");
+        OA_CHECK(id != "kingdoms-demo");
+    }
 
     const std::string_view unknown[]{"ridge"};
     OA_CHECK(requirement_closure(unknown).empty());
@@ -145,19 +202,19 @@ void test_turning_on_and_off() {
         "core-contingency",
         "battle-tactics",
         "music",
-        "cavedog-units",
-        "cavedog-tilesets",
+        developer_units_id,
+        developer_tilesets_id,
         "ridge"
     };
     const auto campaign_gone = after_turning_off(all, "campaign");
-    OA_CHECK(same_ids(campaign_gone, {"totala", "music", "cavedog-tilesets"}));
+    OA_CHECK(same_ids(campaign_gone, {"totala", "music", developer_tilesets_id}));
 
     const auto unchanged = after_turning_off(base_on, "campaign");
     OA_CHECK(same_ids(unchanged, {"totala"}));
     OA_CHECK(same_ids(after_turning_on(base_on, "ridge"), {"totala"}));
 
-    const auto units_on = after_turning_on({}, "cavedog-units");
-    OA_CHECK(same_ids(units_on, {"totala", "campaign", "core-contingency", "cavedog-units"}));
+    const auto units_on = after_turning_on({}, developer_units_id);
+    OA_CHECK(same_ids(units_on, {"totala", "campaign", "core-contingency", developer_units_id}));
 }
 
 void test_match_and_hash() {
@@ -177,7 +234,7 @@ void test_match_and_hash() {
 
     const FileMatch by_last = match_file("2.zrb", 41229000);
     OA_CHECK(by_last && by_last.file->copy_name == "Data/2.zrb");
-    OA_CHECK(!match_file("foo/totala1.hpi", 32311035));
+    OA_CHECK(!match_file(std::string("foo/") + std::string("totala1.hpi"), 32311035));
     OA_CHECK(!match_file("totala1.hpi", 1));
     OA_CHECK(!match_file("totala3.hpi", 1));
     OA_CHECK(!match_file("Example.ufo", 1));
@@ -191,6 +248,40 @@ void test_match_and_hash() {
     const FileMatch track_nine = match_file("music/9.mp3", 2576323);
     OA_CHECK(track_zero && track_nine && track_zero.file != track_nine.file);
     OA_CHECK(track_zero.file->sha256[0] == track_nine.file->sha256[0]);
+
+    const FileMatch kingdoms_data = match_file("DATA.HPI", 51735874);
+    OA_CHECK(kingdoms_data && kingdoms_data.bundle != nullptr);
+    OA_CHECK(kingdoms_data.bundle->id == "kingdoms");
+    OA_CHECK(kingdoms_data.file->copy_name == "data.hpi");
+}
+
+void test_file_names() {
+    using oa::data::content_bundles::fold_byte;
+    using oa::data::content_bundles::last_name;
+    using oa::data::content_bundles::names_match;
+    using oa::data::content_bundles::same_path;
+
+    // Only the ASCII capitals and the backslash change.
+    constexpr std::string_view capitals = "ABCDEFGHIJKLMNOPQRSTUVWXYZ\\";
+    constexpr std::string_view folded = "abcdefghijklmnopqrstuvwxyz/";
+    for (int value = 0; value < 256; ++value) {
+        const char byte = static_cast<char>(value);
+        const std::size_t at = capitals.find(byte);
+        OA_CHECK(fold_byte(byte) == (at == std::string_view::npos ? byte : folded[at]));
+    }
+    OA_CHECK(same_path("Data\\1.ZRB", "data/1.zrb"));
+    OA_CHECK(!same_path("data/1.zrb", "data/1.zrb/"));
+    OA_CHECK(last_name("a/b\\c") == "c");
+    OA_CHECK(last_name("a\\b/") == "");
+    OA_CHECK(last_name("c") == "c");
+
+    constexpr std::string_view sources[] = {"disc/Two.hpi", "Three.hpi"};
+    const ContentFile file{.copy_name = "data/One.hpi", .source_names = sources};
+    for (const std::string_view name :
+         {"DATA\\one.hpi", "ONE.HPI", "Disc\\two.HPI", "two.hpi", "three.hpi"})
+        OA_CHECK(names_match(name, file));
+    for (const std::string_view name : {"other/one.hpi", "/one.hpi", "data/three.hpi", "one", ""})
+        OA_CHECK(!names_match(name, file));
 }
 
 void test_demo_archive_matches_todays_recognition() {
@@ -406,6 +497,116 @@ void test_lobby_files() {
     fs::remove_all(folder, error);
 }
 
+/// Reads supportedGames and requires.base from one manifest.
+///
+/// @param yaml the manifest
+/// @param[out] failure the first problem, empty when there is none
+/// @return the lists that passed
+oa::data::content_bundles::ContentNeeds needs_of(std::string_view yaml, std::string& failure) {
+    namespace oamod = oa::formats::oamod;
+    oamod::Node root;
+    oamod::ReadError error;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(yaml.data());
+    OA_CHECK(oamod::read_document({bytes, yaml.size()}, root, error));
+    oa::data::content_bundles::ContentNeeds needs;
+    std::vector<oamod::KeyProblem> problems;
+    const oamod::Node* requires_block = oamod::find_entry(root, "requires");
+    if (requires_block != nullptr && requires_block->kind != oamod::NodeKind::mapping)
+        requires_block = nullptr;
+    oa::data::content_bundles::read_content_needs(
+        root,
+        requires_block,
+        oa::data::content_bundles::GamesWhenOmitted::default_game,
+        needs,
+        problems
+    );
+    if (!problems.empty())
+        failure = problems.front().message;
+    return needs;
+}
+
+void test_package_names_its_game() {
+    using oa::data::content_bundles::known_requires_base;
+    using oa::data::content_bundles::package_game_refusal;
+    std::string failure;
+    const auto kingdoms =
+        needs_of("supportedGames: [\"kingdoms\"]\nrequires: {base: kingdoms}\n", failure);
+    OA_CHECK(failure.empty());
+    OA_CHECK(kingdoms.supported_games == std::vector<std::string>{"kingdoms"});
+    OA_CHECK(kingdoms.requires_base == "kingdoms");
+
+    failure.clear();
+    const auto crossed =
+        needs_of("supportedGames: [\"totala\"]\nrequires: {base: kingdoms}\n", failure);
+    OA_CHECK(crossed.supported_games.empty() || !failure.empty());
+    OA_CHECK(failure.find("Total Annihilation: Kingdoms") != std::string::npos);
+    OA_CHECK(failure.find("Total Annihilation 3.1c") != std::string::npos);
+
+    failure.clear();
+    static_cast<void>(
+        needs_of("supportedGames: [\"totala\"]\nrequiredExpansions: [\"iron-plague\"]\n", failure)
+    );
+    OA_CHECK(failure.find("extends none") != std::string::npos);
+    OA_CHECK(failure.find("Iron Plague") != std::string::npos);
+    OA_CHECK(failure.find("Total Annihilation 3.1c") != std::string::npos);
+    OA_CHECK(failure.find("Total Annihilation: Kingdoms") != std::string::npos);
+
+    failure.clear();
+    const auto plague = needs_of(
+        "supportedGames: [\"kingdoms\"]\nrequiredExpansions: [\"iron-plague\"]\n", failure
+    );
+    OA_CHECK(failure.empty());
+    OA_CHECK(plague.required_expansions == std::vector<std::string>{"iron-plague"});
+
+    const std::string kingdoms_only[]{"kingdoms"};
+    const std::string refusal = package_game_refusal(kingdoms_only, "totala");
+    OA_CHECK(refusal.find("Total Annihilation: Kingdoms") != std::string::npos);
+    OA_CHECK(refusal.find("Total Annihilation 3.1c") != std::string::npos);
+    const std::string annihilation[]{"totala"};
+    const std::string reverse = package_game_refusal(annihilation, "kingdoms");
+    OA_CHECK(reverse.find("Total Annihilation 3.1c") != std::string::npos);
+    OA_CHECK(reverse.find("Total Annihilation: Kingdoms") != std::string::npos);
+    const std::string kingdoms_demo[]{"kingdoms-demo"};
+    OA_CHECK(package_game_refusal(kingdoms_demo, "kingdoms").empty());
+    OA_CHECK(known_requires_base("tak-30bb"));
+    OA_CHECK(known_requires_base("kingdoms"));
+    OA_CHECK(!known_requires_base("ta-3.1"));
+    OA_CHECK(!known_requires_base("iron-plague"));
+}
+
+/// The reader's rows are the content table: same ids, kind, English name
+/// and the games each expansion extends. The reader knows no other id.
+void test_reader_catalog_matches_the_bundle_table() {
+    const std::span<const oa::formats::content_needs::CatalogEntry> rows =
+        oa::formats::content_needs::catalog();
+    const std::span<const Bundle> table = bundles();
+    OA_CHECK(rows.size() == table.size());
+    for (const Bundle& bundle : table) {
+        const oa::formats::content_needs::CatalogEntry* row = nullptr;
+        for (const oa::formats::content_needs::CatalogEntry& candidate : rows) {
+            if (candidate.id == bundle.id) {
+                row = &candidate;
+                break;
+            }
+        }
+        OA_CHECK(row != nullptr);
+        if (row == nullptr)
+            continue;
+        OA_CHECK(row->english_name == bundle.english_name);
+        OA_CHECK(row->base_game == (bundle.kind == Kind::base_game));
+        std::size_t named = 0;
+        for (const std::string_view game : row->extends) {
+            if (!game.empty())
+                ++named;
+        }
+        OA_CHECK(named == bundle.extends.size());
+        for (std::size_t index = 0; index < bundle.extends.size(); ++index)
+            OA_CHECK(index < 2 && row->extends[index] == bundle.extends[index]);
+    }
+    for (const oa::formats::content_needs::CatalogEntry& row : rows)
+        OA_CHECK(find_bundle(row.id) != nullptr);
+}
+
 void test_installers() {
     const std::span<const Installer> known = installers();
     OA_CHECK(known.size() == 3);
@@ -431,8 +632,11 @@ int main() {
     test_closures();
     test_turning_on_and_off();
     test_match_and_hash();
+    test_file_names();
     test_demo_archive_matches_todays_recognition();
     test_lobby_files();
+    test_package_names_its_game();
+    test_reader_catalog_matches_the_bundle_table();
     test_installers();
     return oa::test::check_exit_status();
 }

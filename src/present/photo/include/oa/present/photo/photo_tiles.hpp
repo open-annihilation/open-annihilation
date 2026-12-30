@@ -146,7 +146,8 @@ struct TurnedTileRequest {
     int32_t width{0};  ///< the photo's draw, in photo pixels
     int32_t height{0}; ///< the photo's draw, in photo pixels
     /// Photo pixels a map pixel. A zoom that is not positive is read as 1.
-    /// Tile origins land on a whole map pixel and on a light square.
+    /// Tile origins land on a light square, and on a whole map pixel at a
+    /// zoom where a tile holds one.
     float zoom{1.0F};
     /// The longest side one tile's draw may have: the sampling edge, and
     /// never more than 4096. Zero means 4096.

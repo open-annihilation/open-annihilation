@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# A small Japanese pack for both games, in words made up for the tests.
+oalang: 1
+tag: ja
+name: 日本語
+english-name: Japanese
+word: Japanese
+version: "1"
+text: {needs: modern-fonts}
+supportedGames: [totala, kingdoms]

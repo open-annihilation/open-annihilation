@@ -5,8 +5,8 @@
 // the recording squad view, stream re-alignment, and the comparison.
 
 #include "oa/sim/ai.hpp"
-#include "oa/sim/brains/seat_calls.hpp"
-#include "oa/sim/brains/shadow.hpp"
+#include "oa/sim/match_brains/seat_calls.hpp"
+#include "oa/sim/match_brains/match_shadow.hpp"
 #include "oa/sim/match_runtime/script.hpp"
 #include "oa/test/computer_fake.hpp"
 

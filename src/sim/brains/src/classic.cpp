@@ -10,12 +10,10 @@
 #include "oa/sim/brains/classic.hpp"
 
 #include "classic_fingerprint.hpp"
-#include "internal.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
 
 #include "oa/base/sha256.hpp"
-#include "oa/core/player.h"
-#include "oa/sim/ai.hpp"
-#include "oa/sim/match_runtime.hpp"
+#include "oa/base/game_math.hpp"
 
 #include "lua.hpp"
 
@@ -69,7 +67,7 @@ extern "C" int brain_shared_random(lua_State* state) {
     auto* seat = static_cast<Seat*>(lua_touserdata(state, lua_upvalueindex(1)));
     if (seat == nullptr)
         return luaL_error(state, "brain.shared_random: there is no match");
-    if (seat->match == nullptr && (!seat->classic || seat->calls.host.random == nullptr))
+    if (seat->match == nullptr && (!seat->classic || seat->hooks.random == nullptr))
         return luaL_error(state, "brain.shared_random: there is no match");
     if (lua_gettop(state) != 1 || lua_isinteger(state, 1) == 0)
         return luaL_error(
@@ -80,13 +78,12 @@ extern "C" int brain_shared_random(lua_State* state) {
         return luaL_error(
             state, "brain.shared_random: argument 1 must be an integer from 0 to 4294967295"
         );
-    if (seat->match != nullptr && seat->shadow && !shadow_stream_ready(*seat))
+    if (seat->match != nullptr && seat->shadow && !seat->hooks.stream_ready(*seat))
         return luaL_error(state, "brain.shared_random: the stream is not ready");
-    if (seat->calls.host.random == nullptr)
+    if (seat->hooks.random == nullptr)
         return luaL_error(state, "brain.shared_random: the stream is not ready");
     note_classic_call(*seat, ClassicCall::shared_random);
-    const uint32_t drawn =
-        seat->calls.host.random(seat->calls.host.context, static_cast<uint32_t>(bound));
+    const uint32_t drawn = seat->hooks.random(seat->hooks.context, static_cast<uint32_t>(bound));
     lua_pushinteger(state, static_cast<lua_Integer>(drawn));
     return 1;
 }
@@ -118,8 +115,8 @@ extern "C" int brain_section(lua_State* state) {
         return luaL_error(
             state, "brain.section: a section name is up to 15 letters, digits or hyphens"
         );
-    if (seat->calls.section != nullptr)
-        seat->calls.section(&seat->calls.host, text);
+    if (seat->hooks.section != nullptr)
+        seat->hooks.section(seat->hooks.context, text);
     return 0;
 }
 
@@ -145,14 +142,14 @@ extern "C" int brain_setup_random(lua_State* state) {
     // After the record, it draws the copy. A match seat only draws the copy.
     if (seat->match == nullptr && static_cast<int32_t>(bound_value) < 2) {
         drawn = 0;
-    } else if (seat->match == nullptr && seat->setup_cursor < seat->setup.draw_count) {
-        drawn = seat->setup.draws[seat->setup_cursor].value;
+    } else if (seat->match == nullptr && seat->setup_cursor < seat->setup_draws.size()) {
+        drawn = seat->setup_draws[seat->setup_cursor];
         seat->setup_cursor = static_cast<uint8_t>(seat->setup_cursor + 1u);
     } else {
-        drawn = seat->setup_copy.bounded(bound_value);
+        drawn = base::game_math::random_bounded(seat->setup_copy, bound_value);
     }
     if (seat->shadow)
-        shadow_note_setup_draw(*seat, bound_value, drawn);
+        seat->hooks.setup_draw(*seat, bound_value, drawn);
     note_classic_call(*seat, ClassicCall::setup_random);
     lua_pushinteger(state, static_cast<lua_Integer>(drawn));
     return 1;
@@ -206,6 +203,8 @@ std::array<char, 65> classic_fingerprint(std::span<const PackageFile> files) noe
 void note_classic(Seat& seat, const SeatSpec& spec) noexcept {
     const std::array<char, 65> got = classic_fingerprint(spec.files);
     std::string_view expected = classic_fingerprint_builtin;
+    if (!seat.hooks.library.classic_fingerprint.empty())
+        expected = seat.hooks.library.classic_fingerprint;
     if (!spec.classic_fingerprint_for_tests.empty())
         expected = spec.classic_fingerprint_for_tests;
     seat.classic = same_text(got, expected);
@@ -234,22 +233,11 @@ void note_classic_call(Seat& seat, ClassicCall call) noexcept {
                "copy must leave direct out";
         break;
     }
-    note_line(seat, line);
+    seat.hooks.line(seat, line);
 }
 
 bool package_is_classic(std::span<const PackageFile> files) noexcept {
     return same_text(classic_fingerprint(files), classic_fingerprint_builtin);
-}
-
-bool seat_is_classic(const match_runtime::Match& match, uint8_t player) noexcept {
-    if (player >= OA_PLAYER_COUNT)
-        return false;
-    const std::shared_ptr<void>& state = match.seat_state();
-    if (!state)
-        return false;
-    const auto* brains = static_cast<const Brains*>(state.get());
-    const Seat* seat = brains->seats[player].get();
-    return seat != nullptr && seat->classic;
 }
 
 void install_named(lua_State* state, Seat& seat, const char* name, lua_CFunction function) {
@@ -272,7 +260,7 @@ void install_shared_random(lua_State* state, Seat& seat) {
     if (state == nullptr || seat.replay_seat)
         return;
     if (seat.match == nullptr) {
-        if (seat.classic && seat.calls.host.random != nullptr)
+        if (seat.classic && seat.hooks.random != nullptr)
             install_named(state, seat, "shared_random", brain_shared_random);
         return;
     }
@@ -291,56 +279,6 @@ void install_setup_random(lua_State* state, Seat& seat) {
     if (!seat.classic && !seat.shadow)
         return;
     install_named(state, seat, "setup_random", brain_setup_random);
-}
-
-namespace {
-
-// `tasks` is on top of the stack. One strike squad's flag is copied and the
-// stack is left as it was. A task that is not a strike is left alone.
-void publish_one_strike(
-    lua_State* state, sim::ai::ComputerPlayer& controller, sim::ai::Squad squad
-) {
-    auto& task = controller.tasks[static_cast<uint32_t>(squad)];
-    if (task.kind != sim::ai::TaskKind::strike)
-        return;
-    lua_rawgeti(state, -1, static_cast<lua_Integer>(squad));
-    if (lua_type(state, -1) == LUA_TTABLE) {
-        lua_pushliteral(state, "attacking");
-        lua_rawget(state, -2);
-        if (lua_type(state, -1) == LUA_TNUMBER)
-            task.attacking = lua_tointeger(state, -1) != 0 ? 1 : 0;
-        lua_pop(state, 1);
-    }
-    lua_pop(state, 1);
-}
-
-} // namespace
-
-void publish_classic_strike(lua_State* state, Seat& seat, int hooks) {
-    if (state == nullptr || seat.match == nullptr || seat.shadow || seat.replay_seat ||
-        !seat.classic)
-        return;
-    if (seat.player >= OA_PLAYER_COUNT)
-        return;
-    sim::ai::ComputerPlayers* players = sim::ai::match_computer_players(*seat.match);
-    if (players == nullptr || players->initialized == 0)
-        return;
-    lua_pushliteral(state, "seat");
-    lua_rawget(state, hooks);
-    if (lua_type(state, -1) != LUA_TTABLE) {
-        lua_pop(state, 1);
-        return;
-    }
-    lua_pushliteral(state, "tasks");
-    lua_rawget(state, -2);
-    if (lua_type(state, -1) != LUA_TTABLE) {
-        lua_pop(state, 2);
-        return;
-    }
-    sim::ai::ComputerPlayer& controller = players->players[seat.player];
-    publish_one_strike(state, controller, sim::ai::Squad::land_strike);
-    publish_one_strike(state, controller, sim::ai::Squad::naval_strike);
-    lua_pop(state, 2);
 }
 
 } // namespace oa::sim::brains

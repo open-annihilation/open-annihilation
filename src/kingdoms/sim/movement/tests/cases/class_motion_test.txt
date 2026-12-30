@@ -1,0 +1,305 @@
+open-annihilation reference cases, format 1
+checksum 58daad38ca91f1f2
+What the game does in fixed cases, for class_motion_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+speed_percent cases 9
+name	motion_ref	unit_ref	motion_along	motion_cross	motion_lateral	motion_speed	motion_flags	unit_motion	unit_carrier	unit_definition	unit_speed_limit	unit_flags	definition_max_velocity	definition_water_multiplier	definition_road_multiplier	definition_move_rate_1	definition_move_rate_2	definition_turn_rate	definition_turn_in_place	definition_trait_flags	named_flags	result
+review limit	0:0	1:0	196608	0	262144	0	0	0:0	0	2:0	655360	0	1310720	0	0	0	0	0	0	0	0	50
+carried	0:0	1:0	196608	0	0	0	0	0:0	1	2:0	655360	0	1310720	0	0	0	0	0	0	0	0	0
+along 106	0:0	1:0	106	0	0	0	0	0:0	0	2:0	1000	0	1	0	0	0	0	0	0	0	0	11
+along 35	0:0	1:0	35	0	0	0	0	0:0	0	2:0	1000	0	1	0	0	0	0	0	0	0	0	4
+24 bit length	0:0	1:0	16777217	0	0	0	0	0:0	0	2:0	33222212	0	1	0	0	0	0	0	0	0	0	50
+clamped	0:0	1:0	200	0	0	0	0	0:0	0	2:0	100	0	1	0	0	0	0	0	0	0	0	100
+road	0:0	1:0	106	0	0	0	0	3:0	0	2:0	1000	0	1	0	131072	0	0	0	0	0	2048	5
+water	0:0	1:0	106	0	0	0	0	3:0	0	2:0	1000	0	1	131072	0	0	0	0	0	0	4096	5
+blocked	0:0	1:0	106	0	0	0	4	0:0	0	2:0	1000	0	1	0	0	0	0	0	0	0	0	0
+
+signed_speed cases 8
+name	motion_ref	unit_ref	motion_along	motion_cross	motion_lateral	motion_flags	unit_motion	unit_carrier	unit_definition	unit_speed_limit	definition_max_velocity	definition_trait_flags	result
+flyer negative	0:0	1:0	0	-163840	0	0	0:0	0	2:0	1048576	3145728	2048	-31
+ground review	0:0	1:0	0	163840	0	0	0:0	0	2:0	655360	1310720	0	25
+flyer small	0:0	1:0	0	12452	0	0	0:0	0	2:0	1000	1	2048	10
+flyer base	0:0	1:0	0	65536	0	0	0:0	0	2:0	65536	1	2048	50
+flyer above floor	0:0	1:0	0	131072	0	0	0:0	0	2:0	524288	1	2048	50
+flyer masked	0:0	1:0	0	72745	0	0	0:0	0	2:0	262146	1	2048	56
+ground one	0:0	1:0	0	600	0	0	0:0	0	2:0	100000	1	0	1
+ground negative	0:0	1:0	0	-106	0	0	0:0	0	2:0	1000	1	0	-11
+
+turn_percent cases 8
+name	motion_ref	unit_ref	motion_turn	unit_motion	unit_carrier	unit_definition	definition_road_multiplier	definition_turn_rate	definition_turn_in_place	named_flags	result
+half	0:0	1:0	1	0:0	0	2:0	0	2	1	0	50
+quarter	0:0	1:0	50	0:0	0	2:0	0	200	100	0	25
+zero turn	0:0	1:0	0	0:0	0	2:0	0	10	10	0	0
+full	0:0	1:0	10	0:0	0	2:0	0	10	10	0	100
+road half	0:0	1:0	100	3:0	0	2:0	131072	100	100	2048	50
+wide road tie	0:0	1:0	1	3:0	0	2:0	1073758208	0	4	2048	100
+wide road sign	0:0	1:0	-32603	3:0	0	2:0	2147418112	1	3	2048	-99
+wide road high bit	0:0	1:0	10000	3:0	0	2:0	1073741824	4	1	2048	61
+
+move_rate cases 11
+name	motion_ref	unit_ref	motion_along	motion_lateral	motion_speed	motion_turn	motion_flags	unit_motion	unit_script	unit_carrier	unit_definition	unit_flags	definition_move_rate_1	definition_move_rate_2	definition_trait_flags	first_change	change_count	first_call	call_count
+band 1	0:0	1:0	0	0	10	0	0	0:0	0	0	2:0	0	10	20	0	0	1	0	1
+band 2	0:0	1:0	0	0	20	0	0	0:0	0	0	2:0	4	10	20	0	1	1	1	1
+band 3	0:0	1:0	0	0	21	0	0	0:0	0	0	2:0	8	10	20	0	2	1	2	1
+blocked	0:0	1:0	0	0	21	0	4	0:0	0	0	2:0	12	10	20	0	3	1	3	1
+turning	0:0	1:0	0	0	0	5	0	0:0	0	0	2:0	0	10	20	0	4	1	4	1
+planar length	0:0	1:0	16777217	0	1	0	0	0:0	0	0	2:0	0	16777216	33554432	2048	5	1	5	1
+carried while moving	0:0	1:0	0	0	30	0	0	0:0	0	1	2:0	12	10	20	0	6	1	6	1
+still carrying a band	0:0	1:0	0	0	0	0	0	0:0	0	0	2:0	8	10	20	0	7	1	7	1
+turning by one on the spot	0:0	1:0	0	0	0	1	0	0:0	0	0	2:0	0	10	20	0	8	1	8	1
+band three kept beside other flags	0:0	1:0	0	0	21	0	0	0:0	0	0	2:0	268435759	10	20	0	9	0	9	0
+flyer measured on both axes	0:0	1:0	3000	-4000	1	0	0	0:0	0	0	2:0	19	4999	5000	2048	9	1	9	1
+
+move_rate changes 10
+buffer	offset	value
+1	304	0x04
+1	304	0x08
+1	304	0x0c
+1	304	0x00
+1	304	0x04
+1	304	0x08
+1	304	0x00
+1	304	0x00
+1	304	0x04
+1	304	0x1b
+
+move_rate calls 10
+called	argument_count	result	arguments
+0	9	0	0	-3:0	0	1	1	1	0	0	0
+0	9	0	0	-3:0	0	1	1	2	0	0	0
+0	9	0	0	-3:0	0	1	1	3	0	0	0
+0	9	0	0	-3:0	0	1	1	0	0	0	0
+0	9	0	0	-3:0	0	1	1	1	0	0	0
+0	9	0	0	-3:0	0	1	1	2	0	0	0
+0	9	0	0	-3:0	0	1	1	0	0	0	0
+0	9	0	0	-3:0	0	1	1	0	0	0	0
+0	9	0	0	-3:0	0	1	1	1	0	0	0
+0	9	0	0	-3:0	0	1	1	2	0	0	0
+
+motion_mode cases 3
+name	motion_ref	unit_ref	mode	motion_along	motion_cross	motion_lateral	motion_speed	motion_flags	unit_definition	match_slot	first_change	change_count	first_call	call_count
+same mode	0:0	1:0	3	0	0	0	0	3	2:0	3:0	0	0	0	0
+mode five	0:0	1:0	5	0	0	0	0	1	2:0	3:0	0	0	0	1
+reread after send	0:0	1:0	3	0	0	0	0	2050	2:0	3:0	0	2	1	1
+
+motion_mode changes 2
+buffer	offset	value
+0	54	0x07
+0	55	0x10
+
+motion_mode calls 2
+called	argument_count	result	arguments
+0	3	0	1:0	1	1
+0	3	0	1:0	1	1
+
+carried_step cases 9
+name	motion_ref	unit_ref	motion_along	motion_cross	motion_lateral	motion_speed	motion_flags	carrier_motion_along	carrier_motion_cross	carrier_motion_lateral	carrier_motion_speed	carrier_motion_flags	unit_bank	unit_heading	unit_pitch	unit_carrier	unit_definition	unit_build_remaining	unit_piece	unit_flags	carrier_motion	definition_waterline	definition_trait_flags	game_sea_level	place_point[3]	pose_bank_heading	pose_pitch	match_slot	first_change	change_count	first_call	call_count
+carrier that moves	0:0	2:0	1	2	3	4	6146	70000	-5	-80000	106301	2	9	8	7	3:0	4:0	0x00000000	2	16793602	1:0	0	0	0	4096	5	8192	572657937	13107	5:0	0	22	0	3
+carrier that cannot move	0:0	2:0	1	2	3	4	6146	70000	-5	-80000	106301	2	9	8	7	3:0	4:0	0x00000000	2	16793602	0	0	0	0	4096	5	8192	572657937	13107	5:0	22	12	3	3
+floater above its waterline	0:0	2:0	1	2	3	4	6146	70000	-5	-80000	106301	2	9	8	7	3:0	4:0	0x00000000	2	16793602	1:0	5	524288	13	4096	524289	8192	572657937	13107	5:0	34	22	6	3
+floater lifted to its waterline	0:0	2:0	1	2	3	4	6146	70000	-5	-80000	106301	2	9	8	7	3:0	4:0	0x00000000	2	16793602	1:0	5	524288	13	4096	458752	8192	572657937	13107	5:0	56	22	9	3
+floater with a hull below the sea floor	0:0	2:0	1	2	3	4	6146	70000	-5	-80000	106301	2	9	8	7	3:0	4:0	0x00000000	2	16793602	1:0	5	524288	3	4096	-589824	8192	572657937	13107	5:0	78	22	12	3
+ground unit under the sea	0:0	2:0	1	2	3	4	6146	70000	-5	-80000	106301	2	9	8	7	3:0	4:0	0x00000000	2	16793602	1:0	5	0	13	4096	65536	8192	572657937	13107	5:0	100	22	15	3
+carried under water	0:0	2:0	1	2	3	4	6146	70000	-5	-80000	106301	2	9	8	7	3:0	4:0	0x00000000	2	16781314	1:0	0	0	0	4096	5	8192	572657937	13107	5:0	122	15	18	2
+carried while dead	0:0	2:0	1	2	3	4	6146	70000	-5	-80000	106301	2	9	8	7	3:0	4:0	0x00000000	2	16386	1:0	0	0	0	4096	5	8192	572657937	13107	5:0	137	16	20	2
+carried while being built	0:0	2:0	1	2	3	4	6146	70000	-5	-80000	106301	2	9	8	7	3:0	4:0	0x3f000000	2	16793602	1:0	0	0	0	4096	5	8192	572657937	13107	5:0	153	16	22	2
+
+carried_step changes 169
+buffer	offset	value
+0	8	0x70
+0	9	0x11
+0	10	0x01
+0	12	0xfb
+0	13	0xff
+0	14	0xff
+0	15	0xff
+0	16	0x80
+0	17	0xc7
+0	18	0xfe
+0	19	0xff
+0	32	0x3d
+0	33	0x9f
+0	34	0x01
+0	55	0x00
+2	124	0x11
+2	125	0x11
+2	126	0x22
+2	127	0x22
+2	128	0x33
+2	129	0x33
+2	305	0x00
+0	8	0x00
+0	12	0x00
+0	16	0x00
+0	32	0x00
+0	55	0x00
+2	124	0x11
+2	125	0x11
+2	126	0x22
+2	127	0x22
+2	128	0x33
+2	129	0x33
+2	305	0x00
+0	8	0x70
+0	9	0x11
+0	10	0x01
+0	12	0xfb
+0	13	0xff
+0	14	0xff
+0	15	0xff
+0	16	0x80
+0	17	0xc7
+0	18	0xfe
+0	19	0xff
+0	32	0x3d
+0	33	0x9f
+0	34	0x01
+0	55	0x00
+2	124	0x11
+2	125	0x11
+2	126	0x22
+2	127	0x22
+2	128	0x33
+2	129	0x33
+2	305	0x00
+0	8	0x70
+0	9	0x11
+0	10	0x01
+0	12	0xfb
+0	13	0xff
+0	14	0xff
+0	15	0xff
+0	16	0x80
+0	17	0xc7
+0	18	0xfe
+0	19	0xff
+0	32	0x3d
+0	33	0x9f
+0	34	0x01
+0	55	0x00
+2	124	0x11
+2	125	0x11
+2	126	0x22
+2	127	0x22
+2	128	0x33
+2	129	0x33
+2	305	0x00
+0	8	0x70
+0	9	0x11
+0	10	0x01
+0	12	0xfb
+0	13	0xff
+0	14	0xff
+0	15	0xff
+0	16	0x80
+0	17	0xc7
+0	18	0xfe
+0	19	0xff
+0	32	0x3d
+0	33	0x9f
+0	34	0x01
+0	55	0x00
+2	124	0x11
+2	125	0x11
+2	126	0x22
+2	127	0x22
+2	128	0x33
+2	129	0x33
+2	305	0x00
+0	8	0x70
+0	9	0x11
+0	10	0x01
+0	12	0xfb
+0	13	0xff
+0	14	0xff
+0	15	0xff
+0	16	0x80
+0	17	0xc7
+0	18	0xfe
+0	19	0xff
+0	32	0x3d
+0	33	0x9f
+0	34	0x01
+0	55	0x00
+2	124	0x11
+2	125	0x11
+2	126	0x22
+2	127	0x22
+2	128	0x33
+2	129	0x33
+2	305	0x00
+0	8	0x70
+0	9	0x11
+0	10	0x01
+0	12	0xfb
+0	13	0xff
+0	14	0xff
+0	15	0xff
+0	16	0x80
+0	17	0xc7
+0	18	0xfe
+0	19	0xff
+0	32	0x3d
+0	33	0x9f
+0	34	0x01
+0	55	0x00
+0	8	0x70
+0	9	0x11
+0	10	0x01
+0	12	0xfb
+0	13	0xff
+0	14	0xff
+0	15	0xff
+0	16	0x80
+0	17	0xc7
+0	18	0xfe
+0	19	0xff
+0	32	0x3d
+0	33	0x9f
+0	34	0x01
+0	55	0x00
+2	305	0x00
+0	8	0x70
+0	9	0x11
+0	10	0x01
+0	12	0xfb
+0	13	0xff
+0	14	0xff
+0	15	0xff
+0	16	0x80
+0	17	0xc7
+0	18	0xfe
+0	19	0xff
+0	32	0x3d
+0	33	0x9f
+0	34	0x01
+0	55	0x00
+2	305	0x00
+
+carried_step calls 24
+called	argument_count	result	arguments
+0	3	6:0	-2:0	3:0	2
+1	5	0	2:0	4096	5	8192	2
+2	3	7:0	-2:0	3:0	2
+0	3	6:0	-2:0	3:0	2
+1	5	0	2:0	4096	5	8192	2
+2	3	7:0	-2:0	3:0	2
+0	3	6:0	-2:0	3:0	2
+1	5	0	2:0	4096	524289	8192	2
+2	3	7:0	-2:0	3:0	2
+0	3	6:0	-2:0	3:0	2
+1	5	0	2:0	4096	524288	8192	2
+2	3	7:0	-2:0	3:0	2
+0	3	6:0	-2:0	3:0	2
+1	5	0	2:0	4096	4294836224	8192	2
+2	3	7:0	-2:0	3:0	2
+0	3	6:0	-2:0	3:0	2
+1	5	0	2:0	4096	65536	8192	2
+2	3	7:0	-2:0	3:0	2
+0	3	6:0	-2:0	3:0	2
+1	5	0	2:0	4096	5	8192	2
+0	3	6:0	-2:0	3:0	2
+1	5	0	2:0	4096	5	8192	2
+0	3	6:0	-2:0	3:0	2
+1	5	0	2:0	4096	5	8192	2

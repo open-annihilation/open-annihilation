@@ -1,0 +1,101 @@
+open-annihilation reference cases, format 1
+checksum b494b952c4729aef
+What the game does in fixed cases, for match_motion_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+skirmish_defaults cases 1
+settings	first_change	change_count
+0:0	0	10
+
+skirmish_defaults changes 10
+buffer	offset	value
+0	8	0x01
+0	12	0xfa
+0	16	0x3c
+0	20	0x01
+0	21	0x01
+0	22	0x01
+0	23	0x01
+0	26	0x01
+0	29	0x01
+0	33	0x96
+
+interface_defaults cases 1
+name	self	first_change	change_count
+restore interface settings without changing live speed	0:0	0	20
+
+interface_defaults changes 20
+buffer	offset	value
+0	4	0x01
+0	5	0x01
+0	6	0x01
+0	7	0x00
+0	8	0x0a
+0	9	0x00
+0	10	0x00
+0	11	0x00
+0	12	0x0a
+0	13	0x00
+0	14	0x00
+0	15	0x00
+0	16	0x20
+0	17	0x00
+0	18	0x00
+0	19	0x00
+0	20	0x0a
+0	21	0x00
+0	22	0x00
+0	23	0x00
+
+plain_map_tick cases 2
+name	self	holder_ready
+before initialization	0:0	0
+after initialization	0:0	1
+
+plain_sweep cases 2
+name	self	holder_ready	result
+before initialization	0:0	0	0
+after initialization	0:0	1	0
+
+map_frame cases 2
+name	self	holder_loaded	holder_owner	first_call	call_count
+fresh	0:0	0	1:0	0	1
+restored	0:0	1	1:0	1	1
+
+map_frame calls 2
+called	argument_count	result	arguments
+0	2	0	1:0	1
+0	2	0	1:0	1
+
+squad_route cases 4
+name	game_send	game_occupied	game_status	game_index	table_watch_first	units_size0[2]	units_slot0	units_flags0	defs_traits0	orders_marks0	paths_flags0	match	first_change	change_count
+local ground	1	1	1	9	1	2	3	1	16777216	0	50331648	0	0:0	0	6
+remote ground	1	1	3	9	1	2	3	1	16777216	0	50331648	0	0:0	6	6
+local flyer	1	1	2	9	1	2	3	1	16777216	2048	50331648	0	0:0	12	5
+remote flyer	1	1	3	9	1	2	3	1	16777216	2048	50331648	0	0:0	17	6
+
+squad_route changes 23
+buffer	offset	value
+1	240	0x01
+1	244	0x01
+1	248	0x01
+1	252	0x06
+1	256	0x06
+6	276	0x18
+1	240	0x01
+1	244	0x01
+1	248	0x01
+1	252	0x06
+1	256	0x06
+1	372	0x01
+1	240	0x01
+1	332	0x01
+1	336	0x01
+1	340	0x06
+1	344	0x06
+1	240	0x01
+1	332	0x01
+1	336	0x01
+1	340	0x06
+1	344	0x06
+1	372	0x01

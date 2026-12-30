@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::formats::tnt {
@@ -16,13 +17,23 @@ namespace oa::formats::tnt {
 enum class Version : uint32_t {
     legacy_1020 = 0x00001020U,
     total_annihilation = 0x00002000U,
+    kingdoms = 0x00004000U,
+};
+
+// Which TNT layouts parse will accept. The default is the two Total
+// Annihilation versions. Kingdoms is the 0x4000 layout only.
+enum class Accepted {
+    total_annihilation,
+    kingdoms,
 };
 
 // 64-byte on-disk header. Version 0x2000 keeps the minimap in minimap_offset
 // and minimap_presence_flags, version 0x1020 in the last two words. The two
 // words between them are zero in every shipped map; they are kept in Header
-// but not used. TA: Kingdoms maps (version 0x4000) use minimap_presence_flags
-// as an offset; the game does not accept them.
+// but not used. Version 0x4000 is a different 13-word header; these field
+// names are not that layout. parse fills this struct from the first 64 bytes
+// when the file is that long, so id_version is set, and keeps the 0x4000
+// grids on Map::kingdoms.
 struct Header {
     uint32_t id_version = 0;
     uint32_t width = 0;
@@ -59,6 +70,10 @@ static_assert(offsetof(Header, reserved_after_presence_flags) == 0x30);
 static_assert(offsetof(Header, reserved_before_legacy_minimap) == 0x34);
 static_assert(offsetof(Header, legacy_minimap_offset) == 0x38);
 static_assert(offsetof(Header, legacy_presence_flags) == 0x3c);
+
+/// Reads only id_version, width and height. A short prefix or unknown version
+/// gives no header. All other fields stay zero.
+[[nodiscard]] std::optional<Header> peek_header(std::span<const uint8_t> bytes) noexcept;
 
 // 0x2000 attribute cell, one per 16px cell (four per 32px tile): height,
 // little-endian feature, pad.
@@ -134,6 +149,11 @@ inline constexpr std::size_t feature_name_offset = offsetof(FeatureDiskRecord, n
 inline constexpr std::size_t feature_name_bytes = sizeof(FeatureDiskRecord::name);
 inline constexpr std::size_t minimap_header_bytes = sizeof(MinimapHeader);
 inline constexpr uint32_t minimap_present_flag = 1U;
+// Version 0x4000 header: 13 little-endian words. Word 12 is the full-screen
+// picture; a zero picture offset means that picture is absent.
+inline constexpr std::size_t kingdoms_header_words = 13;
+inline constexpr std::size_t kingdoms_header_bytes = kingdoms_header_words * sizeof(uint32_t);
+inline constexpr std::size_t kingdoms_graphic_unit_pixels = tile_edge_pixels;
 } // namespace layout
 
 static_assert(layout::header_words == 16);
@@ -143,11 +163,20 @@ static_assert(layout::attribute_cells_per_tile_edge == 2U);
 namespace value {
 inline constexpr uint16_t current_feature_sentinel_floor = 0xfffbU;
 inline constexpr uint16_t legacy_feature_sentinel_floor = 0x00fcU;
+// A 0x4000 feature-grid word below this, and below the feature-table size,
+// places a feature. 0xfffb is a road marker and 0xfffc is stored but is not
+// a feature; both sit at or above this floor.
+inline constexpr uint16_t kingdoms_feature_index_limit = 0xfffaU;
+// Words below this count as placements in the text summary. That threshold
+// is wider than kingdoms_feature_index_limit.
+inline constexpr uint16_t kingdoms_summary_placement_limit = 0xff00U;
+inline constexpr uint16_t kingdoms_road_marker = 0xfffbU;
+inline constexpr uint16_t kingdoms_non_feature_marker = 0xfffcU;
 } // namespace value
 
 namespace limit {
 inline constexpr std::size_t input_bytes = 256U * 1024U * 1024U;
-inline constexpr uint32_t attribute_dimension = 4096;
+inline constexpr uint32_t attribute_dimension = 2040;
 inline constexpr std::size_t attribute_cells = 16U * 1024U * 1024U;
 inline constexpr std::size_t tiles = 65536;
 inline constexpr std::size_t features = 65536;
@@ -203,6 +232,22 @@ struct Minimap {
     std::vector<uint8_t> palette_indices;
 };
 
+// Version 0x4000 terrain. Width and height are 16-pixel data cells. The
+// texture grids are (width/2) by (height/2) graphic cells. Picture offsets
+// of zero leave the optional pictures empty.
+struct KingdomsMap {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t sea_level = 0;
+    std::vector<uint8_t> heights;
+    std::vector<uint16_t> feature_cells;
+    std::vector<uint32_t> texture_names;
+    std::vector<uint8_t> texture_columns;
+    std::vector<uint8_t> texture_rows;
+    std::optional<Minimap> minimap;
+    std::optional<Minimap> full_screen_radar;
+};
+
 struct Map {
     Version version = Version::total_annihilation;
     Header header{};
@@ -220,6 +265,8 @@ struct Map {
     std::vector<uint8_t> tile_palette_indices;
     std::vector<FeatureRecord> features;
     std::optional<Minimap> minimap;
+    // Set only for version 0x4000. Total Annihilation maps leave it empty.
+    std::optional<KingdomsMap> kingdoms;
 };
 
 enum class ErrorCode {
@@ -264,16 +311,31 @@ struct RenderResult {
 
 /// Decodes a TNT map file.
 ///
-/// The version picks the 0x2000 or 0x1020 header layout (the minimap offset
-/// and presence words differ); then the tile map, cell attributes, tile
-/// pixels, features and minimap are read with bounds and limit checks.
+/// The default accepts versions 0x2000 and 0x1020 (the minimap offset and
+/// presence words differ); then the tile map, cell attributes, tile pixels,
+/// features and minimap are read with bounds and limit checks. Any other
+/// version, including 0x4000, is unsupported_version.
+///
+/// Accepted::kingdoms accepts only version 0x4000 and reads its 13-word
+/// header, height and feature grids, texture grids, feature-name table and
+/// the two optional pictures. A 0x2000 or 0x1020 file is unsupported_version
+/// on that path.
 ///
 /// @param bytes the whole file
-/// @return the map, or the first error and its offset; any other version is
-///         unsupported_version, which stops the game with a fatal error
-[[nodiscard]] ParseResult parse(std::span<const uint8_t> bytes);
+/// @param accepted which versions to accept
+/// @param side_limit attribute cells a side may have. A side past this is
+///     dimension_limit. A value above limit::attribute_dimension is read as
+///     that absolute cap: no map past 2040 cells on a side is accepted.
+/// @return the map, or the first error and its offset
+[[nodiscard]] ParseResult parse(
+    std::span<const uint8_t> bytes,
+    Accepted accepted = Accepted::total_annihilation,
+    uint32_t side_limit = limit::attribute_dimension
+);
 
 /// Expands the 32x32 tile mosaic into one palette-index image.
+///
+/// Version 0x4000 has no tile mosaic; the result is unsupported_version.
 ///
 /// @param map parsed map
 /// @return tile_width*32 by tile_height*32 row-major palette indices, or
@@ -281,12 +343,32 @@ struct RenderResult {
 ///         not check), or render_limit when too large
 [[nodiscard]] RenderResult render_palette_indices(const Map& map);
 
-/// Lists the attribute cells whose feature value names an entry in Map::features.
+/// Lists the cells whose feature value names an entry in Map::features.
+///
+/// A version 0x4000 map uses its feature grid. A word is a placement when it
+/// is below value::kingdoms_feature_index_limit and below the feature-table
+/// size. Other maps use the attribute grid and their own sentinel floor.
 ///
 /// @param map parsed map
 /// @return placements in row-major cell order; sentinel values (including
 ///         0xffff and the 0xfffc void marker) are omitted
 [[nodiscard]] std::vector<FeaturePlacement> feature_placements(const Map& map);
+
+/// Writes the text summary of a version 0x4000 map.
+///
+/// The kingdom line is omitted when kingdom is empty. Placement totals count
+/// feature-grid words below value::kingdoms_summary_placement_limit. The ten
+/// busiest table entries follow, highest count first, then lower table index.
+/// Rows of equal count keep that index order.
+///
+/// @param map a map parse accepted as kingdoms
+/// @param file_bytes the file length printed in the summary
+/// @param path the path printed in the summary, unchanged
+/// @param kingdom the terrain kingdom, already trimmed; empty omits the line
+/// @return the summary
+[[nodiscard]] std::string describe_kingdoms(
+    const Map& map, std::size_t file_bytes, std::string_view path, std::string_view kingdom
+);
 
 /// Classifies a TNT file length into the memory buckets the game uses.
 ///
@@ -315,9 +397,10 @@ struct MapFileReader {
 
 /// Reads a map file's header and, when its minimap flag is set, the minimap.
 ///
-/// Minimaps larger than limit::minimap_dimension on a side are refused, and
-/// so is one whose pixels, after its 8-byte header, would end past the
-/// 32-bit offsets a map file is read at.
+/// Version 0x4000 is refused: that header word is a picture offset, not a
+/// presence flag. Minimaps larger than limit::minimap_dimension on a side
+/// are refused, and so is one whose pixels, after its 8-byte header, would
+/// end past the 32-bit offsets a map file is read at.
 ///
 /// @param file reader over the open map file
 /// @param[out] picture the minimap's size and pixels; empty when none loaded

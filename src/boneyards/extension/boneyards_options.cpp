@@ -130,6 +130,12 @@ bool take_option(void* context, const char* name, const OptionValues& values, ui
         effects |= option_effect::skip_intro | option_effect::unattended;
     } else if (argument == "--boneyards-launch-for-fun") {
         result.launch_for_fun = true;
+    } else if (argument == "--boneyards-launch-names") {
+        const std::string names(value());
+        const std::size_t comma = names.find(',');
+        if (comma == std::string::npos || comma == 0 || comma + 1 == names.size())
+            throw std::runtime_error("--boneyards-launch-names expects HOST,JOIN");
+        result.launch_names = {names.substr(0, comma), names.substr(comma + 1)};
     } else if (argument == "--check-boneyards-features") {
         const std::string role(value());
         if (role != "beta" && role != "player")
@@ -387,7 +393,7 @@ const char* text(void* /*context*/, ExtensionText which) {
            "[--boneyards-planets N] [--boneyards-pick AREA] [--boneyards-open CONSOLE] "
            "[--boneyards-chat AREA] [--boneyards-say TEXT] "
            "[--boneyards-create NAME]] [--check-boneyards-launch host|join] "
-           "[--boneyards-launch-for-fun] "
+           "[--boneyards-launch-for-fun] [--boneyards-launch-names HOST,JOIN] "
            "[--check-boneyards-features beta|player] "
            "[--check-boneyards-unit-limit N] "
            "[--check-boneyards-overlay basic|full] "
@@ -405,7 +411,7 @@ BoneyardsOptionContext& boneyards_option_context() {
     return context;
 }
 
-void fill_boneyards_option_hooks(Extension& table, BoneyardsOptionContext& context) {
+void fill_boneyards_option_hooks(ShellExtension& table, BoneyardsOptionContext& context) {
     context.switches = cl::SwitchHandler{&context, take_switch, nullptr};
     table.context = &context;
     table.take_option = take_option;

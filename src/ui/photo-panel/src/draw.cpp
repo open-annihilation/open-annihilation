@@ -11,7 +11,10 @@
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/photo_panel/crop.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::ui::photo_panel {
@@ -172,6 +175,22 @@ void draw_toast(const kit::Canvas& canvas, const Model& model, const Layout& pla
     }
 }
 
+/// Returns the keys along the bottom for a width: a line wider than that has
+/// two spaces between its keys in place of three.
+///
+/// @param canvas where it is drawn, for its fonts
+/// @param line the keys
+/// @param width the room, in points
+/// @return the line drawn
+std::string fitted_key_line(const kit::Canvas& canvas, std::string line, int32_t width) {
+    if (kit::measure_text(canvas, kit::FontRole::small, line) <= width)
+        return line;
+    constexpr std::string_view wide = "   ";
+    for (std::size_t at = line.find(wide); at != std::string::npos; at = line.find(wide, at + 1))
+        line.erase(at, 1);
+    return line;
+}
+
 } // namespace
 
 void draw_panel(
@@ -216,7 +235,7 @@ void draw_panel(
         kit::box_text(
             kit::clipped(canvas, placed.keyline),
             kit::FontRole::small,
-            model.key_line,
+            fitted_key_line(canvas, model.key_line, placed.keyline.width),
             placed.keyline,
             kit::Align::left,
             kit::colour::text

@@ -23,10 +23,8 @@ import argparse
 import collections
 import concurrent.futures
 import json
-import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -34,8 +32,8 @@ import time
 
 import check_native_automation as automation
 import native_offline
+from native_offline import quiet_environment, RUNNER
 
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
 SEED = 7
 SIZE = (1280, 960)
 # The battlefield's left edge and top in a 1280x960 window.
@@ -208,8 +206,7 @@ def play(arguments, chosen, on, folder):
               "--resolution", f"{SIZE[0]}x{SIZE[1]}", "--preferences-file",
               str(folder / "scene.conf"), "--data-dir", str(folder / "data")]
     trace = ["--trace-digest", str(folder / "digest"), "--trace-units", str(folder / "units")]
-    environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                       SDL_RENDER_DRIVER="software")
+    environment = quiet_environment()
     if chosen.live:
         game = automation.Game(arguments.native, arguments.game_dir, folder, shared + trace)
         try:
@@ -260,7 +257,7 @@ class Player:
     """The local player's hands in a skirmish the game plays in its main loop."""
 
     KEYS = {"alt": (226, 0x400000E2), "shift": (225, 0x400000E1), "enter": (40, 13), "x": (27, 120),
-            "faster": (46, 61)}
+            "faster": (46, 61), "ctrl": (224, 0x400000E0), "c": (6, 99)}
 
     def __init__(self, game):
         endpoint = game.endpoint()
@@ -332,6 +329,13 @@ class Player:
         self.move(x, y)
         self.wait(2)
         self.say("+" + unit)
+
+    def select_commander(self):
+        """Selects the commander with Ctrl+C; without its hack a battle opens with nothing selected."""
+        self.key("ctrl", True)
+        self.key("c")
+        self.key("ctrl", False)
+        self.wait(3)
 
     def press_control(self, name):
         automation.click_control(self.client, name, "match")
@@ -477,6 +481,21 @@ def factory_prequeue(off, on):
     return f"the click gave {pressed[1]} with the hack and {pressed[0]} without"
 
 
+@scene("orders.factory-repeat", map="Slated Fate", side=1, colours=(9, 1), ticks=1700,
+       about="With Repeat on, a kbot lab goes on past the one A.K. in its queue.",
+       stage="group k\nplace 0 CORLAB X+230 Z+130\nqueue CORAK 1\ngroup\nat 5 select k\n"
+             "at 7 pointer 62 282\nat 9 press left\nat 12 pointer 56 508\nat 14 press left\n")
+def factory_repeat(off, on):
+    def built(run):
+        lab = run.units[run.placed[0]][0]
+        return sum(1 for slot, seen in run.units.items()
+                   if slot != run.placed[0] and seen[0].owner == lab.owner and seen[0].tick > 1)
+    counts = built(off), built(on)
+    require(counts[0] == 1, f"the lab started {counts[0]} units with the hack off")
+    require(counts[1] > 2, f"the lab started only {counts[1]} units with the hack on")
+    return f"the lab started {counts[1]} units with the hack and {counts[0]} without"
+
+
 ALLIES = {"Player0AllyGroup": 1, "Player1AllyGroup": 1, "Player2Controller": 2,
           "Player2Side": 0, "Player2Color": 2}
 
@@ -513,6 +532,22 @@ def unit_counters(off, on):
     changed = off.picture.changed(on.picture)
     require(40 < changed < 2000, f"{changed} pixels of the battlefield differ")
     return f"{changed} pixels over the silo's bar differ"
+
+
+def same_battle(off, on):
+    """Requires that every unit did the same at every tick of both runs."""
+    require(off.units == on.units, "the units did not do the same in both runs")
+
+
+@scene("ui.self-destruct-countdown", map="Metal Heck", ticks=70, zoom=2, camera=(20, 0),
+       about="A unit told to destroy itself shows its count as a number only with the hack.",
+       stage="console +nowisee\ngroup d\nplace 0 ARMBULL X+120 Z+90 south\ngroup\n"
+             "at 5 self-destruct d\n")
+def self_destruct_countdown(off, on):
+    same_battle(off, on)
+    changed = off.picture.changed(on.picture)
+    require(5 < changed < 400, f"{changed} pixels of the battlefield differ")
+    return f"the same battle, and {changed} pixels over the unit differ"
 
 
 @scene("ui.shading-floor", map="Lava Run", ticks=30, zoom=3, camera=(20, 20),
@@ -579,14 +614,16 @@ def player_mute(off, on):
 
 def grid(player):
     player.say("+atm")
+    player.select_commander()
     player.press_control("CORSOLAR")
     player.key("x", True)
-    player.click(520, 300)
+    # Open ground above the commander, who stands in the middle of the view.
+    player.click(776, 330)
     player.key("alt", True)
-    for x, y in ((540, 320), (600, 390)):
+    for x, y in ((796, 350), (856, 420)):
         player.move(x, y)
         player.wait(3)
-    player.click(600, 390)
+    player.click(856, 420)
     player.key("alt", False)
     player.key("x", False)
     player.wait(1650)
@@ -655,6 +692,24 @@ def formation(off, on):
     require(spread(off) < 300, f"the units end {spread(off):.0f} pixels apart without it")
     return (f"the units end {spread(on):.0f} pixels apart with the hack and "
             f"{spread(off):.0f} without")
+
+
+def click_the_ground(player):
+    # Open ground beside the commander, who stands in the middle of the view.
+    player.click(900, 420)
+    player.wait(150)
+
+
+@scene("ui.select-commander-at-start", map="Slated Fate", side=1, live=click_the_ground,
+       about="The first click on the ground walks the commander only with the hack.")
+def select_commander(off, on):
+    def walked(run):
+        """How far the player's commander went, in map pixels."""
+        trace = next(trace for _, trace in sorted(run.units.items()) if trace[0].owner == 0)
+        return abs(trace[-1].x - trace[0].x) + abs(trace[-1].z - trace[0].z)
+    require(walked(off) == 0, f"it walked {walked(off):.0f} pixels with the hack off")
+    require(walked(on) > 30, f"it walked {walked(on):.0f} pixels with the hack on")
+    return f"it walked {walked(on):.0f} pixels with the hack and stood still without"
 
 
 def main():

@@ -44,6 +44,24 @@ struct Schema {
     std::vector<StartPosition> start_positions;
 };
 
+// One special or unit marker from a Kingdoms [Map Data] block.
+struct MapMarker {
+    std::string section;
+    std::string special_what;
+    std::string unit_name;
+    int32_t x{};
+    int32_t y{};
+    int32_t z{};
+};
+
+// The single [Map Data] block a Kingdoms map uses in place of Schema N.
+struct KingdomsMapData {
+    std::string type;
+    std::string ai_profile;
+    std::vector<MapMarker> specials;
+    std::vector<MapMarker> units;
+};
+
 struct MapMetadata {
     std::string mission_name;
     std::string mission_description;
@@ -52,6 +70,19 @@ struct MapMetadata {
     std::string map_size;
     std::string permitted_player_counts;
     std::vector<Schema> schemas;
+    // Kingdoms [GlobalHeader] fields. Empty when the key is absent. They do
+    // not change schema selection.
+    std::string kingdom;
+    std::string has_scenario;
+    std::string min_wind_speed;
+    std::string max_wind_speed;
+    std::string tidal_strength;
+    std::string lava_world;
+    std::string no_sea_level_trigger;
+    std::string water_does_damage;
+    std::string water_damage;
+    // Set when [GlobalHeader] contains a [Map Data] section.
+    std::optional<KingdomsMapData> kingdoms_map;
 };
 enum class ErrorCode {
     none,
@@ -83,8 +114,9 @@ struct ParseResult {
 /// Reads the GlobalHeader display fields and every canonically named
 /// "Schema N" section with its Type and StartPos records. StartPos suffixes
 /// become zero-based indices; a record without a numeric suffix takes the
-/// next implicit number. Input, sections, nesting, values and start records
-/// are bounded.
+/// next implicit number. A Kingdoms [Map Data] block, when present, is stored
+/// on kingdoms_map with its specials and units; it is not a schema. Input,
+/// sections, nesting, values and start records are bounded.
 ///
 /// @param text the whole OTA file
 /// @return the metadata, or the first error and its offset

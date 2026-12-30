@@ -1,0 +1,37 @@
+Total Annihilation: Kingdoms
+Archives mounted: 16
+Terrain: abnar's terrace, 288x224 cells
+StartPos1: 37,190 cells
+Loading screen players: Join 100% Host 100%
+Loading screen: 41% to 75%, movie picture 154 of 234
+Recorded setup: 8 sides, 203 unit types, 31 feature types
+Unit pool: 1501 slots, 150 per seat, one spare
+Recorded player Join: ARAMON, colour 1, slots 1-150, definition ARAKING
+Recorded player Host: ARAMON, colour 0, slots 151-300, definition ARAKING
+Setup SHA-256: f1277ddbd95875c7c56f0a099f52b86d406495d0deef475ff805fe361fa2519c
+Start 1 ground height: 62
+Start 2 ground height: 62
+Match types: 33, ARAKING #14, ARAKING #14, ARAKING #14
+Recorded unit names agreed.
+Play area: 512x432 pixels.
+Loading: Player 0 / Join / Host, acknowledgements 1,0,0, gate 1
+Terrain loaded: 208 sections, 64512 plots, 16128 sight words.
+Terrain file: maps/abnar's terrace.tnt, 16128 graphic cells, veruna palette, 256 grey entries.
+Mission load: 100%, 87 texture archives, 412 feature files, 300 smoke slots, 2048 splash slots, damage flames 1/1/1, 31 explosion classes, gate 11.
+Match phase: 3
+Watching abnar's terrace to tick 1939: 3883 records.
+Requested match seed: 7
+Tick 100: state 9aa6780b, units 2, players 3, projectiles 0
+Tick 200: state fe1b637c, units 2, players 3, projectiles 0
+FINAL slot 44 ARAKING #14 XYZ 225443840,4063232,39845888 facing 32768 health 16000
+FINAL slot 252 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16000
+Recorded score Join 0 0 0
+Recorded score Host 0 0 0
+Panel BottomBar at 0,431 size 512x49 state 1
+Panel UnitMenu at 512,128 size 128x352 state 0
+Battle view: 640x480 at 256,216 pixels, visible units: 0.
+Mixed shroud cells: 0.
+Ticks run: 200 of 200.
+Playback menu oa_f2menu_replay
+OA screen oa_f2menu_replay
+@events@

@@ -1,0 +1,445 @@
+open-annihilation reference cases, format 1
+checksum bfe9bdb857264ca3
+What the game does in fixed cases, for map_script_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+contains cases 4
+rect_ref	unit_ref	rect_x	rect_z	rect_fx	rect_fz	rect_radius	unit_x	unit_z	result
+0:0	1:0	-5	9	45	-30	19	14	9	1
+0:0	1:0	-5	9	45	-30	19	14	13	0
+0:0	1:0	-5	9	45	-30	19	-6	-10	1
+0:0	1:0	-5	9	45	-30	19	-6	-11	0
+
+create_script cases 1
+holder_ref	registry_ptr	result	first_call	call_count
+0:0	2:0	0:0	0	3
+
+create_script calls 3
+called	argument_count	result	arguments
+0	1	1:0	2728
+1	2	1:0	1:0	-3:0
+2	2	0	1:0	2:0
+
+created cases 6
+script_ref	unit_ref	script_last	script_count	unit_slot	unit_seat	unit_remaining	unit_flags	first_change	change_count	first_call	call_count
+0:0	1:0	0	0	9	6	2147483648	16777216	0	1	0	1
+0:0	1:0	0	0	9	6	3212836864	16777216	1	0	1	0
+0:0	1:0	0	0	9	6	2147483649	16777216	1	0	1	0
+0:0	1:0	0	0	9	6	4286578688	16777216	1	0	1	0
+0:0	1:0	0	0	9	6	4290772992	16777216	1	1	1	1
+0:0	1:0	0	0	9	6	2139095041	16777217	2	1	2	1
+
+created changes 3
+buffer	offset	value
+1	215	0x80
+1	215	0x80
+1	215	0x80
+
+created calls 3
+called	argument_count	result	arguments
+0	9	0	0:0	-3:0	0	1	2	9	6	0	0
+0	9	0	0:0	-3:0	0	1	2	9	6	0	0
+0	9	0	0:0	-3:0	0	1	2	9	6	0	0
+
+shake cases 1
+script_ref	line_ref	argc	args_ref	script_last	script_count	args_strength	args_duration	result	first_call	call_count
+0:0	1:0	2	2:0	0	0	546	925660159	0	0	1
+
+shake calls 1
+called	argument_count	result	arguments
+0	2	0	546	2000000
+
+cue cases 1
+sound_ref	kind	match	result	first_call	call_count
+0:0	10	1:0	0	0	1
+
+cue calls 1
+called	argument_count	result	arguments
+0	4	0	0:0	2	0	127
+
+destroyed cases 1
+holder_ref	unit_ref	holder_loaded	holder_script	unit_slot	unit_seat	unit_remaining	unit_flags	script_last	script_count	first_call	call_count
+0:0	1:0	0	2:0	9	0	0	0	0	0	0	1
+
+destroyed calls 1
+called	argument_count	result	arguments
+0	9	0	2:0	-3:0	0	1	1	9	0	0	0
+
+load_script cases 1
+holder_ref	bank_ref	holder_loaded	holder_script	script_last	script_count	first_change	change_count	first_call	call_count
+0:0	1:0	0	2:0	0	0	0	1	0	4
+
+load_script changes 1
+buffer	offset	value
+0	4	0x01
+
+load_script calls 4
+called	argument_count	result	arguments
+0	2	1	1:0	-3:0
+1	2	1	1:0	-3:0
+2	2	0	2:0	1:0
+3	2	0	2:0	1:0
+
+load_slots cases 1
+script_ref	bank_ref	script_last	script_count	rect_x	rect_z	rect_fx	rect_fz	rect_radius	first_change	change_count	first_call	call_count
+0:0	1:0	2:0	3	0	0	0	0	0	0	1	0	18
+
+load_slots changes 1
+buffer	offset	value
+0	2724	0x01
+
+load_slots calls 18
+called	argument_count	result	arguments
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	0	1:0	-2:0
+0	2	1	1:0	-2:0
+1	1	2:0	12
+2	2	2:0	2:0	1:0
+
+map_start cases 1
+holder_ref	holder_loaded	holder_script	script_last	script_count	game_roster	game_info	game_occupied	game_status	game_index	game_width	game_height	match	first_call	call_count
+0:0	0	1:0	0	0	4	0	0	0	0	0	0	2:0	0	3
+
+map_start calls 3
+called	argument_count	result	arguments
+0	9	0	1:0	-3:0	0	1	1	4	0	0	0
+1	3	0	0	-2:0	4
+2	3	0	0	0	0
+
+mission cases 14
+name	script_ref	line_ref	argc	args_ref	script_last	script_count	args_id	args_percent	game_first	game_last	units_flags	units_mana	units_def	definition_maximum	match	result	first_change	change_count
+SetAttribute HealthPercentage	0:0	1:0	2	2:0	0	0	1	50000	4:0	4:312	16777216	0	5:0	60000	3:0	0	0	2
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	50	4:0	4:312	16777216	2139095041	5:0	60000	3:0	0	2	3
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	50	4:0	4:312	16777216	4290847557	5:0	60000	3:0	0	5	4
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	0	4:0	4:312	16777216	2139095040	5:0	60000	3:0	0	9	2
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	50	4:0	4:312	16777216	2139095040	5:0	60000	3:0	0	11	2
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	4294967246	4:0	4:312	16777216	2139095040	5:0	60000	3:0	0	13	2
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	4294967246	4:0	4:312	16777216	0	5:0	60000	3:0	0	15	1
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	4294967246	4:0	4:312	16777216	2147483648	5:0	60000	3:0	0	16	0
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	4294967246	4:0	4:312	16777216	4286578688	5:0	60000	3:0	0	16	2
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	50	4:0	4:312	16777216	2147483648	5:0	60000	3:0	0	18	1
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	0	4:0	4:312	16777216	1065353216	5:0	60000	3:0	0	19	0
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	1	4:0	4:312	16777216	2139095042	5:0	60000	3:0	0	19	3
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	50	4:0	4:312	16777216	2139095039	5:0	60000	3:0	0	22	4
+SetAttribute ManaPercentage	0:0	1:0	2	2:0	0	0	1	100	4:0	4:312	16777216	1	5:0	60000	3:0	0	26	1
+
+mission changes 27
+buffer	offset	value
+4	580	0x80
+4	581	0xc3
+4	528	0x01
+4	530	0xc0
+4	531	0x7f
+4	528	0x45
+4	529	0x23
+4	530	0xc1
+4	531	0xff
+4	530	0xc0
+4	531	0xff
+4	530	0x80
+4	531	0x7f
+4	530	0x80
+4	531	0xff
+4	531	0x80
+4	530	0x80
+4	531	0xff
+4	531	0x80
+4	528	0x02
+4	530	0xc0
+4	531	0x7f
+4	528	0xff
+4	529	0xff
+4	530	0xff
+4	531	0x7e
+4	528	0x01
+
+player_start cases 3
+player	number	game_roster	game_info	game_occupied	game_status	game_index	game_width	game_height	info_side	match	first_change	change_count	first_call	call_count
+0	5	7	1:0	0	0	0	0	0	0	0:0	0	1	0	4
+0	5	7	1:0	0	0	0	0	0	1	0:0	1	1	4	4
+0	5	7	1:0	0	0	0	0	0	15	0:0	2	1	8	4
+
+player_start changes 3
+buffer	offset	value
+0	9456	0x05
+0	9456	0x05
+0	9456	0x05
+
+player_start calls 12
+called	argument_count	result	arguments
+0	3	1	0	-2:0	5
+1	1	34	0:12444
+2	10	0	0	34	655360	0	262144	1	1	0	0	1
+3	3	0	10	4	0
+0	3	1	0	-2:0	5
+1	1	34	0:12668
+2	10	0	0	34	655360	0	262144	1	1	0	0	1
+3	3	0	10	4	0
+0	3	1	0	-2:0	5
+1	1	34	0:15804
+2	10	0	0	34	655360	0	262144	1	1	0	0	1
+3	3	0	10	4	0
+
+prepare cases 1
+script_ref	title_ref	result	first_call	call_count
+0:0	1:0	0:0	0	1
+
+prepare calls 1
+called	argument_count	result	arguments
+0	2	0:0	0:0	1:0
+
+radius cases 1
+rect_ref	origin	other	rect_x	rect_z	rect_fx	rect_fz	rect_radius	first_change	change_count
+0:0	4294836227	2147549186	-5	9	45	-30	19	0	7
+
+radius changes 7
+buffer	offset	value
+0	0	0x03
+0	1	0x00
+0	2	0xfe
+0	3	0xff
+0	8	0x02
+0	10	0x01
+0	11	0x80
+
+read_rect cases 1
+rect_ref	bank_ref	rect_x	rect_z	rect_fx	rect_fz	rect_radius	result	first_change	change_count	first_call	call_count
+0:0	1:0	-5	9	45	-30	19	0:0	0	7	0	5
+
+read_rect changes 7
+buffer	offset	value
+0	0	0x00
+0	1	0x00
+0	2	0x00
+0	4	0x00
+0	6	0x00
+0	7	0x00
+0	8	0x00
+
+read_rect calls 5
+called	argument_count	result	arguments
+0	3	0	1:0	-3:0	0
+0	3	0	1:0	-3:0	0
+0	3	0	1:0	-3:0	0
+0	3	0	1:0	-3:0	0
+0	3	0	1:0	-3:0	0
+
+rectangle cases 1
+rect_ref	origin	other	rect_x	rect_z	rect_fx	rect_fz	rect_radius	first_change	change_count
+0:0	4294836227	2147549186	-5	9	45	-30	19	0	8
+
+rectangle changes 8
+buffer	offset	value
+0	0	0x03
+0	1	0x00
+0	2	0xfe
+0	3	0xff
+0	4	0x02
+0	6	0x01
+0	7	0x80
+0	8	0x00
+
+save_script cases 1
+holder_ref	bank_ref	holder_loaded	holder_script	script_last	script_count	first_call	call_count
+0:0	1:0	0	2:0	0	0	0	4
+
+save_script calls 4
+called	argument_count	result	arguments
+0	2	0	1:0	-3:0
+1	2	0	1:0	-3:0
+2	2	0	2:0	1:0
+3	2	0	2:0	1:0
+
+save_slots cases 1
+script_ref	bank_ref	script_last	script_count	rect_x	rect_z	rect_fx	rect_fz	rect_radius	first_call	call_count
+0:0	1:0	2:0	1	-5	9	45	-30	305419896	0	2
+
+save_slots calls 2
+called	argument_count	result	arguments
+0	2	0	1:0	-2:0
+1	2	0	2:0	1:0
+
+scatter cases 6
+holder_ref	holder_loaded	holder_script	game_roster	game_info	game_occupied	game_status	game_index	game_width	game_height	info_side	match	seed	seed_written	seed_after	first_call	call_count
+0:0	0	0	1	2:0	1	1	6	512	960	0	1:0	1	1	282475249	0	6
+0:0	0	0	1	2:0	1	1	6	512	960	1	1:0	1	1	282475249	6	6
+0:0	0	0	1	2:0	1	1	6	512	960	15	1:0	1	1	282475249	12	6
+0:0	0	0	1	2:0	1	1	6	512	768	0	1:0	1	1	282475249	18	6
+0:0	0	0	1	2:0	1	1	6	512	768	1	1:0	1	1	282475249	24	6
+0:0	0	0	1	2:0	1	1	6	512	768	15	1:0	1	1	282475249	30	6
+
+scatter calls 36
+called	argument_count	result	arguments
+0	1	3	0
+1	3	0	0	-2:0	1
+2	1	34	1:12444
+3	10	0	-2:0	34	22478848	0	8454144	1	1	0	0	1
+4	3	0	343	129	0
+5	2	0	6	3
+0	1	3	0
+1	3	0	0	-2:0	1
+2	1	34	1:12668
+3	10	0	-2:0	34	22478848	0	8454144	1	1	0	0	1
+4	3	0	343	129	0
+5	2	0	6	3
+0	1	3	0
+1	3	0	0	-2:0	1
+2	1	34	1:15804
+3	10	0	-2:0	34	22478848	0	8454144	1	1	0	0	1
+4	3	0	343	129	0
+5	2	0	6	3
+0	1	3	0
+1	3	0	0	-2:0	1
+2	1	34	1:12444
+3	10	0	-2:0	34	22478848	0	23134208	1	1	0	0	1
+4	3	0	343	353	0
+5	2	0	6	3
+0	1	3	0
+1	3	0	0	-2:0	1
+2	1	34	1:12668
+3	10	0	-2:0	34	22478848	0	23134208	1	1	0	0	1
+4	3	0	343	353	0
+5	2	0	6	3
+0	1	3	0
+1	3	0	0	-2:0	1
+2	1	34	1:15804
+3	10	0	-2:0	34	22478848	0	23134208	1	1	0	0	1
+4	3	0	343	353	0
+5	2	0	6	3
+
+write_rect cases 1
+rect_ref	bank_ref	rect_x	rect_z	rect_fx	rect_fz	rect_radius	first_call	call_count
+0:0	1:0	-5	9	45	-30	19	0	5
+
+write_rect calls 5
+called	argument_count	result	arguments
+0	3	0	1:0	-3:0	4294967291
+0	3	0	1:0	-3:0	9
+0	3	0	1:0	-3:0	45
+0	3	0	1:0	-3:0	4294967266
+0	3	0	1:0	-3:0	19
+
+mission_value cases 40
+name	selector	first	game_limit	game_word	game_info	game_per_seat	game_alive	game_first	game_last	game_mission	game_width	game_height	game_tick	units_kind	units_x	units_z	units_seat	units_flags	settings_los	settings_mapping	info_side	root_settings	match	owner	result	first_call	call_count
+selector_0	0	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	0	0
+selector_1	1	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	3	0	0
+selector_5	5	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	511	0	0
+selector_6	6	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	65550	0	0
+selector_7	7	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	65529	0	0
+selector_10	10	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	4078	0	1
+selector_11	11	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	291	1	1
+selector_15	15	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	34	2	0
+selector_16	16	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	17	2	0
+selector_20	20	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	234	2	0
+selector_21	21	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	143	2	0
+selector_30	30	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	54321	2	0
+selector_31	31	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	8	2	0
+selector_35	35	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	4294967265	2	0
+selector_36	36	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	452	2	0
+selector_40	40	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	2953515040	2	0
+selector_41	41	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	216	2	0
+selector_42	42	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	2	0
+selector_-1	-1	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	2	0
+null30	30	0	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	2	0
+past30	30	2	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	2	0
+high30	30	65537	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	54321	2	0
+dead30	30	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	4278190079	17	34	216	2:0	0:0	4:0	0	2	0
+null31	31	0	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	10	2	0
+past31	31	2	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	10	2	0
+high31	31	65537	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	8	2	0
+dead31	31	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	4278190079	17	34	216	2:0	0:0	4:0	10	2	0
+null35	35	0	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	2	0
+past35	35	2	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	2	0
+high35	35	65537	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	4294967265	2	0
+dead35	35	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	4278190079	17	34	216	2:0	0:0	4:0	0	2	0
+null36	36	0	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	2	0
+past36	36	2	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	2	0
+high36	36	65537	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	452	2	0
+dead36	36	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	4278190079	17	34	216	2:0	0:0	4:0	0	2	0
+no_marker10	10	7	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	2	1
+no_marker11	11	7	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	91	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	3	1
+tick_29	1	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	29	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	0	4	0
+tick_30	1	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	30	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	1	4	0
+tick_4294967295	1	1	511	2953515040	3:0	-7	65550	1:0	1:312	5:0	234	143	4294967295	54321	-31	452	8	17301504	17	34	216	2:0	0:0	4:0	143165576	4	0
+
+mission_value calls 4
+called	argument_count	result	arguments
+0	3	1	5:0	-2:0	1
+0	3	1	5:0	-2:0	1
+0	3	0	5:0	-2:0	7
+0	3	0	5:0	-2:0	7
+
+mission_set cases 12
+name	selector	value	game_word	game_send	game_end	settings_los	settings_mapping	root_settings	lists_enabled	lists_scripted	lists_win	match	owner	first_change	change_count	first_call	call_count
+defeat	2	0	2873302672	2	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	0	8	0	0
+victory	2	1	2873302672	2	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	8	8	0	0
+full	2	-2147483647	2873302672	0	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	16	8	0	0
+mapping_off	15	0	2873302672	128	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	24	1	0	1
+mapping_on	15	-256	2873302672	3	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	25	1	1	1
+los_off	16	0	2873302672	255	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	26	1	2	1
+los_on	16	256	2873302672	253	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	27	1	3	1
+player	40	-10000	2873302672	147	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	28	5	4	0
+player_again	40	21234	2873302672	4	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	33	4	4	0
+time	1	99	2873302672	1	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	37	0	4	0
+unknown	-1	2	2873302672	2	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	37	0	4	0
+side	41	9999	2873302672	3	3:0	17	34	1:0	127	3569595041	1432778632	0:0	2:0	37	0	4	0
+
+mission_set changes 37
+buffer	offset	value
+3	140	0x01
+3	141	0x00
+3	142	0x00
+3	143	0x00
+3	144	0x00
+3	145	0x00
+3	146	0x00
+3	147	0x00
+3	140	0x01
+3	141	0x00
+3	142	0x00
+3	143	0x00
+3	144	0x01
+3	145	0x00
+3	146	0x00
+3	147	0x00
+3	140	0x01
+3	141	0x00
+3	142	0x00
+3	143	0x00
+3	144	0x01
+3	145	0x00
+3	146	0x00
+3	147	0x80
+1	22	0x00
+1	22	0x01
+1	21	0x00
+1	21	0x01
+0	9384	0xf0
+0	9385	0xd8
+0	9386	0xff
+0	9387	0xff
+0	12400	0x97
+0	9384	0xf2
+0	9385	0x52
+0	9386	0x00
+0	9387	0x00
+
+mission_set calls 4
+called	argument_count	result	arguments
+0	0	0
+0	0	0
+0	0	0
+0	0	0

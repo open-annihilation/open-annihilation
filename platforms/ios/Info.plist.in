@@ -347,6 +347,7 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>oademo</string>
+					<string>tkd</string>
 				</array>
 				<key>public.mime-type</key>
 				<array>

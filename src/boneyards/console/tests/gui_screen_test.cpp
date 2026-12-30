@@ -6,6 +6,7 @@
 // message box it copies.
 #include "oa/boneyards/console/gui_screen.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/boneyards/message_box.hpp"
 #include "oa/boneyards/rover_session.hpp"
 
@@ -366,7 +367,7 @@ void check_register(Desktop* desktop, Surface* overlay) {
 
     char shown[128];
     std::snprintf(shown, sizeof shown, "%s", k_message);
-    convert_escaped_newlines(shown);
+    oa::base::text::convert_escaped_newlines(shown);
     const GuiControl* text = require_control(screen, "Text");
     expect_rect(text, 155, 178, 190, 96);
     CHECK(text != nullptr && text->kind == gui_kind::label);

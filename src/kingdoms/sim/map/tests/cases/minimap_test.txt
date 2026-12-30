@@ -1,0 +1,277 @@
+open-annihilation reference cases, format 1
+checksum 1e71fc485796f629
+What the game does in fixed cases, for minimap_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+blend cases 9
+first	second	third	fourth	result
+15	240	143	0	15291
+0	0	0	0	0
+255	255	255	255	65535
+16	32	48	64	4096
+10	11	12	13	2730
+256	0	0	0	0
+4276156575	11281782	2049280707	858993459	35498
+15	15	15	15	4095
+255	0	0	0	34952
+
+interpolate cases 2
+dest_ref	start_x	start_y	start_z	start_w	start_color	start_gap	start_s	start_t	end_x	end_y	end_z	end_w	end_color	end_gap	end_s	end_t	across	down	result	first_change	change_count
+0:0	1080033280	3229614080	1073741824	1065353216	4294967295	286331153	1036831949	1045220557	1123024896	1117782016	1077936128	0	16909060	572662306	1063675494	1061997773	1042983595	0	0:0	0	25
+0:0	1080033280	3229614080	1073741824	1065353216	4294967295	286331153	1036831949	1045220557	1123024896	1117782016	1077936128	0	16909060	572662306	1063675494	1061997773	0	1042983595	0:0	25	23
+
+interpolate changes 48
+buffer	offset	value
+0	0	0x56
+0	1	0x55
+0	2	0xb7
+0	3	0x41
+0	6	0x80
+0	7	0xc0
+0	11	0x40
+0	14	0x80
+0	15	0x3f
+0	16	0xff
+0	17	0xff
+0	18	0xff
+0	19	0xff
+0	20	0x11
+0	21	0x11
+0	22	0x11
+0	23	0x11
+0	24	0xef
+0	25	0xee
+0	26	0x6e
+0	27	0x3e
+0	28	0xcd
+0	29	0xcc
+0	30	0x4c
+0	31	0x3e
+0	2	0x60
+0	3	0x40
+0	6	0x20
+0	7	0x41
+0	11	0x40
+0	14	0x80
+0	15	0x3f
+0	16	0xff
+0	17	0xff
+0	18	0xff
+0	19	0xff
+0	20	0x11
+0	21	0x11
+0	22	0x11
+0	23	0x11
+0	24	0xcd
+0	25	0xcc
+0	26	0xcc
+0	27	0x3d
+0	28	0x9a
+0	29	0x99
+0	30	0x99
+0	31	0x3e
+
+tint cases 2
+wave_ref	corner_ref	view_x	view_y	time_lo	time_hi	wave_spread	wave_half	wave_lift	wave_across	wave_down	wave_rise	wave_first	wave_second	wave_third	wave_red	wave_green	wave_blue	corner_x	corner_y	first_change	change_count
+0:0	1:0	640	480	0	1074135040	0x41200000	0x3f000000	0xbecccccd	0x3e2e147b	0x3de147ae	0x3e9eb852	0	0	0	255	128	64	0x42c80000	0x42140000	0	4
+0:0	1:0	96	2048	0	1076985856	0x41200000	0x3f000000	0xbecccccd	0x3e2e147b	0x3de147ae	0x3e9eb852	0	0	0	255	128	64	0xc1480000	0x43962000	4	4
+
+tint changes 8
+buffer	offset	value
+1	16	0x09
+1	17	0x13
+1	18	0x25
+1	19	0xff
+1	16	0x1b
+1	17	0x36
+1	18	0x6d
+1	19	0xff
+
+ripple_x cases 3
+wave_ref	corner_ref	view_x	view_y	time_lo	time_hi	wave_spread	wave_half	wave_lift	wave_across	wave_down	wave_rise	wave_first	wave_second	wave_third	wave_red	wave_green	wave_blue	corner_x	corner_y	first_change	change_count
+0:0	1:0	640	480	0	1074135040	0x41200000	0x3f000000	0xbecccccd	0x3e2e147b	0x3de147ae	0x3e9eb852	0	0	0	255	128	64	0x42c80000	0x42140000	0	3
+0:0	1:0	96	2048	0	1076985856	0x41200000	0x3f000000	0xbecccccd	0x3e2e147b	0x3de147ae	0x3e9eb852	0	0	0	255	128	64	0xc1480000	0x43962000	3	3
+0:0	1:0	640	480	858993459	3220386611	0x41200000	0x3f000000	0xbecccccd	0x3e2e147b	0x3de147ae	0x3e9eb852	0	0	0	255	128	64	0x00000000	0x00000000	6	0
+
+ripple_x changes 6
+buffer	offset	value
+1	0	0xd6
+1	1	0xd2
+1	2	0xba
+1	0	0x5f
+1	1	0xc6
+1	2	0x4a
+
+ripple_y cases 3
+wave_ref	corner_ref	view_x	view_y	time_lo	time_hi	wave_spread	wave_half	wave_lift	wave_across	wave_down	wave_rise	wave_first	wave_second	wave_third	wave_red	wave_green	wave_blue	corner_x	corner_y	first_change	change_count
+0:0	1:0	640	480	0	1074135040	0x41200000	0x3f000000	0xbecccccd	0x3e2e147b	0x3de147ae	0x3e9eb852	0	0	0	255	128	64	0x42c80000	0x42140000	0	4
+0:0	1:0	96	2048	0	1076985856	0x41200000	0x3f000000	0xbecccccd	0x3e2e147b	0x3de147ae	0x3e9eb852	0	0	0	255	128	64	0xc1480000	0x43962000	4	2
+0:0	1:0	640	480	858993459	3220386611	0x41200000	0x3f000000	0xbecccccd	0x3e2e147b	0x3de147ae	0x3e9eb852	0	0	0	255	128	64	0x00000000	0x00000000	6	0
+
+ripple_y changes 6
+buffer	offset	value
+1	4	0x59
+1	5	0x4b
+1	6	0xf3
+1	7	0x41
+1	4	0xcd
+1	5	0x09
+
+shift cases 3
+x	y	aim	game_map_x	game_map_y	match_ref	first_call	call_count
+10	10	0	100	50	0:0	0	1
+2147483647	-2147483648	19	-3	7	0:0	1	1
+0	0	0	-3	-3	0:0	2	1
+
+shift calls 3
+called	argument_count	result	arguments
+0	3	0	4294967256	4294967281	0
+0	3	0	2147483648	2147483645	19
+0	3	0	1	1	0
+
+saved cases 2
+game_map_x	game_map_y	match_ref	first_call	call_count
+20	-3	0:0	0	4
+5	-7	0:0	4	4
+
+saved calls 8
+called	argument_count	result	arguments
+0	0	1:0
+1	4	0	1:0	0:95712	-2:0	-2:0
+2	3	0	77	69	0
+3	0	0
+0	0	1:0
+1	4	0	1:0	0:95712	-2:0	-2:0
+2	3	0	2147483646	2147483650	0
+3	0	0
+
+allocate_match cases 1
+match_ref	result	first_call	call_count
+0	0:97824	0	14
+
+allocate_match calls 14
+called	argument_count	result	arguments
+0	1	0:0	106392
+1	1	0	0:9220
+1	1	0	0:9492
+1	1	0	0:9764
+1	1	0	0:10036
+1	1	0	0:10308
+1	1	0	0:10580
+1	1	0	0:10852
+1	1	0	0:11124
+1	1	0	0:11396
+1	1	0	0:11668
+1	1	0	0:11940
+2	1	0:97288	0:97288
+3	1	0:97824	0:97824
+
+minimap cases 1
+picture_ref	picture_texture	picture_spread	picture_half	picture_lift	picture_across	picture_down	picture_rise	picture_first	picture_second	picture_third	picture_red	picture_green	picture_blue	game_view_x	game_view_y	game_map_x	game_map_y	game_tiles_x	game_tiles_y	game_seat	game_grid	game_los	game_pitch	root_settings	settings_los_on	device_methods	match_ref	root_ref	first_change	change_count	first_call	call_count
+0:0	99	0x41200000	0x3f000000	0xbecccccd	0x3e2e147b	0x3de147ae	0x3e9eb852	1	1	1	255	128	64	13	-16	160	80	8	8	3	7:0	8:0	11	3:0	2	6:0	1:0	2:0	0	44	0	56
+
+minimap changes 44
+buffer	offset	value
+0	256	0xcc
+0	257	0x3c
+0	258	0xcc
+0	259	0x3c
+0	260	0xcc
+0	261	0x3c
+0	262	0xaa
+0	263	0x4a
+0	512	0xcc
+0	513	0x3c
+0	514	0xcc
+0	515	0x3c
+0	516	0xcc
+0	517	0x3c
+0	518	0xaa
+0	519	0x4a
+0	520	0xaa
+0	521	0x4a
+0	522	0xaa
+0	523	0x4a
+0	524	0xaa
+0	525	0x4a
+0	768	0xdd
+0	769	0x2d
+0	770	0xdd
+0	771	0x2d
+0	772	0xdd
+0	773	0x2d
+0	774	0xcc
+0	775	0x3c
+0	776	0xcc
+0	777	0x3c
+0	778	0xcc
+0	779	0x3c
+0	780	0xcc
+0	781	0x3c
+0	1024	0xdd
+0	1025	0x2d
+0	1026	0xdd
+0	1027	0x2d
+0	1028	0xdd
+0	1029	0x2d
+0	1030	0xcc
+0	1031	0x3c
+
+minimap calls 56
+called	argument_count	result	arguments
+0	0	4:0
+1	1	5:0	4:0
+3	2	0	5:0	7
+4	3	0	5:0	17	1
+4	3	0	5:0	21	2
+4	3	0	5:0	27	1
+4	3	0	5:0	19	5
+4	3	0	5:0	20	6
+4	3	0	5:0	44	3
+4	3	0	5:0	45	3
+5	2	0	5:0	99
+4	3	0	5:0	1	99
+7	1	1	-2:0
+8	1	1	-2:0
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+6	4	0	5:0	6	-2:0	4
+3	2	0	5:0	4
+4	3	0	5:0	44	1
+4	3	0	5:0	45	1
+4	3	0	5:0	17	1
+0	0	4:0
+2	1	0	4:0

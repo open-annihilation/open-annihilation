@@ -1,0 +1,70 @@
+open-annihilation reference cases, format 1
+checksum d56f955c3972c194
+What the game does in fixed cases, for remote_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+next_allied cases 7
+name	seat	start	game_info0	game_status0	game_info1	game_status1	game_info2	game_status2	game_info3	game_status3	game_info4	game_status4	game_info5	game_status5	game_info6	game_status6	game_info7	game_status7	game_info8	game_status8	game_info9	game_status9	infos_mark0	infos_mark1	infos_mark2	infos_mark3	infos_mark4	infos_mark5	infos_mark6	infos_mark7	infos_mark8	infos_mark9	game_ptr	result
+self	0	0	1:0	0	1:256	0	1:512	1	1:768	1	1:1024	1	1:1280	1	1:1536	0	1:1792	1	1:2048	0	1:2304	3	2	2	4	2	4	3	2	5	2	2	0:0	0
+skip	0	1	1:0	0	1:256	0	1:512	1	1:768	1	1:1024	1	1:1280	1	1:1536	0	1:1792	1	1:2048	0	1:2304	3	2	2	4	2	4	3	2	5	2	2	0:0	3
+last	3	4	1:0	0	1:256	0	1:512	1	1:768	1	1:1024	1	1:1280	1	1:1536	0	1:1792	1	1:2048	0	1:2304	3	2	2	4	2	4	3	2	5	2	2	0:0	9
+none	7	8	1:0	0	1:256	0	1:512	1	1:768	1	1:1024	1	1:1280	1	1:1536	0	1:1792	1	1:2048	0	1:2304	3	2	2	4	2	4	3	2	5	2	2	0:0	-1
+no_team	2	3	1:0	0	1:256	0	1:512	1	1:768	1	1:1024	1	1:1280	1	1:1536	0	1:1792	1	1:2048	0	1:2304	3	2	2	4	2	4	3	2	5	2	2	0:0	-1
+end	0	10	1:0	0	1:256	0	1:512	1	1:768	1	1:1024	1	1:1280	1	1:1536	0	1:1792	1	1:2048	0	1:2304	3	2	2	4	2	4	3	2	5	2	2	0:0	-1
+first	9	0	1:0	0	1:256	0	1:512	1	1:768	1	1:1024	1	1:1280	1	1:1536	0	1:1792	1	1:2048	0	1:2304	3	2	2	4	2	4	3	2	5	2	2	0:0	3
+
+rebuild_rows cases 7
+name	self	game_present	game_status	game_index	game_first	game_second	game_last	active	first_change	change_count	first_call	call_count
+local	0	1	1	0	8	9	10	0:0	0	8	0	4
+computer	0	2	2	0	8	9	10	0:0	8	4	4	2
+remote	0	1	3	0	8	9	10	0:0	12	7	6	3
+closed	0	1	4	0	8	9	10	0:0	19	3	9	0
+vacant	0	0	1	0	8	9	10	0:0	22	3	9	0
+spare	0	1	1	10	8	9	10	0:0	25	3	9	0
+idle	0	1	0	0	8	9	10	0:0	28	3	9	0
+
+rebuild_rows changes 31
+buffer	offset	value
+0	9392	0x01
+0	9395	0x01
+0	9401	0x01
+0	9403	0x01
+0	9406	0x01
+0	9412	0x01
+0	9413	0x00
+0	12112	0x00
+0	9392	0x01
+0	9403	0x01
+0	9413	0x00
+0	12112	0x00
+0	9392	0x00
+0	9393	0x01
+0	9400	0x01
+0	9404	0x01
+0	9411	0x01
+0	9413	0x00
+0	12112	0x00
+0	9392	0x00
+0	9413	0x00
+0	12112	0x00
+0	9392	0x00
+0	9413	0x00
+0	12112	0x00
+0	9392	0x00
+0	9413	0x00
+0	12112	0x00
+0	9392	0x00
+0	9413	0x00
+0	12112	0x00
+
+rebuild_rows calls 9
+called	argument_count	result	arguments
+0	2	0	0	0
+0	2	3	0	1
+0	2	9	0	4
+0	2	4294967295	0	10
+0	2	0	0	0
+0	2	4294967295	0	1
+0	2	1	0	0
+0	2	8	0	2
+0	2	4294967295	0	9

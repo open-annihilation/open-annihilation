@@ -1,0 +1,90 @@
+open-annihilation reference cases, format 1
+checksum 8fc0f1ea92c42183
+What the game does in fixed cases, for progress_group_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+progress_construct cases 1
+name	self	result	first_change	change_count	first_call	call_count
+fresh progress	0:0	0:0	0	18	0	3
+
+progress_construct changes 18
+buffer	offset	value
+0	0	0x10
+0	1	0x08
+0	2	0xa1
+0	3	0x00
+0	21	0x00
+0	121	0x00
+0	122	0x00
+0	123	0x00
+0	124	0x00
+0	125	0x01
+0	126	0x00
+0	127	0x00
+0	128	0x00
+0	129	0x64
+0	130	0x00
+0	131	0x00
+0	132	0x00
+0	133	0x00
+
+progress_construct calls 3
+called	argument_count	result	arguments
+0	1	0:0	0:0
+1	2	0	0:0	4
+2	2	0	0:0	1
+
+group_forward cases 3
+name	self	event	box_parent	parent_calls	first_call	call_count
+pass the event	0:0	2:0	1:0	3:0	0	1
+no event	0:0	0	1:0	3:0	1	0
+no parent	0:0	2:0	0	3:0	1	0
+
+group_forward calls 1
+called	argument_count	result	arguments
+0	2	0	1:0	2:0
+
+progress_class cases 3
+name	self	text	bar_count	label_chars[12]	result
+Progress	0:0	1:0	4	80	114	111	103	114	101	115	115	0	0	0	0	1
+progress	0:0	1:0	4	112	114	111	103	114	101	115	115	0	0	0	0	0
+null	0:0	0	4	0	0	0	0	0	0	0	0	0	0	0	0	0
+
+desktop_extent cases 2
+name	self	width	height	desk_begin	desk_end	slots_slot	window_calls	first_change	change_count	first_call	call_count
+resize	0:0	800	600	1:0	1:4	2:0	3:0	0	4	0	1
+empty	0:0	0	-1	0	0	0	0	4	4	1	0
+
+desktop_extent changes 8
+buffer	offset	value
+0	8	0x20
+0	9	0x03
+0	12	0x58
+0	13	0x02
+0	12	0xff
+0	13	0xff
+0	14	0xff
+0	15	0xff
+
+desktop_extent calls 1
+called	argument_count	result	arguments
+0	1	0	2:0
+
+mask_amount cases 8
+name	self	amount	widget_prior	widget_limit	first_change	change_count
+-1 of 57	0:0	-1	12	57	0	0
+0 of 57	0:0	0	12	57	0	1
+1 of 57	0:0	1	12	57	1	1
+41 of 57	0:0	41	12	57	2	1
+57 of 57	0:0	57	12	57	3	1
+58 of 57	0:0	58	12	57	4	0
+0 of 0	0:0	0	12	0	4	1
+0 of -1	0:0	0	12	-1	5	0
+
+mask_amount changes 5
+buffer	offset	value
+0	121	0x00
+0	121	0x01
+0	121	0x29
+0	121	0x39
+0	121	0x00

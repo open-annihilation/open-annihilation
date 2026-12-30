@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The readers of the files Steam and Heroic keep: Steam's text key-values
-// (libraryfolders.vdf, appmanifest_<app>.acf) and Heroic's installed list
-// (game_installs.hpp). Each reads the text it is given and nothing more;
-// text that breaks off or breaks the format ends the reading, keeping what
-// was read before.
+// The readers of the files GOG, Steam and Heroic keep: GOG's goggame info
+// record, Steam's text key-values (libraryfolders.vdf, appmanifest_<app>.acf)
+// and Heroic's installed list (game_installs.hpp). Each reads the text it is
+// given and nothing more; text that breaks off or breaks the format ends the
+// reading, keeping what was read before.
 #include "oa/platform/game_installs.hpp"
 
 #include <charconv>
@@ -219,40 +219,17 @@ bool numbered(std::string_view key) noexcept {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Heroic's JSON
+// JSON, as Heroic and GOG write it
 
-/// Reads the JSON of Heroic's installed list, taking the "install_path" of each object of the
-/// top object's "installed" array and skipping everything else. Every value is read, so that
-/// a fault anywhere ends the reading.
-class InstalledListReader {
+/// Reads the parts of a JSON text one after another: white space, marks, strings and scalars.
+/// Which values are wanted is left to the readers below.
+class JsonCursor {
   public:
 
     /// Starts reading a text.
     ///
     /// @param text the text
-    explicit InstalledListReader(std::string_view text) noexcept : text_(text) {}
-
-    /// Reads the text.
-    ///
-    /// @return the install paths read before the end or the first fault
-    std::vector<std::filesystem::path> read() {
-        skip_space();
-        if (!peek('{'))
-            return std::move(paths_);
-        ++at_;
-        static_cast<void>(read_object_members(Place::top, 1));
-        return std::move(paths_);
-    }
-
-  private:
-
-    /// Where a value lies, which decides what is taken from it.
-    enum class Place : uint8_t {
-        elsewhere, ///< nothing is taken
-        top,       ///< the top object
-        installed, ///< the top object's "installed" array
-        entry,     ///< an object in that array
-    };
+    explicit JsonCursor(std::string_view text) noexcept : text_(text) {}
 
     /// Moves past white space.
     void skip_space() noexcept {
@@ -269,49 +246,15 @@ class InstalledListReader {
         return at_ < text_.size() && text_[at_] == character;
     }
 
-    /// Reads four hexadecimal digits.
+    /// Moves past the next character when it is the one asked for.
     ///
-    /// @param[out] value their value
-    /// @return false when they are not four hexadecimal digits
-    bool hex4(uint32_t& value) noexcept {
-        if (text_.size() - at_ < 4)
+    /// @param character the character
+    /// @return true when it was next
+    bool take(char character) noexcept {
+        if (!peek(character))
             return false;
-        value = 0;
-        for (std::size_t digit = 0; digit < 4; ++digit) {
-            const char character = text_[at_++];
-            value <<= 4U;
-            if (character >= '0' && character <= '9')
-                value |= static_cast<uint32_t>(character - '0');
-            else if (character >= 'a' && character <= 'f')
-                value |= static_cast<uint32_t>(character - 'a' + 10);
-            else if (character >= 'A' && character <= 'F')
-                value |= static_cast<uint32_t>(character - 'A' + 10);
-            else
-                return false;
-        }
+        ++at_;
         return true;
-    }
-
-    /// Appends a character as UTF-8.
-    ///
-    /// @param[in,out] text the text
-    /// @param code the character's number, at most 0x10ffff
-    static void append_utf8(std::string& text, uint32_t code) {
-        if (code < 0x80U) {
-            text += static_cast<char>(code);
-        } else if (code < 0x800U) {
-            text += static_cast<char>(0xc0U | (code >> 6U));
-            text += static_cast<char>(0x80U | (code & 0x3fU));
-        } else if (code < 0x10000U) {
-            text += static_cast<char>(0xe0U | (code >> 12U));
-            text += static_cast<char>(0x80U | ((code >> 6U) & 0x3fU));
-            text += static_cast<char>(0x80U | (code & 0x3fU));
-        } else {
-            text += static_cast<char>(0xf0U | (code >> 18U));
-            text += static_cast<char>(0x80U | ((code >> 12U) & 0x3fU));
-            text += static_cast<char>(0x80U | ((code >> 6U) & 0x3fU));
-            text += static_cast<char>(0x80U | (code & 0x3fU));
-        }
     }
 
     /// Reads a string, its escapes undone (\uXXXX, surrogate pairs included, as UTF-8).
@@ -327,9 +270,8 @@ class InstalledListReader {
         constexpr uint32_t surrogate_bits = 10U;
         constexpr unsigned char least_printable = 0x20U;
         text.clear();
-        if (!peek('"'))
+        if (!take('"'))
             return false;
-        ++at_;
         while (at_ < text_.size()) {
             const char character = text_[at_++];
             if (character == '"')
@@ -410,6 +352,89 @@ class InstalledListReader {
         return at_ > start;
     }
 
+  private:
+
+    /// Reads four hexadecimal digits.
+    ///
+    /// @param[out] value their value
+    /// @return false when they are not four hexadecimal digits
+    bool hex4(uint32_t& value) noexcept {
+        if (text_.size() - at_ < 4)
+            return false;
+        value = 0;
+        for (std::size_t digit = 0; digit < 4; ++digit) {
+            const char character = text_[at_++];
+            value <<= 4U;
+            if (character >= '0' && character <= '9')
+                value |= static_cast<uint32_t>(character - '0');
+            else if (character >= 'a' && character <= 'f')
+                value |= static_cast<uint32_t>(character - 'a' + 10);
+            else if (character >= 'A' && character <= 'F')
+                value |= static_cast<uint32_t>(character - 'A' + 10);
+            else
+                return false;
+        }
+        return true;
+    }
+
+    /// Appends a character as UTF-8.
+    ///
+    /// @param[in,out] text the text
+    /// @param code the character's number, at most 0x10ffff
+    static void append_utf8(std::string& text, uint32_t code) {
+        if (code < 0x80U) {
+            text += static_cast<char>(code);
+        } else if (code < 0x800U) {
+            text += static_cast<char>(0xc0U | (code >> 6U));
+            text += static_cast<char>(0x80U | (code & 0x3fU));
+        } else if (code < 0x10000U) {
+            text += static_cast<char>(0xe0U | (code >> 12U));
+            text += static_cast<char>(0x80U | ((code >> 6U) & 0x3fU));
+            text += static_cast<char>(0x80U | (code & 0x3fU));
+        } else {
+            text += static_cast<char>(0xf0U | (code >> 18U));
+            text += static_cast<char>(0x80U | ((code >> 12U) & 0x3fU));
+            text += static_cast<char>(0x80U | ((code >> 6U) & 0x3fU));
+            text += static_cast<char>(0x80U | (code & 0x3fU));
+        }
+    }
+
+    std::string_view text_{}; ///< the text
+    std::size_t at_{};        ///< where reading stands
+};
+
+/// Reads the JSON of Heroic's installed list, taking the "install_path" of each object of the
+/// top object's "installed" array and skipping everything else. Every value is read, so that
+/// a fault anywhere ends the reading.
+class InstalledListReader {
+  public:
+
+    /// Starts reading a text.
+    ///
+    /// @param text the text
+    explicit InstalledListReader(std::string_view text) noexcept : cursor_(text) {}
+
+    /// Reads the text.
+    ///
+    /// @return the install paths read before the end or the first fault
+    std::vector<std::filesystem::path> read() {
+        cursor_.skip_space();
+        if (!cursor_.take('{'))
+            return std::move(paths_);
+        static_cast<void>(read_object_members(Place::top, 1));
+        return std::move(paths_);
+    }
+
+  private:
+
+    /// Where a value lies, which decides what is taken from it.
+    enum class Place : uint8_t {
+        elsewhere, ///< nothing is taken
+        top,       ///< the top object
+        installed, ///< the top object's "installed" array
+        entry,     ///< an object in that array
+    };
+
     /// Reads one value.
     ///
     /// @param place where it lies
@@ -417,26 +442,23 @@ class InstalledListReader {
     /// @param[out] text the value when it is a string
     /// @return false at a fault
     bool read_value(Place place, std::size_t depth, std::string* text) {
-        skip_space();
-        if (at_ >= text_.size())
-            return false;
-        if (peek('"')) {
+        cursor_.skip_space();
+        if (cursor_.peek('"')) {
             std::string value;
-            if (!read_string(value))
+            if (!cursor_.read_string(value))
                 return false;
             if (text != nullptr)
                 *text = std::move(value);
             return true;
         }
-        if (peek('{') || peek('[')) {
+        const bool object = cursor_.take('{');
+        if (object || cursor_.take('[')) {
             if (depth + 1 > most_nesting)
                 return false;
-            const bool object = peek('{');
-            ++at_;
             return object ? read_object_members(place, depth + 1)
                           : read_array_elements(place, depth + 1);
         }
-        return read_scalar();
+        return cursor_.read_scalar();
     }
 
     /// Reads an object's members after its opening brace, up to and with its closing brace.
@@ -445,20 +467,17 @@ class InstalledListReader {
     /// @param depth how deeply it is nested
     /// @return false at a fault
     bool read_object_members(Place place, std::size_t depth) {
-        skip_space();
-        if (peek('}')) {
-            ++at_;
+        cursor_.skip_space();
+        if (cursor_.take('}'))
             return true;
-        }
         for (;;) {
-            skip_space();
+            cursor_.skip_space();
             std::string key;
-            if (!read_string(key))
+            if (!cursor_.read_string(key))
                 return false;
-            skip_space();
-            if (!peek(':'))
+            cursor_.skip_space();
+            if (!cursor_.take(':'))
                 return false;
-            ++at_;
             Place inner = Place::elsewhere;
             if (place == Place::top && key == "installed")
                 inner = Place::installed;
@@ -468,16 +487,10 @@ class InstalledListReader {
                 return false;
             if (wanted && !value.empty() && paths_.size() < most_library_entries)
                 paths_.push_back(path_of(value));
-            skip_space();
-            if (peek(',')) {
-                ++at_;
+            cursor_.skip_space();
+            if (cursor_.take(','))
                 continue;
-            }
-            if (peek('}')) {
-                ++at_;
-                return true;
-            }
-            return false;
+            return cursor_.take('}');
         }
     }
 
@@ -487,31 +500,137 @@ class InstalledListReader {
     /// @param depth how deeply it is nested
     /// @return false at a fault
     bool read_array_elements(Place place, std::size_t depth) {
-        skip_space();
-        if (peek(']')) {
-            ++at_;
+        cursor_.skip_space();
+        if (cursor_.take(']'))
             return true;
-        }
         const Place inner = place == Place::installed ? Place::entry : Place::elsewhere;
         for (;;) {
             if (!read_value(inner, depth, nullptr))
                 return false;
-            skip_space();
-            if (peek(',')) {
-                ++at_;
+            cursor_.skip_space();
+            if (cursor_.take(','))
                 continue;
-            }
-            if (peek(']')) {
-                ++at_;
-                return true;
-            }
-            return false;
+            return cursor_.take(']');
         }
     }
 
-    std::string_view text_{};                    ///< the text
-    std::size_t at_{};                           ///< where reading stands
+    JsonCursor cursor_;                          ///< where reading stands
     std::vector<std::filesystem::path> paths_{}; ///< the install paths read
+};
+
+/// Reads a goggame info record, taking the top object's "gameId" and "name" and skipping every
+/// nested value, including a play task. The string rules are the same as Heroic's list. A fault
+/// ends the reading and keeps the fields already taken.
+class GogInfoReader {
+  public:
+
+    /// Starts reading a text.
+    ///
+    /// @param text the text
+    explicit GogInfoReader(std::string_view text) noexcept : cursor_(text) {}
+
+    /// Reads the text.
+    ///
+    /// @return true when the record is whole; false when it is not a record or breaks off
+    bool read() {
+        cursor_.skip_space();
+        if (!cursor_.take('{'))
+            return false;
+        started_ = true;
+        return read_object(1);
+    }
+
+    /// Tells whether the text opened a record.
+    ///
+    /// @return true after the opening brace
+    [[nodiscard]] bool started() const noexcept { return started_; }
+
+    /// Hands over the fields read.
+    ///
+    /// @return the fields
+    GogRecord take() { return std::move(record_); }
+
+  private:
+
+    /// Reads one value. A string is kept when `text` is given; a nested object or array is
+    /// skipped.
+    ///
+    /// @param depth how deeply the value is nested
+    /// @param[out] text the value when it is a string and the caller wants it
+    /// @return false at a fault
+    bool read_value(std::size_t depth, std::string* text) {
+        cursor_.skip_space();
+        if (cursor_.peek('"')) {
+            std::string value;
+            if (!cursor_.read_string(value))
+                return false;
+            if (text != nullptr)
+                *text = std::move(value);
+            return true;
+        }
+        const bool object = cursor_.take('{');
+        if (object || cursor_.take('[')) {
+            if (depth + 1 > most_nesting)
+                return false;
+            return object ? read_object(depth + 1) : read_array(depth + 1);
+        }
+        return cursor_.read_scalar();
+    }
+
+    /// Reads an object's members after its opening brace, up to and with its closing brace.
+    ///
+    /// @param depth how deeply the object is nested
+    /// @return false at a fault
+    bool read_object(std::size_t depth) {
+        cursor_.skip_space();
+        if (cursor_.take('}'))
+            return true;
+        for (;;) {
+            cursor_.skip_space();
+            std::string key;
+            if (!cursor_.read_string(key))
+                return false;
+            cursor_.skip_space();
+            if (!cursor_.take(':'))
+                return false;
+            const bool capture = depth == 1 && (key == "gameId" || key == "name");
+            std::string value;
+            if (!read_value(depth, capture ? &value : nullptr))
+                return false;
+            if (capture && !value.empty()) {
+                if (key == "gameId")
+                    record_.game_id = std::move(value);
+                else
+                    record_.name = std::move(value);
+            }
+            cursor_.skip_space();
+            if (cursor_.take(','))
+                continue;
+            return cursor_.take('}');
+        }
+    }
+
+    /// Reads an array's elements after its opening bracket, up to and with its closing bracket.
+    ///
+    /// @param depth how deeply the array is nested
+    /// @return false at a fault
+    bool read_array(std::size_t depth) {
+        cursor_.skip_space();
+        if (cursor_.take(']'))
+            return true;
+        for (;;) {
+            if (!read_value(depth, nullptr))
+                return false;
+            cursor_.skip_space();
+            if (cursor_.take(','))
+                continue;
+            return cursor_.take(']');
+        }
+    }
+
+    JsonCursor cursor_;  ///< where reading stands
+    bool started_{};     ///< the text opened with a brace
+    GogRecord record_{}; ///< the fields read
 };
 
 } // namespace
@@ -556,6 +675,14 @@ std::optional<std::string> manifest_install_dir(std::string_view text, uint32_t 
 
 std::vector<std::filesystem::path> heroic_install_paths(std::string_view text) {
     return InstalledListReader(text).read();
+}
+
+std::optional<GogRecord> gog_game_record(std::string_view text) {
+    GogInfoReader reader(text);
+    static_cast<void>(reader.read());
+    if (!reader.started())
+        return std::nullopt;
+    return reader.take();
 }
 
 } // namespace oa::platform::game_installs

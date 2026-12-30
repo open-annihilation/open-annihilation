@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/audio/game_audio.hpp"
+#include "oa/audio/sound_keys.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,17 +14,78 @@
 namespace oa::audio::game_audio {
 namespace {
 
-bool equal_ascii_fold(std::string_view a, std::string_view b) noexcept {
-    if (a.size() != b.size())
-        return false;
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        const auto ac = static_cast<unsigned char>(a[i]);
-        const auto bc = static_cast<unsigned char>(b[i]);
-        if (std::tolower(ac) != std::tolower(bc))
-            return false;
+struct ChannelRegistryAccess {
+    std::vector<SoundChannel>& channels;
+    const std::string& prefix_text;
+    const ChannelHooks& hooks;
+
+    [[nodiscard]] std::size_t capacity() const noexcept { return channels.size(); }
+
+    [[nodiscard]] std::string& name(std::size_t slot) noexcept { return channels[slot].name; }
+
+    [[nodiscard]] const std::string& name(std::size_t slot) const noexcept {
+        return channels[slot].name;
     }
-    return true;
-}
+
+    [[nodiscard]] int32_t use_count(std::size_t slot) const noexcept {
+        return channels[slot].use_count;
+    }
+
+    void set_use_count(std::size_t slot, int32_t count) noexcept {
+        channels[slot].use_count = count;
+    }
+
+    [[nodiscard]] int32_t sample(std::size_t slot) const noexcept { return channels[slot].sample; }
+
+    void set_sample(std::size_t slot, int32_t handle) noexcept { channels[slot].sample = handle; }
+
+    [[nodiscard]] bool has_loader() const noexcept { return hooks.load != nullptr; }
+
+    [[nodiscard]] std::string_view prefix() const noexcept { return prefix_text; }
+
+    [[nodiscard]] int32_t load(const char* path) const {
+        return hooks.load ? hooks.load(hooks.context, path) : 0;
+    }
+
+    void unload(int32_t handle) const {
+        if (hooks.unload)
+            hooks.unload(hooks.context, handle);
+    }
+
+    void play(int32_t handle, const ChannelPlayParams& params) const {
+        if (hooks.play)
+            (void)hooks.play(
+                hooks.context, handle, params.level, params.priority, params.pan, params.repeat
+            );
+    }
+
+    void on_clear_slot(std::size_t slot) noexcept {
+        channels[slot].use_count = 0;
+        channels[slot].sample = 0;
+    }
+};
+
+struct ConstChannelRegistryAccess {
+    const std::vector<SoundChannel>& channels;
+    const ChannelHooks& hooks;
+
+    [[nodiscard]] std::size_t capacity() const noexcept { return channels.size(); }
+
+    [[nodiscard]] int32_t use_count(std::size_t slot) const noexcept {
+        return channels[slot].use_count;
+    }
+
+    [[nodiscard]] int32_t sample(std::size_t slot) const noexcept { return channels[slot].sample; }
+
+    [[nodiscard]] bool has_loader() const noexcept { return hooks.play != nullptr; }
+
+    void play(int32_t handle, const ChannelPlayParams& params) const {
+        if (hooks.play)
+            (void)hooks.play(
+                hooks.context, handle, params.level, params.priority, params.pan, params.repeat
+            );
+    }
+};
 
 } // namespace
 
@@ -73,7 +135,7 @@ SoundIndex Registry::resolve(const char* category, std::string_view file) {
         const auto& column = category != nullptr ? sounds_[i].name : sounds_[i].file;
         if (category != nullptr && column.empty())
             continue;
-        if (equal_ascii_fold(column, key))
+        if (base::text::iequals(column, key))
             return static_cast<SoundIndex>(i);
     }
     if (sounds_.size() >= maximum_sounds)
@@ -84,15 +146,73 @@ SoundIndex Registry::resolve(const char* category, std::string_view file) {
     return static_cast<SoundIndex>(sounds_.size() - 1);
 }
 
-SoundIndex Registry::find(std::string_view name) const noexcept {
-    for (std::size_t i = 0; i < sounds_.size(); ++i)
-        if (!sounds_[i].name.empty() && equal_ascii_fold(sounds_[i].name, name))
+namespace {
+
+/// Both registries keep unnamed, file-only entries in the same index space.
+template <class Rows, class Key>
+SoundIndex find_registered(const Rows& rows, std::string_view name, Key key) noexcept {
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const std::string_view value = key(rows[i]);
+        if (!value.empty() && base::text::iequals(value, name))
             return static_cast<SoundIndex>(i);
+    }
     return missing_sound;
+}
+
+} // namespace
+
+SoundIndex Registry::find(std::string_view name) const noexcept {
+    return find_registered(sounds_, name, [](const Sound& sound) -> std::string_view {
+        return sound.name;
+    });
+}
+
+SoundIndex
+find_sound_key(std::span<const char[stored_name_bytes]> keys, std::string_view name) noexcept {
+    return find_registered(keys, name, [](const auto& key) {
+        const auto* end = std::find(key, key + stored_name_bytes, '\0');
+        return std::string_view(key, static_cast<std::size_t>(end - key));
+    });
 }
 
 const Sound* Registry::get(SoundIndex index) const noexcept {
     return index < sounds_.size() ? &sounds_[index] : nullptr;
+}
+
+ChannelRegistry::ChannelRegistry(
+    std::size_t capacity, std::string prefix, ChannelHooks hooks, ChannelPlayParams play_params
+)
+    : channels_(capacity), prefix_(std::move(prefix)), hooks_(hooks), play_params_(play_params) {
+}
+
+ChannelRegistry::~ChannelRegistry() {
+    clear();
+}
+
+int32_t ChannelRegistry::find_or_claim(std::string_view name) {
+    ChannelRegistryAccess access{channels_, prefix_, hooks_};
+    return find_or_claim_channel(access, name);
+}
+
+void ChannelRegistry::release(int32_t slot) {
+    ChannelRegistryAccess access{channels_, prefix_, hooks_};
+    release_channel(access, slot);
+}
+
+void ChannelRegistry::play(int32_t slot) const {
+    ConstChannelRegistryAccess access{channels_, hooks_};
+    play_channel(access, slot, play_params_);
+}
+
+void ChannelRegistry::clear() {
+    ChannelRegistryAccess access{channels_, prefix_, hooks_};
+    clear_channels(access);
+}
+
+int32_t ChannelRegistry::use_count(int32_t slot) const noexcept {
+    if (slot < 0 || static_cast<std::size_t>(slot) >= channels_.size())
+        return 0;
+    return channels_[static_cast<std::size_t>(slot)].use_count;
 }
 
 Selection select(

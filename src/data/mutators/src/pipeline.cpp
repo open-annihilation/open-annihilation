@@ -8,14 +8,16 @@
 // A pass is a transaction: a failure ends it, drops that mutator and anyone
 // who requires it, and the run starts again from the store.
 #include "oa/data/mutators/pipeline.hpp"
+#include "oa/base/text.hpp"
 
 #include "clone.hpp"
 #include "incompatible.hpp"
+#include "kingdoms_data.hpp"
 #include "oa/base/sha256.hpp"
-#include "oa/data/defs/asset_files.hpp"
-#include "oa/data/defs/files.hpp"
-#include "oa/data/defs/unit_catalog.hpp"
+#include "oa/data/defs/layout.hpp"
 #include "oa/data/field_schema.hpp"
+#include "oa/data/limits.hpp"
+#include "oa/data/mod_profile/games.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
 #include "oa/data/mutators/allow_list.hpp"
 #include "oa/data/mutators/hold_range.hpp"
@@ -59,11 +61,15 @@
 #include "collections_sides.hpp"
 
 namespace oa::data::mutators {
+
+using base::text::iequals;
+
 namespace rules = oa::data::mutation_rules;
 namespace host = oa::data::script_host;
 namespace tdf = oa::formats::tdf;
 namespace defs = oa::data::defs;
 namespace fields = oa::data::field_schema;
+namespace limits = oa::data::limits;
 namespace oamut = oa::formats::oamut;
 namespace oamod = oa::formats::oamod;
 namespace sm = oa::formats::soft_mutator;
@@ -340,15 +346,10 @@ std::string fold_copy(std::string_view text) {
     return out;
 }
 
-/// Reports whether two texts match without regard to ASCII case.
-bool same_text(std::string_view left, std::string_view right) {
-    if (left.size() != right.size())
-        return false;
-    for (std::size_t offset = 0; offset < left.size(); ++offset) {
-        if (fold_ascii(left[offset]) != fold_ascii(right[offset]))
-            return false;
-    }
-    return true;
+/// Kingdoms, as a profile names the base game or as the content id.
+bool kingdoms_game(std::string_view game) noexcept {
+    return iequals(game, oa::data::mod_profile::kingdoms_base_game_id) ||
+           iequals(game, oa::platform::kingdoms().id);
 }
 
 /// Folds a path byte: ASCII capitals become lower case, and '\\' becomes '/'.
@@ -417,16 +418,16 @@ rules::TargetKind kind_of(
     const std::size_t units = static_cast<std::size_t>(defs::DataDirectory::units);
     const std::size_t weapons = static_cast<std::size_t>(defs::DataDirectory::weapons);
     const std::size_t gamedata = static_cast<std::size_t>(defs::DataDirectory::gamedata);
-    if (same_text(resolved_folder, layout.directories[units]) &&
-        same_text(resolved_extension, layout.unit_extension))
+    if (iequals(resolved_folder, layout.directories[units]) &&
+        iequals(resolved_extension, layout.unit_extension))
         return rules::TargetKind::units;
-    if (same_text(resolved_folder, layout.directories[weapons]))
+    if (iequals(resolved_folder, layout.directories[weapons]))
         return rules::TargetKind::weapons;
     if (rule_folder == k_features_folder ||
         (rule_folder.size() > 9 && rule_folder.starts_with("features/")))
         return rules::TargetKind::features;
-    if (same_text(resolved_folder, layout.directories[gamedata]) &&
-        same_text(resolved_extension, "sidedata.tdf"))
+    if (iequals(resolved_folder, layout.directories[gamedata]) &&
+        iequals(resolved_extension, "sidedata.tdf"))
         return rules::TargetKind::sidedata;
     return rules::TargetKind::other;
 }
@@ -579,7 +580,8 @@ constexpr std::string_view k_origin_file_name = ".oa-origin.yaml";
 /// @param name the entry's name
 /// @return true for one of those two
 bool installer_entry(std::string_view name) {
-    return same_text(name, k_origin_file_name) || same_text(name, oa::backup_folder_name);
+    return oa::base::text::iequals(name, k_origin_file_name) ||
+           oa::base::text::iequals(name, oa::backup_folder_name);
 }
 
 /// Lists every regular file under `root`, as '/' separated paths sorted
@@ -781,6 +783,11 @@ int push_hook(void* context, lua_State* state) {
         box->menus->set_context(state, ctx);
     if (box->store != nullptr && box->layout != nullptr && box->variant != nullptr)
         set_context_sides(state, ctx, *box->collections, *box->store, *box->layout, *box->variant);
+    if (box->context != nullptr && box->context->mod != nullptr &&
+        kingdoms_game(box->context->mod->game)) {
+        if (box->collections != nullptr && box->menus != nullptr)
+            set_context_kingdoms(state, ctx, *box->collections, *box->menus);
+    }
     if (shared != nullptr) {
         lua_getfield(state, ctx, shared);
         lua_insert(state, ctx);
@@ -1428,7 +1435,7 @@ Collection collection_for_path(std::string_view path, const defs::DataLayout& la
     if (first == k_features_folder)
         return Collection::features;
     const auto directory = [&](defs::DataDirectory which) {
-        return same_text(first, layout.directories[static_cast<std::size_t>(which)]);
+        return iequals(first, layout.directories[static_cast<std::size_t>(which)]);
     };
     if (directory(defs::DataDirectory::units))
         return Collection::units;
@@ -1550,7 +1557,7 @@ record_kind(const rules::FieldRef& field, const defs::DataLayout& layout) {
     if (field.kind == rules::TargetKind::units)
         return fields::RecordKind::unit;
     if (field.kind == rules::TargetKind::weapons) {
-        if (same_text(field.block, "damage"))
+        if (iequals(field.block, "damage"))
             return fields::RecordKind::weapon_damage;
         return fields::RecordKind::weapon;
     }
@@ -1572,7 +1579,7 @@ record_kind(const rules::FieldRef& field, const defs::DataLayout& layout) {
 bool weapon_id_stays(const rules::FieldRef& field, const std::vector<std::string>& kept) {
     if (field.kind != rules::TargetKind::weapons || !field.block.empty())
         return false;
-    if (!same_text(field.key, "id"))
+    if (!iequals(field.key, "id"))
         return false;
     const std::string folded = fold_copy(field.record);
     return std::binary_search(kept.begin(), kept.end(), folded);
@@ -1685,7 +1692,7 @@ std::vector<std::string> unit_stems(const oa::AssetStore& store, const defs::Dat
                                           : std::string_view{name}.substr(slash + 1);
         if (file.size() <= suffix.size())
             continue;
-        if (!same_text(file.substr(file.size() - suffix.size()), suffix))
+        if (!iequals(file.substr(file.size() - suffix.size()), suffix))
             continue;
         stems.emplace_back(file.substr(0, file.size() - suffix.size()));
     }
@@ -1744,22 +1751,7 @@ void consider_variant_file(
     const std::string& variant,
     const char* name
 ) {
-    const defs::Files boundary = defs::asset_store_files(&store);
-    std::array<char, defs::path_capacity> buffer{};
-    const std::size_t gamedata = static_cast<std::size_t>(defs::DataDirectory::gamedata);
-    const char* variant_word = variant.empty() ? nullptr : variant.c_str();
-    defs::build_variant_path(
-        &boundary,
-        buffer.data(),
-        buffer.size(),
-        layout.directories[gamedata].c_str(),
-        name,
-        "tdf",
-        variant_word
-    );
-    if (buffer[0] == '\0')
-        return;
-    consider_document(documents, report, store, std::string{buffer.data()});
+    consider_document(documents, report, store, gamedata_table_path(store, layout, variant, name));
 }
 
 /// Fills the document set from the mounted store, in listing order.
@@ -1779,6 +1771,7 @@ void parse_documents(
     consider_listed(documents, report, store, layout.directories[units], unit_suffix, false);
     consider_listed(documents, report, store, layout.directories[weapons], ".tdf", false);
     consider_listed(documents, report, store, k_features_folder, ".tdf", true);
+    consider_listed(documents, report, store, "canbuild", ".tdf", true);
     consider_listed(documents, report, store, layout.directories[download], ".tdf", false);
     consider_variant_file(documents, report, store, layout, variant, "sidedata");
     // Sides are read from the language variant when that file is present.
@@ -2459,7 +2452,7 @@ std::string unit_stem_of(std::string_view resource, const defs::DataLayout& layo
     if (file.size() <= suffix.size())
         return std::string{file};
     const std::string_view extension = file.substr(file.size() - suffix.size());
-    if (!same_text(extension, suffix))
+    if (!iequals(extension, suffix))
         return std::string{file};
     return std::string{file.substr(0, file.size() - suffix.size())};
 }
@@ -2592,7 +2585,7 @@ find_unit(rules::DocumentSet& documents, const defs::DataLayout& layout, std::st
             if (tdf::compare_nocase(block->name, "UNITINFO") != 0)
                 continue;
             const std::string unit_name = unit_name_of(block, loaded.path, layout);
-            if (!same_text(unit_name, name))
+            if (!iequals(unit_name, name))
                 break;
             found.path = loaded.path;
             found.section = block;
@@ -2635,7 +2628,7 @@ find_weapon(rules::DocumentSet& documents, const defs::DataLayout& layout, std::
 /// The index of a brought weapon, or brought.size() when the name is new.
 std::size_t brought_index(const std::vector<BroughtWeapon>& brought, std::string_view name) {
     for (std::size_t index = 0; index < brought.size(); ++index) {
-        if (same_text(brought[index].name, name))
+        if (iequals(brought[index].name, name))
             return index;
     }
     return brought.size();
@@ -2790,8 +2783,7 @@ std::string unit_store_path(
     const std::string_view extension =
         dot == std::string_view::npos ? std::string_view{} : file.substr(dot + 1);
     std::string path;
-    if (same_text(folder, layout.directories[units]) &&
-        same_text(extension, layout.unit_extension)) {
+    if (iequals(folder, layout.directories[units]) && iequals(extension, layout.unit_extension)) {
         path.assign(folder);
         path.push_back('/');
         path.append(unit_name);
@@ -2916,8 +2908,8 @@ MenuAt find_menu_button(
             tdf::Block* block = tdf::editable_child(root, section_index);
             if (block == nullptr || block->name == nullptr || block->name[0] == '\0')
                 continue;
-            if (!same_text(block_field(block, "UNITMENU"), builder) ||
-                !same_text(block_field(block, "UNITNAME"), unit))
+            if (!iequals(block_field(block, "UNITMENU"), builder) ||
+                !iequals(block_field(block, "UNITNAME"), unit))
                 continue;
             found.path = loaded.path;
             found.name = block->name;
@@ -2942,7 +2934,7 @@ bool unit_is_downloadable(
         const tdf::Block* first = root != nullptr ? tdf::child_at(root, 0) : nullptr;
         if (first == nullptr)
             continue;
-        if (!same_text(block_field(first, "UNITNAME"), unit))
+        if (!iequals(block_field(first, "UNITNAME"), unit))
             continue;
         if (block_field(first, "UNITMENU").empty())
             continue;
@@ -3024,10 +3016,10 @@ rules::LoadedDocument* menu_destination(
         error = path + ": the download file has no root";
         return nullptr;
     }
-    if (tdf::child_count(root) < defs::download_menu_entries)
+    if (tdf::child_count(root) < limits::download_menu_entries)
         return loaded;
     for (const Collections::MenuSpill& spill : collections.menu_spills()) {
-        if (!same_text(spill.unit, unit))
+        if (!iequals(spill.unit, unit))
             continue;
         rules::LoadedDocument* earlier = documents.find(spill.path);
         if (earlier == nullptr || earlier->removed)
@@ -3035,7 +3027,7 @@ rules::LoadedDocument* menu_destination(
         tdf::Block* spill_root = tdf::editable_root(earlier->document.get());
         if (spill_root == nullptr)
             continue;
-        if (tdf::child_count(spill_root) < defs::download_menu_entries)
+        if (tdf::child_count(spill_root) < limits::download_menu_entries)
             return earlier;
     }
     const std::string spill_unit = unit.empty() ? std::string{"entry"} : std::string{unit};
@@ -3136,7 +3128,7 @@ bool apply_unit_file(
             const char* object_name = tdf::find_value(info, "Objectname");
             const bool omitted = object_name == nullptr || object_name[0] == '\0';
             const std::string model = unit_model_of(info, name);
-            const bool move_model = same_text(model, name);
+            const bool move_model = iequals(model, name);
             if (move_model || omitted) {
                 rules::LoadedDocument* placed_doc = documents.find(stored_path);
                 tdf::Block* placed_info =
@@ -3182,7 +3174,7 @@ bool apply_unit_file(
         return true;
     }
     std::string path = slashed(record.path);
-    if (!same_text(unit_stem_of(record.path, layout), name)) {
+    if (!iequals(unit_stem_of(record.path, layout), name)) {
         path = layout.directories[static_cast<std::size_t>(defs::DataDirectory::units)];
         path.push_back('/');
         path.append(name);
@@ -3287,7 +3279,7 @@ bool apply_weapon_file(
         if (block == nullptr || block->name == nullptr || block->name[0] == '\0')
             continue;
         for (const std::string& earlier : seen) {
-            if (same_text(earlier, block->name))
+            if (iequals(earlier, block->name))
                 clash = true;
         }
         seen.emplace_back(block->name);
@@ -3755,7 +3747,7 @@ struct RecordPair {
 /// The base game is named by its own id, or by a mod id equal to its game id.
 bool plays_mod(const ModIdentity& mod) {
     return !mod.id.empty() && mod.id != oa::data::mod_profile::base_game_id &&
-           !same_text(mod.id, mod.game);
+           !iequals(mod.id, mod.game);
 }
 
 /// Where a record that no mutator brought came from: "the mod" when the run
@@ -3982,8 +3974,8 @@ void remap_rule_names(
         layout.directories[static_cast<std::size_t>(defs::DataDirectory::weapons)];
     for (rules::RuleSource& source : rules.sources) {
         for (sm::Block& block : source.rules.blocks) {
-            const bool unit_target = same_text(block.target.folder, units);
-            const bool weapon_target = same_text(block.target.folder, weapons);
+            const bool unit_target = iequals(block.target.folder, units);
+            const bool weapon_target = iequals(block.target.folder, weapons);
             if (block.selector == sm::Selector::name) {
                 const std::string* mapped = nullptr;
                 if (unit_target)
@@ -3998,7 +3990,7 @@ void remap_rule_names(
             for (sm::Need& need : block.needs) {
                 if (need.kind != sm::NeedKind::equals)
                     continue;
-                if (!same_text(need.field, "unitname"))
+                if (!iequals(need.field, "unitname"))
                     continue;
                 const std::string* mapped = collections.renamed_to(false, need.text);
                 if (mapped != nullptr)
@@ -4019,17 +4011,17 @@ bool unit_file_remainder(
         layout.directories[static_cast<std::size_t>(defs::DataDirectory::unitpics)];
     const std::string& pages =
         layout.directories[static_cast<std::size_t>(defs::DataDirectory::guis)];
-    if (same_text(folder, "scripts") && same_text(remainder, ".cob"))
+    if (iequals(folder, "scripts") && iequals(remainder, ".cob"))
         return true;
-    if (same_text(folder, pictures) && same_text(remainder, ".pcx"))
+    if (iequals(folder, pictures) && iequals(remainder, ".pcx"))
         return true;
-    if (move_model && same_text(folder, "objects3d") && same_text(remainder, ".3do"))
+    if (move_model && iequals(folder, "objects3d") && iequals(remainder, ".3do"))
         return true;
-    if (same_text(folder, "anims") && same_text(remainder, "_gadget.gaf"))
+    if (iequals(folder, "anims") && iequals(remainder, "_gadget.gaf"))
         return true;
     const auto digits_then = [](std::string_view text, std::string_view extension) {
         if (text.size() <= extension.size() ||
-            !same_text(text.substr(text.size() - extension.size()), extension))
+            !iequals(text.substr(text.size() - extension.size()), extension))
             return false;
         const std::string_view digits = text.substr(0, text.size() - extension.size());
         if (digits.empty())
@@ -4040,9 +4032,9 @@ bool unit_file_remainder(
         }
         return true;
     };
-    if (same_text(folder, "anims") && digits_then(remainder, ".gaf"))
+    if (iequals(folder, "anims") && digits_then(remainder, ".gaf"))
         return true;
-    return same_text(folder, pages) && digits_then(remainder, ".gui");
+    return iequals(folder, pages) && digits_then(remainder, ".gui");
 }
 
 /// The private path for a file keyed by `asked`, or empty when it is not one.
@@ -4059,7 +4051,7 @@ std::string private_unit_path(
         return {};
     const std::string_view folder{slashed_path.data(), slash};
     const std::string_view file{slashed_path.data() + slash + 1, slashed_path.size() - slash - 1};
-    if (file.size() < asked.size() || !same_text(file.substr(0, asked.size()), asked))
+    if (file.size() < asked.size() || !iequals(file.substr(0, asked.size()), asked))
         return {};
     const std::string_view remainder = file.substr(asked.size());
     if (!unit_file_remainder(folder, remainder, layout, move_model))
@@ -4679,7 +4671,7 @@ names_defined_by(const rules::DocumentSet& documents, const defs::DataLayout& la
         const std::string_view file = slash == std::string::npos
                                           ? std::string_view{loaded.path}
                                           : std::string_view{loaded.path}.substr(slash + 1);
-        if (!same_text(file, "moveinfo.tdf"))
+        if (!iequals(file, "moveinfo.tdf"))
             continue;
         const tdf::Block* root = loaded.document.root();
         const uint32_t count = tdf::child_count(root);
@@ -5332,7 +5324,7 @@ bool run_pass(
         for (const RecordTouch& touch : touches) {
             if (touch.fate == RecordFate::shared || touch.collection != stored_collection)
                 continue;
-            if (touch.mutator > *mutator || !same_text(touch.record, clone.name))
+            if (touch.mutator > *mutator || !iequals(touch.record, clone.name))
                 continue;
             earlier = touch.mutator;
         }
@@ -5435,10 +5427,10 @@ bool run_pass(
         report.conflicts.push_back(std::move(note));
         JournalEntry* last = nullptr;
         for (JournalEntry& entry : journal.entries) {
-            if (!same_path(entry.path, field.path) || !same_text(entry.field, field.field))
+            if (!same_path(entry.path, field.path) || !iequals(entry.field, field.field))
                 continue;
             if (!field.record.empty() && !entry.record.empty() &&
-                !same_text(entry.record, field.record))
+                !iequals(entry.record, field.record))
                 continue;
             last = &entry;
             if (entry.new_text.has_value() && *entry.new_text == field.from_text)
@@ -5567,7 +5559,7 @@ bool run_pass(
             if (!same_path(spec.entries[entry_index].path, served.path))
                 continue;
             const std::string& held_by = spec.entries[entry_index].owner;
-            if (!same_text(held_by, served.owner) && index_of(ids, held_by).has_value()) {
+            if (!iequals(held_by, served.owner) && index_of(ids, held_by).has_value()) {
                 FileNote note;
                 note.kind = FileNoteKind::add_replaced;
                 note.path = served.path;

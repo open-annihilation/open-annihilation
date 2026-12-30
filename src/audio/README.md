@@ -24,6 +24,11 @@ key a sound is known by from one call to the next: its path in lower case
 with slashes. `game-audio-data` checks that the list is exactly the sounds
 the installed game's `sound.tdf` names and lacks.
 
+`ChannelRegistry` is a separate table of named, reference-counted channels for
+interface sounds. The game supplies its size, path prefix, playback levels and
+device calls. Kingdoms plays its buttons through one of 128 channels; Total
+Annihilation plays its own by `Registry` index.
+
 The SDL backend reads WAV data through `oa::AssetStore`, so loose-file and HPI
 precedence remain centralized in the asset layer.
 
@@ -60,23 +65,6 @@ of silence, in place of any stream still playing or waiting;
 `stop_stream` silences it at once, during its delay too; and `stream_busy`
 holds from the request until the sound has played out.
 
-Unit announcements are queued only for the viewpoint player's units whose owner
-is allowed to announce; the viewpoint is the player the match views, which
-"+View" moves. While the novelty voice "+Sing" toggles is on, an
-announcement whose sound plays plays the first of the gates' two novelty
-sounds on the first 30-tick window of every eight and the second on the
-other seven, instead of the unit's own sound: 3.1c's honk and sing, or the
-two a mod profile names (`AnnouncementPresentationGates::novelty_sounds`).
-The caption stays the unit's own, and every gate that keeps a unit's own
-sound silent keeps the novelty sound silent. Categories use a fixed descriptor table: the queue
-suppresses a duplicate category, orders its eight records by priority, and
-drops slot seven when full. `gamedata/SOUND.TDF` maps the unit FBI
-`SoundCategory` to one or more direct sound names. Presentation uses the game's
-15-bit `rand()` scaling, priority/volume gates, unit text flag, speech-mode bit,
-and per-category cooldown in 30 Hz ticks. The selected name is resolved beneath
-`sounds` and handed to the SDL player's direct-resource boundary, bypassing the
-ALLSOUND registry as the game does.
-
 Effects volume: `fxvol` is shifted left by 10 before the device clamps it at
 65535, so preference 64 reaches full scale. `WaveOutVolume` is a scalar restored
 at startup; the device clamps it to 16 bits and applies it to both channels.
@@ -97,6 +85,15 @@ the view's mean size and a maximum of the map's width plus height; otherwise
 unplaced at -585 inside the view and -1585 outside it. `Mixer::spatial_enabled`
 is a separate switch, set by `mixer_enable_spatial`, for the voices the mixer
 itself plays with a position.
+`Mixer::voice_rules` is how many voices may play and repeat, how many copies
+one sound keeps, and what a full table does. A fresh mixer allows eight voices
+and one repeating voice, keeps `sample_buffers` copies and stops the oldest
+non-repeating voice; a game replaces them with `mixer_reset_voices` before it
+plays. A repeating voice is never the
+one stopped. Zero copies means every start plays on a new copy. With the
+full-table flag set, a start plays only when a non-repeating voice has a
+priority strictly below it, the lowest such priority and then the smallest
+stamp giving way.
 `SdlWavPlayer::play_placed` hears a placement through `spatial_stereo_gain`,
 which attenuates and pans as a 3D sound buffer does: level min/d beyond the
 minimum distance (held from the maximum) and a pan by the source's bearing.
@@ -111,7 +108,7 @@ peak together.
 Registered names are kept to 32 characters, and a full 32-character name is
 compared on all 32 characters; every comparison stays within the name.
 
-CD music runs the CD player (`cd_music`, `music_mood`) against a music-file
+CD music runs the CD player (`cd_music`) against a music-file
 disc: `music/<n>.mp3` (or .ogg/.wav/.flac) is disc track n, track 1 is the data
 track, so tracks 2..17 of the game's music are the sixteen playable tracks.
 A mod's profile may lay the disc out otherwise (ui.audio):
@@ -133,14 +130,8 @@ stop return at once, the frames' music calls stay quick, and the music
 starts when the read ends.
 `sdl_music_device_hold` keeps the music where it is while the application is
 inactive, and it plays on from there when the application is active again; in
-3.1c the CD player closes and a new track starts. `music_session` holds the game-side
-music events: startup, main menu (kind 4), game loading (calm), teardown, the
-per-frame mood update fed by local hits (+1) and kills (+5), ARMOPT pause, the
-CDPlay/CDStop/MusicMode console commands and the MUSIC.GUI transport. The
-whole mood (activity ring, applied kind, switch timer and last update tick)
-resets at match start and end, so each game's music is independent of the
-last; in 3.1c the applied kind, switch timer and last update tick carry over
-from one game to the next.
+3.1c the CD player closes and a new track starts. When Total Annihilation's
+music plays is in [src/totala/audio](../totala/audio/README.md).
 
 ## Music decoder
 

@@ -14,19 +14,13 @@ The check clears Recordings as it starts and again as it ends, and the script
 gives it a user folder of its own, so a second run starts from the same state.
 Two recordings given together are each announced, and the last one is selected.
 """
-import argparse
-import os
 from pathlib import Path
-import shlex
 import shutil
-import subprocess
-import sys
 import tempfile
-import native_offline
 
-# A command that starts the executable under test, such as the compatibility
-# layer a cross build runs its tests through; empty runs it directly.
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+import native_check
+from native_offline import Failure
+
 # Seconds a run may take.
 RUN_TIMEOUT = 600
 
@@ -44,47 +38,10 @@ BOTH_PLAIN = "replay import: both Added Plain to Replays"
 BOTH_SELECTED = "replay import: both-selected Imported/plain.tad"
 
 
-class ImportFailure(Exception):
-    """A behaviour that differs from the expected one."""
-
-
-
-def _offline_preferences(path):
-    """Leaves both online checks off so the run does not fetch a catalogue."""
-    from pathlib import Path
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    text = target.read_text(encoding="utf-8") if target.is_file() else "open-annihilation-preferences 1\n"
-    if "open-annihilation.update-check" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.update-check" "never"\n'
-    if "open-annihilation.content-updates" not in text:
-        if not text.endswith("\n"):
-            text += "\n"
-        text += '"open-annihilation.content-updates" "never"\n'
-    target.write_text(text, encoding="utf-8")
-
-
-def environment():
-    return dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                SDL_RENDER_DRIVER="software")
-
-
 def run(native, game_dir, workdir):
     """Runs the import check once; returns the finished process."""
-    _offline_preferences(workdir / "import.conf")
-    arguments = [
-        "--game-dir", str(game_dir), "--skip-intro", "--mute",
-        "--preferences-file", str(workdir / "import.conf"),
-        "--user-folder", str(workdir / "user"),
-        "--check-replay-import",
-    ]
-    result = subprocess.run(
-        [*RUNNER, str(native), *arguments], cwd=workdir, env=environment(), timeout=RUN_TIMEOUT,
-        check=False, capture_output=True, text=True, errors="replace")
-    (workdir / "import.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
-    return result
+    return native_check.play(native, game_dir, workdir, "import", "--check-replay-import",
+                             user_folder=workdir / "user", status=None, timeout=RUN_TIMEOUT)
 
 
 def require_lines(text, workdir):
@@ -101,34 +58,24 @@ def require_lines(text, workdir):
                 counts[wanted[at]] += 1
             at += 1
     if at != len(wanted):
-        raise ImportFailure(
+        raise Failure(
             f"the run printed {at} of the {len(wanted)} expected lines; see {workdir / 'import.txt'}"
         )
     for kind, count in counts.items():
         if count != 2:
-            raise ImportFailure(f"{kind!r} was printed {count} times; see {workdir / 'import.txt'}")
+            raise Failure(f"{kind!r} was printed {count} times; see {workdir / 'import.txt'}")
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--native", required=True, type=Path, help="the game's executable")
-    parser.add_argument("--game-dir", required=True, type=Path, help="the installed game")
-    parser.add_argument("--scratch-root", type=Path, help="where the check's own folder is made")
-    args = parser.parse_args(argv)
+    args = native_check.arguments(__doc__)
     if not args.game_dir.is_dir():
         print(f"native-replays-import: no installed game at {args.game_dir}; skipped")
         return 77
-    if args.scratch_root:
-        args.scratch_root.mkdir(parents=True, exist_ok=True)
     workdir = Path(tempfile.mkdtemp(prefix="replay-import-", dir=args.scratch_root))
-    try:
-        result = run(args.native, args.game_dir, workdir)
-        if result.returncode != 0:
-            raise ImportFailure(f"the game ended with status {result.returncode}")
-        require_lines(result.stdout, workdir)
-    except (ImportFailure, subprocess.TimeoutExpired, OSError) as failure:
-        print(f"native-replays-import: {failure}; the run is in {workdir}", file=sys.stderr)
-        return 1
+    result = run(args.native, args.game_dir, workdir)
+    if result.returncode != 0:
+        raise Failure(f"the game ended with status {result.returncode}")
+    require_lines(result.stdout, workdir)
     shutil.rmtree(workdir, ignore_errors=True)
     print("native-replays-import: a .oademo and a .tad were copied and selected, opening either "
           "again copied nothing, the .tad held no sector 6, and a damaged file was refused")
@@ -136,4 +83,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    native_check.run(main, "native-replays-import")

@@ -58,6 +58,11 @@ void rover_servers_add(
     bool selected
 );
 
+/// Appends the active profile's baked master server list to `list`.
+///
+/// @param[in,out] list list to append to
+void rover_servers_add_baked(RoverServerList& list);
+
 /// Appends the master server list the build baked in, used when no file holds one.
 ///
 /// The list is the server file the build was given, in the same form as server.byd. The default

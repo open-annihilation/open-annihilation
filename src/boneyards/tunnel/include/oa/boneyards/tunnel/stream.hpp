@@ -39,12 +39,13 @@ enum class Inbound : uint8_t {
 
 /// The client's sequence and acknowledgement state for one session.
 ///
-/// The resend ring lives on the heap. Copying a stream copies that ring.
+/// The resend ring lives on the heap from the first record sent, so a stream
+/// that sends nothing holds no ring. Copying a stream copies its ring.
 class Stream {
   public:
 
     /// Starts a session. The next outbound sequence is 1 and nothing is acknowledged.
-    Stream();
+    Stream() = default;
 
     /// Assigns the next sequence, encodes the record and keeps a copy for resend.
     ///
@@ -147,7 +148,7 @@ class Stream {
     uint64_t peer_ack_{};
     /// Slots whose `used` flag is set.
     size_t buffered_{};
-    /// The ring, indexed by sequence modulo `resend_capacity`.
+    /// The ring, indexed by sequence modulo `resend_capacity`; empty until the first enqueue.
     std::vector<Slot> slots_{};
 };
 

@@ -35,7 +35,7 @@ struct DrawCall {
     std::string text;
     int32_t x;
     int32_t y;
-    uint8_t color;
+    uint16_t color; // palette index, or RGB555 on the 16-bit page
     int32_t size;
     bool bold;
     bool underline;
@@ -67,16 +67,24 @@ inline TextMetrics fixed_metrics(void*, const MarkupFont& font) {
     return TextMetrics{size_of(font) + 3, size_of(font)};
 }
 
-// Fills the run's extent box with the colour so snapshots see it.
-inline void fixed_draw(
+/// Records a drawn run.
+///
+/// @param user the FixedBackend that keeps the call
+/// @param font run's font
+/// @param text run's characters
+/// @param length number of characters
+/// @param x left column
+/// @param y top row
+/// @param color palette index, or RGB555 on the 16-bit page
+/// @return the size of the box the run fills
+inline TextExtent record_draw(
     void* user,
-    Surface& surface,
     const MarkupFont& font,
     const char* text,
     int32_t length,
     int32_t x,
     int32_t y,
-    uint8_t color
+    uint16_t color
 ) {
     auto* backend = static_cast<FixedBackend*>(user);
     backend->calls.push_back(
@@ -92,14 +100,58 @@ inline void fixed_draw(
     );
     const TextExtent box = fixed_extent(user, font, text, length);
     --backend->extent_calls;
+    return box;
+}
+
+// Fills the run's extent box with the colour so snapshots see it.
+inline void fixed_draw(
+    void* user,
+    Surface& surface,
+    const MarkupFont& font,
+    const char* text,
+    int32_t length,
+    int32_t x,
+    int32_t y,
+    uint8_t color
+) {
+    const TextExtent box = record_draw(user, font, text, length, x, y, color);
     for (int32_t row = y; row < y + box.cy; ++row)
         for (int32_t col = x; col < x + box.cx; ++col)
             if (row >= 0 && col >= 0 && row < surface.height && col < surface.width)
                 surface.pixels[row * surface.pitch + col] = color;
 }
 
+/// Fills the run's extent box on the 16-bit page.
+///
+/// @param user the FixedBackend that keeps the call
+/// @param[in,out] surface page to draw on
+/// @param font run's font
+/// @param text run's characters
+/// @param length number of characters
+/// @param x left column
+/// @param y top row
+/// @param color RGB555 colour
+inline void fixed_draw_16(
+    void* user,
+    PixelSurface& surface,
+    const MarkupFont& font,
+    const char* text,
+    int32_t length,
+    int32_t x,
+    int32_t y,
+    uint16_t color
+) {
+    const TextExtent box = record_draw(user, font, text, length, x, y, color);
+    for (int32_t row = y; row < y + box.cy; ++row)
+        for (int32_t col = x; col < x + box.cx; ++col)
+            if (uint16_t* pixel = html_dib_pixel_address(surface, col, row))
+                *pixel = color;
+}
+
 inline TextBackend fixed_backend(FixedBackend* backend) {
-    return TextBackend{backend, fixed_extent, fixed_space, fixed_metrics, fixed_draw};
+    return TextBackend{
+        backend, fixed_extent, fixed_space, fixed_metrics, fixed_draw, fixed_draw_16
+    };
 }
 
 // A grey ramp palette: entry i is (i, i, i).

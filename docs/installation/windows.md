@@ -84,8 +84,8 @@ open-annihilation-<version>-windows-x64-setup.exe /S /D=C:\Games\Open Annihilati
 This makes a folder such as `open-annihilation-<version>-windows-x64` that
 holds `open-annihilation.exe`, `oa-intro.exe`, `oa-tool.exe`, `LICENSE`,
 `ATTRIBUTIONS.md`, `licenses/`, `fonts/`, `languages/interface.tdf`,
-`registries/` and `classic.oabrain` in `brains/`. Always start the game from
-this folder, never from inside the `.zip`.
+`registries/`, and `classic.oabrain` and `classic-kingdoms.oabrain` in
+`brains/`. Always start the game from this folder, never from inside the `.zip`.
 
 ## 4. Get the game data
 
@@ -330,3 +330,14 @@ command, still takes the screenshots and films.
   `HKEY_CURRENT_USER\Software\Classes\OpenAnnihilation.Registry`,
   `HKEY_CURRENT_USER\Software\Classes\.oalaunch` and
   `HKEY_CURRENT_USER\Software\Classes\OpenAnnihilation.Launch`.
+
+## Kingdoms
+
+Open Annihilation checks the Steam folder registered with Windows and
+Steam under Program Files, including Program Files (x86).
+We've inferred the [Kingdoms folder layout](../game-files.md#kingdoms-in-a-steam-library).
+Please tell us if yours is not found. You can use **Locate…** to choose
+the folder with `data.hpi` and `maps.hpi`.
+
+[Kingdoms](../kingdoms/README.md) says what plays today.
+[The Atlas](../kingdoms/atlas.md) is opened from Settings › Games.

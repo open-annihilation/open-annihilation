@@ -1,0 +1,355 @@
+open-annihilation reference cases, format 1
+checksum eaa50bee6144a0c3
+What the game does in fixed cases, for directory_walk_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+wildcard cases 18
+name	candidate_arg	pattern_arg	candidate_chars[11]	result
+pattern 	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	1
+pattern *	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	1
+pattern **	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	0
+pattern ?	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	0
+pattern a	0:0	1:0	65	0	0	0	0	0	0	0	0	0	0	1
+pattern A	0:0	1:0	97	98	0	0	0	0	0	0	0	0	0	0
+pattern ??	0:0	1:0	97	98	0	0	0	0	0	0	0	0	0	1
+pattern ?*	0:0	1:0	97	98	0	0	0	0	0	0	0	0	0	1
+pattern a*b	0:0	1:0	65	120	66	0	0	0	0	0	0	0	0	1
+pattern a?c	0:0	1:0	65	120	66	0	0	0	0	0	0	0	0	0
+pattern *.tap	0:0	1:0	97	108	112	104	97	46	84	65	80	0	0	1
+pattern *.*	0:0	1:0	97	108	112	104	97	0	0	0	0	0	0	0
+pattern *a*b	0:0	1:0	97	97	98	98	0	0	0	0	0	0	0	1
+pattern *ab	0:0	1:0	97	97	98	0	0	0	0	0	0	0	0	1
+pattern ab**	0:0	1:0	97	98	0	0	0	0	0	0	0	0	0	0
+pattern ***************************************************************************************************a	0:0	1:0	97	0	0	0	0	0	0	0	0	0	0	1
+pattern ****************************************************************************************************a	0:0	1:0	97	0	0	0	0	0	0	0	0	0	0	0
+pattern *****************************************************************************************************a	0:0	1:0	97	0	0	0	0	0	0	0	0	0	0	0
+
+count_normal cases 2
+name	pattern_arg	directories	result	first_call	call_count
+maps\\*	0:0	0	4	0	2
+maps\\*	0:0	-1	1	2	2
+
+count_normal calls 4
+called	argument_count	result	arguments
+0	2	1:0	0:0	-2:0
+2	1	0	1:0
+0	2	1:0	0:0	-2:0
+2	1	0	1:0
+
+count_loose cases 2
+name	pattern_arg	directories	result	first_call	call_count
+maps\\*	0:0	0	4	0	2
+maps\\*	0:0	-1	1	2	2
+
+count_loose calls 4
+called	argument_count	result	arguments
+1	2	1:0	0:0	-2:0
+2	1	0	1:0
+1	2	1:0	0:0	-2:0
+2	1	0	1:0
+
+count_entries cases 4
+name	pattern_arg	directories	mode	result	first_call	call_count
+maps\\*	0:0	0	1	4	0	2
+maps\\*	0:0	1	0	1	2	2
+maps\\*.no	0:0	0	1	0	4	1
+maps\\*.tap	0:0	1	1	0	5	2
+
+count_entries calls 7
+called	argument_count	result	arguments
+0	2	1:0	0:0	-2:0
+2	1	0	1:0
+1	2	1:0	0:0	-2:0
+2	1	0	1:0
+0	2	4294967295	0:0	-2:0
+0	2	1:0	0:0	-2:0
+2	1	0	1:0
+
+list_normal cases 2
+name	pattern_arg	names_arg	first_change	change_count	first_call	call_count
+maps\\*	0:0	1:0	0	24	0	5
+maps\\*.no	0:0	1:0	24	0	5	1
+
+list_normal changes 24
+buffer	offset	value
+5	0	0x01
+5	4	0x2e
+5	5	0x68
+5	6	0x69
+5	7	0x64
+5	8	0x64
+5	9	0x65
+5	10	0x6e
+5	32	0x01
+5	36	0x41
+5	37	0x6c
+5	38	0x70
+5	39	0x68
+5	40	0x61
+5	41	0x2e
+5	42	0x74
+5	43	0x61
+5	44	0x70
+5	64	0x01
+5	68	0x7a
+5	69	0x2e
+5	70	0x74
+5	71	0x78
+5	72	0x74
+
+list_normal calls 6
+called	argument_count	result	arguments
+0	2	3:0	0:0	-2:0
+3	1	5:0	12
+3	1	5:32	14
+3	1	5:64	10
+2	1	0	3:0
+0	2	4294967295	0:0	-2:0
+
+list_loose cases 2
+name	pattern_arg	names_arg	first_change	change_count	first_call	call_count
+maps\\*	0:0	1:0	0	24	0	5
+maps\\*.no	0:0	1:0	24	0	5	1
+
+list_loose changes 24
+buffer	offset	value
+5	0	0x01
+5	4	0x2e
+5	5	0x68
+5	6	0x69
+5	7	0x64
+5	8	0x64
+5	9	0x65
+5	10	0x6e
+5	32	0x01
+5	36	0x41
+5	37	0x6c
+5	38	0x70
+5	39	0x68
+5	40	0x61
+5	41	0x2e
+5	42	0x74
+5	43	0x61
+5	44	0x70
+5	64	0x01
+5	68	0x7a
+5	69	0x2e
+5	70	0x74
+5	71	0x78
+5	72	0x74
+
+list_loose calls 6
+called	argument_count	result	arguments
+1	2	3:0	0:0	-2:0
+3	1	5:0	12
+3	1	5:32	14
+3	1	5:64	10
+2	1	0	3:0
+1	2	4294967295	0:0	-2:0
+
+walk_tree cases 3
+name	root_arg	pattern_arg	names_arg	first_change	change_count	first_call	call_count
+*.tap	0:0	1:0	2:0	0	35	0	10
+*.no	0:0	1:0	2:0	35	0	10	8
+*	0:0	1:0	2:0	35	59	18	12
+
+walk_tree changes 94
+buffer	offset	value
+8	0	0x01
+8	4	0x6d
+8	5	0x61
+8	6	0x70
+8	7	0x73
+8	8	0x5c
+8	9	0x41
+8	10	0x6c
+8	11	0x70
+8	12	0x68
+8	13	0x61
+8	14	0x2e
+8	15	0x74
+8	16	0x61
+8	17	0x70
+8	32	0x01
+8	36	0x6d
+8	37	0x61
+8	38	0x70
+8	39	0x73
+8	40	0x5c
+8	41	0x47
+8	42	0x72
+8	43	0x6f
+8	44	0x75
+8	45	0x70
+8	46	0x5c
+8	47	0x4c
+8	48	0x65
+8	49	0x61
+8	50	0x66
+8	51	0x2e
+8	52	0x54
+8	53	0x41
+8	54	0x50
+8	0	0x01
+8	4	0x6d
+8	5	0x61
+8	6	0x70
+8	7	0x73
+8	8	0x5c
+8	9	0x2e
+8	10	0x68
+8	11	0x69
+8	12	0x64
+8	13	0x64
+8	14	0x65
+8	15	0x6e
+8	32	0x01
+8	36	0x6d
+8	37	0x61
+8	38	0x70
+8	39	0x73
+8	40	0x5c
+8	41	0x41
+8	42	0x6c
+8	43	0x70
+8	44	0x68
+8	45	0x61
+8	46	0x2e
+8	47	0x74
+8	48	0x61
+8	49	0x70
+8	64	0x01
+8	68	0x6d
+8	69	0x61
+8	70	0x70
+8	71	0x73
+8	72	0x5c
+8	73	0x47
+8	74	0x72
+8	75	0x6f
+8	76	0x75
+8	77	0x70
+8	78	0x5c
+8	79	0x4c
+8	80	0x65
+8	81	0x61
+8	82	0x66
+8	83	0x2e
+8	84	0x54
+8	85	0x41
+8	86	0x50
+8	96	0x01
+8	100	0x6d
+8	101	0x61
+8	102	0x70
+8	103	0x73
+8	104	0x5c
+8	105	0x7a
+8	106	0x2e
+8	107	0x74
+8	108	0x78
+8	109	0x74
+
+walk_tree calls 30
+called	argument_count	result	arguments
+0	1	4:0	21
+1	0	0
+2	3	4:0	4:0	-2:0	0
+5	1	8:0	19
+0	1	6:0	21
+1	0	0
+2	3	6:0	6:0	-2:0	0
+5	1	8:32	24
+4	1	0	6:0
+4	1	0	4:0
+0	1	4:0	21
+1	0	0
+2	3	4:0	4:0	-2:0	0
+0	1	6:0	21
+1	0	0
+2	3	6:0	6:0	-2:0	0
+4	1	0	6:0
+4	1	0	4:0
+0	1	4:0	21
+1	0	0
+2	3	4:0	4:0	-2:0	0
+5	1	8:0	17
+5	1	8:32	19
+0	1	6:0	21
+1	0	0
+2	3	6:0	6:0	-2:0	0
+5	1	8:64	24
+4	1	0	6:0
+5	1	8:96	15
+4	1	0	4:0
+
+tree_match cases 3
+name	pattern_arg	files_arg	folders_arg	tree_arg	tree_child_count	tree_file_count	branch_count	first_change	change_count	first_call	call_count
+*.*	0:0	1:0	3:0	5:0	1	0	1	0	6	0	1
+gRoUp\\*.tap	0:0	1:0	3:0	5:0	1	0	1	6	9	1	1
+group\\*.no	0:0	1:0	3:0	5:0	1	0	1	15	0	2	0
+
+tree_match changes 15
+buffer	offset	value
+10	0	0x01
+10	4	0x47
+10	5	0x72
+10	6	0x6f
+10	7	0x75
+10	8	0x70
+10	0	0x01
+10	4	0x4c
+10	5	0x65
+10	6	0x61
+10	7	0x66
+10	8	0x2e
+10	9	0x54
+10	10	0x41
+10	11	0x50
+
+tree_match calls 2
+called	argument_count	result	arguments
+0	1	10:0	10
+0	1	10:0	13
+
+first_normal cases 2
+name	pattern_arg	record_arg	result	first_call	call_count
+maps\\*.tap	0:0	3:0	4294967295	0	5
+maps\\*.no	0:0	3:0	4294967295	5	5
+
+first_normal calls 10
+called	argument_count	result	arguments
+0	1	1:0	21
+1	0	1
+2	3	1:0	1:0	0:0	1
+3	1	0	2:0
+3	1	0	1:0
+0	1	1:0	21
+1	0	1
+2	3	1:0	1:0	0:0	1
+3	1	0	2:0
+3	1	0	1:0
+
+first_loose cases 2
+name	pattern_arg	record_arg	result	first_call	call_count
+maps\\*.tap	0:0	3:0	1:0	0	2
+maps\\*.no	0:0	3:0	4294967295	2	4
+
+first_loose calls 6
+called	argument_count	result	arguments
+0	1	1:0	21
+2	3	1:0	1:0	0:0	0
+0	1	1:0	21
+2	3	1:0	1:0	0:0	0
+3	1	0	2:0
+3	1	0	1:0
+
+entry_available cases 2
+name	cursor_arg	record_arg	result
+maps\\*.tap	0:0	2:0	1
+maps\\*.tap	0:0	2:0	0
+
+next_available cases 2
+name	cursor_arg	record_arg	result
+maps\\*.tap	0:0	2:0	0
+maps\\*.tap	0:0	2:0	-1

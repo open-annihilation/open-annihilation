@@ -260,7 +260,9 @@ next_in_tab_order(const DisplayList& list, ControlId from, bool forward) noexcep
 /// smallest gap in the direction, then the smallest distance between centres
 /// across it, then the earlier in the declared order. With none in line, the
 /// smallest gap plus twice the gap across, a gap across of 0 when the spans
-/// meet, then the same ties. With no candidate the focus stays.
+/// meet, then the same ties. With no candidate the focus stays. For a
+/// move out of a scroll area, a control the area shows in part lies where
+/// that part does.
 ///
 /// A composite is one candidate. Its rectangle is the union of its parts,
 /// and the control returned is the part it lands on. Its parts are not
@@ -548,9 +550,9 @@ automation_entries(const DisplayList& list, const Interaction& interaction);
 /// list order, followed by the parts of it a press reaches on their own.
 ///
 /// A control's rectangle is its press area while any of it shows, so that a
-/// press at its centre reaches it; otherwise where it lies. Its parts take
-/// their places from the components' own geometry, so a part is pressed
-/// where it is drawn:
+/// press at its centre reaches it; otherwise where it is drawn
+/// (drawn_rect). Its parts take their places from the components' own
+/// geometry, so a part is pressed where it is drawn:
 /// - a control a switch item draws (Role::toggle): its halves, named
 ///   <name>.off and <name>.on, each half the switch, the On half's the
 ///   wider by the odd column; checked on the half the switch shows. A press

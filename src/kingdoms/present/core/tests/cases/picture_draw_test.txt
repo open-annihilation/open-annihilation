@@ -1,0 +1,462 @@
+open-annihilation reference cases, format 1
+checksum 2a6d94376e44ad8d
+What the game does in fixed cases, for picture_draw_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+draw_sprite cases 12
+name	target_arg	sprite_arg	x	y	as_leaf	target_width	target_height	target_pitch	target_pixels	target_after_pixels	target_before_origin	target_origin_x	target_origin_y	target_clip_x1	target_clip_y1	target_clip_x2	target_clip_y2	target_flags	sprite_width	sprite_height	sprite_origin_x	sprite_origin_y	sprite_key	sprite_encoding	sprite_child_count	sprite_child_draw_mode	sprite_data	sprite_aux	children_first	children_second	child_a_width	child_a_height	child_a_origin_x	child_a_origin_y	child_a_key	child_a_encoding	child_a_child_count	child_a_child_draw_mode	child_a_data	child_a_aux	child_b_width	child_b_height	child_b_origin_x	child_b_origin_y	child_b_key	child_b_encoding	child_b_child_count	child_b_child_draw_mode	child_b_data	child_b_aux	display_alpha	display_light	display_gray	display_flags	first_change	change_count	first_call	call_count
+raw inside	0:0	2:0	4	3	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	0	10	0	0
+raw left and top clipped	0:0	2:0	0	0	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	10	2	0	0
+raw right and bottom clipped	0:0	2:0	9	7	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	178	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	12	1	0	0
+raw outside	0:0	2:0	30	3	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	0	0	0
+rows inside	0:0	2:0	4	3	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	11	0	0
+rows left clipped inside a run	0:0	2:0	0	2	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	0	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	24	6	0	0
+rows top clipped	0:0	2:0	3	2	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	0	2	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	30	7	0	0
+encoding two	0:0	2:0	4	3	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	2	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	37	0	0	1
+composite	0:0	2:0	4	3	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	0	0	0	0	0	0	2	0	5:0	0	6:0	7:0	4	3	1	1	161	0	0	0	3:0	0	2	1	0	0	9	0	0	1	8:0	0	10:0	11:0	12:0	4	37	11	1	0
+leaf flag draws the composite itself	0:0	2:0	5	4	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	2	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	48	10	1	0
+leaf flag in the low byte only	0:0	2:0	5	4	256	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	1	0	5:0	0	6:0	7:0	2	1	0	0	9	0	0	0	8:0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	58	2	1	0
+raw key never seen	0:0	2:0	0	5	0	10	8	10	1:0	10000	-1	0	0	0	0	9	7	1	4	3	0	0	0	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	60	12	1	0
+
+draw_sprite changes 72
+buffer	offset	value
+1	24	0xb2
+1	25	0xc3
+1	26	0xd4
+1	33	0xe5
+1	34	0xf6
+1	36	0xb2
+1	43	0xd4
+1	44	0xe5
+1	45	0xf6
+1	46	0xc3
+1	11	0xf6
+1	12	0xc3
+1	68	0xa1
+1	23	0xa1
+1	24	0xa2
+1	25	0xa3
+1	26	0xa4
+1	34	0x44
+1	35	0x44
+1	36	0x55
+1	43	0x66
+1	44	0x66
+1	45	0x66
+1	46	0x66
+1	21	0xa3
+1	22	0xa4
+1	31	0x44
+1	32	0x55
+1	41	0x66
+1	42	0x66
+1	14	0x44
+1	15	0x44
+1	16	0x55
+1	23	0x66
+1	24	0x66
+1	25	0x66
+1	26	0x66
+1	24	0xb2
+1	25	0xc3
+1	26	0xd4
+1	33	0xe5
+1	34	0xc8
+1	35	0x80
+1	36	0xb2
+1	43	0xd4
+1	44	0xe5
+1	45	0xf6
+1	46	0xc3
+1	35	0xb2
+1	36	0xc3
+1	37	0xd4
+1	44	0xe5
+1	45	0xf6
+1	47	0xb2
+1	54	0xd4
+1	55	0xe5
+1	56	0xf6
+1	57	0xc3
+1	45	0x01
+1	46	0x02
+1	50	0xa1
+1	51	0xb2
+1	52	0xc3
+1	53	0xd4
+1	60	0xe5
+1	61	0xf6
+1	62	0xa1
+1	63	0xb2
+1	70	0xd4
+1	71	0xe5
+1	72	0xf6
+1	73	0xc3
+
+draw_sprite calls 1
+called	argument_count	result	arguments
+0	5	0	1:0	10	-2:0	4:0	-2:0
+
+draw_sprite_opaque cases 9
+name	target_arg	sprite_arg	x	y	target_width	target_height	target_pitch	target_pixels	target_after_pixels	target_before_origin	target_origin_x	target_origin_y	target_clip_x1	target_clip_y1	target_clip_x2	target_clip_y2	target_flags	sprite_width	sprite_height	sprite_origin_x	sprite_origin_y	sprite_key	sprite_encoding	sprite_child_count	sprite_child_draw_mode	sprite_data	sprite_aux	children_first	children_second	child_a_width	child_a_height	child_a_origin_x	child_a_origin_y	child_a_key	child_a_encoding	child_a_child_count	child_a_child_draw_mode	child_a_data	child_a_aux	child_b_width	child_b_height	child_b_origin_x	child_b_origin_y	child_b_key	child_b_encoding	child_b_child_count	child_b_child_draw_mode	child_b_data	child_b_aux	display_alpha	display_light	display_gray	display_flags	first_change	change_count
+raw inside	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	0	12
+raw left and top clipped	0:0	2:0	0	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	12	2
+raw right and bottom clipped	0:0	2:0	9	7	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	178	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	14	1
+raw outside	0:0	2:0	30	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	15	0
+rows inside	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	15	11
+rows left clipped inside a run	0:0	2:0	0	2	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	0	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	26	6
+rows top clipped	0:0	2:0	3	2	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	0	2	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	32	7
+encoding two	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	2	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	39	11
+composite	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	0	0	0	0	0	0	2	0	5:0	0	6:0	7:0	4	3	1	1	161	0	0	0	3:0	0	2	1	0	0	9	0	0	1	8:0	0	10:0	11:0	12:0	4	50	11
+
+draw_sprite_opaque changes 61
+buffer	offset	value
+1	23	0xa1
+1	24	0xb2
+1	25	0xc3
+1	26	0xd4
+1	33	0xe5
+1	34	0xf6
+1	35	0xa1
+1	36	0xb2
+1	43	0xd4
+1	44	0xe5
+1	45	0xf6
+1	46	0xc3
+1	11	0xf6
+1	12	0xc3
+1	68	0xa1
+1	23	0xa1
+1	24	0xa2
+1	25	0xa3
+1	26	0xa4
+1	34	0x44
+1	35	0x44
+1	36	0x55
+1	43	0x66
+1	44	0x66
+1	45	0x66
+1	46	0x66
+1	21	0xa3
+1	22	0xa4
+1	31	0x44
+1	32	0x55
+1	41	0x66
+1	42	0x66
+1	14	0x44
+1	15	0x44
+1	16	0x55
+1	23	0x66
+1	24	0x66
+1	25	0x66
+1	26	0x66
+1	23	0xa1
+1	24	0xa2
+1	25	0xa3
+1	26	0xa4
+1	34	0x44
+1	35	0x44
+1	36	0x55
+1	43	0x66
+1	44	0x66
+1	45	0x66
+1	46	0x66
+1	24	0xb2
+1	25	0xc3
+1	26	0xd4
+1	33	0xe5
+1	34	0xc8
+1	35	0x80
+1	36	0xb2
+1	43	0xd4
+1	44	0xe5
+1	45	0xf6
+1	46	0xc3
+
+draw_sprite_blended cases 9
+name	target_arg	sprite_arg	x	y	target_width	target_height	target_pitch	target_pixels	target_after_pixels	target_before_origin	target_origin_x	target_origin_y	target_clip_x1	target_clip_y1	target_clip_x2	target_clip_y2	target_flags	sprite_width	sprite_height	sprite_origin_x	sprite_origin_y	sprite_key	sprite_encoding	sprite_child_count	sprite_child_draw_mode	sprite_data	sprite_aux	children_first	children_second	child_a_width	child_a_height	child_a_origin_x	child_a_origin_y	child_a_key	child_a_encoding	child_a_child_count	child_a_child_draw_mode	child_a_data	child_a_aux	child_b_width	child_b_height	child_b_origin_x	child_b_origin_y	child_b_key	child_b_encoding	child_b_child_count	child_b_child_draw_mode	child_b_data	child_b_aux	display_alpha	display_light	display_gray	display_flags	first_change	change_count
+raw inside	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	0	10
+raw left and top clipped	0:0	2:0	0	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	10	2
+raw right and bottom clipped	0:0	2:0	9	7	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	178	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	12	1
+raw outside	0:0	2:0	30	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	0
+rows inside	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	11
+rows left clipped inside a run	0:0	2:0	0	2	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	0	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	24	6
+rows top clipped	0:0	2:0	3	2	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	0	2	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	30	7
+encoding two	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	2	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	37	11
+composite	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	0	0	0	0	0	0	2	0	5:0	0	6:0	7:0	4	3	1	1	161	0	0	0	3:0	0	2	1	0	0	9	0	0	1	8:0	0	10:0	11:0	12:0	4	48	11
+
+draw_sprite_blended changes 59
+buffer	offset	value
+1	24	0x70
+1	25	0x4d
+1	26	0x2a
+1	33	0x07
+1	34	0xe4
+1	36	0x70
+1	43	0x2a
+1	44	0x07
+1	45	0xe4
+1	46	0x4d
+1	11	0xe4
+1	12	0x4d
+1	68	0x93
+1	23	0x93
+1	24	0xa0
+1	25	0xad
+1	26	0xba
+1	34	0xda
+1	35	0xda
+1	36	0xb7
+1	43	0x94
+1	44	0x94
+1	45	0x94
+1	46	0x94
+1	21	0xad
+1	22	0xba
+1	31	0xda
+1	32	0xb7
+1	41	0x94
+1	42	0x94
+1	14	0xda
+1	15	0xda
+1	16	0xb7
+1	23	0x94
+1	24	0x94
+1	25	0x94
+1	26	0x94
+1	23	0x93
+1	24	0xa0
+1	25	0xad
+1	26	0xba
+1	34	0xda
+1	35	0xda
+1	36	0xb7
+1	43	0x94
+1	44	0x94
+1	45	0x94
+1	46	0x94
+1	24	0x70
+1	25	0x4d
+1	26	0x2a
+1	33	0x07
+1	34	0x4a
+1	35	0x80
+1	36	0x70
+1	43	0x2a
+1	44	0x07
+1	45	0xe4
+1	46	0x4d
+
+draw_sprite_lit cases 9
+name	target_arg	sprite_arg	x	y	level	target_width	target_height	target_pitch	target_pixels	target_after_pixels	target_before_origin	target_origin_x	target_origin_y	target_clip_x1	target_clip_y1	target_clip_x2	target_clip_y2	target_flags	sprite_width	sprite_height	sprite_origin_x	sprite_origin_y	sprite_key	sprite_encoding	sprite_child_count	sprite_child_draw_mode	sprite_data	sprite_aux	children_first	children_second	child_a_width	child_a_height	child_a_origin_x	child_a_origin_y	child_a_key	child_a_encoding	child_a_child_count	child_a_child_draw_mode	child_a_data	child_a_aux	child_b_width	child_b_height	child_b_origin_x	child_b_origin_y	child_b_key	child_b_encoding	child_b_child_count	child_b_child_draw_mode	child_b_data	child_b_aux	display_alpha	display_light	display_gray	display_flags	first_change	change_count
+raw inside	0:0	2:0	4	3	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	0	12
+raw left and top clipped	0:0	2:0	0	0	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	12	2
+raw right and bottom clipped	0:0	2:0	9	7	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	178	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	14	1
+raw outside	0:0	2:0	30	3	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	15	0
+rows inside	0:0	2:0	4	3	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	15	11
+rows left clipped inside a run	0:0	2:0	0	2	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	0	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	26	6
+rows top clipped	0:0	2:0	3	2	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	0	2	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	32	7
+encoding two	0:0	2:0	4	3	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	2	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	39	11
+composite	0:0	2:0	4	3	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	0	0	0	0	0	0	2	0	5:0	0	6:0	7:0	4	3	1	1	161	0	0	0	3:0	0	2	1	0	0	9	0	0	1	8:0	0	10:0	11:0	12:0	4	50	11
+
+draw_sprite_lit changes 61
+buffer	offset	value
+1	23	0x3f
+1	24	0x2c
+1	25	0x19
+1	26	0x06
+1	33	0xf3
+1	34	0xe0
+1	35	0x3f
+1	36	0x2c
+1	43	0x06
+1	44	0xf3
+1	45	0xe0
+1	46	0x19
+1	11	0xe0
+1	12	0x19
+1	68	0x3f
+1	23	0x7f
+1	24	0x84
+1	25	0x89
+1	26	0x8e
+1	34	0xae
+1	35	0xae
+1	36	0x03
+1	43	0x58
+1	44	0x58
+1	45	0x58
+1	46	0x58
+1	21	0x89
+1	22	0x8e
+1	31	0xae
+1	32	0x03
+1	41	0x58
+1	42	0x58
+1	14	0xae
+1	15	0xae
+1	16	0x03
+1	23	0x58
+1	24	0x58
+1	25	0x58
+1	26	0x58
+1	23	0x7f
+1	24	0x84
+1	25	0x89
+1	26	0x8e
+1	34	0xae
+1	35	0xae
+1	36	0x03
+1	43	0x58
+1	44	0x58
+1	45	0x58
+1	46	0x58
+1	24	0x70
+1	25	0x4d
+1	26	0x2a
+1	33	0x07
+1	34	0x4a
+1	35	0x80
+1	36	0x70
+1	43	0x2a
+1	44	0x07
+1	45	0xe4
+1	46	0x4d
+
+draw_sprite_gray cases 9
+name	target_arg	sprite_arg	x	y	target_width	target_height	target_pitch	target_pixels	target_after_pixels	target_before_origin	target_origin_x	target_origin_y	target_clip_x1	target_clip_y1	target_clip_x2	target_clip_y2	target_flags	sprite_width	sprite_height	sprite_origin_x	sprite_origin_y	sprite_key	sprite_encoding	sprite_child_count	sprite_child_draw_mode	sprite_data	sprite_aux	children_first	children_second	child_a_width	child_a_height	child_a_origin_x	child_a_origin_y	child_a_key	child_a_encoding	child_a_child_count	child_a_child_draw_mode	child_a_data	child_a_aux	child_b_width	child_b_height	child_b_origin_x	child_b_origin_y	child_b_key	child_b_encoding	child_b_child_count	child_b_child_draw_mode	child_b_data	child_b_aux	display_alpha	display_light	display_gray	display_flags	first_change	change_count
+raw inside	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	0	10
+raw left and top clipped	0:0	2:0	0	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	10	2
+raw right and bottom clipped	0:0	2:0	9	7	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	178	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	12	1
+raw outside	0:0	2:0	30	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	0
+rows inside	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	0
+rows left clipped inside a run	0:0	2:0	0	2	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	0	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	0
+rows top clipped	0:0	2:0	3	2	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	0	2	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	0
+encoding two	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	2	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	0
+composite	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	0	0	0	0	0	0	2	0	5:0	0	6:0	7:0	4	3	1	1	161	0	0	0	3:0	0	2	1	0	0	9	0	0	1	8:0	0	10:0	11:0	12:0	4	13	11
+
+draw_sprite_gray changes 24
+buffer	offset	value
+1	24	0x66
+1	25	0x66
+1	26	0x66
+1	33	0x66
+1	34	0x66
+1	36	0x66
+1	43	0x66
+1	44	0x66
+1	45	0x66
+1	46	0x66
+1	11	0x66
+1	12	0x66
+1	68	0x66
+1	24	0x66
+1	25	0x66
+1	26	0x66
+1	33	0x66
+1	34	0xcd
+1	35	0x66
+1	36	0x66
+1	43	0x66
+1	44	0x66
+1	45	0x66
+1	46	0x66
+
+erase_sprite_dithered cases 9
+name	target_arg	sprite_arg	x	y	phase	target_width	target_height	target_pitch	target_pixels	target_after_pixels	target_before_origin	target_origin_x	target_origin_y	target_clip_x1	target_clip_y1	target_clip_x2	target_clip_y2	target_flags	sprite_width	sprite_height	sprite_origin_x	sprite_origin_y	sprite_key	sprite_encoding	sprite_child_count	sprite_child_draw_mode	sprite_data	sprite_aux	children_first	children_second	child_a_width	child_a_height	child_a_origin_x	child_a_origin_y	child_a_key	child_a_encoding	child_a_child_count	child_a_child_draw_mode	child_a_data	child_a_aux	child_b_width	child_b_height	child_b_origin_x	child_b_origin_y	child_b_key	child_b_encoding	child_b_child_count	child_b_child_draw_mode	child_b_data	child_b_aux	display_alpha	display_light	display_gray	display_flags	first_change	change_count
+raw inside	0:0	2:0	4	3	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	0	5
+raw left and top clipped	0:0	2:0	0	0	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	5	1
+raw right and bottom clipped	0:0	2:0	9	7	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	178	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	6	0
+raw outside	0:0	2:0	30	3	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	161	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	6	0
+rows inside	0:0	2:0	4	3	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	6	0
+rows left clipped inside a run	0:0	2:0	0	2	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	0	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	6	0
+rows top clipped	0:0	2:0	3	2	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	0	2	0	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	6	0
+encoding two	0:0	2:0	4	3	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	0	2	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	6	0
+composite	0:0	2:0	4	3	1	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	0	0	0	0	0	0	2	0	5:0	0	6:0	7:0	4	3	1	1	161	0	0	0	3:0	0	2	1	0	0	9	0	0	1	8:0	0	10:0	11:0	12:0	4	6	5
+
+erase_sprite_dithered changes 11
+buffer	offset	value
+1	25	0x00
+1	34	0x00
+1	36	0x00
+1	43	0x00
+1	45	0x00
+1	12	0x00
+1	25	0x00
+1	34	0x00
+1	36	0x00
+1	43	0x00
+1	45	0x00
+
+draw_sprite_shadow cases 9
+name	target_arg	sprite_arg	x	y	target_width	target_height	target_pitch	target_pixels	target_after_pixels	target_before_origin	target_origin_x	target_origin_y	target_clip_x1	target_clip_y1	target_clip_x2	target_clip_y2	target_flags	sprite_width	sprite_height	sprite_origin_x	sprite_origin_y	sprite_key	sprite_encoding	sprite_child_count	sprite_child_draw_mode	sprite_data	sprite_aux	children_first	children_second	child_a_width	child_a_height	child_a_origin_x	child_a_origin_y	child_a_key	child_a_encoding	child_a_child_count	child_a_child_draw_mode	child_a_data	child_a_aux	child_b_width	child_b_height	child_b_origin_x	child_b_origin_y	child_b_key	child_b_encoding	child_b_child_count	child_b_child_draw_mode	child_b_data	child_b_aux	display_alpha	display_light	display_gray	display_flags	first_change	change_count
+raw inside	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	78	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	0	10
+raw left and top clipped	0:0	2:0	0	0	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	78	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	10	2
+raw right and bottom clipped	0:0	2:0	9	7	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	78	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	12	1
+rows inside	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	78	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	13	11
+rows left clipped inside a run	0:0	2:0	0	2	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	0	78	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	24	6
+rows top clipped	0:0	2:0	3	2	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	0	2	78	1	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	30	7
+encoding two	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	78	2	0	0	4:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	4	37	11
+composite	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	0	0	0	0	0	0	2	0	5:0	0	6:0	7:0	4	3	1	1	78	0	0	0	3:0	0	2	1	0	0	9	0	0	1	8:0	0	10:0	11:0	12:0	4	48	10
+flag bit clear	0:0	2:0	4	3	10	8	10	1:0	10000	-1	0	0	1	1	8	6	1	4	3	1	1	78	0	0	0	3:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10:0	11:0	12:0	251	58	0
+
+draw_sprite_shadow changes 58
+buffer	offset	value
+1	23	0x1f
+1	24	0xef
+1	25	0xa2
+1	26	0x55
+1	34	0x41
+1	35	0x2e
+1	36	0x1b
+1	43	0x38
+1	45	0x3c
+1	46	0x59
+1	11	0x3c
+1	12	0x59
+1	68	0x1f
+1	23	0x1f
+1	24	0x3c
+1	25	0x59
+1	26	0x76
+1	34	0xef
+1	35	0xef
+1	36	0x0c
+1	43	0x29
+1	44	0x29
+1	45	0x29
+1	46	0x29
+1	21	0x59
+1	22	0x76
+1	31	0xef
+1	32	0x0c
+1	41	0x29
+1	42	0x29
+1	14	0xef
+1	15	0xef
+1	16	0x0c
+1	23	0x29
+1	24	0x29
+1	25	0x29
+1	26	0x29
+1	23	0x1f
+1	24	0x3c
+1	25	0x59
+1	26	0x76
+1	34	0xef
+1	35	0xef
+1	36	0x0c
+1	43	0x29
+1	44	0x29
+1	45	0x29
+1	46	0x29
+1	23	0x1f
+1	24	0xef
+1	25	0xa2
+1	26	0x55
+1	34	0xf6
+1	35	0xb4
+1	36	0x1b
+1	43	0x38
+1	45	0x3c
+1	46	0x59

@@ -83,21 +83,21 @@ the lock are this machine's view only.
 - The application reads `ModProfile::ui.camera_sharing.enabled`.
   `Runtime::draw_shared_camera_rectangles` and
   `Runtime::follow_shared_cameras` in
-  [src/app/runtime_view_panels.cpp](../../../src/app/runtime_view_panels.cpp)
+  [src/totala/app/runtime_view_panels.cpp](../../../src/totala/app/runtime_view_panels.cpp)
   draw the rectangles and follow a locked camera. The rectangles come from
   `camera_rectangles` in
-  [src/ui/hud/shared_views.hpp](../../../src/ui/hud/include/oa/ui/hud/shared_views.hpp),
+  [src/totala/ui/hud/shared_views.hpp](../../../src/totala/ui/hud/include/oa/ui/hud/shared_views.hpp),
   over the `SharedPlayerViews` record, which `take_reported_cameras` fills
   from the cameras received and the alliances.
 - Each frame of a network match, `NetworkPlay::share_cameras` in
-  [src/app/netgame/runtime_net.cpp](../../../src/app/netgame/runtime_net.cpp)
+  [src/totala/app/netgame/runtime_net.cpp](../../../src/totala/app/netgame/runtime_net.cpp)
   passes `Runtime::camera_centre` to `net_match_note_camera`, and the
   cameras the match received to `Runtime::take_reported_cameras`.
 - The match sends the camera from `net_match_after_tick` and
   `net_match_paused_frame`, keeps each remote player's camera in its
   recorder state (`handle_recorder_record`), and reads `.sharemappos` in
   `recorder_chat_line`, all in
-  [src/netgame/match/src/net_match.cpp](../../../src/netgame/match/src/net_match.cpp).
+  [src/totala/netgame/match/src/net_match.cpp](../../../src/totala/netgame/match/src/net_match.cpp).
 - Tests: `ui-hud-shared-views` (which slots draw a rectangle, where, how
   large and in which colour, and which received cameras share a position),
   `ui-hud-resource-panel` (the lock), and `net-match` (sending, pacing,

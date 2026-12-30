@@ -8,7 +8,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::ui::library {
@@ -19,6 +21,18 @@ struct Library;
 enum class ExportFormat : uint8_t {
     oademo, ///< an Open Annihilation replay, the one offered first
     tad,    ///< a TA Demo Recorder recording
+};
+
+/// One kind of file a game offers to write.
+struct ExportKind {
+    ExportFormat format{};
+    std::string_view ending{}; ///< the file's ending, with its dot
+};
+
+/// What Total Annihilation offers, and an offer that names no kinds.
+inline constexpr ExportKind oademo_or_tad[]{
+    {ExportFormat::oademo, ".oademo"},
+    {ExportFormat::tad, ".tad"},
 };
 
 /// One replay the dialog can write, and what the file will hold.
@@ -51,6 +65,12 @@ struct ExportFile {
     std::vector<std::string> mutator_names{};
     /// The replay could not be read, so it cannot be exported.
     bool unreadable{};
+    /// Why it was refused, in English, when it was too large. Empty for any other reason.
+    std::string refusal{};
+    /// How large it is, in bytes. 0 when it is only known to be more than `refused_limit`.
+    uint64_t refused_size{};
+    /// The most that is taken, in bytes.
+    uint64_t refused_limit{};
 };
 
 /// One folder the chooser lists.
@@ -76,12 +96,17 @@ struct ExportOffer {
     bool folder_is_downloads{};
     /// Why nothing can be written, already looked up. Empty when the offer stands.
     std::string problem{};
+    /// The kinds of file this game writes, in the order shown. They outlive the dialog.
+    std::span<const ExportKind> kinds{oademo_or_tad};
 };
 
 /// The Export dialog.
 struct ExportDialog {
     /// The dialog is open over the Library.
     bool open{};
+    /// The kinds of file this game writes. With one, the form names it and
+    /// has no format to choose.
+    std::span<const ExportKind> kinds{oademo_or_tad};
     /// The replays it writes, one file each.
     std::vector<ExportFile> files{};
     /// Which file. A `.oademo` until the player chooses otherwise.
@@ -143,7 +168,7 @@ void open_export(Library& library, ExportOffer offer);
 /// @param[in,out] library the Library
 void close_export(Library& library);
 
-/// Chooses which file the export writes.
+/// Chooses which file the export writes. A format the game does not offer is not taken.
 ///
 /// @param[in,out] library the Library
 /// @param format a `.oademo` or a `.tad`
@@ -224,6 +249,12 @@ void scroll_export_browse(ExportDialog& dialog, int delta);
 /// @param delta how many warnings, positive down the list, or one page when
 ///        it is 1 or -1 and the form has been laid out
 void scroll_export_warnings(ExportDialog& dialog, int delta);
+
+/// Returns the ending of the files the export writes.
+///
+/// @param dialog the dialog
+/// @return the chosen format's ending, with its dot
+[[nodiscard]] std::string_view export_ending(const ExportDialog& dialog);
 
 /// Tells whether Export takes a press.
 ///

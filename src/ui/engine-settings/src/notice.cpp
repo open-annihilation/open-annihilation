@@ -70,16 +70,6 @@ NoticeAction notice_key(Notice& notice, DialogKey key) {
     return kit::notice_key(notice, key);
 }
 
-void draw_notice(
-    oa::ui::frontend_renderer::Surface& target,
-    const oa::ui::frontend_renderer::Placement& placement,
-    const Notice& notice,
-    const DialogFonts& fonts,
-    const oa::ui::frontend_renderer::RgbaPicture& icon
-) {
-    kit::draw_notice({&target, placement, &fonts, icon}, notice, geometry::shown_text);
-}
-
 void draw_notice(const kit::Canvas& canvas, const Notice& notice) {
     if (canvas.fonts == nullptr)
         return;

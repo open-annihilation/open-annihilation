@@ -46,7 +46,7 @@ Parsed parse(const std::vector<const char*>& arguments, bool extended = true) {
     for (auto& argument : storage)
         argv.push_back(argument.data());
     oa::app::BoneyardsOptionContext context{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     if (extended)
         oa::app::fill_boneyards_option_hooks(table, context);
     auto app = oa::app::parse_options(static_cast<int>(argv.size()), argv.data(), table);
@@ -166,7 +166,7 @@ int follow_launch(
 /// that the online-module form is still recorded.
 void check_launch_file_left() {
     oa::app::BoneyardsOptionContext context{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     oa::app::fill_boneyards_option_hooks(table, context);
     LaunchFollow follow;
     follow.boneyards = &context.switches;
@@ -446,6 +446,25 @@ int main() {
             .boneyards.launch_for_fun,
         "the launch check can pick For Fun"
     );
+    expect(launch.boneyards.launch_names.host.empty(), "the launch check keeps its replays' names");
+    const auto named = parse(
+        {"--boneyards-replay",
+         "host.replay",
+         "--check-boneyards-launch",
+         "host",
+         "--boneyards-launch-names",
+         "Sixteen--letters,Fifteen-letters"}
+    );
+    expect(
+        named.boneyards.launch_names.host == "Sixteen--letters" &&
+            named.boneyards.launch_names.join == "Fifteen-letters",
+        "the launch check takes both sides' names"
+    );
+    expect(
+        rejection({"--boneyards-launch-names", "alone"})
+                .find("--boneyards-launch-names expects HOST,JOIN") == 0,
+        "the launch check needs both names"
+    );
     const auto features =
         parse({"--boneyards-replay", "beta.replay", "--check-boneyards-features", "beta"});
     expect(
@@ -611,6 +630,7 @@ int main() {
           "--boneyards-login",
           "--check-boneyards-launch",
           "--boneyards-launch-for-fun",
+          "--boneyards-launch-names",
           "--check-boneyards-features",
           "--check-boneyards-unit-limit",
           "--check-boneyards-overlay",

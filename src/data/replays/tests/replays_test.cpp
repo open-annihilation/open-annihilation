@@ -1214,6 +1214,74 @@ dirty_oademo(std::span<const uint8_t> recording, const oademo::Replay& replay) {
     return out.bytes;
 }
 
+/// Fills a replay of a made-up game whose files are its map's name, or
+/// "newer" for one it cannot play and nothing for one it cannot read.
+///
+/// @param file the file
+/// @param[in,out] replay the replay
+/// @return false for a file that cannot be read
+bool fill_made_up(void*, const fs::path& file, lib::Replay& replay) {
+    const std::vector<uint8_t> bytes = file_bytes(file);
+    replay.map.assign(bytes.begin(), bytes.end());
+    if (replay.map == "newer")
+        replay.refusal = "Made by a newer version.";
+    if (replay.map == "large") {
+        replay.refusal = "Too large.";
+        replay.refused_size = 80;
+        replay.refused_limit = 64;
+    }
+    return !bytes.empty();
+}
+
+/// A game with a reader of its own has its recordings imported as they are:
+/// the same file is selected the second time, another of its name is numbered,
+/// and one it cannot play or read, or another game's, is refused uncopied.
+///
+/// @param scratch the scratch folder
+void a_games_own_recording_is_imported(const Scratch& scratch) {
+    const fs::path recordings = scratch.path() / "own" / "Recordings";
+    const fs::path sources = scratch.path() / "own" / "opened";
+    const lib::ReplayReader reader{nullptr, {".own"}, {}, &fill_made_up};
+    const auto write = [](const fs::path& file, std::string_view text) {
+        write_bytes(file, {reinterpret_cast<const uint8_t*>(text.data()), text.size()});
+    };
+    write(sources / "game.own", "Athri Cay");
+    const lib::ImportResult first = lib::import_replay(recordings, sources / "game.own", &reader);
+    OA_CHECK(first.ok && first.copied);
+    OA_CHECK(first.path == "Imported/game.own" && first.title == "Athri Cay");
+    OA_CHECK(file_bytes(recordings / "Imported" / "game.own") == file_bytes(sources / "game.own"));
+    const lib::ImportResult again = lib::import_replay(recordings, sources / "game.own", &reader);
+    OA_CHECK(again.ok && !again.copied && again.path == first.path);
+    write(sources / "game.own", "Abnar");
+    const lib::ImportResult other = lib::import_replay(recordings, sources / "game.own", &reader);
+    OA_CHECK(other.ok && other.copied && other.path == "Imported/game (2).own");
+
+    write(sources / "newer.own", "newer");
+    write(sources / "empty.own", "");
+    write(sources / "notes.txt", "Athri Cay");
+    const lib::ImportResult newer = lib::import_replay(recordings, sources / "newer.own", &reader);
+    OA_CHECK(!newer.ok && newer.sentence == "Made by a newer version.");
+    OA_CHECK(newer.refused_limit == 0);
+    write(sources / "large.own", "large");
+    const lib::ImportResult large = lib::import_replay(recordings, sources / "large.own", &reader);
+    OA_CHECK(!large.ok && large.sentence == "Too large.");
+    OA_CHECK(large.refused_size == 80 && large.refused_limit == 64);
+    // One already in the folder keeps both sizes in the index.
+    lib::Index index;
+    index.replays.emplace_back().path = "large.own";
+    OA_CHECK(fill_made_up(nullptr, sources / "large.own", index.replays.front()));
+    const auto kept = lib::parse_index(lib::index_text(index));
+    OA_CHECK(kept && kept->replays.size() == 1);
+    if (kept && kept->replays.size() == 1)
+        OA_CHECK(
+            kept->replays.front().refused_size == 80 && kept->replays.front().refused_limit == 64
+        );
+    const lib::ImportResult empty = lib::import_replay(recordings, sources / "empty.own", &reader);
+    OA_CHECK(!empty.ok && empty.sentence == lib::file_unreadable);
+    OA_CHECK(!lib::import_replay(recordings, sources / "notes.txt", &reader).ok);
+    OA_CHECK(lib::list_folder(recordings, &reader).size() == 2);
+}
+
 /// A replay opened from outside is copied into Imported, sector 6 left out, and
 /// a second copy of the same recording is selected rather than written again.
 ///
@@ -1701,14 +1769,104 @@ void long_replays_are_listed_and_imported(const Scratch& scratch) {
     fs::remove_all(scratch.path() / "long", removed);
 }
 
+/// A game's own reader: it counts the files it opens, takes the title from the
+/// text a file holds, refuses a file that says so and cannot read an empty one.
+struct TextReader {
+    int opened{}; ///< files filled so far
+};
+
+bool fill_from_text(void* context, const fs::path& file, lib::Replay& replay) {
+    ++static_cast<TextReader*>(context)->opened;
+    std::ifstream in(file, std::ios::binary);
+    std::string text;
+    std::getline(in, text);
+    if (text.empty())
+        return false;
+    if (text == "refused")
+        replay.refusal = "A later version made this.";
+    else
+        replay.title = text;
+    replay.length_ms = 90000;
+    replay.needs_read = true;
+    return true;
+}
+
+/// A game's reader lists its own files alone, hides a log only beside the
+/// recording made of it, and is not asked again for a file that has not changed.
+void a_games_own_reader_lists_its_files(const Scratch& scratch) {
+    const fs::path recordings = scratch.path() / "reader" / "Recordings";
+    write_text(recordings / "default" / "both.log", "log");
+    write_text(recordings / "default" / "both.game", "both");
+    write_text(recordings / "default" / "alone.log", "alone");
+    write_text(recordings / "default" / "empty.game", "");
+    write_text(recordings / "default" / "later.game", "refused");
+    // The same name in another folder is another game.
+    write_text(recordings / "mod" / "both.LOG", "elsewhere");
+    write_bytes(recordings / "default" / "a.oademo", oademo_bytes(outpost_replay()));
+
+    TextReader text;
+    lib::ReplayReader reader;
+    reader.context = &text;
+    reader.endings = {".game", ".log"};
+    reader.hidden_when_listed = {".log", ".game"};
+    reader.fill = fill_from_text;
+
+    Seen seen;
+    lib::ScanHooks hooks;
+    hooks.context = &seen;
+    hooks.replay = note_replay;
+    lib::Index scanned = lib::scan(recordings, {}, hooks, &reader);
+    OA_CHECK(
+        (seen.paths == std::vector<std::string>{
+                           "default/alone.log",
+                           "default/both.game",
+                           "default/empty.game",
+                           "default/later.game",
+                           "mod/both.LOG"
+                       })
+    );
+    OA_CHECK((seen.totals == std::vector<std::size_t>{5, 5, 5, 5, 5}));
+    OA_CHECK(text.opened == 5);
+    if (scanned.replays.size() != 5)
+        return;
+    for (const lib::Replay& replay : scanned.replays)
+        OA_CHECK(replay.file == lib::FileKind::reader && replay.recorded == replay.modified);
+    OA_CHECK(scanned.replays[0].title == "alone" && scanned.replays[0].length_ms == 90000);
+    OA_CHECK(scanned.replays[2].damage == lib::file_unreadable);
+    OA_CHECK(!lib::damaged(scanned.replays[3]));
+    OA_CHECK(scanned.replays[3].refusal == "A later version made this.");
+
+    // The saved index gives the rows back, so only the refused file is read
+    // again: a later build may play it.
+    OA_CHECK(lib::save_index(recordings, scanned));
+    const lib::Index loaded = lib::load_index(recordings);
+    OA_CHECK(loaded.replays.size() == 5);
+    scanned = lib::scan(recordings, loaded, {}, &reader);
+    OA_CHECK(text.opened == 6);
+    OA_CHECK(scanned.replays.size() == 5 && scanned.replays[0].title == "alone");
+    OA_CHECK(
+        scanned.replays.size() == 5 && scanned.replays[3].refusal == "A later version made this."
+    );
+
+    // Without a reader the folder holds the one `.oademo`, and its index names neither member.
+    const lib::Index plain = lib::scan(recordings, {});
+    OA_CHECK(plain.replays.size() == 1 && plain.replays[0].path == "default/a.oademo");
+    const std::string plain_text = lib::index_text(plain);
+    OA_CHECK(plain_text.find("\"title\"") == std::string::npos);
+    OA_CHECK(plain_text.find("\"refusal\"") == std::string::npos);
+    OA_CHECK(plain_text.find("\"file\":\"oademo\"") != std::string::npos);
+}
+
 void test_replay_content_rows();
 void test_replay_feed();
 void test_replay_share();
+void test_scratch_files();
 
 int main() {
     const Scratch scratch;
     a_scan_lists_and_reads_only_the_replays(scratch);
     the_index_reads_back_as_written(scratch);
+    a_games_own_reader_lists_its_files(scratch);
     a_timeline_from_before_battle_events_is_read_again();
     a_campaign_keeps_its_mission_name(scratch);
     a_deleted_index_is_rebuilt(scratch);
@@ -1718,6 +1876,7 @@ int main() {
     kinds_register_by_id();
     days_group_a_list();
     an_opened_replay_is_imported(scratch);
+    a_games_own_recording_is_imported(scratch);
     retention_keeps_the_sides_of_each_span();
     exported_marks_follow_the_recording(scratch);
     an_exported_mark_keeps_a_replay_past_the_span(scratch);
@@ -1725,6 +1884,7 @@ int main() {
     test_replay_content_rows();
     test_replay_feed();
     test_replay_share();
+    test_scratch_files();
     a_multibyte_title_is_cut_on_a_character();
     long_replays_are_listed_and_imported(scratch);
     return oa::test::check_exit_status();

@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace oa::platform {
 
@@ -48,7 +49,8 @@ struct Files {
 ///
 /// @param path the file's path, in the encoding the host C library reads
 ///        narrow paths in
-/// @param mode the mode in fopen's spelling, such as "rb" or "ab"
+/// @param mode the mode in fopen's spelling, such as "rb" or "ab"; "wx" makes
+///        a new file, and opens none with the error EEXIST when there is one
 /// @return the stream, or null when the file cannot be opened
 [[nodiscard]] std::FILE* open_file(const char* path, const char* mode) noexcept;
 
@@ -59,7 +61,8 @@ struct Files {
 /// open the same file at the same time, for reading and for writing.
 ///
 /// @param path the file's path
-/// @param mode the mode in fopen's spelling, such as "rb" or "ab"
+/// @param mode the mode in fopen's spelling, such as "rb" or "ab"; "wx" makes
+///        a new file, and opens none with the error EEXIST when there is one
 /// @return the stream, or null when the file cannot be opened
 [[nodiscard]] std::FILE* open_file(const std::filesystem::path& path, const char* mode) noexcept;
 
@@ -106,6 +109,23 @@ struct Files {
 /// @return the UTF-8
 [[nodiscard]] std::string utf8_from_utf16(std::u16string_view text);
 
+/// Tells whether a name is one Windows keeps for a device, in any case.
+///
+/// @param name the name, without an extension
+/// @return true for CON, PRN, AUX, NUL, CONIN$, CONOUT$, and COM and LPT with
+///     a digit or a superscript 1, 2 or 3
+[[nodiscard]] bool windows_device_name(std::string_view name) noexcept;
+
+/// Picks the folder a file or folder dialog opens in.
+///
+/// A missing folder would send Windows to its legacy dialog, and without the
+/// separator macOS and Windows open the parent.
+///
+/// @param start folder to start from
+/// @return `start` or its nearest existing ancestor, UTF-8 with a trailing
+///     separator; empty when none exists
+[[nodiscard]] std::string dialog_location(const std::filesystem::path& start);
+
 /// Converts UTF-8 to UTF-16, as path_from_utf8() does on Windows.
 ///
 /// @param text the UTF-8; a byte that does not begin a well-formed sequence
@@ -144,6 +164,19 @@ int log_message(const char* format, ...) noexcept
     __attribute__((format(printf, 1, 2)))
 #endif
     ;
+
+/// Renames a file over another one, which it replaces when there is one.
+///
+/// Windows refuses to replace a file that a program has open, such as another
+/// copy of the game that reads its settings or a virus scanner. Such a program
+/// is done in a moment, so there the function tries again for up to two
+/// seconds, as several copies that keep one file take turns at it.
+///
+/// @param from the file to rename
+/// @param file the name it takes
+/// @return the error; empty when the file has the name
+[[nodiscard]] std::error_code
+rename_over(const std::filesystem::path& from, const std::filesystem::path& file) noexcept;
 
 /// Replaces a file by writing a temporary file beside it and renaming it over.
 ///

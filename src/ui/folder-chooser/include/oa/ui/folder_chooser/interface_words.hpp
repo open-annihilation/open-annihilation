@@ -7,6 +7,7 @@
 #pragma once
 
 #include <string_view>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::ui::folder_chooser {
 
@@ -15,7 +16,7 @@ namespace oa::ui::folder_chooser {
 /// lists together and keeps one of each text.
 inline constexpr std::string_view interface_words[] = {
     "A",
-    "A folder that holds totala1.hpi, or a Commander Pack or the 1997 demo installer.",
+    oa::platform::game_in_play().folder_holds_marker_or_installer,
     "Applications",
     "archive",
     "B",
@@ -24,13 +25,12 @@ inline constexpr std::string_view interface_words[] = {
     "Bottles",
     "Campaign",
     "Cancel",
-    "Cavedog tilesets",
-    "Cavedog units",
     "Choose a folder or an installer",
     "Confirm your email address first: check your inbox for the Core Prime email.",
     "Core Contingency",
     "Desktop",
     "Documents",
+    "Downloading {file}...",
     "Downloads",
     "file",
     "Filter",
@@ -48,12 +48,14 @@ inline constexpr std::string_view interface_words[] = {
     "Heroic",
     "Holds {bundles}.",
     "Home",
+    "HTTP Error: Please try again later",
     "Lutris",
     "macOS asks once before an app reads Desktop, Documents or Downloads.",
     "microSD card",
     "Music",
     "No folders here.",
     "No names match.",
+    "No replay is available for this war.",
     "Open",
     "Open Annihilation could not check for updates.",
     "Open Annihilation {version} is out. The Boneyards needs the latest version.",
@@ -82,12 +84,14 @@ inline constexpr std::string_view interface_words[] = {
     "The Boneyards plays Total Annihilation without mods. "
     "Switch {mod} off and enter the Boneyards?",
     "The installer of the Total Annihilation demo (1997).",
+    "Tilesets from the developer",
     "Total Annihilation",
     "Total Annihilation demo",
     "Total Annihilation demo (1997)",
     "Total Annihilation: Commander Pack. Recognised by its size. The game is read out of it; "
     "nothing is installed.",
     "Turn on",
+    "Units from the developer",
     "Up",
     "Use the system picker…",
     "Use this folder",

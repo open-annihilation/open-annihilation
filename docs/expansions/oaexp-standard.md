@@ -69,6 +69,10 @@ string: an unquoted `1` is refused, so write `"1"`.
 `author` may hold `name` and `email`. `packaging` may hold `revision`,
 `date` and `packager`. Any other key under either of them is refused.
 
+For **Units from the developer** and **Tilesets from the developer**, the
+installer also accepts the earlier English name of the same expansion.
+The id stays the same. Use the current name in a new package.
+
 ## 4. The files
 
 The other files are the expansion's files. Each copy name, size and
@@ -130,13 +134,13 @@ manifest requires the English name; the catalogue entry does not.
 
 ```yaml
 oaexp: 1
-id: cavedog-units
-name: Cavedog units
+id: core-contingency
+name: Core Contingency
 version: "1"
 extends:
   - totala
 needs:
-  - core-contingency
+  - campaign
 author:
   name: Ridge
   email: ridge@example.com
@@ -147,7 +151,7 @@ packaging:
 ```
 
 The archive also holds each file the built-in table names for
-`cavedog-units`, each at that file's size and SHA-256. A catalogue entry
+`core-contingency`, each at that file's size and SHA-256. A catalogue entry
 for the same package names `kind`, `id`, `version`, `file`, `sha256`,
 `size` and `extends`, and the file's last segment is the digest plus
 `.oaexp`.
@@ -161,3 +165,13 @@ the images and the map. A copy writes them under
 files, including the known `by.ccx`, counts as having the expansion, the
 way a Core Contingency install counts as having that expansion's archives.
 The beta agreement, programs and libraries are not part of it.
+
+The built-in expansion `kingdoms-boneyards`, also "The Boneyards", extends
+`kingdoms` and needs nothing else. It holds `Boneyards/version.txt`, a
+version digit (1 or 2) and a line feed, and `Boneyards/server.byd`, the
+servers the War Room offers at login. That list is the one file of an
+expansion whose bytes the engine does not know beforehand: it has 1 to 4,096
+bytes, and the catalogue entry's SHA-256 of the package vouches for it. The War
+Room fetches it on the way in
+([Entering the Boneyards](../boneyards/entry.md#kingdoms)). Its catalogue
+entry names `kingdoms` in both `supportedGames` and `extends`.

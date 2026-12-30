@@ -11,6 +11,7 @@
 #include "oa/app/package_install.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -53,6 +54,8 @@ struct InstalledPackage {
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
+    /// How many graphics packs a mod carries in its folder; 0 for every other kind.
+    std::size_t bundled_packages{};
 };
 
 /// How an installed package relates to the catalogues in effect.
@@ -85,7 +88,7 @@ enum class Blocked : uint8_t {
     none,   ///< this build can install it
     engine, ///< requires.engine parses and this build does not meet it
     hacks,  ///< a hack id is missing from the registry or not implemented
-    base,   ///< requires.base is set and is not ta-3.1c
+    base,   ///< requires.base is set and is not the base game in play
 };
 
 /// One catalogue release newer than the release an installed package records.
@@ -113,6 +116,8 @@ struct UpdateRules {
     formats::oamod::EngineVersion engine{}; ///< this build's release
     /// True when this build carries out the hack. Empty counts every hack as missing.
     std::function<bool(std::string_view)> hack_implemented{};
+    /// The id packages name the base game in play by. A release for another is blocked.
+    std::string base_game{"ta-3.1c"};
 };
 
 /// The rules of the build this file was compiled into.
@@ -124,6 +129,11 @@ struct UpdateRules {
 /// @return the rules
 [[nodiscard]] UpdateRules this_engine_rules();
 
+/// Returns this build's version as the Library's header shows it, "v0.9.11".
+///
+/// @return the version
+[[nodiscard]] std::string this_engine_text();
+
 /// Lists every installed package of every kind the installer knows.
 ///
 /// Walks `<user folder>/<kind root>` one level, skips a name that starts
@@ -134,9 +144,11 @@ struct UpdateRules {
 /// an unchanged mod again. Changes nothing on disk.
 ///
 /// @param user_folder the player's folder
+/// @param game only offer kept copies this game can use
 /// @return the packages, kinds in table order
-[[nodiscard]] std::vector<InstalledPackage>
-list_installed(const std::filesystem::path& user_folder);
+[[nodiscard]] std::vector<InstalledPackage> list_installed(
+    const std::filesystem::path& user_folder, std::string_view game = oa::platform::first_game().id
+);
 
 /// Matches an installed package to a catalogue release.
 ///

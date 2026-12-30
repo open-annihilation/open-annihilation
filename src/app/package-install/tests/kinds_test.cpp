@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The kind table holds oamod, then oamap, then oalang, then expansion, then
-// oamut, then oabrain, then oakeys. A made-up kind, built here and not in the table,
+// oamut, then oabrain, then oakeys, then oagfx and oashader. A made-up kind
 // installs, replaces, rolls back and recovers through the same unpacking
 // and renames, and its own names are the only ones it leaves in its root
 // while it works.
 
 #include "oa/app/package_install.hpp"
+#include "oa/app/package_install/inbox.hpp"
 #include "oa/formats/zip/stream.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/raw_zip.hpp"
@@ -254,7 +255,7 @@ bool commit_unpacked(
 
 void test_table() {
     const auto kinds = install::package_kinds();
-    OA_CHECK(kinds.size() == 7);
+    OA_CHECK(kinds.size() == 9);
     OA_CHECK(kinds[0].name == "oamod");
     OA_CHECK(kinds[1].name == "oamap");
     OA_CHECK(kinds[2].name == "oalang");
@@ -339,6 +340,32 @@ void test_table() {
         OA_CHECK(layout_names.discard == ".oakeys-discard-");
         OA_CHECK(layout_names.lock == ".oakeys-lock");
     }
+    const install::PackageKind* graphics = install::find_kind("oagfx");
+    OA_CHECK(graphics != nullptr && graphics == &kinds[7]);
+    OA_CHECK(graphics != nullptr && graphics->extension == ".oagfx");
+    OA_CHECK(graphics != nullptr && graphics->manifest == "oagfx.yaml");
+    OA_CHECK(graphics != nullptr && graphics->root_folder == "Graphics");
+    OA_CHECK(graphics != nullptr && graphics->check_staged == nullptr);
+    OA_CHECK(install::kind_for_file("a.oagfx") == graphics);
+    OA_CHECK(install::kind_for_file("x.OAGFX") == graphics);
+    if (graphics != nullptr) {
+        const install::FolderNames graphics_names = install::folder_names(*graphics);
+        OA_CHECK(graphics_names.reserved == ".oagfx-");
+        OA_CHECK(graphics_names.staging == ".oagfx-staging-");
+        OA_CHECK(graphics_names.old == ".oagfx-old-");
+        OA_CHECK(graphics_names.replaced == ".oagfx-replaced-");
+        OA_CHECK(graphics_names.restore == ".oagfx-restore-");
+        OA_CHECK(graphics_names.discard == ".oagfx-discard-");
+        OA_CHECK(graphics_names.lock == ".oagfx-lock");
+    }
+    const auto* shader = install::find_kind("oashader");
+    OA_CHECK(shader && kinds.size() == 9 && shader == &kinds[8]);
+    OA_CHECK(shader && shader->extension == ".oashader" && shader->manifest == "oashader.yaml");
+    OA_CHECK(shader && shader->root_folder == "Shaders" && shader->prefix == ".oashader-");
+    OA_CHECK(shader && shader->check_staged && shader->words);
+    OA_CHECK(install::kind_for_file("a.OASHADER") == shader);
+    OA_CHECK(install::opens_file("flash.OaShader"));
+    OA_CHECK(!install::opens_file("flash.oashader.zip"));
     OA_CHECK(install::kind_for_file("a.zip") == nullptr);
     OA_CHECK(install::kind_for_file("a.oamod.zip") == nullptr);
     OA_CHECK(install::kind_for_file("oamod") == nullptr);

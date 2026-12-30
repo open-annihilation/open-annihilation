@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Language packs: a folder of texts for one language, which adds to the
-// game data's own translations entry by entry and never replaces them. A
-// pack is a manifest, language.yaml, and optional tables, each a UTF-8 TDF
-// file:
+// Language packs: a folder of texts for one language. For Total
+// Annihilation a pack adds to the game data's own texts entry by entry and
+// never replaces them. For Kingdoms, text.tdf replaces the wording of the
+// string ids it names, and speech.tdf replaces the speech line. A pack is a
+// manifest, language.yaml, and optional tables, each a UTF-8 TDF file:
 //
 //     zh-Hans/
 //       language.yaml   the manifest (PackManifest)
@@ -17,28 +18,33 @@
 //       interface.tdf   the engine's own words, as the interface catalogue
 //                       (interface_text.hpp) reads them
 //       pictures.tdf    captions drawn over the player's own pictures
+//       text.tdf        Kingdoms string ids: [STRING] { <word> = ...; }
+//       speech.tdf      the Speech row: [line] { <word> = ...; }
 //       files/          whole files in the game data's language folders,
 //                       as files/camps/briefs-<word>/<briefing>.txt
 //       fonts/          font files the manifest's fonts key names
 //       warmup.txt      characters drawn ahead, when the manifest names it
 //
-// The application reads the files and hands their bytes here; nothing here
-// opens a file. For a language L the game tries, in order: a mod's pack for
-// L, the game data in L's word, the player's pack for L, the engine's pack
-// for L, then the same for each of L's fallbacks, then English. An absent
-// or empty value falls through to the next. Packs change only what players
-// read: nothing here reaches the simulation, a saved game or what a shared
-// game sends.
+// read_manifest and LanguagePack::add take bytes the caller already read.
+// read_offered_packs opens one folder and reads those bytes.
+// offer_language_packs reads the folders a caller lists, for a game id the
+// caller names, hands each pack to the caller to take, and reports a pack
+// the caller refuses with one message. For a language L the game tries, in
+// order: a mod's pack for L, the game data in L's word, the player's pack
+// for L, the engine's pack for L, then the same for each of L's fallbacks,
+// then English. An absent or empty value falls through to the next. Packs
+// change only what players read: nothing here reaches the
+// simulation, a saved game or what a shared game sends.
 
 #pragma once
 
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
-#include "oa/data/languages/unit_texts.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
@@ -65,6 +71,9 @@ inline constexpr std::string_view pack_files_folder = "files";
 
 /// The folder a mod keeps its packs in, one folder per tag inside it.
 inline constexpr std::string_view mod_languages_folder = "languages";
+
+/// The folder of the player's own folder that holds their language packs.
+inline constexpr std::string_view player_languages_folder = "Languages";
 
 /// The most bytes of a pack's table read: a larger table is refused.
 inline constexpr std::size_t most_pack_table_bytes = most_catalogue_bytes;
@@ -119,11 +128,13 @@ struct PackManifest {
     /// Reading the pack does not refuse one this build does not meet.
     std::string requires_engine{};
     /// Base games the pack's text is for. Every base game when supportedGames
-    /// is omitted, or totala when requires.base is ta-3.1c and the key is omitted.
+    /// is omitted, or the one game a known requires.base names when the key
+    /// is omitted. ta-3.1c is totala and tak-30bb is kingdoms.
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
-    /// requires.base when it is ta-3.1c; empty when the manifest names no base.
+    /// requires.base as written, when it is ta-3.1c, tak-30bb or a base-game
+    /// id. Empty when the manifest names no base.
     std::string requires_base{};
     /// Font files in the pack's fonts folder, in the order written; empty
     /// when the manifest names none.
@@ -142,10 +153,11 @@ struct PackManifest {
 /// pack_format_version; name, english-name, version, locales, fallbacks,
 /// text (needs: game-fonts, modern-fonts or shaping), unicode, homepage, tags,
 /// supportedGames, requiredExpansions, requires (engine, and base when it
-/// is ta-3.1c), fonts, warmup and packaging are optional. homepage, tags
-/// and requires.engine follow the shared package-key rules. An omitted
-/// supportedGames means every base game, unless requires.base is ta-3.1c,
-/// which then reads as totala. An engine requirement this build does not meet is
+/// names a known base game), fonts, warmup and packaging are optional.
+/// homepage, tags and requires.engine follow the shared package-key rules.
+/// An omitted supportedGames means every base game, unless requires.base
+/// names a known base: ta-3.1c reads as totala, tak-30bb as kingdoms, and
+/// a base-game id as itself. An engine requirement this build does not meet is
 /// still read. fonts names at most most_pack_fonts files in the pack's
 /// fonts folder, each with a role of ideographs or letters. warmup names a
 /// text file in the pack's folder. packaging gives a revision from 1 to
@@ -159,6 +171,24 @@ struct PackManifest {
 /// @return true when the manifest was read
 [[nodiscard]] bool
 read_manifest(std::span<const uint8_t> bytes, PackManifest& manifest, std::string* error = nullptr);
+
+/// Reads a pack's manifest for one base game.
+///
+/// The rules are read_manifest's. A pack whose games are only the other
+/// title is refused, and the refusal names both. read_manifest asks this
+/// for the game in play.
+///
+/// @param bytes the manifest's bytes
+/// @param[out] manifest the manifest; left unchanged on failure
+/// @param playing_id the base game the pack is being offered to
+/// @param[out] error why the manifest was refused; may be null
+/// @return true when the manifest was read
+[[nodiscard]] bool read_manifest_for(
+    std::span<const uint8_t> bytes,
+    PackManifest& manifest,
+    std::string_view playing_id,
+    std::string* error = nullptr
+);
 
 /// Returns the registry entry a pack's manifest describes.
 ///
@@ -176,11 +206,18 @@ enum class PackTable : uint8_t {
     units,     ///< units.tdf: unit types' names and descriptions, by UnitName
     missions,  ///< missions.tdf: missions' names and descriptions, by mission file
     pictures,  ///< pictures.tdf: captions drawn over the player's own pictures
+    text,      ///< text.tdf: Kingdoms string ids, by the id the installation uses
+    speech,    ///< speech.tdf: the Speech row for the pack's language
 };
 
 /// Every PackTable, in order.
-inline constexpr std::array<PackTable, 4> pack_tables{
-    PackTable::translate, PackTable::units, PackTable::missions, PackTable::pictures
+inline constexpr std::array<PackTable, 6> pack_tables{
+    PackTable::translate,
+    PackTable::units,
+    PackTable::missions,
+    PackTable::pictures,
+    PackTable::text,
+    PackTable::speech,
 };
 
 /// Returns the file name a table is read from.
@@ -259,6 +296,18 @@ struct PackUnitText {
 [[nodiscard]] bool
 translates(std::string_view from, std::string_view english, std::size_t field_bytes) noexcept;
 
+/// Orders texts without regard to the case of their ASCII letters.
+struct NoCaseLess {
+    using is_transparent = void; ///< compares any text with any
+
+    /// Tells whether a text comes before another.
+    ///
+    /// @param left a text
+    /// @param right a text
+    /// @return true when `left` sorts first
+    [[nodiscard]] bool operator()(std::string_view left, std::string_view right) const noexcept;
+};
+
 /// One language pack's tables.
 class LanguagePack {
   public:
@@ -274,7 +323,9 @@ class LanguagePack {
     /// translate.tdf's values are read under the manifest's word, or its
     /// tag; units.tdf's under name, description, name-from and
     /// description-from; missions.tdf's under missionname,
-    /// missiondescription and missionhint.
+    /// missiondescription and missionhint. text.tdf's values are read
+    /// under the same word, and the section name is the Kingdoms string
+    /// id. speech.tdf's section line is the Speech row for that word.
     ///
     /// @param table the table
     /// @param file the file's bytes, at most most_pack_table_bytes
@@ -299,19 +350,22 @@ class LanguagePack {
     ///
     /// @param unit_name the unit's name (UnitDef.unit_name), any case
     /// @param english the type's own name, as UnitDef.name holds it
+    /// @param field_bytes the bytes of that field, its NUL included
     /// @return the name; null without one, or when its name-from differs
     [[nodiscard]] const std::string*
-    unit_name(std::string_view unit_name, std::string_view english) const;
+    unit_name(std::string_view unit_name, std::string_view english, std::size_t field_bytes) const;
 
     /// Returns a unit type's description in the pack, when it translates
     /// the English the game data gives now.
     ///
     /// @param unit_name the unit's name (UnitDef.unit_name), any case
     /// @param english the type's own description, as UnitDef.description holds it
+    /// @param field_bytes the bytes of that field, its NUL included
     /// @return the description; null without one, or when its
     ///     description-from differs
-    [[nodiscard]] const std::string*
-    unit_description(std::string_view unit_name, std::string_view english) const;
+    [[nodiscard]] const std::string* unit_description(
+        std::string_view unit_name, std::string_view english, std::size_t field_bytes
+    ) const;
 
     /// Returns a mission's text in the pack.
     ///
@@ -327,11 +381,25 @@ class LanguagePack {
     /// @return the captions
     [[nodiscard]] const PictureCaptions& pictures() const noexcept { return pictures_; }
 
+    /// Returns every Kingdoms string this pack replaces, by string id.
+    ///
+    /// The id matches the installation's text tables, including case.
+    ///
+    /// @return the wordings
+    [[nodiscard]] const std::map<std::string, std::string, std::less<>>&
+    kingdoms_texts() const noexcept {
+        return kingdoms_texts_;
+    }
+
+    /// Returns the speech line this pack shows for its language.
+    ///
+    /// @return the line; null when the pack names none
+    [[nodiscard]] const std::string* speech_line() const;
+
     /// Returns every unit text the pack holds, by unit name.
     ///
     /// @return the texts
-    [[nodiscard]] const std::map<std::string, PackUnitText, UnitTexts::NoCaseLess>&
-    units() const noexcept {
+    [[nodiscard]] const std::map<std::string, PackUnitText, NoCaseLess>& units() const noexcept {
         return units_;
     }
 
@@ -349,12 +417,74 @@ class LanguagePack {
     /// The game's texts, by their exact English.
     std::map<std::string, std::string, std::less<>> translations_{};
     /// Unit texts, by unit name in any case.
-    std::map<std::string, PackUnitText, UnitTexts::NoCaseLess> units_{};
+    std::map<std::string, PackUnitText, NoCaseLess> units_{};
     /// Missions' texts: lower-case mission file without extension, then
     /// lower-case key.
     std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>> missions_{};
     PictureCaptions pictures_{}; ///< the captions
+    /// Kingdoms string ids and the wording the pack shows for them.
+    std::map<std::string, std::string, std::less<>> kingdoms_texts_{};
+    /// The Speech row for the pack's language; empty when speech.tdf names none.
+    std::string speech_line_{};
 };
+
+/// Tells whether a file of a pack lies outside the pack folder once its
+/// symbolic links are followed.
+///
+/// A link anywhere on the path counts: the file itself, or a folder such as
+/// files/ or fonts/. A link that stays inside the pack is followed. A path
+/// that cannot be resolved is outside.
+///
+/// @param file the file, which need not be there
+/// @param root the pack folder
+/// @param[out] failure why the file was refused, when it was
+/// @return true when the file is not inside the pack
+[[nodiscard]] bool leaves_pack(
+    const std::filesystem::path& file, const std::filesystem::path& root, std::string& failure
+);
+
+/// A pack read from its folder for the game it is being offered to.
+struct OfferedLanguagePack {
+    LanguagePack pack;              ///< the manifest and the tables
+    std::filesystem::path folder{}; ///< the folder it was read from
+};
+
+/// Reads every pack folder under one folder that is for one base game.
+///
+/// A folder whose name starts with '.' is not a pack. A pack whose games
+/// are only the other title is left out and is not reported. A pack whose
+/// manifest or a table does not read is reported and left out. Tables the
+/// folder does not have are skipped.
+///
+/// @param root the folder that holds the packs' folders; one that is not
+///     there holds none
+/// @param[in,out] packs the packs read are added at the end, in the order
+///     of their folders' names
+/// @param game_id the base game the packs are being offered to, as
+///     "kingdoms" or "totala"
+void read_offered_packs(
+    const std::filesystem::path& root,
+    std::vector<OfferedLanguagePack>& packs,
+    std::string_view game_id
+);
+
+/// Offers a game the packs in the folders it lists, in that order.
+///
+/// Each folder is read as read_offered_packs reads it. Then `take` is handed
+/// each pack that read, a pack of an earlier folder first. A pack it refuses
+/// is left out and reported with the message a pack that does not read has.
+///
+/// @param folders the folders that hold the packs' folders; one that is not
+///     there holds none
+/// @param game_id the base game the packs are being offered to, as
+///     "kingdoms" or "totala"
+/// @param take keeps the pack and returns true, or returns false with why
+///     the pack is left out in `failure`
+void offer_language_packs(
+    std::span<const std::filesystem::path> folders,
+    std::string_view game_id,
+    const std::function<bool(OfferedLanguagePack pack, std::string& failure)>& take
+);
 
 /// The packs one language's text is looked up in, around its game data.
 struct PackLayer {
@@ -366,14 +496,6 @@ struct PackLayer {
     /// The packs tried after the game data: the player's, then the engine's.
     std::vector<const LanguagePack*> after_data{};
 };
-
-/// Installs the language packs the interface's unit names and descriptions
-/// are looked up in, around the game data's (set_unit_texts): for each word
-/// of the installed words, a mod's packs, the game data in the word, then
-/// the player's and the engine's packs.
-///
-/// @param layers the layers, kept until the next call; empty for none
-void set_unit_pack_layers(std::span<const PackLayer> layers) noexcept;
 
 /// Finds the layer of a word.
 ///

@@ -1,0 +1,1246 @@
+open-annihilation reference cases, format 1
+checksum 214b534f38078a59
+What the game does in fixed cases, for tracks_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+close_stream cases 2
+name	self	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_close	first_change	change_count	first_call	call_count
+open	0:0	53	0	0	3	0	0	1	63	79	1	1	131328	0	2	0	1
+closed	0:0	53	0	0	3	0	0	1	0	79	1	1	131328	2	0	1	0
+
+close_stream changes 2
+buffer	offset	value
+0	9064	0x00
+0	9076	0x00
+
+close_stream calls 1
+called	argument_count	result	arguments
+0	1	0	63
+
+completion cases 2
+name	value	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_close	host_open	host_start	host_level	host_status	host_callback	active	first_change	change_count	first_call	call_count
+finished	79	53	0	0	3	0	0	2	63	79	1	1	131328	131344	131360	131376	131392	131408	0:0	0	2	0	7
+disabled	7	53	0	0	3	0	0	0	63	79	1	1	131328	131344	131360	131376	131392	131408	0:0	2	2	7	2
+
+completion changes 4
+buffer	offset	value
+0	9056	0x01
+0	9064	0x57
+0	9064	0x00
+0	9076	0x00
+
+completion calls 9
+called	argument_count	result	arguments
+4	1	0	63
+0	1	0	63
+1	3	87	53	0:996	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	4	63
+0	1	0	63
+
+interface_tracks cases 6
+name	match	first_change	change_count	first_call	call_count
+missing file	0:0	0	0	0	3
+missing section	0:0	0	0	3	4
+empty	0:0	0	1	7	6
+numbers	0:0	1	8	13	13
+last slot	0:0	9	32	26	37
+same byte	0:0	41	1	63	7
+
+interface_tracks changes 42
+buffer	offset	value
+0	85864	0x00
+0	85864	0x0f
+0	85865	0x02
+0	85866	0x01
+0	85867	0xff
+0	85868	0x00
+0	85869	0x09
+0	85870	0x04
+0	85871	0x00
+0	85864	0x01
+0	85865	0x02
+0	85866	0x03
+0	85867	0x04
+0	85868	0x05
+0	85869	0x06
+0	85870	0x07
+0	85871	0x08
+0	85872	0x09
+0	85873	0x0a
+0	85874	0x0b
+0	85875	0x0c
+0	85876	0x0d
+0	85877	0x0e
+0	85878	0x0f
+0	85879	0x10
+0	85880	0x11
+0	85881	0x12
+0	85882	0x13
+0	85883	0x14
+0	85884	0x15
+0	85885	0x16
+0	85886	0x17
+0	85887	0x18
+0	85888	0x19
+0	85889	0x1a
+0	85890	0x1b
+0	85891	0x1c
+0	85892	0x1d
+0	85893	0x1e
+0	85894	0x1f
+0	85895	0x00
+0	85865	0x00
+
+interface_tracks calls 70
+called	argument_count	result	arguments
+0	0	0
+1	5	0	0	-2:0	-3:0	-3:0	-3:0
+2	3	0	-2:0	-2:0	0
+0	0	2:0
+1	5	0	2:0	-2:0	-3:0	-3:0	-3:0
+2	3	1	-2:0	-2:0	0
+3	2	0	-2:0	-3:0
+0	0	0
+1	5	0	0	-2:0	-3:0	-3:0	-3:0
+2	3	1	-2:0	-2:0	0
+3	2	1	-2:0	-3:0
+4	5	1	0	-2:0	-3:0	256	-3:0
+5	0	1:0
+0	0	0
+1	5	0	0	-2:0	-3:0	-3:0	-3:0
+2	3	1	-2:0	-2:0	0
+3	2	1	-2:0	-3:0
+4	5	1	0	-2:0	-3:0	256	-3:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+0	0	0
+1	5	0	0	-2:0	-3:0	-3:0	-3:0
+2	3	1	-2:0	-2:0	0
+3	2	1	-2:0	-3:0
+4	5	1	0	-2:0	-3:0	256	-3:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+5	0	1:0
+0	0	0
+1	5	0	0	-2:0	-3:0	-3:0	-3:0
+2	3	1	-2:0	-2:0	0
+3	2	1	-2:0	-3:0
+4	5	1	0	-2:0	-3:0	256	-3:0
+5	0	1:0
+5	0	1:0
+
+load_track cases 6
+self	player_loaded	player_failed	active	result	active_written	active_after	first_change	change_count	first_call	call_count
+0:0	1	1	27	1	0	0	0	0	0	0
+0:0	0	1	27	0	0	0	0	0	0	0
+0:0	0	-1	27	0	0	0	0	0	0	0
+0:0	256	0	27	1	0	0	0	0	0	0
+0:0	0	0	27	1	1	939528192	0	65	0	2
+0:0	0	0	27	1	1	939528192	65	65	2	2
+
+load_track changes 130
+buffer	offset	value
+0	692	0x01
+0	696	0x11
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	704	0x00
+0	705	0x00
+0	706	0x00
+0	707	0x00
+0	708	0x00
+0	709	0x00
+0	710	0x00
+0	711	0x00
+0	712	0x00
+0	713	0x00
+0	714	0x00
+0	715	0x00
+0	716	0x00
+0	717	0x00
+0	718	0x00
+0	719	0x00
+0	720	0x00
+0	721	0x00
+0	722	0x00
+0	723	0x00
+0	724	0x00
+0	725	0x00
+0	726	0x00
+0	727	0x00
+0	728	0x00
+0	729	0x00
+0	730	0x00
+0	731	0x00
+0	732	0x00
+0	733	0x00
+0	734	0x00
+0	735	0x00
+0	9056	0x00
+0	9057	0x00
+0	9058	0x00
+0	9059	0x00
+0	9060	0x02
+0	9061	0x00
+0	9062	0x00
+0	9063	0x00
+0	9064	0x00
+0	9065	0x00
+0	9066	0x00
+0	9067	0x00
+0	9068	0x40
+0	9069	0x00
+0	9070	0x00
+0	9071	0x00
+0	9072	0x01
+0	9073	0x00
+0	9074	0x00
+0	9075	0x00
+0	9076	0x01
+0	9077	0x00
+0	9078	0x00
+0	9079	0x00
+0	9080	0x00
+0	9081	0x00
+0	9082	0x00
+0	9083	0x00
+0	692	0x01
+0	696	0x00
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	704	0x00
+0	705	0x00
+0	706	0x00
+0	707	0x00
+0	708	0x00
+0	709	0x00
+0	710	0x00
+0	711	0x00
+0	712	0x00
+0	713	0x00
+0	714	0x00
+0	715	0x00
+0	716	0x00
+0	717	0x00
+0	718	0x00
+0	719	0x00
+0	720	0x00
+0	721	0x00
+0	722	0x00
+0	723	0x00
+0	724	0x00
+0	725	0x00
+0	726	0x00
+0	727	0x00
+0	728	0x00
+0	729	0x00
+0	730	0x00
+0	731	0x00
+0	732	0x00
+0	733	0x00
+0	734	0x00
+0	735	0x00
+0	9056	0x00
+0	9057	0x00
+0	9058	0x00
+0	9059	0x00
+0	9060	0x02
+0	9061	0x00
+0	9062	0x00
+0	9063	0x00
+0	9064	0x00
+0	9065	0x00
+0	9066	0x00
+0	9067	0x00
+0	9068	0x40
+0	9069	0x00
+0	9070	0x00
+0	9071	0x00
+0	9072	0x01
+0	9073	0x00
+0	9074	0x00
+0	9075	0x00
+0	9076	0x01
+0	9077	0x00
+0	9078	0x00
+0	9079	0x00
+0	9080	0x00
+0	9081	0x00
+0	9082	0x00
+0	9083	0x00
+
+load_track calls 4
+called	argument_count	result	arguments
+0	0	0
+1	2	17	-2:0	0
+0	0	0
+1	2	0	-2:0	0
+
+open_stream cases 5
+name	self	path	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_close	host_open	host_start	host_level	result	first_change	change_count	first_call	call_count
+failure	0:0	1:0	53	256	0	3	0	0	1	63	79	1	1	131328	131344	131360	131376	0	0	0	0	0
+replace	0:0	1:0	53	0	0	3	0	0	1	63	79	1	2	131328	131344	131360	131376	1	0	1	0	4
+start	0:0	1:0	53	0	0	3	0	0	1	0	79	1	1	131328	131344	131360	131376	1	1	1	4	3
+missing	0:0	1:0	53	0	0	3	0	0	1	63	79	1	1	131328	131344	131360	131376	0	2	1	7	2
+unavailable	0:0	1:0	53	0	0	3	0	0	1	0	79	1	1	131328	131344	131360	131376	0	3	0	9	1
+
+open_stream changes 3
+buffer	offset	value
+0	9064	0x57
+0	9064	0x57
+0	9064	0x00
+
+open_stream calls 10
+called	argument_count	result	arguments
+0	1	0	63
+1	3	87	53	1:0	0
+2	1	0	87
+3	2	0	87	79
+1	3	87	53	1:0	0
+2	1	0	87
+3	2	0	87	79
+0	1	0	63
+1	3	0	53	1:0	0
+1	3	0	53	1:0	0
+
+open_track cases 3
+name	tokens	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	game_player	host_close	host_open	host_start	host_level	match	first_change	change_count	first_call	call_count
+0	2:0	53	0	0	3	0	0	3	63	79	1	1	0:0	131328	131344	131360	131376	1:0	0	1	0	6
+1	2:0	53	0	0	3	0	0	3	63	79	1	1	0:0	131328	131344	131360	131376	1:0	1	1	6	6
+2	2:0	53	0	0	3	0	0	3	63	79	1	1	0:0	131328	131344	131360	131376	1:0	2	1	12	6
+
+open_track changes 3
+buffer	offset	value
+0	9064	0x57
+0	9064	0x57
+0	9064	0x57
+
+open_track calls 18
+called	argument_count	result	arguments
+4	3	0	2:0	1	0
+5	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+4	3	271	2:0	1	0
+5	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+4	3	4294967294	2:0	1	0
+5	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+
+pause_stream cases 5
+name	resume	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	game_player	host_pause	match	first_call	call_count
+0	1	53	0	0	3	0	0	3	63	79	1	1	0	131328	1:0	0	0
+1	0	53	0	0	3	0	0	3	63	79	1	1	0:0	131328	1:0	0	1
+2	1	53	0	0	3	0	0	3	63	79	1	1	0:0	131328	1:0	1	1
+3	-1	53	0	0	3	0	0	3	63	79	1	1	0:0	131328	1:0	2	1
+4	256	53	0	0	3	0	0	3	63	79	1	1	0:0	131328	1:0	3	1
+
+pause_stream calls 4
+called	argument_count	result	arguments
+0	2	0	63	1
+0	2	0	63	0
+0	2	0	63	0
+0	2	0	63	0
+
+pump_stream cases 28
+name	self	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_close	host_open	host_start	host_level	host_status	host_callback	first_change	change_count	first_call	call_count
+failed	0:0	53	256	0	3	0	0	1	63	79	1	1	131328	131344	131360	131376	131392	131408	0	0	0	0
+empty	0:0	53	0	0	0	0	0	1	63	79	1	1	131328	131344	131360	131376	131392	131408	0	0	0	0
+stopped	0:0	53	0	0	3	0	0	1	63	79	1	0	131328	131344	131360	131376	131392	131408	0	1	0	1
+held	0:0	53	0	0	3	0	0	1	63	79	1	2	131328	131344	131360	131376	131392	131408	1	0	1	0
+off idle	0:0	53	0	0	3	0	0	0	63	79	1	1	131328	131344	131360	131376	131392	131408	1	1	1	1
+off playing	0:0	53	0	0	3	0	0	0	63	79	1	1	131328	131344	131360	131376	131392	131408	2	2	2	2
+off closed	0:0	53	0	0	3	0	0	0	0	79	1	1	131328	131344	131360	131376	131392	131408	4	1	4	0
+other	0:0	53	0	0	3	0	0	3	63	79	1	3	131328	131344	131360	131376	131392	131408	5	1	4	2
+playing	0:0	53	0	0	3	0	0	1	63	79	1	1	131328	131344	131360	131376	131392	131408	6	0	6	3
+negative	0:0	53	0	0	3	0	-1	1	63	79	1	1	131328	131344	131360	131376	131392	131408	6	5	9	8
+first	0:0	53	0	0	3	0	0	1	0	79	1	1	131328	131344	131360	131376	131392	131408	11	2	17	6
+second	0:0	53	0	0	3	0	1	1	63	79	1	1	131328	131344	131360	131376	131392	131408	13	2	23	8
+equal	0:0	53	0	0	3	0	2	1	63	79	1	1	131328	131344	131360	131376	131392	131408	15	2	31	8
+past last	0:0	53	0	0	3	0	3	1	63	79	1	1	131328	131344	131360	131376	131392	131408	17	2	39	8
+wrapped	0:0	53	0	0	3	0	2147483647	1	63	79	1	1	131328	131344	131360	131376	131392	131408	19	5	47	8
+missing	0:0	53	0	0	3	0	0	1	63	79	1	3	131328	131344	131360	131376	131392	131408	24	3	55	5
+number	0:0	53	0	0	3	256	0	2	63	79	1	1	131328	131344	131360	131376	131392	131408	27	2	60	8
+first number	0:0	53	0	0	3	1	-1	2	63	79	1	1	131328	131344	131360	131376	131392	131408	29	5	68	8
+wrap number	0:0	53	0	0	3	1	2	2	63	79	1	1	131328	131344	131360	131376	131392	131408	34	2	76	8
+name	0:0	53	0	0	3	0	0	2	63	79	1	1	131328	131344	131360	131376	131392	131408	36	2	84	7
+last name	0:0	53	0	0	3	0	1	2	63	79	1	1	131328	131344	131360	131376	131392	131408	38	2	91	7
+wrap name	0:0	53	0	0	3	0	2	2	63	79	1	1	131328	131344	131360	131376	131392	131408	40	2	98	7
+negative name	0:0	53	0	0	3	0	-2	2	63	79	1	1	131328	131344	131360	131376	131392	131408	42	5	105	7
+playing list	0:0	53	0	0	3	0	0	2	63	79	1	1	131328	131344	131360	131376	131392	131408	47	0	112	3
+missing name	0:0	53	0	0	3	0	0	2	63	79	1	1	131328	131344	131360	131376	131392	131408	47	2	115	4
+other closed	0:0	53	0	0	3	0	0	4	0	79	1	1	131328	131344	131360	131376	131392	131408	49	0	119	1
+no enable test	0:0	53	0	0	3	0	3	2	0	79	0	1	131328	131344	131360	131376	131392	131408	49	2	120	5
+wrap list	0:0	53	0	0	2	0	2147483647	2	63	79	1	1	131328	131344	131360	131376	131392	131408	51	5	125	7
+
+pump_stream changes 56
+buffer	offset	value
+0	9064	0x00
+0	9076	0x00
+0	9064	0x00
+0	9076	0x00
+0	9076	0x00
+0	9076	0x01
+0	9056	0x01
+0	9057	0x00
+0	9058	0x00
+0	9059	0x00
+0	9064	0x57
+0	9056	0x01
+0	9064	0x57
+0	9056	0x02
+0	9064	0x57
+0	9056	0x03
+0	9064	0x57
+0	9056	0x01
+0	9064	0x57
+0	9056	0x00
+0	9057	0x00
+0	9058	0x00
+0	9059	0x80
+0	9064	0x57
+0	9056	0x01
+0	9064	0x00
+0	9076	0x01
+0	9056	0x01
+0	9064	0x57
+0	9056	0x00
+0	9057	0x00
+0	9058	0x00
+0	9059	0x00
+0	9064	0x57
+0	9056	0x00
+0	9064	0x57
+0	9056	0x01
+0	9064	0x57
+0	9056	0x02
+0	9064	0x57
+0	9056	0x00
+0	9064	0x57
+0	9056	0x00
+0	9057	0x00
+0	9058	0x00
+0	9059	0x00
+0	9064	0x57
+0	9056	0x01
+0	9064	0x00
+0	9056	0x01
+0	9064	0x57
+0	9056	0x00
+0	9057	0x00
+0	9058	0x00
+0	9059	0x00
+0	9064	0x57
+
+pump_stream calls 132
+called	argument_count	result	arguments
+0	1	0	63
+4	1	2	63
+4	1	4	63
+0	1	0	63
+3	2	0	63	79
+5	2	0	63	-3:0
+4	1	4	63
+3	2	0	63	79
+5	2	0	63	-3:0
+4	1	0	63
+6	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+6	0	0
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+6	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+6	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+6	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+6	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+6	0	0
+0	1	0	63
+1	3	0	53	-2:0	0
+5	2	0	0	-3:0
+4	1	0	63
+6	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+6	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+6	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+0	1	0	63
+1	3	87	53	0:996	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+0	1	0	63
+1	3	87	53	0:1256	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+0	1	0	63
+1	3	87	53	0:736	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+0	1	0	63
+1	3	87	53	0:736	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	4	63
+3	2	0	63	79
+5	2	0	63	-3:0
+4	1	0	63
+0	1	0	63
+1	3	0	53	0:996	0
+5	2	0	0	-3:0
+5	2	0	0	-3:0
+1	3	87	53	0:996	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+4	1	0	63
+0	1	0	63
+1	3	87	53	0:736	0
+2	1	0	87
+3	2	0	87	79
+3	2	0	87	79
+5	2	0	87	-3:0
+
+query_player cases 2
+name	self	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	result	first_change	change_count	first_call	call_count
+empty	0:0	53	0	0	3	0	0	1	63	79	1	1	0	0	1	0	2
+matches	0:0	53	0	0	3	0	0	1	63	79	1	1	4	1	1	2	2
+
+query_player changes 2
+buffer	offset	value
+0	696	0x00
+0	696	0x04
+
+query_player calls 4
+called	argument_count	result	arguments
+0	0	0
+1	2	0	-2:0	0
+0	0	0
+1	2	4	-2:0	0
+
+select_track cases 3
+name	self	value	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_close	host_open	host_start	host_level	result	first_change	change_count	first_call	call_count
+first	0:0	1	53	0	0	3	0	0	1	63	79	1	1	131328	131344	131360	131376	1	0	1	0	5
+negative	0:0	-312	53	0	0	3	0	0	1	0	79	1	1	131328	131344	131360	131376	1	1	1	5	4
+zero	0:0	0	53	0	0	3	0	0	1	63	79	1	1	131328	131344	131360	131376	0	2	1	9	3
+
+select_track changes 3
+buffer	offset	value
+0	9064	0x57
+0	9064	0x57
+0	9064	0x00
+
+select_track calls 12
+called	argument_count	result	arguments
+4	0	0
+0	1	0	63
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+4	0	0
+1	3	87	53	-2:0	0
+2	1	0	87
+3	2	0	87	79
+4	0	0
+0	1	0	63
+1	3	0	53	-2:0	0
+
+set_enabled cases 4
+name	self	value	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_close	first_change	change_count	first_call	call_count
+enable	0:0	1	53	0	0	3	0	0	1	63	79	0	0	131328	0	2	0	0
+keep word	0:0	-256	53	0	0	3	0	0	1	63	79	1	2	131328	2	5	0	0
+disable	0:0	0	53	0	0	3	0	0	1	63	79	1	1	131328	7	3	0	1
+empty	0:0	0	53	0	0	3	0	0	1	0	79	1	1	131328	10	2	1	0
+
+set_enabled changes 12
+buffer	offset	value
+0	9072	0x01
+0	9076	0x01
+0	9072	0x00
+0	9073	0xff
+0	9074	0xff
+0	9075	0xff
+0	9076	0x01
+0	9064	0x00
+0	9072	0x00
+0	9076	0x00
+0	9072	0x00
+0	9076	0x00
+
+set_enabled calls 1
+called	argument_count	result	arguments
+0	1	0	63
+
+set_paused cases 6
+name	self	value	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_pause	result	first_call	call_count
+disabled	0:0	1	53	0	0	3	0	0	1	63	79	0	1	131328	1	0	0
+closed	0:0	0	53	0	0	3	0	0	1	0	79	1	1	131328	1	0	0
+idle	0:0	1	53	0	0	3	0	0	1	63	79	1	0	131328	1	0	0
+pause	0:0	1	53	0	0	3	0	0	1	63	79	1	1	131328	1	0	1
+resume	0:0	0	53	0	0	3	0	0	1	63	79	1	1	131328	1	1	1
+word	0:0	256	53	0	0	3	0	0	1	63	79	256	2	131328	1	2	1
+
+set_paused calls 3
+called	argument_count	result	arguments
+0	2	0	63	1
+0	2	0	63	0
+0	2	0	63	256
+
+set_volume cases 3
+name	self	value	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_level	first_change	change_count	first_call	call_count
+closed	0:0	0	53	0	0	3	0	0	1	0	79	1	1	131328	0	1	0	0
+change	0:0	127	53	0	0	3	0	0	1	63	79	1	1	131328	1	1	0	1
+full word	0:0	-256	53	0	0	3	0	0	1	63	79	1	1	131328	2	4	1	1
+
+set_volume changes 6
+buffer	offset	value
+0	9068	0x00
+0	9068	0x7f
+0	9068	0x00
+0	9069	0xff
+0	9070	0xff
+0	9071	0xff
+
+set_volume calls 2
+called	argument_count	result	arguments
+0	2	0	63	127
+0	2	0	63	4294967040
+
+shuffle cases 8
+name	self	list	thread_seed	first_change	change_count	first_call	call_count
+empty	0:0	1:0	7	0	4	0	0
+one	0:0	1:0	13	4	17	0	1
+retry	0:0	1:0	1	21	32	1	6
+midpoint	0:0	1:0	15040	53	17	7	3
+seventh	0:0	1:0	11456	70	27	10	10
+maximum	0:0	1:0	30091	97	17	20	3
+full	0:0	1:0	1301	114	77	23	59
+single character	0:0	1:0	27	191	14	82	1
+
+shuffle changes 205
+buffer	offset	value
+0	696	0x00
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	696	0x01
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x00
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	736	0x73
+0	737	0x6f
+0	738	0x6c
+0	739	0x6f
+0	740	0x00
+0	996	0x00
+2	20	0x9c
+2	21	0x12
+2	22	0x51
+0	696	0x04
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x00
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	736	0x6f
+0	737	0x6e
+0	738	0x65
+0	739	0x00
+0	996	0x74
+0	997	0x68
+0	998	0x72
+0	999	0x65
+0	1000	0x65
+0	1001	0x00
+0	1256	0x66
+0	1257	0x6f
+0	1258	0x75
+0	1259	0x72
+0	1260	0x00
+0	1516	0x74
+0	1517	0x77
+0	1518	0x6f
+0	1519	0x00
+0	1776	0x00
+2	20	0x37
+2	21	0x10
+2	22	0x6c
+2	23	0x3d
+0	696	0x02
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x00
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	736	0x59
+0	737	0x00
+0	996	0x58
+0	997	0x00
+0	1256	0x00
+2	20	0x15
+2	21	0x29
+2	22	0x09
+2	23	0x83
+0	696	0x07
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x00
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	736	0x41
+0	737	0x00
+0	996	0x47
+0	997	0x00
+0	1256	0x46
+0	1257	0x00
+0	1516	0x43
+0	1517	0x00
+0	1776	0x42
+0	1777	0x00
+0	2036	0x45
+0	2037	0x00
+0	2296	0x44
+0	2297	0x00
+0	2556	0x00
+2	20	0x42
+2	21	0x8e
+2	22	0x8c
+2	23	0xc1
+0	696	0x02
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x00
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	736	0x59
+0	737	0x00
+0	996	0x58
+0	997	0x00
+0	1256	0x00
+2	20	0xac
+2	21	0xd9
+2	22	0xb5
+2	23	0x32
+0	696	0x20
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x00
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	736	0x45
+0	737	0x00
+0	996	0x60
+0	997	0x00
+0	1256	0x5e
+0	1257	0x00
+0	1516	0x50
+0	1517	0x00
+0	1776	0x5a
+0	1777	0x00
+0	2036	0x49
+0	2037	0x00
+0	2296	0x5b
+0	2297	0x00
+0	2556	0x59
+0	2557	0x00
+0	2816	0x5d
+0	2817	0x00
+0	3076	0x4a
+0	3077	0x00
+0	3336	0x54
+0	3337	0x00
+0	3596	0x41
+0	3597	0x00
+0	3856	0x5f
+0	3857	0x00
+0	4116	0x58
+0	4117	0x00
+0	4376	0x5c
+0	4377	0x00
+0	4636	0x42
+0	4637	0x00
+0	4896	0x4c
+0	4897	0x00
+0	5156	0x4f
+0	5157	0x00
+0	5416	0x44
+0	5417	0x00
+0	5676	0x47
+0	5677	0x00
+0	5936	0x4b
+0	5937	0x00
+0	6196	0x48
+0	6197	0x00
+0	6456	0x57
+0	6457	0x00
+0	6716	0x43
+0	6717	0x00
+0	6976	0x53
+0	6977	0x00
+0	7236	0x46
+0	7237	0x00
+0	7496	0x4e
+0	7497	0x00
+0	7756	0x52
+0	7757	0x00
+0	8016	0x56
+0	8017	0x00
+0	8276	0x55
+0	8277	0x00
+0	8536	0x4d
+0	8537	0x00
+0	8796	0x51
+0	8797	0x00
+0	9056	0x00
+2	20	0xd6
+2	21	0x4b
+2	22	0x97
+2	23	0xc1
+0	696	0x01
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x00
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	736	0x61
+0	737	0x00
+0	996	0x00
+2	20	0x72
+2	21	0xca
+2	22	0x7e
+
+shuffle calls 83
+called	argument_count	result	arguments
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+
+shuffle_numbers cases 6
+name	self	list	source_values[33]	thread_seed	first_change	change_count	first_call	call_count
+absent	0:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	33	0	4	0	0
+empty	0:0	1:0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	55	4	9	0	0
+one	0:0	1:0	255	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	13	13	0	1
+retry	0:0	1:0	4	7	5	250	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	26	17	1	6
+edge	0:0	1:0	1	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15040	43	15	7	3
+full	0:0	1:0	1	2	3	4	5	6	7	8	9	10	11	12	13	14	15	16	17	18	19	20	21	22	23	24	25	26	27	28	29	30	31	32	33	1301	58	45	10	59
+
+shuffle_numbers changes 103
+buffer	offset	value
+0	696	0x00
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	696	0x00
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x01
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	704	0x00
+0	696	0x01
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x01
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	704	0xff
+0	705	0x00
+2	20	0xbd
+2	21	0x26
+2	22	0x2d
+0	696	0x04
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x01
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	704	0x04
+0	705	0x05
+0	706	0xfa
+0	707	0x07
+0	708	0x00
+2	20	0x37
+2	21	0x10
+2	22	0x6c
+2	23	0x3d
+0	696	0x02
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x01
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	704	0x02
+0	705	0x01
+0	706	0x00
+2	20	0x15
+2	21	0x29
+2	22	0x09
+2	23	0x83
+0	696	0x20
+0	697	0x00
+0	698	0x00
+0	699	0x00
+0	700	0x01
+0	701	0x00
+0	702	0x00
+0	703	0x00
+0	704	0x05
+0	705	0x20
+0	706	0x1e
+0	707	0x10
+0	708	0x1a
+0	709	0x09
+0	710	0x1b
+0	711	0x19
+0	712	0x1d
+0	713	0x0a
+0	714	0x14
+0	715	0x01
+0	716	0x1f
+0	717	0x18
+0	718	0x1c
+0	719	0x02
+0	720	0x0c
+0	721	0x0f
+0	722	0x04
+0	723	0x07
+0	724	0x0b
+0	725	0x08
+0	726	0x17
+0	727	0x03
+0	728	0x13
+0	729	0x06
+0	730	0x0e
+0	731	0x12
+0	732	0x16
+0	733	0x15
+0	734	0x0d
+0	735	0x11
+0	736	0x00
+2	20	0xd6
+2	21	0x4b
+2	22	0x97
+2	23	0xc1
+
+shuffle_numbers calls 69
+called	argument_count	result	arguments
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+0	0	2:0
+
+stop_stream cases 2
+name	self	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_close	result	first_change	change_count	first_call	call_count
+open	0:0	53	0	0	3	0	0	1	63	79	1	1	131328	1	0	2	0	1
+closed	0:0	53	0	0	3	0	0	1	0	79	1	1	131328	1	2	0	1	0
+
+stop_stream changes 2
+buffer	offset	value
+0	9064	0x00
+0	9076	0x00
+
+stop_stream calls 1
+called	argument_count	result	arguments
+0	1	0	63
+
+stream_status cases 6
+name	self	player_driver	player_failed	player_loaded	player_count	player_numbered	player_current	player_mode	player_stream	player_volume	player_enabled	player_playback	host_status	result	first_call	call_count
+closed	0:0	53	0	0	3	0	0	1	0	79	1	1	131328	0	0	0
+0	0:0	53	0	0	3	0	0	1	63	79	1	1	131328	0	0	1
+3	0:0	53	0	0	3	0	0	1	63	79	1	1	131328	0	1	1
+4	0:0	53	0	0	3	0	0	1	63	79	1	1	131328	1	2	1
+5	0:0	53	0	0	3	0	0	1	63	79	1	1	131328	0	3	1
+260	0:0	53	0	0	3	0	0	1	63	79	1	1	131328	0	4	1
+
+stream_status calls 5
+called	argument_count	result	arguments
+0	1	0	63
+0	1	3	63
+0	1	4	63
+0	1	5	63
+0	1	260	63

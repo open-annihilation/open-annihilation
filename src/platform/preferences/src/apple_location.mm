@@ -22,17 +22,13 @@ std::filesystem::path application_support() {
 }
 } // namespace
 
-std::filesystem::path data_directory() {
+std::filesystem::path host_data_directory() {
     // Settled once per run, so a folder that cannot be renamed is reported once.
     static const std::filesystem::path folder = apple_data_directory(application_support());
     return folder;
 }
 
-std::filesystem::path default_file() {
-    return data_directory() / "preferences.conf";
-}
-
-std::filesystem::path documents_directory() {
+std::filesystem::path host_documents_directory() {
     @autoreleasepool {
         NSArray<NSURL*>* directories =
             [[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory

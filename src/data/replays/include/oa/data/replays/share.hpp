@@ -5,6 +5,8 @@
 // fetches, and nothing keeps a password or a session token.
 #pragma once
 
+#include "oa/data/replays/feed.hpp"
+
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -53,6 +55,10 @@ inline constexpr std::string_view session_not_started = "Core Prime did not star
 
 /// What the player sees when a share's answer is empty or not the error object.
 inline constexpr std::string_view share_not_answered = "Core Prime did not answer.";
+
+/// What the player sees when Core Prime does not know the recording's version yet.
+inline constexpr std::string_view recording_version_unknown =
+    "This recording cannot be shared yet. Core Prime does not know its version.";
 
 /// Who can see a share, the one offered first.
 inline constexpr std::string_view visibility_public = "public";
@@ -157,15 +163,21 @@ enum class ShareTransport : uint8_t {
 /// Maps a share's status and body onto the sentence the player sees.
 ///
 /// A 201 keeps the entry's id. A 409 keeps the id the body names. A 401
-/// forgets the token and asks to sign in. A 422 and an unknown code show
-/// the body's message. A 429 adds when to try again when `retry_after` is set.
+/// forgets the token and asks to sign in. A refused Kingdoms version
+/// distinguishes a later recording from an older service. A 429 adds
+/// when to try again when `retry_after` is set.
 ///
 /// @param status the HTTP status
 /// @param body the response body
 /// @param retry_after the `Retry-After` seconds, when the header named a number
+/// @param game the game whose recording was sent
 /// @return the sentence and the replay it names
-[[nodiscard]] ShareAnswer
-interpret_share(int status, std::string_view body, std::optional<int64_t> retry_after);
+[[nodiscard]] ShareAnswer interpret_share(
+    int status,
+    std::string_view body,
+    std::optional<int64_t> retry_after,
+    platform::GameId game = {}
+);
 
 /// Tells whether a title may be sent.
 ///

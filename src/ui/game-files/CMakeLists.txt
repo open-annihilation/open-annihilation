@@ -5,12 +5,9 @@
 # texts through the interface catalogue, its layouts in points for the
 # tablet and phone forms, the hit test, the focus order and what presses and
 # keys ask of the app, with no SDL and no app header (game_files.hpp).
-add_library(oa-ui-game-files src/game_files_model.cpp src/game_files_texts.cpp
-  src/game_files_content.cpp src/game_files_layout.cpp)
-add_library(oa::ui::game_files ALIAS oa-ui-game-files)
-target_include_directories(oa-ui-game-files PUBLIC include)
-target_compile_features(oa-ui-game-files PUBLIC cxx_std_20)
-target_link_libraries(oa-ui-game-files PUBLIC oa-ui-touch-hud oa-ui-display-layout oa-ui-kit
+oa_add_module_library(oa-ui-game-files src/game_files_model.cpp src/game_files_texts.cpp
+  src/game_files_content.cpp src/game_files_layout.cpp
+  PUBLIC oa-ui-touch-hud oa-ui-display-layout oa-ui-kit oa-platform-preferences
   PRIVATE oa-data-languages oa-options)
 
 if(BUILD_TESTING)

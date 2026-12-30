@@ -841,7 +841,21 @@ void row_lines() {
     OA_CHECK(
         field_row != nullptr && field_row->to_download && field_row->tone == picker::Tone::hint
     );
-    OA_CHECK(field_row->line == "Not installed: switching it on downloads it");
+    // A row to download says what its mutator does, else who made it, and
+    // only one that names neither says that it is not installed.
+    OA_CHECK(field_row->line == "A field");
+    picker::Picker unsaid = model;
+    const auto field_line = [&] {
+        const std::vector<picker::Row> rows = picker::rows(unsaid);
+        const picker::Row* row = row_of(rows, "quiet-field");
+        return row != nullptr && row->to_download ? row->line : std::string("no row");
+    };
+    for (picker::Mutator& mutator : unsaid.inputs.mutators)
+        mutator.summary.clear();
+    OA_CHECK(field_line() == "Ridge");
+    for (picker::Mutator& mutator : unsaid.inputs.mutators)
+        mutator.author.clear();
+    OA_CHECK(field_line() == "Not installed: switching it on downloads it");
 
     std::size_t previous = 0;
     bool seen_off = false;
@@ -1751,11 +1765,12 @@ void clash_rows() {
         OA_CHECK(picker::switch_on(model, id).changed);
     std::vector<picker::Row> listed = picker::rows(model);
     const picker::Row* walls_row = row_of(listed, "ridge-walls");
-    OA_CHECK(walls_row != nullptr && walls_row->line == "Units and weapons: Replace");
+    OA_CHECK(walls_row != nullptr && walls_row->line == "Units already in the game: Replace");
     OA_CHECK(walls_row != nullptr && walls_row->tone == picker::Tone::hint);
     const picker::Row* builders_row = row_of(listed, "fast-builders");
     OA_CHECK(
-        builders_row != nullptr && builders_row->line == "Build speed: 1× · Units and weapons: Add"
+        builders_row != nullptr &&
+        builders_row->line == "Build speed: 1× · Units already in the game: Keep both"
     );
     const picker::Row* gatehouse_row = row_of(listed, "gatehouse");
     OA_CHECK(gatehouse_row != nullptr && gatehouse_row->line == "A gate");
@@ -1763,7 +1778,7 @@ void clash_rows() {
     OA_CHECK(!picker::set_clash(model, "gatehouse", picker::Clash::add));
     listed = picker::rows(model);
     walls_row = row_of(listed, "ridge-walls");
-    OA_CHECK(walls_row != nullptr && walls_row->line == "Units and weapons: Add");
+    OA_CHECK(walls_row != nullptr && walls_row->line == "Units already in the game: Keep both");
     const std::vector<picker::Chosen> chosen = picker::result(model);
     OA_CHECK(chosen.size() == 3);
     OA_CHECK(chosen.size() == 3 && chosen[0].clash == picker::Clash::add);
@@ -1782,7 +1797,7 @@ void clash_rows() {
     OA_CHECK(picker::switch_on(model, "ridge-walls").changed);
     listed = picker::rows(model);
     walls_row = row_of(listed, "ridge-walls");
-    OA_CHECK(walls_row != nullptr && walls_row->line == "Units and weapons: Add");
+    OA_CHECK(walls_row != nullptr && walls_row->line == "Units already in the game: Keep both");
 }
 
 /// Tag counts follow the current filter and ignore the tag and the search.
@@ -1826,10 +1841,13 @@ void counts_and_default_lines() {
     OA_CHECK(picker::tag_count(model, "ai") == 1);
     OA_CHECK(
         picker::default_options_text(model, "scout-post") ==
-        "Speed: 1x · Range: 4 · Units and weapons: Replace"
+        "Speed: 1x · Range: 4 · Units already in the game: Replace"
     );
     OA_CHECK(picker::default_options_text(model, "scout-post").find("4.0") == std::string::npos);
-    OA_CHECK(picker::default_options_text(model, "gatehouse-keep") == "Units and weapons: Add");
+    OA_CHECK(
+        picker::default_options_text(model, "gatehouse-keep") ==
+        "Units already in the game: Keep both"
+    );
     OA_CHECK(picker::default_options_text(model, "ridge-walls").empty());
     OA_CHECK(picker::default_options_text(model, "gone").empty());
 }

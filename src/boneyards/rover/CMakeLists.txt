@@ -52,8 +52,9 @@ add_library(oa-boneyards-rover STATIC
   src/interface.cpp
   src/link.cpp
   src/lobby.cpp
-  src/md5.cpp
+  src/metagame.cpp
   src/platform_select.cpp
+  src/profile.cpp
   src/profiles.cpp
   src/record.cpp
   src/records.cpp
@@ -89,6 +90,7 @@ else()
   find_package(Threads REQUIRED)
   target_link_libraries(oa-boneyards-rover PUBLIC Threads::Threads)
 endif()
+target_link_libraries(oa-boneyards-rover PUBLIC oa-base-md5 PRIVATE oa-base-rand15 oa-base-text)
 
 # Record and queue headers the client reads. They stay beside the sources.
 add_library(oa-boneyards-rover-detail INTERFACE)
@@ -97,6 +99,11 @@ target_include_directories(oa-boneyards-rover-detail INTERFACE "${CMAKE_CURRENT_
 target_link_libraries(oa-boneyards-rover-detail INTERFACE oa-boneyards-rover)
 
 if(BUILD_TESTING)
+  add_executable(oa-boneyards-rover-random-test tests/rover_random_test.cpp)
+  target_link_libraries(oa-boneyards-rover-random-test PRIVATE
+    oa-boneyards-rover-detail oa-test-support oa-options)
+  add_test(NAME rover-random COMMAND oa-boneyards-rover-random-test)
+
   add_executable(oa-boneyards-rover-platform-test tests/rover_platform_test.cpp)
   target_link_libraries(oa-boneyards-rover-platform-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-platform
@@ -115,12 +122,20 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-rover-lobby-test tests/rover_lobby_test.cpp)
   target_link_libraries(oa-boneyards-rover-lobby-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-lobby COMMAND oa-boneyards-rover-lobby-test)
+  add_executable(oa-boneyards-rover-offer-ids-test tests/rover_offer_ids_test.cpp)
+  target_link_libraries(oa-boneyards-rover-offer-ids-test PRIVATE oa-boneyards-client oa-test-support)
+  add_test(NAME rover-offer-ids COMMAND oa-boneyards-rover-offer-ids-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/offer_ids.replay")
   add_executable(oa-boneyards-rover-cipher-test tests/rover_cipher_test.cpp)
   target_link_libraries(oa-boneyards-rover-cipher-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-cipher COMMAND oa-boneyards-rover-cipher-test)
-  add_executable(oa-boneyards-rover-link-test tests/rover_link_test.cpp)
+  add_executable(oa-boneyards-rover-link-test
+    tests/rover_link_test.cpp
+    tests/scripted_server.cpp)
   target_link_libraries(oa-boneyards-rover-link-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-link COMMAND oa-boneyards-rover-link-test)
+  # The bound keeps a stuck link from sitting out the default test limit.
+  set_tests_properties(rover-link PROPERTIES TIMEOUT 120)
   add_executable(oa-boneyards-rover-link-lifecycle-test tests/rover_link_lifecycle_test.cpp)
   target_link_libraries(oa-boneyards-rover-link-lifecycle-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-link-lifecycle COMMAND oa-boneyards-rover-link-lifecycle-test)
@@ -171,6 +186,19 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-rover-interface-test tests/rover_interface_test.cpp)
   target_link_libraries(oa-boneyards-rover-interface-test PRIVATE oa-boneyards-rover)
   add_test(NAME rover-interface COMMAND oa-boneyards-rover-interface-test)
+  add_executable(oa-boneyards-rover-kingdoms-interface-test tests/rover_kingdoms_interface_test.cpp)
+  target_link_libraries(oa-boneyards-rover-kingdoms-interface-test
+    PRIVATE oa-boneyards-rover oa-test-support)
+  add_test(NAME rover-kingdoms-interface COMMAND oa-boneyards-rover-kingdoms-interface-test)
+  add_executable(oa-boneyards-rover-kingdoms-login-test
+    tests/rover_kingdoms_login_test.cpp
+    tests/scripted_server.cpp)
+  target_link_libraries(oa-boneyards-rover-kingdoms-login-test
+    PRIVATE oa-boneyards-rover oa-boneyards-client oa-test-support)
+  target_compile_definitions(oa-boneyards-rover-kingdoms-login-test PRIVATE
+    "OA_BAKED_MASTER_SERVERS_PATH=\"${OA_BONEYARDS_MASTER_SERVERS}\"")
+  add_test(NAME rover-kingdoms-login COMMAND oa-boneyards-rover-kingdoms-login-test)
+  set_tests_properties(rover-kingdoms-login PROPERTIES TIMEOUT 120)
   # Chat to a server that takes UTF-8, and to one that does not.
   add_executable(oa-boneyards-rover-language-test tests/rover_language_test.cpp)
   target_link_libraries(oa-boneyards-rover-language-test PRIVATE oa-boneyards-rover)

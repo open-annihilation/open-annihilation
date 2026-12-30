@@ -2,9 +2,11 @@
 
 The automation endpoint: a service on this machine's loopback address
 through which a program on the same machine drives the game and reads
-what it shows and holds, in the automation protocol. It is `oa-game`'s
-extension `oa-app-automation`, which the engine builds and registers in
-every build, after network play's. Without `--fark` it opens no socket.
+what it shows and holds, in the automation protocol. It links no game:
+each game hands it a table of what it shows and holds. Total Annihilation's,
+and the extension that takes the options, are in
+[src/totala/app/automation](../../totala/app/automation/README.md). Without
+`--fark` it opens no socket.
 `--status-stdout`, `--status-file` and `--quit-after-game` report those
 events, other than `focus`, with no socket
 ([docs/multiplayer/status.md](../../../docs/multiplayer/status.md)).
@@ -114,7 +116,7 @@ been served and `tick` is the running match's (0 outside a match), or
 | `prefs` | `path`, the preferences file, and `values`, the preferences as the game holds them now, whether written to the file yet or not; with `names`, a list of keys, only those |
 | `quit` | nothing more; once the answer is written the game quits as the main menu's Exit does (`AutomationHost::quit`): at once from the menus, and from a match by leaving it first, as the surrender question's Yes leaves it, without asking; a match being loaded stops loading |
 | `frame` | the frame the game presented in its window, or the one it composed (`source`: `presented`, the default, or `composed`), whole or a `region`, `[x, y, w, h]`, of it in a `space`, `game` (the default) or `window`; with `format` `rgb` (the default) or `png`, `image` (`format`, `width`, `height`, `source`, `window_rect` for a presented frame, and `region` as asked) and the pixels as the payload; with `hash`, `hash` and `mean` and the same fields without a payload ([below](#frames)) |
-| `match` | `in_match`; `paused`; `speed` (1 to 20, 10 normal); `players`, each seated player with `slot`, `name`, `status` (`local`, `computer`, `remote`), `side`, `side_name`, `colour`, `team` (null for none), `allies` (slots), `computer`, `local`, `alive` (has units), `units`, `kills`, `losses`; `local_player` (a slot); `game_over`, `outcome` (`victory` or `defeat` for the local player) and `winner` (the local player when it won, else the one player with units left, else null). With `"state_hash": true`, also `state_hash`: the digest of the match's state a saved game carries, as the saved-game check prints it, in 16 hexadecimal digits, worked out only when asked |
+| `match` | `in_match`; `paused`; `speed` (1 to 20, 10 normal); `players`, each seated player with `slot`, `name`, `status` (`local`, `computer`, `remote`), `side`, `side_name`, `colour`, `team` (null for none), `allies` (slots), `computer`, `local`, `alive` (has units), `units`, `kills`, `losses`; `local_player` (a slot); `game_over`, `outcome` (`victory` or `defeat` for the local player) and `winner` (the local player when it won, else the one player with units left, else null). With `"state_hash": true`, also `state_hash`: the digest of the match's state a saved game carries, as the saved-game check prints it, in 16 hexadecimal digits (Kingdoms: the digest its log gives as `state`, in 8), worked out only when asked |
 | `room` | `in_room`, while the battle room shows; then `session` (the game's name), `host` and `host_slot`, `local_slot`, `hosting`, `players` (each seated one with `slot`, `name`, `status`, `ready`, `watcher`, `side`, `side_name`, `colour`, `team`, `ping`), `map` (the host's), `options` (the host's: `commander` `continues`, `ends` or `deathmatch`; `line_of_sight` `permanent`, `circular` or `true`; `mapped`, `cheats`, `fixed_locations`, `watching_allowed`, `locked`, `password`; `energy`, `metal` and `max_units` to start with) and `chat`, the room's lines; outside it the members are null or empty |
 | `subscribe` | `events`: the kinds of event the client is sent from now on, in place of those it took before, as the request's `events` names them: `"all"`, or a list of kinds; an empty list stops them. Subscribing to `screen` is answered with a `screen` event naming the screen shown |
 
@@ -170,38 +172,12 @@ shows, the automation host lists its controls (`OaLayer::automation_controls`):
   right up; it may reach past 640. A click at its centre presses the
   control or the part, at every window size.
 
-The endpoint reads the game through the check host (`check_host.hpp`),
-the automation host (`automation_host.hpp`), which gives the running
-match's world and its digest, and the multiplayer screens' own lobby
-(`multiplayer_lobby()`), and reaches no `Runtime` member and nothing of
-network play's extension. It never changes the simulation: it leaves null the hooks that
-could take over a simulation step, resources, a departing player or a
-close request, and the one that tells the session's kind. Nothing of it
-goes to other machines, and it has no request that reads or writes files,
-starts programs or reaches the network.
-
-### The shared core
-
-`oa-app-automation-core` holds what this endpoint and the MCP server share:
-the control listing, input injection, frame capture and its encoding, and
-the events learned by comparing what the game holds from frame to frame.
-The endpoint's handlers call it. A `--fark` answer is still the handler's,
-and gains nothing but `screen`'s `hovered`.
-
-`screen_name` (`screen.cpp`) is the name both give a screen. The MCP server
-reads the listing through `screen_object` and `tree_object` (`view.cpp`),
-and clicks a control at the centre `control_centre` gives. `chord_events`
-and `action_events` (`chords.cpp`) turn a chord or an action id into key
-events. An action uses the first key the action registry gives it. A mouse,
-wheel or pad binding is refused. When the registry gives no chord, the five
-chords `input`'s `action` uses stand in: `order.attack` A, `order.stop` S,
-`select.builders` Ctrl+B, `select.all` Ctrl+A, `select.commander` Ctrl+C.
-That is the registry's default, not the keys a player has laid out.
-`DriveInput` (in `input.cpp`) pushes those events on its own hold, beside
-this endpoint's, so `--mcp` and `--fark` do not share a pending request.
-`ShotBuffer` (`shots.cpp`) encodes a presented or composed frame as a PNG,
-whole or a region, scaled by an integer percent or limited by a width.
-None of the tree, the chords or a picture is written into a `--fark` answer.
+The endpoint reads the running game through one table,
+`ServedGameHooks` (`include/oa/app/automation/served_game.hpp`), which each
+game fills, and `oa-app-automation-endpoint` links no game. A game opens the
+process's endpoint as it starts (`open_serving`, `serving.hpp`) and serves it
+at each stage of its frames. Kingdoms does so in
+[`runtime_fark.cpp`](../../kingdoms/app/src/runtime_fark.cpp).
 
 Beside the flat list, `control_listing`
 (`include/oa/app/automation/tree.hpp`) gives each control its parent and a
@@ -232,7 +208,8 @@ and the tree places each window under the package.
 | `pointer_move` | `x`, `y` and `space`: `game`, the canvas (the default), or `window`, the window's own pixels |
 | `button_down`, `button_up` | `x` and `y` (else the pointer's last place), `space`, `button` (`left`, the default, `right` or `middle`) and `clicks` (2 for a double click's second press) |
 | `wheel` | `dx` and `dy`, the turn in notches, `dy` positive away from the player; `x`, `y` and `space` optional |
-| `finger_down`, `finger_move`, `finger_up` | `x`, `y`, `space` and `finger` (0 to 255), on the machine's touch screen |
+| `pad_down`, `pad_up` | `button` names a gamepad button (`a`, `b`, `start`, `lb`, `rb`, `left`, `right`, `up`, `down`) |
+| `finger_down`, `finger_move`, `finger_up` | `x`, `y`, `space` and `finger` (0 to 255), on the machine's touch screen or the virtual one on SDL's dummy video driver |
 
 The events are pushed onto SDL's event queue at the frame's pump, in
 order, and the main loop's next poll hands them to the game exactly as it
@@ -368,28 +345,24 @@ text in a code page that is not UTF-8 comes out so: the four bytes of
 
 | File | Holds |
 |---|---|
-| `extension.cpp` | the hooks and `oa_extension_init_automation` |
-| `options.cpp` | `--fark`, `--fark-address`, `--fark-file`, `--status-stdout`, `--status-file` and `--quit-after-game`, their checks, the options a run with the endpoint refuses |
-| `status.cpp` | the status lines: hello, the events and one exit line (`oa-app-automation-status`) |
-| `token.cpp` | the token and its comparison |
+| `status_stream.cpp` | the status lines: hello, the events and one exit line (`oa-app-automation-endpoint`) |
+| `listen_address.cpp`, `token.cpp` | the loopback address served, and the token and its comparison (`oa-app-automation-access`) |
+| `serving.cpp` | the process's one endpoint and its options, which outlive a game (`oa-app-automation-endpoint`, as the next eight) |
 | `endpoint.cpp` | the listener, the connections, the handshake, the order of requests, the answers waiting to be written |
 | `requests.cpp` | the table of operations and their handlers, and the work done each time the endpoint is served |
-| `controls.cpp` | `controls`, and the dialogs and focus `screen` gives: the automation host's controls, the multiplayer screens' from their panel with Open Annihilation's own screens over them, the windows extensions show, and a screen package's windows when it reports any (`oa-app-automation-core`) |
-| `tree.cpp` | each control's parent and the tree beside the flat list (`oa-app-automation-core`; `include/oa/app/automation/tree.hpp`) |
-| `screen.cpp` | the name both servers give a screen (`include/oa/app/automation/screen.hpp`) |
-| `view.cpp` | the screen object, the control tree as JSON, and the point a named control is clicked at (`include/oa/app/automation/view.hpp`) |
-| `input.cpp` | `input`: the SDL events pushed, the keys and buttons held, the answer once they are taken; `DriveInput`, the MCP server's own hold (`oa-app-automation-core`) |
-| `chords.cpp` | a chord or an action id as key events (`include/oa/app/automation/chords.hpp`) |
+| `control_report.cpp` | `controls`, and the dialogs and focus `screen` gives, from the controls a game collected |
+| `endpoint_input.cpp`, `device_push.cpp` | `input`: the answer once the events are taken; the SDL events pushed, the keys and buttons held |
+| `endpoint_events.cpp`, `event_feed.cpp` | `subscribe` and where events go; the kinds of event, and the watch of the screen and its focus that every game's starts from |
+| `frames.cpp` | the frame request |
+| `tree.cpp` | each control's parent and the tree beside the flat list (`include/oa/app/automation/tree.hpp`) |
+| `text.cpp` | the controls' text as UTF-8, and the focus a screen reader hears, for every game (`tree.hpp` and `event_feed.hpp` in `include/oa/app/automation`) |
 | `input_events.cpp` | the device events of an input request, read and checked |
-| `frames.cpp` | the frame request (`oa-app-automation-core`) |
-| `shots.cpp` | a PNG of a presented or composed frame, for the MCP server (`include/oa/app/automation/shots.hpp`) |
-| `reports.cpp` | what `match` and `room` answer, from a match's world and the lobby (`oa-app-automation-reports`) |
-| `events.cpp` | the kinds of event and the watch that learns them (`oa-app-automation-core`) |
-| `serve_reports.cpp` | `match`, `room` and `subscribe`, and the work that sends the events of a frame, a load and a match's end |
+| `input_steps.cpp` | the steps of the file `--input-events` names: the frames, and the device events given before each; every game reads its file with it |
+| `device_events.hpp`, `device_events.cpp` | what those events become as SDL events in a game's window, placed through the renderer, with the keys, buttons, fingers and pointer they hold; `device_push.cpp` pushes them, and a game that reads its events from a file pushes a step of them with `ScriptedDevices` (`oa-app-automation-device-events`) |
 | `protocol.cpp` | the codec's frames |
 
 The listener and its connections are TCP streams on the loopback address
-(`oa/netgame/stream_socket.hpp`), served by the socket driver network play
+(`oa/netgame/socket/stream_socket.hpp`), served by the socket driver network play
 uses (`src/netgame/socket`): Winsock 2 on Windows from Windows XP on, the
 system's sockets elsewhere.
 
@@ -409,20 +382,6 @@ system's sockets elsewhere.
   `tests/vectors/make_vectors.py` writes the vectors and explains
   each, and `automation-protocol-vectors` checks that they are the ones it
   writes.
-- `automation-options` parses `--fark`, `--fark-address` and `--fark-file`
-  through `oa-game`'s command line, with the addresses and combinations it
-  refuses and the engine options a run with the endpoint cannot be used
-  with, and checks the token. It also parses `--status-stdout`,
-  `--status-file` and `--quit-after-game`, which need no `--fark` and do
-  not mark the run remoted.
-- `automation-status` checks the status lines: hello, one screen line and
-  one exit line, each flushed, and a game that ended, whose `game_over`
-  line sits between hello and an exit of 0. It also checks a player who
-  left, a lost connection, and the same line written to a file.
-- `automation-reports` also checks how a match ended for each seat: two
-  players, a team, a player who left, and a draw. `game_over` keeps this
-  machine's own winner. The ended `match` line carries the shared winner.
-  Neither line carries a digest of the match.
 - `native-status-stdout` (`tests/check_native_status.py`) starts a
   skirmish with `--status-stdout` and `--quit-after-game` on SDL's dummy
   drivers. Once the chat line is open it types the developer passphrase
@@ -434,15 +393,6 @@ system's sockets elsewhere.
   with its fields and their defaults, and refuses those that cannot be
   read: no list, too many events, an unknown kind, missing or out-of-range
   fields, text too long or with a zero character.
-- `automation-tree` checks each control's parent (an extension's window, a
-  screen package's window, a dialog, the screen package) and the tree: an
-  extension's window as a root, a dialog and a package's window grouped
-  under the screen, and the control under the pointer where a dialog covers
-  the screen.
-- `automation-chords` checks a tap of A, Ctrl+A, a press that stays down,
-  a chord and a repeat that cannot be pressed, `order.attack` and
-  `select.all` from the registry's defaults, a mouse binding refused, and
-  an unknown action.
 - `native-automation-menus` (`tools/check_native_automation.py`) starts the
   game with `--fark` on SDL's dummy drivers, over the installation
   `OA_GAME_DIR` names: the file and its mode, a connection that speaks no
@@ -451,8 +401,7 @@ system's sockets elsewhere.
   menu's screen, the preferences, refusals, the main menu's controls, input
   refused for another screen and for events that cannot be read, a click
   on SINGLE answered once taken and opening Single Player, Load Game's
-  message box (no saved games) listed over its dialog and closed by its
-  OK, and a hello and
+  message box (no saved games) listed alone and closed by its OK, and a hello and
   quit sent at once by a client that then ends its side of the connection,
   both answered, ending the game with status 0; the log names the address
   and never the token.
@@ -524,12 +473,6 @@ system's sockets elsewhere.
   to 640 x 480: the window and the match are 640x480, and a click on the
   game menu's Options at the window pixel the match lays it out at opens
   them again.
-- `automation-reports` writes the `match` and `room` answers and runs the
-  event watch over a match world and a lobby it builds: every member, the
-  outcome and winner, a player's name that is not UTF-8 given as the marker
-  and its base64, each kind of event as what it
-  follows changes, only the kinds wanted, and the game's bytes unchanged
-  by any of it.
 - `native-automation-extension-windows`
   (`tools/check_native_automation_windows.py`) starts the game in the same
   way with `--fixture-window`. The fixture extension shows a window on the

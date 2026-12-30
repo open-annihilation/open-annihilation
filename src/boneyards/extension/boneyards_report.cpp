@@ -4,7 +4,7 @@
 // The match report the Boneyards keeps of a network game (boneyards_report.hpp).
 #include "boneyards_report.hpp"
 
-#include "boneyards_data.hpp"
+#include "boneyards_words.hpp"
 #include "boneyards_launch.hpp"
 
 namespace oa::app {
@@ -34,7 +34,7 @@ void note_report_refusal() noexcept {
     // A refusal that names a file says so; any other is the mod's sentence.
     const DataVerdict verdict = boneyards_current_data_verdict();
     boneyards_console_show_notice(
-        verdict.message != nullptr ? verdict.message : boneyards_data_refusal_message()
+        verdict.message != nullptr ? verdict.message : kBoneyardsDataRefusal
     );
 }
 

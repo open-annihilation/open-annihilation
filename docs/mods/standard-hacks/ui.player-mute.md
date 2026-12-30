@@ -52,8 +52,8 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `run_mute_line` in `src/app/player_mutes.cpp`; `Runtime::message_muted` and `Runtime::receive_whiteboard_batch` leave the muted things out.
-- Test: `app-view-rules` (`mute_lines`).
+- `run_mute_line` in `src/totala/app/player_mutes.cpp`; `Runtime::message_muted` and `Runtime::receive_whiteboard_batch` leave the muted things out.
+- Tests: `app-view-rules` (`mute_lines`) and `native-player-mute`, which types the lines in a match.
 
 ## Full configuration schema
 

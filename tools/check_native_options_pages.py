@@ -33,30 +33,17 @@ screen:
 
 Update checks stay off, so the game does not contact a catalogue.
 """
-import argparse
-import base64
-import json
-import os
 from pathlib import Path
-import queue
-import shlex
 import shutil
-import struct
-import subprocess
 import sys
-import tempfile
-import threading
-import time
-import zlib
-import native_offline
 
-RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
-START_TIMEOUT = 120
-STEP_TIMEOUT = 45
-END_TIMEOUT = 60
-WAIT_MS = 20000
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/totala/app/mcp/tests"))
+import native_offline  # noqa: E402
+import mcp_client  # noqa: E402
+from mcp_client import click, leaves, picture_of, require, tree_of, wait_screen  # noqa: E402
+from native_pictures import png_pixels  # noqa: E402
+
 MATCH_WAIT_MS = 90000
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # The tabs, by record name, in the order they are opened. SPEEDS is INTERFACE.
 TABS = ("SOUND", "MUSIC", "SPEEDS", "VISUALS")
 # Where the pointer rests while a page is shot: the bottom-right corner of the
@@ -70,194 +57,15 @@ FRAME_ROWS = 3
 LAMP_COLUMNS = 40
 
 
-class Failure(Exception):
-    """The native check failed."""
-
-
-def read_pipe(pipe, into):
-    """Reads lines from a pipe into a queue until the pipe closes."""
-    for line in pipe:
-        into.put(line)
-    into.put(None)
-
-
-class _Stderr:
-    """A queue-like sink that keeps stderr lines on a list."""
-
-    def __init__(self, lines):
-        self._lines = lines
-
-    def put(self, line):
-        """Keeps one line. None is the end of the pipe."""
-        if line is not None:
-            self._lines.append(line)
-
-
-def require(condition, message):
-    """Raises Failure when a condition does not hold."""
-    if not condition:
-        raise Failure(message)
-
-
-class Client:
-    """One request, then its answer. A notice in between is skipped."""
-
-    def __init__(self, process, lines, stderr_lines):
-        self.process = process
-        self.lines = lines
-        self.stderr_lines = stderr_lines
-        self.next_id = 0
-
-    def tail(self):
-        """The end of the game's standard error, for a failure."""
-        return "".join(self.stderr_lines)[-2000:]
-
-    def next_message(self, timeout):
-        """Returns the next JSON object, skipping blank lines."""
-        deadline = time.monotonic() + timeout
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise Failure(f"no MCP message arrived\n{self.tail()}")
-            try:
-                line = self.lines.get(timeout=remaining)
-            except queue.Empty:
-                raise Failure(f"no MCP message arrived\n{self.tail()}") from None
-            if line is None:
-                raise Failure(f"standard output closed before a message\n{self.tail()}")
-            text = line.strip()
-            if not text:
-                continue
-            try:
-                return json.loads(text)
-            except json.JSONDecodeError as error:
-                raise Failure(f"standard output was not JSON: {text!r}") from error
-
-    def send(self, message):
-        """Writes one JSON-RPC message and a newline."""
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-
-    def request(self, method, params=None, timeout=STEP_TIMEOUT):
-        """Sends one request and returns the result, skipping notices."""
-        self.next_id += 1
-        ident = self.next_id
-        message = {"jsonrpc": "2.0", "id": ident, "method": method}
-        if params is not None:
-            message["params"] = params
-        self.send(message)
-        while True:
-            answer = self.next_message(timeout)
-            if answer.get("method"):
-                continue
-            require(answer.get("id") == ident, f"{method} answered {answer}")
-            if "error" in answer:
-                raise Failure(f"{method} failed: {answer['error']}\n{self.tail()}")
-            return answer.get("result") or {}
-
-    def call(self, name, arguments=None, timeout=STEP_TIMEOUT):
-        """Calls one tool and returns its result. A tool error fails the check."""
-        params = {"name": name}
-        if arguments is not None:
-            params["arguments"] = arguments
-        result = self.request("tools/call", params, timeout)
-        if result.get("isError"):
-            raise Failure(f"{name} failed: {text_of(result)}\n{self.tail()}")
-        return result
-
-    def body(self, name, arguments=None, timeout=STEP_TIMEOUT):
-        """Calls one tool and parses its text as JSON."""
-        raw = text_of(self.call(name, arguments, timeout))
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError as error:
-            raise Failure(f"{name} did not answer JSON: {raw!r}") from error
-
-
-def text_of(result):
-    """Returns the text of a tool result's first content block."""
-    content = result.get("content") or [{}]
-    return content[0].get("text") or ""
-
-
-def leaves(tree):
-    """The controls of a tree, groups left out, in the order the tree lists them."""
-    found = []
-
-    def walk(node):
-        if node.get("group"):
-            for child in node.get("children") or []:
-                walk(child)
-        else:
-            found.append(node)
-
-    for root in tree.get("roots") or []:
-        walk(root)
-    return found
-
-
-def screen_name(body):
-    """The screen a ui.screen, ui.tree or ui.wait answer names."""
-    if isinstance(body, dict) and isinstance(body.get("screen"), dict):
-        return body["screen"].get("screen")
-    if isinstance(body, dict):
-        return body.get("screen")
-    return None
-
-
-def wait_screen(client, name, control=None, wait_ms=WAIT_MS):
-    """Waits until that screen is shown, with that control when one is named."""
-    arguments = {"screen": name, "timeout_ms": wait_ms}
-    if control is not None:
-        arguments["control"] = control
-    body = client.body("ui.wait", arguments, START_TIMEOUT)
-    require(body.get("ok") is True, f"waiting for {name} {control or ''} answered {body}")
-    require(screen_name(body) == name, f"the screen is {screen_name(body)}, not {name}")
-
-
 def shown_controls(client):
     """The shown controls by name: the first of each name the tree lists."""
-    tree = client.body("ui.tree")
+    tree = tree_of(client)
     found = {}
     for leaf in leaves(tree):
         name = str(leaf.get("name") or "")
         if name and leaf.get("visible") and name not in found:
             found[name] = leaf
     return found
-
-
-def click(client, name):
-    """Clicks the shown control of that name."""
-    controls = shown_controls(client)
-    require(name in controls, f"no shown control {name}; controls: {', '.join(list(controls)[:24])}")
-    client.call("ui.click", {"name": controls[name]["name"]})
-
-
-def png_pixels(data):
-    """The size and RGB pixels of a PNG: 8-bit RGB, not interlaced, rows unfiltered."""
-    if not data.startswith(PNG_SIGNATURE):
-        raise Failure("the picture does not start with PNG's signature")
-    at, header, image_data = len(PNG_SIGNATURE), None, b""
-    while at + 12 <= len(data):
-        length = int.from_bytes(data[at:at + 4], "big")
-        kind, body = data[at + 4:at + 8], data[at + 8:at + 8 + length]
-        crc_at = at + 8 + length
-        if zlib.crc32(kind + body) != int.from_bytes(data[crc_at:crc_at + 4], "big"):
-            raise Failure(f"the picture's {kind!r} chunk fails its CRC")
-        if kind == b"IHDR":
-            header = struct.unpack(">IIBBBBB", body)
-        elif kind == b"IDAT":
-            image_data += body
-        at += 12 + length
-    if header is None or header[2:4] != (8, 2) or header[6] != 0:
-        raise Failure(f"the picture's header is {header}, not 8-bit RGB without interlacing")
-    width, height = header[0], header[1]
-    rows = zlib.decompress(image_data)
-    stride = width * 3 + 1
-    if len(rows) != stride * height or any(rows[row * stride] != 0 for row in range(height)):
-        raise Failure("the picture's rows are not stored unfiltered")
-    pixels = b"".join(rows[row * stride + 1:(row + 1) * stride] for row in range(height))
-    return width, height, pixels
 
 
 class Page:
@@ -299,18 +107,13 @@ class Page:
 def shoot(client, name, pictures):
     """Parks the pointer, shoots the presented picture and reads the controls."""
     client.call("ui.pointer", {"x": PARKED[0], "y": PARKED[1], "space": "game"})
-    result = client.call("capture.screenshot", {"source": "presented"})
-    content = result.get("content") or []
-    require(len(content) >= 2, f"a picture answered {content}")
-    image = content[1]
-    require(image.get("mimeType") == "image/png", f"the picture type is {image.get('mimeType')}")
-    raw = base64.b64decode(image.get("data") or "")
+    raw = picture_of(client)
     page = Page(name, raw, shown_controls(client))
     require(
         (page.width, page.height) == (640, 480),
         f"{name} was shot {page.width}x{page.height}, not 640x480",
     )
-    if pictures is not None:
+    if pictures:
         (pictures / f"{name}.png").write_bytes(raw)
     return page
 
@@ -433,106 +236,33 @@ def drive(client, pictures):
         client, "match-options", pictures, lambda tab: wait_screen(client, "match", "RESTORE")
     )
     check_match_pages(match_pages)
-    client.call("game.quit")
 
 
-def launch(native, game_dir, workdir, pictures):
-    """Starts the game from a fresh preferences file and walks the pages."""
-    preferences = workdir / "options.PREFERENCES"
-    preferences.write_text(native_offline.preferences_text(), encoding="utf-8")
-    log_dir = workdir / "logs"
-    user_folder = workdir / "user"
-    log_dir.mkdir()
-    user_folder.mkdir()
-    environment = dict(
-        os.environ,
-        SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
-        SDL_RENDER_DRIVER="software",
-    )
-    process = subprocess.Popen(
-        [
-            *RUNNER,
-            str(native),
-            "--game-dir",
-            str(game_dir),
-            "--skip-intro",
-            "--mute",
-            "--mcp",
-            "--resolution",
-            "640x480",
-            "--preferences-file",
-            str(preferences),
-            "--log-dir",
-            str(log_dir),
-            "--user-folder",
-            str(user_folder),
-        ],
-        cwd=workdir,
-        env=environment,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        errors="replace",
-    )
-    stdout_lines = queue.Queue()
-    stderr_lines = []
-    threading.Thread(target=read_pipe, args=(process.stdout, stdout_lines), daemon=True).start()
-    threading.Thread(
-        target=read_pipe, args=(process.stderr, _Stderr(stderr_lines)), daemon=True
-    ).start()
-    try:
-        client = Client(process, stdout_lines, stderr_lines)
-        client.request(
-            "initialize",
-            {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "native-options-pages", "version": "0"},
-            },
-            START_TIMEOUT,
-        )
-        client.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        drive(client, pictures)
-        code = process.wait(timeout=END_TIMEOUT)
-        require(code == 0, f"the game exited {code}\n{client.tail()}")
-    finally:
-        if process.poll() is None:
-            process.kill()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                pass
-        if process.stdin is not None:
-            process.stdin.close()
+def launch(native, game_dir, workdir, walk, choices="", sound=False, mix=None, arguments=()):
+    """Starts the game from a fresh preferences file, gives its client to walk and has the game leave.
+
+    choices is added to the preferences and arguments to the command line. With
+    sound the game is not muted, and plays on the dummy audio driver: the CD
+    music runs only then. With sound and mix, the disk driver writes what is
+    heard to that file instead, 16-bit stereo at 44,100 Hz, as it is played.
+    """
+    disk = {} if mix is None else {"SDL_AUDIO_DRIVER": "disk", "SDL_AUDIO_DISK_OUTPUT_FILE": str(mix)}
+    with mcp_client.start(native, game_dir, workdir, "native-options-pages", "--resolution", "640x480", *arguments,
+                          preferences=native_offline.preferences_text() + choices, muted=not sound,
+                          variables=disk, step_timeout=45) as client:
+        walk(client)
+        client.leave()
 
 
-def main():
-    """Walks the pages from a folder of their own."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--native", required=True)
-    parser.add_argument("--game-dir", required=True)
-    parser.add_argument("--scratch-root", required=True)
-    parser.add_argument("--pictures", help="a folder to keep the pages' pictures in")
-    args = parser.parse_args()
-    root = Path(args.scratch_root)
-    root.mkdir(parents=True, exist_ok=True)
-    pictures = None
-    if args.pictures:
-        pictures = Path(args.pictures)
+def check(native, game_dir, folder, pictures):
+    """Walks the pages, and keeps their pictures in a folder when one is named."""
+    if pictures:
+        pictures = Path(pictures)
         if pictures.exists():
             shutil.rmtree(pictures)
         pictures.mkdir(parents=True)
-    with tempfile.TemporaryDirectory(prefix="options-pages-", dir=root) as work:
-        launch(Path(args.native), Path(args.game_dir), Path(work), pictures)
-    print("native-options-pages: ok")
-    return 0
+    launch(native, game_dir, folder, lambda client: drive(client, pictures))
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except (Failure, subprocess.TimeoutExpired, OSError, zlib.error) as error:
-        print(f"native-options-pages: {error}", file=sys.stderr)
-        sys.exit(1)
+    sys.exit(mcp_client.run("native-options-pages", check, pictures="a folder to keep the pages' pictures in"))

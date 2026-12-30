@@ -17,8 +17,6 @@ constexpr uint32_t calm_pause_interval = 0x78;
 constexpr int32_t fade_divisor = -18;
 constexpr int32_t random_kind_skip_mask = 0xf;
 constexpr int32_t disc_cache_default_track_count = 16;
-constexpr uint8_t session_flag_music = 4;
-constexpr int32_t game_mode_music = 6;
 
 // Kinds for a 16-track disc whose first track is data: seven of kind 1.
 constexpr uint8_t data_disc_track_kinds[disc_cache_default_track_count] = {
@@ -469,7 +467,9 @@ void cd_save_disc_cache(
         );
 }
 
-void cd_handle_disc_change(Mixer& mixer, DiscCache& cache, const Game& game) noexcept {
+void cd_handle_disc_change(
+    Mixer& mixer, DiscCache& cache, int32_t enabled, int32_t play_mode, bool play
+) noexcept {
     const int32_t kind = cd_music_kind(mixer);
     if (mixer.music.stop != nullptr)
         mixer.music.stop(mixer.music.context);
@@ -477,8 +477,8 @@ void cd_handle_disc_change(Mixer& mixer, DiscCache& cache, const Game& game) noe
         mixer.music.close(mixer.music.context);
     if (mixer.music.open != nullptr)
         mixer.music.open(mixer.music.context);
-    cd_set_enabled(mixer, game.music_flags & music_flag_enabled);
-    cd_set_play_mode(mixer, game.cd_mode);
+    cd_set_enabled(mixer, enabled);
+    cd_set_play_mode(mixer, play_mode);
     cd_set_music_kind(mixer, kind);
 
     const uint32_t disc = cd_disc_id(mixer);
@@ -503,7 +503,7 @@ void cd_handle_disc_change(Mixer& mixer, DiscCache& cache, const Game& game) noe
         );
         write_le32(cache.records[0].disc_id, disc);
     }
-    if ((game.session_flags & session_flag_music) != 0 && game.mode == game_mode_music)
+    if (play)
         cd_advance(mixer);
     else
         cd_stop(mixer);

@@ -94,7 +94,7 @@ struct Building {
     kit::DisplayList list;                ///< the items, in drawing order
     std::vector<kit::Control> menu;       ///< an open drop-down list's items
     std::vector<kit::Control> developer;  ///< Developer's list's rows
-    std::vector<kit::Control> footer_own; ///< Show Active Only and Restore profile values
+    std::vector<kit::Control> footer_own; ///< Show active only and Restore profile values
     std::vector<kit::Control> rows;       ///< the open section's rows
     std::vector<kit::Control> scroll;     ///< the scroll bar
     std::vector<kit::Control> footer;     ///< Restore defaults, Cancel and OK
@@ -102,12 +102,13 @@ struct Building {
     std::vector<kit::Control> header;     ///< the title bar's close mark
     /// The open section's controls Tab stops on, in the declared order: its
     /// card buttons and its rows that take a change, then on Developer its
-    /// list's rows that take input, Show Active Only and Restore profile
+    /// list's rows that take input, Show active only and Restore profile
     /// values while it is enabled. The section list is one stop before
     /// these, and the footer's buttons and the close mark follow them.
     std::vector<kit::ControlId> section_tab;
     kit::Canvas measure{};      ///< what texts are measured in
     const DialogFonts* fonts{}; ///< the fonts; null to estimate widths
+    const kit::Tones* tones{};  ///< the colours the icons are drawn in; null draws none
     /// The dialog's sizes, widened for a real font. Set before the parts are added.
     layout::Sizes fitted{};
     bool have_fitted = false; ///< fitted was set for this list
@@ -118,7 +119,7 @@ struct Building {
 /// @param building the list
 /// @param dialog the dialog
 /// @return the fitted sizes, or the class's own
-const layout::Sizes& dialog_sizes(const Building& building, const Dialog& dialog) {
+layout::Sizes dialog_sizes(const Building& building, const Dialog& dialog) {
     return building.have_fitted ? building.fitted : layout::sizes_of(dialog);
 }
 
@@ -281,8 +282,9 @@ kit::HeaderLook dialog_header(const Dialog& dialog) {
     header.tracking = layout::heading_tracking;
     header.second = std::string(layout::shown_text(layout::title_suffix_text));
     header.second_width = layout::title_suffix_width;
-    header.right_inset = oa::ui::kit::compact_metrics.button_height + layout::header_gap;
-    header.height = layout::sizes_of(dialog).header_height;
+    const layout::Sizes sized = layout::sizes_of(dialog);
+    header.right_inset = layout::header_close_button(sized).width + layout::header_gap;
+    header.height = sized.header_height;
     // The close mark keeps the header's right. While a shared game is still
     // running, that note is the line the player needs, and the version gives
     // way so the note is not cut.
@@ -422,10 +424,16 @@ void add_nav(Building& building, const Dialog& dialog) {
             picture(
                 building.list,
                 icon,
-                icons::section_icon(
-                    entry.piece->registered ? Page::registered : entry.piece->page,
-                    entry.lit ? icons::Tone::lit : icons::Tone::quiet
-                ),
+                entry.piece->registered ? icons::registered_icon(
+                                              dialog.registered_pages[entry.piece->index].icon,
+                                              entry.lit ? icons::Tone::lit : icons::Tone::quiet,
+                                              building.tones
+                                          )
+                                        : icons::section_icon(
+                                              entry.piece->page,
+                                              entry.lit ? icons::Tone::lit : icons::Tone::quiet,
+                                              building.tones
+                                          ),
                 layout.area
             );
         }
@@ -473,13 +481,31 @@ void add_nav(Building& building, const Dialog& dialog) {
     }
 }
 
+/// Moves the section's controls into the dialog. The arrows use the whole
+/// row to stay in the column. A press reaches only the visible part of the
+/// control, whose drawn rectangle stays available even outside the view.
+///
+/// @param[in,out] building the dialog's list
+/// @param[in,out] rows the section with its controls still in their drawn places
+/// @param sized the section's bounds and view
+void add_row_controls(Building& building, kit::DisplayList& rows, const layout::Sizes& sized) {
+    for (kit::Control& added : rows.controls) {
+        const SourceRect control = added.rect;
+        added.rect = {sized.content_left, control.y, sized.content_width, control.height};
+        added.clip = {control.x, sized.view.y, control.width, sized.view.height};
+        added.drawn = control;
+        building.rows.push_back(std::move(added));
+    }
+}
+
 /// Adds the open registered page's rows from their specs.
 ///
 /// @param[in,out] building the list
 /// @param dialog the dialog
 void add_registered_rows(Building& building, const Dialog& dialog) {
-    const RegisteredContent content =
-        registered_content(dialog, building.have_fitted ? &building.fitted : nullptr);
+    const RegisteredContent content = registered_content(
+        dialog, building.have_fitted ? &building.fitted : nullptr, building.fonts
+    );
     const layout::Sizes& sized = dialog_sizes(building, dialog);
     if (dialog.registered_page >= dialog.registered_pages.size())
         return;
@@ -489,6 +515,7 @@ void add_registered_rows(Building& building, const Dialog& dialog) {
     state.hovered = dialog.hovered;
     state.pressed = dialog.pressed;
     state.focused = row_focus(dialog);
+    state.open_menu = dialog.open_list;
     state.group = layout::section_group;
     state.clip = sized.view_clip;
     kit::DisplayList rows;
@@ -496,27 +523,23 @@ void add_registered_rows(Building& building, const Dialog& dialog) {
     for (kit::Item& added : rows.items)
         building.list.items.push_back(std::move(added));
     building.section_tab = rows.tab_order;
-    for (kit::Control& added : rows.controls) {
-        const SourceRect control = added.rect;
-        added.rect = {sized.content_left, control.y, sized.content_width, control.height};
-        added.clip = {control.x, sized.view.y, control.width, sized.view.height};
-        building.rows.push_back(std::move(added));
-    }
+    add_row_controls(building, rows, sized);
 }
 
 /// Returns a row of Developer's list's name: its area's, its hack's, or its
 /// hack's and its parameter's, with a set's value or a list's item.
 ///
+/// @param game the base id of the game whose hacks the list shows
 /// @param row the row
 /// @return the name
-std::string list_row_name(const layout::ListRow& row) {
+std::string list_row_name(std::string_view game, const layout::ListRow& row) {
     namespace registry = oa::data::mod_profile::registry;
     if (row.kind == layout::ListRowKind::area) {
-        const auto areas = developer_areas();
+        const auto areas = developer_areas(game);
         const std::string_view area = row.area < areas.size() ? areas[row.area].name : "area";
         return named("hack-area." + layout::word_form(area, true));
     }
-    const auto hacks = oa::data::mod_profile::standard_hacks();
+    const auto hacks = oa::data::mod_profile::standard_hacks(game);
     if (row.hack >= hacks.size())
         return named("hack");
     const registry::Entry& entry = *hacks[row.hack];
@@ -543,7 +566,7 @@ std::string list_row_name(const layout::ListRow& row) {
 }
 
 /// Returns what Developer's list is drawn clipped to: its view, wider on each
-/// side by a focus outline (Sizes::developer_view_clip at the view's place).
+/// side by a focus outline.
 ///
 /// @param view the list's view
 /// @return the clip
@@ -560,7 +583,7 @@ SourceRect developer_clip(const SourceRect& view) noexcept {
 /// @param dialog the dialog
 /// @param row the row
 /// @param first the row is the list's first, which the line over the list tops
-/// @param view the list's view (layout::developer_list_scroll)
+/// @param view the section's view
 void add_list_row(
     Building& building,
     const Dialog& dialog,
@@ -571,6 +594,7 @@ void add_list_row(
     kit::DisplayList& list = building.list;
     const layout::Sizes& sized = dialog_sizes(building, dialog);
     const SourceRect clip = developer_clip(view);
+    const DialogFont names = sized.list.regular_names ? DialogFont::regular : DialogFont::small;
     const bool header =
         row.kind == layout::ListRowKind::area || row.kind == layout::ListRowKind::hack;
     const bool takes = header || !row.locked;
@@ -617,7 +641,7 @@ void add_list_row(
             clip
         );
         line(
-            DialogFont::small,
+            names,
             row.text,
             row.label,
             kit::Align::left,
@@ -644,7 +668,7 @@ void add_list_row(
         line(DialogFont::small, row.text, row.label, kit::Align::left, kit::colour::text);
         break;
     case layout::ListRowKind::toggle:
-        line(DialogFont::small, row.text, row.label, kit::Align::left, kit::colour::text);
+        line(names, row.text, row.label, kit::Align::left, kit::colour::text);
         toggle(
             list,
             row.control_area,
@@ -654,8 +678,8 @@ void add_list_row(
         );
         break;
     case layout::ListRowKind::slider: {
-        line(DialogFont::small, row.text, row.label, kit::Align::left, kit::colour::text);
-        line(DialogFont::small, row.shown, row.value, kit::Align::right, kit::colour::text);
+        line(names, row.text, row.label, kit::Align::left, kit::colour::text);
+        line(names, row.shown, row.value, kit::Align::right, kit::colour::text);
         kit::Item& slider = item(list, kit::Role::slider, row.control_area, clip);
         slider.control = takes ? row.control : no_control;
         slider.text = row.shown;
@@ -680,13 +704,13 @@ void add_list_row(
         kind = kit::ControlKind::toggle;
     else if (row.kind == layout::ListRowKind::slider)
         kind = kit::ControlKind::slider;
-    kit::Control added = control_of(row.control, row.control_area, list_row_name(row), kind);
+    kit::Control added =
+        control_of(row.control, row.control_area, list_row_name(dialog.hacks_game, row), kind);
     added.clip = view;
     added.steps = true;
-    // Where Developer scrolls as one, its list is part of the section's
-    // scroll area, so that the arrows walk from its rows into the list.
-    added.group = layout::developer_scrolls_as_one(dialog) ? layout::section_group
-                                                           : layout::developer_list_group;
+    // The list is part of the section's scroll area, so that the arrows walk
+    // from its rows into the list.
+    added.group = layout::section_group;
     added.checked = row.on;
     added.text = row.kind == layout::ListRowKind::slider ? row.shown : row.text;
     building.developer.push_back(std::move(added));
@@ -695,7 +719,7 @@ void add_list_row(
 
 /// Adds what lies under Developer's rows: its list clipped to the list's
 /// view with the list's scroll bar while it scrolls, and the list's footer
-/// with Show Active Only and Restore profile values.
+/// with Show active only and Restore profile values.
 ///
 /// @param[in,out] building the list
 /// @param dialog the dialog
@@ -727,10 +751,8 @@ void add_developer(Building& building, const Dialog& dialog, const layout::Scrol
             layout::scroll_thumb(open.area, open.scroll, open.limit, open.content_height),
             hot(scroll_bar_control)
         );
-    // The footer: at the section's foot, or under the list and clipped to the
-    // section's view where Developer scrolls as one.
-    const bool as_one = layout::developer_scrolls_as_one(dialog);
-    const SourceRect footer_clip = as_one ? developer_clip(open.area.view) : SourceRect{};
+    // The footer, under the list and clipped to the section's view.
+    const SourceRect footer_clip = developer_clip(open.area.view);
     fill(
         list,
         {sized.content_left, open.footer_rule, sized.content_width, 1},
@@ -740,7 +762,8 @@ void add_developer(Building& building, const Dialog& dialog, const layout::Scrol
     const std::string label(
         layout::shown_text(
             layout::active_only_text(
-                active_hack_count(dialog), oa::data::mod_profile::standard_hacks().size()
+                active_hack_count(dialog),
+                oa::data::mod_profile::standard_hacks(dialog.hacks_game).size()
             )
         )
     );
@@ -761,10 +784,8 @@ void add_developer(Building& building, const Dialog& dialog, const layout::Scrol
     kit::Control active_only = control_of(
         active_only_control, open.active_only_switch, named("active-only"), kit::ControlKind::toggle
     );
-    if (as_one) {
-        active_only.clip = open.area.view;
-        active_only.group = layout::section_group;
-    }
+    active_only.clip = open.area.view;
+    active_only.group = layout::section_group;
     active_only.steps = true;
     active_only.checked = dialog.developer.active_only;
     active_only.text = dialog.developer.active_only ? active.on_caption : active.off_caption;
@@ -786,15 +807,15 @@ void add_developer(Building& building, const Dialog& dialog, const layout::Scrol
         restore_profile_control,
         footer_clip
     );
+    if (layout::tall_controls(dialog))
+        std::get<kit::ButtonLook>(list.items.back().look).font = DialogFont::regular;
     if (enabled && ring_on(dialog, restore_profile_control))
         focus_ring(list, restore, true, footer_clip);
     kit::Control restore_profile = control_of(
         restore_profile_control, restore, named("restore-profile-values"), kit::ControlKind::button
     );
-    if (as_one) {
-        restore_profile.clip = open.area.view;
-        restore_profile.group = layout::section_group;
-    }
+    restore_profile.clip = open.area.view;
+    restore_profile.group = layout::section_group;
     restore_profile.enabled = enabled;
     restore_profile.text = caption;
     building.footer_own.push_back(std::move(restore_profile));
@@ -869,6 +890,7 @@ void card_button(
     added.clip = shown_bottom > shown_top
                      ? SourceRect{rect.x, shown_top, rect.width, shown_bottom - shown_top}
                      : SourceRect{rect.x, card.y - 1, 1, 1};
+    added.drawn = rect;
     added.group = layout::section_group;
     added.enabled = enabled;
     added.text = caption;
@@ -896,7 +918,7 @@ void add_key_card(
     const int32_t margin = kit::metrics_of(sized.size_class).space * 2;
     const cards::KeyCard card = cards::key_card(dialog, sized, row.top + margin, regular, small);
     card_face(building.list, card.card, sized.view_clip);
-    picture(building.list, card.tile, icons::key_layout_tile(), sized.view_clip);
+    picture(building.list, card.tile, icons::key_layout_tile(building.tones), sized.view_clip);
     card_lines(building.list, card.lines, sized.view_clip);
     if (card.badge.width > 0) {
         kit::Item& badge = item(building.list, kit::Role::pill, card.badge, sized.view_clip);
@@ -1079,11 +1101,47 @@ void add_colour_preview(
     int32_t column = left;
     for (int at = 0; at < chips; ++at) {
         const vision::Rgb colour = swatch[at];
+        // A thin edge keeps a dark colour apart from the panel.
+        fill(list, {column - 1, top - 1, chip + 2, chip + 2}, kit::colour::list_text, clip);
         fill(list, {column, top, chip, chip}, {colour.red, colour.green, colour.blue, 255}, clip);
         column += chip;
         if (at + 1 < chips)
             column += at + 1 == players ? group : gap;
     }
+}
+
+/// Adds the open section's scroll bar while its rows scroll, and the line that
+/// closes the cut at its view's top.
+///
+/// @param[in,out] list the display list
+/// @param dialog the dialog
+/// @param sized the sizes the dialog is laid out at
+/// @param open the open section's rows (layout::open_rows)
+void add_section_scroll(
+    kit::DisplayList& list,
+    const Dialog& dialog,
+    const layout::Sizes& sized,
+    const layout::ScrolledRows& open
+) {
+    if (open.limit == 0)
+        return;
+    // Scrolled from its top, the view's first row keeps a line, so that the
+    // cut there is the same hairline as a row's own.
+    if (open.scroll > 0) {
+        kit::Item& rule = item(
+            list,
+            kit::Role::rule,
+            {sized.content_left, sized.view.y, sized.content_width, 1},
+            sized.view_clip
+        );
+        rule.colour = kit::colour::rule;
+    }
+    scroll_bar(
+        list,
+        open.area.well,
+        layout::scroll_thumb(open.area, open.scroll, open.limit, open.content_height),
+        dialog.hovered == scroll_bar_control || dialog.pressed == scroll_bar_control
+    );
 }
 
 /// Adds the open section: its heading, its rows clipped to the view they
@@ -1103,6 +1161,7 @@ void add_section(Building& building, const Dialog& dialog, const layout::Scrolle
     item(list, kit::Role::heading, sized.heading, {}).look = kit::HeadingLook{heading};
     if (dialog.page == Page::registered) {
         add_registered_rows(building, dialog);
+        add_section_scroll(list, dialog, sized, open);
         return;
     }
     // The rows as their specs show them, through the kit; a row the view
@@ -1120,11 +1179,7 @@ void add_section(Building& building, const Dialog& dialog, const layout::Scrolle
         &sized,
         building.fonts != nullptr ? &regular_width : nullptr
     ));
-    kit::scroll(
-        placed,
-        layout::developer_page(dialog) && !layout::developer_scrolls_as_one(dialog) ? 0
-                                                                                    : open.scroll
-    );
+    kit::scroll(placed, open.scroll);
     kit::RowsState state;
     state.name_prefix = std::string(kNamePrefix);
     state.hovered = dialog.hovered;
@@ -1193,39 +1248,12 @@ void add_section(Building& building, const Dialog& dialog, const layout::Scrolle
     );
     if (open.rows.pad.width > 0 && cards::any_helper_on(dialog.chosen))
         building.section_tab.push_back(helpers_off_control);
-    // A row's control lies across its row, at the control's own line, so
-    // that the arrows keep to the column of rows wherever on its line each
-    // control sits. A press reaches the control itself where the view shows
-    // it: the clip is the view narrowed to the control's columns.
-    for (kit::Control& added : rows.controls) {
-        const SourceRect control = added.rect;
-        added.rect = {sized.content_left, control.y, sized.content_width, control.height};
-        added.clip = {control.x, sized.view.y, control.width, sized.view.height};
-        building.rows.push_back(std::move(added));
-    }
+    add_row_controls(building, rows, sized);
     if (layout::developer_page(dialog)) {
         add_developer(building, dialog, open);
         return;
     }
-    if (open.limit == 0)
-        return;
-    // Scrolled from its top, the view's first row keeps a line, so that the
-    // cut there is the same hairline as a row's own.
-    if (open.scroll > 0) {
-        kit::Item& rule = item(
-            list,
-            kit::Role::rule,
-            {sized.content_left, sized.view.y, sized.content_width, 1},
-            sized.view_clip
-        );
-        rule.colour = kit::colour::rule;
-    }
-    scroll_bar(
-        list,
-        open.area.well,
-        layout::scroll_thumb(open.area, open.scroll, open.limit, open.content_height),
-        dialog.hovered == scroll_bar_control || dialog.pressed == scroll_bar_control
-    );
+    add_section_scroll(list, dialog, sized, open);
 }
 
 /// Adds the title bar's close mark, at the top right. It asks for the same
@@ -1296,9 +1324,7 @@ void add_footer(Building& building, const Dialog& dialog) {
             held,
             true,
         };
-        // Restore defaults keeps the tracked capitals of a window's own
-        // action, in the small font; Cancel and OK read in the regular one.
-        look.font = footer.control == restore_control ? DialogFont::small : DialogFont::regular;
+        look.font = DialogFont::regular;
         button(building.list, rect, std::move(look), footer.control, {});
         if (ring_on(dialog, footer.control))
             focus_ring(building.list, rect, true, {});
@@ -1331,6 +1357,48 @@ void add_footer(Building& building, const Dialog& dialog) {
         );
 }
 
+/// Adds the open list of a registered page's row over the dialog, and a
+/// control for each item it shows.
+///
+/// @param[in,out] building the list
+/// @param dialog the dialog
+void add_registered_menu(Building& building, const Dialog& dialog) {
+    const auto found = registered_choice(
+        dialog, building.have_fitted ? &building.fitted : nullptr, building.fonts
+    );
+    if (!found)
+        return;
+    const kit::PreferenceModel& model = dialog.registered_values;
+    const int32_t choices = kit::row_count(*found->row, model);
+    const layout::Sizes sized = layout::sizes_of(dialog);
+    const SourceRect menu =
+        layout::choice_list(found->area, static_cast<std::size_t>(choices), sized);
+    kit::ChoiceMenuLook look;
+    look.row_height = layout::menu_rows(sized, static_cast<std::size_t>(choices)).height;
+    look.first = dialog.list_first;
+    look.total = choices;
+    look.chosen = kit::row_index(*found->row, model);
+    look.marked = dialog.list_marked;
+    look.focus_shown = row_focus(dialog) != no_control;
+    const std::string stem =
+        dialog.registered_pages[dialog.registered_page].id + "." + std::string(found->row->id);
+    const int32_t shown = layout::shown_choices(static_cast<std::size_t>(choices), sized);
+    for (int32_t place = 0; place < shown; ++place) {
+        const int32_t choice = look.first + place;
+        look.shown.emplace_back(layout::shown_text(kit::row_caption(*found->row, model, choice)));
+        kit::Control added = control_of(
+            layout::menu_item_control(choice),
+            layout::choice_item(menu, place, static_cast<std::size_t>(choices), sized),
+            named(stem + "." + kit::row_choice_id(*found->row, model, choice)),
+            kit::ControlKind::list_item
+        );
+        added.checked = choice == look.chosen;
+        added.text = look.shown.back();
+        building.menu.push_back(std::move(added));
+    }
+    item(building.list, kit::Role::choice_menu, menu, {}).look = std::move(look);
+}
+
 /// Adds an open drop-down's menu over the dialog, and a control for each
 /// item it shows.
 ///
@@ -1340,6 +1408,10 @@ void add_footer(Building& building, const Dialog& dialog) {
 void add_open_menu(Building& building, const Dialog& dialog, const layout::ScrolledRows& open) {
     if (dialog.open_list == no_control)
         return;
+    if (dialog.page == Page::registered) {
+        add_registered_menu(building, dialog);
+        return;
+    }
     for (const layout::Row& row : open.rows.rows) {
         // Updates is not a setting, so its row carries none. Without the
         // same test Downloads uses, the drop-down test below skips it and
@@ -1358,11 +1430,12 @@ void add_open_menu(Building& building, const Dialog& dialog, const layout::Scrol
         const int32_t choices = downloads_choice ? downloads::choice_count()
                                 : updates_choice ? updates::choice_count(row)
                                                  : kit::row_count(spec, model);
-        const SourceRect menu = layout::choice_list(
-            row.control_area, static_cast<std::size_t>(choices), dialog.size_class
-        );
-        const int32_t shown = layout::shown_choices(static_cast<std::size_t>(choices));
+        const layout::Sizes sized = layout::sizes_of(dialog);
+        const SourceRect menu =
+            layout::choice_list(row.control_area, static_cast<std::size_t>(choices), sized);
+        const int32_t shown = layout::shown_choices(static_cast<std::size_t>(choices), sized);
         kit::ChoiceMenuLook look;
+        look.row_height = layout::menu_rows(sized, static_cast<std::size_t>(choices)).height;
         look.first = dialog.list_first;
         look.total = choices;
         look.chosen = downloads_choice ? downloads::choice_index(dialog)
@@ -1394,7 +1467,7 @@ void add_open_menu(Building& building, const Dialog& dialog, const layout::Scrol
                                          : std::string(layout::setting_name(row.setting));
             kit::Control added = control_of(
                 layout::menu_item_control(choice),
-                layout::choice_item(menu, place),
+                layout::choice_item(menu, place, static_cast<std::size_t>(choices), sized),
                 named(stem + "." + word),
                 kit::ControlKind::list_item
             );
@@ -1433,9 +1506,11 @@ ShownSection shown_section(const Dialog& dialog, const DialogFonts* fonts) {
     return shown;
 }
 
-kit::DisplayList dialog_list(const Dialog& dialog, const DialogFonts* fonts) {
+kit::DisplayList
+dialog_list(const Dialog& dialog, const DialogFonts* fonts, const kit::Tones* tones) {
     Building building;
     building.fonts = fonts;
+    building.tones = tones;
     const auto small = width_in(fonts, DialogFont::small);
     // The sizes and the open section a press finds too (shown_section).
     const ShownSection shown = shown_section(dialog, fonts);
@@ -1446,6 +1521,9 @@ kit::DisplayList dialog_list(const Dialog& dialog, const DialogFonts* fonts) {
     fill(building.list, whole, kit::colour::panel, {});
     kit::HeaderLook header = dialog_header(dialog);
     if (fonts != nullptr) {
+        // The second word follows the first ones at the header's gap.
+        header.title_width =
+            kit::tracked_width(*fonts, kit::FontRole::regular, header.title, header.tracking);
         const int32_t tracked =
             kit::tracked_width(*fonts, kit::FontRole::regular, header.second, header.tracking);
         if (tracked > header.second_width)
@@ -1539,42 +1617,10 @@ int32_t dialog_text_width(const DialogFonts& fonts, DialogFont font, std::string
     return kit::text_width(fonts, font, text);
 }
 
-void draw_dialog(
-    renderer::Surface& target,
-    const renderer::Placement& placement,
-    const Dialog& dialog,
-    const DialogFonts& fonts,
-    const renderer::RgbaPicture& icon
-) {
-    kit::paint({&target, placement, &fonts, icon}, layout::dialog_list(dialog, &fonts));
-}
-
 void draw_dialog(const kit::Canvas& canvas, const Dialog& dialog) {
     if (canvas.fonts == nullptr)
         return;
-    kit::paint(canvas, layout::dialog_list(dialog, canvas.fonts));
-}
-
-void draw_oa_button(
-    renderer::Surface& target,
-    const renderer::Placement& placement,
-    int32_t side,
-    ButtonLook look,
-    const DialogFonts& fonts,
-    const renderer::RgbaPicture& icon
-) {
-    kit::draw_oa_button(
-        {&target, placement, &fonts, icon}, side, static_cast<kit::OaButtonState>(look)
-    );
-}
-
-void draw_oa_mark(
-    renderer::Surface& target,
-    const renderer::Placement& placement,
-    int32_t side,
-    const renderer::RgbaPicture& icon
-) {
-    kit::draw_oa_mark({&target, placement, nullptr, icon}, side);
+    kit::paint(canvas, layout::dialog_list(dialog, canvas.fonts, canvas.tones));
 }
 
 } // namespace oa::ui::engine_settings

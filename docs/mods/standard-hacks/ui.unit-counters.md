@@ -46,7 +46,7 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `unit_counter_lines` in `src/ui/hud/src/unit_counters.cpp` writes the lines and `Runtime::draw_unit_counters` draws them.
+- `unit_counter_lines` in `src/totala/ui/hud/src/unit_counters.cpp` writes the lines and `Runtime::draw_unit_counters` draws them.
 - Test: `ui-hud-unit-counters`.
 
 ## Full configuration schema

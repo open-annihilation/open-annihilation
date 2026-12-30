@@ -29,6 +29,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -944,6 +946,128 @@ int32_t rounded_advance(int32_t length) noexcept {
     return static_cast<int32_t>(-(((-wide) + 32) >> 6));
 }
 
+/// Tells whether two lines are the same picture at the same place.
+bool same_line(
+    const std::optional<text_font::Coverage>& one, const std::optional<text_font::Coverage>& other
+) {
+    return one && other && one->width == other->width && one->height == other->height &&
+           one->baseline == other->baseline && one->origin == other->origin &&
+           one->advance == other->advance && one->alpha == other->alpha;
+}
+
+void keeps_shaped_runs() {
+    auto stack = open_beside();
+    if (!stack)
+        return;
+    const auto style = style_of(14, Weight::bold);
+    OA_CHECK(stack->shaped_runs() == 0);
+    // A line with one word twice shapes it once. Measured and drawn again it
+    // is not shaped again, and the picture is the same.
+    const std::string line = std::string(bengali_name) + " A " + std::string(bengali_name);
+    const auto first = stack->draw(line, style);
+    OA_CHECK(first.has_value());
+    OA_CHECK(stack->shaped_runs() == 1);
+    OA_CHECK(same_line(stack->draw(line, style), first));
+    OA_CHECK(stack->layout(line, style).has_value());
+    const auto glyphs = stack->shape(line, style);
+    OA_CHECK(stack->shaped_runs() == 1);
+    // Each of the two words keeps its own place in the text.
+    OA_CHECK(glyphs && !glyphs->empty() && glyphs->size() % 2 == 0);
+    if (glyphs) {
+        const std::size_t word = glyphs->size() / 2;
+        for (std::size_t at = 0; at < word; ++at)
+            OA_CHECK(
+                (*glyphs)[word + at].cluster == (*glyphs)[at].cluster + bengali_name.size() + 3
+            );
+    }
+    // Letter spacing is added after shaping. Another size or rendering is
+    // shaped for itself, and each picture is the one a stack that kept
+    // nothing draws.
+    auto spaced = style;
+    spaced.letter_spacing = 3;
+
+    struct Case {
+        Style style{};
+        std::size_t shaped{};
+    };
+
+    for (const Case& each :
+         {Case{spaced, 1},
+          Case{style_of(20, Weight::bold), 2},
+          Case{style_of(14, Weight::bold, Rendering::antialiased), 3},
+          Case{style, 3}}) {
+        const auto kept = stack->draw(line, each.style);
+        OA_CHECK(stack->shaped_runs() == each.shaped);
+        auto fresh = open_beside();
+        OA_CHECK(fresh && same_line(kept, fresh->draw(line, each.style)));
+    }
+    // More sizes than the stack keeps fonts open for, there and back.
+    for (const std::string_view text : {bengali_name.substr(0, 6), bengali_name.substr(0, 9)})
+        for (int32_t size = 10; size < 40; ++size) {
+            auto fresh = open_beside();
+            OA_CHECK(
+                fresh && same_line(
+                             stack->draw(text, style_of(size, Weight::bold)),
+                             fresh->draw(text, style_of(size, Weight::bold))
+                         )
+            );
+        }
+    // The faces change: nothing shaped before is kept, and it is shaped again.
+    const auto file = text_font::bundled_font_directory() /
+                      text_font::face_files[static_cast<std::size_t>(Face::endonyms_bengali)];
+    OA_CHECK(stack->cached_shaping_bytes() > 0);
+    std::size_t shaped = stack->shaped_runs();
+    OA_CHECK(stack->add_face(file, FaceRole::letters));
+    OA_CHECK(stack->cached_shaping_bytes() == 0);
+    OA_CHECK(same_line(stack->draw(line, style), first));
+    OA_CHECK(stack->shaped_runs() == shaped + 1);
+    stack->remove_pack_faces();
+    OA_CHECK(stack->cached_shaping_bytes() == 0);
+    OA_CHECK(same_line(stack->draw(line, style), first));
+    OA_CHECK(stack->shaped_runs() == shaped + 2);
+}
+
+void shaped_runs_keep_their_bound() {
+    auto stack = open_beside();
+    if (!stack)
+        return;
+    const auto style = style_of(14, Weight::bold);
+    constexpr std::size_t bound = text_font::FontStack::kept_shaping_bytes;
+    // Words of two hundred letters, each a number written in the letters BA
+    // and LA, until far more than the store holds has been shaped. The first
+    // is used again every time.
+    const auto word = [](unsigned number) {
+        std::string text;
+        for (int bit = 0; bit < 200; ++bit)
+            text += ((number >> (bit % 16)) & 1U) != 0 ? "\xE0\xA6\xB2" : "\xE0\xA6\xAC";
+        return text;
+    };
+    constexpr unsigned words = 600;
+    std::size_t most = 0;
+    std::size_t glyph_bytes = 0;
+    for (unsigned number = 0; number < words; ++number) {
+        const auto glyphs = stack->shape(word(number), style);
+        OA_CHECK(glyphs && !glyphs->empty());
+        if (glyphs)
+            glyph_bytes += glyphs->size() * sizeof(text_font::ShapedGlyph);
+        OA_CHECK(stack->shape(word(0), style).has_value());
+        OA_CHECK(stack->cached_shaping_bytes() <= bound);
+        most = std::max(most, stack->cached_shaping_bytes());
+    }
+    OA_CHECK(glyph_bytes > 2 * bound);
+    // Room is made a run at a time, never by starting again.
+    OA_CHECK(most > bound - bound / 16);
+    OA_CHECK(stack->cached_shaping_bytes() > bound - bound / 16);
+    // No word was shaped twice. The first and the last are still kept, and the
+    // second, used longest ago, is shaped again.
+    OA_CHECK(stack->shaped_runs() == words);
+    OA_CHECK(stack->shape(word(0), style).has_value());
+    OA_CHECK(stack->shape(word(words - 1), style).has_value());
+    OA_CHECK(stack->shaped_runs() == words);
+    OA_CHECK(stack->shape(word(1), style).has_value());
+    OA_CHECK(stack->shaped_runs() == words + 1);
+}
+
 /// "ক্ষি": KA, virama, SSA and vowel sign I. Four letters, one conjunct,
 /// and the vowel sign drawn before that conjunct.
 constexpr std::string_view bengali_syllable = "\xE0\xA6\x95\xE0\xA7\x8D\xE0\xA6\xB7\xE0\xA6\xBF";
@@ -1124,5 +1248,9 @@ int main(int argc, char** argv) {
     face_file_opens();
     an_open_stack_closes_its_font_files();
     a_font_file_does_not_stay_open_for_a_child();
+#if defined(OA_TEXT_SHAPING)
+    keeps_shaped_runs();
+    shaped_runs_keep_their_bound();
+#endif
     return oa::test::check_exit_status();
 }

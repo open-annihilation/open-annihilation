@@ -161,14 +161,8 @@ void append_unique(std::vector<formats::url::Url>& urls, const formats::url::Url
     urls.push_back(url);
 }
 
-/// Joins the reasons a catalogue was not usable.
-///
-/// @param errors one reason per source that was tried
-/// @return the reasons separated by a semicolon, or a short fallback
-/// Drops leading and trailing spaces and tabs from a signing key.
-///
-/// @param text the field's text
-/// @return the key, or empty when the field was blank
+} // namespace
+
 std::string trimmed_signing_key(std::string_view text) {
     std::size_t begin = 0;
     while (begin < text.size() && (text[begin] == ' ' || text[begin] == '\t'))
@@ -178,6 +172,8 @@ std::string trimmed_signing_key(std::string_view text) {
         --end;
     return std::string(text.substr(begin, end - begin));
 }
+
+namespace {
 
 /// Reports whether a catalogue verdict is a signature the typed key did not make.
 ///
@@ -213,6 +209,10 @@ void use_typed_key(registry::Descriptor& descriptor, const base::signing::Public
     descriptor.keys.push_back(std::move(chosen));
 }
 
+/// Joins the reasons a catalogue was not usable.
+///
+/// @param errors one reason per source that was tried
+/// @return the reasons separated by a semicolon, or a short fallback
 std::string join_errors(const std::vector<std::string>& errors) {
     if (errors.empty())
         return "no usable catalogue";
@@ -238,6 +238,8 @@ void set_counts(RegistryCheck& check, const catalogue::Catalogue& loaded) {
     std::size_t mutators = 0;
     std::size_t brains = 0;
     std::size_t layouts = 0;
+    std::size_t graphics = 0;
+    std::size_t installers = 0;
     for (const catalogue::Package& package : loaded.packages) {
         switch (package.kind) {
         case catalogue::Kind::oalang:
@@ -261,6 +263,12 @@ void set_counts(RegistryCheck& check, const catalogue::Catalogue& loaded) {
         case catalogue::Kind::oakeys:
             ++layouts;
             break;
+        case catalogue::Kind::oagfx:
+            ++graphics;
+            break;
+        case catalogue::Kind::installer:
+            ++installers;
+            break;
         }
     }
     if (languages != 0)
@@ -277,6 +285,10 @@ void set_counts(RegistryCheck& check, const catalogue::Catalogue& loaded) {
         check.kinds.push_back({catalogue::Kind::oabrain, brains});
     if (layouts != 0)
         check.kinds.push_back({catalogue::Kind::oakeys, layouts});
+    if (graphics != 0)
+        check.kinds.push_back({catalogue::Kind::oagfx, graphics});
+    if (installers != 0)
+        check.kinds.push_back({catalogue::Kind::installer, installers});
 }
 
 /// Fetches one address into memory.
@@ -1230,6 +1242,30 @@ registry::Refusal Service::set_registry_enabled(std::string_view id, bool on, st
     if (queued && !worker_started)
         log_line(*impl_, "the catalogue worker could not be started");
     return refusal;
+}
+
+registry::Refusal
+Service::remove_mirror(std::string_view id, std::string_view address, std::string* why) {
+    base::threads::LockGuard guard(impl_->mutex);
+    if (!edits_open(*impl_, why))
+        return registry::Refusal::unreadable;
+    registry::PlayerRegistries updated = impl_->player;
+    for (auto& added : updated.registries) {
+        if (!same_id(added.descriptor.id, id))
+            continue;
+        if (!std::erase_if(added.player_mirrors, [&](const auto& mirror) {
+                return formats::url::url_text(mirror) == address;
+            }))
+            break;
+        if (!save_player(*impl_, updated, why))
+            return registry::Refusal::unreadable;
+        impl_->player = std::move(updated);
+        apply_player(*impl_);
+        publish(*impl_);
+        return registry::Refusal::none;
+    }
+    set_why(why, "This mirror is no longer listed.");
+    return registry::Refusal::not_added;
 }
 
 registry::Refusal Service::add_checked_mirror(uint64_t request, std::string* why) {

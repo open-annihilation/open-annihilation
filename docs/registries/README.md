@@ -21,7 +21,8 @@ a member this version already defines. OA refuses a descriptor whose
 
 - [descriptor.md](descriptor.md): the descriptor, the `.oareg` file, and
   `Registries.yaml`.
-- [catalogue.md](catalogue.md): the catalogue OA reads.
+- [catalogue.md](catalogue.md): the catalogue OA reads. `supportedGames` on
+  an entry names the game; absent means Total Annihilation.
 - [signatures.md](signatures.md): the detached signature, keys and rotation.
 - [packages.md](packages.md): the six package kinds, how they are addressed,
   and what OA checks before it installs one.

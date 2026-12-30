@@ -6,9 +6,10 @@
 # resumed package, a bad package and a quit do not share a download.
 
 import argparse
+from pathlib import Path
 import subprocess
 import sys
-from pathlib import Path
+
 import native_offline
 
 # A feed the check replaces. The address is never fetched.

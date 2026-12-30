@@ -67,9 +67,9 @@ match-state digest leaves them out, since machines differ.
 ### Implementation notes
 
 - `Match::patrol_reclaim_percent`, read by `GroundMissions::repair_patrol`
-  (`src/sim/match-runtime/src/tick_missions_ground.cpp`) and the aircraft's patrol
+  (`src/totala/sim/match-runtime/src/tick_missions_ground.cpp`) and the aircraft's patrol
   (`tick_missions_vtol_build.cpp`). The shares are the rule-state table `patrol-reclaim-shares`.
-- The commands are in `src/ui/console/src/commands.cpp`.
+- The commands are in `src/totala/ui/console/src/commands.cpp`.
 - Tests: `match-mod-rules` and `ui-console`.
 
 ## Full configuration schema

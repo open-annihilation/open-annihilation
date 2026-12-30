@@ -1,0 +1,187 @@
+open-annihilation reference cases, format 1
+checksum 1e77f609be985f84
+What the game does in fixed cases, for picture_files_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+claim_slot cases 5
+name	owner	picture	flags	palette	ui_surfaces	ui_images	result	first_call	call_count
+missing	0:0	0	18	19	1:0	69	-1	0	0
+no surface	0:0	33	18	20	1:0	69	-1	0	1
+first surface	0:0	1	0	0	1:0	69	51	1	2
+palette	0:0	44	2147483666	404	1:0	69	0	3	2
+full	0:0	83	2048	20	1:0	69	-1	5	2
+
+claim_slot calls 7
+called	argument_count	result	arguments
+0	3	4294967295	1:0	33	20
+0	3	0	1:0	1	0
+1	3	51	69	0	2048
+0	3	389	1:0	44	404
+1	3	0	69	389	2147485714
+0	3	32	1:0	83	20
+1	3	4294967295	69	32	2048
+
+lookup_slot cases 4
+name	owner	width	height	pixels	flags	ui_surfaces	ui_images	result	first_call	call_count
+no pixels	0:0	31	17	0	18	1:0	69	-1	0	1
+first surface	0:0	66049	65504	13	0	1:0	69	1023	1	2
+pixels	0:0	25	16	203	2147483666	1:0	69	0	3	2
+full	0:0	32	47	808	2066	1:0	69	-1	5	2
+
+lookup_slot calls 7
+called	argument_count	result	arguments
+0	4	4294967295	1:0	31	17	0
+0	4	0	1:0	66049	65504	13
+1	3	1023	69	0	2048
+0	4	774	1:0	25	16	203
+1	3	0	69	774	2147485714
+0	4	1	1:0	32	47	808
+1	3	4294967295	69	1	2066
+
+read_slot cases 4
+name	owner	index	ui_surfaces	ui_images	result	first_call	call_count
+index -1	0:0	-1	41	69	0	0	1
+index 0	0:0	0	41	69	2882400001	1	1
+index 1023	0:0	1023	41	69	618	2	1
+index 1024	0:0	1024	41	69	0	3	1
+
+read_slot calls 4
+called	argument_count	result	arguments
+0	2	0	69	4294967295
+0	2	2882400001	69	0
+0	2	618	69	1023
+0	2	0	69	1024
+
+render_jpeg_open_file cases 3
+name	path	pixels	width	height	quality	palette	source_pixels[18]	colours_first[6]	colours_last[3]	result	first_call	call_count
+indexed	0:0	1:0	3	2	83	2:0	255	0	1	0	1	255	0	0	0	0	0	0	0	0	0	0	0	0	33	81	143	188	208	16	199	8	3	1	0	33
+rgb	0:0	1:0	3	2	1	0	52	111	193	4	86	91	130	177	65	0	128	255	255	0	32	6	72	132	0	0	0	0	0	0	0	0	0	1	33	31
+bad path	0:0	1:0	3	2	83	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	64	4
+
+render_jpeg_open_file calls 68
+called	argument_count	result	arguments
+0	1	3:0	84
+2	1	0	-3:0
+3	2	4:0	0:0	-3:0
+0	1	3:96	1644
+0	1	3:1800	18
+0	1	3:2100	292
+0	1	3:2400	292
+0	1	3:2700	292
+0	1	3:3000	20108
+0	1	3:23120	28
+0	1	3:23180	44
+0	1	3:23240	44
+0	1	3:24560	1292
+0	1	3:25900	140
+0	1	3:26060	76
+0	1	3:26160	76
+5	4	680	3:3012	1	680	4:0
+6	1	0	4:0
+1	1	0	3:26160
+1	1	0	3:26060
+1	1	0	3:25900
+1	1	0	3:24560
+1	1	0	3:23240
+1	1	0	3:23180
+1	1	0	3:23120
+1	1	0	3:3000
+7	1	0	4:0
+1	1	0	3:96
+1	1	0	3:2100
+1	1	0	3:2400
+1	1	0	3:2700
+1	1	0	3:0
+1	1	0	3:1800
+0	1	3:0	84
+2	1	0	-3:0
+3	2	4:0	0:0	-3:0
+0	1	3:96	1644
+0	1	3:2100	292
+0	1	3:2400	292
+0	1	3:2700	292
+0	1	3:3000	20108
+0	1	3:23120	28
+0	1	3:23180	44
+0	1	3:23240	44
+0	1	3:24560	1292
+0	1	3:25900	140
+0	1	3:26060	76
+0	1	3:26160	76
+5	4	630	3:3012	1	630	4:0
+6	1	0	4:0
+1	1	0	3:26160
+1	1	0	3:26060
+1	1	0	3:25900
+1	1	0	3:24560
+1	1	0	3:23240
+1	1	0	3:23180
+1	1	0	3:23120
+1	1	0	3:3000
+7	1	0	4:0
+1	1	0	3:96
+1	1	0	3:2100
+1	1	0	3:2400
+1	1	0	3:2700
+1	1	0	3:0
+0	1	3:0	84
+2	1	0	-3:0
+3	2	0	0:0	-3:0
+4	3	0	-3:0	-3:0	0:0
+
+load_picture_file cases 2
+name	file_ref	unused	path	file_table	table_clear	decoded_width	decoded_height	decoded_stride	decoded_components	decoded_rgb	result	first_change	change_count	first_call	call_count
+four by two	0:0	0	0	1:0	8751632	4	2	12	3	4:0	1	0	20	0	10
+three by one in a wider row	0:0	0	0	1:0	8751632	3	2	16	3	4:0	1	20	16	10	10
+
+load_picture_file changes 36
+buffer	offset	value
+0	21	0x15
+0	23	0x38
+0	24	0x04
+0	28	0x02
+5	0	0xff
+5	1	0xff
+5	2	0x00
+5	3	0x80
+5	4	0x21
+5	5	0x84
+5	6	0x00
+5	7	0xfc
+5	8	0x1f
+5	9	0x80
+5	10	0x00
+5	11	0x80
+5	12	0x1f
+5	13	0xfc
+5	14	0x0f
+5	15	0x82
+0	21	0x15
+0	23	0x38
+0	24	0x03
+0	28	0x02
+5	0	0x65
+5	1	0x84
+5	2	0x54
+5	3	0xc6
+5	4	0xff
+5	5	0xff
+5	6	0x18
+5	7	0xe3
+5	8	0x18
+5	9	0xe3
+5	10	0x19
+5	11	0xe3
+
+render_decode_jpeg cases 1
+name	bytes	length	palette	input_junk[4]	result	first_call	call_count
+not jpeg	0:0	4	0	1	2	3	4	0	0	6
+
+render_decode_jpeg calls 6
+called	argument_count	result	arguments
+0	1	1:0	84
+2	1	0	-3:0
+0	1	2:0	1788
+3	3	0	-3:0	-3:0	-2:0
+1	1	0	2:0
+1	1	0	1:0

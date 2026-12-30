@@ -79,7 +79,7 @@ std::vector<fs::path> hand_files_over(const fs::path& folder, const std::vector<
             std::snprintf(
                 stamp,
                 sizeof stamp,
-                "%0*lld-%lu-%u",
+                "%0*lld-%lu-%010u",
                 time_digits,
                 static_cast<long long>(now),
                 process_id(),

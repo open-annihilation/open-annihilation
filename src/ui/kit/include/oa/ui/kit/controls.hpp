@@ -66,6 +66,7 @@ cut_to_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t w
 /// which is as tall and as padded as its tags. When the row has a mark and
 /// a state icon and is at least two icons tall, the icon is the upper square
 /// of a stack of two, centred down the row, with no gap between the squares.
+/// A row with an icon button returns that button (ListRowLook::icon_button).
 /// A row with no chip returns an empty rectangle.
 ///
 /// @param fonts the fonts
@@ -79,13 +80,25 @@ cut_to_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t w
 ///
 /// Under a state icon, it is the lower square of the centred stack, and
 /// only when the row is at least two icons tall. With no state icon, it is
-/// centred down the column. Empty when the row has no mark, or the mark
-/// would not fit under an icon.
+/// centred down the column. Beside an icon button it stands left of the
+/// button. Empty when the row has no mark, or the mark would not fit under
+/// an icon.
 ///
 /// @param row the row
 /// @param look the row
 /// @return the mark's rectangle; empty when none is drawn
 [[nodiscard]] Rect list_row_maker_rect(const Rect& row, const ListRowLook& look);
+
+/// Returns a list row's title as the row draws it: on one line, cut to its
+/// room, or, in a row with a spacing, on up to ListRowLook::title_lines lines
+/// broken between words.
+///
+/// @param fonts the fonts
+/// @param look the row
+/// @param room the title's room, in points
+/// @return the lines, at least one
+[[nodiscard]] std::vector<std::string>
+list_row_title_lines(const Fonts& fonts, const ListRowLook& look, int32_t room);
 
 /// Draws a list row.
 ///
@@ -505,6 +518,45 @@ void add_card(
     DisplayList& list, const Rect& rect, const CardLook& look, ControlId id, std::string name
 );
 
+/// Where an art card's regions lie inside its card rectangle, in points.
+struct ArtCardLayout {
+    Rect art{};      ///< the art banner at the top, inside the card's border
+    Rect title{};    ///< the heading box
+    Rect detail{};   ///< the wrapped detail box (up to two lines)
+    Rect controls{}; ///< the room below the detail for the caller's controls
+};
+
+/// Returns where an art card's banner, heading, detail and controls sit
+/// inside a card rectangle.
+///
+/// @param rect the card, in points
+/// @param look its sizing options (art_height, padding, size_class)
+/// @return the four regions, in points
+[[nodiscard]] ArtCardLayout art_card_layout(const Rect& rect, const ArtCardLook& look) noexcept;
+
+/// Returns how tall an art card's body is below its banner: the divider,
+/// the heading, the two detail lines, the gap and controls_height of
+/// controls, and the bottom padding. A card art_height + this tall gives
+/// art_card_layout(rect, look).controls exactly controls_height.
+///
+/// @param look its sizing options (padding, size_class)
+/// @param controls_height the height the caller's controls take, in points
+/// @return the body's height, in points
+[[nodiscard]] int32_t
+art_card_body_height(const ArtCardLook& look, int32_t controls_height) noexcept;
+
+/// Draws an art card: its rounded panel and border, its cover-cropped top art
+/// banner with rounded top corners (or, when no art is present, a neutral
+/// framed well with the placeholder message centred in it), a hairline divider, the heading
+/// in TextLevel::label, and the detail wrapped to up to two lines in
+/// TextLevel::small. The caller places and draws its own controls inside
+/// art_card_layout(rect, look).controls.
+///
+/// @param canvas where it is drawn
+/// @param rect the card, in points
+/// @param look what the card shows
+void draw_art_card(const Canvas& canvas, const Rect& rect, const ArtCardLook& look);
+
 // ---- Hover cards ----
 
 /// Returns a hover card's size, its arrow not counted: its width, or with
@@ -552,6 +604,21 @@ void draw_hover_card(const Canvas& canvas, const Rect& rect, const HoverCardLook
 /// @param rect the card, its arrow outside it
 /// @param look its look
 void add_hover_card(DisplayList& list, const Rect& rect, const HoverCardLook& look);
+
+/// Lists a hover card's rows and block lines as labels, in drawing order.
+///
+/// @param[in,out] list the display list
+/// @param card the card's rectangle, in points
+/// @param look what the card shows
+/// @param prefix the name before the line number, counting from zero
+/// @param first_id the first line's control id
+void add_hover_card_lines(
+    DisplayList& list,
+    Rect card,
+    const HoverCardLook& look,
+    std::string_view prefix,
+    ControlId first_id
+);
 
 /// How long the pointer rests on one control before its hover card shows, in milliseconds.
 inline constexpr uint64_t hover_card_delay_ms = 400;

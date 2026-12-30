@@ -5,24 +5,24 @@
 // a library: one call, after the ones already here, in the order the tickets
 // name. It has to work when the seat has no match.
 
-#include "internal.hpp"
-#include "profile_lines.hpp"
+#include "oa/sim/brains/detail/internal.hpp"
+#include "oa/sim/brains/detail/profile_lines.hpp"
 
-#include "definitions.hpp"
-#include "handles_internal.hpp"
-#include "lua_game.hpp"
+#include "oa/sim/brains/detail/definitions.hpp"
+#include "oa/sim/brains/detail/handles_internal.hpp"
+#include "oa/sim/brains/detail/lua_game.hpp"
 #include "lua_grids.hpp"
-#include "lua_networks.hpp"
+#include "oa/sim/brains/detail/lua_networks.hpp"
 #include "lua_unit_sets.hpp"
-#include "orders.hpp"
-#include "sight.hpp"
+#include "oa/sim/brains/detail/orders.hpp"
+#include "oa/sim/brains/detail/sight.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/data/script_host/f32.hpp"
 #include "oa/data/script_host/fixed.hpp"
 #include "oa/data/script_host/geometry.hpp"
 #include "oa/data/script_host/script_host.hpp"
-#include "oa/sim/unit_movement/movement.hpp"
+#include "oa/base/game_math.hpp"
 
 #include "lua.hpp"
 
@@ -64,7 +64,8 @@ bool read_magnitude(lua_State* state, const char* function, int32_t* magnitude) 
     return false;
 }
 
-template <typename Scaled>
+using Scaled = int32_t (*)(uint16_t, int32_t);
+
 int call_scaled(lua_State* state, const char* function, Scaled scaled) {
     if (lua_isinteger(state, 1) == 0) {
         luaL_error(state, "geometry.%s: argument 1 must be an integer", function);
@@ -83,11 +84,11 @@ int call_scaled(lua_State* state, const char* function, Scaled scaled) {
 extern "C" {
 
 static int geometry_sine_scaled(lua_State* state) {
-    return call_scaled(state, "sine_scaled", sim::unit_movement::sine_scaled);
+    return call_scaled(state, "sine_scaled", oa::base::game_math::sine_scaled);
 }
 
 static int geometry_cosine_scaled(lua_State* state) {
-    return call_scaled(state, "cosine_scaled", sim::unit_movement::cosine_scaled);
+    return call_scaled(state, "cosine_scaled", oa::base::game_math::cosine_scaled);
 }
 
 /// Indices of integer distances, nearest first, in the order a metal search visits them.
@@ -235,6 +236,7 @@ void install_libraries(lua_State* state, Seat& seat) {
     install_unit_sets(state, seat);
     install_record(state, seat);
     install_unit_counts(state, seat);
+    install_game_library(state, seat);
     lua_getglobal(state, "brain");
     if (lua_type(state, -1) != LUA_TTABLE) {
         lua_pop(state, 1);

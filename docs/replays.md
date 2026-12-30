@@ -521,7 +521,7 @@ says **Defeated 18:02** or **Left 21:40** once that moment has passed.
 Choosing that row shows the sight the match still holds for the seat. When
 the seat itself is gone, the row stays, the mark stays on it, and the view
 is the whole map: the match no longer holds that player's sight. Choosing
-one player's view, from the menu, with **Tab** or by a double-click on the
+one player's view, from the menu, with **Ctrl+Tab** or by a double-click on the
 stats, moves the camera onto their commander when none of their units is in
 the picture, to the place a replay opens on, held on the map. With one of
 their units in the picture, or no commander of theirs on the map (destroyed,
@@ -562,7 +562,8 @@ computer's often is not, and a player who has left, show their colour and
 name alone. On a narrow window and a phone the stats take a smaller step,
 then fewer rows, rather than reach the bar or the touch controls. A
 double-click on a row shows that player's view, and **F4** hides or shows
-them. **Tab** and **Shift+Tab** move through the views, **Q** returns to
+them. **Tab** and **Shift+Tab** visit the viewer buttons. Enter or Space presses the focused button.
+**Ctrl+Tab** and **Ctrl+Shift+Tab** move through the views, **Q** returns to
 every player, and **C** changes the camera.
 At the end, a card names the winner, the length and each player's kills and
 losses, and offers **Watch again**, **Back to the Library** and **Export…**.
@@ -716,11 +717,23 @@ title the extension registers, and its rows show the planet of the battle.
 ## The replay index
 
 A replay's length, who won and when things happened are known before it is
-watched. `--replay-index` plays a `.tad` or a `.oademo` to its end, with no
-window and no sound, and writes that as a small file, `timeline.json`:
+watched. `--replay-index` plays a recording to its end, with no window and
+no sound, and writes that as a small file, `timeline.json`. Total
+Annihilation reads a `.tad` or a `.oademo`:
 
 ```sh
 open-annihilation --replay-index games/game.tad --output games/game.timeline.json
+```
+
+Kingdoms uses the same file for a `.tkd` recording and for a `.cgr1` relay
+log. The pass records a unit or a building lost, a monarch's loss, a player
+defeated or gone, and the end and who won. Who won is the match's own result.
+It does not record
+a camera, so Follow their camera stays off. `--replay-map-pack` is accepted
+and does not mount a Total Annihilation map pack.
+
+```sh
+open-annihilation --game kingdoms --replay-index games/game.tkd --output games/game.timeline.json
 ```
 
 A `.oademo` holds the same file as its `timeline.json` entry. The Library
@@ -729,8 +742,8 @@ finishes, and an export copies it into a replay whose own timeline is
 missing or empty. The pass runs
 on the fixed clock and the fixed seed, and changes nothing the replay
 computes: it ends on the same tick as `--play-demo`. The same recording
-always gives the same file, byte for byte. `--output` is required. The
-pass mounts one kept map pack with `--replay-map-pack`.
+always gives the same file, byte for byte. `--output` is required. Total
+Annihilation's pass mounts one kept map pack with `--replay-map-pack`.
 
 The pass exits 0 when it wrote the file, also for a recording that did not
 replay cleanly or that stops early: the file says so. It exits 1 and writes
@@ -745,7 +758,11 @@ the bar starts this same pass beside the game, at low priority, and the
 timeline it writes is stored in the Library's index, so the next Watch and
 the card need no pass. That pass plays with what Watch plays with: the
 mod folder the game layers (`--mod-dir`) and the map pack kept for the
-replay (`--replay-map-pack`). The Library's own pass plays a replay with the
+replay (`--replay-map-pack`). It names `--game-dir` only when a start
+would find a different folder. The copy in the player's folder, with the
+game under `Games/` and an expansion under `Expansions/`, is read as a
+start reads it, including an expansion the player has switched off. A
+folder the player chose outside that copy is still named. The Library's own pass plays a replay with the
 mod Watch would choose for it: the release it names, the mod a `.tad`'s note
 or folder names, or the mod being played when that is the one it names.
 The pass keeps a preferences file of its own and does not change the player's.

@@ -226,6 +226,39 @@ void check_updates() {
     OA_CHECK(downloads_folder(data) == data / "content" / "downloads");
 }
 
+/// The welcome's online features choice: Not now stops the checks and turns
+/// Core Prime's install ID off; Turn on undoes both and keeps an ID already made.
+void check_online_features() {
+    using oa::app::content::choose_online_features;
+    using oa::app::content::online_features_on;
+    using oa::app::content::online_features_registry;
+    Values values;
+    OA_CHECK(online_features_on(values));
+    choose_online_features(values, false);
+    OA_CHECK(!online_features_on(values));
+    OA_CHECK(read_check_for_updates(values) == CheckForUpdates::never);
+    OA_CHECK(read_install_id(values, online_features_registry).state == InstallIdState::off);
+
+    choose_online_features(values, true);
+    OA_CHECK(online_features_on(values));
+    OA_CHECK(read_check_for_updates(values) == CheckForUpdates::automatically);
+    OA_CHECK(read_install_id(values, online_features_registry).state != InstallIdState::off);
+
+    bool changed = false;
+    static_cast<void>(ensure_install_id(values, online_features_registry, changed));
+    OA_CHECK(changed);
+    const auto made = values;
+    choose_online_features(values, true);
+    OA_CHECK(values == made);
+
+    // Either one stored off is off.
+    write_check_for_updates(values, CheckForUpdates::never);
+    OA_CHECK(!online_features_on(values));
+    write_check_for_updates(values, CheckForUpdates::automatically);
+    turn_install_id_off(values, online_features_registry);
+    OA_CHECK(!online_features_on(values));
+}
+
 /// Only package files in the folder itself are measured, and only those not in use go.
 void check_downloads() {
     const std::filesystem::path temporary =
@@ -249,6 +282,27 @@ void check_downloads() {
     std::filesystem::create_directories(nested);
     std::filesystem::create_directories(outside);
     std::filesystem::create_directories(directory);
+
+    // A package and its unfinished download are both kept while the queue uses them.
+    constexpr const char* kinds[]{
+        "oamut", "oabrain", "oakeys", "oagfx", "oaexp", "oashader", "installer"
+    };
+    for (const auto* kind : kinds) {
+        const auto package = folder / (std::string("kit.") + kind);
+        const auto part = folder / (std::string("kit.") + kind + ".part");
+        write_file(package, "abc");
+        write_file(part, "a");
+        OA_CHECK(downloaded_bytes(folder) == 4);
+        const std::filesystem::path active[] = {package, part.filename()};
+        const EmptyResult held = empty_downloads(folder, active);
+        OA_CHECK(held.kept == 2);
+        OA_CHECK(held.removed_bytes == 0);
+        OA_CHECK(std::filesystem::is_regular_file(package));
+        OA_CHECK(std::filesystem::is_regular_file(part));
+        OA_CHECK(empty_downloads(folder, {}).removed_bytes == 4);
+        OA_CHECK(!std::filesystem::exists(package));
+        OA_CHECK(!std::filesystem::exists(part));
+    }
 
     write_file(folder / "aaa.oamod", std::string(mod_bytes, 'a'));
     write_file(folder / "bbb.oalang", std::string(language_bytes, 'b'));
@@ -310,6 +364,7 @@ int main() {
         check_off_reset_and_on();
         check_malformed();
         check_updates();
+        check_online_features();
         check_downloads();
     } catch (const std::exception& error) {
         std::cerr << "settings test: " << error.what() << '\n';

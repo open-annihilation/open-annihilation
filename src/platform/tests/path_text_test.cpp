@@ -3,8 +3,8 @@
 
 // A path's UTF-8 spelling and the path a UTF-8 spelling names: the
 // conversions between UTF-16 and UTF-8 that Windows paths take, text that is
-// not well-formed UTF-8, and a folder whose names no one code page holds,
-// listed, opened and replaced by name.
+// not well-formed UTF-8, a folder whose names no one code page holds,
+// listed, opened and replaced by name, and the names Windows keeps for devices.
 
 #include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
@@ -71,7 +71,13 @@ std::string read_text(const fs::path& file) {
 /// Whole characters go from UTF-16 to UTF-8 and back unchanged.
 void converts_whole_characters() {
     OA_CHECK(platform::utf8_from_utf16(u"") == "");
-    OA_CHECK(platform::utf8_from_utf16(u"totala1.hpi") == "totala1.hpi");
+    OA_CHECK(platform::utf8_from_utf16(([&] {
+                 std::u16string wide;
+                 const std::string narrow = "totala1.hpi";
+                 for (unsigned char byte : narrow)
+                     wide.push_back(static_cast<char16_t>(byte));
+                 return wide;
+             }())) == "totala1.hpi");
     OA_CHECK(platform::utf8_from_utf16(mixed_scripts_utf16) == mixed_scripts);
     OA_CHECK(platform::utf16_from_utf8(mixed_scripts) == mixed_scripts_utf16);
     // The last character of each UTF-8 length, and the last of all.
@@ -222,9 +228,20 @@ void lists_a_folder_of_names_outside_any_code_page() {
     OA_CHECK(fs::is_directory(folder / "inside"));
 }
 
+/// The names Windows keeps for devices, and names that only look like one.
+void knows_windows_device_names() {
+    for (const std::string_view name :
+         {"con", "PRN", "Aux", "nul", "CONIN$", "conout$", "COM0", "com9", "LPT1", "com\xc2\xb9"})
+        OA_CHECK(platform::windows_device_name(name));
+    for (const std::string_view name :
+         {"", "co", "conx", "com", "com10", "lpt", "comx", "lpt\xc2\xb4", "con.sav", " con"})
+        OA_CHECK(!platform::windows_device_name(name));
+}
+
 } // namespace
 
 int main() {
+    knows_windows_device_names();
     converts_whole_characters();
     replaces_lone_surrogates();
     reads_bytes_that_are_not_utf8();

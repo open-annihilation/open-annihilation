@@ -11,8 +11,8 @@
 # makensis on PATH. MAKENSIS overrides both.
 #
 # The folders hold the tree's LICENSE, ATTRIBUTIONS.md, licenses/,
-# languages/interface.tdf, registries/ and a stand-in brains/classic.oabrain,
-# plus stand-in executables and one stand-in font. makensis only packs those
+# languages/interface.tdf, registries/ and stand-ins for brains/classic.oabrain
+# and brains/classic-kingdoms.oabrain, plus stand-in executables and one stand-in font. makensis only packs those
 # files; it does not run them.
 # Pass a scratch directory to keep (it must contain G82). The default is
 # $TMPDIR/G82-installers, and the script replaces that directory.
@@ -61,9 +61,10 @@ lay_out() {
     cp -p "$repo/licenses/"* "$dir/licenses/"
     cp -p "$repo/languages/interface.tdf" "$dir/languages/"
     cp -p "$repo/registries/"*.yaml "$dir/registries/"
-    # The installer requires the file. The bytes are a stand-in; a real
-    # package carries the build's classic.oabrain.
+    # The installer requires both files. The bytes are stand-ins; a real
+    # package carries the brains the build packed.
     printf 'oabrain' > "$dir/brains/classic.oabrain"
+    printf 'oabrain' > "$dir/brains/classic-kingdoms.oabrain"
     printf 'MZ' > "$dir/fonts/DejaVuSans.ttf"
     printf 'MZ' > "$dir/open-annihilation.exe"
     printf 'MZ' > "$dir/oa-tool.exe"
@@ -167,7 +168,10 @@ if grep -q 'File: "coreprime.ccx"' "$x64_log"; then
 fi
 grep -q 'SetOutPath: "\$INSTDIR\\brains"' "$x64_log" \
     || fail "windows-x64: brains folder was not set"
-grep -q 'File: "classic.oabrain"' "$x64_log" || fail "windows-x64: classic.oabrain was not stored"
+for brain in classic classic-kingdoms; do
+    grep -q "File: \"$brain.oabrain\"" "$x64_log" \
+        || fail "windows-x64: $brain.oabrain was not stored"
+done
 grep -q 'File: "oa-update.exe"' "$x64_log" || fail "windows-x64: oa-update.exe was not stored"
 echo "G82: windows-x64 lists oa-update.exe"
 expect_helper_moved_aside windows-x64 "$x64_log"
@@ -265,16 +269,18 @@ if compile_log windows-x64 "$thin" "$thin_log"; then
 fi
 grep -q "missing LICENSE" "$thin_log" || fail "missing LICENSE failed for another reason"
 
-# A folder missing Classic is refused.
-nobrain=$out/open-annihilation-$version-windows-x64-nobrain
-lay_out "$nobrain" yes
-rm -f "$nobrain/brains/classic.oabrain"
-nobrain_log=$out/nobrain.log
-if compile_log windows-x64 "$nobrain" "$nobrain_log"; then
-    fail "package without brains/classic.oabrain was accepted"
-fi
-grep -q "missing brains/classic.oabrain" "$nobrain_log" \
-    || fail "missing Classic failed for another reason"
+# A folder missing either game's Classic is refused.
+for brain in classic classic-kingdoms; do
+    nobrain=$out/open-annihilation-$version-windows-x64-no-$brain
+    lay_out "$nobrain" yes
+    rm -f "$nobrain/brains/$brain.oabrain"
+    nobrain_log=$out/no-$brain.log
+    if compile_log windows-x64 "$nobrain" "$nobrain_log"; then
+        fail "package without brains/$brain.oabrain was accepted"
+    fi
+    grep -q "missing brains/$brain.oabrain" "$nobrain_log" \
+        || fail "missing $brain.oabrain failed for another reason"
+done
 
 echo "G82: four installers built with $("$makensis" -VERSION) for $version"
 echo "G82: $out"

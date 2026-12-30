@@ -1,0 +1,301 @@
+open-annihilation reference cases, format 1
+checksum 6a52e5d40fa72ef3
+What the game does in fixed cases, for markers_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+fires cases 9
+name	object	console_x	console_y	console_selected	console_panel	console_pieces[4]	parcel_x	parcel_y	parcel_owner	parcel_count	parcel_step	panel_frames	panel_handle	list_land	first	last	result	first_call	call_count
+low	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	520	338	0	3	7	2:80	-1	1:0	3:0	3:4	1	0	5
+high clipped left and above	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	299	201	0	5	5	2:80	-1	1:0	3:0	3:4	1	5	5
+maximum clipped right and below	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	709	468	0	10	15	2:80	-1	1:0	3:0	3:4	1	10	5
+level three	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	490	320	0	15	7	2:80	-1	1:0	3:0	3:4	1	15	5
+idle	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	520	338	0	0	7	2:80	-1	1:0	3:0	3:4	1	20	0
+held	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	520	338	1	3	7	2:80	-1	1:0	3:0	3:4	1	20	0
+selected	0:0	300	200	0	2:0	2:0	2:0	2:0	2:0	520	338	0	3	7	2:80	-1	1:0	3:0	3:4	1	20	0
+touches left	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	284	338	0	3	7	2:80	-1	1:0	3:0	3:4	1	20	0
+touches bottom	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	520	478	0	3	7	2:80	-1	1:0	3:0	3:4	1	20	0
+
+fires calls 20
+called	argument_count	result	arguments
+0	3	0	2:0	204	122
+0	3	0	2:0	220	122
+0	3	0	2:0	204	154
+0	3	0	2:0	220	154
+1	4	0	0:0	0	7	-2:0
+0	3	0	2:0	4294967279	4294967281
+0	3	0	2:0	4294967295	4294967281
+0	3	0	2:0	4294967279	17
+0	3	0	2:0	4294967295	17
+1	4	0	0:0	1	5	-2:0
+0	3	0	2:0	393	252
+0	3	0	2:0	409	252
+0	3	0	2:0	393	284
+0	3	0	2:0	409	284
+1	4	0	0:0	2	15	-2:0
+0	3	0	2:0	174	104
+0	3	0	2:0	190	104
+0	3	0	2:0	174	136
+0	3	0	2:0	190	136
+1	4	0	0:0	3	7	-2:0
+
+badges cases 4
+name	object	console_x	console_y	console_selected	console_panel	console_pieces[4]	console_width	console_height	console_small_width	console_small_height	console_first	console_last	console_tick	console_sequence	parcel_x	parcel_y	parcel_step	panel_frames	panel_handle	list_land	picks_index	picks_side	frames_count	first	last	shown	result	first_call	call_count
+project selected	0:0	300	200	0	2:0	2:0	2:0	2:0	2:0	1672	1083	160	103	4:0	4:4	31	5:0	520	338	7	2:80	-1	1:0	0	0	5	3:0	3:4	0:0	0	0	6
+outside large view	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	1672	1083	160	103	4:0	4:4	109	5:0	1598	1043	5	2:80	-1	1:0	0	0	5	3:0	3:4	0:0	0	6	6
+first frame	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	1672	1083	160	103	4:0	4:4	1	5:0	0	0	7	2:80	-1	1:0	0	0	5	3:0	3:4	0:0	0	12	6
+not a territory	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	1672	1083	160	103	4:0	4:4	31	5:0	720	560	7	2:80	-1	1:0	1	0	5	3:0	3:4	0:0	0	18	0
+
+badges calls 18
+called	argument_count	result	arguments
+0	3	0	2:0	483	128
+0	3	0	2:0	499	128
+0	3	0	2:0	483	160
+0	3	0	2:0	499	160
+1	2	0	0:6083	4
+2	3	0	0:5635	0:6083	-2:0
+0	3	0	2:0	586	195
+0	3	0	2:0	602	195
+0	3	0	2:0	586	227
+0	3	0	2:0	602	227
+1	2	0	0:6083	1
+2	3	0	0:5635	0:6083	-2:0
+0	3	0	2:0	434	96
+0	3	0	2:0	450	96
+0	3	0	2:0	434	128
+0	3	0	2:0	450	128
+1	2	0	0:6083	0
+2	3	0	0:5635	0:6083	-2:0
+
+bars cases 8
+name	object	console_x	console_y	console_selected	console_panel	console_width	console_height	console_handles[4]	parcel_x	parcel_y	parcel_owner	parcel_count	parcel_side	parcel_scale	panel_frames	panel_handle	list_land	first	last	result	first_change	change_count	first_call	call_count
+low	0:0	300	200	-1	2:0	25	7	9	-1	-1	-1	520	338	0	3	2	0x3f000000	2:80	-1	1:0	3:0	3:4	1	0	3	0	2
+high	0:0	300	200	-1	2:0	25	7	9	-1	-1	-1	311	203	0	14	1	0x3f600000	2:80	-1	1:0	3:0	3:4	1	3	4	2	2
+zero	0:0	300	200	-1	2:0	25	7	9	-1	-1	-1	696	456	0	0	0	0x00000000	2:80	-1	1:0	3:0	3:4	1	7	0	4	2
+held	0:0	300	200	-1	2:0	25	7	9	-1	-1	-1	520	338	2	3	2	0x3f000000	2:80	-1	1:0	3:0	3:4	1	7	0	6	0
+touches left	0:0	300	200	-1	2:0	25	7	9	-1	-1	-1	310	338	0	3	2	0x3f000000	2:80	-1	1:0	3:0	3:4	1	7	0	6	0
+touches right	0:0	300	200	-1	2:0	25	7	9	-1	-1	-1	697	338	0	3	2	0x3f000000	2:80	-1	1:0	3:0	3:4	1	7	0	6	0
+touches top	0:0	300	200	-1	2:0	25	7	9	-1	-1	-1	520	202	0	3	2	0x3f000000	2:80	-1	1:0	3:0	3:4	1	7	0	6	0
+touches bottom	0:0	300	200	-1	2:0	25	7	9	-1	-1	-1	520	457	0	3	2	0x3f000000	2:80	-1	1:0	3:0	3:4	1	7	0	6	0
+
+bars changes 7
+buffer	offset	value
+0	5418	0x02
+0	5422	0x03
+0	5426	0x3f
+0	5418	0x01
+0	5422	0x06
+0	5425	0x60
+0	5426	0x3f
+
+bars calls 6
+called	argument_count	result	arguments
+0	2	0	0:325	0:5771
+1	5	0	210	136	0	0	9
+0	2	0	0:325	0:5771
+1	5	0	1	1	0	0	9
+0	2	0	0:325	0:5771
+1	5	0	386	254	0	0	9
+
+points cases 5
+name	object	console_x	console_y	console_selected	console_panel	console_pieces[4]	console_width	console_height	console_small_width	console_small_height	console_first	console_last	parcel_x	parcel_y	panel_frames	panel_handle	list_land	picks_index	picks_side	first	last	shown	result	first_call	call_count
+both	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	1672	1083	160	103	4:0	4:8	520	338	2:80	-1	1:0	0	0	3:0	3:4	0:0	0	0	14
+honor clipped	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	1672	1083	160	103	4:0	4:8	285	185	2:80	-1	1:0	0	1	3:0	3:4	0:0	0	14	14
+terror clipped	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	1672	1083	160	103	4:0	4:8	727	477	2:80	-1	1:0	0	2	3:0	3:4	0:0	0	28	14
+small only	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	1672	1083	160	103	4:0	4:8	1200	970	2:80	-1	1:0	0	1	3:0	3:4	0:0	0	42	7
+not a territory	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	1672	1083	160	103	4:0	4:8	520	338	2:80	-1	1:0	1	0	3:0	3:4	0:0	0	49	0
+
+points calls 49
+called	argument_count	result	arguments
+0	3	0	2:0	204	122
+0	3	0	2:0	220	122
+0	3	0	2:0	204	154
+0	3	0	2:0	220	154
+1	2	0	0:6043	-3:0
+2	2	0	0:6043	0
+3	3	0	0:5635	0:6043	-2:0
+0	3	0	2:0	483	128
+0	3	0	2:0	499	128
+0	3	0	2:0	483	160
+0	3	0	2:0	499	160
+1	2	0	0:6043	-3:0
+2	2	0	0:6043	0
+3	3	0	0:5635	0:6043	-2:0
+0	3	0	2:0	4294967265	4294967265
+0	3	0	2:0	4294967281	4294967265
+0	3	0	2:0	4294967265	1
+0	3	0	2:0	4294967281	1
+1	2	0	0:6043	-3:0
+2	2	0	0:6043	0
+3	3	0	0:5635	0:6043	-2:0
+0	3	0	2:0	461	113
+0	3	0	2:0	477	113
+0	3	0	2:0	461	145
+0	3	0	2:0	477	145
+1	2	0	0:6043	-3:0
+2	2	0	0:6043	0
+3	3	0	0:5635	0:6043	-2:0
+0	3	0	2:0	411	261
+0	3	0	2:0	427	261
+0	3	0	2:0	411	293
+0	3	0	2:0	427	293
+1	2	0	0:6043	-3:0
+2	2	0	0:6043	0
+3	3	0	0:5635	0:6043	-2:0
+0	3	0	2:0	503	141
+0	3	0	2:0	519	141
+0	3	0	2:0	503	173
+0	3	0	2:0	519	173
+1	2	0	0:6043	-3:0
+2	2	0	0:6043	0
+3	3	0	0:5635	0:6043	-2:0
+0	3	0	2:0	548	188
+0	3	0	2:0	564	188
+0	3	0	2:0	548	220
+0	3	0	2:0	564	220
+1	2	0	0:6043	-3:0
+2	2	0	0:6043	0
+3	3	0	0:5635	0:6043	-2:0
+
+captions cases 6
+name	object	console_x	console_y	console_selected	console_panel	parcel_x	parcel_y	parcel_name	panel_frames	panel_handle	list_land	first	last	result	first_call	call_count
+centre	0:0	300	200	-1	2:0	520	338	4:0	2:80	-1	1:0	3:0	3:4	1	0	4
+first column	0:0	300	200	-1	2:0	312	206	4:0	2:80	-1	1:0	3:0	3:4	1	4	4
+touches left	0:0	300	200	-1	2:0	311	338	4:0	2:80	-1	1:0	3:0	3:4	1	8	3
+touches right	0:0	300	200	-1	2:0	700	338	4:0	2:80	-1	1:0	3:0	3:4	1	11	3
+touches top	0:0	300	200	-1	2:0	520	205	4:0	2:80	-1	1:0	3:0	3:4	1	14	3
+touches bottom	0:0	300	200	-1	2:0	520	456	4:0	2:80	-1	1:0	3:0	3:4	1	17	3
+
+captions calls 20
+called	argument_count	result	arguments
+0	1	5:0	33
+2	4	0	0	-2:0	-2:0	5:1
+3	7	0	0	209	133	23	11	5:1	5
+1	1	0	5:0
+0	1	5:0	33
+2	4	0	0	-2:0	-2:0	5:1
+3	7	0	0	1	1	23	11	5:1	5
+1	1	0	5:0
+0	1	5:0	33
+2	4	0	0	-2:0	-2:0	5:1
+1	1	0	5:0
+0	1	5:0	33
+2	4	0	0	-2:0	-2:0	5:1
+1	1	0	5:0
+0	1	5:0	33
+2	4	0	0	-2:0	-2:0	5:1
+1	1	0	5:0
+0	1	5:0	33
+2	4	0	0	-2:0	-2:0	5:1
+1	1	0	5:0
+
+selection cases 6
+name	object	console_x	console_y	console_selected	console_panel	console_pieces[4]	console_tick	console_sequence	parcel_x	parcel_y	panel_frames	panel_handle	list_land	frames_count	first	last	result	first_call	call_count
+first	0:0	300	200	0	2:0	2:0	2:0	2:0	2:0	1	4:0	520	338	2:80	-1	1:0	10	3:0	3:4	1	0	6
+last clipped left and above	0:0	300	200	0	2:0	2:0	2:0	2:0	2:0	99	4:0	304	205	2:80	-1	1:0	10	3:0	3:4	1	6	6
+wrap clipped right and below	0:0	300	200	0	2:0	2:0	2:0	2:0	2:0	110	4:0	711	460	2:80	-1	1:0	10	3:0	3:4	1	12	6
+no selection	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	31	4:0	520	338	2:80	-1	1:0	10	3:0	3:4	1	18	0
+touches right	0:0	300	200	0	2:0	2:0	2:0	2:0	2:0	31	4:0	728	338	2:80	-1	1:0	10	3:0	3:4	1	18	0
+touches top	0:0	300	200	0	2:0	2:0	2:0	2:0	2:0	31	4:0	520	184	2:80	-1	1:0	10	3:0	3:4	1	18	0
+
+selection calls 18
+called	argument_count	result	arguments
+0	3	0	2:0	204	122
+0	3	0	2:0	220	122
+0	3	0	2:0	204	154
+0	3	0	2:0	220	154
+1	2	0	0:5564	0
+2	3	0	0:5635	0:5564	-2:0
+0	3	0	2:0	4294967284	4294967285
+0	3	0	2:0	4	4294967285
+0	3	0	2:0	4294967284	21
+0	3	0	2:0	4	21
+1	2	0	0:5564	9
+2	3	0	0:5635	0:5564	-2:0
+0	3	0	2:0	395	244
+0	3	0	2:0	411	244
+0	3	0	2:0	395	276
+0	3	0	2:0	411	276
+1	2	0	0:5564	1
+2	3	0	0:5635	0:5564	-2:0
+
+layers cases 3
+name	object	console_mode	console_grid	console_selected	console_thumb	console_border	panel_thumb	panel_border	first_call	call_count
+mode 0	0:0	0	1:0	1	1:0	1:80	1:4	1:84	0	7
+mode 3	0:0	3	1:0	1	1:0	1:80	1:4	1:84	7	6
+mode 5	0:0	5	1:0	1	1:0	1:80	1:4	1:84	13	7
+
+layers calls 20
+called	argument_count	result	arguments
+0	1	0	0:0
+1	1	0	1:0
+2	1	0	0:0
+3	1	0	0:0
+4	1	0	0:0
+8	1	0	1:80
+9	1	0	0:0
+0	1	0	0:0
+1	1	0	1:0
+2	1	0	0:0
+5	1	0	0:0
+8	1	0	1:80
+9	1	0	0:0
+0	1	0	0:0
+1	1	0	1:0
+2	1	0	0:0
+6	1	0	0:0
+7	1	0	0:0
+8	1	0	1:80
+9	1	0	0:0
+
+fire_frames cases 4
+name	object	console_x	console_y	console_selected	console_panel	console_pieces[4]	console_tick	console_sequence	parcel_x	parcel_y	parcel_owner	parcel_count	parcel_step	panel_frames	panel_handle	list_land	frames_count	first	last	result	first_call	call_count
+low	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	111	4:0	520	338	0	3	7	2:80	-1	1:0	15	3:0	3:4	1	0	7
+high clipped left and above	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	138	4:0	299	201	0	5	5	2:80	-1	1:0	17	3:0	3:4	1	7	7
+maximum clipped right and below	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	294	4:0	709	468	0	10	15	2:80	-1	1:0	18	3:0	3:4	1	14	7
+level three	0:0	300	200	-1	2:0	2:0	2:0	2:0	2:0	99	4:0	490	320	0	15	7	2:80	-1	1:0	15	3:0	3:4	1	21	4
+
+fire_frames calls 25
+called	argument_count	result	arguments
+0	3	0	2:0	204	122
+0	3	0	2:0	220	122
+0	3	0	2:0	204	154
+0	3	0	2:0	220	154
+1	2	0	0:5540	-3:0
+2	2	0	0:5540	0
+3	3	0	0:5635	0:5540	-2:0
+0	3	0	2:0	4294967279	4294967281
+0	3	0	2:0	4294967295	4294967281
+0	3	0	2:0	4294967279	17
+0	3	0	2:0	4294967295	17
+1	2	0	0:5540	-3:0
+2	2	0	0:5540	10
+3	3	0	0:5635	0:5540	-2:0
+0	3	0	2:0	393	252
+0	3	0	2:0	409	252
+0	3	0	2:0	393	284
+0	3	0	2:0	409	284
+1	2	0	0:5540	-3:0
+2	2	0	0:5540	1
+3	3	0	0:5635	0:5540	-2:0
+0	3	0	2:0	174	104
+0	3	0	2:0	190	104
+0	3	0	2:0	174	136
+0	3	0	2:0	190	136
+
+marker_keys cases 6
+name	object	key	console_mode	event_code	result	first_change	change_count
+~ from 0	0:0	1:0	0	126	1	0	1
+~ from 3	0:0	1:0	3	126	1	1	1
+~ from 5	0:0	1:0	5	126	1	2	1
+` from 0	0:0	1:0	0	96	1	3	1
+` from 3	0:0	1:0	3	96	1	4	1
+` from 5	0:0	1:0	5	96	1	5	1
+
+marker_keys changes 6
+buffer	offset	value
+0	5612	0x03
+0	5612	0x05
+0	5612	0x00
+0	5612	0x03
+0	5612	0x05
+0	5612	0x00

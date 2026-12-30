@@ -1,0 +1,94 @@
+open-annihilation reference cases, format 1
+checksum 36f6e8217ad74145
+What the game does in fixed cases, for selection_test.cpp. The rows are fixed evidence of the game's behaviour and are not made again.
+docs/development/testing.md describes the format.
+
+seat cases 5
+answer	game_first_used	game_first_id	game_first_group	game_first_status	game_last_used	game_last_id	game_last_group	game_last_status	game_first_name[8]	game_last_name[8]	root	selected	selected_written	selected_after	first_change	change_count	first_call	call_count
+1	16909060	2557891634	2309737967	3	1	12345678	8	3	79	108	100	110	97	109	101	0	79	108	100	110	97	109	101	0	0:0	0	1	-1	0	21	0	9
+1	16909060	2557891634	2309737967	3	1	12345678	8	3	79	108	100	110	97	109	101	0	79	108	100	110	97	109	101	0	0:0	9	1	-1	21	15	9	9
+0	16909060	2557891634	2309737967	3	1	12345678	8	3	79	108	100	110	97	109	101	0	79	108	100	110	97	109	101	0	0:0	9	1	-1	36	0	18	4
+257	16909060	2557891634	2309737967	3	1	12345678	8	3	79	108	100	110	97	109	101	0	79	108	100	110	97	109	101	0	0:0	0	1	-1	36	0	22	4
+-1	16909060	2557891634	2309737967	3	1	12345678	8	3	79	108	100	110	97	109	101	0	79	108	100	110	97	109	101	0	0:0	-1	0	0	36	0	26	4
+
+seat changes 36
+buffer	offset	value
+0	9220	0x00
+0	9221	0x00
+0	9222	0x00
+0	9223	0x00
+0	9224	0xff
+0	9225	0xff
+0	9226	0xff
+0	9227	0xff
+0	9232	0x00
+0	9233	0x00
+0	9234	0x00
+0	9235	0x00
+0	9297	0x01
+0	9304	0x45
+0	9305	0x6d
+0	9306	0x70
+0	9307	0x74
+0	9308	0x79
+0	9309	0x00
+0	9454	0x00
+1	132	0x00
+0	11668	0x00
+0	11672	0xff
+0	11673	0xff
+0	11674	0xff
+0	11675	0xff
+0	11680	0x00
+0	11745	0x01
+0	11752	0x45
+0	11753	0x6d
+0	11754	0x70
+0	11755	0x74
+0	11756	0x79
+0	11757	0x00
+0	11902	0x00
+1	132	0x00
+
+seat calls 30
+called	argument_count	result	arguments
+0	0	8123
+1	1	369	8123
+3	2	1	2557891634	1
+4	2	0	0:9220	0
+5	0	0
+6	0	0
+7	2	4	4	3
+0	0	8123
+2	1	0	8123
+0	0	8123
+1	1	369	8123
+3	2	1	12345678	1
+4	2	0	0:11668	0
+5	0	0
+6	0	0
+7	2	4	4	3
+0	0	8123
+2	1	0	8123
+0	0	8123
+1	1	369	8123
+0	0	8123
+2	1	0	8123
+0	0	8123
+1	1	369	8123
+0	0	8123
+2	1	0	8123
+0	0	8123
+1	1	369	8123
+0	0	8123
+2	1	0	8123
+
+rejection_updates cases 2
+name	game_phase	game_local	game_enable	game_info0	game_info1	game_info2	game_info3	game_info4	game_info5	game_info6	game_info7	game_info8	game_info9	game_used0	game_id0	game_status0	game_group0	game_index0	game_used1	game_id1	game_status1	game_group1	game_index1	game_used2	game_id2	game_status2	game_group2	game_index2	game_used9	game_id9	game_status9	game_group9	game_index9	game_used10	game_id10	game_status10	game_group10	game_index10	game_sum0_0	game_sum0_1	game_sum0_9	game_sum1_0	game_sum1_1	game_sum1_9	game_sum2_0	game_sum2_1	game_sum2_9	game_sum9_0	game_sum9_1	game_sum9_9	setup_host0	setup_host1	setup_host2	setup_host9	setup_colour0	setup_colour1	setup_colour9	setup_first	setup_last	match	first_call	call_count
+removed_0	0	0	1	1:0	1:156	1:312	1:468	1:624	1:780	1:936	1:1092	1:1248	1:1404	0	4294967295	0	0	0	1	305419889	3	0	1	0	0	0	0	0	1	12345678	3	8	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0:0	0	1
+removed_9	0	0	1	1:0	1:156	1:312	1:468	1:624	1:780	1:936	1:1092	1:1248	1:1404	16909060	2557891634	3	2309737967	0	1	305419889	3	0	1	0	0	0	0	0	0	4294967295	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0:0	1	1
+
+rejection_updates calls 2
+called	argument_count	result	arguments
+0	4	1	4294967295	305419889	-2:0	10
+0	4	1	4294967295	305419889	-2:0	10
