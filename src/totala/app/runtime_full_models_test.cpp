@@ -1295,7 +1295,7 @@ struct Card {
         const std::size_t ground_pass = std::min(scene.list.ground_pass_start, draws.size());
         for (const auto& entry : draws.first(ground_pass))
             stage.emit_draw(inputs, view, entry, executor, frame);
-        stage.emit_shadows(inputs, view, executor, frame);
+        stage.emit_shadows(inputs, view, executor, frame, pool);
         for (const auto& entry : draws.subspan(ground_pass))
             stage.emit_draw(inputs, view, entry, executor, frame);
         stage.drop_emitted_ahead();
@@ -2676,12 +2676,16 @@ void prepared_draws(Scene& scene, bool shared) {
         OA_CHECK(by_serial.rgba == by_threads.rgba);
         OA_CHECK(serial.stage.counts().units == threaded.stage.counts().units);
         OA_CHECK(serial.stage.counts().polygons == threaded.stage.counts().polygons);
+        OA_CHECK(serial.stage.counts().shadows == threaded.stage.counts().shadows);
+        OA_CHECK(serial.stage.counts().culled == threaded.stage.counts().culled);
         OA_CHECK(serial.stage.counts().cleared_regions == threaded.stage.counts().cleared_regions);
         OA_CHECK(serial.stage.error().empty() && threaded.stage.error().empty());
         OA_CHECK(!serial.frame.indices.empty());
         OA_CHECK(serial.stage.counts().emitted_ahead == 0);
+        OA_CHECK(serial.stage.counts().shadows_ahead == 0);
     }
     OA_CHECK(threaded.stage.counts().emitted_ahead > 0);
+    OA_CHECK(threaded.stage.counts().shadows_ahead > 0);
 }
 
 // A list of model draws gathered on drawing threads ahead of the emission
@@ -2693,6 +2697,8 @@ void prepared_draws(Scene& scene, bool shared) {
 // first frame's draws, whose textures are not yet on the pages, are emitted
 // at their places; a later frame's, with the frames and orders the first
 // kept, are emitted ahead and taken, within the strip budget and past it;
+// the units' shadows are emitted on the threads too and joined in their
+// order (ModelStage::emit_shadows);
 // and a list too short to gather emits as before. With shared solid
 // materials too, where every other unit's
 // colour faces take a white cell on its texture's page.

@@ -2064,6 +2064,13 @@ struct EmittedAhead {
     PreparedModelDraw* prepared{};
 };
 
+/// One model's shadow of a frame's shadows (Emitter::shadows): the place of
+/// its draw in the list's draws, and which of the two passes casts it.
+struct ShadowJob {
+    uint32_t at{};
+    bool unfinished_pass{};
+};
+
 /// What the models of one colour set are drawn in.
 struct StageColours {
     Palette palette{};
@@ -2253,6 +2260,11 @@ struct ModelStage::Impl {
     std::vector<EmittedAhead> emitted_ahead;
     /// The places in the list's draws of the draws emit_ahead emits.
     std::vector<uint32_t> ahead_jobs;
+    /// The frame's model shadows, in the order they are emitted.
+    std::vector<ShadowJob> shadow_jobs;
+    /// Those shadows as the drawing threads emitted them (Emitter::shadows_ahead),
+    /// by their place in shadow_jobs, kept with their buffers from frame to frame.
+    std::vector<EmittedAhead> shadows_ahead;
     /// Counts emit_ahead's passes; a draw emitted in another is not taken.
     uint64_t ahead_pass{};
     /// emit_ahead's draws may be taken: from emit_ahead to drop_emitted_ahead.
@@ -2410,6 +2422,75 @@ void keep_orders(ModelStage::Impl& impl, PreparedModelDraw& prepared) {
     }
 }
 
+/// Joins to a frame the batches a drawing thread emitted into a frame of
+/// their own, as their own emission would have joined them there, and adds
+/// what they counted.
+///
+/// @param ahead what the thread emitted
+/// @param[in,out] frame the frame
+/// @param[in,out] counts the stage's counts
+/// @param[in,out] body the stage's body counts
+void append_ahead(
+    const EmittedAhead& ahead, card::CardFrame& frame, ModelStageCounts& counts, BodyLodCounts& body
+) {
+    const auto base = static_cast<card::Index>(frame.vertices.size());
+    const auto first = static_cast<card::Index>(frame.indices.size());
+    frame.vertices.insert(
+        frame.vertices.end(), ahead.batches.vertices.begin(), ahead.batches.vertices.end()
+    );
+    frame.indices.reserve(frame.indices.size() + ahead.batches.indices.size());
+    for (const card::Index index : ahead.batches.indices)
+        frame.indices.push_back(base + index);
+    size_t from = 0;
+    if (!ahead.batches.batches.empty() && !frame.batches.empty()) {
+        // As the first batch would have joined the frame's last
+        // (Emitter::append_batch).
+        card::Batch& last = frame.batches.back();
+        const card::Batch& next = ahead.batches.batches.front();
+        if (last.operation == card::Operation::draw && next.operation == card::Operation::draw &&
+            last.target == next.target && last.page == next.page && last.level == 0 &&
+            next.level == 0 && last.blend == next.blend && last.sampling == next.sampling &&
+            last.scissored == next.scissored && last.keeps_fractions == next.keeps_fractions &&
+            last.scissor.x == next.scissor.x && last.scissor.y == next.scissor.y &&
+            last.scissor.width == next.scissor.width &&
+            last.scissor.height == next.scissor.height &&
+            last.first_index + last.index_count == first + next.first_index) {
+            last.index_count += next.index_count;
+            from = 1;
+        }
+    }
+    for (size_t at = from; at < ahead.batches.batches.size(); ++at) {
+        card::Batch batch = ahead.batches.batches[at];
+        batch.first_index += first;
+        frame.batches.push_back(batch);
+    }
+    const ModelStageCounts& added = ahead.counts;
+    counts.units += added.units;
+    counts.carried += added.carried;
+    counts.projectiles += added.projectiles;
+    counts.debris += added.debris;
+    counts.fragments += added.fragments;
+    counts.polygons += added.polygons;
+    counts.culled += added.culled;
+    counts.strip_quads += added.strip_quads;
+    counts.widest_twist = std::max(counts.widest_twist, added.widest_twist);
+    counts.shadows += added.shadows;
+    counts.meshes_built += added.meshes_built;
+    counts.frames_placed += added.frames_placed;
+    counts.page_uploads += added.page_uploads;
+    counts.target_creations += added.target_creations;
+    counts.blended_layers += added.blended_layers;
+    counts.cleared_regions += added.cleared_regions;
+    counts.shade_fallbacks += added.shade_fallbacks;
+    body.full_mesh_models += ahead.body_counts.full_mesh_models;
+    body.body_lod_models += ahead.body_counts.body_lod_models;
+    body.distance_markers += ahead.body_counts.distance_markers;
+    body.budget_markers += ahead.body_counts.budget_markers;
+    body.full_mesh_vertices += ahead.body_counts.full_mesh_vertices;
+    body.body_lod_vertices += ahead.body_counts.body_lod_vertices;
+    body.shadow_vertices += ahead.body_counts.shadow_vertices;
+}
+
 class Emitter {
   public:
 
@@ -2498,7 +2579,9 @@ class Emitter {
     /// Emits the frame's shadows and composes them.
     ///
     /// @param through_target set to whether the shadow target was used
-    void shadows(bool& through_target);
+    /// @param pool the drawing threads the models' shadows are emitted on;
+    ///     null, or one thread, emits each at its place
+    void shadows(bool& through_target, oa::platform::job_pool::Pool* pool = nullptr);
 
     /// Emits one draw of the list.
     ///
@@ -2921,6 +3004,41 @@ class Emitter {
         const MeshDraw& drawn, const Canvas& surface, card::Blend blend, bool unfinished_pass
     );
     void shadow_of_projectile(const ProjectileDraw& shot, const Canvas& surface);
+
+    /// Tells whether a model's shadow is taken out where its image lies, as an
+    /// unfinished building's is in the shadow target.
+    ///
+    /// @param drawn the model
+    /// @param blend how the silhouettes are laid
+    [[nodiscard]] static bool shadow_cut(const MeshDraw& drawn, card::Blend blend) noexcept {
+        return blend == card::Blend::none && drawn.shadow.shape == ShadowShape::leaning &&
+               drawn.build.has_value();
+    }
+
+    /// Returns a model's height above the ground or water its shadow falls on.
+    ///
+    /// @param drawn the model
+    /// @return the height in map pixels
+    [[nodiscard]] float shadow_altitude(const MeshDraw& drawn) const noexcept {
+        const int32_t receiver = std::max(drawn.shadow.ground, in_.draws->view.sea_level);
+        return static_cast<float>(signed_high_word(drawn.position.y) - receiver);
+    }
+
+    /// Emits the frame's model shadows (ModelStage::Impl::shadow_jobs) on the
+    /// drawing threads, each into batches of its own
+    /// (ModelStage::Impl::shadows_ahead), from what the stage already holds
+    /// alone, as emit_ahead emits the draws: a frame of fewer than
+    /// least_prepared_draws shadows, one of distance bodies, a photo tile and
+    /// one whose vertices' heights are wanted emit none. A shadow that needs
+    /// what only the stage's own emission may change, an aircraft's soft one
+    /// or the solid page not yet made, is left not ready, for its place.
+    ///
+    /// @param surface the battlefield or the shadow target
+    /// @param blend how the silhouettes are laid on it
+    /// @param pool the drawing threads
+    /// @return true when the threads emitted the frame's shadows
+    bool
+    shadows_ahead(const Canvas& surface, card::Blend blend, oa::platform::job_pool::Pool* pool);
     /// Emits a model's shadow as the game casts it (New unit shadows Off):
     /// the processor's silhouette as a frame on the texture pages, one quad
     /// at the shadows' own darkness, over what the list drew before it.
@@ -7455,7 +7573,7 @@ void Emitter::shadow_of_model(
     // An unfinished building's shadow is taken out where its image lies,
     // which the shadow target alone allows; those shadows are drawn in a
     // pass before the others, so that taking one out leaves the others.
-    const bool cut = blend == card::Blend::none && leaning && drawn.build.has_value();
+    const bool cut = shadow_cut(drawn, blend);
     if (cut != unfinished_pass)
         return;
     mesh = &body_mesh(drawn, *mesh);
@@ -7474,8 +7592,7 @@ void Emitter::shadow_of_model(
     // An aircraft's shadow lies where every unit's does, at the ground's
     // place, the bed's under water, as the processor lays it; only its
     // soft edge follows the height above the ground or water under it.
-    const int32_t receiver = std::max(drawn.shadow.ground, in_.draws->view.sea_level);
-    const auto altitude = static_cast<float>(signed_high_word(drawn.position.y) - receiver);
+    const float altitude = shadow_altitude(drawn);
     if (drawn.shadow.softens && altitude > 0 &&
         aircraft_shadow(drawn, surface, shadow_x, shadow_y, altitude))
         return;
@@ -7751,7 +7868,89 @@ bool Emitter::lay_game_picture(
     return true;
 }
 
-void Emitter::shadows(bool& through_target) {
+bool Emitter::shadows_ahead(
+    const Canvas& surface, card::Blend blend, oa::platform::job_pool::Pool* pool
+) {
+    namespace job_pool = oa::platform::job_pool;
+    const auto& jobs = impl_.shadow_jobs;
+    if (pool == nullptr || pool->threads() < 2 || impl_.body_lod_enabled ||
+        in_.vertex_heights != nullptr || whole_photo_tile_ || jobs.size() < least_prepared_draws)
+        return false;
+    const oa::present::scene::Frame& list = *in_.draws;
+    auto& shadows = impl_.shadows_ahead;
+    if (shadows.size() < jobs.size())
+        shadows.resize(jobs.size());
+    const uint32_t threads = std::min(pool->threads(), job_pool::max_threads);
+    if (impl_.thread_scratch.size() < threads)
+        impl_.thread_scratch.resize(threads);
+    if (impl_.thread_emission.size() < threads)
+        impl_.thread_emission.resize(threads);
+    // Each thread rounds as this one does, takes the shadows a run at a
+    // time and leaves the stage as it is: what a shadow counts goes with its
+    // batches to its place.
+    const auto control = oa::base::float_precision::save_float_control();
+    std::atomic<size_t> next{0};
+    job_pool::run_bands(pool, threads, [&](uint32_t band) noexcept {
+        const oa::base::float_precision::FloatControl kept =
+            oa::base::float_precision::save_float_control();
+        oa::base::float_precision::restore_float_control(control);
+        std::string error;
+        for (size_t first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed);
+             first < jobs.size();
+             first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed)) {
+            const size_t end = std::min(jobs.size(), first + prepared_draws_a_run);
+            for (size_t at = first; at < end; ++at) {
+                const MeshDraw& drawn = list.meshes[list.draws[jobs[at].at].index];
+                EmittedAhead& ahead = shadows[at];
+                ahead.ready = false;
+                ahead.past_budget = false;
+                ahead.batches.reset();
+                ahead.counts = {};
+                ahead.body_counts = {};
+                ahead.found.clear();
+                ahead.entry_pages.clear();
+                ahead.prepared = nullptr;
+                // An aircraft's soft shadow is made at its place alone.
+                if (drawn.shadow.softens && shadow_altitude(drawn) > 0)
+                    continue;
+                error.clear();
+                try {
+                    Emitter thread(
+                        impl_,
+                        pages_,
+                        bright_pages_,
+                        ahead.counts,
+                        error,
+                        in_,
+                        view_,
+                        executor_,
+                        ahead.batches,
+                        nullptr,
+                        &impl_.thread_scratch[band],
+                        &impl_.thread_emission[band],
+                        &ahead
+                    );
+                    thread.shadow_of_model(
+                        drawn,
+                        drawn.on_map ? on_map(surface) : surface,
+                        blend,
+                        jobs[at].unfinished_pass
+                    );
+                    // A silhouette reads the solid page alone, which no
+                    // other draw moves.
+                    ahead.ready = error.empty() && ahead.found.empty() && ahead.entry_pages.empty();
+                } catch (...) {
+                    // Refused, or failed as it would at its place: emitted there.
+                    ahead.ready = false;
+                }
+            }
+        }
+        oa::base::float_precision::restore_float_control(kept);
+    });
+    return true;
+}
+
+void Emitter::shadows(bool& through_target, oa::platform::job_pool::Pool* pool) {
     refuse_ahead();
     through_target = false;
     // A frame drawn too far out for shadows draws none, and neither clears
@@ -7802,18 +8001,36 @@ void Emitter::shadows(bool& through_target) {
     // (game_shadow_of_model), and so does a model drawn before the list's
     // ground pass, a 3D feature lying on the ground, which is drawn before
     // these shadows: laid over it, its own would darken its body.
+    const std::span<const WorldDraw> draws(in_.draws->draws);
+    auto& jobs = impl_.shadow_jobs;
+    jobs.clear();
     for (const bool unfinished_pass : {true, false})
-        for (const WorldDraw& entry : in_.draws->draws) {
+        for (size_t at = 0; at < draws.size(); ++at) {
+            const WorldDraw& entry = draws[at];
             if (!in_.new_unit_shadows || entry.kind != WorldDrawKind::model ||
                 entry.index >= in_.draws->meshes.size() || before_ground_pass(*in_.draws, entry))
                 continue;
             const MeshDraw& drawn = in_.draws->meshes[entry.index];
-            if (drawn.shadow.placed || (drawn.on_map && !map_shown()))
+            if (drawn.shadow.placed || (drawn.on_map && !map_shown()) ||
+                shadow_cut(drawn, blend) != unfinished_pass)
                 continue;
-            shadow_of_model(
-                drawn, drawn.on_map ? on_map(surface) : surface, blend, unfinished_pass
-            );
+            jobs.push_back({static_cast<uint32_t>(at), unfinished_pass});
         }
+    // The silhouettes emitted on the drawing threads, each into batches of
+    // its own, are joined to the frame in the order they are emitted here,
+    // so the frame is the same on any number of threads.
+    const bool ahead = shadows_ahead(surface, blend, pool);
+    for (size_t at = 0; at < jobs.size(); ++at) {
+        if (ahead && impl_.shadows_ahead[at].ready) {
+            append_ahead(impl_.shadows_ahead[at], frame_, counts_, body_lod_counts_);
+            ++counts_.shadows_ahead;
+            continue;
+        }
+        const MeshDraw& drawn = in_.draws->meshes[draws[jobs[at].at].index];
+        shadow_of_model(
+            drawn, drawn.on_map ? on_map(surface) : surface, blend, jobs[at].unfinished_pass
+        );
+    }
     if (!through_target)
         return;
     card::Batch compose;
@@ -8115,10 +8332,11 @@ void ModelStage::emit_shadows(
     const ModelFrameInputs& inputs,
     const SceneView& view,
     card::Executor& executor,
-    card::CardFrame& frame
+    card::CardFrame& frame,
+    oa::platform::job_pool::Pool* pool
 ) {
     Emitter emitter(*impl_, pages_, bright_pages_, counts_, error_, inputs, view, executor, frame);
-    emitter.shadows(shadows_through_target_);
+    emitter.shadows(shadows_through_target_, pool);
 }
 
 void ModelStage::emit_ahead(
@@ -8298,64 +8516,8 @@ bool ModelStage::take_emitted_ahead(
         (void)pages_of(use.set).find(use.frame_id, gw::DrawMode::opaque, use.colour_set);
     if (ahead.prepared != nullptr)
         keep_orders(impl, *ahead.prepared);
-    const auto base = static_cast<card::Index>(frame.vertices.size());
-    const auto first = static_cast<card::Index>(frame.indices.size());
-    frame.vertices.insert(
-        frame.vertices.end(), ahead.batches.vertices.begin(), ahead.batches.vertices.end()
-    );
-    frame.indices.reserve(frame.indices.size() + ahead.batches.indices.size());
-    for (const card::Index index : ahead.batches.indices)
-        frame.indices.push_back(base + index);
-    size_t from = 0;
-    if (!ahead.batches.batches.empty() && !frame.batches.empty()) {
-        // As the draw's first batch would have joined the frame's last
-        // (Emitter::append_batch).
-        card::Batch& last = frame.batches.back();
-        const card::Batch& next = ahead.batches.batches.front();
-        if (last.operation == card::Operation::draw && next.operation == card::Operation::draw &&
-            last.target == next.target && last.page == next.page && last.level == 0 &&
-            next.level == 0 && last.blend == next.blend && last.sampling == next.sampling &&
-            last.scissored == next.scissored && last.keeps_fractions == next.keeps_fractions &&
-            last.scissor.x == next.scissor.x && last.scissor.y == next.scissor.y &&
-            last.scissor.width == next.scissor.width &&
-            last.scissor.height == next.scissor.height &&
-            last.first_index + last.index_count == first + next.first_index) {
-            last.index_count += next.index_count;
-            from = 1;
-        }
-    }
-    for (size_t at = from; at < ahead.batches.batches.size(); ++at) {
-        card::Batch batch = ahead.batches.batches[at];
-        batch.first_index += first;
-        frame.batches.push_back(batch);
-    }
-    const ModelStageCounts& added = ahead.counts;
-    counts_.units += added.units;
-    counts_.carried += added.carried;
-    counts_.projectiles += added.projectiles;
-    counts_.debris += added.debris;
-    counts_.fragments += added.fragments;
-    counts_.polygons += added.polygons;
-    counts_.culled += added.culled;
-    counts_.strip_quads += added.strip_quads;
-    counts_.widest_twist = std::max(counts_.widest_twist, added.widest_twist);
-    counts_.shadows += added.shadows;
-    counts_.meshes_built += added.meshes_built;
-    counts_.frames_placed += added.frames_placed;
-    counts_.page_uploads += added.page_uploads;
-    counts_.target_creations += added.target_creations;
-    counts_.blended_layers += added.blended_layers;
-    counts_.cleared_regions += added.cleared_regions;
-    counts_.shade_fallbacks += added.shade_fallbacks;
+    append_ahead(ahead, frame, counts_, impl.body_lod_counts);
     ++counts_.emitted_ahead;
-    BodyLodCounts& body = impl.body_lod_counts;
-    body.full_mesh_models += ahead.body_counts.full_mesh_models;
-    body.body_lod_models += ahead.body_counts.body_lod_models;
-    body.distance_markers += ahead.body_counts.distance_markers;
-    body.budget_markers += ahead.body_counts.budget_markers;
-    body.full_mesh_vertices += ahead.body_counts.full_mesh_vertices;
-    body.body_lod_vertices += ahead.body_counts.body_lod_vertices;
-    body.shadow_vertices += ahead.body_counts.shadow_vertices;
     return true;
 }
 
