@@ -33,12 +33,12 @@
 </p>
 
 **Open Annihilation** is an open-source game engine for playing
-**Total Annihilation** on modern macOS, Windows and Linux, using the game
-data from your own copy of the original game. It also plays part of
-**Total Annihilation: Kingdoms**: skirmishes against the computer, on every
-skirmish map and with all five sides, and the original game's saves. Its
-campaign missions start and run, but only a few have been shown to play
-through to victory. The [roadmap](#roadmap) says what is missing, and
+**Total Annihilation** and **Total Annihilation: Kingdoms** on modern macOS,
+Windows and Linux, using the game data from your own copy of the original
+games. Kingdoms, with its expansion The Iron Plague, joined in version 0.9.14:
+skirmishes with all five sides, both campaigns, saved games shared with the
+original, and network games. It is the younger of the two: the
+[roadmap](#roadmap) says what is still to do, and
 [Kingdoms](docs/kingdoms/README.md) describes each part.
 
 Website: [play.coreprime.net](https://play.coreprime.net/) ·
@@ -51,8 +51,8 @@ the logo. A mod that names its own version text shows that instead, and
 the demo, whose game data names no revision, shows neither.
 
 No game data is included. You need an installed copy of Total Annihilation
-with the 3.1 update, such as the GOG edition. To play Kingdoms, you need an
-installed copy of that game; its GOG edition is the one tested. To explore
+with the 3.1 update, such as the GOG edition, or of Total Annihilation:
+Kingdoms, whose GOG edition is the one tested. Either game is enough. To explore
 the project without the full game, you can use the content of the free Total
 Annihilation demo instead: see [Playing the demo](#playing-the-demo).
 
@@ -127,24 +127,21 @@ Total Annihilation: Kingdoms:
 ## Roadmap
 
 - Completing the rest of Total Annihilation's single-player game.
-- Completing **Total Annihilation: Kingdoms**. Its main menu opens on macOS,
-  Windows, Linux and the iOS simulator, skirmishes run on all 224 skirmish
-  maps, and the original game's skirmish and campaign saves load. Still to
-  do:
+- Completing **Total Annihilation: Kingdoms**. Still to do:
   - **Campaigns:** all 73 missions of the Book of Darien and The Iron Plague
     start, and the engine's own tests win ten of them, each opening the next
-    chapter. The others have not yet been shown to play through to victory,
-    and some missions part from the original within their first ten minutes.
-  - **Skirmishes:** they have not yet been shown to match the original in
-    every battle.
-  - **Films, sound, speech, languages and recordings:** covered so far only by
-    the engine's own tests, on Linux.
-  - **Network play:** still to be tested in full, both between copies of Open
-    Annihilation and with the original game.
-  - **Other platforms:** full skirmishes, missions and saves have been tested
-    on 64-bit PC Linux only. Kingdoms has not been tested on an iPhone, an
-    iPad, a Steam Deck, a Raspberry Pi or a Windows PC (Windows was tested in
-    Wine and virtual machines), nor played by touch or with a controller.
+    chapter. The others have not yet been shown to play through to victory.
+    Left without orders, about one mission in three plays differently from the
+    original within its first ten minutes.
+  - **Skirmishes:** test battles with each side play as the original's do,
+    but not every battle has been shown to.
+  - **Network play:** copies of Open Annihilation have played hour-long
+    matches with each other. With the original game, only short battles of two
+    players have been tested.
+  - **Map packs** from the Library cannot be played in Kingdoms yet.
+  - **Other devices:** Kingdoms has not been played on an iPhone, an iPad, a
+    Steam Deck or a Raspberry Pi, nor in Full 3D on Windows' own graphics
+    drivers. On Windows it has been tested in Wine and in virtual machines.
 
 ## Settings
 
