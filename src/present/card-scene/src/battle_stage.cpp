@@ -415,7 +415,7 @@ void BattleStage::emit(StageInputs& inputs, card::CardFrame& frame) {
             if (!lies_on_sea_bed(draw))
                 emit_draw(draw);
         const std::size_t before = frame.vertices.size();
-        models_.emit_shadows(inputs.models, view, executor_, frame);
+        models_.emit_shadows(inputs.models, view, executor_, frame, inputs.pool);
         vertices_.shadows += frame.vertices.size() - before;
         if (hook.surface)
             hook.surface(hook.context, frame);

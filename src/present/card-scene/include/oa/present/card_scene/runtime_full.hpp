@@ -726,17 +726,25 @@ class ModelStage {
     /// in list order. Below the list's full shadow level the darkness is
     /// that much of a half; at level 0 nothing is emitted, the target
     /// neither cleared nor composed. This function is the extension point a
-    /// later "better shadows" option replaces.
+    /// later "better shadows" option replaces. A frame of at least 64 model
+    /// shadows emits them on the drawing threads, each into batches of its
+    /// own, from what the stage already holds alone, and joins them in the
+    /// order they are emitted in, so the frame is the same on any number of
+    /// threads; an aircraft's soft shadow, and every shadow of a frame of
+    /// distance bodies or of a photo tile, is emitted at its place.
     ///
     /// @param inputs the frame's list and state
     /// @param view the frame's view
     /// @param[in,out] executor the executor the target and pages are made on
     /// @param[in,out] frame the command list the batches are appended to
+    /// @param pool the drawing threads; null, or one thread, emits each
+    ///     shadow at its place
     void emit_shadows(
         const ModelFrameInputs& inputs,
         const SceneView& view,
         card::Executor& executor,
-        card::CardFrame& frame
+        card::CardFrame& frame,
+        oa::platform::job_pool::Pool* pool = nullptr
     );
 
     /// Emits one draw of the list: a unit or 3D feature, a projectile, a

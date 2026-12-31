@@ -2973,7 +2973,12 @@ what only the game can do. `report_update_handoff` and
   list's draws before its ground pass, before the rest, or
   straight into the battlefield where the target cannot be made
   (`emit_shadows`, the extension point a later better-shadows option
-  replaces); a 3D feature lying on the ground, drawn before them, casts
+  replaces); a frame of at least 64 model shadows emits the silhouettes
+  on the drawing threads, each into batches of its own, from what the
+  stage already holds alone, and joins them to the frame in the order
+  they are emitted in, an aircraft's soft shadow emitted at its place, so
+  the frame is the same on any number of threads (`shadows_ahead`); a 3D
+  feature lying on the ground, drawn before them, casts
   the game's own shadow with its draw instead; with New unit shadows off
   (`ModelFrameInputs::new_unit_shadows`) the target is left empty: each shot casts its shadow sprite just before
   its draw, and each unit and 3D feature the game's own shadow, the silhouette
