@@ -134,10 +134,7 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     runtime.panels->played = played;
     runtime.sound->prepare_menu();
     runtime.menu = std::make_unique<MenuInput>(
-        runtime.root,
-        runtime.demo ? runtime.store.get() : nullptr,
-        runtime.panels.get(),
-        runtime.sound.get()
+        runtime.root, runtime.demo, runtime.panels.get(), runtime.sound.get()
     );
     if (runtime.options_installed)
         runtime.menu->enable_options();
@@ -179,7 +176,7 @@ void bind_caller(Runtime& runtime) {
             };
     }
     runtime.menu =
-        std::make_unique<MenuInput>(root, nullptr, nullptr, runtime.sound.get(), false, true);
+        std::make_unique<MenuInput>(root, false, nullptr, runtime.sound.get(), false, true);
 }
 
 } // namespace runtime_calls
@@ -250,25 +247,21 @@ unnamed_user_folder(const std::optional<std::filesystem::path>& preferences_file
                             : oa::platform::preferences::default_user_folder();
 }
 
-std::filesystem::path player_saves_folder(const Runtime& runtime, std::string_view game_id) {
+std::filesystem::path player_saves_folder(const Runtime& runtime) {
     const std::filesystem::path saves{std::string(oa::platform::application().saves_folder)};
     if (runtime.launch != nullptr && runtime.launch->user_folder &&
         !runtime.launch->user_folder->empty())
         return *runtime.launch->user_folder / saves;
     const auto files =
         unnamed_user_folder(runtime.launch ? runtime.launch->preferences_file : std::nullopt);
-    return files / std::string(game_id) / saves;
+    const auto& game = oa::platform::kingdoms();
+    return files / std::string(runtime.demo ? game.demo_bundle_id : game.id) / saves;
 }
 
 std::filesystem::path campaign_players_folder(const Runtime& runtime) {
     if (!runtime.profiles.empty())
         return runtime.profiles / "SavedGames";
-    const auto& game = oa::platform::kingdoms();
-    // The demo counts its saves in its own folder (demo.cpp), so `--user-folder` moves only
-    // the full game's.
-    return runtime.demo ? oa::platform::preferences::default_user_folder() / game.demo_bundle_id /
-                              oa::platform::application().saves_folder
-                        : player_saves_folder(runtime, game.id);
+    return player_saves_folder(runtime);
 }
 
 } // namespace runtime_calls
@@ -459,7 +452,7 @@ void main_menu(Runtime& runtime) {
     const int32_t x = runtime.menu ? runtime.menu->pointer_x() : 0;
     const int32_t y = runtime.menu ? runtime.menu->pointer_y() : 0;
     runtime.menu = std::make_unique<MenuInput>(
-        runtime.root, nullptr, runtime.panels.get(), runtime.sound.get()
+        runtime.root, runtime.demo, runtime.panels.get(), runtime.sound.get()
     );
     if (runtime.options_installed)
         runtime.menu->enable_options();

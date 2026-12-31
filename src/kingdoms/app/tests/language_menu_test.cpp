@@ -477,7 +477,7 @@ int main() {
             }
         }
         try {
-            oa::kingdoms::app::MenuInput menu(root, &store);
+            oa::kingdoms::app::MenuInput menu(root);
             if (std::strcmp(stem, "mainmenu1") == 0) {
                 menu.handle({oa::kingdoms::app::MenuEvent::Kind::move, 121, 298});
                 OA_CHECK(menu.help_text() == machine);

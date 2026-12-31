@@ -343,26 +343,26 @@ picture, input and font readers, displays `v2.0 Demo` and leaves online
 extensions inactive. Play an Opponent explains on the help line what the
 full game adds. Moving the pointer restores the usual help.
 
-Play the Machine opens the loose map under `maps/`. Play the Adventure
-opens the Book of Darien in chapter order, including chapters whose map
-header has `ismission=0`. Both read the standard units, sides, movement
-classes, build menus, map descriptions, terrain and computer profiles.
-The available sides have a loaded commander. Only loaded units count in
-mission lists and profile entries. The menu reports what loaded. Neither can
-be played yet.
+Play the Machine opens the battle room on the demo's one map, The Pits of
+Namtar, with its four sides. The demo's `BattleMenuSingle.gui` has no
+Crusades Balance, so its battles play the standard units. Play the Adventure
+opens the player's name and the Book of Darien, whose four missions follow
+each other as they are won. Its word list does not name the book, so the
+name is written for it. A computer profile's units that the demo does not
+hold are passed over.
 
-Options shows the demo language and the number of demo saves. Only the
-demo reads `kingdoms-demo/preferences.conf` under the preferences folder
-and lists `kingdoms-demo/Saves` under the player folder. Neither the menu
-nor the checks write settings or saved games into those player folders.
-The demo cannot save or load a game yet.
+Options, saving and loading work as in the full game. The demo keeps its
+own settings, `kingdoms-demo/preferences.conf` under the preferences folder,
+and its own saved games, `kingdoms-demo/Saves` in the player's Open
+Annihilation folder.
 
 Set `OA_KINGDOMS_DEMO_DIR` when configuring tests to the folder holding
 `demo.hpi` or its distribution with `files/TA_Kingdoms_Demo` inside.
-`kingdoms-app-demo` checks missing and damaged files with a small map
-and a one-chapter campaign. `kingdoms-app-demo-data` checks the selections,
-the four chapters, absent units, the separate player files in a scratch
-home and the other archives left out. `native-kingdoms-demo` checks the installed archive's size and
+`kingdoms-app-demo` checks the opponent notice. `kingdoms-app-demo-data`
+checks what the demo holds and leaves out, that no other archive mounts, and
+that Play the Machine opens the battle room. `native-kingdoms-demo-play`
+plays a battle and the first mission, saves it and loads the save.
+`native-kingdoms-demo` checks the installed archive's size and
 digest, starts the game headless and compares the menu before and after
 the opponent button is pressed.
 

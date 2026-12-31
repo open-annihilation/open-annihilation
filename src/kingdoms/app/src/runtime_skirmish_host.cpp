@@ -61,7 +61,7 @@ namespace {
 /// Binds the desktop to the current setup page, preserving the pointer when pages change.
 void bind_setup(Runtime& runtime) {
     auto menu = std::make_unique<MenuInput>(
-        runtime.skirmish->panel(), nullptr, nullptr, runtime.sound.get(), false, true
+        runtime.skirmish->panel(), false, nullptr, runtime.sound.get(), false, true
     );
     menu->hold_caret();
     if (runtime.skirmish->page() == setup::Page::room)
@@ -135,7 +135,7 @@ bool open_setup(Runtime& runtime, std::string_view name) {
                       : name == "viewmap"        ? setup::Page::view_map
                       : name == "playerdialogue" ? setup::Page::players
                                                  : setup::Page::room;
-    runtime.player_profiles.folder = player_saves_folder(runtime, oa::platform::kingdoms().id);
+    runtime.player_profiles.folder = player_saves_folder(runtime);
     if (page != setup::Page::room && !runtime.caller &&
         !open_caller(
             runtime,
@@ -148,7 +148,7 @@ bool open_setup(Runtime& runtime, std::string_view name) {
     const auto& current = page == setup::Page::players ? runtime.player_profiles.current
                           : page == setup::Page::room  ? runtime.setup_battle->map
                                                        : runtime.network_map;
-    if (runtime.demo || !runtime.skirmish->open(page, current)) {
+    if (!runtime.skirmish->open(page, current)) {
         fail(runtime, "Could not open " + std::string(name) + ".");
         return false;
     }

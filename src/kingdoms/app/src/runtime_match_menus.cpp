@@ -86,7 +86,7 @@ bool open_panel(
     if (!runtime.covered_menu)
         runtime.covered_menu = std::move(runtime.menu);
     runtime.menu =
-        std::make_unique<MenuInput>(runtime.panel_root, nullptr, nullptr, runtime.sound.get());
+        std::make_unique<MenuInput>(runtime.panel_root, false, nullptr, runtime.sound.get());
     // A battle room is drawn on every frame, and the caret of its line of talk blinks.
     if (runtime.in_room && !runtime.war_room_launch_active)
         runtime.menu->wake_caret();
@@ -170,7 +170,7 @@ void close_panel(Runtime& runtime) {
         runtime.in_room = false;
         end_room(runtime);
         runtime.covered_menu = std::make_unique<MenuInput>(
-            runtime.root, nullptr, runtime.panels.get(), runtime.sound.get()
+            runtime.root, runtime.demo, runtime.panels.get(), runtime.sound.get()
         );
         if (runtime.options_installed)
             runtime.covered_menu->enable_options();
@@ -184,7 +184,7 @@ void close_panel(Runtime& runtime) {
 void enter_panel(Runtime& runtime) {
     auto& panels = *runtime.panels;
     runtime.covered_menu = std::move(runtime.menu);
-    runtime.menu = std::make_unique<MenuInput>(*panels.root, nullptr, nullptr, runtime.sound.get());
+    runtime.menu = std::make_unique<MenuInput>(*panels.root, false, nullptr, runtime.sound.get());
 }
 
 } // namespace runtime_calls

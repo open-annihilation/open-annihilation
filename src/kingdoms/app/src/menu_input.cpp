@@ -14,7 +14,6 @@
 #include "game_sound.hpp"
 
 #include "campaign.hpp"
-#include "demo.hpp"
 #include "loading.hpp"
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"
@@ -311,7 +310,7 @@ struct MenuInput::Records {
     menu::MenuSession local{};
     menu::MenuSession* session{&local};
     bool quit{false};
-    const oa::AssetStore* demo{};
+    bool demo{};
     ui::screens_dialogs::Screen* modal{};
     MenuInput* requester{};
     std::string notice{};
@@ -748,12 +747,10 @@ struct MenuInput::Records {
             action = MenuAction::join;
             return;
         }
-        if (demo && !same_name(name, "Credits")) {
-            notice = demo_choice(*demo, name, reports);
-            if (!notice.empty()) {
-                reports.push_back(notice);
-                return;
-            }
+        if (demo && same_name(name, "PlayPlayer")) {
+            notice = "The full game adds LAN and Internet play, more maps and longer campaigns.";
+            reports.push_back(notice);
+            return;
         }
         // Exit on a battle menu opens that menu's question. Only the main menu ends the game.
         if (same_name(name, "Exit") && !main_menu) {
@@ -1945,7 +1942,7 @@ int32_t MenuInput::unit_group_shift() const {
 
 MenuInput::MenuInput(
     const oa::formats::gui::Widget& root,
-    const oa::AssetStore* demo,
+    bool demo,
     menu::MenuSession* owner,
     GameSound* sound,
     bool adventure,
@@ -2311,7 +2308,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
     });
     if (where == root.children.end() || products.empty())
         return {};
-    auto desktop = std::make_unique<MenuInput>(root, nullptr, nullptr, playback);
+    auto desktop = std::make_unique<MenuInput>(root, false, nullptr, playback);
     auto& records = *desktop->records_;
     const auto index = static_cast<size_t>(where - root.children.begin());
     const auto panel_ref = records.controls.at(index).window;
@@ -2556,7 +2553,7 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
         auto& panel = open.root;
         if (!same_name(panel.name.text, "F2Menu"))
             throw std::runtime_error("The battle menu has no F2Menu dialog.");
-        open.result = std::make_unique<MenuInput>(panel, nullptr, nullptr, open.playback);
+        open.result = std::make_unique<MenuInput>(panel, false, nullptr, open.playback);
         auto& r = *open.result->records_;
         r.place_dialog(panel, open.game, open.settings, open.frame, open.buttons);
         open.result->stand_over(std::move(open.beneath));
@@ -2632,7 +2629,7 @@ std::unique_ptr<MenuInput> MenuInput::open_exit_menu(
         throw std::runtime_error(error);
     if (!same_name(root.name.text, "ChooseExitMenu"))
         throw std::runtime_error("The exit menu has no ChooseExitMenu dialog.");
-    auto result = std::make_unique<MenuInput>(root, nullptr, nullptr, owner.playback);
+    auto result = std::make_unique<MenuInput>(root, false, nullptr, owner.playback);
     result->stand_over(open_sounds());
     auto& r = *result->records_;
     r.battle_cursor = &cursor;
@@ -3067,7 +3064,7 @@ void MenuInput::update_unit_menu(
     const Orders& orders,
     GameSound* playback
 ) {
-    auto desktop = std::make_unique<MenuInput>(root, nullptr, nullptr, playback);
+    auto desktop = std::make_unique<MenuInput>(root, false, nullptr, playback);
     auto& records = *desktop->records_;
     if (active)
         desktop->cards_ = std::move(active->cards_);

@@ -195,7 +195,11 @@ bool tdf_load_campaign_list(
         auto file = path.substr(path.find_last_of("/\\") + 1);
         if ((suppressed && file != darien) || file == "ipalt.tdf" || (!expansion && file == plague))
             continue;
-        books.push_back({file, language::translate(&words, file.c_str()), {}});
+        std::string title = language::translate(&words, file.c_str());
+        // The demo's word list does not name its book.
+        if (file == darien && title == file)
+            title = "Book of Darien";
+        books.push_back({file, std::move(title), {}});
     }
     std::stable_sort(books.begin(), books.end(), [](const auto& left, const auto& right) {
         return oa::formats::tdf::compare_nocase(left.title.c_str(), right.title.c_str()) < 0;

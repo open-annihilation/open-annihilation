@@ -575,7 +575,7 @@ bool open_playback_menu(Runtime& runtime) {
     }
     // The session owner sits between the asset store and the mixer.
     runtime.menu =
-        std::make_shared<MenuInput>(runtime.panel_root, nullptr, nullptr, runtime.sound.get());
+        std::make_shared<MenuInput>(runtime.panel_root, false, nullptr, runtime.sound.get());
     if (!runtime.covered_menu)
         runtime.covered_menu = runtime.menu;
     runtime.dialog = Destination::pause;

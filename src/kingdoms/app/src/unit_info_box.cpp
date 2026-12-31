@@ -33,7 +33,7 @@ UnitInfoBox::UnitInfoBox(
 )
     : root_(read(store, width, height)),
       desk_(root_, width, height, sizeof(ui::hud::UnitInfoDialog)),
-      input_(root_, nullptr, nullptr, sound, false, true) {
+      input_(root_, false, nullptr, sound, false, true) {
     input_.stand_over(std::move(beneath));
 }
 

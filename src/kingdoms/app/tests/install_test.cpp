@@ -374,7 +374,7 @@ void campaign_clicks(const std::filesystem::path& folder) {
     game.open(home);
     std::filesystem::remove_all(home);
     game.key('a');
-    MenuInput menu(game.root, nullptr, nullptr, nullptr, true);
+    MenuInput menu(game.root, false, nullptr, nullptr, true);
     menu.handle({Kind::move, 500, 375});
     OA_CHECK(menu.take_choice().empty());
     menu.handle({Kind::press, 500, 375});

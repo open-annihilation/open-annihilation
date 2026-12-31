@@ -98,7 +98,6 @@ does, the two were compared tick by tick.
 
 ## What is not available yet
 
-- Map packs from the Library cannot be played.
 - **New unit shadows** has no effect in Kingdoms. **Sun shadows** need a
   graphics pack that holds a sun for the map, and show only while the view
   is turned.

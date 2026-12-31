@@ -256,7 +256,7 @@ out stays as it was, also after **Restore defaults**.
 **Interface size** offers 150% in Kingdoms whatever you chose for the modern
 fonts. **Enable developer mode** is Kingdoms' own switch: while it is on, the
 Library reads [a registry you are building](downloads.md#a-registry-you-are-building).
-Kingdoms has no hacks, so it lists none. **Game Content** lists Kingdoms' own files, and
+Kingdoms lists only the hacks it has. **Game Content** lists Kingdoms' own files, and
 **Look** set to Classic writes in Kingdoms' own fonts. Under **Replays**, **Record my games** also decides whether Kingdoms keeps
 [a recording](kingdoms/recordings.md) of your network games.
 

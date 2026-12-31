@@ -63,25 +63,9 @@ const oa::data::input_actions::Action* action_for_word(std::string_view word) {
 // holds MOVE; UNLOAD comes before LOAD, which it holds; the tabs are last,
 // ORDERS then BUILD.
 constexpr std::string_view kTrialOrder[] = {
-    "FIREORD",
-    "MOVEORD",
-    "ONOFF",
-    "CLOAK",
-    "REPEAT",
-    "PAUSE",
-    "MOVE",
-    "STOP",
-    "ATTACK",
-    "BLAST",
-    "DEFEND",
-    "REPAIR",
-    "PATROL",
-    "RECLAIM",
-    "CAPTURE",
-    "UNLOAD",
-    "LOAD",
-    "ORDERS",
-    "BUILD",
+    "FIREORD", "MOVEORD", "ONOFF", "CLOAK",  "REPEAT", "PAUSE",  "MOVE",
+    "STOP",    "ATTACK",  "BLAST", "DEFEND", "REPAIR", "PATROL", "RECLAIM",
+    "CAPTURE", "UNLOAD",  "LOAD",  "ORDERS", "BUILD",
 };
 
 } // namespace

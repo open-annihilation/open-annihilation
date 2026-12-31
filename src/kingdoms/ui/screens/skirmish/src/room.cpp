@@ -418,6 +418,11 @@ struct Room::State {
             if (i == watching || i == status || (i == script && !local))
                 continue;
             auto* w = find_deep(root, option_names[i]);
+            // The demo's room has no Crusades Balance, as it has no Crusades units.
+            if (!w && option_names[i] == "CrusadesBalance") {
+                rules.crusades_balance = 0;
+                continue;
+            }
             if (!w || (i == limit && !slider.bind(*w)))
                 return false;
             auto& window = i == limit ? slider.units.window : pictures[i];

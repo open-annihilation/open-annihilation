@@ -225,14 +225,15 @@ class MenuInput {
     /// boxes; HelpText is the help line.
     ///
     /// @param root the screen's first control
-    /// @param demo the demo's files for the life of this menu, null for the full game
+    /// @param demo whether this is the demo's menu, whose Play an Opponent only
+    ///     says what the full game adds
     /// @param owner the game's panel and movie services, if attached
     /// @param sound session mixer, null for control inspection
     /// @param adventure whether this is a campaign panel
     /// @param setup true when the setup owner handles child activations
     explicit MenuInput(
         const oa::formats::gui::Widget& root,
-        const oa::AssetStore* demo = nullptr,
+        bool demo = false,
         menu::MenuSession* owner = nullptr,
         GameSound* sound = nullptr,
         bool adventure = false,

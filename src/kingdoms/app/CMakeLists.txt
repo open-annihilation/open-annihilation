@@ -10,12 +10,12 @@
 # no screen of Open Annihilation's over the game (src/runtime_game_surface_none.cpp).
 if(OA_BUILD_PLATFORM)
   add_library(oa-kingdoms-app src/runtime.cpp src/runtime_access_draw.cpp src/extensions.cpp src/menu_controls.cpp
-    src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp
+    src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp
     src/library_offers.cpp src/runtime_game_surface.cpp src/screen_keys.cpp src/key_table.cpp
     src/classic_fonts.cpp src/runtime_fark.cpp src/runtime_photo.cpp src/runtime_photo_capture.cpp)
 else()
   add_library(oa-kingdoms-app src/runtime.cpp src/runtime_access_draw_none.cpp src/extensions.cpp src/menu_controls.cpp
-    src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp
+    src/menu_input.cpp src/input_script.cpp src/window_none.cpp
     src/runtime_game_surface_none.cpp src/runtime_fark_none.cpp src/runtime_photo_none.cpp)
 endif()
 # The runtime's jobs, one file each, as the other game's runtime is split.
@@ -1176,6 +1176,12 @@ if(BUILD_TESTING)
         $<TARGET_FILE:oa-game> --game kingdoms --game-dir "${oa_kingdoms_demo}"
         --headless-check --skip-intro --mute)
       set_tests_properties(native-kingdoms-demo PROPERTIES TIMEOUT 120)
+      add_test(NAME native-kingdoms-demo-play COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_demo_play.py"
+        --native $<TARGET_FILE:oa-game> --demo "${oa_kingdoms_demo}")
+      set_tests_properties(native-kingdoms-demo-play PROPERTIES TIMEOUT 300
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy"
+        ENVIRONMENT_MODIFICATION "PYTHONUTF8=set:1")
     endif()
     # The game as these checks start it, and without a window.
     set(oa_kingdoms_game $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)

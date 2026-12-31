@@ -133,7 +133,7 @@ void follow_interface_language(Runtime& runtime) {
         const MenuEvent pointer{MenuEvent::Kind::move, menu->pointer_x(), menu->pointer_y()};
         menu = std::make_shared<MenuInput>(
             main ? runtime.root : runtime.panel_root,
-            nullptr,
+            main && runtime.demo,
             main ? runtime.panels.get() : nullptr,
             runtime.sound.get()
         );

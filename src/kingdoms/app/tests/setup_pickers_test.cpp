@@ -132,7 +132,7 @@ struct World {
         OA_CHECK(runtime.skirmish->open(setup::Page::room));
         // The desktop the room's own controls and the battle take input from.
         runtime.menu = std::make_shared<app::MenuInput>(
-            runtime.skirmish->panel(), nullptr, nullptr, runtime.sound.get(), false, true
+            runtime.skirmish->panel(), false, nullptr, runtime.sound.get(), false, true
         );
         runtime.menu->bind_skirmish(runtime.setup_battle->rules);
         runtime.in_setup = true;

@@ -380,7 +380,7 @@ void write_report(const Runtime& runtime) {
     if (!runtime.intro_played && !runtime.intro_after_pages)
         std::cout << "The intro is not played.\n";
     if (runtime.demo)
-        std::cout << "The demo can load skirmish and campaign data. The full game adds more "
+        std::cout << "The demo plays one skirmish map and four missions. The full game adds more "
                      "maps, missions, units and multiplayer.\n";
     else
         std::cout << "The main menu shows its background picture, its controls and the pointer. "

@@ -464,8 +464,9 @@ std::filesystem::path
 unnamed_user_folder(const std::optional<std::filesystem::path>& preferences_file);
 
 /// The folder the player's saved games are kept in: Saves in the folder `--user-folder` named,
-/// else Saves in the game's own folder inside the player's Open Annihilation folder.
-std::filesystem::path player_saves_folder(const Runtime& runtime, std::string_view game_id);
+/// else Saves in the game's own folder inside the player's Open Annihilation folder. The demo has a
+/// folder of its own there.
+std::filesystem::path player_saves_folder(const Runtime& runtime);
 
 /// The folder with one folder for each player, for the campaigns' progress and saved chapters.
 /// It is the saved games' folder, the demo's own in the demo, or the one a launch isolates.

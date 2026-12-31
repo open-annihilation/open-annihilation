@@ -580,7 +580,7 @@ void panel_constructors_and_movie_pauses() {
         };
         OA_CHECK(refresh(false).empty());
         const auto root = main_menu();
-        MenuInput input(root, nullptr, &panels);
+        MenuInput input(root, false, &panels);
         const auto choose = [&](int x, int y) {
             (void)input.handle(press(x, y));
             (void)input.handle(release(x, y));
@@ -736,7 +736,7 @@ void setup_buttons() {
         auto button = control(gui::Kind::button, name, 10, 10, 21, 22, 2, 3, {}, "");
         button.hittable = 1;
         root.children = {button};
-        MenuInput menu(root, nullptr, nullptr, nullptr, false, true);
+        MenuInput menu(root, false, nullptr, nullptr, false, true);
         (void)menu.handle(press(18, 18));
         const auto down = menu.take_setup_child();
         (void)menu.handle(release(18, 18));
@@ -812,7 +812,7 @@ void information_request() {
 
 void each_choice_opens_its_screen() {
     oa::kingdoms::ui::screens_mainmenu::MenuSession owner;
-    MenuInput menu(main_menu(), nullptr, &owner);
+    MenuInput menu(main_menu(), false, &owner);
     (void)menu.handle(press(553, 434));
     (void)menu.handle(release(553, 434));
     OA_CHECK(menu.take_choice() == "Options");

@@ -177,7 +177,7 @@ void bind_adventure(Runtime& runtime) {
             std::min(runtime.panel_root.children.size(), state.root.children.size());
         runtime.panel_root = state.root;
         auto menu = std::make_unique<MenuInput>(
-            runtime.panel_root, nullptr, nullptr, runtime.sound.get(), true
+            runtime.panel_root, false, nullptr, runtime.sound.get(), true
         );
         // Rebuilding the visible rows must not restart the caret's blink or lose focus.
         if (same_choice) {
