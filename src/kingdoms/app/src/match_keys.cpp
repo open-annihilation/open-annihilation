@@ -61,6 +61,11 @@ constexpr CommandAction command_actions[] = {
     {"UnitCommand Load", "order.load"},
     {"UnitCommand Unload", "order.unload"},
     {"UnitCommand ToggleCloak", "order.cloak"},
+    {"UnitCommand Heal", "order.heal"},
+    {"UnitCommand Clear", "order.clear"},
+    {"UnitCommand ToggleGateOpen", "order.gate"},
+    {"UnitCommand PrimaryWeapon", "order.first-weapon"},
+    {"UnitCommand SecondaryWeapon", "order.second-weapon"},
     // It readies a unit's third weapon, as the D-gun's key arms the commander's.
     {"UnitCommand SpecialWeapon", "order.dgun"},
     {"SelfDestruct", "order.self-destruct"},
@@ -78,20 +83,30 @@ constexpr CommandAction command_actions[] = {
     {"SelectUnitsOnScreen", "select.on-screen"},
     {"SelectAllUnitsSelectedType", "select.same-type"},
     {"SelectUnitsOnScreenSelectedType", "pointer.select-type-on-screen"},
+    {"SaveGame", "game.save"},
+    {"LoadGame", "game.load"},
+    {"DiplomacyMenu", "game.diplomacy"},
+    {"NetScorecard", "game.scorecard"},
+    {"Briefing", "game.briefing"},
+    {"UnitInfo", "game.unit-card"},
+    {"FullScreenRadar", "game.full-map"},
+    {"fsr", "game.full-map"},
 };
 
-/// A command that takes a number, the action's id up to the number, and the
-/// highest number an action has.
+/// A command that takes a number, the action's id up to the number, the highest
+/// number an action has, and the word the command has after the number.
 struct NumberedAction {
     std::string_view command{};
     std::string_view action{};
     int32_t most{};
+    std::string_view after{};
 };
 
 constexpr NumberedAction numbered_actions[] = {
-    {"CreateSquad", "group.assign-", 9},
-    {"RetrieveSquad", "group.select-", 9},
-    {"RetrieveSquadAdd", "group.add-", 9},
+    {"CreateSquad", "group.formation-", 10, "formation"},
+    {"CreateSquad", "group.assign-", 10},
+    {"RetrieveSquad", "group.select-", 10},
+    {"RetrieveSquadAdd", "group.add-", 10},
     {"MapBookmarkStore", "camera.bookmark-set-", 4},
     {"MapBookmarkRetrieve", "camera.bookmark-go-", 4},
 };
@@ -164,9 +179,10 @@ std::string action_of(std::string_view text) {
     }
     const auto number = take_word(rest);
     for (const auto& known : numbered_actions)
-        if (same_name(known.command, command) && number.size() == 1 && number[0] >= '1' &&
-            number[0] <= '0' + known.most)
-            return std::string(known.action) + std::string(number);
+        for (int32_t one = 1; one <= known.most; ++one)
+            if (same_name(known.command, command) && number == std::to_string(one) &&
+                (known.after.empty() || same_name(known.after, rest)))
+                return std::string(known.action) + std::string(number);
     return {};
 }
 
@@ -182,7 +198,8 @@ std::string plain_command(std::span<const TableRow> rows, std::string_view actio
     for (const auto& known : numbered_actions)
         if (action.starts_with(known.action))
             return std::string(known.command) + ' ' +
-                   std::string(action.substr(known.action.size()));
+                   std::string(action.substr(known.action.size())) +
+                   (known.after.empty() ? "" : ' ' + std::string(known.after));
     for (const auto& row : rows)
         if (const auto words = selected_words(row.text); row.action == action && !words.empty())
             return std::string(select_command) + ' ' + std::string(words);
@@ -194,6 +211,16 @@ bool starts_action(input::Phase phase) {
     return phase == input::Phase::pressed || phase == input::Phase::repeated ||
            phase == input::Phase::double_press || phase == input::Phase::held;
 }
+
+/// @param fed what the dispatcher made
+/// @return the first action that started, or empty
+std::string_view first_action(const input::Fed& fed) {
+    for (const auto& event : fed.events)
+        if (starts_action(event.phase))
+            return event.action;
+    return {};
+}
+
 } // namespace
 
 std::optional<input::Chord> table_chord(int32_t code) {
@@ -270,11 +297,57 @@ bool held_key(int32_t code, input::AsyncKeyState state, void* context) {
     return input::control_key_down(static_cast<int32_t>(control), state, context);
 }
 
-void BattleKeyboard::update(int32_t keycode, bool down) noexcept {
+namespace {
+
+/// Returns the position a key code has on a US keyboard, or 0 for a code with none.
+uint16_t us_position(int32_t keycode) {
+    constexpr uint16_t last_position = 0xe7;
+    const auto& us = input::KeyboardMap::us();
+    for (uint16_t position = 1; position <= last_position; ++position)
+        if (us.event_key_code(position) == static_cast<uint32_t>(keycode))
+            return position;
+    // A key that prints nothing carries its position in its code.
+    constexpr uint32_t position_code = 0x40000000, position_bits = 0x1ff;
+    const auto code = static_cast<uint32_t>(keycode);
+    return (code & position_code) != 0 ? static_cast<uint16_t>(code & position_bits) : uint16_t{0};
+}
+
+} // namespace
+
+void BattleKeyboard::update(int32_t keycode, bool down, uint16_t scancode) noexcept {
     static_assert(std::size(device_keys) == std::tuple_size_v<decltype(pressed)>);
     for (std::size_t i = 0; i < pressed.size(); ++i)
         if (device_keys[i].code == keycode)
             pressed[i] = down;
+    const uint16_t place = scancode != 0 ? scancode : us_position(keycode);
+    if (place != 0 && place < places_.size())
+        places_[place] = down;
+}
+
+void BattleKeyboard::hold_touch(bool shift, bool control) noexcept {
+    touch_shift_ = shift;
+    touch_control_ = control;
+}
+
+uint8_t BattleKeyboard::modifiers() const noexcept {
+    uint8_t held = 0;
+    const auto add = [&](bool down, input::Modifier modifier) {
+        if (down)
+            held = static_cast<uint8_t>(held | modifier);
+    };
+    constexpr std::size_t left_command = 0xe3, right_command = 0xe7;
+    add(pressed_key(VirtualKey::shift), input::Modifier::shift);
+    add(pressed_key(VirtualKey::control), input::Modifier::ctrl);
+    add(pressed_key(VirtualKey::alt), input::Modifier::alt);
+    add(places_[left_command] || places_[right_command], input::Modifier::meta);
+    return held;
+}
+
+input::HeldKeys BattleKeyboard::positions() const noexcept {
+    return {.context = this, .down = [](const void* context, uint16_t scancode) {
+                const auto& places = static_cast<const BattleKeyboard*>(context)->places_;
+                return scancode < places.size() && places[scancode];
+            }};
 }
 
 bool BattleKeyboard::pressed_key(VirtualKey key) const noexcept {
@@ -289,6 +362,9 @@ bool BattleKeyboard::alt_down() const noexcept {
 }
 
 bool BattleKeyboard::held(int32_t code) {
+    constexpr int32_t shift = 0x198, control = 0x199;
+    if ((touch_shift_ && code == shift) || (touch_control_ && code == control))
+        return true;
     return held_key(
         code,
         [](void* context, VirtualKey key) -> uint16_t {
@@ -312,6 +388,15 @@ std::string command_action(std::string_view command) {
     return action.empty() ? std::string(command) : action;
 }
 
+std::optional<input::Chord> small_letter(const input::Chord& chord) {
+    if (chord.kind != input::TriggerKind::character || chord.character < U'A' ||
+        chord.character > U'Z' || (chord.modifiers & input::Modifier::shift) == 0)
+        return std::nullopt;
+    auto small = chord;
+    small.modifiers = static_cast<uint8_t>(small.modifiers & ~input::Modifier::shift);
+    return small;
+}
+
 std::vector<TableRow> table_rows(const ui::console::UnitKeys& table) {
     std::vector<TableRow> rows;
     rows.reserve(table.count);
@@ -322,6 +407,11 @@ std::vector<TableRow> table_rows(const ui::console::UnitKeys& table) {
             continue;
         rows.push_back({key.code, *chord, command_action(key.command), key.command, true});
     }
+    for (auto& row : rows)
+        if (const auto small = small_letter(row.chord))
+            row.capital = std::ranges::any_of(rows, [&](const TableRow& other) {
+                return other.chord == *small && same_name(other.text, row.text);
+            });
     return rows;
 }
 
@@ -348,7 +438,8 @@ oa::app::GameKeys game_keys(std::span<const TableRow> rows) {
     oa::app::GameKeys keys;
     keys.table.bindings.reserve(rows.size());
     for (const auto& row : rows) {
-        keys.table.bindings.push_back({.action = row.action, .chords = {row.chord}});
+        if (!row.capital)
+            keys.table.bindings.push_back({.action = row.action, .chords = {row.chord}});
         const std::string words(selected_words(row.text));
         auto& tags = keys.menus.tags;
         if (!words.empty() && std::find(tags.begin(), tags.end(), words) == tags.end())
@@ -360,10 +451,9 @@ oa::app::GameKeys game_keys(std::span<const TableRow> rows) {
 std::string battle_command(
     std::span<const TableRow> rows, std::string_view action, const input::BoundChord& chord
 ) {
-    if (chord.step == input::Step::game)
-        for (const auto& row : rows)
-            if (row.action == action && row.chord == chord.chord)
-                return row.text;
+    for (const auto& row : rows)
+        if (row.action == action && row.chord == chord.chord)
+            return row.text;
     const auto plain = plain_command(rows, action);
     if (plain.empty())
         return {};
@@ -417,34 +507,35 @@ bool photo_command(std::string_view action) {
 
 input::ActionUse action_use(std::span<const TableRow> rows, std::string_view action) {
     using input::ActionUse;
-    // The battle reads the keys of these itself, so a layout does not move them.
-    static constexpr std::string_view fixed[] = {
-        "camera.pan-up",
+    // The battle asks for these where it takes the keys, the pointer and the typed line,
+    // and no command of the installed table stands for one. The engine's layer, the window
+    // and the shared camera read the rest.
+    static constexpr std::string_view shared[] = {
+        "build.add",
+        "build.queue-modifier",
+        "build.remove",
         "camera.pan-down",
         "camera.pan-left",
         "camera.pan-right",
-        "game.back",
+        "camera.pan-up",
+        "chat.cancel",
         "chat.open",
         "chat.send",
-        "chat.cancel",
-        "order.queue-modifier",
+        "game.back",
         "order.force-modifier",
-        "select.add-modifier",
-        "build.queue-modifier",
-        "build.add",
-        "build.remove",
-        "pointer.select",
+        "order.queue-modifier",
+        "pointer.camera-pan",
         "pointer.command",
         "pointer.minimap-jump",
         "pointer.minimap-scroll",
+        "pointer.pan",
+        "pointer.select",
+        "pointer.select-type",
+        "select.add-modifier",
         "ui.full-screen",
-    };
-    if (std::ranges::find(fixed, action) != std::end(fixed))
-        return ActionUse::fixed;
-    // The shared camera reads the two pans, and the engine's layer the others.
-    // Focus the panel's buttons moves the battle HUD's own focus.
-    static constexpr std::string_view shared[] = {
-        "pointer.pan", "pointer.camera-pan", "ui.keys-overlay", "ui.settings", "ui.hud-focus"
+        "ui.hud-focus",
+        "ui.keys-overlay",
+        "ui.settings",
     };
     // The numpad pointer. The setting turns the keys on; the actions stay bindable.
     const bool pointer_helper = action.starts_with("pointer.move-") ||
@@ -487,6 +578,46 @@ void BattleKeys::use(
 
 bool BattleKeys::ready() const noexcept {
     return resolver_.ready();
+}
+
+bool BattleKeys::set_scheme(input::PointerScheme scheme) {
+    if (scheme == scheme_)
+        return false;
+    scheme_ = scheme;
+    if (!ready())
+        return false;
+    layout_held_.clear();
+    resolve_current();
+    return true;
+}
+
+bool BattleKeys::presses(
+    std::string_view action, const input::InputEvent& event, const input::Contexts& contexts
+) const {
+    return ready() && resolver_.dispatcher().presses(action, event, open_for(contexts));
+}
+
+uint8_t BattleKeys::primary_modifier() const noexcept {
+    return platform_.primary_is_meta ? input::Modifier::meta : input::Modifier::ctrl;
+}
+
+bool BattleKeys::role_held(std::string_view action, const BattleKeyboard& keyboard) const {
+    const bool force = action == "order.force-modifier";
+    if (force ? keyboard.touch_control() : keyboard.touch_shift())
+        return true;
+    const uint8_t held = keyboard.modifiers();
+    if (!ready())
+        return (held & (force ? input::Modifier::ctrl : input::Modifier::shift)) != 0;
+    const auto& dispatcher = resolver_.dispatcher();
+    return dispatcher.role_active(
+        action,
+        static_cast<uint8_t>(held | dispatcher.sticky().mods() | click_sticky_),
+        keyboard.positions()
+    );
+}
+
+bool BattleKeys::key_held(std::string_view action, const BattleKeyboard& keyboard) const {
+    return resolver_.dispatcher().chord_key_held(action, keyboard.positions(), focus_ >= 0);
 }
 
 const input::Resolved& BattleKeys::bindings() const {
@@ -595,13 +726,7 @@ KeyAnswer BattleKeys::take(input::InputEvent event, const input::Contexts& conte
     if (auto answer = fired(fed, false); answer.taken) {
         if (answer.layout && event.down && !event.repeat)
             layout_held_.push_back(event.scancode);
-        std::string_view action;
-        for (const auto& fired_event : fed.events)
-            if (starts_action(fired_event.phase)) {
-                action = fired_event.action;
-                break;
-            }
-        answer = confirm(std::move(answer), action);
+        answer = confirm(std::move(answer), first_action(fed));
         publish(fed);
         return answer;
     }
@@ -624,14 +749,34 @@ KeyAnswer BattleKeys::take(input::InputEvent event, const input::Contexts& conte
     // A default with no command here leaves the key to the rest of the battle.
     answer.taken = !answer.text.empty();
     if (answer.taken) {
-        std::string_view action;
-        for (const auto& fired_event : fed.events)
-            if (starts_action(fired_event.phase)) {
-                action = fired_event.action;
-                break;
-            }
-        answer = confirm(std::move(answer), action);
+        answer = confirm(std::move(answer), first_action(fed));
     }
+    publish(fed);
+    return answer;
+}
+
+KeyAnswer BattleKeys::take_pointer(input::InputEvent event, const input::Contexts& contexts) {
+    // A button's long press is told from a key's by a number no key has.
+    constexpr uint16_t first_button = 0x200;
+    const auto button = static_cast<uint16_t>(first_button + event.button);
+    const uint8_t sticky = resolver_.dispatcher().sticky().mods();
+    event.time_ms = now_ms_;
+    const auto fed = resolver_.feed(event, open_for(contexts));
+    const bool pressed = event.kind == input::InputKind::button && event.down;
+    if (pressed)
+        click_sticky_ = sticky;
+    if (!event.down && hold_.active() && button == hold_scancode_)
+        hold_.release();
+    auto answer = fired(fed, false);
+    if (!answer.layout || answer.text.empty()) {
+        publish(fed);
+        return {};
+    }
+    fed_scancode_ = button;
+    answer = confirm(std::move(answer), first_action(fed));
+    // The wheel comes up as it turns, so nothing that waits for a long press runs by it.
+    if (event.kind == input::InputKind::wheel && hold_.active() && button == hold_scancode_)
+        hold_.release();
     publish(fed);
     return answer;
 }
@@ -659,6 +804,12 @@ void BattleKeys::mark_kept() {
             for (const auto& held : bound.chords)
                 row.kept = row.kept || (held.step == input::Step::game && held.chord == row.chord);
     }
+    for (auto& row : rows_)
+        if (row.capital)
+            row.kept =
+                std::ranges::any_of(rows_, [small = small_letter(row.chord)](const auto& one) {
+                    return one.chord == small && one.kept;
+                });
 }
 
 void BattleKeys::watch_rows(input::ResolverFacts& facts) {
@@ -767,15 +918,6 @@ bool pointer_down(input::Phase phase) {
 /// @return true when the pointer key came up
 bool pointer_up(input::Phase phase) {
     return phase == input::Phase::released || phase == input::Phase::inactive;
-}
-
-/// @param fed what the dispatcher made
-/// @return the first action that started, or empty
-std::string_view first_action(const input::Fed& fed) {
-    for (const auto& event : fed.events)
-        if (starts_action(event.phase))
-            return event.action;
-    return {};
 }
 
 } // namespace

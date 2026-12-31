@@ -1296,8 +1296,7 @@ std::vector<Listed> list_resolved(
 /// @param id the action id
 /// @return how the game reads this command
 keys::ActionUse editor_use(const EditorInputs& inputs, std::string_view id) {
-    return inputs.action_use ? inputs.action_use(inputs.action_context, id, inputs.scheme)
-                             : keys::ActionUse::bound;
+    return keys::action_use(inputs.action_use, inputs.action_context, id, inputs.scheme);
 }
 
 /// Uses the same commands for the draft, its previews and both key pictures.

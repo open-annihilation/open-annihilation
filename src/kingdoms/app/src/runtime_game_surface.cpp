@@ -3100,6 +3100,9 @@ oa_layer::KeyEditorHost OaScreens::Parts::key_editor_host() {
                             const std::string& title) {
             return oa_layer::pick_key_file(window_of(context), save, start, title);
         };
+    host.read_key_file = [](void*, std::span<const uint8_t> bytes) {
+        return import_key_table({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    };
     host.game_folder = [](void* context) { return of(context).runtime.folder; };
     return host;
 }
@@ -5610,7 +5613,7 @@ bool OaScreens::take(const MenuEvent& event) {
         return answer != oa_layer::FrontButtonAnswer::none;
     }
     if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::settings)
-        return event.settings_shortcut && open_settings();
+        return event.settings_shortcut && comma_opens_settings() && open_settings();
     if (event.released || (!parts.in_match() && !parts.main_marks_shown()))
         return false;
     const auto key = kit_key_of(event, event.shift);
@@ -6956,6 +6959,22 @@ bool OaScreens::escape_opens_menu() const {
 
 std::span<const keys::ActionEvent> OaScreens::fired() const {
     return parts_->screen_keys.events();
+}
+
+bool OaScreens::comma_opens_settings() const {
+    keys::InputEvent comma{};
+    comma.kind = keys::InputKind::key;
+    comma.key_code = ',';
+    comma.down = true;
+    auto& now = parts_->screen_keys.current();
+    comma.modifiers = now.primary_modifier();
+    return now.presses("ui.settings", comma, parts_->key_contexts());
+}
+
+bool OaScreens::switches_full_screen(const keys::InputEvent& event) const {
+    // The editor reads the chord it is given, and nothing runs by it.
+    return !oa_layer::key_editor_capturing(*parts_->layer) &&
+           parts_->screen_keys.current().presses("ui.full-screen", event, parts_->key_contexts());
 }
 
 bool OaScreens::press_photo_panel(const MenuEvent& event, oa::ui::pad_controls::Action action) {

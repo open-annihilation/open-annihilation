@@ -380,6 +380,17 @@ class OaScreens {
     /// @return the actions the last key fired
     [[nodiscard]] std::span<const oa::ui::key_bindings::ActionEvent> fired() const;
 
+    /// Tells whether Settings still has the comma, which some menus read themselves.
+    ///
+    /// @return false once a layout moved Settings to another key
+    [[nodiscard]] bool comma_opens_settings() const;
+
+    /// Tells whether a key that goes down switches full screen, as the player's layout has it.
+    ///
+    /// @param event the key's press
+    /// @return true for the chord of Full screen, while no editor waits for a key
+    [[nodiscard]] bool switches_full_screen(const oa::ui::key_bindings::InputEvent& event) const;
+
     /// Gives a gamepad's button to photo mode's panel: the pad moves its
     /// focus, and what the button means there presses a control.
     ///

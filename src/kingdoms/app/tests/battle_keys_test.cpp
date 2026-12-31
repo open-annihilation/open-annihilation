@@ -16,6 +16,7 @@
 #include "oa/app/shell/sticky_edge.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/test/check.hpp"
@@ -37,6 +38,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -143,6 +145,41 @@ keys::Contexts playing() {
     return open;
 }
 
+/// The contexts of a battle whose typed line is open.
+keys::Contexts typing() {
+    auto open = playing();
+    open.active |= oa::data::input_actions::context_bit("chat");
+    open.text_entry = true;
+    return open;
+}
+
+/// Reports whether the battle asks for an action by its press or as a held key, where it
+/// takes the keys and the typed line, and runs no command of the table for it.
+bool asked_by_the_battle(std::string_view id) {
+    static const std::set<std::string_view> asked{
+        "build.queue-modifier",
+        "camera.pan-down",
+        "camera.pan-left",
+        "camera.pan-right",
+        "camera.pan-up",
+        "chat.cancel",
+        "chat.open",
+        "chat.send",
+        "game.back",
+        "order.force-modifier",
+        "order.queue-modifier",
+        "select.add-modifier",
+    };
+    return asked.contains(id);
+}
+
+/// Adds a row; the rows go in by rising number.
+void add(console::UnitKeys& table, int32_t code, const char* command) {
+    auto& row = table.rows[table.count++];
+    row.code = code;
+    std::snprintf(row.command, sizeof row.command, "%s", command);
+}
+
 /// One battle's keys and its clock.
 struct Battle {
     std::unique_ptr<app::BattleKeys> battle{std::make_unique<app::BattleKeys>()};
@@ -198,6 +235,18 @@ struct Battle {
         return battle->advance(now, playing());
     }
 
+    /// Tells whether an action the battle asks for itself answers a key.
+    [[nodiscard]] bool asks(std::string_view action, Key key, uint8_t modifiers = 0) const {
+        if (action.starts_with("camera.pan-") || action.ends_with("-modifier")) {
+            app::BattleKeyboard held;
+            held.update(static_cast<int32_t>(key.code), true, key.scancode);
+            return action.starts_with("camera.") ? battle->key_held(action, held)
+                                                 : battle->role_held(action, held);
+        }
+        const bool in_chat = action == "chat.cancel" || action == "chat.send";
+        return battle->presses(action, event(key, modifiers), in_chat ? typing() : playing());
+    }
+
     /// Presses and releases a key, and returns the commands the press ran.
     std::string press(Key key, uint8_t modifiers = 0) {
         const auto answer = down(key, modifiers);
@@ -210,6 +259,24 @@ struct Battle {
 
 Key letter(char name) {
     return {static_cast<uint32_t>(name), static_cast<uint16_t>(4 + name - 'a')};
+}
+
+/// A named key, or a zero key when the name is not on this keyboard.
+Key named_key(std::string_view name) {
+    for (const auto& key : keys::named_keys())
+        if (key.name == name)
+            return {key.key_code, key.scancode};
+    OA_CHECK(false);
+    return {};
+}
+
+/// A key by its position code. Modifier keys have no character code.
+Key placed_key(std::string_view code) {
+    for (const auto& key : keys::key_positions())
+        if (key.code == code)
+            return {0, key.scancode};
+    OA_CHECK(false);
+    return {};
 }
 
 /// What Shift with 0 to 9 types on a US keyboard.
@@ -381,10 +448,11 @@ void moved_actions(const console::UnitKeys& table) {
     OA_CHECK(speed.press(minus) == "DecreaseSpeed");
     OA_CHECK(speed.press(minus, Modifier::shift) == "DecreaseSpeed");
 
-    // The chosen layout wins a key of the table, and only that key.
+    // The chosen layout wins a key of the table, and with Shift the key does what it does
+    // alone, as every key a layout has.
     Battle stop(table, {{"order.stop", "N"}});
     OA_CHECK(stop.press(letter('n')) == "UnitCommand Stop");
-    OA_CHECK(stop.press(letter('n'), Modifier::shift) == "MoveToNextUnit");
+    OA_CHECK(stop.press(letter('n'), Modifier::shift) == "UnitCommand Stop");
     OA_CHECK(stop.press(letter('s')).empty());
     OA_CHECK(stop.press(letter('s'), Modifier::shift).empty());
     OA_CHECK(stop.press(letter('s'), Modifier::ctrl) == "SaveGame");
@@ -401,13 +469,27 @@ void moved_actions(const console::UnitKeys& table) {
     Battle special(table, {{"order.dgun", "J"}});
     OA_CHECK(special.press(letter('j')) == "UnitCommand SpecialWeapon");
 
-    // The numbered actions run the plain command, not the formation's.
+    // Kingdoms' own commands are actions too, so a layout carries their keys.
+    Battle own(
+        table,
+        {{"order.heal", "J"}, {"game.save", "I"}, {"game.full-map", "U"}, {"order.gate", "Y"}}
+    );
+    OA_CHECK(own.press(letter('j')) == "UnitCommand Heal");
+    OA_CHECK(own.press(letter('h')).empty());
+    OA_CHECK(own.press(letter('i')) == "SaveGame");
+    OA_CHECK(own.press(letter('s'), Modifier::ctrl).empty());
+    OA_CHECK(own.press(letter('y')) == "UnitCommand ToggleGateOpen");
+    OA_CHECK(!own.press(letter('u')).empty());
+
+    // A group and the group in formation are two actions, each with its own key.
     Battle squads(table, {{"group.assign-1", "J"}});
     OA_CHECK(squads.press(letter('j')) == "CreateSquad 1");
     OA_CHECK(squads.press(one, Modifier::ctrl).empty());
-    OA_CHECK(squads.press(one, Modifier::alt).empty());
+    OA_CHECK(squads.press(one, Modifier::alt) == "CreateSquad 1 formation");
     OA_CHECK(squads.press(two, Modifier::alt) == "CreateSquad 2 formation");
     OA_CHECK(squads.press(one) == "RetrieveSquad 1");
+    Battle formation(table, {{"group.formation-10", "J"}});
+    OA_CHECK(formation.press(letter('j')) == "CreateSquad 10 formation");
 }
 
 /// A key of the layout repeats only where its action does.
@@ -506,9 +588,18 @@ void every_listed_action_is_answered(const console::UnitKeys& table) {
         "camera.zoom-out",
         "camera.zoom-out-key",
         "camera.zoom-reset",
+        "build.add",
+        "build.remove",
+        "chat.cancel",
         "pointer.camera-orbit",
         "pointer.camera-pan",
+        "pointer.command",
+        "pointer.minimap-jump",
+        "pointer.minimap-scroll",
         "pointer.pan",
+        "pointer.select",
+        "pointer.select-type",
+        "ui.full-screen",
         "ui.keys-overlay",
         "ui.settings",
     };
@@ -517,10 +608,7 @@ void every_listed_action_is_answered(const console::UnitKeys& table) {
     std::size_t moved = 0;
     for (const auto& bound : stock.battle->bindings().actions) {
         const std::string_view id = bound.id;
-        if (bound.fixed) {
-            OA_CHECK(!bound.chords.empty());
-            continue;
-        }
+        OA_CHECK(!bound.fixed);
         if (id.starts_with("ui.screen-")) {
             screens.insert(id);
             continue;
@@ -533,7 +621,8 @@ void every_listed_action_is_answered(const console::UnitKeys& table) {
         if (app::photo_command(id))
             continue;
         Battle battle(table, {{bound.id.c_str(), "J"}});
-        bool answered = !battle.press(letter('j')).empty();
+        bool answered = asked_by_the_battle(id) ? battle.asks(id, letter('j'))
+                                                : !battle.press(letter('j')).empty();
         const bool pointer_helper = id.starts_with("pointer.move-") ||
                                     id.starts_with("pointer.click-") || id == "pointer.hold-left" ||
                                     id == "pointer.let-go";
@@ -588,7 +677,186 @@ void every_listed_action_is_answered(const console::UnitKeys& table) {
     // Kingdoms' commands.
     Battle layout(table, {{"watch.pause", "M"}, {"chat.open", "S"}});
     OA_CHECK(layout.press(letter('m')) == "UnitCommand Move");
-    OA_CHECK(layout.press(letter('s')) == "UnitCommand Stop");
+    OA_CHECK(layout.asks("chat.open", letter('s')));
+    OA_CHECK(layout.press(letter('s')).empty());
+}
+
+/// No key of Kingdoms is out of a layout's reach but the ones no game moves: the registry
+/// marks those, such as Escape closing the typed line.
+///
+/// @param table the key table
+void nothing_is_locked(const console::UnitKeys& table) {
+    const auto rows = app::table_rows(table);
+    for (const auto& action : oa::data::input_actions::actions()) {
+        const bool locked = app::action_use(rows, action.id) == keys::ActionUse::fixed;
+        if (locked)
+            std::fprintf(stderr, "%s is locked\n", std::string(action.id).c_str());
+        OA_CHECK(!locked);
+    }
+}
+
+/// The keys the battle asks for itself: the installed ones with no layout, and the
+/// player's alone once a layout moves them.
+///
+/// @param table the key table
+void what_the_battle_reads_moves(const console::UnitKeys& table) {
+    using keys::Modifier;
+    const Key enter = named_key("Enter"), escape = named_key("Escape"), up = named_key("Up");
+    const Key shift = placed_key("ShiftLeft"), control = placed_key("ControlLeft");
+    const Battle stock(table);
+    OA_CHECK(stock.asks("camera.pan-up", up));
+    OA_CHECK(stock.asks("chat.open", enter));
+    OA_CHECK(stock.asks("chat.open", enter, Modifier::shift));
+    OA_CHECK(stock.asks("chat.send", enter));
+    OA_CHECK(stock.asks("game.back", escape));
+    OA_CHECK(stock.asks("game.back", escape, Modifier::shift));
+
+    const Battle moved(
+        table,
+        {{"camera.pan-up", "W"},
+         {"chat.open", "Y"},
+         {"chat.send", "Tab"},
+         {"game.back", "B"},
+         {"order.queue-modifier", "Z"},
+         {"order.force-modifier", "Shift"}}
+    );
+    const std::array<std::tuple<const char*, Key, Key>, 4> pairs{{
+        {"camera.pan-up", letter('w'), up},
+        {"chat.open", letter('y'), enter},
+        {"chat.send", named_key("Tab"), enter},
+        {"game.back", letter('b'), escape},
+    }};
+    for (const auto& [action, now, before] : pairs) {
+        OA_CHECK(moved.asks(action, now));
+        OA_CHECK(!moved.asks(action, before));
+    }
+
+    // The modifiers, with one key held at a time.
+    const auto held = [](const Battle& battle, std::string_view role, int32_t code, Key key) {
+        app::BattleKeyboard board;
+        board.update(code, true, key.scancode);
+        return battle.battle->role_held(role, board);
+    };
+    namespace menu_keys = app::menu_keys;
+    const Key z = letter('z');
+    for (const char* role : {"order.queue-modifier", "select.add-modifier", "build.queue-modifier"})
+        OA_CHECK(held(stock, role, menu_keys::left_shift, shift));
+    OA_CHECK(held(stock, "order.force-modifier", menu_keys::left_ctrl, control));
+    OA_CHECK(!held(stock, "order.force-modifier", menu_keys::left_shift, shift));
+    OA_CHECK(held(moved, "order.queue-modifier", 'z', z));
+    OA_CHECK(!held(moved, "order.queue-modifier", menu_keys::left_shift, shift));
+    OA_CHECK(held(moved, "order.force-modifier", menu_keys::left_shift, shift));
+    OA_CHECK(!held(moved, "order.force-modifier", menu_keys::left_ctrl, control));
+    OA_CHECK(held(moved, "select.add-modifier", menu_keys::left_shift, shift));
+
+    // The touch screen's own buttons hold the same roles wherever the keys are.
+    app::BattleKeyboard touch;
+    touch.hold_touch(true, false);
+    OA_CHECK(moved.battle->role_held("order.queue-modifier", touch));
+    OA_CHECK(!moved.battle->role_held("order.force-modifier", touch));
+    touch.hold_touch(false, true);
+    OA_CHECK(moved.battle->role_held("order.force-modifier", touch));
+    OA_CHECK(!moved.battle->role_held("order.queue-modifier", touch));
+}
+
+/// A table with a row for the small and the capital letter has one key for a player: the
+/// editor shows it once, a move takes both, and Shift with the new key does what Shift
+/// with the old one did. Two rows that differ stay two keys.
+///
+/// @param table the key table, with Move on both letters
+void a_letter_and_its_capital_are_one_key(const console::UnitKeys& table) {
+    using keys::Modifier;
+    const auto chords = [](const Battle& battle, std::string_view action) {
+        for (const auto& bound : battle.battle->bindings().actions)
+            if (bound.id == action)
+                return bound.chords.size();
+        return std::size_t{0};
+    };
+    Battle stock(table);
+    OA_CHECK(chords(stock, "order.stop") == 1);
+    OA_CHECK(stock.press(letter('s')) == "UnitCommand Stop");
+    OA_CHECK(stock.press(letter('s'), Modifier::shift) == "UnitCommand Stop");
+    Battle moved(table, {{"order.stop", "J"}});
+    OA_CHECK(chords(moved, "order.stop") == 1);
+    OA_CHECK(moved.press(letter('j')) == "UnitCommand Stop");
+    OA_CHECK(moved.press(letter('j'), Modifier::shift) == "UnitCommand Stop");
+    OA_CHECK(moved.press(letter('s')).empty());
+    OA_CHECK(moved.press(letter('s'), Modifier::shift).empty());
+
+    auto apart = std::make_unique<console::UnitKeys>();
+    add(*apart, 'T', "TrackUnitReverse");
+    add(*apart, 't', "TrackUnit");
+    Battle two(*apart, {{"camera.follow", "J"}});
+    OA_CHECK(two.press(letter('j')) == "TrackUnit");
+    OA_CHECK(two.press(letter('t')).empty());
+    OA_CHECK(two.press(letter('t'), Modifier::shift) == "TrackUnitReverse");
+}
+
+/// The interface setting says which button gives orders until a layout does.
+///
+/// @param table the key table
+void the_interface_moves_the_order_button(const console::UnitKeys& table) {
+    constexpr uint8_t left = 1, right = 2, middle = 3;
+    const auto command = [](const Battle& battle) {
+        for (const auto& bound : battle.battle->bindings().actions)
+            if (bound.id == "pointer.command" && !bound.chords.empty())
+                return bound.chords.front().chord.button;
+        return uint8_t{0};
+    };
+    Battle stock(table);
+    (void)stock.battle->set_scheme(keys::PointerScheme::right_click);
+    OA_CHECK(command(stock) == right);
+    OA_CHECK(stock.battle->set_scheme(keys::PointerScheme::left_click));
+    OA_CHECK(command(stock) == left);
+    OA_CHECK(!stock.battle->set_scheme(keys::PointerScheme::left_click));
+    Battle moved(table, {{"pointer.command", "MouseMiddle"}});
+    (void)moved.battle->set_scheme(keys::PointerScheme::left_click);
+    OA_CHECK(command(moved) == middle);
+}
+
+/// A sticky Shift lasts for the whole of one click, from its press to its release.
+///
+/// @param table the key table
+void sticky_shift_lasts_one_click(const console::UnitKeys& table) {
+    Battle battle(table);
+    app::KeyAccess access;
+    access.sticky_modifiers = true;
+    battle.battle->apply_access(access);
+    const Key shift = placed_key("ShiftLeft");
+    (void)battle.down(shift);
+    (void)battle.wait(40);
+    (void)battle.up(shift);
+    (void)battle.wait(40);
+    const app::BattleKeyboard none;
+    const auto queued = [&] { return battle.battle->role_held("order.queue-modifier", none); };
+    OA_CHECK(queued());
+    keys::InputEvent click;
+    click.kind = keys::InputKind::button;
+    click.button = 1;
+    click.clicks = 1;
+    click.down = true;
+    OA_CHECK(!battle.battle->take_pointer(click, playing()).taken);
+    OA_CHECK(queued());
+    click.down = false;
+    OA_CHECK(!battle.battle->take_pointer(click, playing()).taken);
+    OA_CHECK(queued());
+    battle.battle->click_done();
+    OA_CHECK(!queued());
+}
+
+/// An order a layout puts on a mouse button runs by its press alone.
+///
+/// @param table the key table
+void an_order_on_a_button_runs(const console::UnitKeys& table) {
+    Battle battle(table, {{"order.stop", "MouseMiddle"}});
+    keys::InputEvent press;
+    press.kind = keys::InputKind::button;
+    press.button = 3;
+    press.clicks = 1;
+    press.down = true;
+    OA_CHECK(battle.battle->take_pointer(press, playing()).text == "UnitCommand Stop");
+    press.down = false;
+    OA_CHECK(!battle.battle->take_pointer(press, playing()).taken);
 }
 
 /// A battlefield for the shared camera, which reads the commands the battle's
@@ -662,6 +930,8 @@ bool battle_answers(const console::UnitKeys& table, const std::string& id, const
             });
         return down.taken;
     }
+    if (asked_by_the_battle(id))
+        return battle.asks(id, letter('j'));
     return !battle.press(letter('j')).empty() || camera.take_action(id, nullptr);
 }
 
@@ -683,7 +953,8 @@ void editor_keys(const console::UnitKeys& table) {
         return app::action_use(*static_cast<std::vector<app::TableRow>*>(context), id);
     };
     const editor::Editor stock(inputs);
-    OA_CHECK(!stock.details("order.queue-modifier").latch_offered);
+    // Queue orders can be a key that stays on, as any modifier of Total Annihilation can.
+    OA_CHECK(stock.details("order.queue-modifier").latch_offered);
     std::size_t pressed = 0;
     for (const auto& row : stock.rows("all", editor::Filter::all, "")) {
         if (row.read_only || row.id.starts_with("ui."))
@@ -698,7 +969,11 @@ void editor_keys(const console::UnitKeys& table) {
             if (taken && (!action || action->kind != actions::Kind::wheel))
                 break;
             editor::Editor draft(stock);
-            if (!draft.set_chords(row.id, {chord.value()}))
+            // Escape stays on Cancel chat beside a key of the player's.
+            std::vector<keys::Chord> chords{chord.value()};
+            if (row.id == "chat.cancel")
+                chords.insert(chords.begin(), keys::parse_chord("Escape", error).value());
+            if (!draft.set_chords(row.id, chords))
                 continue;
             taken = true;
             const bool answered = battle_answers(table, row.id, text);
@@ -722,7 +997,7 @@ void editor_keys(const console::UnitKeys& table) {
     const auto capture = stock.details("photo.capture");
     OA_CHECK(capture.chords.size() == 2);
 
-    // A layout shared between the games includes a fixed key. Selecting the
+    // A layout shared between the games moves Open chat here too. Selecting the
     // type on screen is a Kingdoms command, so a mouse button for it is kept.
     // A key is not: that command takes a button. A command only the other
     // game has is not kept. Take photo is already Kingdoms', so this paste
@@ -730,14 +1005,14 @@ void editor_keys(const console::UnitKeys& table) {
     constexpr std::string_view text = "# oakeys bindings, base oa-default\n"
                                       "order.stop: [J]\n"
                                       "order.move: [K]\n"
-                                      "chat.open: [Enter]\n"
+                                      "chat.open: [T]\n"
                                       "pointer.select-type-on-screen: [\"MouseBack:double\"]\n"
                                       "ui.screen-info: [F3]\n";
     const auto preview =
         editor::paste_preview(stock, {reinterpret_cast<const uint8_t*>(text.data()), text.size()});
     OA_CHECK(preview.problems.empty());
-    OA_CHECK(preview.changes == 3);
-    OA_CHECK(preview.rows.size() == 3);
+    OA_CHECK(preview.changes == 4);
+    OA_CHECK(preview.rows.size() == 4);
 
     // A saved key for a command no longer offered survives an unrelated edit.
     keys::ChordError error;
@@ -916,31 +1191,6 @@ void the_rows_move_the_view_and_the_pointer() {
     OA_CHECK(oa::app::away_action(solo) == oa::app::AwayAction::none);
 }
 
-/// Adds a row; the rows go in by rising number.
-void add(console::UnitKeys& table, int32_t code, const char* command) {
-    auto& row = table.rows[table.count++];
-    row.code = code;
-    std::snprintf(row.command, sizeof row.command, "%s", command);
-}
-
-/// A named key, or a zero key when the name is not on this keyboard.
-Key named_key(std::string_view name) {
-    for (const auto& key : keys::named_keys())
-        if (key.name == name)
-            return {key.key_code, key.scancode};
-    OA_CHECK(false);
-    return {};
-}
-
-/// A key by its position code. Modifier keys have no character code.
-Key placed_key(std::string_view code) {
-    for (const auto& key : keys::key_positions())
-        if (key.code == code)
-            return {0, key.scancode};
-    OA_CHECK(false);
-    return {};
-}
-
 /// Slow keys hold a command back until the key has been down long enough.
 void slow_keys_wait(const console::UnitKeys& table) {
     Battle battle(table);
@@ -1117,6 +1367,12 @@ int main(int argc, char** argv) {
     every_press(*table, installed);
     moved_actions(*table);
     every_listed_action_is_answered(*table);
+    nothing_is_locked(*table);
+    what_the_battle_reads_moves(*table);
+    a_letter_and_its_capital_are_one_key(*table);
+    the_interface_moves_the_order_button(*table);
+    sticky_shift_lasts_one_click(*table);
+    an_order_on_a_button_runs(*table);
     held_keys(*table);
     slow_keys_wait(*table);
     bounce_keys_drop_the_second_press(*table);

@@ -317,6 +317,12 @@ namespace {
 
 } // namespace
 
+/// Returns the interface the battle is played in, as the stock keys of the pointer know it.
+static keys::PointerScheme pointer_scheme(const Setup& state) {
+    return state.options.use_left_click != 0 ? keys::PointerScheme::left_click
+                                             : keys::PointerScheme::right_click;
+}
+
 MatchCamera::MatchCamera(Setup& state, std::function<void(bool on)> keep_unlocked)
     : state_(state), keep_unlocked_(std::move(keep_unlocked)), screen_(state.play_area),
       camera_(camera_adapter(state)) {
@@ -325,12 +331,22 @@ MatchCamera::MatchCamera(Setup& state, std::function<void(bool on)> keep_unlocke
 void MatchCamera::choose(const CameraChoices& chosen) {
     settings_ = chosen.settings;
     camera_.configure(settings_);
-    state_.battle_keys.use(chosen.keys, chosen.platform, state_.keys, {}, chosen.keyboard);
+    state_.battle_keys.use(
+        chosen.keys, chosen.platform, state_.keys, pointer_scheme(state_), chosen.keyboard
+    );
     camera_.use_layout(state_.battle_keys.bindings(), chosen.platform);
     camera_.use_renderer(
         {.turned_drawable = false, .furthest_zoom = furthest_zoom(state_, screen_)}
     );
     platform_ = chosen.platform;
+}
+
+const oa::app::BattleCamera& MatchCamera::roles() {
+    // The interface is a setting of the game's own, which can change as the battle runs.
+    if (state_.battle_keys.set_scheme(pointer_scheme(state_)))
+        camera_.use_layout(state_.battle_keys.bindings(), platform_);
+    camera_.state().settings.left_click_orders = state_.options.use_left_click != 0;
+    return camera_;
 }
 
 void MatchCamera::start_battle() {
@@ -847,13 +863,13 @@ void MatchCamera::step() {
     const int32_t view_x = game.view_x;
     const int32_t view_y = game.view_y;
     oa::app::CameraFrame frame{.time_ns = frame_time()};
-    auto& keyboard = *state_.walk_state.keyboard;
-    const bool left = keyboard.held(0x193);
-    const bool up = keyboard.held(0x194);
-    const bool right = keyboard.held(0x195);
-    const bool down = keyboard.held(0x196);
-    frame.pan_x = oa::app::CameraFrame::scroll_direction(left, right);
-    frame.pan_z = oa::app::CameraFrame::scroll_direction(up, down);
+    const auto pans = [&](std::string_view action) {
+        return state_.battle_keys.key_held(action, *state_.walk_state.keyboard);
+    };
+    frame.pan_x =
+        oa::app::CameraFrame::scroll_direction(pans("camera.pan-left"), pans("camera.pan-right"));
+    frame.pan_z =
+        oa::app::CameraFrame::scroll_direction(pans("camera.pan-up"), pans("camera.pan-down"));
     frame.pointer_x = pointer_x_;
     frame.pointer_y = pointer_y_;
     frame.frame_width = state_.window_width;
@@ -1345,8 +1361,7 @@ bool take_camera_input(Setup& state, const MenuEvent& event) {
         if (state.camera->take(event))
             return true;
     }
-    // Only the left and right buttons select and command.
-    return event.kind == MenuEvent::Kind::wheel || event.middle;
+    return event.kind == MenuEvent::Kind::wheel;
 }
 
 present::core::PicturePoint world_frame_size(const present::core::PictureRect& area) {

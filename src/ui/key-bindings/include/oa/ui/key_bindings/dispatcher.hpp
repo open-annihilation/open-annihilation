@@ -429,6 +429,19 @@ class Dispatcher {
         std::string_view action, const HeldKeys& keys_held, bool skip_arrows = false
     ) const;
 
+    /// Reports whether an event is a press of an action, without feeding it.
+    ///
+    /// The action is searched for as `feed` searches for the plain chord of a
+    /// down, so a chord another action wins answers no. Timers, latches,
+    /// sticky modifiers and the contexts `set_contexts` gave stay as they are.
+    ///
+    /// @param action the action id
+    /// @param event a key's, a button's or the wheel's event
+    /// @param contexts what is open in the game now
+    /// @return true when the event would press the action
+    [[nodiscard]] bool
+    presses(std::string_view action, const InputEvent& event, const Contexts& contexts) const;
+
   private:
 
     std::unique_ptr<DispatcherState> state_;

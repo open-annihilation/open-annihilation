@@ -3,11 +3,13 @@
 
 #pragma once
 
+#include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/key_bindings/held_keys.hpp"
 #include "oa/ui/key_bindings/helpers.hpp"
 #include "oa/ui/key_bindings/resolver.hpp"
 
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -39,12 +41,32 @@ namespace oa::kingdoms::app {
 /// @return whether the key is held, false for an unrecognised code
 [[nodiscard]] bool held_key(int32_t code, oa::ui::key_bindings::AsyncKeyState state, void* context);
 
-/// The arrow keys, space and both sides of Shift, Control and Alt. Events update
-/// the same state for the window and the input script.
+/// The keys held. Events update the same state for the window and the input script.
 struct BattleKeyboard {
     /// @param keycode key delivered by the input device
     /// @param down true on a press, false on release
-    void update(int32_t keycode, bool down) noexcept;
+    /// @param scancode the key's position, or 0 to take the one the key has on a US keyboard
+    void update(int32_t keycode, bool down, uint16_t scancode = 0) noexcept;
+
+    /// Holds Shift and Control for the touch overlay's QUEUE, ADD and FORCE, whatever
+    /// keys the player's layout gives those three.
+    ///
+    /// @param shift QUEUE or ADD is on for what the next touch does
+    /// @param control FORCE is on
+    void hold_touch(bool shift, bool control) noexcept;
+
+    /// @return whether QUEUE or ADD of the touch overlay is held
+    [[nodiscard]] bool touch_shift() const noexcept { return touch_shift_; }
+
+    /// @return whether FORCE of the touch overlay is held
+    [[nodiscard]] bool touch_control() const noexcept { return touch_control_; }
+
+    /// @return the modifier keys held, as `oa::ui::key_bindings::Modifier` numbers them
+    [[nodiscard]] uint8_t modifiers() const noexcept;
+
+    /// @return the keys held, by their positions; it reads this keyboard, which outlives it
+    [[nodiscard]] oa::ui::key_bindings::HeldKeys positions() const noexcept;
+
     /// @return whether either Alt key is down for a system chord
     [[nodiscard]] bool alt_down() const noexcept;
     /// @param code Kingdoms control code
@@ -57,6 +79,9 @@ struct BattleKeyboard {
     /// @return whether any device code for this key is currently pressed
     [[nodiscard]] bool pressed_key(oa::ui::key_bindings::VirtualKey key) const noexcept;
     std::array<bool, 11> pressed{};
+    std::bitset<512> places_{}; ///< the keys held, by scancode
+    bool touch_shift_{};
+    bool touch_control_{};
 };
 
 /// Returns the key the installed table numbers a press by.
@@ -83,7 +108,18 @@ struct TableRow {
     /// The table still has the key: no layout moved the row's action or took
     /// its key.
     bool kept{};
+    /// The row is a capital letter whose small letter runs the same commands. The two
+    /// are one key to a layout and the editor: it moves with the small letter, and
+    /// Shift with the new key does what Shift with this one did.
+    bool capital{};
 };
+
+/// Finds the small letter of a table's capital: the same key without Shift.
+///
+/// @param chord a key as a layout names it
+/// @return the key, or nothing for a chord that is no capital letter
+[[nodiscard]] std::optional<oa::ui::key_bindings::Chord>
+small_letter(const oa::ui::key_bindings::Chord& chord);
 
 /// Finds the key the installed table numbers with a code: the one with the
 /// fewest modifiers, since the numbering passes over some of them.
@@ -114,14 +150,17 @@ struct TableRow {
 /// Returns the installed key table as the step of key resolution that lies
 /// under the player's layout, and the words its rows select units by.
 ///
+/// A capital letter that does what its small letter does is left out: the table has
+/// the two for one key, and one key is what a player moves.
+///
 /// @param rows the table's rows
 /// @return the table and the words, in the table's order
 [[nodiscard]] oa::app::GameKeys game_keys(std::span<const TableRow> rows);
 
 /// Returns the commands a fired action runs.
 ///
-/// A chord the installed table bound runs that row, so two keys of one action
-/// keep their own commands. Any other chord runs the action's plain command,
+/// A chord the installed table has for the action runs that row, so two keys of one
+/// action keep their own commands when a layout names both. Any other chord runs the action's plain command,
 /// or the table's first such row where that row runs more commands with it.
 ///
 /// @param rows the table's rows
@@ -256,6 +295,62 @@ class BattleKeys {
 
     /// @return the rows of the installed table a layout can stand over
     [[nodiscard]] std::span<const TableRow> rows() const noexcept { return rows_; }
+
+    /// Says which mouse button gives orders, which the stock keys of the pointer
+    /// follow. The same scheme again changes nothing.
+    ///
+    /// @param scheme the scheme the battle plays by now
+    /// @return true when the bindings changed
+    bool set_scheme(oa::ui::key_bindings::PointerScheme scheme);
+
+    /// Tells whether an event is a press of an action, without feeding it.
+    ///
+    /// @param action the action's id
+    /// @param event the event
+    /// @param contexts what is open in the battle
+    /// @return true when the player's keys give the event that action
+    [[nodiscard]] bool presses(
+        std::string_view action,
+        const oa::ui::key_bindings::InputEvent& event,
+        const oa::ui::key_bindings::Contexts& contexts
+    ) const;
+
+    /// @return the modifier Primary means here: Command on a Mac, Control elsewhere
+    [[nodiscard]] uint8_t primary_modifier() const noexcept;
+
+    /// Tells whether a modifier action is held: by its keys, by a latch, or by a
+    /// sticky modifier that waits for the next click.
+    ///
+    /// @param action the action's id, such as order.queue-modifier
+    /// @param keyboard the keys held
+    /// @return true while the action is held
+    [[nodiscard]] bool role_held(std::string_view action, const BattleKeyboard& keyboard) const;
+
+    /// Tells whether a key of an action is held. While the battle HUD has the
+    /// focus, the arrow keys move that and count for nothing here.
+    ///
+    /// @param action the action's id, such as camera.pan-up
+    /// @param keyboard the keys held
+    /// @return true while one of its keys is down
+    [[nodiscard]] bool key_held(std::string_view action, const BattleKeyboard& keyboard) const;
+
+    /// Takes a mouse button's or the wheel's event, for the actions a layout binds to one.
+    ///
+    /// A sticky modifier the press uses up holds until the button comes up, since a
+    /// click acts there.
+    ///
+    /// @param event the event, whose time is filled here
+    /// @param contexts what is open in the battle
+    /// @return the commands to run; taken only where a layout's chord runs some
+    [[nodiscard]] KeyAnswer take_pointer(
+        oa::ui::key_bindings::InputEvent event, const oa::ui::key_bindings::Contexts& contexts
+    );
+
+    /// @return the sticky modifiers the mouse button that is down took up
+    [[nodiscard]] uint8_t click_sticky() const noexcept { return click_sticky_; }
+
+    /// Ends the hold of a sticky modifier a click used, once the click has acted.
+    void click_done() noexcept { click_sticky_ = 0; }
 
     /// @return a count that moves each time keys were given
     [[nodiscard]] uint64_t generation() const noexcept { return generation_; }
@@ -473,6 +568,8 @@ class BattleKeys {
     uint64_t now_ms_{};
     /// Positions of held keys whose press the player's layout took.
     std::vector<uint16_t> layout_held_{};
+    /// The sticky modifiers the mouse button that is down took up.
+    uint8_t click_sticky_{};
     KeyAccess access_{};
     oa::ui::key_bindings::Platform platform_{};
     oa::ui::key_bindings::PointerScheme scheme_{};

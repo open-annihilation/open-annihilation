@@ -1964,7 +1964,12 @@ void the_windows_answer_every_offered_command() {
         const auto before = picture_of(run);
         (void)run.probe.key('j');
         (void)run.screens.update();
-        return picture_of(run) != before;
+        // The window switches to the full screen before a menu sees the key.
+        oa::ui::key_bindings::InputEvent pressed;
+        pressed.kind = oa::ui::key_bindings::InputKind::key;
+        pressed.key_code = 'j';
+        pressed.down = true;
+        return picture_of(run) != before || run.screens.switches_full_screen(pressed);
     };
     for (const auto& step : steps)
         OA_CHECK(!changes({}, step));

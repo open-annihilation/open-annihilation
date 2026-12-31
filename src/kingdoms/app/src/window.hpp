@@ -24,10 +24,12 @@
 #include "oa/platform/screen_reader.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
+#include "oa/ui/key_bindings/input.hpp"
 #include "oa/ui/settings/settings.hpp"
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -151,6 +153,10 @@ class Window {
 
     /// The session soundtrack follows the keyboard focus when present.
     GameSound* sound{};
+
+    /// Tells whether a key's press switches full screen, by the player's layout.
+    /// Without it Alt+Enter does.
+    std::function<bool(const oa::ui::key_bindings::InputEvent&)> switches_full_screen{};
 
     /// Makes a window that is not open yet (open).
     Window();

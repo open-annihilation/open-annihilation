@@ -82,7 +82,7 @@ struct EditorInputs {
     /// What the game does with each action, which every resolution of the
     /// editor takes as `ResolveInput::action_use`. An action the game does not
     /// have is not listed, and one whose keys it reads itself is read only.
-    /// Null is a game that answers every action.
+    /// Null is a game that answers every action but those of Kingdoms alone.
     oa::ui::key_bindings::ActionUseHook action_use{};
     void* action_context{};              ///< passed to `action_use`; outlives the editor
     oa::ui::key_bindings::ModData mod{}; ///< the played mod's letters

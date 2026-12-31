@@ -268,6 +268,9 @@ bool create_game(void* context) {
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
         runtime.window->sound = runtime.sound.get();
+        runtime.window->switches_full_screen = [&runtime](const auto& chord) {
+            return runtime.oa_screens->switches_full_screen(chord);
+        };
         // The computers have other names each time the game starts. A scripted run keeps the first
         // ones, so that its pictures repeat.
         if (runtime.script.steps.empty() && runtime.snapshot.empty())

@@ -12,6 +12,7 @@
 #include "oa/app/shell/game_surface.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
+#include "oa/ui/key_bindings/legacy_import.hpp"
 #include "oa/ui/key_bindings/resolver.hpp"
 #include "oa/ui/key_editor/model.hpp"
 #include "oa/ui/key_editor/text.hpp"
@@ -159,6 +160,12 @@ struct KeyEditorHost {
     /// `start`. Null is a build without that dialog.
     KeyFilePick (*pick_file)(
         void* context, bool save, const std::filesystem::path& start, const std::string& title
+    ){};
+
+    /// Reads a key file of the game's own, which Import takes beside the older tools'
+    /// files. Returns nothing for any other file. Null reads none.
+    std::optional<oa::ui::key_bindings::LegacyRead> (*read_key_file)(
+        void* context, std::span<const uint8_t> bytes
     ){};
 
     /// Returns the file SAVE FILE… writes without asking. Null, or empty,

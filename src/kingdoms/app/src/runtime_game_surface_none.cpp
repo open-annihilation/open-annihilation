@@ -203,6 +203,10 @@ bool OaScreens::escape_opens_menu() const {
         .escape_opens_menu;
 }
 
+bool OaScreens::comma_opens_settings() const {
+    return true;
+}
+
 void OaScreens::draw(present::surface::Frame&) {
 }
 

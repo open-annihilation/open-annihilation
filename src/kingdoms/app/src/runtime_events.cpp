@@ -276,7 +276,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     // A key let go under a message box is up when the box closes: Ctrl+L opens
     // one, and F1 after it is not Ctrl+F1.
     if (key || event.kind == MenuEvent::Kind::key_up) {
-        runtime.keyboard.update(event.key, key);
+        runtime.keyboard.update(event.key, key, event.scancode);
         // Text that comes once the key is up is the player's own.
         if (!key && !typed.empty()) {
             const auto of_key = [&](char letter) {
@@ -496,9 +496,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     const bool pad = event.kind == MenuEvent::Kind::pad && !event.released;
     const bool pause = (key && event.key == menu_keys::f2) ||
                        (pad && event.key == static_cast<int32_t>(Button::start));
+    // The layer opens Settings by the key a layout gives it. The comma works while it has it.
     const bool shortcut =
         key && event.key == ',' &&
-        (runtime.keyboard.held(0x199) || runtime.left_command || runtime.right_command);
+        (runtime.keyboard.held(0x199) || runtime.left_command || runtime.right_command) &&
+        oa_screens.comma_opens_settings();
     if (runtime.showing_battle) {
         MenuEvent play = event;
         // The battle's menu takes the fingers that were down when it opened.
@@ -507,15 +509,20 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         else if (runtime.battle && route_battle_touch(runtime, play))
             return true;
         const bool held = runtime.battle && battle_menu_in_front(*runtime.battle);
-        // F1, the installed battle menu key, and Start open the menus, and so
-        // does Escape with nothing left to take back. F2 is the installed
+        // The battle menu's key, which the installed table has on F1, and Start open the
+        // menus, and so does Back's key with nothing left to take back. F2 is the installed
         // briefing key.
         const bool start = pad && event.key == static_cast<int32_t>(Button::start);
         const bool escape_menu =
-            key && event.key == menu_keys::escape && !held && runtime.battle &&
+            key && !held && runtime.battle &&
+            battle_key_presses(*runtime.battle, event, "game.back") &&
             battle_escape_step(*runtime.battle, oa_screens.escape_opens_menu()) ==
                 oa::ui::engine_settings::EscapeStep::open_menu;
-        const bool menu_key = start || escape_menu || (key && event.key == menu_keys::f1);
+        const bool asks_menu = key && runtime.battle &&
+                               (battle_key_presses(*runtime.battle, event, "game.menu") ||
+                                (event.key == menu_keys::f1 && !event.table_key &&
+                                 battle_key_presses(*runtime.battle, event, "game.menu", true)));
+        const bool menu_key = start || escape_menu || asks_menu;
         // The battle menu key while a recording is open draws the playback menu.
         if (runtime.watch && menu_key && !held)
             return open_playback_menu(runtime);
@@ -660,7 +667,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         return changed;
     }
-    if (key && event.key == ',' && event.primary)
+    if (key && event.key == ',' && event.primary && oa_screens.comma_opens_settings())
         return oa_screens.open_settings();
     if (runtime.options_dialog)
         return take_options_dialog(runtime, event);

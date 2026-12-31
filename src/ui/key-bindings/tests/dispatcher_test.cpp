@@ -369,6 +369,18 @@ void enter_key(const Resolved& resolved, const KeyboardMap& map) {
     );
 }
 
+/// Asking what an event presses answers by the contexts asked for, and changes nothing.
+void asked_what_it_presses(const Resolved& resolved, const KeyboardMap& map) {
+    const keys::Contexts play{context_bit("play") | context_bit("match"), 0};
+    const keys::Contexts chat{context_bit("chat") | play.active, 0};
+    Dispatcher asked = open_dispatcher(resolved, map);
+    use_contexts(asked, play.active, 0);
+    const InputEvent enter = named_event("Enter", true, 0, 1);
+    OA_CHECK(asked.presses("chat.open", enter, play) && !asked.presses("chat.send", enter, play));
+    OA_CHECK(asked.presses("chat.send", enter, chat) && !asked.presses("chat.open", enter, chat));
+    expect_only("Enter still opens chat", asked.feed(enter), "chat.open", Phase::pressed);
+}
+
 /// = gives game.speed-up, and with the debug keys debug.refill.
 ///
 /// The registry names both developer and debug-keys for debug.refill. The
@@ -1067,6 +1079,7 @@ int main() {
     tabs(resolved, map);
     megamap_wheel(resolved, map);
     enter_key(resolved, map);
+    asked_what_it_presses(resolved, map);
     equals_key(resolved, map);
     typing(resolved, map);
     command_slash(resolved, map);

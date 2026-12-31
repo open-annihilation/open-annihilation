@@ -28,8 +28,11 @@
 #   kind          press, repeat, hold, modifier, pointer or wheel
 #   by            letter or place; required when a default's trigger is a
 #                 character or a key position
-#   source        3.1c, OA, data, or a hack id. An action whose sources are
-#                 all hack ids exists only while one of those hacks is on
+#   source        3.1c, OA, data, kingdoms, or a hack id. An action whose
+#                 sources are all hack ids exists only while one of those hacks
+#                 is on. One whose only source is kingdoms is Kingdoms' own: its
+#                 keys come from that game's key table, so it has no default,
+#                 and Total Annihilation neither lists nor answers it
 #   default       up to four chords of the OA default layout; absent means unbound
 #   words         name and description, the English texts (there are no word ids)
 #   replaces      the base action a hack action stands in for; no default then
@@ -435,6 +438,46 @@ actions:
     source: [orders.factory-repeat]
     gadget: PAUSE
     words: {name: "Factory pause", description: "Holds a factory's production"}
+  order.heal:
+    area: orders
+    order: 24
+    context: [play]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Heal", description: "Arms Heal"}
+  order.clear:
+    area: orders
+    order: 25
+    context: [play]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Clear away", description: "Arms Clear away"}
+  order.gate:
+    area: orders
+    order: 26
+    context: [play]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Gate", description: "Opens or closes the selected gates"}
+  order.first-weapon:
+    area: orders
+    order: 27
+    context: [play]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "First weapon", description: "Readies the first weapon"}
+  order.second-weapon:
+    area: orders
+    order: 28
+    context: [play]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Second weapon", description: "Readies the second weapon"}
   pointer.select:
     area: mouse
     order: 1
@@ -1205,6 +1248,110 @@ actions:
     source: [3.1c]
     default: ["@Digit9", "Numpad9"]
     words: {name: "Menu page 9", description: "Shows page 8 of the menu (1 is orders)"}
+  group.assign-10:
+    area: groups
+    order: 37
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign group 10", description: "Stores the selection as group 10"}
+  group.select-10:
+    area: groups
+    order: 38
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Select group 10", description: "Selects group 10; again centres on it"}
+  group.add-10:
+    area: groups
+    order: 39
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Add group 10", description: "Adds group 10"}
+  group.formation-1:
+    area: groups
+    order: 40
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 1", description: "Stores the selection as group 1, which moves in formation"}
+  group.formation-2:
+    area: groups
+    order: 41
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 2", description: "Stores the selection as group 2, which moves in formation"}
+  group.formation-3:
+    area: groups
+    order: 42
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 3", description: "Stores the selection as group 3, which moves in formation"}
+  group.formation-4:
+    area: groups
+    order: 43
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 4", description: "Stores the selection as group 4, which moves in formation"}
+  group.formation-5:
+    area: groups
+    order: 44
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 5", description: "Stores the selection as group 5, which moves in formation"}
+  group.formation-6:
+    area: groups
+    order: 45
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 6", description: "Stores the selection as group 6, which moves in formation"}
+  group.formation-7:
+    area: groups
+    order: 46
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 7", description: "Stores the selection as group 7, which moves in formation"}
+  group.formation-8:
+    area: groups
+    order: 47
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 8", description: "Stores the selection as group 8, which moves in formation"}
+  group.formation-9:
+    area: groups
+    order: 48
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 9", description: "Stores the selection as group 9, which moves in formation"}
+  group.formation-10:
+    area: groups
+    order: 49
+    context: [play]
+    kind: press
+    by: place
+    source: [kingdoms]
+    words: {name: "Assign formation 10", description: "Stores the selection as group 10, which moves in formation"}
   camera.pan-up:
     area: camera
     order: 1
@@ -1822,6 +1969,62 @@ actions:
     kind: press
     source: [OA]
     words: {name: "Open allies chat", description: "Opens the chat line to allies"}
+  game.save:
+    area: game
+    order: 25
+    context: [match]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Save game", description: "Opens Save Game"}
+  game.load:
+    area: game
+    order: 26
+    context: [match]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Load game", description: "Opens Load Game"}
+  game.diplomacy:
+    area: game
+    order: 27
+    context: [match]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Diplomacy", description: "Opens Diplomacy in a network battle"}
+  game.scorecard:
+    area: game
+    order: 28
+    context: [match]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Scorecard", description: "The players' scores on or off"}
+  game.briefing:
+    area: game
+    order: 29
+    context: [match]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Briefing", description: "Opens the battle's briefing"}
+  game.unit-card:
+    area: game
+    order: 30
+    context: [match]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Unit card", description: "What the game says of the selected unit"}
+  game.full-map:
+    area: game
+    order: 31
+    context: [match]
+    kind: press
+    by: letter
+    source: [kingdoms]
+    words: {name: "Full map", description: "The radar over the whole battlefield on or off"}
   game.photo-mode:
     area: photo
     order: 1

@@ -1819,6 +1819,15 @@ bool Dispatcher::chord_key_held(
     return false;
 }
 
+bool Dispatcher::presses(
+    std::string_view action, const InputEvent& event, const Contexts& contexts
+) const {
+    const Contexts kept = std::exchange(state_->contexts, contexts);
+    const std::vector<Candidate> winners = choose(*state_, event, Gesture::press);
+    state_->contexts = kept;
+    return std::ranges::any_of(winners, [&](const Candidate& one) { return one.id == action; });
+}
+
 const ActionEvent*
 fired_action(std::span<const ActionEvent> events, std::string_view action) noexcept {
     for (const ActionEvent& fed : events) {

@@ -112,6 +112,14 @@ std::span<const Family> families() noexcept {
     return std::span<const Family>(k_families);
 }
 
+bool permanent_source(std::string_view source) noexcept {
+    return source == "3.1c" || source == "OA" || source == "data" || source == "kingdoms";
+}
+
+bool only_in_kingdoms(const Action& action) noexcept {
+    return action.source.size() == 1 && action.source.front() == "kingdoms";
+}
+
 std::span<const std::string_view> hack_ids() noexcept {
     return std::span<const std::string_view>(k_hack_ids);
 }

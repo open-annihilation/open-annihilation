@@ -126,6 +126,12 @@ class MatchCamera {
     /// Takes the player's settings and layout.
     void choose(const CameraChoices& choices);
 
+    /// Returns the shared camera, which knows the button each pointer role has, by the
+    /// interface the battle is played in now.
+    ///
+    /// @return the camera
+    [[nodiscard]] const oa::app::BattleCamera& roles();
+
     /// Starts the battle's view, once, where this camera is made.
     void start_battle();
 

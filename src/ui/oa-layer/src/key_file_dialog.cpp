@@ -143,7 +143,7 @@ KeyFilePick pick_file(SDL_Window*, const FileQuestion&) {
 KeyFilePick
 pick_key_file(SDL_Window* window, bool save, const fs::path& start, const std::string& title) {
     const std::array<SDL_DialogFileFilter, 2> filters{{
-        {save ? "Key layout" : "Settings", save ? "oakeys" : "ini"},
+        {save ? "Key layout" : "Settings", save ? "oakeys" : "ini;tdf"},
         {"All files", "*"},
     }};
     return pick_file(window, {title, filters, start, save});

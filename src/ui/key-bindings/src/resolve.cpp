@@ -73,21 +73,13 @@ bool hack_listed(const std::vector<std::string>& hacks_on, std::string_view hack
     return false;
 }
 
-/// A source that is part of the game even with every hack off.
-///
-/// @param source one source name
-/// @return true for 3.1c, OA or data
-bool permanent_source(std::string_view source) {
-    return source == "3.1c" || source == "OA" || source == "data";
-}
-
-/// Reports whether the action has a 3.1c, OA or data source.
+/// Reports whether the action has a source that is no hack.
 ///
 /// @param action the action
 /// @return true when it exists with every hack off
 bool any_permanent(const Action& action) {
     for (const std::string_view source : action.source) {
-        if (permanent_source(source))
+        if (oa::data::input_actions::permanent_source(source))
             return true;
     }
     return false;
@@ -100,7 +92,7 @@ bool any_permanent(const Action& action) {
 /// @return true when a source hack is on
 bool any_hack_source(const Action& action, const std::vector<std::string>& hacks_on) {
     for (const std::string_view source : action.source) {
-        if (!permanent_source(source) && hack_listed(hacks_on, source))
+        if (!oa::data::input_actions::permanent_source(source) && hack_listed(hacks_on, source))
             return true;
     }
     return false;
@@ -1202,12 +1194,11 @@ std::vector<Row> registry_rows(const ResolveInput& input) {
 /// @param rows the actions
 /// @param input the resolution input
 void keep_the_games(std::vector<Row>& rows, const ResolveInput& input) {
-    if (input.action_use == nullptr)
-        return;
     std::vector<Row> kept;
     kept.reserve(rows.size());
     for (Row& row : rows) {
-        const ActionUse use = input.action_use(input.action_context, row.id, input.scheme);
+        const ActionUse use =
+            action_use(input.action_use, input.action_context, row.id, input.scheme);
         if (use == ActionUse::none)
             continue;
         row.of_game = use == ActionUse::fixed;
@@ -1294,6 +1285,15 @@ bool takes_chord(const oa::data::input_actions::Action& action, const Chord& cho
     if (action.kind == Kind::wheel)
         return chord.kind == TriggerKind::wheel;
     return true;
+}
+
+ActionUse
+action_use(ActionUseHook hook, void* context, std::string_view action, PointerScheme scheme) {
+    if (hook != nullptr)
+        return hook(context, action, scheme);
+    const auto* known = oa::data::input_actions::find(action);
+    return known != nullptr && oa::data::input_actions::only_in_kingdoms(*known) ? ActionUse::none
+                                                                                 : ActionUse::bound;
 }
 
 Resolved resolve(const ResolveInput& input) {

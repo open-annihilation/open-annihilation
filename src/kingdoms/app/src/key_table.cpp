@@ -9,6 +9,7 @@
 #include "oa/base/text/encoding.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/formats/oakeys/manifest.hpp"
 #include "oa/kingdoms/data/defs_misc.hpp"
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
@@ -165,6 +166,53 @@ std::string listed_action(
     return text;
 }
 
+/// Leaves out each capital letter that does what its small letter does. The editor has
+/// one row for the two, and a save writes both.
+void join_letters(std::vector<editor::TableKey>& table) {
+    const auto before = table;
+    std::erase_if(table, [&](const editor::TableKey& key) {
+        const auto small = small_letter(key.chord);
+        return small && std::ranges::any_of(before, [&](const editor::TableKey& other) {
+                   return other.chord == *small && same_name(other.command, key.command);
+               });
+    });
+}
+
+/// Finds the new command of a key.
+///
+/// @param table the keys of the file as it is
+/// @param changed the keys the editor changed
+/// @param chord the key
+/// @return the change, or null for a key that keeps its command
+const editor::TableKey* change_of(
+    const misc::KeyCommands& table,
+    std::span<const editor::TableKey> changed,
+    const std::optional<keys::Chord>& chord
+) {
+    const auto of = [&](const std::optional<keys::Chord>& key) -> const editor::TableKey* {
+        const auto found = std::ranges::find_if(changed, [&](const editor::TableKey& one) {
+            return key && one.chord == *key;
+        });
+        return found == changed.end() ? nullptr : &*found;
+    };
+    if (!chord)
+        return nullptr;
+    if (const auto* own = of(chord))
+        return own;
+    const auto small = small_letter(*chord);
+    const auto* change = small ? of(small) : nullptr;
+    if (change == nullptr)
+        return nullptr;
+    // A capital letter goes with its small one while the two do the same.
+    const auto command = [&](const std::optional<keys::Chord>& key) {
+        for (const auto& one : table.bindings)
+            if (table_chord(one.code) == key)
+                return one.command_set ? one.command : std::string{};
+        return std::string{};
+    };
+    return same_name(command(small), command(chord)) ? change : nullptr;
+}
+
 } // namespace
 
 editor::GameTable
@@ -193,7 +241,38 @@ read_key_table(const AssetStore& store, const fs::path& player, const char* lang
         table.now.push_back(
             {row.chord, listed_action(table, row.text, row.action, captions), row.text}
         );
+    join_letters(table.installed);
+    join_letters(table.now);
     return table;
+}
+
+std::optional<keys::LegacyRead> import_key_table(std::string_view text) {
+    misc::KeyCommands commands;
+    if (!read_section(text, commands))
+        return std::nullopt;
+    std::ranges::sort(commands.bindings, {}, &misc::KeyBinding::code);
+    std::vector<editor::TableKey> table;
+    for (const auto& key : commands.bindings)
+        if (const auto chord = table_chord(key.code); chord && key.command_set)
+            table.push_back({*chord, command_action(key.command), key.command});
+    join_letters(table);
+
+    keys::LegacyRead read;
+    for (const auto& key : table) {
+        const bool listed = key.action != key.command;
+        const auto known = std::ranges::find(read.keys, key.action, &keys::LegacyKey::action);
+        if (listed && known != read.keys.end()) {
+            if (known->chords.size() < formats::oakeys::most_chords)
+                known->chords.push_back(key.chord);
+            continue;
+        }
+        keys::LegacyKey found;
+        found.action = listed ? key.action : std::string{};
+        found.chords = {key.chord};
+        found.source_line = keys::chord_text(key.chord) + " = " + key.command;
+        read.keys.push_back(std::move(found));
+    }
+    return read;
 }
 
 std::optional<std::string> key_table_problem(const fs::path& player) {
@@ -220,13 +299,12 @@ std::optional<std::string> write_key_table(
     // yet are always added alike.
     std::size_t known = 0;
     for (const auto& key : commands.bindings) {
-        const auto change =
-            std::ranges::find(changed, table_chord(key.code), [](const editor::TableKey& one) {
-                return std::optional(one.chord);
-            });
-        if (change == changed.end())
+        const auto chord = table_chord(key.code);
+        const auto* change = change_of(commands, changed, chord);
+        if (change == nullptr)
             continue;
-        ++known;
+        if (change->chord == *chord)
+            ++known;
         if (change->command.empty() && !key.command_set)
             continue;
         if (!misc::write_key_command(text, key.name, change->command))

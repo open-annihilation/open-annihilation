@@ -92,10 +92,10 @@ constexpr std::string_view installed_text = "// The keys\r\n"
                                             "[CUSTOMKEYS]\r\n"
                                             "\t{\r\n"
                                             "\tLOWER_M=UnitCommand Move; // go\r\n"
-                                            "\tCTRL_S=SaveGame;\r\n"
-                                            "\tF4=NetScorecard, ClearChat;\r\n"
+                                            "\tCTRL_S=NextTrack;\r\n"
+                                            "\tF4=StopTrack, ClearChat;\r\n"
                                             "\tLOWER_J=;\r\n"
-                                            "\tALT_5=savegame;\r\n"
+                                            "\tALT_5=nexttrack;\r\n"
                                             "\t}\r\n";
 
 /// Commands the registry knows are its actions. The others are listed once
@@ -104,32 +104,32 @@ void reads_the_table() {
     const Folders folders;
     put(folders.game / "gamedata" / "keys.tdf", installed_text);
     put(folders.game / "translate" / "keys.tdf",
-        "[SaveGame]{german=Spiel speichern;}[NetScorecard]{german=\xdc"
+        "[NextTrack]{german=Spiel speichern;}[StopTrack]{german=\xdc"
         "bersicht;}");
     const auto table = app::read_key_table(folders.store(), folders.player, "German");
     OA_CHECK(table.commands.size() == 2);
-    OA_CHECK(name_of(table, "SaveGame") == "Spiel speichern");
+    OA_CHECK(name_of(table, "NextTrack") == "Spiel speichern");
     // The installed fonts' code page is told as UTF-8.
     OA_CHECK(
-        name_of(table, "NetScorecard, ClearChat") == "\xc3\x9c"
-                                                     "bersicht, ClearChat"
+        name_of(table, "StopTrack, ClearChat") == "\xc3\x9c"
+                                                  "bersicht, ClearChat"
     );
     OA_CHECK(table.installed == table.now && table.now.size() == 4);
     OA_CHECK(command_on(table.now, "M") == "UnitCommand Move");
     const auto move = std::ranges::find(table.now, chord_of("M"), &editor::TableKey::chord);
     OA_CHECK(move != table.now.end() && move->action == "order.move");
     const auto other = std::ranges::find(table.now, chord_of("Alt+5"), &editor::TableKey::chord);
-    OA_CHECK(other != table.now.end() && other->action == "SaveGame");
-    OA_CHECK(command_on(table.now, "Alt+5") == "savegame");
+    OA_CHECK(other != table.now.end() && other->action == "NextTrack");
+    OA_CHECK(command_on(table.now, "Alt+5") == "nexttrack");
     OA_CHECK(
-        name_of(app::read_key_table(folders.store(), folders.player, "english"), "SaveGame") ==
-        "SaveGame"
+        name_of(app::read_key_table(folders.store(), folders.player, "english"), "NextTrack") ==
+        "NextTrack"
     );
 
     // The player's file is the whole table, and Reset goes on being the game's.
-    put(folders.player, "[CUSTOMKEYS]{LOWER_J=NextTrack;}");
+    put(folders.player, "[CUSTOMKEYS]{LOWER_J=Logo;}");
     const auto own = app::read_key_table(folders.store(), folders.player, "english");
-    OA_CHECK(own.now.size() == 1 && command_on(own.now, "J") == "NextTrack");
+    OA_CHECK(own.now.size() == 1 && command_on(own.now, "J") == "Logo");
     OA_CHECK(own.installed == table.installed && own.commands.size() == 3);
     // A mod's or the original's loose file is the game's.
     put(folders.game / "Keys.tdf", "[CUSTOMKEYS]{LOWER_K=PrevTrack;}");
@@ -139,7 +139,7 @@ void reads_the_table() {
     // A file that is no key file leaves the battle the installed keys.
     put(folders.player, "this is not a key file\n");
     const auto broken = app::read_key_table(folders.store(), folders.player, "english");
-    OA_CHECK(command_on(broken.now, "Ctrl+S") == "SaveGame");
+    OA_CHECK(command_on(broken.now, "Ctrl+S") == "NextTrack");
 }
 
 /// The press of a chord as the battle is given it. A letter's key carries the
@@ -195,23 +195,25 @@ void writes_the_changes() {
     const Folders folders;
     put(folders.game / "gamedata" / "keys.tdf", installed_text);
     const std::vector<editor::TableKey> changes{
-        {chord_of("J"), "SaveGame", "SaveGame"},
+        {chord_of("J"), "NextTrack", "NextTrack"},
         {chord_of("Ctrl+S"), {}, {}},
         // Neither has a key to lose, so neither is added to the file.
         {chord_of("K"), {}, {}},
         {chord_of("Shift+F6"), {}, {}},
-        {chord_of("Alt+1"), "SaveGame", "SaveGame"},
-        {chord_of("Ctrl+K"), "SaveGame", "SaveGame"},
+        {chord_of("Alt+1"), "NextTrack", "NextTrack"},
+        {chord_of("Ctrl+K"), "NextTrack", "NextTrack"},
     };
-    std::string expected = "// The keys\r\n"
-                           "[CUSTOMKEYS]\r\n"
-                           "\t{\r\n"
-                           "\tLOWER_M=UnitCommand Move; // go\r\n"
-                           "\tCTRL_S= ;\r\n"
-                           "\tF4=NetScorecard, ClearChat;\r\n"
-                           "\tLOWER_J= SaveGame;\r\n"
-                           "\tALT_5=savegame;\r\n"
-                           "\t\n\tCTRL_K = SaveGame;\n\tALT_1 = SaveGame;}\r\n";
+    std::string expected =
+        "// The keys\r\n"
+        "[CUSTOMKEYS]\r\n"
+        "\t{\r\n"
+        "\tLOWER_M=UnitCommand Move; // go\r\n"
+        "\tCTRL_S= ;\r\n"
+        "\tF4=StopTrack, ClearChat;\r\n"
+        "\tLOWER_J= NextTrack;\r\n"
+        "\tALT_5=nexttrack;\r\n"
+        "\t\n\tUPPER_J = NextTrack;\n\tCTRL_K = NextTrack;\n\tCTRLSHIFT_K = NextTrack;"
+        "\n\tALT_1 = NextTrack;}\r\n";
     OA_CHECK(!app::write_key_table(folders.store(), folders.player, changes));
     OA_CHECK(bytes_of(folders.player) == expected);
     // The order the changes come in makes no other file.
@@ -224,8 +226,10 @@ void writes_the_changes() {
     OA_CHECK(!app::write_key_table(
         folders.store(), folders.player, std::vector<editor::TableKey>{{chord_of("J"), {}, {}}}
     ));
-    constexpr std::string_view given = "LOWER_J= SaveGame;";
-    expected.replace(expected.find(given), given.size(), "LOWER_J= ;");
+    for (const std::string key : {"LOWER_J= ", "UPPER_J = "}) {
+        const std::string given = key + "NextTrack;";
+        expected.replace(expected.find(given), given.size(), key + ";");
+    }
     OA_CHECK(bytes_of(folders.player) == expected);
 }
 
@@ -233,7 +237,7 @@ void writes_the_changes() {
 /// row for writes nothing.
 void refuses_what_it_cannot_write() {
     const Folders folders;
-    const std::vector<editor::TableKey> change{{chord_of("J"), "SaveGame", "SaveGame"}};
+    const std::vector<editor::TableKey> change{{chord_of("J"), "NextTrack", "NextTrack"}};
     OA_CHECK(
         app::write_key_table(folders.store(), folders.player, change) ==
         "Could not save the key file."
@@ -252,10 +256,28 @@ void refuses_what_it_cannot_write() {
     OA_CHECK(!app::key_table_problem(folders.player));
     fs::remove(folders.player);
     OA_CHECK(!app::key_table_problem(folders.player));
-    const std::vector<editor::TableKey> meta{{chord_of("Meta+J"), "SaveGame", "SaveGame"}};
+    const std::vector<editor::TableKey> meta{{chord_of("Meta+J"), "NextTrack", "NextTrack"}};
     OA_CHECK(app::write_key_table(folders.store(), folders.player, meta).has_value());
     OA_CHECK(app::write_key_table(folders.store(), {}, change).has_value());
     OA_CHECK(!fs::exists(folders.player));
+}
+
+/// A Keys.tdf can be taken into a layout: one entry for each action, with all its
+/// keys, and one without an action for a command only the table has.
+void imports_a_table() {
+    const auto read = app::import_key_table(
+        "[CUSTOMKEYS]{LOWER_J=UnitCommand Move;"
+        "UPPER_J=UnitCommand Move;CTRL_J=UnitCommand Move;"
+        "LOWER_H=NextTrack;LOWER_U=;}"
+    );
+    OA_CHECK(read && read->keys.size() == 2);
+    for (const auto& key : read->keys) {
+        if (key.action.empty())
+            OA_CHECK(key.source_line == "H = NextTrack");
+        else
+            OA_CHECK(key.action == "order.move" && key.chords.size() == 2);
+    }
+    OA_CHECK(!app::import_key_table("[Settings]\nKeyCode=88\n"));
 }
 
 /// The installed game's table: the editor has every key a battle has, and a
@@ -268,18 +290,29 @@ void installed_table() {
     const auto battle = std::make_unique<console::UnitKeys>();
     console::tdf_load_keys(*battle, store);
     const auto table = app::read_key_table(store, folders.player, "english");
-    OA_CHECK(table.now.size() == battle->count && table.installed == table.now);
-    OA_CHECK(!name_of(table, "NetScorecard").empty() && name_of(table, "UnitCommand Move").empty());
+    // One key for the two rows of a letter.
+    const auto rows = app::table_rows(*battle);
+    const auto capitals = std::ranges::count_if(rows, &app::TableRow::capital);
+    OA_CHECK(capitals > 20);
+    OA_CHECK(
+        table.now.size() + static_cast<std::size_t>(capitals) == battle->count &&
+        table.installed == table.now
+    );
+    OA_CHECK(
+        !name_of(table, "CopyUnitToClipboard").empty() && name_of(table, "UnitCommand Move").empty()
+    );
     for (const auto& command : table.commands)
         OA_CHECK(!command.name.empty());
     const auto german = app::read_key_table(store, folders.player, "German");
     OA_CHECK(german.commands.size() == table.commands.size());
 
-    const std::vector<editor::TableKey> change{{chord_of("B"), "NetScorecard", "NetScorecard"}};
+    const std::vector<editor::TableKey> change{
+        {chord_of("B"), "CopyUnitToClipboard", "CopyUnitToClipboard"}
+    };
     OA_CHECK(!app::write_key_table(store, folders.player, change));
     store.mark_loose_shadows();
     const auto now = app::read_key_table(store, folders.player, "english");
-    OA_CHECK(command_on(now.now, "B") == "NetScorecard" && now.installed == table.installed);
+    OA_CHECK(command_on(now.now, "B") == "CopyUnitToClipboard" && now.installed == table.installed);
 }
 
 } // namespace
@@ -288,6 +321,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--installed") {
         installed_table();
     } else {
+        imports_a_table();
         reads_the_table();
         every_key_has_its_chord();
         writes_the_changes();

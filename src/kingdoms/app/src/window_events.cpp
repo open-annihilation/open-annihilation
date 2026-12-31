@@ -151,10 +151,21 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events, bool* close)
         const auto spent = SDL_NS_TO_MS(SDL_GetTicksNS() - parts_->last_present);
         wait_ms = spent >= wait_ms ? 0 : wait_ms - static_cast<uint32_t>(spent);
     }
+    const auto take_full_screen = [&] {
+        auto& full_screen = parts_->full_screen;
+        if (!switches_full_screen)
+            return oa::app::take_full_screen_event(parts_->window, full_screen, event);
+        const bool chord = event.type == SDL_EVENT_KEY_DOWN && switches_full_screen(input.chord);
+        const bool taken = oa::app::take_full_screen_event(
+            parts_->window, full_screen, event, chord && !event.key.repeat
+        );
+        // A chord held since before the window heard keys repeats without a first press.
+        return taken || chord;
+    };
     bool waiting = parts_->game.poll(event, input, static_cast<int>(wait_ms));
     while (waiting) {
-        if (oa::app::take_full_screen_event(parts_->window, parts_->full_screen, event)) {
-            // Alt+Enter goes no further: neither a menu nor a battle sees it.
+        if (take_full_screen()) {
+            // The switch's chord goes no further: neither a menu nor a battle sees it.
         } else if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || event.type == SDL_EVENT_QUIT) {
             // A system quit also ends unattended runs, where nobody can answer.
             if (event.type == SDL_EVENT_QUIT) {

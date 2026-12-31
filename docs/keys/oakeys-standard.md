@@ -223,6 +223,9 @@ A `select.tag-` binding is kept when the loaded units do not carry the
 word. The editor lists it in Tags, greyed, with the aside "not in the
 loaded units".
 
+An action of one game alone, such as Kingdoms' `order.heal`, is kept in the
+layout by the other game, which neither lists nor answers it.
+
 An action that a standard hack adds exists
 while its hack is on; the registry names the hack. The full list is the
 [action registry](../../src/data/input-actions/registry/actions.yaml).

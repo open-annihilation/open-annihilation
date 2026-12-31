@@ -157,7 +157,7 @@ def chosen_layout(command):
     name = "stop on N"
     report = installed(command, name, {"order.stop": "N"}, [
         letter("n"), letter("s"), held(letter("s"), SHIFT), held(letter("n"), SHIFT), letter("g")])
-    expect(name, report, ["UnitCommand Stop", "MoveToNextUnit", "UnitCommand Guard"])
+    expect(name, report, ["UnitCommand Stop", "UnitCommand Stop", "UnitCommand Guard"])
 
     name = "speed on J"
     report = installed(command, name, {"game.speed-up": "J"}, [
@@ -230,15 +230,15 @@ def named_for_one_run(command):
 def edited_keys(command):
     """Move Stop from S to J in the key editor, then press the keys in battle.
 
-    The installed table gives Stop two keys. Only S is changed, so Shift+S and
-    every other row stay the table's.
+    The installed table gives Stop its key twice, alone and with Shift. The editor
+    shows one key, and both go with it. Every other row stays the table's.
     """
-    # Edit keys on Settings' Controls, the row of Stop and its page, the second
-    # of its keys, the new key, Use J for Stop, Save changes, Settings' Cancel.
-    edit = [click(497, 214), click(313, 250), key(13, 40), click(486, 254), letter("j"),
+    # Edit keys on Settings' Controls, the row of Stop and its page, its key,
+    # the new key, Use J for Stop, Save changes, Settings' Cancel.
+    edit = [click(497, 214), click(313, 250), key(13, 40), click(486, 214), letter("j"),
             click(492, 339), click(504, 383), click(455, 377)]
     presses = [letter("j"), letter("s"), held(letter("s"), SHIFT), letter("g")]
-    expected = ["UnitCommand Stop", "UnitCommand Stop", "UnitCommand Guard"]
+    expected = ["UnitCommand Stop", "UnitCommand Guard"]
     opened = ["OA screen oa_settings", "OA screen oa_key-editor", "Key layout saved"]
 
     with tempfile.TemporaryDirectory() as folder:
@@ -252,7 +252,7 @@ def edited_keys(command):
                        **options)
         expect(name, report, expected)
         written = (Path(folder) / "Keys" / "own-oa-default" / "oakeys.yaml").read_text("utf-8")
-        if "order.stop: [Shift+S, J]" not in written:
+        if "order.stop: [J]" not in written:
             sys.exit(f"{name}: the player's own layout does not have it\n{written}")
         name = "stop on J in the next run"
         expect(name, play(command, name, presses, **options), expected)

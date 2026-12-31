@@ -701,6 +701,22 @@ struct HailSpray {
     }
 };
 
+/// Which of the two buttons the game knows a mouse button stands for.
+enum class GameButton : uint8_t {
+    none, ///< a button the player's layout gives no work there
+    left,
+    right
+};
+
+/// What one press of a mouse button is for, as the player's layout has it.
+struct PressRoles {
+    GameButton field{GameButton::none}; ///< on the battlefield, the radar and the panels
+    GameButton build{GameButton::none}; ///< on a build button: left adds, right removes
+    bool selects_type{false};           ///< the press selects the type under the pointer
+    bool jumps{false};                  ///< the press takes the view to a place on the radar
+    bool known{false};                  ///< the button went down and has not come up
+};
+
 struct Setup {
     AssetStore& artwork;
     std::unique_ptr<MatchState> owned_state;
@@ -820,6 +836,13 @@ struct Setup {
     bool edge_waiting{false};
     /// The next battlefield click only brings the window back.
     bool swallow_focus_click{false};
+    /// What each mouse button that is down was pressed for, by the number chords give it.
+    std::array<PressRoles, 6> presses{};
+    /// The pointer last moved or pressed for a finger or a pad, not for a mouse.
+    bool pointer_made{false};
+    /// The key that opened the typed line, by its position, until it comes up. What it
+    /// types while it is held is not the player's text.
+    uint16_t line_key{};
     /// The side panel as drawn, before HUD scaling enlarges it.
     int32_t side_x{};
     int32_t side_y{};
@@ -3015,6 +3038,54 @@ void open_control(Setup& state);
 /// @param now_ms the display's clock, in milliseconds
 void tick_battle_keys(Setup& state, uint64_t now_ms);
 
+// Defined in runtime_key_roles.cpp.
+
+/// Tells whether a key goes down for an action, as the player's layout has it.
+///
+/// @param[in,out] state the battle, which reads its key table the first time
+/// @param event the event
+/// @param action the action's id
+/// @param alone read the key as if Shift, Control and Alt were up
+/// @return true for a press or a repeat of one of the action's keys
+[[nodiscard]] bool battle_key_presses(
+    Setup& state, const MenuEvent& event, std::string_view action, bool alone = false
+);
+
+/// Tells whether an order given now would be queued: Shift, or the key a layout has for it.
+///
+/// @param state the battle
+[[nodiscard]] bool queue_held(const Setup& state);
+
+/// What the pointer's Shift and Control are read for.
+enum class PointerUse : uint8_t {
+    order,       ///< an order takes QUEUE and FORCE
+    selection,   ///< a click or a box takes ADD
+    build_button ///< a build button takes QUEUE FIVE
+};
+
+/// Gives the pointer the Shift and Control of one use, and leaves its buttons.
+///
+/// A key that goes down or up changes them at once, so an order a key gives does
+/// not wait for the pointer to move.
+///
+/// @param[in,out] state the battle
+/// @param use what they are read for
+void set_pointer_modifiers(Setup& state, PointerUse use);
+
+/// Tells whether the button that selects gives orders too, as the left-click interface has it.
+///
+/// @param state the battle
+[[nodiscard]] bool left_click_orders(const Setup& state);
+
+/// Works out what a press is for from the player's layout.
+///
+/// A finger's or a pad's press keeps the button it names.
+///
+/// @param state the battle
+/// @param event the press or the release, with the pointer's place in the picture
+/// @return the press's work
+[[nodiscard]] PressRoles press_roles(Setup& state, const MenuEvent& event);
+
 /// Ends an order that Shift kept armed once Shift is let go: a building being
 /// placed loses its outline, and the next press orders nothing.
 ///
@@ -3382,7 +3453,7 @@ struct BattleGesture {
 
     /// Resolves cursor and command questions from the same tables as the unit walk.
     explicit BattleGesture(Setup& setup) : state(setup) {
-        world.plain_command_byte = state.options.use_left_click;
+        world.plain_command_byte = left_click_orders(state) ? 1 : 0;
         world.sight_words = state.sight_words.data();
         world.sight_word_count = static_cast<uint32_t>(state.sight_words.size());
         world.feature_defs = state.features.definitions.data();
@@ -3584,8 +3655,13 @@ struct BattleGesture {
 
     /// Routes radar presses and playfield releases through the same order queue.
     void dispatch_action(ui::hud::FieldAction action) {
-        const orders::OrderGesture gesture{.flags = game.mouse_keys};
         using enum ui::hud::FieldAction;
+        constexpr int32_t select_cursor = 15, first_non_order = 17;
+        constexpr uint8_t normal_order = 1;
+        const bool selects = (action == click && cursor == select_cursor) ||
+                             (action == box && game.order_mode == normal_order);
+        set_pointer_modifiers(state, selects ? PointerUse::selection : PointerUse::order);
+        const orders::OrderGesture gesture{.flags = game.mouse_keys};
         switch (action) {
         case click:
             orders::sim_dispatch_order_command(gesture, 0, dispatch);
@@ -3627,7 +3703,6 @@ struct BattleGesture {
             );
             break;
         }
-        constexpr int32_t select_cursor = 15, first_non_order = 17;
         if (action != click || cursor == select_cursor || cursor >= first_non_order)
             return;
         report_orders();

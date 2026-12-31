@@ -274,7 +274,11 @@ void MatchWalk::bind(walk::WalkHooks& hooks) {
     hooks.visit_area = visit_adjustment;
     if (keyboard)
         hooks.key_held = [](void* context, int32_t code) -> int32_t {
-            return owner(context).keyboard->held(code);
+            const auto& own = owner(context);
+            constexpr int32_t shift = 0x198;
+            if (own.keys != nullptr && code == shift)
+                return own.keys->role_held("order.queue-modifier", *own.keyboard);
+            return own.keyboard->held(code);
         };
     hooks.world.activity = {};
     if (env.activity) {

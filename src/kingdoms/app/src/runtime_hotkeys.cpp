@@ -121,20 +121,6 @@ bool selection_can(void* context, oa::ui::touch_hud::Order order) {
     return false;
 }
 
-/// Gives the pointer Shift and Control as the keyboard has them, and leaves its buttons.
-///
-/// An order takes both from the pointer. A key that goes down or up changes them at
-/// once, so an order a key gives does not wait for the pointer to move.
-/// @param[in,out] state the battle
-void refresh_pointer_modifiers(Setup& state) {
-    constexpr uint32_t shift = 4, control = 8;
-    constexpr int32_t shift_key = 0x198, control_key = 0x199;
-    auto& keys = *state.walk_state.keyboard;
-    state.game.mouse_keys = (state.game.mouse_keys & ~(shift | control)) |
-                            (keys.held(shift_key) ? shift : 0u) |
-                            (keys.held(control_key) ? control : 0u);
-}
-
 /// Runs a key of the battle's own, or the commands given, on the battle desktop.
 /// @param[in,out] state the battle
 /// @param code the key as the installed key table numbers it
@@ -295,7 +281,7 @@ bool run_key_commands(Setup& state, std::string_view binding, BattleAction& chos
           (state.panel_root && state.panel_selection.count && unit_key)))
         return false;
     *state.report << "Key command at tick " << state.game.sim_tick << ": " << binding << ".\n";
-    refresh_pointer_modifiers(state);
+    set_pointer_modifiers(state, PointerUse::order);
     run_battle_key(state, 0, binding);
     if (state.requested != BattleAction::none)
         chosen = std::exchange(state.requested, BattleAction::none);
@@ -328,11 +314,17 @@ void take_battle_key(Setup& state, const MenuEvent& event, BattleAction& chosen)
     const auto answer = battle_key_answer(state, event);
     if (!answer.text.empty() && run_key_commands(state, answer.text, chosen))
         return;
-    if (answer.taken || event.kind != MenuEvent::Kind::key)
+    // A pan has no command of the table's: its press moves the view at once, before the
+    // camera's next step scrolls it.
+    const bool moved_pan = answer.layout && answer.text.empty();
+    if (answer.taken && !moved_pan)
         return;
     auto& game = state.game;
-    const int32_t dx = (event.key == menu_keys::right) - (event.key == menu_keys::left);
-    const int32_t dy = (event.key == menu_keys::down) - (event.key == menu_keys::up);
+    const auto pans = [&](std::string_view action) {
+        return static_cast<int32_t>(battle_key_presses(state, event, action));
+    };
+    const int32_t dx = pans("camera.pan-right") - pans("camera.pan-left");
+    const int32_t dy = pans("camera.pan-down") - pans("camera.pan-up");
     if (dx || dy) {
         if (state.camera)
             state.camera->move_by(dx * scale, dy * scale);
@@ -372,6 +364,60 @@ void follow_result_pointer(Setup& state, const MenuEvent& event) {
     sample_battle_pointer(state, x, y, event.focused);
     const auto& area = battle_screen_area(state);
     state.pointer_on_field = x >= area.x1 && x <= area.x2 && y >= area.y1 && y <= area.y2;
+}
+
+/// Returns what the button of a press or a release went down for.
+PressRoles& press_of(Setup& state, const MenuEvent& event) {
+    const std::size_t button = event.middle ? 3 : event.right ? 2 : 1;
+    return state.presses.at(button);
+}
+
+/// Runs what the player's layout binds to a mouse button or to the wheel, such as an order.
+///
+/// @param[in,out] state the battle
+/// @param event the event
+/// @param[out] chosen the screen the commands ask the application for
+/// @return true when the event ran a command, so the pointer does nothing else with it
+bool take_pointer_action(Setup& state, const MenuEvent& event, BattleAction& chosen) {
+    using Kind = MenuEvent::Kind;
+    const bool wheel = event.kind == Kind::wheel;
+    if ((!wheel && event.kind != Kind::press && event.kind != Kind::release) || event.made ||
+        !state.battle_keys.ready() || state.network_box())
+        return false;
+    auto input = chord_event(*state.walk_state.keyboard, event);
+    input.kind =
+        wheel ? oa::ui::key_bindings::InputKind::wheel : oa::ui::key_bindings::InputKind::button;
+    if (wheel)
+        input.button = 0;
+    input.down = event.kind != Kind::release;
+    input.clicks = std::max<uint8_t>(event.clicks, event.double_click ? 2 : 1);
+    const auto answer = state.battle_keys.take_pointer(input, key_contexts(state));
+    if (!answer.taken)
+        return false;
+    if (!answer.text.empty())
+        (void)run_key_commands(state, answer.text, chosen);
+    // Its release is not a click of the battlefield's either.
+    if (event.kind == Kind::press)
+        press_of(state, event) = {.known = true};
+    return true;
+}
+
+/// Tells what a press is for, and has its release act for the same.
+PressRoles roles_of(Setup& state, const MenuEvent& event) {
+    using Kind = MenuEvent::Kind;
+    if (event.kind != Kind::press && event.kind != Kind::release)
+        return {};
+    auto roles = press_roles(state, event);
+    auto& pressed = press_of(state, event);
+    if (event.kind == Kind::press) {
+        roles.known = true;
+        pressed = roles;
+    } else if (pressed.known) {
+        roles.field = pressed.field;
+        roles.build = pressed.build;
+        pressed = {};
+    }
+    return roles;
 }
 
 /// Tells whether a key takes a character out of the open typed line or moves its caret.
@@ -499,6 +545,7 @@ void tick_battle_keys(Setup& state, uint64_t now_ms) {
         down.x = x;
         down.y = y;
         down.focused = true;
+        down.made = true;
         MenuEvent up = down;
         up.kind = MenuEvent::Kind::release;
         apply_battle_input(state, down, unasked);
@@ -509,12 +556,10 @@ void tick_battle_keys(Setup& state, uint64_t now_ms) {
 void end_released_order(Setup& state) {
     constexpr uint8_t normal_order = 1;
     constexpr uint32_t kept_by_shift = 0x40;
-    constexpr int32_t shift_key = 0x198;
     const auto& game = state.game;
     if (game.order_mode == normal_order)
         state.overlay_queued = false;
-    if (!(game.command_flags & kept_by_shift) || state.overlay_queued ||
-        state.walk_state.keyboard->held(shift_key))
+    if (!(game.command_flags & kept_by_shift) || state.overlay_queued || queue_held(state))
         return;
     const bool armed = game.order_mode != normal_order;
     BattleGesture input(state);
@@ -586,9 +631,12 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         return;
     }
     auto& game = state.game;
+    if (event.kind == MenuEvent::Kind::key_up && event.scancode == state.line_key)
+        state.line_key = 0;
     // Text arrives on the frame after Enter, once the window is accepting it.
     if (console_line_open(state) && event.kind == MenuEvent::Kind::text) {
-        type_console_line(state, event.text);
+        if (state.line_key == 0)
+            type_console_line(state, event.text);
         return;
     }
     // The line comes before a camera action the player gave the same key.
@@ -611,6 +659,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         take_battle_key(state, event, chosen);
         return;
     }
+    if (take_pointer_action(state, event, chosen))
+        return;
     if (!typing && take_camera_input(state, event))
         return;
     if (take_network_box_release(state, event))
@@ -618,7 +668,13 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     // An open box takes the pointer and the keys.
     if (state.network_box())
         return take_network_box_input(state, event);
-    if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape) {
+    // Escape always closes the typed line, beside any key a layout adds. Elsewhere it is
+    // Back's key until a layout moves that.
+    const bool escape = event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape;
+    const bool back = console_line_open(state)
+                          ? escape || battle_key_presses(state, event, "chat.cancel")
+                          : (escape && event.made) || battle_key_presses(state, event, "game.back");
+    if (back) {
         if (!event.repeat) {
             if (state.window_edge == oa::ui::engine_settings::WindowEdge::capture)
                 state.edge_waiting = true;
@@ -635,12 +691,15 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     }
     if (console_line_open(state) &&
         (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)) {
-        if (event.kind == MenuEvent::Kind::key && !event.repeat && event.key == menu_keys::enter)
+        if (!event.repeat && battle_key_presses(state, event, "chat.send"))
             submit_console_line(state);
         return;
     }
-    if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::enter && !event.repeat) {
+    const bool asked = event.made && event.kind == MenuEvent::Kind::key &&
+                       event.key == menu_keys::enter && !event.table_key;
+    if (!event.repeat && (asked || battle_key_presses(state, event, "chat.open"))) {
         open_console_line(state);
+        state.line_key = event.scancode;
         return;
     }
     if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up) {
@@ -679,6 +738,20 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         state.edge_waiting = false;
     state.field_double_click = false;
     sample_battle_pointer(state, placed.x, placed.y, placed.focused);
+    state.pointer_made = event.made;
+    const PressRoles roles = roles_of(state, placed);
+
+    // A sticky modifier the click took up is let go once the click has acted.
+    struct ClickEnd {
+        Setup& state;
+        bool ended;
+
+        ~ClickEnd() {
+            if (ended)
+                state.battle_keys.click_done();
+        }
+    } click_end{state, event.kind == Kind::release};
+
     state.pointer_on_field = false;
     const auto& area = battle_screen_area(state);
     constexpr uint32_t captured = 8, radar_drag = 0x20;
@@ -687,21 +760,26 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     constexpr uint32_t motion = 0x200, left_down = 0x201, left_up = 0x202, right_down = 0x204,
                        right_up = 0x205;
     constexpr uint32_t left = 1, right = 2, control = 8;
-    const auto button = event.right ? right : left;
+    const bool second = roles.field == GameButton::right;
+    const auto button = second ? right : left;
     auto held = game.mouse_keys & (left | right);
     game.mouse_msg = motion;
-    if (event.kind == Kind::press) {
-        game.mouse_msg = event.right ? right_down : left_down;
+    // A button the layout gives no work here presses nothing on the battlefield.
+    const bool idle = event.kind != Kind::move && roles.field == GameButton::none;
+    if (event.kind == Kind::press && !idle) {
+        game.mouse_msg = second ? right_down : left_down;
         held |= button;
-    } else if (event.kind == Kind::release) {
-        game.mouse_msg = event.right ? right_up : left_up;
+    } else if (event.kind == Kind::release && !idle) {
+        game.mouse_msg = second ? right_up : left_up;
         held &= ~button;
     }
     game.mouse_keys = held;
-    refresh_pointer_modifiers(state);
+    set_pointer_modifiers(state, PointerUse::order);
     BattleGesture input(state);
     constexpr uint8_t placement = 14;
     if (game.command_flags & radar_drag) {
+        if (idle)
+            return;
         {
             // The drag moves the view alone. The cursor stays that of an order given there.
             const MapPointer mapped(state);
@@ -737,7 +815,13 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
             ui::hud::BuildControls controls{
                 input.desktop, latch, state.pieces, state.named_build, display
             };
-            if (state.build_buttons->build_input(placed, controls)) {
+            MenuEvent build = placed;
+            build.right = roles.build == GameButton::right;
+            set_pointer_modifiers(state, PointerUse::build_button);
+            const bool pressed = (event.kind == Kind::move || roles.build != GameButton::none) &&
+                                 state.build_buttons->build_input(build, controls);
+            set_pointer_modifiers(state, PointerUse::order);
+            if (pressed) {
                 if (game.order_mode == placement)
                     *state.report << "Place " << state.definitions.at(game.order_def).unitname
                                   << " from slot " << state.build_owner << '\n';
@@ -745,7 +829,7 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
             }
         }
         // The panel's buttons and lamps answer either mouse button.
-        if (state.battle_controls && state.panel_selection.count &&
+        if (state.battle_controls && state.panel_selection.count && (!placed.middle || !idle) &&
             battle_unit_input(input, &placed))
             return;
         if (!inside && !static_cast<uint8_t>(sim::orders::command_rect_contains(
@@ -753,18 +837,30 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
                        )))
             return;
     }
+    if (idle)
+        return;
     const MapPointer mapped(state);
     pick_field_cursor(state, input);
     const video::ClockHooks clock{.seconds = elapsed};
-    constexpr uint32_t build_pressed = 0x200, active = 4;
-    const bool alternate = state.options.use_left_click != 0;
+    constexpr uint32_t build_pressed = 0x200, active = 4, over_radar = 1;
+    if (roles.jumps && event.kind == Kind::press && (game.command_flags & over_radar)) {
+        pan_battle_radar(state);
+        *state.report << "Radar view at " << game.view_x << ',' << game.view_y << ".\n";
+        return;
+    }
+    const bool alternate = left_click_orders(state);
     if (game.mouse_msg == right_down && (game.command_flags & active)) {
-        // Control with the secondary button belongs to mouse look.
-        if ((game.mouse_keys & control) && game.order_mode == 1 && (game.command_flags & 2))
+        // Control with the secondary button belongs to mouse look, wherever FORCE is.
+        constexpr int32_t control_key = 0x199;
+        const uint32_t look = state.walk_state.keyboard->held(control_key) ? control : 0U;
+        if (look != 0 && game.order_mode == 1 && (game.command_flags & 2))
             return;
         const bool placing = game.order_mode == placement;
         if (ui::hud::handle_right_press(
-                input.desktop, {.flags = game.mouse_keys}, alternate, state.cursors
+                input.desktop,
+                {.flags = (game.mouse_keys & ~control) | look},
+                alternate,
+                state.cursors
             )) {
             if (placing)
                 *state.report << "Placement cancelled.\n";
@@ -792,13 +888,13 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
             return;
         }
     }
-    // A double-click on the field, with no order armed and Shift up, selects
-    // the hovered unit's type. Shift keeps the one unit. An order or a
+    // A double-click on the field, with no order armed and ADD up, selects
+    // the hovered unit's type. ADD keeps the one unit. An order or a
     // building site is that click's job.
-    constexpr uint32_t shift = 4;
-    state.field_double_click = placed.kind == Kind::release && !placed.right &&
-                               placed.double_click && !placed.shift &&
-                               (game.mouse_keys & shift) == 0 && game.order_mode == 1;
+    state.field_double_click =
+        placed.kind == Kind::release && !second && roles.selects_type && !placed.shift &&
+        !state.battle_keys.role_held("select.add-modifier", *state.walk_state.keyboard) &&
+        game.order_mode == 1;
     ui::hud::render_dispatch_view_input(
         input.desktop, video::video_scale_display_clock(state.display, clock), false, input.dragging
     );
@@ -834,9 +930,7 @@ void set_battle_modifiers(LiveBattle& battle, bool order_shift, bool select_shif
     const bool armed = mode != 0 && mode != 1;
     if (armed && order_shift)
         battle.state->overlay_queued = true;
-    auto& keys = *battle.state->walk_state.keyboard;
-    keys.update(menu_keys::left_shift, armed ? order_shift : select_shift);
-    keys.update(menu_keys::left_ctrl, control);
+    battle.state->walk_state.keyboard->hold_touch(armed ? order_shift : select_shift, control);
 }
 
 oa::ui::touch_hud::RadialAvailability battle_order_availability(const LiveBattle& battle) {

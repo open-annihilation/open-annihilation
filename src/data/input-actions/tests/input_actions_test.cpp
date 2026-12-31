@@ -20,7 +20,7 @@ using actions::context_bit;
 
 // The catalogue's ranges, written out. select.category-<x> and select.tag-<word>
 // are families, and watch.player-view-<n> is the one action watch.player-view.
-constexpr size_t catalogue_count = 288;
+constexpr size_t catalogue_count = 313;
 
 /// Compares a chord list with the chords the test names.
 ///
@@ -75,6 +75,13 @@ int main() {
         OA_CHECK(attack->words.name == "Attack");
         OA_CHECK(attack->words.description == "Arms Attack");
     }
+
+    // Kingdoms' own commands take their keys from that game's table alone.
+    const actions::Action* heal = actions::find("order.heal");
+    OA_CHECK(heal != nullptr && actions::only_in_kingdoms(*heal));
+    OA_CHECK(!actions::only_in_kingdoms(*attack));
+    for (const actions::Action& action : rows)
+        OA_CHECK(!actions::only_in_kingdoms(action) || action.defaults.empty());
 
     const actions::Action* group = actions::find("group.select-1");
     OA_CHECK(group != nullptr);

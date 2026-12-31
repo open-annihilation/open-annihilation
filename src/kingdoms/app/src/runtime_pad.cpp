@@ -108,6 +108,7 @@ bool pad_key(Runtime& runtime, int32_t key) {
     MenuEvent press{};
     press.kind = MenuEvent::Kind::key;
     press.key = key;
+    press.made = true;
     const bool changed = feed(runtime, press);
     MenuEvent release = press;
     release.kind = MenuEvent::Kind::key_up;
@@ -230,6 +231,7 @@ bool act(Runtime& runtime, pad_menus::Move chosen) {
         click.kind = MenuEvent::Kind::press;
         click.x = x;
         click.y = y;
+        click.made = true;
         bool changed = feed(runtime, click);
         click.kind = MenuEvent::Kind::release;
         changed = feed(runtime, click) || changed;
@@ -494,6 +496,7 @@ void take_trackpad(Runtime& runtime, const pad_menus::Sample& sample, uint64_t n
     MenuEvent event{};
     event.x = static_cast<int32_t>(std::lround(motion.x));
     event.y = static_cast<int32_t>(std::lround(motion.y));
+    event.made = true;
     event.kind = MenuEvent::Kind::press;
     (void)feed(runtime, event);
     event.kind = MenuEvent::Kind::release;

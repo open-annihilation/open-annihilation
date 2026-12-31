@@ -28,6 +28,7 @@ struct BuildSlot;
 
 namespace oa::kingdoms::app {
 
+class BattleKeys;
 struct BattleKeyboard;
 
 /// The unit walk and script calls share the records allocated during placement.
@@ -45,6 +46,7 @@ struct MatchWalk {
 
     const sim::scenario::map_script::MapScriptHooks* events{};
     BattleKeyboard* keyboard{};
+    const BattleKeys* keys{}; ///< the player's keys, which say what queues orders in place of Shift
     sim::combat::Announcements* announcements{};
     sim::movement::FlyerWorld flyers{};
 

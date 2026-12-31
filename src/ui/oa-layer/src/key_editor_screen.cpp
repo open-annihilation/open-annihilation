@@ -1876,6 +1876,12 @@ class KeyEditorScreen final : public LayerScreen {
             }
             const bool ddraw_file = lowered == "ddraw.ini";
             const std::vector<uint8_t> bytes = read_capped(picked.path, kLegacyReadCap);
+            if (host_.read_key_file != nullptr) {
+                if (auto own = host_.read_key_file(host_.context, bytes)) {
+                    show_import(std::move(*own), "game", leaf);
+                    return;
+                }
+            }
             show_import(
                 ddraw_file ? keys::read_cnc_ddraw(bytes) : keys::read_tdraw_settings(bytes),
                 ddraw_file ? "cnc-ddraw" : "tdraw",

@@ -20,21 +20,13 @@ namespace actions = oa::data::input_actions;
 /// The longest suffix `select.tag-` can take and still fit an action id.
 constexpr std::size_t k_suffix_limit = 85;
 
-/// A source that is part of the game even with every hack off.
-///
-/// @param source one source name
-/// @return true for 3.1c, OA or data
-bool permanent_source(std::string_view source) {
-    return source == "3.1c" || source == "OA" || source == "data";
-}
-
-/// Reports whether the action has a 3.1c, OA or data source.
+/// Reports whether the action has a source that is no hack.
 ///
 /// @param action the action
 /// @return true when it exists with every hack off
 bool any_permanent(const actions::Action& action) {
     for (const std::string_view source : action.source) {
-        if (permanent_source(source))
+        if (oa::data::input_actions::permanent_source(source))
             return true;
     }
     return false;

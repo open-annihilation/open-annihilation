@@ -82,8 +82,18 @@ enum class ActionUse : uint8_t {
 };
 
 /// Tells what a game does with one action under a pointer scheme. Null is a
-/// game that answers every action by its bindings.
+/// game that answers every action by its bindings, all but those of Kingdoms alone.
 using ActionUseHook = ActionUse (*)(void* context, std::string_view action, PointerScheme scheme);
+
+/// Returns what a game does with an action.
+///
+/// @param hook the game's answer, or null
+/// @param context passed to the hook
+/// @param action the action's id
+/// @param scheme the pointer scheme
+/// @return the hook's answer, or without one what null means
+[[nodiscard]] ActionUse
+action_use(ActionUseHook hook, void* context, std::string_view action, PointerScheme scheme);
 
 /// Reports whether what reads an action can take a chord. A mouse action is
 /// read from a button and a wheel action from a turn, so any other chord of

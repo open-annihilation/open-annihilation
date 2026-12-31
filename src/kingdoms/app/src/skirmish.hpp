@@ -382,6 +382,16 @@ void hide_battle_menu(LiveBattle& battle, bool hidden, std::string help);
 [[nodiscard]] oa::ui::engine_settings::EscapeStep
 battle_escape_step(const LiveBattle& battle, bool opens_menu);
 
+/// Tells whether a key goes down for an action, as the player's layout has it.
+/// @param[in,out] battle active match
+/// @param event the event
+/// @param action the action's id
+/// @param alone read the key as if Shift, Control and Alt were up
+/// @return true for a press or a repeat of one of the action's keys
+[[nodiscard]] bool battle_key_presses(
+    LiveBattle& battle, const MenuEvent& event, std::string_view action, bool alone = false
+);
+
 /// The battle's console line is taking keys.
 /// @param battle active match
 /// @return true while its edit line is open

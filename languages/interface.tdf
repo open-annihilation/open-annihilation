@@ -26055,6 +26055,406 @@
 	it=Aggiunge il gruppo 9;
 	}
 
+[Heal]
+	{
+	de=Heilen;
+	fr=Soigner;
+	es=Curar;
+	it=Cura;
+	}
+
+[Arms Heal]
+	{
+	de=Wählt Heilen;
+	fr=Arme Soigner;
+	es=Arma Curar;
+	it=Arma Cura;
+	}
+
+[Clear away]
+	{
+	de=Räumen;
+	fr=Déblayer;
+	es=Despejar;
+	it=Sgombera;
+	}
+
+[Arms Clear away]
+	{
+	de=Wählt Räumen;
+	fr=Arme Déblayer;
+	es=Arma Despejar;
+	it=Arma Sgombera;
+	}
+
+[Gate]
+	{
+	de=Tor;
+	fr=Porte;
+	es=Puerta;
+	it=Cancello;
+	}
+
+[Opens or closes the selected gates]
+	{
+	de=Öffnet oder schließt die gewählten Tore;
+	fr=Ouvre ou ferme les portes sélectionnées;
+	es=Abre o cierra las puertas seleccionadas;
+	it=Apre o chiude i cancelli selezionati;
+	}
+
+[First weapon]
+	{
+	de=Erste Waffe;
+	fr=Première arme;
+	es=Primera arma;
+	it=Prima arma;
+	}
+
+[Readies the first weapon]
+	{
+	de=Macht die erste Waffe bereit;
+	fr=Prépare la première arme;
+	es=Prepara la primera arma;
+	it=Prepara la prima arma;
+	}
+
+[Second weapon]
+	{
+	de=Zweite Waffe;
+	fr=Deuxième arme;
+	es=Segunda arma;
+	it=Seconda arma;
+	}
+
+[Readies the second weapon]
+	{
+	de=Macht die zweite Waffe bereit;
+	fr=Prépare la deuxième arme;
+	es=Prepara la segunda arma;
+	it=Prepara la seconda arma;
+	}
+
+[Assign group 10]
+	{
+	de=Gruppe 10 zuweisen;
+	fr=Attribuer le groupe 10;
+	es=Asignar grupo 10;
+	it=Assegna gruppo 10;
+	}
+
+[Stores the selection as group 10]
+	{
+	de=Speichert die Auswahl als Gruppe 10;
+	fr=Garde la sélection comme groupe 10;
+	es=Guarda la selección como grupo 10;
+	it=Salva la selezione come gruppo 10;
+	}
+
+[Select group 10]
+	{
+	de=Gruppe 10 wählen;
+	fr=Sélectionner le groupe 10;
+	es=Seleccionar grupo 10;
+	it=Seleziona gruppo 10;
+	}
+
+[Selects group 10; again centres on it]
+	{
+	de=Wählt Gruppe 10, ein zweites Mal zentriert darauf;
+	fr=Sélectionne le groupe 10, une seconde fois centre dessus;
+	es=Selecciona el grupo 10, otra vez centra en él;
+	it=Seleziona il gruppo 10, di nuovo centra su di esso;
+	}
+
+[Add group 10]
+	{
+	de=Gruppe 10 hinzufügen;
+	fr=Ajouter le groupe 10;
+	es=Añadir grupo 10;
+	it=Aggiungi gruppo 10;
+	}
+
+[Adds group 10]
+	{
+	de=Fügt Gruppe 10 hinzu;
+	fr=Ajoute le groupe 10;
+	es=Añade el grupo 10;
+	it=Aggiunge il gruppo 10;
+	}
+
+[Assign formation 1]
+	{
+	de=Formation 1 zuweisen;
+	fr=Attribuer la formation 1;
+	es=Asignar formación 1;
+	it=Assegna formazione 1;
+	}
+
+[Stores the selection as group 1, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 1, die in Formation zieht;
+	fr=Garde la sélection comme groupe 1, qui se déplace en formation;
+	es=Guarda la selección como grupo 1, que se mueve en formación;
+	it=Salva la selezione come gruppo 1, che si muove in formazione;
+	}
+
+[Assign formation 2]
+	{
+	de=Formation 2 zuweisen;
+	fr=Attribuer la formation 2;
+	es=Asignar formación 2;
+	it=Assegna formazione 2;
+	}
+
+[Stores the selection as group 2, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 2, die in Formation zieht;
+	fr=Garde la sélection comme groupe 2, qui se déplace en formation;
+	es=Guarda la selección como grupo 2, que se mueve en formación;
+	it=Salva la selezione come gruppo 2, che si muove in formazione;
+	}
+
+[Assign formation 3]
+	{
+	de=Formation 3 zuweisen;
+	fr=Attribuer la formation 3;
+	es=Asignar formación 3;
+	it=Assegna formazione 3;
+	}
+
+[Stores the selection as group 3, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 3, die in Formation zieht;
+	fr=Garde la sélection comme groupe 3, qui se déplace en formation;
+	es=Guarda la selección como grupo 3, que se mueve en formación;
+	it=Salva la selezione come gruppo 3, che si muove in formazione;
+	}
+
+[Assign formation 4]
+	{
+	de=Formation 4 zuweisen;
+	fr=Attribuer la formation 4;
+	es=Asignar formación 4;
+	it=Assegna formazione 4;
+	}
+
+[Stores the selection as group 4, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 4, die in Formation zieht;
+	fr=Garde la sélection comme groupe 4, qui se déplace en formation;
+	es=Guarda la selección como grupo 4, que se mueve en formación;
+	it=Salva la selezione come gruppo 4, che si muove in formazione;
+	}
+
+[Assign formation 5]
+	{
+	de=Formation 5 zuweisen;
+	fr=Attribuer la formation 5;
+	es=Asignar formación 5;
+	it=Assegna formazione 5;
+	}
+
+[Stores the selection as group 5, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 5, die in Formation zieht;
+	fr=Garde la sélection comme groupe 5, qui se déplace en formation;
+	es=Guarda la selección como grupo 5, que se mueve en formación;
+	it=Salva la selezione come gruppo 5, che si muove in formazione;
+	}
+
+[Assign formation 6]
+	{
+	de=Formation 6 zuweisen;
+	fr=Attribuer la formation 6;
+	es=Asignar formación 6;
+	it=Assegna formazione 6;
+	}
+
+[Stores the selection as group 6, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 6, die in Formation zieht;
+	fr=Garde la sélection comme groupe 6, qui se déplace en formation;
+	es=Guarda la selección como grupo 6, que se mueve en formación;
+	it=Salva la selezione come gruppo 6, che si muove in formazione;
+	}
+
+[Assign formation 7]
+	{
+	de=Formation 7 zuweisen;
+	fr=Attribuer la formation 7;
+	es=Asignar formación 7;
+	it=Assegna formazione 7;
+	}
+
+[Stores the selection as group 7, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 7, die in Formation zieht;
+	fr=Garde la sélection comme groupe 7, qui se déplace en formation;
+	es=Guarda la selección como grupo 7, que se mueve en formación;
+	it=Salva la selezione come gruppo 7, che si muove in formazione;
+	}
+
+[Assign formation 8]
+	{
+	de=Formation 8 zuweisen;
+	fr=Attribuer la formation 8;
+	es=Asignar formación 8;
+	it=Assegna formazione 8;
+	}
+
+[Stores the selection as group 8, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 8, die in Formation zieht;
+	fr=Garde la sélection comme groupe 8, qui se déplace en formation;
+	es=Guarda la selección como grupo 8, que se mueve en formación;
+	it=Salva la selezione come gruppo 8, che si muove in formazione;
+	}
+
+[Assign formation 9]
+	{
+	de=Formation 9 zuweisen;
+	fr=Attribuer la formation 9;
+	es=Asignar formación 9;
+	it=Assegna formazione 9;
+	}
+
+[Stores the selection as group 9, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 9, die in Formation zieht;
+	fr=Garde la sélection comme groupe 9, qui se déplace en formation;
+	es=Guarda la selección como grupo 9, que se mueve en formación;
+	it=Salva la selezione come gruppo 9, che si muove in formazione;
+	}
+
+[Assign formation 10]
+	{
+	de=Formation 10 zuweisen;
+	fr=Attribuer la formation 10;
+	es=Asignar formación 10;
+	it=Assegna formazione 10;
+	}
+
+[Stores the selection as group 10, which moves in formation]
+	{
+	de=Speichert die Auswahl als Gruppe 10, die in Formation zieht;
+	fr=Garde la sélection comme groupe 10, qui se déplace en formation;
+	es=Guarda la selección como grupo 10, que se mueve en formación;
+	it=Salva la selezione come gruppo 10, che si muove in formazione;
+	}
+
+[Save game]
+	{
+	de=Spiel speichern;
+	fr=Enregistrer la partie;
+	es=Guardar partida;
+	it=Salva partita;
+	}
+
+[Opens Save Game]
+	{
+	de=Öffnet Spiel speichern;
+	fr=Ouvre Enregistrer la partie;
+	es=Abre Guardar partida;
+	it=Apre Salva partita;
+	}
+
+[Load game]
+	{
+	de=Spiel laden;
+	fr=Charger une partie;
+	es=Cargar partida;
+	it=Carica partita;
+	}
+
+[Opens Load Game]
+	{
+	de=Öffnet Spiel laden;
+	fr=Ouvre Charger une partie;
+	es=Abre Cargar partida;
+	it=Apre Carica partita;
+	}
+
+[Diplomacy]
+	{
+	de=Diplomatie;
+	fr=Diplomatie;
+	es=Diplomacia;
+	it=Diplomazia;
+	}
+
+[Opens Diplomacy in a network battle]
+	{
+	de=Öffnet die Diplomatie in einer Netzwerkschlacht;
+	fr=Ouvre la diplomatie dans une bataille en réseau;
+	es=Abre la diplomacia en una batalla en red;
+	it=Apre la diplomazia in una battaglia in rete;
+	}
+
+[Scorecard]
+	{
+	de=Punktetafel;
+	fr=Tableau des scores;
+	es=Marcador;
+	it=Tabellone;
+	}
+
+[The players' scores on or off]
+	{
+	de=Die Punkte der Spieler an oder aus;
+	fr=Les scores des joueurs : activer ou désactiver;
+	es=Las puntuaciones de los jugadores: activar o desactivar;
+	it=I punteggi dei giocatori: attiva o disattiva;
+	}
+
+[Briefing]
+	{
+	de=Einsatzbesprechung;
+	fr=Briefing;
+	es=Informe;
+	it=Briefing;
+	}
+
+[Opens the battle's briefing]
+	{
+	de=Öffnet die Einsatzbesprechung der Schlacht;
+	fr=Ouvre le briefing de la bataille;
+	es=Abre el informe de la batalla;
+	it=Apre il briefing della battaglia;
+	}
+
+[Unit card]
+	{
+	de=Einheitenkarte;
+	fr=Fiche de l'unité;
+	es=Ficha de la unidad;
+	it=Scheda dell'unità;
+	}
+
+[What the game says of the selected unit]
+	{
+	de=Was das Spiel über die gewählte Einheit sagt;
+	fr=Ce que le jeu dit de l'unité sélectionnée;
+	es=Lo que el juego dice de la unidad seleccionada;
+	it=Ciò che il gioco dice dell'unità selezionata;
+	}
+
+[Full map]
+	{
+	de=Ganze Karte;
+	fr=Carte entière;
+	es=Mapa completo;
+	it=Mappa intera;
+	}
+
+[The radar over the whole battlefield on or off]
+	{
+	de=Das Radar über dem ganzen Schlachtfeld an oder aus;
+	fr=Le radar sur tout le champ de bataille : activer ou désactiver;
+	es=El radar sobre todo el campo de batalla: activar o desactivar;
+	it=Il radar su tutto il campo di battaglia: attiva o disattiva;
+	}
+
 [Menu page 9]
 	{
 	de=Menüseite 9;

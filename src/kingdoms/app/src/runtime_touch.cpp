@@ -122,6 +122,7 @@ void take_touch_steps(
         const ui::touch::Step& step = decision.steps[index];
         MenuEvent made;
         made.focused = event.focused;
+        made.made = true;
         if (step.kind == Kind::pan) {
             drag_battle_view(*runtime.battle, step.dx, step.dy);
             continue;
@@ -324,12 +325,14 @@ bool route_battle_touch(Runtime& runtime, MenuEvent& event) {
         // Enter opens the line, and would send what an open one holds.
         if (battle_console_open(*runtime.battle))
             return true;
-        event = MenuEvent{.kind = MenuEvent::Kind::key, .key = menu_keys::enter};
+        event = MenuEvent{.kind = MenuEvent::Kind::key, .key = menu_keys::enter, .made = true};
         return false;
     }
     if (decision.effect == touch::Effect::click) {
         event.kind = decision.down ? MenuEvent::Kind::press : MenuEvent::Kind::release;
         event.right = decision.right;
+        event.middle = false;
+        event.made = true;
         event.finger = false;
         event.x = runtime.battle_x;
         event.y = runtime.battle_y;

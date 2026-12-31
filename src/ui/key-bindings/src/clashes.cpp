@@ -169,14 +169,6 @@ bool gui_files_apart(const Side& first, const Side& second) {
     return !together;
 }
 
-/// A source that is part of the game even with every hack off.
-///
-/// @param source one source name
-/// @return true for 3.1c, OA or data
-bool permanent_source(std::string_view source) {
-    return source == "3.1c" || source == "OA" || source == "data";
-}
-
 /// Reports whether a hack id is in the list. The list's order is ignored.
 ///
 /// @param hacks_on the hacks that are on
@@ -408,7 +400,7 @@ int action_precedence(const Action& action, const std::vector<std::string>& hack
     bool permanent = false;
     bool from_hack = false;
     for (const std::string_view source : action.source) {
-        if (permanent_source(source))
+        if (oa::data::input_actions::permanent_source(source))
             permanent = true;
         else if (hack_listed(hacks_on, source))
             from_hack = true;

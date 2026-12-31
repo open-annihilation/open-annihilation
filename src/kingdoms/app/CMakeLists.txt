@@ -38,7 +38,7 @@ target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp s
   src/match_start.cpp src/match_start_world.cpp src/match_start_services.cpp
   src/match_start_terrain.cpp src/match_start_session.cpp
   src/match_fixed_view.cpp src/match_sides.cpp src/match_live.cpp src/match_aims.cpp src/match_watch.cpp src/runtime_effects.cpp
-  src/runtime_radar.cpp src/runtime_pointer_roles.cpp src/runtime_match_render.cpp
+  src/runtime_radar.cpp src/runtime_pointer_roles.cpp src/runtime_key_roles.cpp src/runtime_match_render.cpp
   src/runtime_order_overlays.cpp src/runtime_hud.cpp src/runtime_messages.cpp
   src/runtime_console.cpp src/runtime_saveload.cpp src/runtime_loading.cpp
   src/runtime_checks.cpp src/runtime_pointer.cpp src/runtime_hotkeys.cpp

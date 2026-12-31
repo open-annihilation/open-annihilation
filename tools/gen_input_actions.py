@@ -47,7 +47,7 @@ PREFIXES = ("order", "panel", "pointer", "select", "group", "camera", "build", "
 ID_LIMIT = 96
 KINDS = ("press", "repeat", "hold", "modifier", "pointer", "wheel")
 BYS = ("letter", "place")
-PLAIN_SOURCES = {"3.1c", "OA", "data"}
+PLAIN_SOURCES = {"3.1c", "OA", "data", "kingdoms"}
 TARGETS = ("battlefield", "minimap", "build-button", "queued-site", "marker", "resource-row",
            "megamap")
 MODIFIERS = ("Primary", "Ctrl", "Alt", "Shift", "Meta")

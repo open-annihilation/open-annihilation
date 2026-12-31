@@ -624,6 +624,7 @@ std::string check_match(
     }
     setup->terrain_file = std::move(terrain_file);
     setup->walk_state.keyboard = &keyboard;
+    setup->walk_state.keys = &setup->battle_keys;
     auto& game = setup->game;
     auto& selected = setup->selected;
     if (story) {
@@ -1488,7 +1489,7 @@ std::string check_match(
                         return done;
                 }
                 if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)
-                    keyboard.update(event.key, event.kind == MenuEvent::Kind::key);
+                    keyboard.update(event.key, event.kind == MenuEvent::Kind::key, event.scancode);
                 BattleAction chosen = BattleAction::none;
                 if (takes_orders(*setup))
                     record_input(*setup, event);

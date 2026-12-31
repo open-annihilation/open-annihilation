@@ -1164,19 +1164,22 @@ def custom_key(command):
     os.environ["OA_NOTE_LIBRARY"] = "1"
     source = installed_key_bytes()
     bind = key(98, 5)
-    f4 = key(1073741885, 61)
     f6 = key(1073741887, 63)
     ctrl = key(1073742048, 224)
+    ctrl_c = held_key(ctrl, key(99, 6))
     ctrl_j = held_key(ctrl, key(106, 13))
     primary = key(1073742051, 227) if sys.platform == "darwin" else ctrl
     exclamation = held_key(key(1073742049, 225), key(49, 30))
     battle = [click(256, 185), None, None]
-    scorecard = ("Scorecard on at tick ", "Scorecard off")
+    # A letter is one key, and the file has a line for it alone and one with Shift.
+    both = {rb"LOWER_B": b"CopyUnitToClipboard", rb"UPPER_B": b"CopyUnitToClipboard"}
+    # A command no action of the list does, so it stays a row of the table's.
+    copied = ": CopyUnitToClipboard.\n"
     # Games, the last section but one, then the button of its last row but one.
     open_entry = (scrolled(153, 229, -9) + click(153, 317) + scrolled(400, 229, -30)
                   + click(510, 251))
     opened = [None, click(604, 36), open_entry]
-    found = ["key-editor.search", [{"kind": "text", "text": "NetScorecard"}]]
+    found = ["key-editor.search", [{"kind": "text", "text": "CopyUnitToClipboard"}]]
 
     with tempfile.TemporaryDirectory() as folder:
         player = Path(folder) / "player"
@@ -1202,14 +1205,14 @@ def custom_key(command):
         change = worked(command, another, bind, USE, SAVE, **options)
         check(command, "save a custom key", [*change, None], None,
               ordered=("OA screen oa_key-editor", "Keys saved", "Key layout saved"), **options)
-        expect_keys(saved_path.read_bytes(), source, {rb"LOWER_B": b"NetScorecard"})
+        expect_keys(saved_path.read_bytes(), source, both)
         after = check(command, "the custom key in the editor",
                       worked(command, opened, *found, **options) + [None], None, **options)
-        if f"Dialog value {ROW} NetScorecard B F4\n" not in last_dialog(after):
+        if f"Dialog value {ROW} CopyUnitToClipboard B Ctrl+C\n" not in last_dialog(after):
             sys.exit(f"The editor does not list the key saved\n{after}")
-        used = check(command, "use the custom key", fixed_start() + [*battle, f4, bind],
-                     None, ordered=scorecard, **options)
-        if used.count(scorecard[0]) != 1:
+        used = check(command, "use the custom key", fixed_start() + [*battle, ctrl_c, bind],
+                     None, ordered=(copied, copied), **options)
+        if used.count(copied) != 2:
             sys.exit(f"The battle did not take both keys\n{used}")
 
         keys = player / "keys"
@@ -1260,11 +1263,11 @@ def custom_key(command):
         # The player's keys folder does not exist until the save makes it.
         same = check(command, "use the first save in the same run",
                      [*change, key(27, 41), None, *fixed_start(), *battle, bind], None,
-                     ordered=("Keys saved", scorecard[0]), **options)
+                     ordered=("Keys saved", copied), **options)
         if same.count("Keys saved") != 1:
             sys.exit(f"The keys were saved more than once\n{same}")
         expect_keys((player / "keys" / "Keys.tdf").read_bytes(), source,
-                    {rb"LOWER_B": b"NetScorecard"})
+                    both)
 
     with tempfile.TemporaryDirectory() as folder:
         player = Path(folder) / "player"
@@ -1278,7 +1281,7 @@ def custom_key(command):
         (player / "keys" / "Keys.tdf").unlink()
         check(command, "use a key saved during the battle", [*during, key(27, 41), None, bind, None],
               None,
-              ordered=("OA screen oa_key-editor", "Keys saved", scorecard[0]), **options)
+              ordered=("OA screen oa_key-editor", "Keys saved", copied), **options)
 
     with tempfile.TemporaryDirectory() as folder:
         player = Path(folder) / "player"
@@ -1307,8 +1310,8 @@ def custom_key(command):
                            worked(command, chosen, scrolled(313, 250, -9), "key-editor.detail.reset",
                                   SAVE, **options) + [None],
                            None, "Keys saved", **options)
-        if "Dialog value key-editor.detail.chord.3 M\n" not in given_back:
-            sys.exit(f"The details do not list the old file's three keys\n{given_back}")
+        if "Dialog value key-editor.detail.chord.2 M\n" not in given_back:
+            sys.exit(f"The details do not list the old file's two keys\n{given_back}")
         installed = re.search(rb"(?m)^\s*LOWER_B\s*=\s*([^;\n]*);", source)[1]
         expect_keys(saved_path.read_bytes(), old, {rb"LOWER_B": installed})
 
@@ -1321,7 +1324,7 @@ def custom_key(command):
         saved_path.write_bytes(source)
         clash = last_dialog(check(command, "the button beside a clash", [*opened, None], None, **options))
         if "Dialog value key-editor.category Kingdoms key bindings\n" not in clash or \
-                "Dialog control key-editor.row.fsr " not in clash:
+                f"Dialog control {ROW} " not in clash:
             sys.exit(f"The key editor did not open on Kingdoms' own keys\n{clash}")
 
     with tempfile.TemporaryDirectory() as folder:
@@ -1336,11 +1339,12 @@ def custom_key(command):
         check(command, "rebind a function key and a control key", [*steps, None], None,
               "Keys saved", **options)
         expect_keys((player / "keys" / "Keys.tdf").read_bytes(), source,
-                    {rb"CTRL_J": b"NetScorecard", rb"F6": b"NetScorecard", rb"SYMBOL_21": b"NetScorecard"})
+                    {rb"CTRL_J": b"CopyUnitToClipboard", rb"CTRLSHIFT_J": b"CopyUnitToClipboard",
+                     rb"F6": b"CopyUnitToClipboard", rb"SYMBOL_21": b"CopyUnitToClipboard"})
         used = check(command, "use the rebound function and control keys",
-                     fixed_start() + [*battle, ctrl_j, f6, exclamation, f4],
-                     None, ordered=scorecard * 2, timeout=120, **options)
-        if used.count(scorecard[0]) != 2:
+                     fixed_start() + [*battle, ctrl_j, f6, exclamation, ctrl_c],
+                     None, ordered=(copied,) * 4, timeout=120, **options)
+        if used.count(copied) != 4:
             sys.exit(f"The battle did not take the four keys\n{used}")
 
 

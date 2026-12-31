@@ -836,7 +836,10 @@ void bind_session(Setup& setup) {
         );
     };
     battle.key = [](void* context, int32_t code) -> int32_t {
-        return display_match(context).walk_state.keyboard->held(code);
+        const auto& active = display_match(context);
+        constexpr int32_t shift = 0x198;
+        // The marks of the orders show while an order given now would join them.
+        return code == shift ? queue_held(active) : active.walk_state.keyboard->held(code);
     };
     battle.visible = [](void* context,
                         const KingdomsPlayer& viewer,
@@ -884,7 +887,7 @@ void bind_session(Setup& setup) {
         band.max_y = view.display.height - 1;
         sim::orders::OrderCommandWorld world{};
         world.tables = view.tables;
-        world.plain_command_byte = active.options.use_left_click;
+        world.plain_command_byte = left_click_orders(active) ? 1 : 0;
         video::ClockHooks clock{.seconds = elapsed};
         if (active.sampled == active.snapshot_tick && active.picture && active.picture->drag_start)
             pick_selection_drag(active, video::video_scale_display_clock(active.display, clock));

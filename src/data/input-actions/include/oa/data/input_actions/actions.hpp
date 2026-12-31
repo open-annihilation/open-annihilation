@@ -147,6 +147,18 @@ struct Family {
 /// @return the family table
 [[nodiscard]] std::span<const Family> families() noexcept;
 
+/// Tells whether a source is part of a game even with every hack off.
+///
+/// @param source one source of an action
+/// @return true for 3.1c, OA, data and kingdoms, and false for a hack's id
+[[nodiscard]] bool permanent_source(std::string_view source) noexcept;
+
+/// Tells whether an action is Kingdoms' own, which Total Annihilation does not answer.
+///
+/// @param action the action
+/// @return true when kingdoms is its only source
+[[nodiscard]] bool only_in_kingdoms(const Action& action) noexcept;
+
 /// Returns the hack ids the registry names, sorted.
 ///
 /// @return the hack ids

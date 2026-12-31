@@ -310,7 +310,22 @@ In a Kingdoms battle the layout lies over the game's own key table,
 `keys.tdf`. A command the layout or your own changes move leaves every key
 the table gave it, and a key they take no longer runs its row there. Every
 other row of the table keeps its key. With no layout chosen and no changes
-of your own, the table alone decides. **Edit keys…** under Settings ›
+of your own, the table alone decides.
+
+Every command Total Annihilation lets you move can be moved in Kingdoms,
+where Kingdoms has it: the keys that scroll the view, chat, Back, full
+screen, the keys held to queue or force an order or to add to a selection,
+and the mouse buttons that select, command and work the radar. The touch
+controls and a gamepad go on doing what they say, whatever keys and buttons
+the layout has.
+
+The table has a letter twice, small and capital, for the key alone and with
+Shift. Where the two do the same, the editor shows one key. Changing it
+moves both, and Shift with the new key does what Shift with the old one did.
+Where they differ, as Follow on T and Follow previous on Shift+T do, they
+are two keys.
+
+**Edit keys…** under Settings ›
 Controls opens the same key editor in both games, and what you save there
 applies in both. So does a layout you put in effect with **Use** in
 either game's [Library](library.md).
@@ -320,14 +335,23 @@ attackers**, **Select boats** and so on.
 
 ### Kingdoms' own keys
 
-A command that only Kingdoms' table has, such as SaveGame on Ctrl+S, is in
-the editor too, in Kingdoms alone. These commands stand together under
-**Kingdoms key bindings**, by the names the game gives them, and the button
+Heal, the gate, Save game and Kingdoms' other commands of its own are in the
+editor beside the rest, in Kingdoms alone. The installed table gives them
+their keys, and a layout moves them, carries them in a file and in the text
+form, and keeps them when Total Annihilation uses it. They are in
+[the table below](#kingdoms).
+
+What is left of the table, the developer's commands and a line you wrote
+yourself that no command of the list does, stands together under
+**Kingdoms key bindings**, by the names the game gives it, and the button
 of that name on Settings › Games opens the editor there. Their clashes are
 settled like any other, and **Reset** gives back the keys the game came
 with.
 
-Save changes writes their keys to `Kingdoms/keys/Keys.tdf` in your Open
+An edited `Keys.tdf` of your own goes on being read. Its keys are the ones a
+layout lies over, in place of the installed table's.
+
+Save changes writes the keys of those to `Kingdoms/keys/Keys.tdf` in your Open
 Annihilation folder. Only the lines of the keys you changed are written; the
 rest of the file stays as it is. The file holds a letter, a digit, a sign or a
 named key such as F6 or Home, some of them with Ctrl, Alt or Shift. For any
@@ -388,7 +412,11 @@ are:
 - **tdraw's Settings.ini**, the named keys in that file's Settings.
 - **cnc-ddraw's ddraw.ini**, its key lines.
 
-The values in those files are Windows virtual-key numbers. The importer
+In Kingdoms, **Choose another file…** also takes a `Keys.tdf`, the game's own
+key file, and lists the keys in it that differ from yours. A line whose
+command is none of the list's is shown as not used.
+
+The values in the first three are Windows virtual-key numbers. The importer
 turns them into places. A zero means the key was off. zdraw is not a
 file the importer reads. Its megamap keys are the megamap commands,
 changed in the editor.
@@ -790,6 +818,29 @@ In Total Annihilation, H opens Share in a multiplayer game. Escape or a
 pad's B closes it without sending anything, and the battle keeps running.
 In Kingdoms, H is Heal. D opens Diplomacy in a network battle, and Escape
 cancels it.
+
+### Kingdoms
+
+These are in Kingdoms alone. The keys are the installed key table's.
+
+| Command | Installed keys | Action |
+| --- | --- | --- |
+| Heal | `H` | `order.heal` |
+| Clear away | `C` | `order.clear` |
+| Gate | `O` | `order.gate` |
+| First weapon | `Ctrl+F1` | `order.first-weapon` |
+| Second weapon | `Ctrl+F2` | `order.second-weapon` |
+| Assign group 10 | `Ctrl+0` | `group.assign-10` |
+| Select group 10 | `0` | `group.select-10` |
+| Add group 10 | `Alt+Shift+0, Ctrl+Shift+0` | `group.add-10` |
+| Assign formation 1 to 10 | `Alt+1` to `Alt+9`, `Alt+0` | `group.formation-1` to `group.formation-10` |
+| Save game | `Ctrl+S, Ctrl+Shift+S` | `game.save` |
+| Load game | `Ctrl+L, Ctrl+Shift+L` | `game.load` |
+| Diplomacy | `D` | `game.diplomacy` |
+| Scorecard | `F4` | `game.scorecard` |
+| Briefing | `F2` | `game.briefing` |
+| Unit card | — | `game.unit-card` |
+| Full map | `Tab` | `game.full-map` |
 
 ### Photo mode
 

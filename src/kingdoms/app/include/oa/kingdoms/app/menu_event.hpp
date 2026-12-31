@@ -73,6 +73,9 @@ struct MenuEvent {
     int32_t window_x{}; ///< the pointer's column in the window's own pixels, or zero
     int32_t window_y{}; ///< the pointer's row there
     uint8_t clicks{1};  ///< full click or tap count for Open Annihilation screens
+    /// A finger, a pad or a screen made the event, not a mouse or a key: its
+    /// button and its key are the game's own, whatever the player's layout says.
+    bool made{};
 };
 
 /// A focused pointer event at a column and a row, before its kind is set.
