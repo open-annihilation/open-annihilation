@@ -14,6 +14,7 @@
 #include "oa/ui/key_bindings/key_codes.hpp"
 #include "timing.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdint>
