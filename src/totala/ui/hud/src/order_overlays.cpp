@@ -269,8 +269,19 @@ void build_site_overlay_bounds(
     );
 }
 
-void draw_build_site_overlay(
-    const OverlayContext& context, const OrderOverlay& order, FixedVec3& point
+namespace {
+
+/// The two colours of a queued building's outline.
+struct SiteColors {
+    uint8_t outer{};
+    uint8_t inner{};
+};
+
+void draw_site_outline(
+    const OverlayContext& context,
+    const OrderOverlay& order,
+    const SiteColors& colors,
+    FixedVec3& point
 ) {
     const auto type = static_cast<uint16_t>(order.parameter);
     if (type == 0)
@@ -281,9 +292,7 @@ void draw_build_site_overlay(
     auto frames = order_age(context, order);
     if (frames > kSiteAnimationTicks)
         frames = kSiteAnimationTicks;
-    const bool selected = order.unit != nullptr && (order.unit->flags & OA_UNIT_FLAG_SELECTED) != 0;
-    const auto outer = ui_color(context, selected ? kUiColorSiteOuterSelected : kUiColorSiteOuter);
-    const auto inner = ui_color(context, selected ? kUiColorSiteInnerSelected : kUiColorSiteInner);
+    const auto [outer, inner] = colors;
     SiteSide sides[4]{};
     if (context.view.project != nullptr) {
         projected_site_sides(context, *def, order.position, frames, sides);
@@ -337,6 +346,19 @@ void draw_build_site_overlay(
     };
     draw_site_sides(context, sides, outer, inner);
     point = order.position;
+}
+
+} // namespace
+
+void draw_build_site_overlay(
+    const OverlayContext& context, const OrderOverlay& order, FixedVec3& point
+) {
+    const bool selected = order.unit != nullptr && (order.unit->flags & OA_UNIT_FLAG_SELECTED) != 0;
+    const SiteColors colors{
+        ui_color(context, selected ? kUiColorSiteOuterSelected : kUiColorSiteOuter),
+        ui_color(context, selected ? kUiColorSiteInnerSelected : kUiColorSiteInner)
+    };
+    draw_site_outline(context, order, colors, point);
 }
 
 void draw_range_circle(
@@ -711,6 +733,56 @@ int32_t stockpile_percent(const OverlayContext& context, const Unit& unit) {
     return 0;
 }
 
+namespace {
+
+/// Outlines the queued buildings of the local player's mutual allies in play.
+///
+/// @param context world, view and drawing services
+/// @param local the local player
+void draw_allied_sites(const OverlayContext& context, const Player& local) {
+    if (context.sink.orders == nullptr)
+        return;
+    World* world = context.world;
+    constexpr SiteColors colors{kAlliedSiteOuter, kAlliedSiteInner};
+    for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
+        const Player& ally = world->game.players[slot];
+        if (slot == local.index || ally.in_use == 0 || local.index >= sizeof ally.alliance ||
+            ally.alliance[local.index] == 0 || local.alliance[slot] == 0)
+            continue;
+        uint32_t count = 0;
+        const Unit* first = world_player_units(world, &ally, &count);
+        for (uint32_t index = 0; index < count; ++index) {
+            const Unit& unit = first[index];
+            if (unit.type_index == 0 || !unit_is_live_target(unit.flags))
+                continue;
+            for (OrderOverlay* node = context.sink.orders(context.sink.user, unit, false);
+                 node != nullptr;
+                 node = node->next) {
+                if ((mission_of(context, *node).mask & kOverlayBuildSite) == 0)
+                    continue;
+                FixedVec3 point{};
+                draw_site_outline(context, *node, colors, point);
+            }
+        }
+    }
+    for (const auto& site : context.shared_sites) {
+        const Player* ally = world_player(world, site.owner);
+        if (ally == nullptr || ally->in_use == 0 || site.owner == local.index ||
+            local.index >= sizeof ally->alliance || ally->alliance[local.index] == 0 ||
+            local.alliance[site.owner] == 0)
+            continue;
+        OrderOverlay node{};
+        node.position = site.position;
+        node.parameter = site.type_index;
+        // The other machine does not say when it was queued: its sides stand still.
+        node.issue_tick = world->game.tick - kSiteAnimationTicks;
+        FixedVec3 point{};
+        draw_site_outline(context, node, colors, point);
+    }
+}
+
+} // namespace
+
 void draw_selection_overlays(const OverlayContext& context) {
     World* world = context.world;
     const auto& game = world->game;
@@ -722,6 +794,11 @@ void draw_selection_overlays(const OverlayContext& context) {
     const Unit* cursor = unit_by_id(context, game.cursor_unit_id);
     const bool builder_in_view = builds_units(context, focus) || builds_units(context, panel) ||
                                  builds_units(context, cursor);
+    const bool allied_sites = context.allied_sites && builder_in_view;
+    const bool allied_builder =
+        builds_units(context, cursor) && cursor->owner_index != local->index;
+    if (allied_sites && !allied_builder)
+        draw_allied_sites(context, *local);
     uint32_t count = 0;
     const Unit* first = world_player_units(world, local, &count);
     for (uint32_t index = 0; index < count; ++index) {
@@ -740,6 +817,8 @@ void draw_selection_overlays(const OverlayContext& context) {
         }
         draw_unit_order_overlays(context, unit, mask, animate);
     }
+    if (allied_sites && allied_builder)
+        draw_allied_sites(context, *local);
 }
 
 } // namespace oa::ui::hud

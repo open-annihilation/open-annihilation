@@ -25,6 +25,8 @@ src/totala/app/automation totala
 src/app/battle-benchmark shared
 src/app/battle-card shared
 src/app/benchmark-suite shared
+src/app/brain-lab shared
+src/app/brain-lab-desk shared
 src/app/brain-match shared
 src/app/brain-package shared
 src/totala/app/command-line totala
@@ -152,6 +154,7 @@ src/totala/netgame/replication totala
 src/netgame/socket shared
 src/totala/netgame/sync totala
 src/netgame/transport shared
+src/netgame/vote-reject shared
 src/platform shared
 src/platform/app-menu shared
 src/platform/display-modes shared
@@ -209,6 +212,7 @@ src/sim/brains shared
 src/sim/build-site shared
 src/totala/sim/combat-state totala
 src/sim/debris-pool shared
+src/sim/factory-controls shared
 src/totala/sim/detection totala
 src/totala/sim/effect-particles totala
 src/sim/feature-lists shared
@@ -233,6 +237,8 @@ src/sim/particles-shared shared
 src/sim/piece-query shared
 src/totala/sim/profile totala
 src/sim/projectiles-shared shared
+src/sim/rule-state shared
+src/sim/site-clearing shared
 src/totala/sim/scenario totala
 src/sim/script-checksum shared
 src/sim/script-state shared
@@ -241,12 +247,15 @@ src/totala/sim/selection totala
 src/sim/selection/shared shared
 src/totala/sim/session totala
 src/sim/sight shared
+src/sim/speed-range shared
 src/totala/sim/simulation-state totala
 src/totala/sim/spatial-state totala
 src/totala/sim/speed totala
 src/sim/sprite-animation shared
 src/totala/sim/state-hash totala
+src/sim/structure-gifts shared
 src/sim/trace shared
+src/sim/transport-groups shared
 src/totala/sim/trace totala
 src/totala/sim/unit-activation totala
 src/totala/sim/unit-effects totala
@@ -289,6 +298,8 @@ src/ui/label-table shared
 src/ui/library shared
 src/ui/map-browser shared
 src/ui/map-previews shared
+src/ui/megamap shared
+src/ui/message-log shared
 src/ui/mutator-picker shared
 src/ui/oa-layer shared
 src/ui/order-marks shared
@@ -296,16 +307,22 @@ src/ui/pad-controls shared
 src/ui/paint shared
 src/ui/photo-panel shared
 src/ui/picker-screen shared
+src/ui/placement-tools shared
+src/ui/player-mutes shared
 src/ui/range-rings shared
+src/ui/resource-figures shared
 src/ui/replay-shelf shared
 src/ui/replay-viewer shared
 src/ui/screen-registry shared
 src/ui/services shared
 src/ui/settings shared
+src/ui/team-rules shared
 src/ui/toolkit shared
 src/ui/touch-gestures shared
 src/ui/touch-hud shared
 src/ui/traffic-readout shared
+src/ui/unit-counters shared
+src/ui/whiteboard shared
 
 # Kingdoms modules, and the shared format modules Kingdoms adds.
 # The online client is shared, so a Kingdoms module there can use it.

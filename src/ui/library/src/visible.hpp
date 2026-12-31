@@ -91,29 +91,6 @@ installed_map(const InstalledMaps& pack, const MapLine& listed) {
 /// @param[in,out] library the Library; only `visible` changes
 void update_visible(Library& library);
 
-/// Tells whether a package's games fit the game the Library is showing.
-///
-/// A language pack, a mutator, a brain or a key layout that names no game
-/// fits every game. Every other empty list means Total Annihilation. A
-/// package for another title is omitted, so the lists follow the game
-/// being played.
-///
-/// @param games the package's games
-/// @param playing the game being shown
-/// @param kind the package's kind
-/// @return true when the package stays on the lists
-[[nodiscard]] inline bool
-games_fit(std::span<const std::string> games, std::string_view playing, Kind kind) {
-    if (games.empty() && (kind == Kind::language || kind == Kind::mutator || kind == Kind::brain ||
-                          kind == Kind::key_layout))
-        return true;
-    // The catalogue's check refuses nothing for a game it does not know, which
-    // takes the packages that name it.
-    if (!playing.empty() && !oa::formats::content_needs::known_base_game(playing))
-        return std::find(games.begin(), games.end(), playing) != games.end();
-    return oa::formats::content_needs::package_game_refusal(games, playing).empty();
-}
-
 /// The games an entry names. An installed list that names any wins, then a listing's.
 ///
 /// @param entry the entry

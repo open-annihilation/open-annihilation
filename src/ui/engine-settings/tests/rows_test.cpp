@@ -865,10 +865,10 @@ void tab_follows_the_dialogs_focus_order() {
     developer.page = settings::Page::developer;
     developer.chosen.developer_mode = true;
     developer.developer.areas_open[0] = 1;
-    OA_CHECK(tab_order(developer) == with_footer_and_list({20, 21, 22, 23, 24, 27, 28, 29, 30,
-                                                           31, 32, 33, 34, 35, 36, 37, 38, 39,
-                                                           40, 41, 42, 43, 44, 45, 46, 47, 48,
-                                                           49, 50, 51, 52, 53, 25, 26}));
+    OA_CHECK(tab_order(developer) == with_footer_and_list({20, 21, 22, 23, 24, 27, 28, 29, 30, 31,
+                                                           32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+                                                           42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
+                                                           52, 53, 54, 55, 56, 57, 25, 26}));
 }
 
 void updates_names_its_ways() {

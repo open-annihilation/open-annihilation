@@ -113,6 +113,7 @@ void test_listing(const Scratch& scratch) {
         "release: 7\n"
         "sha256: \"abc123\"\n"
         "installed: \"2000-01-01\"\n"
+        "supported-games: [kingdoms]\n"
     );
     // A file origin may name catalogue keys. Only the SHA-256 is kept.
     write_text(
@@ -191,6 +192,7 @@ void test_listing(const Scratch& scratch) {
     OA_CHECK(calm != nullptr && calm->registry == "ridge");
     OA_CHECK(calm != nullptr && calm->catalogue_id == "calm-wind");
     OA_CHECK(calm != nullptr && calm->release == 7);
+    OA_CHECK(calm != nullptr && calm->supported_games == std::vector<std::string>{"kingdoms"});
     OA_CHECK(calm != nullptr && calm->manifest.name == "Calm Wind");
 
     const lib::InstalledMutator* steady = lib::find(listing, "steady-hands");

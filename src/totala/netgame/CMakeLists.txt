@@ -13,13 +13,14 @@ add_library(oa-netgame
   wire/unit_state.cpp
   wire/content_hash.cpp
   wire/private_channel.cpp
+  wire/allied_queues.cpp
   wire/recorder_session.cpp
   wire/unicode_chat.cpp
   players/player_slots.cpp)
 add_library(oa::netgame ALIAS oa-netgame)
 target_link_libraries(oa-netgame
   PUBLIC oa-netgame-transport oa-netgame-socket oa-netgame-match-records
-    oa-netgame-recorder-commands oa-base-bytes oa-formats-sqsh oa-options oa-core-types
+    oa-netgame-vote-reject oa-netgame-recorder-commands oa-base-bytes oa-formats-sqsh oa-options oa-core-types
   PRIVATE oa-base-game-math oa-base-text oa-present oa-base-game-loop)
 target_include_directories(oa-netgame PUBLIC include)
 
@@ -87,6 +88,12 @@ if(BUILD_TESTING)
   target_link_libraries(oa-netgame-wire-rules-test PRIVATE oa-netgame oa-test-support)
   add_test(NAME net-wire-rules COMMAND oa-netgame-wire-rules-test)
   set_tests_properties(net-wire-rules PROPERTIES TIMEOUT 30)
+
+  # The queued buildings allies on other machines tell each other.
+  add_executable(oa-netgame-allied-queues-test tests/allied_queues_test.cpp)
+  target_link_libraries(oa-netgame-allied-queues-test PRIVATE oa-netgame oa-test-support)
+  add_test(NAME net-allied-queues COMMAND oa-netgame-allied-queues-test)
+  set_tests_properties(net-allied-queues PROPERTIES TIMEOUT 30)
 
   # Unicode chat's announcement, forms and parts.
   add_executable(oa-netgame-unicode-chat-test tests/unicode_chat_test.cpp)

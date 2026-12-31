@@ -331,6 +331,7 @@ MatchCamera::MatchCamera(Setup& state, std::function<void(bool on)> keep_unlocke
 void MatchCamera::choose(const CameraChoices& chosen) {
     settings_ = chosen.settings;
     camera_.configure(settings_);
+    state_.megamap.wheel_zooms = settings_.wheel_zoom;
     state_.battle_keys.use(
         chosen.keys, chosen.platform, state_.keys, pointer_scheme(state_), chosen.keyboard
     );
@@ -1009,6 +1010,8 @@ bool MatchCamera::take(const MenuEvent& event) {
             fit();
             return true;
         }
+        if (megamap_wheel(state_, event.notches, event.x, event.y, field))
+            return true;
         if (turned())
             return true;
         if (field)
@@ -1103,6 +1106,7 @@ void MatchCamera::note_asked_view(int32_t x, int32_t y) noexcept {
 void MatchCamera::apply_battle_settings(const choices::EngineSettings& settings) {
     settings_ = settings;
     camera_.configure(settings_);
+    state_.megamap.wheel_zooms = settings_.wheel_zoom;
 }
 
 oa::app::PastEdgeMargin MatchCamera::past_margin() const {

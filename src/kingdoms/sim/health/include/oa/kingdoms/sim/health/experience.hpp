@@ -4,6 +4,7 @@
 // Experience stored from a veteran level.
 #pragma once
 
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 
 #include <cstdint>
@@ -15,6 +16,9 @@ inline constexpr double level_half = 0.5;
 
 /// Maximum veteran level before any match command changes it.
 inline constexpr int32_t initial_veteran_limit = 10;
+
+/// The highest level a unit's state sent to the other machines has room for.
+inline constexpr int32_t highest_veteran_level = 15;
 
 /// Reads the signed level from accumulated experience and applies the upper limit.
 ///
@@ -28,6 +32,23 @@ inline constexpr int32_t initial_veteran_limit = 10;
     const KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
     int32_t limit = initial_veteran_limit
+) noexcept;
+
+/// Reads the level as `veteran_level` does, up to the level veterancy.model still rewards.
+///
+/// With the hack on, a unit without a numeric override goes past the match's limit, as far as
+/// the higher of the hack's two level limits and never past `highest_veteran_level`.
+///
+/// @param unit unit whose experience is read
+/// @param definition unit type supplying the experience step and eligibility
+/// @param limit highest allowed level in this match
+/// @param model the match's veterancy rules
+/// @return the level
+[[nodiscard]] int32_t veteran_level(
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    int32_t limit,
+    const oa::data::match_rules::VeterancyModel& model
 ) noexcept;
 
 /// Stores the experience for a veteran level.

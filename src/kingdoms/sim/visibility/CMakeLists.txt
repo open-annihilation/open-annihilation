@@ -12,6 +12,7 @@ oa_add_module_library(oa-kingdoms-sim-visibility src/shroud_and_markers.cpp src/
     oa::kingdoms::sim::map
     oa::sim::sight
   PRIVATE
+    oa::sim::projectiles_shared
     oa::base::geometry
     oa::base::game_math
     oa-options)

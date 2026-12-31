@@ -514,6 +514,7 @@ bool Runtime::prepare_pack_map(std::string_view name, std::string* reason) {
     // A map already mounted stays as it is: a joiner asks every frame.
     if (!state.mounted_name.empty() && state.mounted_name == name && assets_.pack_layer_mounted())
         return true;
+    release_campaign_layer();
     release_pack_map();
     const PackMap* map = pack_map(name);
     if (map == nullptr) {
@@ -585,6 +586,9 @@ bool Runtime::prepare_pack_map(std::string_view name, std::string* reason) {
 }
 
 void Runtime::release_pack_map() {
+    // A campaign's files stay from mission to mission (release_campaign_layer).
+    if (CampaignPacks::shown_in(assets_))
+        return;
     if (!assets_.pack_layer_mounted()) {
         if (pack_map_state_)
             pack_map_state_->mounted_name.clear();

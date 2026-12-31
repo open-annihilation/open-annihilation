@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <exception>
 #include <iterator>
+#include <optional>
 
 namespace oa::netgame::match {
 namespace {
@@ -145,6 +146,7 @@ void create_unit(
             static_cast<uint32_t>(record.position[2])
         };
         request.requested_slot = record.unit_index;
+        request.without_script = true;
         // A building faces as the heading the owner sent turns it (units.build-rotation).
         request.facing = b.match->build_facing_of_heading(
             request.type, static_cast<uint16_t>(record.bank_heading >> 16)
@@ -221,6 +223,10 @@ void link_builder(void* context, World* world, Unit* source, Unit* subject) {
     auto& b = self(context);
     if (source == nullptr || subject == nullptr)
         return;
+    if (b.net != nullptr && b.net->rules.remote_health)
+        b.net->remote_health.finishing(
+            *world, static_cast<uint16_t>(world_unit_slot(world, subject))
+        );
     try {
         b.match->finish_unit(
             static_cast<uint16_t>(world_unit_slot(world, subject)),
@@ -250,6 +256,7 @@ void transfer_unit(
     sim::match_runtime::TransferredUnit carried{};
     carried.build_remaining = static_cast<float>(record.build_remaining);
     carried.health = static_cast<int16_t>(record.health);
+    carried.settings = transferred_settings(record);
     carried.bank = static_cast<int16_t>(record.bank_heading & 0xffffu);
     carried.heading = static_cast<uint16_t>(record.bank_heading >> 16);
     carried.pitch = static_cast<int16_t>(record.pitch);
@@ -276,12 +283,74 @@ void apply_damage(void* context, World* /*world*/, const UnitDamageRecord& recor
     if (target == nullptr)
         return;
     auto* source = slot_of(b, record.source_unit_index);
+    b.applying_heard_damage = true;
     try {
         b.match->apply_damage_event(
             *target, source, static_cast<int16_t>(record.amount), record.kind, record.direction
         );
     } catch (const std::exception&) {
     }
+    b.applying_heard_damage = false;
+}
+
+/// Notes a damage or healing event for the health shown of units (RemoteHealth::health_changing).
+///
+/// @param context The MatchBinding.
+/// @param unit Unit slot.
+/// @param amount The event's amount.
+/// @param kind The event's damage kind.
+void health_changing(void* context, uint16_t unit, uint16_t amount, uint8_t kind) {
+    auto& b = self(context);
+    b.net->remote_health.health_changing(
+        *b.net->world, unit, amount, kind, b.applying_heard_damage, net_match_wall_ms(b.net)
+    );
+}
+
+/// Returns the health the viewpoint player is shown for a unit (RemoteHealth::shown_health).
+///
+/// @param context The MatchBinding.
+/// @param unit Unit slot.
+/// @return The health, or nothing to show the unit's own.
+std::optional<int16_t> shown_health(void* context, uint16_t unit) {
+    const auto& net = *self(context).net;
+    return net.remote_health.shown_health(
+        *net.world, unit, static_cast<uint8_t>(net.world->game.viewpoint_player)
+    );
+}
+
+/// Returns the build progress the viewpoint player is shown for a unit
+/// (RemoteHealth::shown_build_remaining).
+///
+/// @param context The MatchBinding.
+/// @param unit Unit slot.
+/// @return What remains, or nothing to show the unit's own.
+std::optional<float> shown_build_remaining(void* context, uint16_t unit) {
+    const auto& net = *self(context).net;
+    return net.remote_health.shown_build_remaining(
+        *net.world, unit, static_cast<uint8_t>(net.world->game.viewpoint_player)
+    );
+}
+
+/// Tells whether a unit's damage smoke is left out (RemoteHealth::hides_damage_smoke).
+///
+/// @param context The MatchBinding.
+/// @param unit Unit slot.
+/// @return True to leave it out.
+bool hides_damage_smoke(void* context, uint16_t unit) {
+    const auto& net = *self(context).net;
+    return net.remote_health.hides_damage_smoke(
+        *net.world, unit, static_cast<uint8_t>(net.world->game.viewpoint_player)
+    );
+}
+
+/// Tells whether a player sees a unit, for the exchange of health.
+///
+/// @param context The MatchBinding.
+/// @param player Player slot.
+/// @param unit Unit slot.
+/// @return True when the player sees it.
+bool unit_in_sight(void* context, uint8_t player, uint16_t unit) {
+    return self(context).match->unit_visible(player, unit);
 }
 
 /// Applies a 0x0c record: the unit dies here as it died on the machine that
@@ -1064,7 +1133,13 @@ void unit_finished(void* context, uint16_t unit, uint16_t builder) {
 /// @param context The MatchBinding.
 /// @param unit Unit slot, still live and owned by its old owner; a unit without an owner is ignored.
 /// @param new_owner Player slot of the receiving player.
-void unit_transferred(void* context, uint16_t unit, uint8_t new_owner) {
+/// @param settings The settings the unit keeps, or null.
+void unit_transferred(
+    void* context,
+    uint16_t unit,
+    uint8_t new_owner,
+    const sim::unit_activation::UnitSettings* settings
+) {
     auto& b = self(context);
     auto* world = b.net->world;
     const auto* given = world_unit_at(world, unit);
@@ -1072,7 +1147,9 @@ void unit_transferred(void* context, uint16_t unit, uint8_t new_owner) {
     if (owner == nullptr || new_owner >= OA_PLAYER_COUNT)
         return;
     broadcast(
-        b, owner->player_id, unit_transfer_record(*given, world->game.players[new_owner].player_id)
+        b,
+        owner->player_id,
+        unit_transfer_record(*given, world->game.players[new_owner].player_id, settings)
     );
 }
 
@@ -1276,6 +1353,13 @@ void match_binding_install(MatchBinding* b) noexcept {
     hooks.unit_finished = unit_finished;
     hooks.unit_transferred = unit_transferred;
     hooks.commander_placed = commander_placed;
+    if (b->net->rules.remote_health) {
+        b->net->remote_health.start(*b->net->world, {b, unit_in_sight});
+        hooks.health_changing = health_changing;
+        hooks.shown_health = shown_health;
+        hooks.shown_build_remaining = shown_build_remaining;
+        hooks.hides_damage_smoke = hides_damage_smoke;
+    }
     b->features = FeatureRecordLink{};
     b->features.world = &b->match->state();
     b->features.context = b;

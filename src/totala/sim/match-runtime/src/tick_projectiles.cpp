@@ -528,7 +528,9 @@ void Match::resolve_projectile_contact(oa::Projectile& shot) {
         cell.has_feature = plot_feature_height(world, spatial_, *index, cell.feature_height);
         under = &cell;
     }
-    const auto contact = sim::weapon_execution::projectile_plot_contact(world, shot, under, false);
+    const auto contact = sim::weapon_execution::projectile_plot_contact(
+        world, shot, under, false, rules().weapons.allied_pass_through.enabled
+    );
     if (contact.intercepted)
         detonate(shot, nullptr);
     switch (contact.kind) {

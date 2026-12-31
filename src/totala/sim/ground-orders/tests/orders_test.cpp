@@ -25,7 +25,7 @@ struct Fixture : Host {
     oa::sim::simulation_state::Unit* target{};
     bool attack_result{};
 
-    void cancel_search(Navigation&) override { ++cancels; }
+    void cancel_search(UnitView&, const Goal*) override { ++cancels; }
 
     void play_sound(oa::sim::simulation_state::Unit&, uint32_t category) override {
         sounds = sounds * 10 + category;

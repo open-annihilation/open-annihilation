@@ -170,7 +170,7 @@ std::string start_watch(
     const std::vector<uint8_t>* image
 ) {
     release_menu_pictures(runtime);
-    auto battle = begin_battle(runtime.options, true, live_pace(runtime), runtime.ui_rules);
+    auto battle = begin_played_battle(runtime, true);
     battle->recording_keyframes = armed_keyframes(std::move(frames));
     if (image != nullptr && !image->empty() && !open_keyframe_image(*battle, *image))
         return "The recording could not restore a kept moment.";
@@ -196,7 +196,7 @@ std::string start_watch(
         nullptr,
         runtime.options.language(),
         nullptr,
-        runtime.profile.get(),
+        battle->played_profile.get(),
         {},
         runtime.mutators_folder,
         runtime.no_mutators,

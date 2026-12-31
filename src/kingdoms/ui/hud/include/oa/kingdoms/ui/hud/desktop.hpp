@@ -4,6 +4,7 @@
 // Battle view, pointer commands and the selection display.
 #pragma once
 
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/ui.hpp"
@@ -101,6 +102,9 @@ struct Desktop {
     /// Live sessions reuse the unit walk, including its per-match address resolver.
     const sim::core::walk::WalkHooks* walk{};
     bool seat_slots{}; ///< player intervals are slots in the live local pool
+    bool full_map{};   ///< the full map covers the playfield and takes its drags
+    /// The match's rules. Left unset, the desktop selects as in 4.0BB.
+    oa::data::match_rules::MatchRulesView rules{};
 };
 
 /// Drops a selected unit that can no longer participate after its carrier changes.
@@ -246,6 +250,25 @@ void mark_visible(Desktop& desktop);
 /// @return the unit, or null when the local player has no live unit
 [[nodiscard]] KingdomsUnit* next_unvisited_unit(Desktop& desktop);
 
+/// Which units the idle cycles of ui.selection-shortcuts go through.
+struct IdleWalk {
+    bool buildings{}; ///< buildings that build, not units that do
+    void* context{};
+    /// Whether the unit has nothing to do. Null ends play when the walk reads one.
+    bool (*idle)(void* context, const KingdomsUnit& unit){};
+};
+
+/// Selects the local player's next idle builder alone.
+///
+/// The walk starts after the last one it gave and comes round once, to that
+/// one last.
+///
+/// @param[in,out] desktop battle display with the local player and unit pool
+/// @param cycle which units it goes through
+/// @param after the slot of the last one it gave, or 0
+/// @return the unit now selected, or null, which leaves the selection as it was
+KingdomsUnit* select_next_idle(Desktop& desktop, const IdleWalk& cycle, uint16_t after);
+
 /// Counts selected live units in the local player's range, ignoring excluded units.
 ///
 /// @param desktop battle display with the local player and unit pool
@@ -341,7 +364,8 @@ void set_hud_bounds(
 hud_load_progress(const KingdomsGame& game, uint8_t textures, const HudLoadStages& stages) noexcept;
 
 /// Dispatches a radar press or advances playfield capture after picking and command handling.
-/// Releases that issue orders are handled separately.
+/// A press on the small radar acts at once. One on the full map starts a drag, as on the
+/// playfield. Releases that issue orders are handled separately.
 /// @param[in,out] desktop live command and drag state
 /// @param clock display sample for a new press
 /// @param consumed whether a command took the press

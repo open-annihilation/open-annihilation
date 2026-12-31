@@ -5,7 +5,7 @@
 #pragma once
 
 #include "app.hpp"
-#include "oa/app/move_formation.hpp"
+#include "oa/ui/placement_tools/move_formation.hpp"
 #include "oa/app/mutators_memory.hpp"
 #include "oa/app/player_mutes.hpp"
 #include "oa/app/automation_host.hpp"
@@ -88,6 +88,7 @@
 #include "oa/ui/hud/chat_panel.hpp"
 #include "oa/ui/hud/health_bar.hpp"
 #include "oa/ui/hud/kill_board.hpp"
+#include "oa/ui/hud/order_overlays.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 #include "oa/ui/hud/team_panels.hpp"
 #include "oa/ui/hud/unit_panel.hpp"
@@ -113,6 +114,7 @@
 #include "oa/app/game_files/content_copy.hpp"
 #include "oa/app/startup/long_work.hpp"
 #include "oa/app/panel_records.hpp"
+#include "oa/app/content/campaign_packs.hpp"
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/app/shell/renderer_records.hpp"
@@ -319,8 +321,8 @@ enum class LayerAnswer : uint8_t;
 
 namespace oa::app {
 
-enum class BrainLabSaved : uint8_t;
-struct BrainLabMadeReload;
+class BrainLabDesk;
+struct BrainLabUnit;
 class UpdateFlow;
 
 enum class AwayAction : uint8_t;
@@ -1018,7 +1020,7 @@ class Runtime final : public menu::Host,
         bool queue{};     ///< the moves join the units' queues
         float press_x{};  ///< canvas column where the button went down
         float press_y{};  ///< canvas row where it went down
-        std::vector<move_formation::Place> line{};
+        std::vector<oa::ui::move_formation::Place> line{};
         std::vector<uint16_t> units{};
     };
 
@@ -1047,7 +1049,7 @@ class Runtime final : public menu::Host,
     ///
     /// @param drawn the drawn move
     /// @return the places
-    [[nodiscard]] std::vector<move_formation::Place>
+    [[nodiscard]] std::vector<oa::ui::move_formation::Place>
     formation_places(const FormationDraw& drawn) const;
 
     /// Sends the units of a drawn move to their places.
@@ -1534,6 +1536,23 @@ class Runtime final : public menu::Host,
     /// @param reported each slot's camera, by slot
     void
     take_reported_cameras(const std::array<oa::ui::hud::ReportedCamera, OA_PLAYER_COUNT>& reported);
+
+    /// Tells whether the player looks at the allies' queued buildings
+    /// (ui.allied-build-queues): the order-queue modifier is held in a match
+    /// that is no replay.
+    [[nodiscard]] bool allied_sites_shown() const;
+
+    /// Lists the buildings the local player's builders have queued, for
+    /// network play to tell the allies.
+    ///
+    /// @return the sites, in the order of the units and of their orders
+    [[nodiscard]] std::vector<oa::ui::hud::SharedSite> queued_building_sites() const;
+
+    /// Takes the buildings allies on other machines have queued, in place of
+    /// those it was given before.
+    ///
+    /// @param sites the sites of every such ally
+    void take_allied_sites(std::vector<oa::ui::hud::SharedSite> sites);
 
     /// Takes the next batch of whiteboard records for network play to send
     /// to the allies (hud::whiteboard_take_batch).
@@ -2113,6 +2132,12 @@ class Runtime final : public menu::Host,
     ///
     /// @param line what is wrong, without a newline
     void report_data_fault(const std::string& line);
+
+    /// Names the unit types the match disabled for a malformed script file in
+    /// this machine's chat (scripts.hardened-interpreter).
+    void tell_disabled_types();
+    /// A match has started and tell_disabled_types has not run for it.
+    bool disabled_types_untold_ = false;
 
     /// Logs the faulty piece instructions the match's unit scripts ran past
     /// since the last call, each unit type's script once
@@ -2890,15 +2915,6 @@ class Runtime final : public menu::Host,
     /// @return empty when the match started; otherwise why it did not
     std::string build_brain_lab(const BrainLabSetup& setup, bool replay = false);
 
-    /// Asks for a Brain Lab match that starts once the main menu shows and
-    /// stays, with no dialog or modal screen over it.
-    ///
-    /// @param setup the setup
-    void start_brain_lab_when_free(BrainLabSetup setup);
-
-    /// Plays the running Brain Lab match's setup again from its start.
-    void restart_brain_lab();
-
     /// Opens the Brain Lab setup on the OA layer, over the Library.
     ///
     /// It opens on the last setup of this run, else on two built-in players
@@ -2914,18 +2930,12 @@ class Runtime final : public menu::Host,
 
     /// Opens the map browser over the Brain Lab setup, the setup's map
     /// selected (runtime_map_browser.cpp). Select, or a download once its
-    /// pack is installed, hands the map to choose_brain_lab_map. Refused
+    /// pack is installed, hands the map to BrainLabDesk::choose_map. Refused
     /// while the setup is not open or the browser already shows.
     ///
     /// @param map the setup's map, as the skirmish map list names it
     /// @return false when the browser does not open
     bool open_brain_lab_map_browser(std::string_view map);
-
-    /// Hands the Brain Lab setup the map the browser chose; the setup takes
-    /// it on its next tick (runtime_brain_lab_screen.cpp).
-    ///
-    /// @param map the map, as the skirmish map list names it
-    void choose_brain_lab_map(std::string map);
 
     /// Tells why a Brain Lab match did not start: on standard error, and in
     /// a window in a message box over the main menu.
@@ -2938,144 +2948,16 @@ class Runtime final : public menu::Host,
     /// @return true while one runs
     [[nodiscard]] bool brain_lab_running() const noexcept;
 
-    /// Notes that no Brain Lab match is on screen. The match's teardown calls it.
-    void forget_brain_lab_match() noexcept;
-
     /// Runs once a frame: starts a Brain Lab match that is due once the main
     /// menu is free, and in a running one keeps every seat's units
     /// unselected and ends the match when its end rule holds or the game's
     /// own victory rule ended it, logging the end on standard error.
     void tick_brain_lab();
 
-    /// Empties Brain Lab's streams for a match of `seats` seats, puts the
-    /// console's filters and the clock's run back as a new match has them,
-    /// closes the unit inspector, and starts collecting unless the run is
-    /// headless.
-    ///
-    /// @param seats the match's seats
-    void start_brain_lab_streams(std::size_t seats);
-
     /// Counts each player's units, nanoframes included.
     ///
     /// @return units per player; all 0 without a match
     [[nodiscard]] std::array<uint32_t, OA_PLAYER_COUNT> brain_lab_live_units() const;
-
-    /// Tells whether a windowed Brain Lab match is being built or plays, so
-    /// that its seats' prints, stops and brain log go to its streams.
-    ///
-    /// @return true while they do
-    [[nodiscard]] bool brain_lab_collecting() const noexcept;
-
-    /// Hands a Brain Lab match's streams the brain log's text. Does nothing
-    /// unless brain_lab_collecting holds.
-    ///
-    /// @param text one turn's lines, or the log's first line
-    void brain_lab_take_log(std::string_view text) noexcept;
-
-    /// Hands a Brain Lab match's streams a line a seat printed. Does nothing
-    /// unless brain_lab_collecting holds.
-    ///
-    /// @param player player index, 0 to 9
-    /// @param tick the match tick
-    /// @param line the line
-    void brain_lab_take_print(uint8_t player, uint32_t tick, std::string_view line) noexcept;
-
-    /// Hands a Brain Lab match's streams a seat's stop. Does nothing unless
-    /// brain_lab_collecting holds.
-    ///
-    /// @param player player index, 0 to 9
-    /// @param tick the match tick
-    /// @param error the script error, its traceback included
-    void brain_lab_take_stop(
-        uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
-    ) noexcept;
-
-    /// Asks a Brain Lab match to pause where a seat's brain stopped, as a
-    /// brain.debug.pause does. Does nothing unless brain_lab_collecting
-    /// holds.
-    ///
-    /// @param player player index, 0 to 9
-    /// @param tick the match tick
-    /// @param error the script error that stopped the brain
-    void brain_lab_pause_for_stop(
-        uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
-    ) noexcept;
-
-    /// Hands a Brain Lab match's streams a seat's turn cut short: its error
-    /// and where the turn was. Does nothing unless brain_lab_collecting holds.
-    ///
-    /// @param player player index, 0 to 9
-    /// @param tick the match tick
-    /// @param error why the turn was cut, its traceback included
-    void brain_lab_take_cut(
-        uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
-    ) noexcept;
-
-    /// Posts Brain Lab's debt notice for each brain that owes time or
-    /// instructions, or had a turn cut short or skipped, once every
-    /// brain_debt_notice_ticks. Does nothing unless brain_lab_collecting holds.
-    void note_brain_lab_debts();
-
-    /// Samples every seat of a windowed Brain Lab match as a tick ends: its
-    /// metal and energy, units and army, the instructions its brain used,
-    /// the bank and the Lua memory; forgets the order lines of units whose
-    /// slots emptied, and reads the inspected unit again. It only reads the
-    /// match. Does nothing unless brain_lab_collecting holds.
-    void sample_brain_lab_tick();
-
-    /// Hands a Brain Lab match's streams the orders a seat's brain had
-    /// refused since its last sample, by reason.
-    ///
-    /// @param player player index, 0 to 9, whose brain is seated or was
-    /// @param tick the tick that ended
-    void note_brain_lab_refusals(uint8_t player, uint32_t tick);
-
-    /// Opens the Brain Lab panels over a windowed match's battlefield: the
-    /// seat bar, the clock, the console and the timeline. Does nothing
-    /// headless, without the layer's fonts, or while they are open.
-    void open_brain_lab_panels();
-
-    /// Takes one of Brain Lab's own keys (`watch.lab-` and the rest): pause,
-    /// step one tick, run to a tick, show or hide the panels or the brains'
-    /// drawing, and the views.
-    ///
-    /// @param id the action
-    /// @return true when a Brain Lab match runs and the id is one of its keys
-    bool brain_lab_action(std::string_view id);
-
-    /// Tells whether the running Brain Lab match is paused.
-    ///
-    /// @return true while its pause holds
-    [[nodiscard]] bool brain_lab_paused() const noexcept;
-
-    /// Pauses the running Brain Lab match, or lets it run on, as the game's
-    /// own pause does. A run to a tick stops with either.
-    ///
-    /// @param paused true to pause
-    void set_brain_lab_paused(bool paused);
-
-    /// Pauses the running Brain Lab match and plays exactly one tick.
-    ///
-    /// @return true when a tick ran
-    bool step_brain_lab();
-
-    /// Pauses the running Brain Lab match and plays it on to a later tick,
-    /// a batch of ticks each frame, where it stays paused.
-    ///
-    /// @param tick the tick to stop at
-    /// @return empty when the run started; otherwise why it did not
-    std::string run_brain_lab_to(uint32_t tick);
-
-    /// Plays this frame's batch of a run to a tick, and ends the run once it
-    /// is there, the match has ended or its pause was taken back.
-    void advance_brain_lab_run();
-
-    /// Shows a seat's view in the running Brain Lab match, with its sight,
-    /// radar and resources, or the whole map. A seat's view moves the camera
-    /// to the seat (frame_brain_lab_seat).
-    ///
-    /// @param seat the seat, from 0; -1 for the whole map
-    void show_brain_lab_view(int32_t seat);
 
     /// Moves the camera onto a seat as its view is chosen, when none of its
     /// units stands in the part of the picture the panels leave open: its
@@ -3086,246 +2968,12 @@ class Runtime final : public menu::Host,
     /// @param seat the seat, from 0
     void frame_brain_lab_seat(int32_t seat);
 
-    /// Returns the rows of the battlefield, in canvas pixels, the Brain Lab
-    /// panels cover along its top and its bottom while they show: the seat
-    /// bar's and the dock's.
-    ///
-    /// @return the rows covered at the top and at the bottom; 0 and 0 while
-    ///     no panels show
-    [[nodiscard]] std::array<int32_t, 2> brain_lab_panel_rows() const noexcept;
-
-    /// Keeps how the Brain Lab panels were left in the preferences
-    /// (brain_lab_panels::memory_key), and saves them.
-    void remember_brain_lab_panels();
-
-    /// Returns the seat whose view the running Brain Lab match shows.
-    ///
-    /// @return the seat, from 0; -1 for the whole map or without a match
-    [[nodiscard]] int32_t brain_lab_viewed() const noexcept;
-
-    /// Shows a unit in the running Brain Lab match's unit inspector, read
-    /// from the match as it is now, or closes the inspector.
-    ///
-    /// @param unit the unit's slot; 0, or a slot that holds no live unit,
-    ///     closes the inspector
-    void inspect_brain_lab_unit(uint16_t unit);
-
-    /// Reads the inspected unit from the match again, as each tick's end
-    /// does: its record, order queues, route, weapons, and its script's
-    /// threads and pieces. A unit its slot no longer holds keeps its last
-    /// reading, marked gone. It only reads the match.
-    void read_brain_lab_unit();
-
-    /// Returns the unit the running Brain Lab match's inspector shows.
-    ///
-    /// @return its slot; 0 while none is, or without a match
-    [[nodiscard]] uint16_t brain_lab_inspected() const noexcept;
-
-    /// Tells whether the battlefield marks a unit as Brain Lab's inspected
-    /// one, with the box a selected unit has.
-    ///
-    /// @param unit the unit's slot
-    /// @return true for the inspected unit while a Brain Lab match runs
-    [[nodiscard]] bool brain_lab_marks(uint16_t unit) const noexcept;
-
-    /// Tells whether the running Brain Lab match's battlefield shows what
-    /// the brains draw.
-    ///
-    /// @return true while a Brain Lab match runs and its drawing is not hidden
-    [[nodiscard]] bool brain_lab_drawing_shown() const noexcept;
-
-    /// Shows or hides what the brains of the running Brain Lab match draw.
-    ///
-    /// @param shown true to show it
-    void show_brain_lab_drawing(bool shown);
-
-    /// Opens Brain Lab's editor on a seat's brain, the keys left to the
-    /// match until a press in its lines takes them.
-    ///
-    /// The seat asked for when a brain plays it, else the seat whose view
-    /// shows, else the first seat a brain plays. A seat that plays from a
-    /// folder opens that folder. An installed brain is copied to
-    /// Brains/Workbench/<id> first, unless a copy is there, and this
-    /// setup's seats of that brain play the copy from the next Restart on.
-    /// The match goes on with the code it was started with.
-    ///
-    /// @param seat the seat, from 0; -1 for none in particular
-    /// @return true when the editor shows; otherwise the clock says why
-    bool open_brain_lab_editor(int32_t seat);
-
-    /// Tells whether a folder is Brain Lab's Workbench copy of Classic: it
-    /// lies in Brains/Workbench, and the installed brain of its name is
-    /// Classic by its files. Brain Lab gives such a seat Classic's calls
-    /// though its own files have changed.
-    ///
-    /// @param folder the brain's folder
-    /// @return true for a Workbench copy of Classic
-    [[nodiscard]] bool brain_lab_classic_copy(const std::filesystem::path& folder) const;
-
-    /// Closes Brain Lab's editor. Its files stay open, with their changes,
-    /// for when it opens on the same folder again.
-    void close_brain_lab_editor();
-
-    /// Tells whether Brain Lab's editor shows.
-    ///
-    /// @return true while a Brain Lab match runs and the editor is open
-    [[nodiscard]] bool brain_lab_editor_shown() const noexcept;
-
-    /// Shows a file of the editor's folder, its caret at a line.
-    ///
-    /// @param path the file's path in the folder, with `/` separators
-    /// @param line the line, from 1; 0 keeps the file's caret where it was
-    /// @return true when the file shows; otherwise the status says why
-    bool open_brain_lab_file(std::string_view path, int32_t line);
-
-    /// Opens Brain Lab's editor on a seat's brain at a source line a console
-    /// line names, as a click on a traceback line does: the file whose path
-    /// is the one named, or the one file whose path ends with it.
-    ///
-    /// @param seat the seat whose line it is, from 0
-    /// @param path the file's path as the line names it
-    /// @param line the line, from 1
-    /// @return true when the file shows; otherwise the clock or the status says why
-    bool open_brain_lab_source(uint8_t seat, std::string_view path, int32_t line);
-
-    /// Saves the file the editor shows and checks its syntax, as Ctrl+S
-    /// does; the status line tells how it went, and a mistake's line is
-    /// marked and brought into view.
-    ///
-    /// @return saved, mistake, or unwritten (also with no file shown)
-    BrainLabSaved save_brain_lab_editor();
-
-    /// Takes a key while Brain Lab's editor's lines or its find field take
-    /// the keys: editing, Ctrl+S, Ctrl+F, Ctrl+V, F3, Escape, and the fold
-    /// keys of the key registry (watch.lab-fold, watch.lab-unfold and
-    /// watch.lab-unfold-all) as the player bound them. A key that types
-    /// text is taken here and its text comes to brain_lab_editor_text.
-    /// Function keys and other command keys pass (brain_lab_take_key).
-    ///
-    /// @param sdl_key the key
-    /// @param modifiers the modifiers held
-    /// @return true when the editor took the key
-    bool brain_lab_editor_key(uint32_t sdl_key, uint16_t modifiers);
-
-    /// Takes typed text while Brain Lab's editor's lines or its find field
-    /// take the keys.
-    ///
-    /// @param utf8 the text
-    /// @return true when the editor took it
-    bool brain_lab_editor_text(std::string_view utf8);
-
-    /// Acts on the brain.debug.pause calls a Brain Lab match's brains made
-    /// since the last look, at a tick's end: unless the person ignores
-    /// pauses or the match replays to a tick, the match pauses there, a run
-    /// to a tick stops, the steps left this frame are not played, and the
-    /// editor opens at the first call's line with every call listed (from
-    /// the next frame, outside the step). Ignored calls only keep their
-    /// console lines. Nothing here changes the match but its pause.
-    void note_brain_lab_pauses();
-
-    /// Tells whether a brain.debug.pause stopped the running Brain Lab
-    /// match since the last ask, so that the frame's remaining steps are
-    /// not played, and forgets it.
-    ///
-    /// @return true once after such a stop
-    [[nodiscard]] bool take_brain_lab_stop() noexcept;
-
-    /// Opens the editor at the brain.debug.pause that stopped the match, as
-    /// note_brain_lab_pauses asked for, with every call of that tick listed.
-    void show_brain_lab_pauses();
-
-    /// Tells whether the running Brain Lab match runs past every
-    /// brain.debug.pause: the clock strip's Ignore pauses, kept in the
-    /// preferences (open-annihilation.brain-lab.ignore-pauses).
-    ///
-    /// @return true while pauses are ignored
-    [[nodiscard]] bool brain_lab_ignores_pauses();
-
-    /// Sets whether Brain Lab runs past every brain.debug.pause, and keeps
-    /// it in the preferences. It never changes the match.
-    ///
-    /// @param ignored true to run past them
-    void ignore_brain_lab_pauses(bool ignored);
-
-    /// Returns the folder a Brain Lab seat's brain plays from.
-    ///
-    /// @param seat the seat, from 0
-    /// @return the folder, or none for the built-in player or an installed brain
-    [[nodiscard]] std::optional<std::filesystem::path> brain_lab_folder_of(std::size_t seat) const;
-
-    /// Notes each Brain Lab seat's folder as its code was read, at the
-    /// match's start: a later change offers a reload. No reload is offered
-    /// or asked for then. A match built from its setup keeps the code each
-    /// seat started with and its seed, for a replay, and has made no
-    /// reload; a replay starts from what the match it replays kept, its
-    /// reloads still to be made.
-    ///
-    /// @param replay the match replays the one before it
-    void stamp_brain_lab_seats(bool replay);
-
-    /// Looks at the folders the running Brain Lab match's seats play from,
-    /// at most twice a second unless asked now: a seat whose files changed
-    /// since its code was read is offered a reload. The editor's files
-    /// changed in another editor are read again, unless they have changes
-    /// of their own.
-    ///
-    /// @param now true to look whenever it was last looked
-    void watch_brain_lab_folders(bool now);
-
-    /// Asks for every seat offered a reload to be reloaded before the next
-    /// tick, as Reload brain and its key do.
-    ///
-    /// @return true when a seat was offered one
-    bool ask_brain_lab_reload();
-
-    /// Reloads the seats a reload was asked for. The match calls it between
-    /// two ticks.
-    void apply_brain_lab_reloads();
-
-    /// Reloads one Brain Lab seat's brain from its folder now, between two
-    /// ticks: the running code's save, the folder's code seated, and
-    /// start(saved). The console, the timeline and the report note it, and
-    /// from then on the match no longer repeats from its setup. New code
-    /// that is not seated leaves the seat to the built-in player, its
-    /// mistake shown as a stop.
-    ///
-    /// @param seat the seat, from 0
-    /// @return true when the new code was seated
-    bool reload_brain_lab_seat(uint8_t seat);
-
-    /// Makes one reload in the running Brain Lab match now, from the code it
-    /// keeps: the person's, or one a replay makes again at its tick.
-    ///
-    /// @param made the reload: its seat and tick, its code, its level and
-    ///     options, and its folder as the code was read
-    /// @return true when the code was seated
-    bool make_brain_lab_reload(const BrainLabMadeReload& made);
-
-    /// Makes again the reloads of the match a Brain Lab replay plays, as it
-    /// reaches their ticks. A step of the match calls it before each tick.
-    void replay_brain_lab_reloads();
-
-    /// Returns the reloads the running Brain Lab match has made, in order.
-    ///
-    /// @return each reload's seat and tick
-    [[nodiscard]] std::vector<BrainLabReload> brain_lab_reloads_made() const;
-
     /// Returns the digest Brain Lab compares two plays of a match by: the
     /// world digest with the camera and the clock's rates and pause left
     /// out, which follow the frames and what the person does, not the match.
     ///
     /// @return the digest
     [[nodiscard]] uint64_t brain_lab_match_digest();
-
-    /// Plays the running Brain Lab match again from tick 0 to a tick, at
-    /// full speed, and pauses there: the seed it played, the code each seat
-    /// started with, and its reloads made again at their ticks, so the
-    /// match reaches the state it had. The setup stays as it is, for a
-    /// Restart.
-    ///
-    /// @param tick the tick to stop at
-    /// @return why it did not start; empty when it did
-    std::string replay_brain_lab_to(uint32_t tick);
 
     /// Draws the brain.debug shapes of the running Brain Lab match over the
     /// battlefield frame: what each seat the console shows drew on its last
@@ -3340,6 +2988,23 @@ class Runtime final : public menu::Host,
         oa::present::world_renderer::Surface& destination,
         const oa::present::world_renderer::BattlefieldViewport& viewport
     );
+
+    /// Returns this run's Brain Lab (brain_lab_desk.hpp), whose questions
+    /// about the match, its seats and its maps the runtime answers
+    /// (runtime_brain_lab_answers.cpp).
+    ///
+    /// @return the lab
+    [[nodiscard]] BrainLabDesk& brain_lab() const;
+
+    /// Reads a unit of the match for Brain Lab's inspector: its record,
+    /// order queues, route, weapons, and its script's threads and pieces. It
+    /// only reads the match.
+    ///
+    /// @param id the unit's slot
+    /// @param type_index the type the unit must be of; 0 for any
+    /// @param[out] read the unit
+    /// @return false when the slot holds no live unit of that type
+    [[nodiscard]] bool read_brain_lab_unit(uint16_t id, uint16_t type_index, BrainLabUnit& read);
 
     /// Runs the --campaign mission headless with the computer player active.
     ///
@@ -7267,6 +6932,14 @@ class Runtime final : public menu::Host,
     /// @return true when the scroll bars took the event
     bool route_scroll_pointer(const SDL_Event& event, float x, float y);
 
+    /// Turns the list, scroll bar or slider under the pointer with the mouse
+    /// wheel, on the menus and on the panels of a paused match. 3.1c's menus do
+    /// not answer the wheel.
+    ///
+    /// @param event the SDL wheel event
+    /// @return true when one of them took it
+    bool turn_menu_wheel(SDL_Event& event);
+
     /// Runs the held scroll bar, or arrow, for this frame at the frontend's 30 Hz tick.
     void tick_scroll_bars();
 
@@ -7561,6 +7234,18 @@ class Runtime final : public menu::Host,
     /// @param y the bar's centre row
     /// @return the rows the figures take over the bar; 0 when none is drawn
     int draw_unit_counters(const oa::Unit& unit, int x, int y);
+
+    /// Draws the reload bar under a unit's health bar (ui.reload-bars).
+    ///
+    /// Nothing is drawn for a unit without a health bar or without a weapon
+    /// the mod marks.
+    ///
+    /// @param unit the unit
+    /// @param x the health bar's centre column
+    /// @param y the health bar's centre row
+    /// @param size the health bar's size
+    /// @return the rows the bar takes below the health bar; 0 when none is drawn
+    int draw_reload_bar(const oa::Unit& unit, int x, int y, const oa::ui::hud::HealthBarSize& size);
 
     /// Draws the count a self-destructing unit has left over its health bar
     /// (ui.self-destruct-countdown), above the unit's other figures.
@@ -9800,6 +9485,41 @@ class Runtime final : public menu::Host,
     /// Main thread only, never while a match loads or runs.
     void release_pack_map();
 
+    /// Reads the installed campaigns again and shows their tables.
+    ///
+    /// Main thread only, never while a match loads or runs.
+    void refresh_campaign_packs();
+
+    /// Shows an installed campaign's files to the game.
+    ///
+    /// @param table the campaign's name as the Campaign list holds it; the
+    ///        game's own campaign shows the installed ones' tables alone
+    void show_campaign_pack(std::string_view table);
+
+    /// Unmounts the installed campaigns' files.
+    void release_campaign_layer();
+
+    /// Says why an installed campaign cannot be started. Its files are mounted.
+    ///
+    /// @param table the campaign's name as the Campaign list holds it
+    /// @return the words a player reads; empty when it can, or is the game's own
+    [[nodiscard]] std::string campaign_pack_refusal(std::string_view table);
+
+    /// Shows why an installed campaign cannot be started, when it cannot.
+    ///
+    /// @param table the campaign's name as the Campaign list holds it
+    /// @return true when a message was shown
+    bool refuse_campaign_pack(std::string_view table);
+
+    /// Returns an installed campaign's title.
+    ///
+    /// @param label the campaign's name as the Campaign list holds it
+    /// @return the title; empty for the game's own campaigns
+    [[nodiscard]] std::string campaign_title(const std::string& label);
+
+    /// Shows an installed campaign's closing text once its last mission is won.
+    void show_campaign_closing();
+
     /// Keeps a map pack's maps from being mounted while GET MAP installs it
     /// (runtime_get_map.cpp): prepare_pack_map refuses them until the
     /// download's queue item ends, done, failed or cancelled, or another
@@ -10984,14 +10704,6 @@ class Runtime final : public menu::Host,
     /// What a picture's look is painted from (runtime_photo_looks.cpp).
     struct PhotoLookGround;
 
-    /// The Brain Lab setup, a screen of the OA layer named brain-lab
-    /// (runtime_brain_lab_screen.cpp).
-    struct BrainLabScreen;
-
-    /// The Brain Lab panels over a running match, a screen of the OA layer
-    /// named brain-lab-panels (runtime_brain_lab_panels.cpp).
-    struct BrainLabPanelsScreen;
-
     /// The Mutators button on the skirmish setup and the campaign launch, one
     /// of the room's own on and off buttons with the OA stamp, a screen of
     /// the OA layer named mutators-button, in the strip right of the
@@ -11396,8 +11108,13 @@ class Runtime final : public menu::Host,
     /// Leaves follow-a-unit and returns the camera to free.
     void replay_release_unit_follow();
 
-    /// Shows or hides the replay's stats panel (F4 in a replay).
+    /// Shows or hides the replay's stats panel (F4 in a replay), or with
+    /// replay_totals_on goes round what it shows (ReplayStatsView) and hidden.
     void replay_toggle_stats_panel();
+
+    /// Tells whether a replay ranks its players' totals beside the panel
+    /// (ui.resource-panel's replay-totals).
+    [[nodiscard]] bool replay_totals_on() const;
 
     /// The canvas row the replay's playback bar starts on, shown or hidden:
     /// the bar keeps its place while it hides.
@@ -18988,6 +18705,74 @@ class Runtime final : public menu::Host,
         bool queue
     );
 
+    /// Shares a click out among several selected transports: one of them
+    /// takes the order (orders.group-transport).
+    ///
+    /// Applies with two or more transports selected, to an armed Load or
+    /// Unload, and to a default order or Move on a unit that one of them
+    /// would pick up when nothing else is selected. When the click leaves no
+    /// transport to give an order to, an armed command ends, with Shift held
+    /// too. Any other click starts the sharing over.
+    ///
+    /// @param command pointer command
+    /// @param target unit under the pointer, or 0
+    /// @param ground 16.16 ground point under the pointer, if any
+    /// @param queue true to queue the order
+    /// @return the name of what was given, empty when no transport can take
+    ///     the click; nullopt for a click that is not shared out
+    std::optional<std::string_view> share_transport_order(
+        oa::sim::gameplay_input::OrderCommand command,
+        uint16_t target,
+        const std::optional<oa::sim::ground_orders::Point>& ground,
+        bool queue
+    );
+
+    /// Tells whether the pointer shows the plain cursor because none of the
+    /// selected transports can take the click (orders.group-transport).
+    ///
+    /// Keeps the sharing in step with the armed command and the selection.
+    /// Never true for the default order, whose cursor may select the unit.
+    ///
+    /// @param command pointer command
+    /// @param target unit under the pointer, or 0
+    /// @return true when a Load, an Unload or a Move that would load finds no
+    ///     transport
+    bool no_transport_takes(oa::sim::gameplay_input::OrderCommand command, uint16_t target);
+
+    /// The selected transports as a click finds them.
+    struct TransportSelection {
+        std::vector<oa::sim::transport_groups::Transport> transports; ///< by slot, ascending
+        std::vector<uint16_t> slots;                                  ///< their slots
+        bool only_transports = true;                                  ///< nothing else is selected
+    };
+
+    /// Finds the selected transports of the player who gives the orders.
+    ///
+    /// @param cargo unit a click would load, or 0; sets each can_take
+    /// @param queue true for a queued click
+    /// @return the transports; none for a viewer who only watches
+    TransportSelection selected_transports(uint16_t cargo, bool queue);
+
+    /// Tells whether one of the transports would pick a unit up on a click.
+    ///
+    /// @param selection the selected transports
+    /// @param command pointer command
+    /// @param cargo unit under the pointer
+    /// @return true with one
+    bool transports_would_load(
+        const TransportSelection& selection,
+        oa::sim::gameplay_input::OrderCommand command,
+        uint16_t cargo
+    );
+
+    /// Tells whether a unit is aboard a transport, or one of the selected
+    /// ones has its pickup queued.
+    ///
+    /// @param selection the selected transports
+    /// @param cargo unit under the pointer
+    /// @return true when a Load would give nothing new
+    bool transport_cargo_taken(const TransportSelection& selection, uint16_t cargo);
+
     /// Cancels a queued pointer order instead of queueing it again.
     ///
     /// While shift is held, the queued order of the kind `order` names for
@@ -21793,6 +21578,21 @@ class Runtime final : public menu::Host,
     void
     check_clock_line_room(const std::string& label, const std::function<void(std::string)>& failed);
 
+    /// Checks that ui.resource-panel's panel has the background the options
+    /// dialog's "Resource bar background" chooses, on the match's window.
+    ///
+    /// The other player is listed as an ally who shares their view, and the
+    /// panel is put over ground near the commander. A place that holds
+    /// neither text nor a bar must be black with Solid alone, and the row
+    /// under the energy bar with None and Solid. The panel, the choice and
+    /// the shared views are left as they were found.
+    ///
+    /// @param label the side's art and the window's size, for the failures
+    /// @param failed takes each failure's message
+    void check_resource_panel_background(
+        const std::string& label, const std::function<void(std::string)>& failed
+    );
+
     /// Checks the pages of the unit types options_.check_unit_pages names
     /// against the side column on windows of several sizes.
     ///
@@ -22374,12 +22174,7 @@ class Runtime final : public menu::Host,
     void draw_match_message_log();
 
     /// Where a part of the message log is drawn.
-    struct MessageLogPlace {
-        oa::ui::display_layout::Point corner{}; ///< canvas pixels of the log's first row
-        oa::ui::hud::MessageLogPart part{oa::ui::hud::MessageLogPart::all};
-        int32_t most_rows{}; ///< rows shown at most; 0 for no limit of the layout's own
-        bool grow_up{};      ///< corner is the last row's, and older rows lie above it
-    };
+    using MessageLogPlace = oa::ui::message_log::MessageLogPlace;
 
     /// Returns where the message log's lines are drawn: all of them from the
     /// top left, or as ui.chat-layout places them.
@@ -26531,6 +26326,8 @@ class Runtime final : public menu::Host,
     // The match HUD panel's scroll bars and lists, bound to match_hud_'s
     // layout, and the panel's own GAF.
     renderer::LayoutScrolls hud_scrolls_;
+    /// The part of a mouse wheel notch turn_menu_wheel has not used yet.
+    float menu_wheel_part_ = 0.0F;
     const oa::ui::gui_layout::Gadget* hud_scrolls_layout_ = nullptr;
     std::size_t hud_scrolls_count_ = 0;
     oa::formats::gaf::Archive hud_own_art_;
@@ -26677,6 +26474,10 @@ class Runtime final : public menu::Host,
     bool replay_chat_hidden_ = false;
     /// F4 has put the replay's stats panel away. A new playback bar shows it.
     bool replay_stats_hidden_ = false;
+    /// What F4 has a replay's stats show while its totals are on
+    /// (replay_totals_on) and replay_stats_hidden_ is not set.
+    enum class ReplayStatsView : uint8_t { both, incomes, totals };
+    ReplayStatsView replay_stats_view_ = ReplayStatsView::both;
     /// The playback bar, while it is on the OA layer. The screen clears this.
     ReplayViewerScreen* replay_viewer_ = nullptr;
     /// Display incomes and shared cameras for the player list. Not keyframed.
@@ -26735,6 +26536,8 @@ class Runtime final : public menu::Host,
     /// side_has_campaign remembers its answers for.
     [[nodiscard]] std::string side_campaign_mount_key() const;
 
+    // The installed campaigns, read when a campaign screen opens.
+    CampaignPacks campaign_packs_{};
     // side_has_campaign's answers for side_campaign_key_. Dropped when the
     // mounted folders, archives, language or language packs change.
     std::string side_campaign_key_{};
@@ -27579,6 +27382,8 @@ class Runtime final : public menu::Host,
     /// ui.whiteboard's marks and the pointer's stroke on it.
     oa::ui::hud::Whiteboard whiteboard_{};
     oa::ui::hud::WhiteboardInput whiteboard_input_{};
+    /// The queued buildings other machines told this one (take_allied_sites).
+    std::vector<oa::ui::hud::SharedSite> allied_sites_;
     /// ui.megamap's view replaces the battlefield.
     bool megamap_open_ = false;
     MegamapState megamap_{};
@@ -27701,19 +27506,7 @@ class Runtime final : public menu::Host,
     view_rules::ViewSettings view_settings_{};
 
     // The line and ring build tools (ui.build-tools).
-    struct BuildToolState {
-        bool drawing_line{}; ///< a line follows the cursor from its start
-        bool grid{};         ///< the layout is a grid, not a line (ui.grid-build)
-        bool ring{};         ///< a ring is laid around the unit under the cursor
-        uint16_t ring_unit{};
-        int32_t start_x{}, start_z{}; ///< map pixels
-        int32_t end_x{}, end_z{};     ///< map pixels
-        int32_t spacing{};            ///< extra cells between buildings
-        int32_t footprint_x{1}, footprint_z{1};
-        view_rules::BuildLine layout{};
-    };
-
-    BuildToolState build_tool_{};
+    oa::ui::placement_tools::BuildTool build_tool_{};
     /// Tells whether the line tool lays a grid now (ui.grid-build): Alt, the
     /// snap override key, is held with the line key.
     ///
@@ -28339,20 +28132,27 @@ class Runtime final : public menu::Host,
     /// The seed the next match plays, taken once ahead of `--seed`: a Brain
     /// Lab setup's. Empty plays `--seed`, or the clock's.
     std::optional<uint32_t> next_match_seed_{};
-    /// What Brain Lab keeps between frames (runtime_brain_lab.cpp). Null
-    /// until Brain Lab is first asked for.
-    struct BrainLabState;
-    /// Frees Brain Lab's state.
+    /// What the runtime answers Brain Lab (runtime_brain_lab_answers.cpp).
+    struct BrainLabAnswers;
+    /// Makes the run's Brain Lab over the runtime's answers.
     ///
-    /// @param state the state; null does nothing
-    static void destroy_brain_lab_state(BrainLabState* state) noexcept;
-    std::unique_ptr<BrainLabState, void (*)(BrainLabState*) noexcept> brain_lab_{
-        nullptr, destroy_brain_lab_state
+    /// @return the lab
+    BrainLabDesk* make_brain_lab();
+    /// Frees the run's Brain Lab.
+    ///
+    /// @param desk the lab; null does nothing
+    static void destroy_brain_lab(BrainLabDesk* desk) noexcept;
+    /// The run's Brain Lab. Never null.
+    std::unique_ptr<BrainLabDesk, void (*)(BrainLabDesk*) noexcept> brain_lab_{
+        make_brain_lab(), destroy_brain_lab
     };
-    /// Returns Brain Lab's state, made on first use.
-    ///
-    /// @return the state
-    BrainLabState& brain_lab_state();
+    /// The command line's Brain Lab setup has been read.
+    bool brain_lab_option_taken_{};
+    /// The palette the Brain Lab setup shows its map and seats in, once read.
+    std::optional<oa::PaletteBytes> brain_lab_palette_{};
+    bool brain_lab_palette_read_{}; ///< reading `brain_lab_palette_` was tried
+    /// Why the last reload's code was not seated, for the notice.
+    oa::sim::brains::SeatOutcome brain_lab_unseated_{};
     /// True once this match's facts are stored for its brains. Cleared as
     /// each match configures its computer players.
     bool brain_game_facts_stored_{};

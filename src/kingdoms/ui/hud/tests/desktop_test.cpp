@@ -3,6 +3,7 @@
 
 // Selection, pointer events, display layout, loading and battle cleanup.
 #include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/sim/core/walk.hpp"
 #include "oa/kingdoms/sim/orders/vtol_build.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/program_end.hpp"
@@ -927,6 +928,58 @@ void check_field_drag() {
     }
 }
 
+/// A press on the full map starts a drag, as on the playfield. One on the small radar acts at once.
+void check_full_map_drag() {
+    constexpr uint32_t over_radar = 5, held = 8, over_field = 2;
+    constexpr uint32_t left_down = 0x201, left_up = 0x202, motion = 0x200, left = 1;
+
+    struct Sent {
+        std::vector<FieldAction> actions{};
+    } sent{};
+
+    auto game = std::make_unique<KingdomsGame>();
+    Desktop desktop{*game};
+    desktop.hooks.context = &sent;
+    desktop.hooks.field_action = [](void* context, FieldAction action) {
+        static_cast<Sent*>(context)->actions.push_back(action);
+    };
+    const auto send = [&](uint32_t message, uint32_t keys, int32_t place, bool dragging) {
+        game->mouse_msg = message;
+        game->mouse_keys = keys;
+        game->point_x = game->point_y = place;
+        render_dispatch_view_input(desktop, 7, false, dragging);
+    };
+    const auto gesture = [&](bool dragging) {
+        game->command_flags = over_radar;
+        sent.actions.clear();
+        send(left_down, left, 100, false);
+        const auto pressed = sent.actions;
+        send(motion, left, 900, dragging);
+        send(left_up, 0, 900, dragging);
+        return pressed;
+    };
+
+    OA_CHECK(gesture(true) == std::vector{FieldAction::click});
+    OA_CHECK(sent.actions == std::vector{FieldAction::click});
+
+    desktop.full_map = true;
+    OA_CHECK(gesture(true).empty());
+    OA_CHECK(sent.actions == std::vector{FieldAction::box});
+    OA_CHECK(game->drag_x0 == 100 && game->drag_y0 == 100);
+    OA_CHECK(game->drag_x1 == 900 && game->drag_y1 == 900);
+    OA_CHECK((game->command_flags & (held | over_field)) == 0);
+    OA_CHECK(gesture(false).empty());
+    OA_CHECK(sent.actions == std::vector{FieldAction::click});
+
+    // A press that a command took starts nothing there either.
+    game->command_flags = over_radar;
+    sent.actions.clear();
+    game->mouse_msg = left_down;
+    game->mouse_keys = left;
+    render_dispatch_view_input(desktop, 7, true, false);
+    OA_CHECK(sent.actions.empty() && (game->command_flags & held) == 0);
+}
+
 void check_hud_dimensions() {
     for (const auto& item : reset_hud_size_cases) {
         HudSize size{item.size_width, item.size_height};
@@ -1104,6 +1157,7 @@ void check_hud_cursors() {
 void check_viewport() {
     check_hud_dimensions();
     check_field_drag();
+    check_full_map_drag();
     check_hud_drag();
     check_hud_cursors();
 }
@@ -1784,6 +1838,40 @@ void check_selection() {
 }
 
 /// Checks the match owner's bounds contract separately from legal selections.
+/// The idle cycle selects one idle builder after another, comes round, and
+/// leaves the selection alone when there is none. Buildings have their own.
+void check_idle_cycle() {
+    SelectionFixture fixture(squad_has_builder_cases[0]);
+    constexpr uint32_t ready = OA_KINGDOMS_UNIT_ALIVE | sim::core::walk::selectable_mark;
+    fixture.definitions[1].trait_flags = OA_KINGDOMS_TRAIT_BUILDER;
+    for (auto& unit : fixture.units) {
+        unit.flags = ready;
+        unit.def = 1;
+        unit.build_remaining = 0;
+        unit.occupy_follow = 0;
+        unit.carrier = 0;
+    }
+    // Slots 1 to 4 are the player's. The third stands under orders, the fourth is a building.
+    fixture.units[2].flags |= sim::core::walk::selected_mark;
+    fixture.units[4].flags |= OA_KINGDOMS_UNIT_STRUCTURE;
+    IdleWalk cycle{};
+    cycle.idle = [](void*, const KingdomsUnit& unit) { return unit.slot_index != 3; };
+    const auto next = [&](uint16_t after) {
+        const auto* unit = select_next_idle(fixture.desktop, cycle, after);
+        if (unit != nullptr)
+            OA_CHECK(count_selected(fixture.desktop) == 1);
+        return unit == nullptr ? 0 : unit->slot_index;
+    };
+    OA_CHECK(next(0) == 1);
+    OA_CHECK(next(1) == 2);
+    OA_CHECK(next(2) == 1);
+    cycle.buildings = true;
+    OA_CHECK(next(0) == 4);
+    cycle.idle = [](void*, const KingdomsUnit&) { return false; };
+    OA_CHECK(next(0) == 0);
+    OA_CHECK((fixture.units[4].flags & sim::core::walk::selected_mark) != 0);
+}
+
 void check_selection_storage() {
     enum class Fault { seat, pool, definitions };
     for (const auto fault : {Fault::seat, Fault::pool, Fault::definitions}) {
@@ -1816,6 +1904,7 @@ int main() {
     check_build_press();
     check_viewport();
     check_selection();
+    check_idle_cycle();
     check_carry_selection();
     return oa::test::check_exit_status();
 }

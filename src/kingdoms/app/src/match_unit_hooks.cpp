@@ -38,12 +38,13 @@
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
-#include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/kingdoms/sim/orders/order_text.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/kingdoms/sim/orders/placement.hpp"
 #include "oa/kingdoms/sim/orders/seat_orders.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/ui/unit_counters.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -120,6 +121,7 @@ void bind_builder_orders(Setup& setup, sim::orders::BuildSiteHooks& sites) {
     pieces.hooks.script_by_kind = sites.order_kind;
     pieces.hooks.script_id_by_name = sites.order_id;
     pieces.choice.context = &setup;
+    pieces.choice.rules = setup.rules_view();
     pieces.choice.feature_can_resurrect = command_feature<sim::orders::feature_flight_mark>;
     pieces.choice.feature_can_animate = command_feature<sim::orders::feature_wide_mark>;
     pieces.choice.feature_can_reclaim = command_feature<sim::orders::feature_low_byte_mark>;
@@ -299,7 +301,13 @@ int32_t unit_in_sight(void* context, const KingdomsPlayer& viewer, const Kingdom
     if (!def)
         records::not_implemented("sight definition");
     return sim::visibility::ui_hud_format_unit_number(
-        state.game, viewer.index, unit, *def, state.rules, state.sight.buffers
+        state.game,
+        viewer.index,
+        unit,
+        *def,
+        state.rules,
+        state.sight.buffers,
+        state.mod_rules.air.off_map_targets.margin_cells
     );
 }
 
@@ -500,6 +508,27 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
     };
     builders.squad.links = links;
     builders.squad.sea_level = setup.game.sea_level;
+    builders.squad.commander_keeps_orders =
+        setup.mod_rules.ai.commander_keeps_orders_when_damaged.enabled;
+    ai.orders.retarget_out_of_range = setup.mod_rules.weapons.retarget_out_of_range.enabled;
+    if (const auto& wing = setup.mod_rules.ai.patrol_group_size; wing.enabled)
+        ai.orders.patrol_size = wing.units;
+    if (const auto& wave = setup.mod_rules.ai.attack_wave_size; wave.enabled)
+        builders.wave_size = wave.units;
+    if (setup.mod_rules.ai.builder_withhold_threshold.enabled)
+        builders.monarch_rests = [](void* owner, uint8_t seat) {
+            auto& active = match(owner);
+            const auto units = seat_units(owner, active.game.players[seat]);
+            const auto builds = [&](const KingdomsUnit& unit) {
+                const auto* def = active.builders.at(seat).squad.unit_definition(owner, unit);
+                return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && unit.build_remaining == 0.0F &&
+                       def != nullptr && def->build_list_a != 0;
+            };
+            int32_t count = 0;
+            for (const auto* unit = units.begin; unit != nullptr && unit <= units.end; ++unit)
+                count += builds(*unit) ? 1 : 0;
+            return count >= active.mod_rules.ai.builder_withhold_threshold.builders;
+        };
     builders.squad.build_ids = build_ids;
     builders.squad.repair_list = [](void* owner, oa_ref32 ref) {
         return ref == 1 ? &match(owner).repairs : nullptr;
@@ -871,6 +900,21 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
 
 void clear_target(void* owner, KingdomsUnit& unit, uint32_t slot) {
     sim::combat::sim_clear_weapon_target(match(owner).shot_env, unit, slot);
+}
+
+std::string unit_counter_line(Setup& setup, const KingdomsUnit& unit) {
+    const auto* definition = unit_definition(&setup, unit);
+    if (definition == nullptr ||
+        (definition->capability_flags & OA_KINGDOMS_CAP_CAN_TRANSPORT) == 0)
+        return {};
+    oa::ui::unit_counters::UnitFigures figures;
+    figures.capacity = definition->transport_capacity;
+    figures.flies = (definition->trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0;
+    figures.carried = static_cast<uint32_t>(
+        sim::orders::util_count_children(unit, setup.slots, setup.game.unit_array_begin)
+    );
+    const auto& rule = setup.view_hacks.unit_counters;
+    return oa::ui::unit_counters::unit_counter_lines(figures, {false, rule.transport}).transport;
 }
 
 } // namespace match_calls

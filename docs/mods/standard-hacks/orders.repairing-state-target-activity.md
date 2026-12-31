@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `orders.repairing-state-target-activity` |
+| Games | Total Annihilation |
 | Area | Orders (`orders`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |

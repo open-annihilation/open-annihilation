@@ -801,7 +801,8 @@ struct SpriteFrame::Impl {
     /// colour round a white disc; the light table goes back to the palette
     /// after each flash, whose nearest colours are paler. At
     /// FlashStrength::white the whole flash covers with white by its rows'
-    /// shares, and one lies over another.
+    /// shares, half of them at FlashStrength::white_reduced, and one lies
+    /// over another.
     ///
     /// @param sprite the flash
     void emit_lit(const SpriteDraw& sprite) {
@@ -837,7 +838,9 @@ struct SpriteFrame::Impl {
             zoom;
         const float light =
             inputs.list->flash_strength == FlashStrength::reduced ? reduced_flash_light : 1.0F;
-        const bool white_flash = inputs.list->flash_strength == FlashStrength::white;
+        const float white_level =
+            oa::present::scene::flash_white_level(inputs.list->flash_strength);
+        const bool white_flash = white_level > 0.0F;
         const float stacked = white_flash ? 0.0F : stacked_share(sprite);
         // A flash drawn larger than its frame is light, not squares of it.
         const card::Sampling reading = zoom > 1.0F ? card::Sampling::linear : sampling;
@@ -856,7 +859,7 @@ struct SpriteFrame::Impl {
             );
         };
         if (white_flash) {
-            constexpr float white = white_flash_light;
+            const float white = white_flash_light * white_level;
             quad(card::Blend::alpha_premultiplied, {white, white, white, white});
         } else if (stacked < 1.0F) {
             const float alone = light * (1.0F - stacked);

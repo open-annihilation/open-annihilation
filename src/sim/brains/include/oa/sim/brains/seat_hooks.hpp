@@ -259,6 +259,9 @@ struct SeatHooks {
     void (*pause)(Seat&, const char*, uint32_t){};
     void (*integer)(Seat&, int64_t, int64_t, int64_t){};
     void (*floating)(Seat&, uint64_t){};
+    /// An order the game is about to be asked, for the seat's log. A game
+    /// whose own calls write their lines leaves this alone.
+    void (*order)(Seat&, const PlayedOrder&){};
     LogHooks (*log)(const Seat&){};
     bool (*stream_ready)(const Seat&){};
     void (*setup_draw)(Seat&, uint32_t, uint32_t){};

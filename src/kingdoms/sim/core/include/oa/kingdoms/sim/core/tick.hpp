@@ -207,6 +207,9 @@ struct TickHooks {
     /// Map-feature step.
     void (*tick_map_features)(void* context){};
 
+    /// Hands over the units whose wait to change sides is over. Optional.
+    void (*hand_over_units)(void* context){};
+
     /// Animation playbacks.
     void (*tick_anim_plays)(void* context){};
 

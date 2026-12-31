@@ -6,7 +6,9 @@
 #include "oa/netgame/player_slots.hpp"
 #include "oa/netgame/records.hpp"
 
+#include <bit>
 #include <iterator>
+#include <optional>
 
 namespace oa::netgame::match {
 namespace {
@@ -72,12 +74,55 @@ std::array<uint8_t, unit_killed_record_bytes> encode_unit_killed_record(
     return bytes;
 }
 
-UnitTransferRecord unit_transfer_record(const Unit& unit, uint32_t new_owner_id) noexcept {
+namespace {
+
+// Where unit_settings_word keeps each setting.
+constexpr uint32_t settings_mark_mask = 0xe000;
+constexpr uint32_t settings_mark = 0xa000;
+constexpr uint32_t settings_orders_mask = 0x000f;
+constexpr uint32_t settings_cloak = 0x0010;
+constexpr uint32_t settings_state_shift = 5;
+constexpr uint32_t settings_word_shift = 16;
+
+} // namespace
+
+uint16_t unit_settings_word(const sim::unit_activation::UnitSettings& settings) noexcept {
+    return static_cast<uint16_t>(
+        settings_mark |
+        ((settings.orders >> OA_UNIT_FLAG_MOVE_ORDER_SHIFT) & settings_orders_mask) |
+        ((settings.orders & OA_UNIT_FLAG_CLOAK_RUNNING) != 0 ? settings_cloak : 0u) |
+        (static_cast<uint32_t>(settings.state_flags) << settings_state_shift)
+    );
+}
+
+std::optional<sim::unit_activation::UnitSettings>
+transferred_settings(const UnitTransferRecord& record) noexcept {
+    const uint32_t word = static_cast<uint32_t>(record.health) >> settings_word_shift;
+    if ((word & settings_mark_mask) != settings_mark)
+        return std::nullopt;
+    sim::unit_activation::UnitSettings settings{
+        ((word & settings_orders_mask) << OA_UNIT_FLAG_MOVE_ORDER_SHIFT) |
+            ((word & settings_cloak) != 0 ? OA_UNIT_FLAG_CLOAK_RUNNING : 0u),
+        static_cast<uint8_t>(word >> settings_state_shift)
+    };
+    if (!sim::unit_activation::standing_orders_valid(settings.orders))
+        return std::nullopt;
+    return settings;
+}
+
+UnitTransferRecord unit_transfer_record(
+    const Unit& unit, uint32_t new_owner_id, const sim::unit_activation::UnitSettings* settings
+) noexcept {
     UnitTransferRecord record{};
     record.unit_index = unit.id;
     record.new_owner_id = new_owner_id;
     record.build_remaining = static_cast<int32_t>(unit.build_remaining);
     record.health = unit.health;
+    if (settings != nullptr)
+        record.health = std::bit_cast<int32_t>(
+            static_cast<uint32_t>(static_cast<uint16_t>(unit.health)) |
+            static_cast<uint32_t>(unit_settings_word(*settings)) << settings_word_shift
+        );
     record.bank_heading = static_cast<uint16_t>(unit.bank) |
                           (static_cast<uint32_t>(static_cast<uint16_t>(unit.heading)) << 16);
     record.pitch = static_cast<uint16_t>(unit.pitch);

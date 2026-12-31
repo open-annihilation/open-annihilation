@@ -231,7 +231,12 @@ uint32_t convert(
 } // namespace
 
 uint32_t convert_unit(void* owner, KingdomsUnit& unit, KingdomsPlayer& target, int32_t) {
-    return convert(owner, unit, target, nullptr);
+    auto& state = match(owner);
+    const uint8_t from = unit.seat_byte;
+    const uint32_t placed = convert(owner, unit, target, nullptr);
+    if (state.watched && placed != 0)
+        state.taken_units.insert_or_assign(static_cast<uint16_t>(placed), from);
+    return placed;
 }
 
 void receive_unit(
@@ -365,6 +370,9 @@ void bind_player_status(Setup& setup) {
         auto& active = match(owner);
         if (ref != active.game.mission_end)
             records::not_implemented("mission end reference");
+        // The first seat of a watched battle is nobody's to lose.
+        if (active.watched)
+            return 0;
         if (active.chapter)
             ++active.chapter->defeat_checks;
         return static_cast<int32_t>(
@@ -375,8 +383,9 @@ void bind_player_status(Setup& setup) {
         auto& active = match(owner);
         if (ref != active.game.mission_end)
             records::not_implemented("mission end reference");
-        // A watcher has no side in the battle. The recording decides when it ends.
-        if (active.recorded)
+        // A watcher has no side in the battle. The recording, or who started a
+        // watched one, decides when it ends.
+        if (active.recorded || active.watched)
             return 0;
         if (active.chapter)
             ++active.chapter->victory_checks;

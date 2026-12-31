@@ -12,6 +12,7 @@
 #include "oa/present/display.hpp"
 #include "oa/present/drawing/caption_layout.hpp"
 #include "oa/present/drawing/copy.hpp"
+#include "oa/present/drawing/health_shade.hpp"
 #include "oa/present/drawing/radar.hpp"
 #include "oa/present/scene/minimap_source.hpp"
 #include "oa/present/drawing/display.hpp"
@@ -1053,6 +1054,19 @@ void check_radar_compositor() {
     OA_CHECK(frame[0] == 9 && frame[1 * 6 + 1] == 30 && drawn == 1 && shot_colour == 20);
 }
 
+/// One health in each fifth, and both sides of an edge between two.
+void check_health_shades() {
+    using oa::present::drawing::health_shade;
+    using oa::present::drawing::HealthShade;
+    constexpr uint32_t full = 1000;
+    OA_CHECK(health_shade(1, full) == HealthShade::failing);
+    OA_CHECK(health_shade(199, full) == HealthShade::failing);
+    OA_CHECK(health_shade(200, full) == HealthShade::poor);
+    OA_CHECK(health_shade(500, full) == HealthShade::middle);
+    OA_CHECK(health_shade(700, full) == HealthShade::good);
+    OA_CHECK(health_shade(full, full) == HealthShade::high);
+}
+
 } // namespace
 
 int main() {
@@ -1071,5 +1085,6 @@ int main() {
     check_lines_wide();
     check_lines_representative();
     check_radar_compositor();
+    check_health_shades();
     return oa::test::check_exit_status();
 }

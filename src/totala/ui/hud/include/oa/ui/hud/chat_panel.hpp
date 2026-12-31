@@ -5,6 +5,7 @@
 // log drawn over the battlefield.
 #pragma once
 
+#include "oa/ui/message_log.hpp"
 #include "oa/ui/hud/boundary.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 
@@ -128,12 +129,7 @@ ChatClick chat_panel_click(
     const HudEvents& events
 );
 
-/// Which lines of the message log are drawn (ui.chat-layout's split).
-enum class MessageLogPart : uint8_t {
-    all,
-    chat, ///< what players typed, and their pings
-    game, ///< every other line
-};
+using oa::ui::message_log::MessageLogPart;
 
 /// Drawing services for the message log.
 struct MessageLogSink {

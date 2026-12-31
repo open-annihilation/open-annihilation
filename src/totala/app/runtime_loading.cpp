@@ -3,6 +3,8 @@
 
 // Loading screen and entering/leaving a match.
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "engine_settings_state.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/ui/decoded.hpp"
@@ -341,13 +343,14 @@ void Runtime::teardown_match() {
     // the match; the resource panel keeps its place.
     watched_player_ = OA_PLAYER_COUNT;
     watched_sight_ = WatchedSight::game;
-    forget_brain_lab_match();
+    brain_lab().forget_match();
     resource_panel_.viewed_slot = 0;
     resource_panel_.locked_slot = 0;
     resource_panel_.dragging = false;
     shared_views_ = {};
     whiteboard_ = {};
     whiteboard_input_ = {};
+    allied_sites_.clear();
     megamap_open_ = false;
     megamap_ = {};
     oa::ui::hud::set_player_dot_colors(oa::ui::hud::kPlayerDotColors);

@@ -7,10 +7,11 @@
 Reads src/data/mod-profile/registry/hack-registry.yaml, checks that it is
 consistent (every baseline, default and preset valid for its parameter, presets
 complete, constraints kept, references resolved, and each hack's actions list
-naming action ids from gen_input_actions.py --list), and writes:
+naming action ids from gen_input_actions.py --list), for each game an entry is
+for (tools/registry_games.py), and writes:
 
   src/data/mod-profile/src/registry_table.inc
-      the registry as constant C++ tables, which the resolver reads;
+      each game's registry as constant C++ tables, which the resolver reads;
   src/data/match-rules/include/oa/data/match_rules/script_extensions.inc
   src/data/match-rules/include/oa/data/match_rules/records.inc
       the plain records the simulation reads: one record per hack, grouped by
@@ -19,9 +20,11 @@ naming action ids from gen_input_actions.py --list), and writes:
       the records the rest of the engine reads: identity, layout, strings,
       media, data keys and the network, recorder and interface hacks;
   src/data/mod-profile/include/oa/data/mod_profile/bindings.inc
-      visit_bindings, which names every registry meaning with the one field
-      that holds it. A limit's parameters are held by the engine's own Limits
-      record (src/data/limits), named in LIMIT_FIELDS, not by a generated one.
+      visit_bindings and visit_kingdoms_bindings, which name every meaning of
+      each game's registry with the one field that holds it. A hack has one
+      record, which both games fill. A limit's parameters are held by the
+      engine's own Limits and KingdomsLimits records (src/data/limits), named
+      in LIMIT_FIELDS and KINGDOMS_FIELDS, not by a generated one.
 
 A field's name is its parameter's, in snake case; a record's is its entry's,
 in Pascal case. A string written with byte escapes in the registry stays
@@ -40,6 +43,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oamod_yaml  # noqa: E402
+from registry_games import (  # noqa: E402
+    BASE_VERSIONS, GAMES, entry_for, first_game, games_of, games_problems, registry_for)
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "src/data/mod-profile/registry/hack-registry.yaml"
@@ -79,9 +84,26 @@ LIMIT_FIELDS = {
     "limits.sides": {"count": "sides.count"},
     "limits.map-side": {"cells": "map_side.cells"},
 }
+# The fields of oa::data::mod_profile::KingdomsProfile that hold a Kingdoms
+# profile's limits, folders and data keys. A value the two games share a field
+# for (layout.installation-archives) and every hack are bound as Total
+# Annihilation's are.
+KINGDOMS_FIELDS = {
+    "layout.directories.units": "units",
+    "layout.directories.unitscb": "unitscb",
+    "layout.directories.canbuild": "canbuild",
+    "limits.units-per-player": {"default": "limits.default_limit", "min": "limits.minimum",
+                                "max": "limits.maximum"},
+    "limits.build-list-entries": {"count": "limits.build_list_entries"},
+    "limits.map-side": {"cells": "limits.map_side.cells"},
+    "limits.path-search-budget": {"nodes": "limits.path_search_budget"},
+    "units.max-mana": "max_mana",
+    "units.mana-recharge-rate": "mana_recharge_rate",
+    "weapons.mana-per-shot": "mana_per_shot",
+}
 # Hack areas whose rules the simulation reads; the others are read outside it.
-SIM_AREAS = ["ai", "orders", "air", "weapons", "repair", "veterancy", "economy", "intel", "setup",
-             "teams", "sharing", "units", "console"]
+SIM_AREAS = ["ai", "orders", "air", "transport", "weapons", "repair", "veterancy", "economy", "pathing",
+             "scripts", "intel", "setup", "teams", "sharing", "units", "console"]
 PROFILE_AREAS = ["network", "recorder", "ui"]
 # The most characters a hack's or an area's title holds, so that it fits its line in Developer Mode's list.
 TITLE_LENGTH = 32
@@ -241,10 +263,32 @@ def setting_problems(spec, where):
 def check_registry(reg, known_actions=None):
     """The registry's own consistency; returns a list of problems.
 
-    `known_actions` is the set of action ids. When an entry lists `actions` and
-    this is left out, the ids come from `gen_input_actions.py --list`. The
-    `actions` lists are not written into the generated tables.
+    Every entry is checked as the first game it is for has it, then the entries
+    of both games as Kingdoms has them. `known_actions` is the set of action
+    ids. When an entry lists `actions` and this is left out, the ids come from
+    `gen_input_actions.py --list`. The `actions` lists are not written into the
+    generated tables.
     """
+    problems = [problem for eid, entry in reg["entries"].items() for problem in games_problems(eid, entry)]
+    if problems:
+        return problems
+    whole = {eid: entry_for(entry, first_game(entry)) for eid, entry in reg["entries"].items()}
+    problems += check_entries(dict(reg, entries=whole), {eid: first_game(e) for eid, e in reg["entries"].items()},
+                              known_actions)
+    kingdoms = registry_for(reg, "kingdoms")
+    if kingdoms["entries"]:
+        found = check_entries(kingdoms, dict.fromkeys(kingdoms["entries"], "kingdoms"), known_actions)
+        problems += [f"{problem} (for Kingdoms)" for problem in found if problem not in problems]
+    return problems
+
+
+def limit_fields(eid, game):
+    """The fields that hold a limit's parameters in one game."""
+    return KINGDOMS_FIELDS.get(eid, {}) if game == "kingdoms" else LIMIT_FIELDS.get(eid, {})
+
+
+def check_entries(reg, games, known_actions):
+    """check_registry's rules over one view of the entries; `games` gives the game each is read for."""
     problems = []
     entries = reg["entries"]
     if known_actions is None and any("actions" in entry for entry in entries.values()):
@@ -375,8 +419,8 @@ def check_registry(reg, known_actions=None):
         if e["kind"] not in ("limit", "hack"):
             continue
         params = e["params"]
-        if e["kind"] == "limit" and set(params) != set(LIMIT_FIELDS.get(eid, {})):
-            problems.append(f"{where}: the Limits fields in LIMIT_FIELDS do not match its parameters")
+        if e["kind"] == "limit" and set(params) != set(limit_fields(eid, games[eid])):
+            problems.append(f"{where}: the fields in LIMIT_FIELDS or KINGDOMS_FIELDS do not match its parameters")
         for p, spec in params.items():
             w = f"{where}.{p}"
             if not KEBAB.match(p):
@@ -407,6 +451,10 @@ def check_registry(reg, known_actions=None):
                         attempt(check_value, unrestricted, int(item), f"{w} choice {item}")
             for k in ("baseline", "default"):
                 attempt(check_value, spec, spec[k], f"{w} {k}")
+            if spec.get("late") not in (None, True):
+                problems.append(f"{w}: late is true or absent")
+            if spec.get("late") and spec["default"] != spec["baseline"]:
+                problems.append(f"{w}: a late parameter's default is its baseline")
             if spec.get("setting-transform") and spec["setting-transform"] not in transforms:
                 problems.append(f"{w}: unknown setting-transform")
             if spec.get("setting-transform") and spec["setting-transform"] not in TRANSFORMS:
@@ -431,8 +479,8 @@ def check_registry(reg, known_actions=None):
                     and spec.get("max-length") is None:
                 problems.append(f"{w}: a string the simulation reads needs a max-length")
         sh = e.get("shorthand")
-        if sh and (len(params) != 1 or sh not in params or params[sh]["type"] == "bool"):
-            problems.append(f"{where}: shorthand must name the single non-bool parameter")
+        if sh and (sh not in params or params[sh]["type"] == "bool" or params[sh].get("late")):
+            problems.append(f"{where}: shorthand must name a non-bool parameter that is not late")
         well_formed = []
         for c in e.get("constraints", []):
             parts = c.split()
@@ -544,10 +592,12 @@ def comment(text, indent=""):
 
 # ---------------------------------------------------------------------------------------------- the table
 class Table:
-    """The registry as C++ constant tables."""
+    """One game's registry as C++ constant tables."""
 
-    def __init__(self, reg):
-        self.reg = reg
+    def __init__(self, reg, game="totala"):
+        self.reg = registry_for(reg, game)
+        # Total Annihilation owns an index whose base_id is left out.
+        self.owner = [".base_id = game"] if game == "kingdoms" else []
         self.literals = []
         self.enum_values = []
         self.parameters = []
@@ -600,7 +650,7 @@ class Table:
             self.enum_values.extend(spec["values"])
         if baseline is not None:
             fields.append(f".baseline = {self.literal(baseline)}")
-        return "{" + ", ".join(fields) + "}"
+        return "{" + ", ".join(fields + self.owner) + "}"
 
     def build(self):
         for eid, e in self.reg["entries"].items():
@@ -650,6 +700,8 @@ class Table:
                         pf.append(f".per_type_key = {cxx_string(ref)}")
                     if spec.get("unit"):
                         pf.append(f".unit = {cxx_string(spec['unit'])}")
+                    if spec.get("late"):
+                        pf.append(".late = true")
                     self.parameters.append("{" + ", ".join(pf) + "}")
                 if e.get("shorthand"):
                     fields.append(f".shorthand = {params.index(e['shorthand'])}")
@@ -688,13 +740,12 @@ class Table:
             # Players never see a retired hack, so the engine keeps no title for it.
             if e.get("title") and not e.get("retired"):
                 fields.append(f".title = {cxx_string(e['title'])}")
-            self.entries.append("{" + ", ".join(fields) + "}")
+            self.entries.append("{" + ", ".join(fields + self.owner) + "}")
 
-    def text(self):
+    def arrays_text(self):
+        """The game's arrays."""
         reg = self.reg
-        indices = reg["script-indices"]
-        fidelity = reg.get("profile-defaults", {}).get("script-extensions", {}).get("fidelity", "exact")
-        out = [GENERATED, "\n", "// The OAMOD registry as constant tables (registry.hpp describes them).\n\n"]
+        out = []
 
         def array(type_name, name, items):
             out.append(f"constexpr std::array<{type_name}, {len(items)}> {name}{{{{\n")
@@ -711,13 +762,29 @@ class Table:
         array("Entry", "entries", self.entries)
         array("AreaTitle", "area_titles", [f"{{.area = {cxx_string(a)}, .title = {cxx_string(n)}}}"
                                             for a, n in reg.get("area-titles", {}).items()])
-        out.append(f"constexpr int32_t catalogue = {reg['catalogue']};\n")
-        out.append(f"constexpr int32_t script_index_minimum = {indices['min']};\n")
-        out.append(f"constexpr int32_t script_index_maximum = {indices['max']};\n")
-        out.append(f"constexpr int32_t base_index_first = {indices['base-range'][0]};\n")
-        out.append(f"constexpr int32_t base_index_last = {indices['base-range'][1]};\n")
-        out.append(f"constexpr std::string_view default_fidelity = {cxx_string(fidelity)};\n")
         return "".join(out)
+
+
+def table_text(reg):
+    """Every game's tables: Total Annihilation's, then Kingdoms' in a namespace of its own."""
+    tables = {}
+    for game in GAMES:
+        tables[game] = Table(reg, game)
+        tables[game].build()
+    indices = reg["script-indices"]
+    fidelity = reg.get("profile-defaults", {}).get("script-extensions", {}).get("fidelity", "exact")
+    out = [GENERATED, "\n", "// The OAMOD registry as constant tables (registry.hpp describes them).\n\n",
+           tables["totala"].arrays_text(),
+           "/// The entries Kingdoms has, as it has them.\nnamespace kingdoms_tables {\n\n",
+           "/// The game every entry and parameter here is for.\nconstexpr auto game = kingdoms_base_game_id;\n\n",
+           tables["kingdoms"].arrays_text(), "} // namespace kingdoms_tables\n\n"]
+    out.append(f"constexpr int32_t catalogue = {reg['catalogue']};\n")
+    out.append(f"constexpr int32_t script_index_minimum = {indices['min']};\n")
+    out.append(f"constexpr int32_t script_index_maximum = {indices['max']};\n")
+    out.append(f"constexpr int32_t base_index_first = {indices['base-range'][0]};\n")
+    out.append(f"constexpr int32_t base_index_last = {indices['base-range'][1]};\n")
+    out.append(f"constexpr std::string_view default_fidelity = {cxx_string(fidelity)};\n")
+    return "".join(out)
 
 
 # ---------------------------------------------------------------------------------------------- records
@@ -726,10 +793,33 @@ class Records:
 
     def __init__(self, reg):
         self.reg = reg
-        self.entries = reg["entries"]
+        # What each record holds: an entry as the first game it is for has it,
+        # with the parameters only the other game gives it.
+        self.entries = {eid: self.held(e) for eid, e in reg["entries"].items()
+                        if first_game(e) == "totala" or eid not in KINGDOMS_FIELDS}
         self.sim = []           # text of the simulation records
         self.profile = []       # text of the other records
-        self.bindings = []      # lines of visit_bindings
+        self.bindings = {game: [] for game in GAMES}  # lines of each game's visitor
+
+    @staticmethod
+    def held(entry):
+        own = entry_for(entry, first_game(entry))
+        if entry["kind"] == "hack" and len(games_of(entry)) > 1:
+            own["params"] = {**entry_for(entry, "kingdoms")["params"], **own["params"]}
+        return own
+
+    def bind(self, eid, line, parameter=None):
+        """Adds a line to the visitor of each game that has the entry and names the parameter."""
+        for game in GAMES:
+            entry = entry_for(self.reg["entries"][eid], game)
+            if entry is None or (game == "kingdoms" and eid in KINGDOMS_FIELDS):
+                continue
+            if parameter is None or parameter in entry["params"]:
+                self.bindings[game].append(line)
+
+    def base_version(self, eid):
+        """The version a record's baselines reproduce."""
+        return BASE_VERSIONS[first_game(self.reg["entries"][eid])]
 
     def field_type(self, spec, sim, enum_name):
         t = spec["type"]
@@ -798,8 +888,8 @@ class Records:
             ftype = self.field_type(spec, sim, enum_name)
             init = self.initialiser(spec, spec["baseline"], enum_name)
             unit = f" ({spec['unit']})" if spec.get("unit") else ""
-            fields.append((member(p), ftype, init, f"{p}{unit}; 3.1c: {self.show(spec['baseline'])}"))
-            self.bindings.append(f'    visitor.parameter("{eid}", "{p}", {path}.{member(p)});\n')
+            fields.append((member(p), ftype, init, f"{p}{unit}; {self.base_version(eid)}: {self.show(spec['baseline'])}"))
+            self.bind(eid, f'    visitor.parameter("{eid}", "{p}", {path}.{member(p)});\n', p)
         out.append(comment(f"{eid}: {e.get('summary', '')}"))
         out.append(f"struct {name} {{\n")
         if e["kind"] == "hack":
@@ -839,8 +929,7 @@ class Records:
         for eid, e in entries.items():
             if e["kind"] == "limit":
                 for p in e["params"]:
-                    self.bindings.append(
-                        f'    visitor.parameter("{eid}", "{p}", profile.limits.{LIMIT_FIELDS[eid][p]});\n')
+                    self.bind(eid, f'    visitor.parameter("{eid}", "{p}", profile.limits.{LIMIT_FIELDS[eid][p]});\n', p)
         # Hacks, grouped by area.
         by_area = {}
         for eid, e in entries.items():
@@ -855,15 +944,15 @@ class Records:
             for eid, e in by_area.get(area, []):
                 name = pascal(eid)
                 mname = member(eid.split(".", 1)[1])
-                self.bindings.append(f'    visitor.hack("{eid}", {container}.{member(area)}.{mname}.enabled);\n')
+                self.bind(eid, f'    visitor.hack("{eid}", {container}.{member(area)}.{mname}.enabled);\n')
                 self.record(out, name, eid, e, in_sim, f"{container}.{member(area)}.{mname}")
                 members.append((name, mname))
             group = pascal(area) + "Rules"
             self.group(out, group, members, f"The rules of every hack in area {area}.")
             area_members[area] = group
         sim_members = [(area_members[a], member(a)) for a in SIM_AREAS]
-        sim.append(comment("The rules the simulation reads, one record per area; a default-constructed "
-                           "record is 3.1c."))
+        sim.append(comment("The rules the simulation of either game reads, one record per area; a "
+                           "default-constructed record is 3.1c, and has every Kingdoms hack off."))
         sim.append("struct MatchRules {\n")
         for mtype, mname in sim_members:
             sim.append(f"    {mtype} {mname}{{}};\n")
@@ -915,7 +1004,7 @@ class Records:
             if e["kind"] == "data-key":
                 prof.append(comment(f"{eid} ({e['file']} files): {e.get('summary', '')}", "    "))
                 prof.append(f"    std::string {member(eid)}{{}};\n")
-                self.bindings.append(f'    visitor.data_key("{eid}", profile.data_keys.{member(eid)});\n')
+                self.bind(eid, f'    visitor.data_key("{eid}", profile.data_keys.{member(eid)});\n')
         prof.append("    /// Compares every field.\n")
         prof.append("    bool operator==(const DataKeyBindings&) const = default;\n")
         prof.append("};\n")
@@ -924,9 +1013,23 @@ class Records:
         spec = e["value"]
         enum_name = None
         ftype = self.field_type(spec, False, enum_name)
-        out.append(comment(f"{eid}: {e.get('summary', '')} 3.1c: {self.show(spec['baseline'])}.", "    "))
+        out.append(comment(f"{eid}: {e.get('summary', '')} {self.base_version(eid)}: "
+                           f"{self.show(spec['baseline'])}.", "    "))
         out.append(f"    {ftype} {member(last)}{self.initialiser(spec, spec['baseline'], enum_name)};\n")
-        self.bindings.append(f'    visitor.value("{eid}", {path});\n')
+        self.bind(eid, f'    visitor.value("{eid}", {path});\n')
+
+    def kingdoms_lines(self):
+        """The lines that bind what KingdomsProfile holds."""
+        lines = []
+        for eid, fields in KINGDOMS_FIELDS.items():
+            kind = self.reg["entries"][eid]["kind"]
+            if kind == "limit":
+                lines += [f'    visitor.parameter("{eid}", "{p}", profile.kingdoms->{field});\n'
+                          for p, field in fields.items()]
+            else:
+                call = "data_key" if kind == "data-key" else "value"
+                lines.append(f'    visitor.{call}("{eid}", profile.kingdoms->{fields});\n')
+        return lines
 
     def script_text(self):
         out = [GENERATED, "\n"]
@@ -953,7 +1056,8 @@ class Records:
 
     def bindings_text(self):
         out = [GENERATED, "\n"]
-        out.append("/// Calls a visitor once for every meaning of the registry, with the field that holds it:\n")
+        out.append("/// Calls a visitor once for every meaning of Total Annihilation's registry, with the field\n")
+        out.append("/// that holds it:\n")
         out.append("/// value(id, field) for identity, layout, string and media values, hack(id, enabled) for\n")
         out.append("/// each hack, parameter(id, name, field) for each parameter of a limit or hack, and\n")
         out.append("/// data_key(id, field) for each data-key meaning.\n")
@@ -961,7 +1065,16 @@ class Records:
         out.append("/// @param[in,out] visitor what is done with each field\n")
         out.append("/// @param[in,out] profile the profile whose fields are visited; const to only read them\n")
         out.append("template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Profile& profile) {\n")
-        out.extend(self.bindings)
+        out.extend(self.bindings["totala"])
+        out.append("}\n\n")
+        out.append("/// Calls a visitor once for every meaning of Kingdoms' registry, as visit_bindings does.\n")
+        out.append("///\n")
+        out.append("/// @param[in,out] visitor what is done with each field\n")
+        out.append("/// @param[in,out] profile the profile whose fields are visited; its kingdoms record is set\n")
+        out.append("template <class Visitor, class Profile>\n")
+        out.append("void visit_kingdoms_bindings(Visitor& visitor, Profile& profile) {\n")
+        out.extend(self.kingdoms_lines())
+        out.extend(self.bindings["kingdoms"])
         out.append("}\n")
         return "".join(out)
 
@@ -971,12 +1084,10 @@ def generate():
     problems = check_registry(reg)
     if problems:
         raise RegistryError("\n".join(problems))
-    table = Table(reg)
-    table.build()
     records = Records(reg)
     records.build()
     return {
-        TABLE: table.text(),
+        TABLE: table_text(reg),
         SCRIPT_EXTENSIONS: records.script_text(),
         SIM_RECORDS: records.sim_text(),
         PROFILE_RECORDS: records.profile_text(),
@@ -1066,6 +1177,9 @@ def self_test():
     broken = [
         ({"presets": {"baseline": {}}}, "not a complete parameter set"),
         ({"params": {"ticks": dict(good["params"]["ticks"], default=50)}}, "outside"),
+        ({"params": {"ticks": dict(good["params"]["ticks"], late=True)}}, "default is its baseline"),
+        ({"params": {"ticks": dict(good["params"]["ticks"], late=True)},
+          "shorthand": "ticks"}, "not late"),
         ({"implemented": None}, "says whether it is implemented"),
         ({"shorthand": "nothing"}, "shorthand"),
         ({"constraints": ["ticks < nothing"]}, "constraint"),
@@ -1177,6 +1291,39 @@ def self_test():
         problems = check_registry({"entries": {entry_id: entry}, "setting-transforms": {}, "area-titles": named})
         if not any(needle in problem and entry_id in problem for problem in problems):
             failures.append(f"the registry check misses {needle!r} for {entry_id}: {problems}")
+    both = dict(good, games=["totala", "kingdoms"], kingdoms={
+        "summary": "k", "params": {"ticks": {"baseline": 3, "max": 7},
+                                   "mana": dict(good["params"]["ticks"], baseline=1)},
+        "presets": None})
+    shared = {"entries": {"units.example": both}, "setting-transforms": {}, "area-titles": named}
+    if check_registry(shared):
+        failures.append(f"the registry check refuses an entry of both games: {check_registry(shared)}")
+    kingdoms_own = entry_for(both, "kingdoms")
+    if entry_for(both, "totala")["params"] != good["params"] or "presets" in kingdoms_own \
+            or kingdoms_own["params"]["ticks"] != dict(good["params"]["ticks"], baseline=3, max=7):
+        failures.append(f"an entry of both games is read wrong for Kingdoms: {kingdoms_own}")
+    if entry_for(good, "kingdoms") is not None or entry_for(dict(good, games=["kingdoms"]), "totala") is not None:
+        failures.append("an entry is given to a game it is not for")
+    of_both = Table(shared, "kingdoms")
+    of_both.build()
+    if len(of_both.parameters) != 2 or ".base_id = game" not in of_both.entries[0]:
+        failures.append(f"Kingdoms' table is written wrong: {of_both.entries}")
+    held = Records(shared)
+    held.build()
+    if any("mana" in line for line in held.bindings["totala"]) \
+            or not any("units.example.mana" in line for line in held.bindings["kingdoms"]):
+        failures.append(f"the parameters of an entry of both games are bound wrong: {held.bindings}")
+    for change, needle in (
+            ({"games": ["totala", "other"]}, "games is a list"),
+            ({"games": []}, "games is a list"),
+            ({"games": ["kingdoms"]}, "is for an entry of both games"),
+            ({"kingdoms": {"title": "Other"}}, "title is the same for both games"),
+            ({"kingdoms": {"params": {"ticks": {"type": "bool"}}}}, "type is the same for both games"),
+            ({"kingdoms": {"params": {"ticks": {"baseline": 50}}}}, "outside"),
+    ):
+        problems = check_registry(dict(shared, entries={"units.example": dict(both, **change)}))
+        if not any(needle in problem for problem in problems):
+            failures.append(f"the registry check misses {needle!r}: {problems}")
     built = Table({"entries": {"units.example": retired, "units.kept": dict(good, title="Kept")}})
     built.build()
     if ".retired = true" not in built.entries[0] or ".title" in built.entries[0]:

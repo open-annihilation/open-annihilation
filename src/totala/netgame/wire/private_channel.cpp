@@ -36,6 +36,31 @@ constexpr uint8_t state_option_warped = 1;
 constexpr uint8_t state_option_speed = 2;
 constexpr uint8_t state_player_slots = 10;
 
+// Offsets of a unit identity digest's fields.
+constexpr std::size_t digest_tag_offset = 3;
+constexpr std::size_t digest_version_offset = 4;
+constexpr std::size_t digest_slot_offset = 5;
+constexpr std::size_t digest_live_offset = 6;
+constexpr std::size_t digest_value_offset = 8;
+constexpr std::size_t digest_tick_offset = 12;
+
+// Offsets of a remote health message's fields, and of a record's in it.
+constexpr std::size_t health_length_offset = 3;
+constexpr std::size_t health_version_offset = 4;
+constexpr std::size_t health_count_offset = 5;
+constexpr std::size_t health_tick_offset = 6;
+constexpr std::size_t health_first_record_offset = 10;
+constexpr std::size_t health_record_bytes = 11;
+constexpr std::size_t health_type_offset = 2;
+constexpr std::size_t health_change_offset = 4;
+constexpr std::size_t health_health_offset = 6;
+constexpr std::size_t health_build_offset = 8;
+constexpr std::size_t health_flags_offset = 10;
+constexpr uint8_t health_flag_finished = 1;
+static_assert(
+    health_first_record_offset + remote_health_records * health_record_bytes == private_record_bytes
+);
+
 } // namespace
 
 WireError
@@ -135,6 +160,92 @@ void encode_commander_state(const CommanderState& state, uint8_t* out) noexcept 
     if (state.has_speed)
         store_u32(out + state_speed_offset, state.speed);
     store_u32(out + state_tick_offset, static_cast<uint32_t>(state.tick));
+}
+
+bool is_identity_digest(const uint8_t* record, std::size_t size) noexcept {
+    return is_private_chat(record, size) && size > digest_version_offset &&
+           record[sub_id_offset] == private_sub_identity_digest &&
+           record[digest_tag_offset] == identity_digest_tag &&
+           record[digest_version_offset] == identity_digest_version;
+}
+
+WireError
+decode_identity_digest(const uint8_t* record, std::size_t size, IdentityDigest* out) noexcept {
+    if (out == nullptr || !is_identity_digest(record, size))
+        return WireError::bad_argument;
+    if (size < private_record_bytes)
+        return WireError::truncated;
+    if (record[digest_slot_offset] >= state_player_slots)
+        return WireError::bad_argument;
+    out->player_slot = record[digest_slot_offset];
+    out->live = load_u16(record + digest_live_offset);
+    out->digest = load_u32(record + digest_value_offset);
+    out->tick = load_u32(record + digest_tick_offset);
+    return WireError::ok;
+}
+
+void encode_identity_digest(const IdentityDigest& digest, uint8_t* out) noexcept {
+    std::memset(out, 0, private_record_bytes);
+    out[0] = static_cast<uint8_t>(RecordType::chat);
+    out[sub_id_offset] = private_sub_identity_digest;
+    out[digest_tag_offset] = identity_digest_tag;
+    out[digest_version_offset] = identity_digest_version;
+    out[digest_slot_offset] = digest.player_slot;
+    store_u16(out + digest_live_offset, digest.live);
+    store_u32(out + digest_value_offset, digest.digest);
+    store_u32(out + digest_tick_offset, digest.tick);
+}
+
+bool is_remote_health(const uint8_t* record, std::size_t size) noexcept {
+    return is_private_chat(record, size) && size > health_version_offset &&
+           record[sub_id_offset] == private_sub_remote_health &&
+           record[health_length_offset] == private_record_bytes &&
+           record[health_version_offset] == remote_health_version;
+}
+
+WireError
+decode_remote_health(const uint8_t* record, std::size_t size, RemoteHealthMessage* out) noexcept {
+    if (out == nullptr || !is_remote_health(record, size))
+        return WireError::bad_argument;
+    if (size < private_record_bytes)
+        return WireError::truncated;
+    RemoteHealthMessage message{};
+    message.count = record[health_count_offset];
+    if (message.count == 0 || message.count > remote_health_records)
+        return WireError::bad_argument;
+    message.tick = load_u32(record + health_tick_offset);
+    for (std::size_t i = 0; i < message.count; ++i) {
+        const uint8_t* at = record + health_first_record_offset + i * health_record_bytes;
+        auto& unit = message.records[i];
+        unit.unit_index = load_u16(at);
+        unit.type_index = load_u16(at + health_type_offset);
+        unit.change = static_cast<int16_t>(load_u16(at + health_change_offset));
+        unit.health = load_u16(at + health_health_offset);
+        unit.build_remaining = load_u16(at + health_build_offset);
+        unit.finished = (at[health_flags_offset] & health_flag_finished) != 0;
+    }
+    *out = message;
+    return WireError::ok;
+}
+
+void encode_remote_health(const RemoteHealthMessage& message, uint8_t* out) noexcept {
+    std::memset(out, 0, private_record_bytes);
+    out[0] = static_cast<uint8_t>(RecordType::chat);
+    out[sub_id_offset] = private_sub_remote_health;
+    out[health_length_offset] = static_cast<uint8_t>(private_record_bytes);
+    out[health_version_offset] = remote_health_version;
+    out[health_count_offset] = message.count;
+    store_u32(out + health_tick_offset, message.tick);
+    for (std::size_t i = 0; i < message.count && i < remote_health_records; ++i) {
+        uint8_t* at = out + health_first_record_offset + i * health_record_bytes;
+        const auto& unit = message.records[i];
+        store_u16(at, unit.unit_index);
+        store_u16(at + health_type_offset, unit.type_index);
+        store_u16(at + health_change_offset, static_cast<uint16_t>(unit.change));
+        store_u16(at + health_health_offset, unit.health);
+        store_u16(at + health_build_offset, unit.build_remaining);
+        at[health_flags_offset] = unit.finished ? health_flag_finished : uint8_t{0};
+    }
 }
 
 bool private_message_accepted(PrivateChannel channel, const PrivateMessage& message) noexcept {

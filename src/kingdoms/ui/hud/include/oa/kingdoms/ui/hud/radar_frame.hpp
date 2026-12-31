@@ -38,6 +38,12 @@ struct RadarDrawHooks {
     ){};
 };
 
+/// Where another player looks, on the radar.
+struct SharedCameraBox {
+    oa::present::drawing::RadarViewBox box{}; ///< the corner in screen pixels, and the span
+    uint32_t colour{};                        ///< the player's, opaque
+};
+
 /// Borrowed renderer resources for both layers. The bound tile holds up to
 /// 512 by 512 palette indices, the largest texture the radar requests.
 struct RadarDraw {
@@ -50,6 +56,8 @@ struct RadarDraw {
     /// The ground a turned or zoomed view shows, outlined in place of the
     /// panel's camera box; null while the view lies pixel on pixel.
     const oa::present::drawing::RadarOutline* outline{};
+    /// Other players' camera boxes, drawn under this player's own (ui.camera-sharing).
+    std::span<const SharedCameraBox> shared{};
 };
 
 /// Draws a radar picture directly or uploads and draws its tiles in row order.

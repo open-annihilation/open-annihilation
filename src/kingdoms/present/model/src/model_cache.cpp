@@ -8,10 +8,13 @@
 #include "oa/present/model_pipeline.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstring>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace oa::kingdoms::present::model {
 using oa::base::game_math::wrap_neg;
@@ -25,6 +28,24 @@ constexpr uint32_t animated = 2;
 constexpr uint32_t team_colour = 4;
 
 namespace pipeline = oa::present::model_pipeline;
+
+/// The bytes of a model file with one piece and nothing to draw.
+std::vector<uint8_t> empty_model_file() {
+    constexpr uint32_t version = 1;
+    constexpr uint32_t no_selection = UINT32_MAX;
+    constexpr std::string_view piece_name("base", 5); // with its zero
+    constexpr uint32_t words = 13;
+    constexpr uint32_t name_at = words * sizeof(uint32_t);
+    constexpr uint32_t end = name_at + 8;
+    // Version, counts, selection, place, name, unread word, vertices, faces, sibling, child.
+    constexpr std::array<uint32_t, words> header{
+        version, 0, 0, no_selection, 0, 0, 0, name_at, 0, end, end, 0, 0
+    };
+    std::vector<uint8_t> file(end);
+    std::memcpy(file.data(), header.data(), sizeof header);
+    std::memcpy(file.data() + name_at, piece_name.data(), piece_name.size());
+    return file;
+}
 
 /// Converts a packed byte link to one of the records in the validated tree.
 template <class Record>
@@ -210,21 +231,21 @@ std::optional<std::array<KingdomsPoint, 4>> LoadedGeometry::selection_corners() 
     return corners;
 }
 
-LoadedGeometry defs_load_object3d(const AssetStore& store, std::string_view path, oa_ref32 root) {
-    auto data = store.read_if_present(path);
-    if (!data || !root || root % sizeof(uint32_t))
-        return {};
+namespace {
+/// Packs the bytes of one model file for a root slot.
+/// @return the model, with no root when the bytes are not a model or the slots run out
+LoadedGeometry pack_model(std::vector<uint8_t> file, std::string_view path, oa_ref32 root) {
     LoadedGeometry model{};
-    const auto error = fs_relocate_object3d_tree(first_block, data->bytes, {}, &model.height);
+    const auto error = fs_relocate_object3d_tree(first_block, file, {}, &model.height);
     if (error.code != base::bytes::DecodeCode::none)
         return {};
     core::PictureAccess access{};
-    access.context = data->bytes.data();
+    access.context = file.data();
     access.resolve = [](void* context, oa_ref32 ref) {
         return static_cast<uint8_t*>(context) + (ref - first_block);
     };
     core::PackedNode node{};
-    std::memcpy(&node, data->bytes.data(), sizeof node);
+    std::memcpy(&node, file.data(), sizeof node);
     const auto size = core::render_packed_node_size(node, access);
     if (size > UINT32_MAX - root)
         return {};
@@ -236,10 +257,30 @@ LoadedGeometry defs_load_object3d(const AssetStore& store, std::string_view path
     return model;
 }
 
+/// Returns the slot after the last model of the cache.
+oa_ref32 next_root(const ModelCache& cache) {
+    if (cache.models.empty())
+        return first_block;
+    const auto& previous = cache.models.rbegin()->second;
+    return previous.root + static_cast<oa_ref32>(previous.bytes.size());
+}
+} // namespace
+
+LoadedGeometry defs_load_object3d(const AssetStore& store, std::string_view path, oa_ref32 root) {
+    auto data = store.read_if_present(path);
+    if (!data || !root || root % sizeof(uint32_t))
+        return {};
+    return pack_model(std::move(data->bytes), path, root);
+}
+
 void load_source_model(const AssetStore& store, LoadedGeometry& model) {
-    auto data = store.read_if_present(model.path);
-    if (!data ||
-        fs_relocate_object3d_tree(first_block, data->bytes, {}, nullptr, &model.source).code !=
+    std::vector<uint8_t> file;
+    if (model.path.empty())
+        file = empty_model_file();
+    else if (auto data = store.read_if_present(model.path))
+        file = std::move(data->bytes);
+    if (file.empty() ||
+        fs_relocate_object3d_tree(first_block, file, {}, nullptr, &model.source).code !=
             base::bytes::DecodeCode::none)
         not_implemented("model file no longer readable");
 }
@@ -311,14 +352,31 @@ oa_ref32 load_unit_geometry(
     auto key = pipeline::fold_texture_name(name);
     if (const auto found = cache.names.find(key); found != cache.names.end())
         return found->second;
-    oa_ref32 root = first_block;
-    if (!cache.models.empty()) {
-        const auto& previous = cache.models.rbegin()->second;
-        root = previous.root + static_cast<oa_ref32>(previous.bytes.size());
-    }
+    const auto root = next_root(cache);
     auto model = defs_load_object3d(store, path, root);
     if (!model.root)
         return 0;
+    defs_negate_object3d_xz(model);
+    bind_model_textures(game, cache, files, profile, model);
+    cache.models.emplace(root, std::move(model));
+    cache.names.emplace(std::move(key), root);
+    return root;
+}
+
+oa_ref32 empty_unit_geometry(
+    KingdomsGame& game,
+    ModelCache& cache,
+    const TextureFiles& files,
+    const oa::present::GameRenderProfile& profile,
+    std::string_view name
+) {
+    auto key = pipeline::fold_texture_name(name);
+    if (const auto found = cache.names.find(key); found != cache.names.end())
+        return found->second;
+    const auto root = next_root(cache);
+    auto model = pack_model(empty_model_file(), {}, root);
+    if (!model.root)
+        not_implemented("empty model");
     defs_negate_object3d_xz(model);
     bind_model_textures(game, cache, files, profile, model);
     cache.models.emplace(root, std::move(model));

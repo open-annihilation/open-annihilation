@@ -76,7 +76,16 @@ ng::WireRules wire_rules_of(const mp::ModProfile* profile) noexcept {
     // The commander's state rides on the private channel.
     rules.commander_state = network.commander_start_state.enabled &&
                             rules.private_channel == ng::PrivateChannel::sub_id_dispatch;
-    // So do the claims of a take.
+    // So does the unit identity digest,
+    rules.identity_digest = network.identity_digest.enabled &&
+                            rules.private_channel == ng::PrivateChannel::sub_id_dispatch;
+    // the version reports,
+    rules.version_reports = network.version_reports.enabled &&
+                            rules.private_channel == ng::PrivateChannel::sub_id_dispatch;
+    // the reports of its units' health,
+    rules.remote_health = profile->ui.remote_health_sync.enabled &&
+                          rules.private_channel == ng::PrivateChannel::sub_id_dispatch;
+    // and the claims of a take.
     if (profile->rules.sharing.take_election.enabled &&
         profile->rules.sharing.recorder_take_give.enabled &&
         profile->rules.sharing.recorder_take_give.available &&
@@ -96,6 +105,7 @@ ng::WireRules wire_rules_of(const mp::ModProfile* profile) noexcept {
     if (recorder.ta_demo_recorder.enabled) {
         rules.recorder_protocol = ng::recorder_protocol_current;
         rules.recorder_cheat_notices = recorder.ta_demo_recorder.cheat_notices;
+        rules.outdated_recorder_notice = recorder.outdated_recorder_notice.enabled;
     }
     switch (recorder.ten_player_replay.form) {
     case mp::RecorderTenPlayerReplayForm::watcher_view:

@@ -307,7 +307,18 @@ int main() {
     env.def_count = 2;
     env.pools = &pool;
     env.pool_count = 1;
-    app::MatchWalk state{env, scripts, info, mission, gods, map, features, types, animations};
+    app::MatchWalk state{
+        env,
+        scripts,
+        info,
+        mission,
+        gods,
+        map,
+        features,
+        types,
+        animations,
+        oa::data::match_rules::baseline_match_rules
+    };
     check_behavior(state);
     namespace walk = sim::core::walk;
     using Kind = walk::RecordKind;

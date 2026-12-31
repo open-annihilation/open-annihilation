@@ -216,6 +216,8 @@ std::vector<std::string> readers(const fs::path& source) {
         source / "src/ui/key-bindings/src/pointer_keys.cpp",
         source / "src/app/shell/src/battle_camera_roles.cpp",
     };
+    for (const auto& entry : fs::directory_iterator(source / "src/app/brain-lab-desk/src"))
+        files.push_back(entry.path());
     for (const auto& entry : fs::directory_iterator(source / "src/totala/app")) {
         const std::string name = entry.path().filename().string();
         if (name.starts_with("runtime") && name.ends_with(".cpp") &&

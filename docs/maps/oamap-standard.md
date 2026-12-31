@@ -3,6 +3,8 @@
 A map pack, `oamap.yaml` inside a `.oamap` file, adds maps to a game. It
 carries each map and what that map draws: its tiles, its features, the
 animations and models those features use, and a preview for the map picker.
+A pack may hold a campaign instead: missions in their order, with their
+briefings, scripts, sounds and films ([10. Campaigns](#10-campaigns)).
 It can only ever add to a game. Whether a map fits is decided for the game
 data and the mod it will be played with, before anyone plays it.
 
@@ -21,6 +23,7 @@ what is different for maps and does not repeat the archive's rules.
 - [7. How a map fits](#7-how-a-map-fits)
 - [8. Versions and releases](#8-versions-and-releases)
 - [9. A full example](#9-a-full-example)
+- [10. Campaigns](#10-campaigns)
 
 ## 1. Goals
 
@@ -77,13 +80,15 @@ a second time for maps.
 | `packaging.packager` | yes | 1 to 64 characters |
 | `requires.base` | no | when written, `ta-3.1c`, `tak-30bb`, or a base-game id |
 | `requires.engine` | no | the shared engine requirement, written in quotes. An unquoted `>` starts a block scalar, which is refused. Reading the manifest does not ask whether this Open Annihilation meets it |
-| `maps` | yes | 1 to 256 map entries in a packed manifest. A folder may leave the key out. [4. The index](#4-the-index) |
+| `requires.mod` | no | only beside a `campaign`: the `id` of the mod its missions are played with, and the mod's `name` for the player |
+| `campaign` | no | the pack's missions, in place of `maps`. [10. Campaigns](#10-campaigns) |
+| `maps` | unless `campaign` is written | 1 to 256 map entries in a packed manifest. A folder may leave the key out. [4. The index](#4-the-index) |
 
 `requires.base: ta-3.1c`, when `supportedGames` is omitted, reads as
 `[totala]`. `tak-30bb` reads as `[kingdoms]`, and a base-game id reads as
 that id. When both are written, `supportedGames` is the list, and a base
 of the other title is refused with a message that names both.
-`requires` holds `base` and `engine` and nothing else. `author` holds `name`
+`requires` holds `base`, `engine` and `mod` and nothing else. `author` holds `name`
 and `email` and nothing else. `packaging` holds `revision`, `date` and
 `packager` and nothing else.
 
@@ -240,7 +245,8 @@ A Kingdoms pack may also hold, for each map:
 
 A pack never holds:
 
-- sounds. Maps have none of their own;
+- sounds. Maps have none of their own; a campaign's missions may
+  ([10. Campaigns](#10-campaigns));
 - units or weapons. They belong to the game or to mods;
 - model textures. A model's textures come from the game or the mod;
 - terrain pictures the game already has. Those are needs, not files of the pack;
@@ -300,10 +306,17 @@ accepted. Text prints one line per map and target, then each failure.
 For a Total Annihilation pack, JSON adds `maps`, and each map's
 `compatible` object lists `ta-3.1c` and then the mods.
 
-Checking a Kingdoms pack is not there yet. `oa-tool check` says so and
-does not print a `ta-3.1c` row for one, nor a `kingdoms` or
-`kingdoms+iron-plague` row. Those rows are left to the list that knows
-that game.
+For a Kingdoms pack `--game-dir` is a Kingdoms install, and there are no
+other targets: `--mod` is refused. The rows are `kingdoms`, the game without
+The Iron Plague, and `kingdoms+iron-plague`, the game with it, which is left
+out when the folder does not hold it. The pack is refused when a map does not
+fit one of them. A pack that lists `iron-plague` in `requiredExpansions` has
+to fit the second row only, and the folder has to hold the expansion. Besides
+the four rules, each map must
+
+- have a start position inside the terrain for each of its `players`,
+  `StartPos1` onward with none missing, and
+- be at most 1,280 cells a side, the largest a battle plays.
 
 **Clean** is policy, not an engine check. No file of a pack may be a file of
 the original game. This version does not check that. The publisher's review
@@ -382,3 +395,91 @@ maps:
     players: 4
   - stem: black_shoals
 ```
+
+## 10. Campaigns
+
+A pack may hold a campaign: missions played in order, for Total
+Annihilation or for Kingdoms. One package holds `maps` or a `campaign`,
+never both. The format is the same for both games.
+
+```yaml
+oamap: 1
+id: lost-ghost
+name: The Lost Ghost
+version: "1.0"
+supportedGames: [kingdoms]
+author: {name: Core Prime}
+packaging: {revision: 1, date: 2026-12-31, packager: oa-tool 0.9}
+requires: {base: tak-30bb, engine: ">= 0.9.15"}
+campaign:
+  title: The Lost Ghost
+  picture: previews/campaign.png
+  closing: "The ghost is laid.\nThe realm sleeps."
+  files: # shared by the missions
+    - sounds/wail.wav
+  missions: # in playing order
+    - stem: Ghost1
+      title: The Cave
+      briefing: missions/Ghost1.txt
+      difficulty: easy
+      side: Aramon
+      files:
+        - missions/Ghost1.ota
+        - missions/Ghost1.tnt
+        - missions/Ghost1.cob
+        - missions/Ghost1.txt
+        - movies/postGhost1.bik
+```
+
+| Key | Required | Rule |
+| --- | --- | --- |
+| `campaign.title` | yes | one line, 1 to 64 characters: the title both games' campaign pages show |
+| `campaign.picture` | no | a path under `previews/` ending in `.png` |
+| `campaign.closing` | no | text shown once the last mission is won, at most 2000 characters. `\n` starts a new line |
+| `campaign.files` | no | files every mission may use |
+| `campaign.missions` | yes | 1 to 64 missions, in playing order |
+| `missions[].stem` | yes | the file name of the mission's OTA and TNT, by a map stem's rules. With `@` and the pack's id it fits in 63 bytes |
+| `missions[].title` | yes | one line, 1 to 64 characters |
+| `missions[].side` | yes | the side the player plays. The missions of a Total Annihilation campaign share one side, `ARM` or `CORE` |
+| `missions[].briefing` | no | the path of the mission's briefing text, one of its `files` |
+| `missions[].difficulty` | no | `easy`, `medium` or `hard` |
+| `missions[].files` | yes | what that mission loads from the pack |
+
+A title holds none of `;`, `{`, `}`, `[`, `]`, `//` and `/*`: the games read it
+from a campaign table.
+
+**Files.** Besides a map's features, animations and models, a campaign may
+hold sounds, `sounds/<name>.wav`, and computer player profiles,
+`ai/<name>.txt`.
+
+| Game | A mission's own files | Shared or named by its map |
+| --- | --- | --- |
+| Total Annihilation | `maps/<stem>.ota`, `.tnt` | `camps/briefs/*.txt` and `.wav`, `camps/hints/*.txt`, `camps/useonly/*.tdf`, `bitmaps/glamour/*.pcx` |
+| Kingdoms | `missions/<stem>.ota`, `.tnt`, `.cob` (its script), `.txt` (its briefing), `.tdf`, `.crt`; `movies/<stem>.bik`, shown before it; `movies/post<stem>.bik`, shown after it is won | `terrain/<8 hex digits>.jpg` |
+
+A campaign never holds a unit or a weapon. A campaign whose missions need new
+or changed units names the mod that has them in `requires.mod`; the player
+chooses that mod in the Library, and the campaign's page says so until then.
+
+**In the games.** Each installed campaign is one entry on the New Campaign
+screen of Total Annihilation, under its side, or in Kingdoms' campaign book,
+beside the game's own. While it is played its files, and no other pack's, are
+mounted. Its missions are shown to the game as `<stem>@<id>` and its table as
+`camps/campaign@<id>.tdf`, so its saves and its progress are its own.
+Removing the pack leaves the main story's untouched; installing it again
+finds its progress as it was. A save whose campaign is not installed is not
+offered. [Campaigns](README.md#campaigns) shows both screens.
+
+**Fit.** The rules of [7. How a map fits](#7-how-a-map-fits) hold for each
+mission with the shared files, but a unit a mission's OTA places and the game
+does not know is no failure: the mission starts without it. The rules are asked
+when the campaign is opened, for the game and the mod being played. `oa-tool
+check` asks them too, of the campaign as one. One with a `requires.mod` is not
+refused when it does not fit the game alone; the report still says so.
+
+**Packing.** `oa-tool pack` packs a folder whose `oamap.yaml` has a
+`campaign`. Only `title` is needed there. Missions the header does not list
+come from the folder's one campaign table, `camps/<name>.tdf`, in its order
+and with its titles and side. The packer finds each mission's files, the
+features and profiles it uses, and draws `previews/campaign.png` from the
+first mission's map when the folder has no picture of that name.

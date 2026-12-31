@@ -100,7 +100,9 @@ void* resolve(void* context, walk::RecordKind kind, oa_ref32 ref) {
 } // namespace
 
 oa::sim::unit_script::UnitScript<vm::Vm> MatchWalk::unit_script(oa_ref32 ref) {
-    if (!ref || ref > scripts.slots.size() || !scripts.slots[ref - 1].owner)
+    if (!ref)
+        return {};
+    if (ref > scripts.slots.size() || !scripts.slots[ref - 1].owner)
         not_implemented("unit script machine");
     return {&scripts.slots[ref - 1].owner->machine};
 }
@@ -118,7 +120,9 @@ void MatchWalk::step_script(vm::Vm& machine, uint32_t elapsed) const {
 
 std::span<const char* const> MatchWalk::names(const KingdomsUnit& unit) {
     const auto image = definition_for(*this, unit.def).script;
-    if (!image || image > scripts.images.size())
+    if (!image)
+        return {};
+    if (image > scripts.images.size())
         not_implemented("unit script image");
     return sim::script::script_names(scripts.images[image - 1], scripts.names);
 }
@@ -136,20 +140,10 @@ uint8_t MatchWalk::melee_spell(oa_ref32 behavior) const {
     return spell_kind(behavior) == data::defs_units::BehaviorKind::melee;
 }
 
-int32_t MatchWalk::repair(KingdomsUnit& source, KingdomsUnit& target, float amount, uint8_t paid) {
+/// Sends the healing hits of a repair step through the match's announcements.
+static sim::orders::BuildTransitions healing_hits(sim::combat::Announcements* announcements) {
     if (!announcements)
         not_implemented("repair announcements");
-    KingdomsPlayerPool* pool = nullptr;
-
-    if (paid) {
-        auto* seat =
-            static_cast<KingdomsPlayer*>(resolve(this, walk::RecordKind::player, source.seat));
-        if (!seat)
-            not_implemented("repair seat");
-        pool = static_cast<KingdomsPlayerPool*>(
-            resolve(this, walk::RecordKind::pool, seat->float_object)
-        );
-    }
     sim::orders::BuildTransitions calls{announcements};
     calls.damage = [](void* owner,
                       KingdomsUnit& builder,
@@ -166,13 +160,36 @@ int32_t MatchWalk::repair(KingdomsUnit& source, KingdomsUnit& target, float amou
             static_cast<uint32_t>(heading)
         );
     };
+    return calls;
+}
+
+int32_t MatchWalk::repair(KingdomsUnit& source, KingdomsUnit& target, float amount, uint8_t paid) {
+    KingdomsPlayerPool* pool = nullptr;
+    if (paid) {
+        auto* seat =
+            static_cast<KingdomsPlayer*>(resolve(this, walk::RecordKind::player, source.seat));
+        if (!seat)
+            not_implemented("repair seat");
+        pool = static_cast<KingdomsPlayerPool*>(
+            resolve(this, walk::RecordKind::pool, seat->float_object)
+        );
+    }
     return sim::orders::sim_apply_scaled_repair(
-        source, target, amount, paid, definition_for(*this, target.def), pool, calls
+        source,
+        target,
+        amount,
+        paid,
+        definition_for(*this, target.def),
+        pool,
+        healing_hits(announcements),
+        rules.repair
     );
 }
 
 int32_t MatchWalk::level(const KingdomsUnit& unit) const {
-    return sim::health::veteran_level(unit, definition_for(*this, unit.def), veteran_limit);
+    return sim::health::veteran_level(
+        unit, definition_for(*this, unit.def), veteran_limit, rules.veterancy.model
+    );
 }
 
 void MatchWalk::present_unit(KingdomsUnit& unit) const {
@@ -272,6 +289,7 @@ void MatchWalk::bind(walk::WalkHooks& hooks) {
     hooks.context = this;
     hooks.record_at = resolve;
     hooks.visit_area = visit_adjustment;
+    hooks.rules = &rules;
     if (keyboard)
         hooks.key_held = [](void* context, int32_t code) -> int32_t {
             const auto& own = owner(context);
@@ -322,6 +340,11 @@ void MatchWalk::bind(walk::WalkHooks& hooks) {
                                 float amount,
                                 int32_t charge) {
             (void)owner(context).repair(source, target, amount, static_cast<uint8_t>(charge));
+        };
+        hooks.restore_health = [](void* context, KingdomsUnit& unit, int32_t points) {
+            sim::orders::sim_restore_health(
+                unit, points, healing_hits(owner(context).announcements)
+            );
         };
         hooks.water_hit = [](void* context,
                              int32_t,

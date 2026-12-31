@@ -71,6 +71,9 @@ struct BindingHooks {
     ){};
     /// Resolves a separately owned model. Leave empty for a contiguous object pool.
     KingdomsModelObject& (*model_object)(void* context, oa_ref32 object){};
+    /// Returns the geometry of a single piece with nothing to draw. Required for a model whose
+    /// file is missing or unreadable, which the match reports by its name.
+    oa_ref32 (*empty_geometry)(void* context, std::string_view name){};
 };
 
 /// Match storage. Keep all spans stable until the last machine is released.
@@ -100,7 +103,8 @@ struct UnitScripts {
 /// @return the attached object
 [[nodiscard]] KingdomsModelObject& model_object(UnitScripts& scripts, oa_ref32 object);
 
-/// Finds or loads the geometry shared by a unit type and caches its height.
+/// Finds or loads the geometry shared by a unit type and caches its height. A type whose model
+/// file is missing or unreadable gets the match's empty geometry, so it plays without a picture.
 /// @param[in,out] def unit type with the cached links
 /// @param name terminated unit name used when the object name is empty
 /// @param hooks definition and model owners

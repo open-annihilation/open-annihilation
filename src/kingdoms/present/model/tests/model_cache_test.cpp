@@ -565,6 +565,31 @@ void compare(const UnitGeometryCase& c) {
     );
 }
 
+/// A name whose file cannot be read gets one piece with nothing to draw, kept under that name.
+void empty_piece() {
+    oa::AssetStore store("empty-model-folder");
+    auto game = std::make_unique<KingdomsGame>();
+    const present::scene::KingdomsRenderProfile profile;
+    const model::TextureFiles files;
+    model::ModelCache cache;
+    const auto root = model::empty_unit_geometry(*game, cache, files, profile.rules, "GONE");
+    OA_CHECK(root && model::render_max_piece_extent(cache, root) == 0);
+    OA_CHECK(
+        model::load_unit_geometry(
+            *game, cache, files, store, profile.rules, "gone", "objects3d/gone.3do"
+        ) == root
+    );
+    auto& geometry = cache.models.at(root);
+    const auto hooks = geometry.pieces();
+    const auto& node = hooks.node(hooks.context, root);
+    OA_CHECK(!node.vertex_count && hooks.name(hooks.context, node.name) == "base");
+    OA_CHECK(!geometry.selection_corners());
+    OA_CHECK(model::render_alloc_model_object_state(1, root, 0, hooks)->pieces.size() == 1);
+    model::load_source_model(store, geometry);
+    model::prepare_mesh_model(cache, root);
+    OA_CHECK(geometry.source.model->objects.size() == 1);
+}
+
 /// Keeps both models and their live pieces valid in the same match.
 void installed() {
     oa::AssetStore store(oa::test::require_kingdoms_game_directory("unit geometry"));
@@ -749,6 +774,7 @@ int main(int argc, char** argv) {
     } else {
         selection_checks();
         geometry_checks();
+        empty_piece();
         for (const auto& c : texture_name_cases) {
             const auto files = textures(c, 1);
             const auto name = reinterpret_cast<const char*>(c.text_name);

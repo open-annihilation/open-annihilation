@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `units.lower-index-keeps-cell` |
+| Games | Total Annihilation |
 | Area | Units (`units`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |

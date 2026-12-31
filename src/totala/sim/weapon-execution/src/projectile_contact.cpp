@@ -32,6 +32,7 @@ struct ContactAccess {
     const WeaponDef& weapon;
     ProjectileContact& contact;
     bool ignore_surface{};
+    bool through_allies{};
 
     /// Clears the unit from the result.
     void clear_hit() { contact.unit = 0; }
@@ -57,12 +58,12 @@ struct ContactAccess {
     /// Stores the mean plot height.
     void sample(int16_t average) { shot.plot_height = average; }
 
-    /// Finds an occupant belonging to another player.
+    /// Finds an occupant the shot does not fly through.
     const Unit* enemy(uint16_t slot) const {
         if (slot >= world.unit_slot_count || world.units == nullptr)
             return nullptr;
         const Unit& unit = world.units[slot];
-        return unit.owner_index == shot.owner_index ? nullptr : &unit;
+        return passes_through(world, shot, unit.owner_index, through_allies) ? nullptr : &unit;
     }
 
     /// Tests the model top without a lower bound.
@@ -163,8 +164,23 @@ ContactPlot contact_plot(const World& world, const MapPlot& plot) noexcept {
     return cell;
 }
 
+bool passes_through(
+    const World& world, const Projectile& shot, uint8_t owner, bool through_allies
+) noexcept {
+    if (owner == shot.owner_index)
+        return true;
+    // A map's own shots have an owner past the last player.
+    if (!through_allies || shot.owner_index >= OA_PLAYER_COUNT || owner >= OA_PLAYER_COUNT)
+        return false;
+    return world.game.players[shot.owner_index].alliance[owner] != 0;
+}
+
 ProjectileContact projectile_plot_contact(
-    World& world, Projectile& shot, const ContactPlot* plot, bool water_surface_ignored
+    World& world,
+    Projectile& shot,
+    const ContactPlot* plot,
+    bool water_surface_ignored,
+    bool through_allies
 ) noexcept {
     ProjectileContact contact;
     const WeaponDef* weapon = world_weapon_def(&world, shot.def);
@@ -172,7 +188,7 @@ ProjectileContact projectile_plot_contact(
         contact.kind = ContactKind::off_map;
         return contact;
     }
-    ContactAccess access{world, shot, *weapon, contact, water_surface_ignored};
+    ContactAccess access{world, shot, *weapon, contact, water_surface_ignored, through_allies};
     constexpr shots::CellRules rules{
         .include_surface = false, .stop_at_intercept = false, .truncate_bounce = false
     };
@@ -180,13 +196,14 @@ ProjectileContact projectile_plot_contact(
     return contact;
 }
 
-ProjectileContact
-projectile_map_contact(World& world, Projectile& shot, bool water_surface_ignored) noexcept {
+ProjectileContact projectile_map_contact(
+    World& world, Projectile& shot, bool water_surface_ignored, bool through_allies
+) noexcept {
     const MapPlot* plot = world_plot(&world, shot.position.x >> 20, shot.position.z >> 20);
     if (plot == nullptr)
-        return projectile_plot_contact(world, shot, nullptr, water_surface_ignored);
+        return projectile_plot_contact(world, shot, nullptr, water_surface_ignored, through_allies);
     const ContactPlot cell = contact_plot(world, *plot);
-    return projectile_plot_contact(world, shot, &cell, water_surface_ignored);
+    return projectile_plot_contact(world, shot, &cell, water_surface_ignored, through_allies);
 }
 
 } // namespace oa::sim::weapon_execution

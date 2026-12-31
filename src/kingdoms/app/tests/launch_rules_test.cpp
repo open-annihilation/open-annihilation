@@ -6,6 +6,7 @@
 
 #include "lan.hpp"
 
+#include "oa/data/mod_profile.hpp"
 #include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/test/check.hpp"
@@ -397,6 +398,49 @@ void check_the_unit_limit() {
     LoadProbe::reach(launched, LanStage::idle);
 }
 
+/// A mod's profile sets the limit a host's room starts with and the least and most it can
+/// have, a launched battle's too. One that keeps the original three numbers sets none.
+void check_a_profiles_unit_limits() {
+    oa::data::mod_profile::ModProfile profile{};
+    auto& limits = profile.kingdoms.emplace().limits;
+    std::ostringstream log;
+    const auto chosen = [&](LanRoom& room, int32_t units) {
+        LoadProbe::reach(room, LanStage::seated);
+        OA_CHECK(room.choose_units(units).empty());
+        LoadProbe::reach(room, LanStage::idle);
+        return room.settings().unit_modulus;
+    };
+    const auto launched = [&](int32_t units) {
+        LanRoom room(true, log, quiet);
+        room.limit_units(&profile);
+        FrontendMissionSetup setup{};
+        setup.max_units = units;
+        OA_CHECK(room.launch_rules(setup));
+        return room.settings().unit_modulus;
+    };
+    {
+        LanRoom room(true, log, quiet);
+        room.limit_units(&profile);
+        OA_CHECK(room.settings().unit_modulus == 150);
+        OA_CHECK(room.unit_floor() == 20 && room.unit_ceiling() == 1500);
+        OA_CHECK(launched(0) == 150 && launched(900) == 500 && launched(1) == 20);
+    }
+    limits.default_limit = 60;
+    limits.minimum = 40;
+    limits.maximum = 90;
+    LanRoom room(true, log, quiet);
+    room.limit_units(&profile);
+    OA_CHECK(room.settings().unit_modulus == 60);
+    OA_CHECK(room.unit_floor() == 40 && room.unit_ceiling() == 90);
+    OA_CHECK(chosen(room, 1500) == 90 && chosen(room, 20) == 40 && chosen(room, 75) == 75);
+    OA_CHECK(launched(0) == 60 && launched(400) == 90 && launched(20) == 40);
+    // A guest's own number stays; the host sends the room's.
+    LanRoom guest(false, log, quiet);
+    const auto before = guest.info(0).unit_modulus_low;
+    guest.limit_units(&profile);
+    OA_CHECK(guest.info(0).unit_modulus_low == before);
+}
+
 } // namespace
 
 int main() {
@@ -407,5 +451,6 @@ int main() {
     check_the_balance();
     check_the_lock();
     check_the_unit_limit();
+    check_a_profiles_unit_limits();
     return oa::test::check_exit_status();
 }

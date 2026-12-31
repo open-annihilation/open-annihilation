@@ -43,6 +43,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -367,17 +368,20 @@ std::string measure_map(
     if (auto error = files.read_ground(store); !error.empty())
         return error;
     const auto& cells = *files.loaded.map->kingdoms;
-    map = {static_cast<uint32_t>(cells.width), static_cast<uint32_t>(cells.height), 0};
+    map = {static_cast<uint32_t>(cells.width), static_cast<uint32_t>(cells.height), 0, {}};
     if (chapter)
         return {};
-    const auto& markers = files.parsed.metadata->kingdoms_map->specials;
-    // A match takes the starts in order, so the first one missing ends the count.
-    while (std::ranges::any_of(markers, [&](const auto& marker) {
-        return same_name(marker.special_what, "StartPos" + std::to_string(map.starts + 1)) &&
-               marker.x >= 0 && marker.z >= 0 && marker.x < static_cast<int32_t>(map.columns) &&
-               marker.z < static_cast<int32_t>(map.rows);
-    }))
-        ++map.starts;
+    const auto& kingdoms = *files.parsed.metadata->kingdoms_map;
+    map.starts = ota::kingdoms_start_positions(kingdoms, map.columns, map.rows);
+    for (std::size_t start = 1; start <= map.starts; ++start) {
+        const auto marker = std::ranges::find_if(kingdoms.specials, [&](const auto& special) {
+            return same_name(special.special_what, "StartPos" + std::to_string(start));
+        });
+        if (marker != kingdoms.specials.end())
+            map.places.push_back(
+                {static_cast<int32_t>(marker->x), static_cast<int32_t>(marker->z)}
+            );
+    }
     return {};
 }
 
@@ -441,7 +445,7 @@ std::string check_terrain(
     const oa::data::limits::MapSide* map_side = played_side_of(profile);
     const std::string shown(map_name.empty() ? std::string_view(name) : map_name);
     const auto unplayable = [&](std::string problem) {
-        if (store.pack_layer_mounted())
+        if (!story && store.pack_layer_mounted())
             std::ignore = store.unmount_pack_layer();
         if (!brain_match.empty()) {
             oa::app::write_brain_match_unplayable(std::cout, shown);
@@ -568,7 +572,7 @@ std::string check_terrain(
             // The caller prints this report when the match is refused. Leaving
             // it untouched kept the previous match's roster on the failure.
             report = out.str();
-            if (store.pack_layer_mounted())
+            if (!story && store.pack_layer_mounted())
                 std::ignore = store.unmount_pack_layer();
             return problem;
         }

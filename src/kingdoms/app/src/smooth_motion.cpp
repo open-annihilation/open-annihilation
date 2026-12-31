@@ -15,9 +15,11 @@
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/base/geometry/camera.hpp"
 #include "oa/present/scene/between_ticks.hpp"
+#include "oa/present/scene/frame.hpp"
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <span>
@@ -1327,6 +1329,23 @@ void note_smooth_fraction(MatchSoftware& software, const SmoothClock& clock) {
     software.motion_alpha = presentation.alpha;
     software.motion_hold = presentation.hold;
     software.between = tick_fraction(alpha);
+}
+
+int32_t fog_cells_beyond(const MatchSoftware& software, int32_t view_x, int32_t view_y) noexcept {
+    if (!software.smooth || !software.places_seen)
+        return 0;
+    int32_t reach = 0;
+    // The corner copied last belongs to the tick before, or to this tick when
+    // it is walked again. A longer step is not shown part of the way.
+    for (const SmoothCorner& corner : {software.corner_before, software.corner_now}) {
+        const int32_t step = std::max(
+            std::abs(wrap_sub(view_x, corner.camera_x)), std::abs(wrap_sub(view_y, corner.camera_y))
+        );
+        if (step <= oa::present::scene::unit_jump_pixels)
+            reach = std::max(reach, step);
+    }
+    constexpr int32_t cell = oa::present::scene::fog_tile_pixels;
+    return (reach + cell - 1) / cell;
 }
 
 std::array<double, 2> shown_corner_shift(const MatchSoftware& software) noexcept {

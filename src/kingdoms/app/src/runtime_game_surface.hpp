@@ -220,7 +220,8 @@ class OaScreens {
     /// @return true when it opened
     bool open_settings();
 
-    /// Opens the picture map browser over the battle room that is on screen.
+    /// Opens the picture map browser over the battle room that is on screen,
+    /// or over Brain Lab's setup screen while that is.
     void open_map_browser();
 
     /// Keeps where a recording was left, for the Library's Watch from.
@@ -379,6 +380,14 @@ class OaScreens {
 
     /// @return the actions the last key fired
     [[nodiscard]] std::span<const oa::ui::key_bindings::ActionEvent> fired() const;
+
+    /// Tells whether a key means an action under the player's layout.
+    ///
+    /// @param action the action's id
+    /// @param sdl_key the key code
+    /// @param modifiers SDL_Keymod bits
+    [[nodiscard]] bool
+    key_means(std::string_view action, uint32_t sdl_key, uint16_t modifiers) const;
 
     /// Tells whether Settings still has the comma, which some menus read themselves.
     ///

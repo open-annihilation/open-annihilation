@@ -244,7 +244,7 @@ void seed_caps_distinguish_the_last_goal_step_from_truncation() {
 struct NavigationHost : Host {
     uint32_t cancellations{};
 
-    void cancel_search(Navigation&) override { ++cancellations; }
+    void cancel_search(UnitView&, const Goal*) override { ++cancellations; }
 
     void play_sound(oa::sim::simulation_state::Unit&, uint32_t) override {}
 

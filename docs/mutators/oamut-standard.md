@@ -207,7 +207,7 @@ a tag problem, the four-tag limit is not reported again.
 | `requires.engine` | string | no | At most 64 bytes | An engine requirement, written in quotes. |
 | `requires.mutators` | list of strings | no | 1 to 16 | Conditions on mutator ids. The order written is the order those mutators apply in, all before this one. |
 | `conflicts-with` | list of strings | no | 1 to 32 | Conditions on mutator ids this mutator refuses to run beside. |
-| `layers` | list of strings | yes | 1 to 9, none repeated | The nine names below. Each name is what a plan, a hook or a rule may write. |
+| `layers` | list of strings | yes | 1 to 10, none repeated | The ten names below. Each name is what a plan, a hook or a rule may write. |
 | `clashes` | string | no | `add` or `replace` | What this mutator does with a unit or weapon whose name is already in the game. Absent leaves the choice to the player, and then to the preference `mutators.clash-default`, which is `replace` when unset. |
 | `options` | mapping | no | At most 16 option ids | Settings the player picks before a match. |
 | `strings` | mapping | no | At most 16 language tags | Translations of the name, the description and the option labels. |
@@ -292,6 +292,7 @@ order the Library shows them, are:
 | `menus` | A `menus` function. |
 | `maps` | A `maps` function or a list of map blocks, and a rule on `maps/*.ota`. |
 | `hacks` | The `hacks` table. The parameters it may set are [8. Hacks](#8-hacks). |
+| `wild` | `ctx.kingdoms:wild`, the units no player owns. See [7.6 Kingdoms unit files](#76-kingdoms-unit-files). |
 
 A plan key is refused when the manifest does not declare the layer that
 key writes. A `rules` list is judged target by target: a block aimed at
@@ -678,6 +679,7 @@ A mask with no wildcard is judged as that one path.
 | `textures/` | not confirmed | Not yet shown to be read again for every match. |
 | `anims/<unit><digits>.gaf` | allowed | One level under `anims/`, when the unit name is a unit this game already has, or a unit this mutator or an earlier one still adds. Read again for every match. |
 | `anims/<unit>_gadget.gaf` | allowed | The same, for a unit's download-button art. The suffix matches without regard to case. |
+| `anims/buildpic/<unit>.jpg` | allowed | The same, for a Kingdoms unit's build picture. |
 | Any other file under `anims/` | interface art | Interface art, which changes with the screens. A wildcard mask under this folder is refused. |
 | Anything else, including a file at the top | unknown folder | This folder is not one a mutator may change. |
 
@@ -1142,7 +1144,8 @@ by name.
 `units/<name>.<extension>` at once and sets `UnitName` to the new name.
 `Objectname` is the source's model, or the source's own name when the
 source leaves the model out, so the clone shares that model. The layer
-also serves `scripts/<name>.COB`, `unitpics/<name>.PCX`, the build pages
+also serves `scripts/<name>.COB`, `unitpics/<name>.PCX`, Kingdoms' build
+picture `anims/buildpic/<name>.jpg`, the build pages
 `guis/<name><n>.GUI` from page 0 and then 1, 2, … until one is missing,
 and `anims/<name><n>.GAF` for each page it served, each with the
 source's bytes. A field in `fields` is a typed write, in sorted key
@@ -1367,7 +1370,7 @@ when `ctx.mod.game` is Kingdoms (`tak-30bb` or `kingdoms`). A Total
 Annihilation match does not install it. A maps hook does not receive it.
 A weapon and a damage category need the
 `units` layer, because both live in the unit file. A grant needs the
-`menus` layer. The names are matched without ASCII case and have to be
+`menus` layer, and wild units need the `wild` layer. The names are matched without ASCII case and have to be
 units the loaded unit files already hold.
 
 | Call | What it does |
@@ -1375,9 +1378,28 @@ units the loaded unit files already hold.
 | `ctx.kingdoms:weapon(unit, slot)` | The weapon in slot 1, 2 or 3, the file's `[WEAPON1]`, `[WEAPON2]` or `[WEAPON3]`. A field write sets that key. `weapon.damage` is the weapon's `[DAMAGE]` block, and each of its keys is a number. |
 | `ctx.kingdoms:category(unit, name)` | Writes `DamageCategory` on `[UNITINFO]`. |
 | `ctx.kingdoms:menu(builder, unit, priority)` | Writes `Priority` on `[Menu]` in `canbuild/<builder>/<unit>.tdf`. A missing grant file is created. A smaller priority is earlier. |
+| `ctx.kingdoms:wild(unit, count)` | Writes `WildCount` on `[UNITINFO]`: a battle starts with that many units of the type that no player owns. A whole number from 0 to 20. |
 
 A slot other than 1, 2 or 3 is `a weapon slot is 1, 2 or 3`. A name that
 is not a loaded unit is `no unit named <name>`.
+
+Wild units appear one second into the battle. Each stands where its type
+can move, as far from the players as the map allows, and lives by its
+own `DefaultMissionType`: with `Standby_Wander` it roams and attacks
+whoever it meets. A type that cannot move anywhere on the map, such as a
+sea monster on a dry one, is left out. The unit's `Side` has to be a side
+without a monarch, as `MON` is.
+
+![Two places on Abnar's Terrace a few seconds into a skirmish. Left, Kingdoms 4.0BB: the ground is empty. Right, Open Annihilation with a mutator that calls ctx.kingdoms:wild: a green creature roams beside the standing stones and a beast walks up the road](images/wild-units-kingdoms.gif)
+
+*The same two places in 4.0BB and with a mutator that sets units loose. The white marks on the small map are the units no player owns.*
+
+The units belong to a computer player named Monsters. It is nobody's
+ally, has no monarch and no share in who wins, and is listed among those
+who watch. In a network game it takes one of the eight places. The host's
+room shows the row, and the host's machine runs the units. A room without
+a free place, or a host who puts that player out, plays without them. Campaign missions have none.
+A saved game and a recording keep them.
 
 ## 8. Hacks
 
@@ -2057,7 +2079,7 @@ A stored requirement the range reader cannot read is refused with
 | Term | Meaning |
 | --- | --- |
 | Plan | The table `mutate` returns. It names the files, rules, hooks and hacks the later phases run. It does not change the game by itself. |
-| Layer | One of the nine names in `layers`. A plan key, a hook and a rule write only what their layer allows. |
+| Layer | One of the ten names in `layers`. A plan key, a hook and a rule write only what their layer allows. |
 | Mask | A pattern on the Files layer that hides a path already in the game. |
 | Add | A folder of the package the Files layer contributes, or the clash mode that keeps an existing record and stores a different one under a private name. |
 | Hook | A function the plan returns for one collection. It runs after that mutator's rules. |

@@ -46,8 +46,8 @@ Target `oa-data-mutators`, alias `oa::data::mutators`, namespace
   [Pipeline](#pipeline). A units, weapons, features, sides, tables or
   menus hook receives `ctx.kingdoms` when `input.mod.game` is the Kingdoms
   game id (`tak-30bb` or `kingdoms`). It edits a weapon written inside a
-  Kingdoms unit file, that unit's damage category, and one grant under
-  `canbuild/`. A Total Annihilation match does not receive it. A maps hook
+  Kingdoms unit file, that unit's damage category, how many of a unit no
+  player owns, and one grant under `canbuild/`. A Total Annihilation match does not receive it. A maps hook
   does not receive it.
 - `run_match_mutators` runs one match start's list. It mounts the layer,
   and when a mutator does not apply it runs the applied subset again so
@@ -178,8 +178,8 @@ it reads the packages and the store it is given, and mounts its layer there.
   folders. Under `gamedata/` only `moveinfo.tdf`, `sidedata.tdf`,
   `los.tdf` and `meteor.tdf` are allowed. Under `anims/` only
   `<unit><digits>.gaf` and `<unit>_gadget.gaf` are allowed, one level down
-  (a variant folder follows `anims/`), and only when `is_unit_name` accepts
-  that unit. `guis/` is refused as a whole: build pages and screens
+  (a variant folder follows `anims/`), and Kingdoms' build pictures
+  `buildpic/<unit>.jpg`, and only when `is_unit_name` accepts that unit. `guis/` is refused as a whole: build pages and screens
   change only through a mutator's menus. `maps/` changes only through a
   mutator's maps hook. `sounds/` is read once per run.
 - Side fields are read from the language variant of `sidedata.tdf` when
@@ -397,8 +397,8 @@ earlier mutator's patch of them. A later mutator's patch of them does
 not reach the private unit. The paths the
 engine looks up by the unit name are `scripts/<NAME>.COB`,
 `unitpics/<NAME>.PCX`, `objects3d/<NAME>.3DO` when the model is the unit
-name, `anims/<NAME><n>.GAF`, `anims/<NAME>_gadget.GAF` and
-`guis/<NAME><page>.GUI`. A replacement note names whose record it was.
+name, `anims/<NAME><n>.GAF`, `anims/<NAME>_gadget.GAF`,
+`anims/buildpic/<NAME>.jpg` and `guis/<NAME><page>.GUI`. A replacement note names whose record it was.
 A record an earlier mutator brought, by a file or by a clone, is that
 mutator's: "ridge-b replaced ridge-a's RGBOT on units/rgbot.fbi". A
 record no mutator brought reads "ridge-a replaced RGBOT from the game on
@@ -561,7 +561,8 @@ has no files of its own. A folder that exists is read as follows.
   `add_replaced` note naming the later mutator as the one that won.
 - Every path that remains is judged with `check_mutable_path`, and every
   mask with `check_mutable_mask`. A unit's build picture under `anims/`, and
-  its download-button art `anims/<unit>_gadget.gaf`, are allowed when the
+  its download-button art `anims/<unit>_gadget.gaf`, or in Kingdoms
+  `anims/buildpic/<unit>.jpg`, are allowed when the
   mod already names that unit, or when this mutator or an earlier one still
   adds that unit's file under the layout's units folder.
 
@@ -1282,8 +1283,8 @@ A unit that names a renamed weapon is renamed too. A new record is
 added. The renamed unit's name-keyed files move with it:
 `scripts/<NAME>.COB`, `unitpics/<NAME>.PCX`, `objects3d/<NAME>.3DO` when
 the model is the unit name, `anims/<NAME><n>.GAF`,
-`anims/<NAME>_gadget.GAF` and `guis/<NAME><page>.GUI`. A file this
-mutator brought is served under the private name and leaves the asked
+`anims/<NAME>_gadget.GAF`, `anims/buildpic/<NAME>.jpg` and
+`guis/<NAME><page>.GUI`. A file this mutator brought is served under the private name and leaves the asked
 path, so the unit already there keeps what it had: an earlier mutator's
 file at that path, which this mutator's had displaced, is served again,
 and the note that this mutator won the path is dropped. A file this

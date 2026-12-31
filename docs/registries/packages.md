@@ -83,7 +83,10 @@ When OA installs a package it writes `.oa-origin.yaml` at the top of the
 installed folder. The record is at most 4096 bytes, UTF-8, with LF line
 endings. The keys, in order, are `oa-origin` (`1`), `origin` (`file` or
 `catalogue`), then `registry`, `catalogue-id` and `release` for a catalogue
-origin, then `sha256` and `installed`.
+origin, then `sha256` and `installed`, then `supported-games` for a mutator
+whose catalogue entry names the games it runs with. That key is a list of
+game ids, as `supportedGames` has them. A version of OA before 0.9.15 does
+not read a record with it, and takes the mutator for one of the player's own.
 
 `registry` is a registry id. `catalogue-id` is the package key and MUST NOT
 contain `@`. `release` is a whole number from 1 to 2147483647. `sha256` is

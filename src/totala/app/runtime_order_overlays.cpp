@@ -93,14 +93,14 @@ struct PixelRect {
 /// time, as the rectangle of the frame blit_world_sprite would lay it on.
 ///
 /// @param mark the mark's picture
-/// @param place where its origin lies
+/// @param corner the frame's pixel its top left lies on
 /// @param scale frame pixels per picture pixel
 /// @param clip the frame's pixels that may be drawn
 /// @param visit called with each run's rectangle, never empty, and its palette index
 template <typename Visit>
 void visit_mark_runs(
     const oa::formats::gaf::RenderedFrame& mark,
-    const oa::present::world_renderer::ScreenPoint& place,
+    const oa::present::world_renderer::ScreenPoint& corner,
     float scale,
     const PixelRect& clip,
     Visit&& visit
@@ -110,17 +110,17 @@ void visit_mark_runs(
     const std::size_t readable = std::min(mark.coverage.size(), mark.pixels.size());
     if (readable < width * mark.height)
         return;
-    const auto edge = [step](int64_t at, int32_t low, int32_t length) {
+    // The first pixel of the frame that shows the picture's `at`th column or row.
+    const auto edge = [step](int32_t start, std::size_t at, int32_t low, int32_t length) {
         return static_cast<int32_t>(std::clamp<int64_t>(
-            oa::present::first_scene_pixel(at, step), low, int64_t{low} + std::max(length, 0)
+            start + oa::present::first_scene_pixel(static_cast<int64_t>(at), step),
+            low,
+            int64_t{low} + std::max(length, 0)
         ));
     };
-    const int64_t left = int64_t{place.x} - mark.origin_x;
-    const int64_t top = int64_t{place.y} - mark.origin_y;
     for (std::size_t row = 0; row < mark.height; ++row) {
-        const auto line = static_cast<int64_t>(row);
-        const int32_t y = edge(top + line, clip.y, clip.h);
-        const int32_t end_y = edge(top + line + 1, clip.y, clip.h);
+        const int32_t y = edge(corner.y, row, clip.y, clip.h);
+        const int32_t end_y = edge(corner.y, row + 1, clip.y, clip.h);
         if (y >= end_y)
             continue;
         const std::size_t first = row * width;
@@ -132,12 +132,33 @@ void visit_mark_runs(
             while (column < width && mark.coverage[first + column] != 0 &&
                    mark.pixels[first + column] == color)
                 ++column;
-            const int32_t x = edge(left + static_cast<int64_t>(start), clip.x, clip.w);
-            const int32_t end_x = edge(left + static_cast<int64_t>(column), clip.x, clip.w);
+            const int32_t x = edge(corner.x, start, clip.x, clip.w);
+            const int32_t end_x = edge(corner.x, column, clip.x, clip.w);
             if (x < end_x)
                 visit(PixelRect{x, y, end_x - x, end_y - y}, color);
         }
     }
+}
+
+/// A place on the scene grid: a map pixel counted from the one the scene's first pixel
+/// shows, and the phase that lays its start on the scene pixel asked for.
+struct GridPlace {
+    int32_t map_pixel{};
+    uint32_t phase{};
+};
+
+/// Returns the grid whose map pixel `map_pixel` starts on a pixel of the frame, so that a
+/// picture laid on the grid from there covers the pixels visit_mark_runs gives it.
+///
+/// @param pixel the frame's column or row
+/// @param scale frame pixels per map pixel
+/// @return the map pixel, and the phase the frame is drawn with
+GridPlace grid_place(int32_t pixel, float scale) {
+    const uint32_t step = oa::present::scene_step(scale);
+    const int64_t before = -int64_t{pixel};
+    const int64_t shown = oa::present::map_pixel_shown(before, step);
+    const int64_t phase = before * int64_t{oa::present::scene_step_one} - shown * int64_t{step};
+    return {static_cast<int32_t>(-shown), static_cast<uint32_t>(phase)};
 }
 
 // One unit's primary queue as the module walks it, with the unit it came
@@ -154,6 +175,49 @@ struct OverlayLabel {
 };
 
 } // namespace
+
+bool Runtime::allied_sites_shown() const {
+    return match_ && ui_rules().allied_build_queues.enabled &&
+           (current_extension_state() & extension_state::replay) == 0 &&
+           (modifier_role_active("order.queue-modifier") || virtual_shift(ModifierUse::order));
+}
+
+std::vector<hud::SharedSite> Runtime::queued_building_sites() const {
+    std::vector<hud::SharedSite> sites;
+    if (!match_)
+        return sites;
+    const oa::World& world = match_->state();
+    using View = oa::sim::match_runtime::Match::OrderRecordView;
+    std::vector<View> records(kQueueRecordsFirstCapacity);
+    for (const auto& slot : match_->world().slots) {
+        if (slot.unit_index == 0 || slot.unit == nullptr ||
+            slot.owner_index != match_local_player_ ||
+            !oa::unit_is_live_target(world.units[slot.unit_index].flags))
+            continue;
+        std::size_t count = 0;
+        while ((count = match_->queue_records(
+                    slot.unit_index, false, records.data(), records.size()
+                )) == records.size())
+            records.resize(records.size() * 2);
+        for (std::size_t index = 0; index < count; ++index) {
+            const View& record = records[index];
+            if ((hud::kMissionOverlays[record.kind].mask & hud::kOverlayBuildSite) == 0 ||
+                static_cast<uint16_t>(record.parameter_1) == 0)
+                continue;
+            sites.push_back(
+                {static_cast<uint16_t>(record.parameter_1),
+                 static_cast<uint8_t>(match_local_player_),
+                 static_cast<uint8_t>(record.facing & 3),
+                 {record.point[0], record.point[1], record.point[2]}}
+            );
+        }
+    }
+    return sites;
+}
+
+void Runtime::take_allied_sites(std::vector<hud::SharedSite> sites) {
+    allied_sites_ = std::move(sites);
+}
 
 Runtime::OrderOverlayPass Runtime::draw_order_overlays(
     oa::present::world_renderer::Surface& destination,
@@ -204,7 +268,7 @@ Runtime::OrderOverlayPass Runtime::draw_order_overlays(
         /// where the picture under the canvas stays on the graphics card.
         ///
         /// @param mark the mark's picture
-        /// @param place where its origin lies
+        /// @param place the frame's pixel its origin lies on
         void blend_mark(
             const oa::formats::gaf::RenderedFrame& mark,
             const oa::present::world_renderer::ScreenPoint& place
@@ -222,6 +286,16 @@ Runtime::OrderOverlayPass Runtime::draw_order_overlays(
             auto* const kept_target = std::exchange(runtime->overlay_target_, &canvas);
             const auto& clip = runtime->world_pixel_clip_;
             const PixelRect whole{clip.x, clip.y, clip.w, clip.h};
+            // The place is one of the frame's pixels, already at the zoom: only the
+            // picture is scaled from here on.
+            const auto from_origin = [this](int32_t origin) {
+                return static_cast<int32_t>(std::lround(static_cast<double>(origin) * scale));
+            };
+            const oa::present::world_renderer::ScreenPoint corner{
+                place.x - from_origin(mark.origin_x), place.y - from_origin(mark.origin_y)
+            };
+            const auto column = grid_place(corner.x, scale);
+            const auto row = grid_place(corner.y, scale);
             const auto through_table = [&](const PixelRect& area) {
                 auto& models = runtime->match_models();
                 const WorldTarget target{
@@ -233,15 +307,23 @@ Runtime::OrderOverlayPass Runtime::draw_order_overlays(
                     area.w,
                     area.h,
                     0,
-                    static_cast<int32_t>(canvas.height)
+                    static_cast<int32_t>(canvas.height),
+                    column.phase,
+                    row.phase
                 };
                 blit_world_blended_hotspot(
-                    target, mark, place, scale, models.display, models.bridge, nullptr
+                    target,
+                    mark,
+                    {column.map_pixel + mark.origin_x, row.map_pixel + mark.origin_y},
+                    scale,
+                    models.display,
+                    models.bridge,
+                    nullptr
                 );
             };
             if (runtime->paints_turned_overlay() || runtime->paints_full_canvas()) {
                 visit_mark_runs(
-                    mark, place, scale, whole, [&](const PixelRect& run, uint8_t color) {
+                    mark, corner, scale, whole, [&](const PixelRect& run, uint8_t color) {
                         // The card can hand its picture back before a run is mixed.
                         if (!runtime->paint_world_blend(
                                 run.x, run.y, run.w, run.h, runtime->palette_rgb(color), kHalfMix
@@ -293,6 +375,10 @@ Runtime::OrderOverlayPass Runtime::draw_order_overlays(
     using Fix = oa::data::mod_profile::UiInterfaceFixesFixes;
     context.third_ring_own_weapon = fixes.enabled && fixes.fixes.contains(Fix::range_ring_3);
     context.segmentless_circle_label = fixes.enabled && fixes.fixes.contains(Fix::radius_0);
+    // A replay's viewer plays no side whose allies there are.
+    context.allied_sites = ui_rules().allied_build_queues.enabled &&
+                           (current_extension_state() & extension_state::replay) == 0;
+    context.shared_sites = allied_sites_;
     context.sink.user = &frame;
     context.sink.line =
         [](void* user, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color) {
@@ -707,6 +793,50 @@ void Runtime::check_console_range_overlays(const std::function<void(const char*)
     require(
         !see_through_order_marks().empty(), "the mark at an order's end hides what is under it"
     );
+    // The mark stays on the order's destination at every zoom: well away from the
+    // battlefield's corner, where a zoom counted twice would carry it off.
+    {
+        struct Restore {
+            Runtime& runtime;
+            float zoom, target;
+            int32_t camera_x, camera_z;
+
+            ~Restore() {
+                runtime.match_zoom_ = zoom;
+                runtime.match_zoom_target_ = target;
+                runtime.match_camera_x_ = camera_x;
+                runtime.match_camera_z_ = camera_z;
+            }
+        } restore{*this, match_zoom_, match_zoom_target_, match_camera_x_, match_camera_z_};
+
+        constexpr double mark_reach = 24.0;
+        for (const float zoom : {0.5F, 1.0F, 1.5F, 3.0F}) {
+            match_zoom_ = match_zoom_target_ = zoom;
+            const int32_t map_x = destination[0] >> 16;
+            const int32_t map_z = (destination[2] >> 16) - (destination[1] >> 17);
+            match_camera_x_ = map_x - visible_map_width() * 3 / 4;
+            match_camera_z_ = map_z - visible_map_height() * 3 / 4;
+            const auto marks = see_through_order_marks();
+            const std::string at_zoom = " at zoom " + std::to_string(zoom);
+            require(!marks.empty(), "the order's mark is off the battlefield" + at_zoom);
+            double across = 0.0;
+            double down = 0.0;
+            for (const auto pixel : marks) {
+                across += static_cast<double>(pixel % match_world_cpu_.width);
+                down += static_cast<double>(pixel / match_world_cpu_.width);
+            }
+            across = across / static_cast<double>(marks.size()) / zoom;
+            down = down / static_cast<double>(marks.size()) / zoom;
+            require(
+                std::abs(across - (map_x - match_camera_x_)) <= mark_reach &&
+                    std::abs(down - (map_z - match_camera_z_)) <= mark_reach,
+                "the order's mark is not on its destination" + at_zoom + ": it is at map pixel " +
+                    std::to_string(across) + ',' + std::to_string(down) + " of the view, not " +
+                    std::to_string(map_x - match_camera_x_) + ',' +
+                    std::to_string(map_z - match_camera_z_)
+            );
+        }
+    }
     enter_line("+showranges");
     require(hud::show_ranges(world.game), "+showranges did not turn the range display on");
     const auto ranged = pass();

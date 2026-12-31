@@ -30,12 +30,10 @@ constexpr unsigned facing_heading_shift = 14;
 
 // A rule-state table's name for the slot reuse ticks.
 constexpr const char* slot_reuse_table = "unit-slot-reuse";
+// And for the queues places wait their turn in.
+constexpr const char* slot_queue_table = "unit-slot-queue";
 
 // orders.factory-repeat marks, one byte per unit slot.
-constexpr uint8_t factory_repeat_bit = 0x01;
-constexpr uint8_t factory_pause_bit = 0x02;
-constexpr uint8_t factory_kept_open_bit = 0x04;
-constexpr const char* factory_repeat_table = "factory-repeat";
 
 /// Turns a yard by quarter turns.
 ///
@@ -157,53 +155,87 @@ bool Match::set_patrol_reclaim_percent(uint8_t player, bool metal, int32_t perce
     return true;
 }
 
-void Match::keep_factory_repeat() {
-    if (!rules().orders.factory_repeat.enabled)
+void Match::keep_share_threshold_percents() {
+    if (!rules().sharing.percent_thresholds.enabled)
         return;
-    factory_controls_ = std::make_unique<uint8_t[]>(slots_.size());
-    // Saved with the match, and left out of the shared digest: the flags
-    // belong to the factory's owner, and a machine that never sets them
-    // still agrees on the world.
+    // Each machine holds the percentages its own players chose.
     const RuleStateTable table{
-        factory_repeat_table,
+        "share-percents",
         this,
         [](void* context) -> std::span<const uint8_t> {
-            const auto& match = *static_cast<Match*>(context);
-            return {match.factory_controls_.get(), match.slots_.size()};
+            const auto& percents = static_cast<Match*>(context)->share_threshold_percents_;
+            return {percents.front().data(), percents.size() * percents.front().size()};
         },
         [](void* context, std::span<const uint8_t> bytes) {
-            auto& match = *static_cast<Match*>(context);
-            if (!match.factory_controls_ || bytes.size() != match.slots_.size())
+            auto& percents = static_cast<Match*>(context)->share_threshold_percents_;
+            if (bytes.size() != percents.size() * percents.front().size())
                 return false;
-            std::memcpy(match.factory_controls_.get(), bytes.data(), bytes.size());
+            for (const uint8_t kept : bytes)
+                if (kept > 101)
+                    return false;
+            std::memcpy(percents.front().data(), bytes.data(), bytes.size());
             return true;
         },
         false
     };
     if (!add_rule_state(rule_state_, table))
+        fault_.note("the share threshold percentages cannot be kept");
+}
+
+std::optional<int32_t> Match::share_threshold_percent(uint8_t player, bool metal) const noexcept {
+    if (player >= share_threshold_percents_.size())
+        return std::nullopt;
+    const uint8_t kept = share_threshold_percents_[player][metal ? 0 : 1];
+    return kept == 0 ? std::nullopt : std::optional<int32_t>{kept - 1};
+}
+
+bool Match::set_share_threshold_percent(
+    uint8_t player, bool metal, std::optional<int32_t> percent
+) noexcept {
+    if (!rules().sharing.percent_thresholds.enabled || player >= share_threshold_percents_.size() ||
+        (percent && (*percent < 0 || *percent > 100)))
+        return false;
+    share_threshold_percents_[player][metal ? 0 : 1] =
+        percent ? static_cast<uint8_t>(*percent + 1) : uint8_t{0};
+    follow_share_threshold_percents();
+    return true;
+}
+
+void Match::follow_share_threshold_percents() noexcept {
+    const auto part = [](float storage, uint8_t kept) {
+        return storage > 0.0F ? storage * (static_cast<float>(kept - 1) / 100.0F) : 0.0F;
+    };
+    for (std::size_t slot = 0; slot < share_threshold_percents_.size(); ++slot) {
+        const auto& kept = share_threshold_percents_[slot];
+        auto& player = state().game.players[slot];
+        if (kept[0] != 0)
+            player.metal_share_threshold = part(player.metal_storage, kept[0]);
+        if (kept[1] != 0)
+            player.energy_share_threshold = part(player.energy_storage, kept[1]);
+    }
+}
+
+void Match::keep_factory_repeat() {
+    if (!rules().orders.factory_repeat.enabled)
+        return;
+    if (!factory_controls_.start(slots_.size(), rule_state_))
         fault_.note("factory repeat and pause cannot be kept");
 }
 
-bool Match::factory_control_bit_set(uint16_t unit, uint8_t bit) const noexcept {
-    if (factory_controls_ == nullptr || unit >= slots_.size())
-        return false;
-    return (factory_controls_[unit] & bit) != 0;
-}
-
 bool Match::factory_repeating(uint16_t unit) const noexcept {
-    return factory_control_bit_set(unit, factory_repeat_bit);
+    return factory_controls_.repeating(unit);
 }
 
 bool Match::factory_paused(uint16_t unit) const noexcept {
-    return factory_control_bit_set(unit, factory_pause_bit);
+    return factory_controls_.paused(unit);
 }
 
 bool Match::factory_kept_open(uint16_t unit) const noexcept {
-    return factory_control_bit_set(unit, factory_kept_open_bit);
+    return factory_controls_.kept_open(unit);
 }
 
 bool Match::factory_controls_writable(uint16_t unit) const noexcept {
-    if (!rules().orders.factory_repeat.enabled || factory_controls_ == nullptr)
+    if (!rules().orders.factory_repeat.enabled || !factory_controls_.on())
         return false;
     if (unit >= slots_.size() || slots_[unit].unit == nullptr)
         return false;
@@ -219,24 +251,18 @@ bool Match::factory_controls_writable(uint16_t unit) const noexcept {
 bool Match::set_factory_repeating(uint16_t unit, bool enabled) noexcept {
     if (!factory_controls_writable(unit))
         return false;
-    auto& bits = factory_controls_[unit];
-    if (enabled)
-        bits = static_cast<uint8_t>(bits | factory_repeat_bit);
-    else
-        bits = static_cast<uint8_t>(bits & static_cast<uint8_t>(~factory_repeat_bit));
+    factory_controls_.set_repeating(unit, enabled);
     return true;
 }
 
 bool Match::set_factory_paused(uint16_t unit, bool enabled) {
     if (!factory_controls_writable(unit))
         return false;
-    auto& bits = factory_controls_[unit];
+    factory_controls_.set_paused(unit, enabled);
     if (enabled) {
-        bits = static_cast<uint8_t>(bits | factory_pause_bit);
         wake_factory_production(unit);
         return true;
     }
-    bits = static_cast<uint8_t>(bits & static_cast<uint8_t>(~factory_pause_bit));
     const auto* head = orders(unit).primary;
     const auto* record = head != nullptr ? runtime_order(head) : nullptr;
     if (head != nullptr && head->kind == building_build_kind && record != nullptr &&
@@ -244,23 +270,19 @@ bool Match::set_factory_paused(uint16_t unit, bool enabled) {
         wake_factory_production(unit);
         return true;
     }
-    if ((bits & factory_kept_open_bit) != 0) {
+    if (factory_controls_.kept_open(unit)) {
         set_activation(slots_[unit], /*mask*/ 1, false);
-        bits = static_cast<uint8_t>(bits & static_cast<uint8_t>(~factory_kept_open_bit));
+        factory_controls_.set_kept_open(unit, false);
     }
     return true;
 }
 
 void Match::clear_factory_controls(uint16_t unit) noexcept {
-    if (factory_controls_ == nullptr || unit >= slots_.size())
-        return;
-    factory_controls_[unit] = 0;
+    factory_controls_.clear(unit);
 }
 
 void Match::note_factory_kept_open(uint16_t unit) noexcept {
-    if (factory_controls_ == nullptr || unit >= slots_.size())
-        return;
-    factory_controls_[unit] = static_cast<uint8_t>(factory_controls_[unit] | factory_kept_open_bit);
+    factory_controls_.set_kept_open(unit, true);
 }
 
 void Match::keep_unit_rules() {
@@ -268,32 +290,39 @@ void Match::keep_unit_rules() {
     auto& spawn_rules = state_.tables.rules;
     spawn_rules.start_submerged =
         units.water_state_rules.enabled && units.water_state_rules.start_submerged;
-    if (units.id_reuse_delay.enabled && units.id_reuse_delay.ticks > 0) {
-        slot_reuse_tick_count_ =
-            static_cast<std::size_t>(OA_PLAYER_COUNT) * input_.per_player_limit;
-        slot_reuse_ticks_ = std::make_unique<int32_t[]>(slot_reuse_tick_count_);
-        spawn_rules.reuse_ticks = {slot_reuse_ticks_.get(), slot_reuse_tick_count_};
-        spawn_rules.reuse_delay_ticks = units.id_reuse_delay.ticks;
+    spawn_rules.hardened_scripts = rules().scripts.hardened_interpreter.enabled;
+    const auto& reuse = units.id_reuse_delay;
+    if (reuse.enabled && (reuse.round_robin || reuse.ticks > 0)) {
+        slot_reuse_word_count_ =
+            reuse.round_robin ? sim::unit_spawn::place_queue_words(input_.per_player_limit)
+                              : static_cast<std::size_t>(OA_PLAYER_COUNT) * input_.per_player_limit;
+        slot_reuse_words_ = std::make_unique<int32_t[]>(slot_reuse_word_count_);
+        const std::span<int32_t> words(slot_reuse_words_.get(), slot_reuse_word_count_);
+        if (reuse.round_robin)
+            spawn_rules.place_queue = words;
+        else
+            spawn_rules.reuse_ticks = words;
+        spawn_rules.reuse_delay_ticks = reuse.ticks;
         const RuleStateTable table{
-            slot_reuse_table,
+            reuse.round_robin ? slot_queue_table : slot_reuse_table,
             this,
             [](void* context) -> std::span<const uint8_t> {
                 const auto& match = *static_cast<Match*>(context);
                 return {
-                    reinterpret_cast<const uint8_t*>(match.slot_reuse_ticks_.get()),
-                    match.slot_reuse_tick_count_ * sizeof(int32_t)
+                    reinterpret_cast<const uint8_t*>(match.slot_reuse_words_.get()),
+                    match.slot_reuse_word_count_ * sizeof(int32_t)
                 };
             },
             [](void* context, std::span<const uint8_t> bytes) {
                 auto& match = *static_cast<Match*>(context);
-                if (bytes.size() != match.slot_reuse_tick_count_ * sizeof(int32_t))
+                if (bytes.size() != match.slot_reuse_word_count_ * sizeof(int32_t))
                     return false;
-                std::memcpy(match.slot_reuse_ticks_.get(), bytes.data(), bytes.size());
+                std::memcpy(match.slot_reuse_words_.get(), bytes.data(), bytes.size());
                 return true;
             }
         };
         if (!add_rule_state(rule_state_, table))
-            fault_.note("the unit slot reuse ticks cannot be kept");
+            fault_.note("the unit slot reuse state cannot be kept");
     }
     if (!units.build_rotation.enabled)
         return;

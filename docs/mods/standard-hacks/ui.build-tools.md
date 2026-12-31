@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.build-tools` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -31,6 +32,10 @@ and has neither.
 ![A yellow footprint outline for a solar collector drawn over four parked Arm Stumpy tanks, with the commander to the left.](images/ui.build-tools-yellow-outline.png)
 
 *A Solar Collector site over four of the player's own parked Stumpy tanks is outlined in yellow: the tanks will have to leave before it goes up.*
+
+![Kingdoms, the same clicks with X held. In 4.0BB the first click places one wall, the second sends the king away from it, and the one on the tower does nothing. In Open Annihilation the two clicks lay a row of walls and one click on the tower marks a ring around it, and the king sets to work on the row.](images/ui.build-tools-kingdoms.gif)
+
+*In Kingdoms, the same clicks with X held. Left: 4.0BB places one wall with the first click, and the second sends the king away from it. Right: with the hack on, they lay a row of walls and then a ring around the tower.*
 
 ## Configuration example
 
@@ -103,6 +108,13 @@ west, and every building of the line or ring is ordered in the chosen
 facing. A ring around a building that itself faces east or west follows
 that building's turned footprint.
 
+### Kingdoms
+
+Rows, rings and spacing work as above. Each building of a row, a ring or a
+grid is drawn at its place as the one under the pointer is, and each gets a
+queued order; a place that cannot be built on is left out. The yellow outline,
+dragging a unit with Alt, Optimize DT and Full Rings are Total Annihilation's.
+
 ### Yellow outline
 
 - When the build cursor accepts a site only because the units standing on
@@ -162,6 +174,8 @@ agree between machines.
 
 ### Implementation notes
 
+- Both games lay the buildings with `src/ui/placement-tools`. Kingdoms drives
+  it in `src/kingdoms/app/src/runtime_build_tools.cpp`.
 - The application reads `ModProfile::ui.build_tools.enabled`, and the
   player's `KeyCode`, `OptimizeDT` and `FullRings` settings.
 - `Runtime::build_tool_click`, `Runtime::build_tool_motion`,
@@ -171,7 +185,7 @@ agree between machines.
   run the tools; `Runtime::pending_build_footprint` in the same file gives
   the turned footprint. The layouts are `line_build_slots`,
   `ring_build_slots` and `optimize_dt_rows` in
-  [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp).
+  [src/ui/placement-tools/src/placement_tools.cpp](../../../src/ui/placement-tools/src/placement_tools.cpp).
 - `Match::building_site` in
   [src/totala/sim/match-runtime/src/tick_construction.cpp](../../../src/totala/sim/match-runtime/src/tick_construction.cpp)
   reports a site it lets through over the player's own units
@@ -187,8 +201,8 @@ agree between machines.
   sends the unit through the kickout's own path
   (`GroundMissions::send_off_site`).
 - Tests:
-  - `app-view-rules` (`build_tool_layouts` in `src/totala/app/view_rules_test.cpp`,
-    and `view_settings_round_trip` for the settings).
+  - `ui-placement-tools` (`build_tool_layouts` and `laying`), and `app-view-rules`
+    (`view_settings_round_trip`) for the settings.
   - `match-build-cursor` (`own_units_pass_with_the_rule` and
     `outline_over_each_unit` in
     `src/totala/sim/match-runtime/tests/build_cursor_test.cpp`): the site test

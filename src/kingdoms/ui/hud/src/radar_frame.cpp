@@ -188,6 +188,21 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
     ));
 
     stage(texture_handle, 0);
+    for (const auto& other : render.shared) {
+        const auto at = picture_quad(
+            static_cast<float>(other.box.x),
+            static_cast<float>(other.box.y),
+            static_cast<float>(other.box.x + other.box.width),
+            static_cast<float>(other.box.y + other.box.height),
+            other.colour,
+            0,
+            0
+        );
+        const std::array<HandlerVertex, 5> strip = {at[0], at[1], at[2], at[3], at[0]};
+        require_hook(hooks.primitive, "primitive", not_implemented)(
+            hooks.context, backend, line_strip, strip
+        );
+    }
     const uint32_t cx = panel.camera_x;
     const uint32_t cy = panel.camera_y;
     const auto box = picture_quad(

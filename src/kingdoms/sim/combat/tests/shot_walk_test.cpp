@@ -142,7 +142,7 @@ struct Walk {
 
     /// Returns the shot's location in the pool.
     oa::test::Ref at(const KingdomsShot& shot) const {
-        return {shot_walk_pool, (&shot - pool.shots) * 220};
+        return {shot_walk_pool, (&shot - pool.shots.data()) * 220};
     }
 
     /// Consumes exactly one call and compares both scalar and record arguments.
@@ -430,7 +430,7 @@ void check_full(const FullPoolCase& c) {
     OA_CHECK(log.calls.empty());
     OA_CHECK(pool.count == (c.count_written ? c.count_after : c.count));
     OA_CHECK(walk.seed == (c.seed_written ? c.seed_after : c.seed));
-    OA_CHECK(std::memcmp(pool.shots, expected.shots, sizeof(pool.shots)) == 0);
+    OA_CHECK(std::memcmp(pool.shots.data(), expected.shots.data(), sizeof(pool.shots.own)) == 0);
 }
 
 // clang-format off
@@ -491,7 +491,7 @@ void check_retirement(const RetireOwnedCase& row) {
         OA_CHECK(call.arguments[0].buffer == retire_owned_shots);
         OA_CHECK(
             call.arguments[0].offset ==
-            (&shot - state.pool.shots) * static_cast<int64_t>(sizeof(shot))
+            (&shot - state.pool.shots.data()) * static_cast<int64_t>(sizeof(shot))
         );
         shot.flags |= OA_KINGDOMS_SHOT_DEAD;
     };
@@ -593,7 +593,7 @@ void check_lost_shots(const LostShotsCase& row) {
     };
     sim_retire_owned_shots(env, row.owner, row.all);
     OA_CHECK(pool.count == (row.count_written ? row.count_after : row.count));
-    OA_CHECK(std::memcmp(pool.shots, expected.shots, sizeof(pool.shots)) == 0);
+    OA_CHECK(std::memcmp(pool.shots.data(), expected.shots.data(), sizeof(pool.shots.own)) == 0);
 }
 } // namespace
 

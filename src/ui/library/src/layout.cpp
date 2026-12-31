@@ -3150,6 +3150,9 @@ struct ShownMap {
     std::string_view size{};
     std::string_view description{};
     const MapPicture* preview{}; ///< null while it has not been decoded
+    bool mission{};              ///< a campaign's mission, listed without a picture
+    std::string_view side{};
+    std::string_view difficulty{};
 };
 
 /// Returns the maps an entry shows. A listing's maps come first, and an
@@ -3181,6 +3184,9 @@ std::vector<ShownMap> maps_shown(const Library& library, const Entry& entry) {
                 installed != nullptr ? map_pixels(*installed) : nullptr;
             const MapPicture* from_listed = map_pixels(listed);
             map.preview = from_installed != nullptr ? from_installed : from_listed;
+            map.mission = listed.mission;
+            map.side = listed.side;
+            map.difficulty = listed.difficulty;
             result.push_back(map);
         }
         return result;
@@ -3194,6 +3200,9 @@ std::vector<ShownMap> maps_shown(const Library& library, const Entry& entry) {
         map.size = map_line.size;
         map.description = map_line.description;
         map.preview = map_pixels(map_line);
+        map.mission = map_line.mission;
+        map.side = map_line.side;
+        map.difficulty = map_line.difficulty;
         result.push_back(map);
     }
     return result;
@@ -3220,6 +3229,9 @@ RowPreview row_preview(const Library& library, const Entry& entry) {
     if (entry.id.kind != Kind::map_pack)
         return choice;
     const std::vector<ShownMap> maps = maps_shown(library, entry);
+    // A campaign keeps its badge or its letters.
+    if (!maps.empty() && maps.front().mission)
+        return choice;
     if (maps.size() == 1) {
         choice.picture = maps.front().preview;
         choice.placeholder = choice.picture == nullptr;
@@ -3644,7 +3656,7 @@ void add_badge(
     // details. A pack of several keeps its badge or its letters.
     if (entry.id.kind == Kind::map_pack) {
         const std::vector<ShownMap> maps = maps_shown(*building.library, entry);
-        if (maps.size() == 1) {
+        if (maps.size() == 1 && !maps.front().mission) {
             add_fitted_preview(building, maps.front().preview, rect, clip);
             return;
         }
@@ -3678,6 +3690,60 @@ int32_t add_lines(
     const kit::Rect& clip
 );
 
+/// Appends a campaign's missions in playing order, each with its number and
+/// title over the side it is played as and its difficulty.
+///
+/// @param[in,out] building the layout
+/// @param missions the missions
+/// @param left the column
+/// @param top the row the first starts on
+/// @param width the columns they take
+/// @param clip what drawing may touch
+/// @return the row under the last mission
+int32_t add_missions(
+    Building& building,
+    const std::vector<ShownMap>& missions,
+    int32_t left,
+    int32_t top,
+    int32_t width,
+    const kit::Rect& clip
+) {
+    const TextHooks& text = building.library->text;
+    const kit::Metrics& metrics = *building.metrics;
+    int32_t row = top;
+    for (std::size_t index = 0; index < missions.size(); ++index) {
+        const ShownMap& mission = missions[index];
+        const std::string title = std::to_string(index + 1) + ". " + std::string(mission.name);
+        row = add_lines(
+            building,
+            wrapped(building, kit::FontRole::small, title, width, wide_summary_lines),
+            left,
+            row,
+            width,
+            kit::colour::text,
+            clip
+        );
+        std::string about(shown(text, mission.side));
+        if (!mission.difficulty.empty()) {
+            if (!about.empty())
+                about += " · ";
+            about += shown(text, mission.difficulty);
+        }
+        if (!about.empty())
+            row = add_lines(
+                building,
+                {cut(building, kit::FontRole::small, about, width)},
+                left,
+                row,
+                width,
+                kit::colour::hint,
+                clip
+            );
+        row += metrics.hint_gap;
+    }
+    return row + metrics.paragraph_gap;
+}
+
 /// Appends a map pack's previews: one large picture for one map, a grid for
 /// several, each with its players, size and description. Each map of several
 /// has its name over those lines; one map leaves its name out, as the pack's
@@ -3703,6 +3769,8 @@ int32_t add_map_previews(
     const std::vector<ShownMap> maps = maps_shown(*building.library, entry);
     if (maps.empty())
         return top;
+    if (maps.front().mission)
+        return add_missions(building, maps, left, top, width, clip);
     const kit::Metrics& metrics = *building.metrics;
     const bool one = maps.size() == 1;
     const int32_t gap = metrics.card_gap;

@@ -1142,10 +1142,35 @@ void check_card_units() {
     }
 }
 
+/// The line that names a unit ends in its level from level 1 on.
+void check_card_level() {
+    for (const int32_t level : {0, 1, 10}) {
+        CardScene s;
+        for (auto& link : s.links)
+            link = 0;
+        s.links[0] = 1;
+        s.hooks.level_shown = true;
+        static int32_t shown;
+        shown = level;
+        s.hooks.level = [](void*, const KingdomsUnit&) { return shown; };
+        auto& unit = s.units[1];
+        unit.type_index = 1;
+        unit.def = 11;
+        unit.seat = 22;
+        unit.heap_block = 33;
+        std::memcpy(s.definition.name, "Name", sizeof("Name"));
+        BottomBar bar{};
+        ui_hud_fill_selected_unit_card(bar, &unit, s.root, s.hooks);
+        const std::string ending = level == 0 ? "" : " - Vet" + std::to_string(level);
+        OA_CHECK(s.captions == std::vector<std::string>{"Name:  Extra" + ending});
+    }
+}
+
 void check_card() {
     check_card_buttons();
     check_card_features();
     check_card_units();
+    check_card_level();
 }
 
 } // namespace card_tests
@@ -1874,6 +1899,30 @@ void update_info(InfoScene& s) {
     }
 }
 
+/// The order target of a unit shows to its owner, and with allied_orders to a
+/// viewer its owner allies.
+void check_allied_orders() {
+    KingdomsGame game{};
+    game.periodic_seat = 0;
+    KingdomsUnit unit{};
+    InfoHooks hooks{};
+    hooks.context = &unit;
+    hooks.target = [](void* context, const KingdomsUnit&) -> const KingdomsUnit* {
+        return static_cast<const KingdomsUnit*>(context);
+    };
+    const auto shown = [&] { return info_order_target(&unit, game, nullptr, hooks) != nullptr; };
+    OA_CHECK(shown());
+    constexpr uint8_t ally = 1;
+    unit.seat_byte = ally;
+    game.players[ally].allied[0] = 1;
+    OA_CHECK(!shown());
+    hooks.allied_orders = true;
+    OA_CHECK(shown());
+    game.players[ally].allied[0] = 0;
+    game.players[0].allied[ally] = 1;
+    OA_CHECK(!shown());
+}
+
 void check_info_help() {
     const std::vector<std::string> help[] = {
         {"TITLE\n14/21", "+3\n-5"},
@@ -2175,6 +2224,7 @@ void check_text() {
     check_info_art();
     check_info_motion();
     check_info_open();
+    check_allied_orders();
     check_info_help();
 }
 

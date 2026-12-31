@@ -16,6 +16,7 @@
 // its session. The runtime's other jobs are in the runtime_*.cpp files.
 
 #include "language_fonts.hpp"
+#include "match_setup.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 #include "text_report.hpp"
@@ -211,6 +212,9 @@ static_assert(
     oa::kingdoms::data::mods::folder_preference == oa::platform::kingdoms().mod_folder_preference
 );
 
+/// How the resolver ends the warning about a change of a hack it does not apply.
+constexpr std::string_view override_left_out = "the override is left out";
+
 /// Resolves the mod profile for this Kingdoms run, as the shared start does.
 ///
 /// Called from started on a full installation. The folder is the one
@@ -248,10 +252,15 @@ void bind_played_profile(Runtime& runtime) {
         oa::app::report_mod_profile(*resolved.profile, resolved.warnings, std::cout);
         runtime.profile = resolved.profile;
         runtime.profile_file = resolved.file;
+        if (const auto* units = profile_unit_limits(resolved.profile.get())) {
+            runtime.skirmish_rules.unit_modulus = units->default_limit;
+            runtime.skirmish_rules.favorite_units = units->default_limit;
+        }
         // Settings lists each hack as the profile alone resolves it.
         if (const auto source = oa::app::folder_profile_source(folders, choice)) {
             auto reading = source->options;
             reading.game = oa::data::mod_profile::kingdoms_base_game_id;
+            runtime.profile_source = source;
             const auto shipped =
                 oa::data::mod_profile::resolve_profile(source->text, source->name, reading);
             if (shipped.resolution)
@@ -302,23 +311,67 @@ void apply_hack_overrides(
     Runtime& runtime, const oa::ui::engine_settings::EngineSettings& settings
 ) {
     namespace profiles = oa::data::mod_profile;
-    constexpr auto game = profiles::kingdoms_base_game_id;
-    const auto hacks = profiles::standard_hacks(game);
-    const auto base = profiles::base_hack_states(game);
-    const auto on = [&](std::string_view id) {
-        const auto index = profiles::standard_hack_index(id, game);
-        if (!index)
-            return false;
-        const auto& played = runtime.profile_hacks.empty() ? base : runtime.profile_hacks;
-        const auto* own = settings.developer_mode
-                              ? profiles::find_override(settings.hack_overrides, id)
-                              : nullptr;
-        return profiles::overridden_state(*hacks[*index], played[*index], own).on;
-    };
-    runtime.ui_rules.self_destruct_countdown.enabled = on("ui.self-destruct-countdown");
-    runtime.ui_rules.select_commander_at_start.enabled = on("ui.select-commander-at-start");
+    runtime.latest_profile = runtime.profile;
+    runtime.ui_rules = runtime.profile ? runtime.profile->ui : profiles::UiRules{};
+    std::vector<std::string> refused;
+    if (settings.developer_mode && !settings.hack_overrides.empty()) {
+        constexpr auto game = profiles::kingdoms_base_game_id;
+        auto source = runtime.profile_source.value_or(oa::app::ProfileSource{});
+        if (!runtime.profile_source) {
+            const auto text = profiles::base_game_profile_text(game);
+            source.text.assign(text.begin(), text.end());
+            source.name = game;
+        }
+        auto options = source.options;
+        options.game = game;
+        const auto plain = profiles::resolve_profile(source.text, source.name, options);
+        options.overrides = settings.hack_overrides;
+        auto changed = profiles::resolve_profile(source.text, source.name, options);
+        // The profile's own warnings were told as the game started.
+        for (const auto& warning : changed.warnings)
+            if (warning.message.find(override_left_out) != std::string::npos)
+                refused.push_back(profiles::format_diagnostic(warning));
+        for (const auto& error : changed.errors)
+            refused.push_back(profiles::format_diagnostic(error));
+        if (changed.resolution) {
+            auto& profile = changed.resolution->profile;
+            runtime.ui_rules = profile.ui;
+            // Changes of the view alone leave a battle playing by the rules it had.
+            if (!plain.resolution || plain.resolution->profile.sim_hash != profile.sim_hash)
+                runtime.latest_profile =
+                    std::make_shared<const profiles::ModProfile>(std::move(profile));
+        }
+    }
+    if (refused != runtime.refused_overrides) {
+        for (const auto& line : refused)
+            std::cerr << "open-annihilation: developer mode: " << line << '\n';
+        runtime.refused_overrides = std::move(refused);
+    }
     if (runtime.battle)
         set_battle_hacks(*runtime.battle, runtime.ui_rules);
+}
+
+void play_latest_profile(Runtime& runtime) {
+    runtime.played_profile = runtime.latest_profile;
+}
+
+std::string computer_name_format(const Runtime& runtime) {
+    if (!runtime.latest_profile)
+        return {};
+    const auto& rule = runtime.latest_profile->rules.setup.ai_player_name_format;
+    return rule.enabled ? std::string(rule.format.view()) : std::string();
+}
+
+std::shared_ptr<LiveBattle> begin_played_battle(Runtime& runtime, bool external_saves) {
+    play_latest_profile(runtime);
+    return begin_room_battle(runtime, external_saves);
+}
+
+std::shared_ptr<LiveBattle> begin_room_battle(Runtime& runtime, bool external_saves) {
+    auto battle =
+        begin_battle(runtime.options, external_saves, live_pace(runtime), runtime.ui_rules);
+    battle->played_profile = runtime.played_profile;
+    return battle;
 }
 
 namespace {

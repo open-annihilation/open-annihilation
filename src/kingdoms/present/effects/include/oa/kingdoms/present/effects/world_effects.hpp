@@ -305,6 +305,14 @@ struct EnergyStore {
     PictureHooks pictures{};
 };
 
+/// Copies a picture sequence in one colour: each sample keeps its brightness and
+/// its alpha and takes the hue of the colour.
+/// @param sequence 16-bit frames without layers. Any other frame is copied as it is
+/// @param colour 0xRRGGBB. Black leaves every sample as it is
+/// @return the copy, with the same frames and durations
+[[nodiscard]] formats::gaf::Sequence
+tinted_sequence(const formats::gaf::Sequence& sequence, uint32_t colour);
+
 /// Advances an emitter and returns spent sparkles to the shared free list.
 /// @param[in,out] emitter owner of the circular list
 /// @param[in,out] store live and free nodes and animation lookup

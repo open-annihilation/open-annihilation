@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/sim/match_runtime/unit.hpp"
+#include "oa/sim/transport_groups.hpp"
 
 #include <cstdint>
 
@@ -29,6 +30,10 @@ struct SlotRuntime {
     // mission queued again on every pass reports it once; the simulation
     // never reads it.
     bool idle_reported{};
+    // The unit's pickup, and the load it was given as a transport, as
+    // Match::transport_orders numbers them (orders.group-transport); only
+    // the giving of orders reads it.
+    sim::transport_groups::UnitLog transport_log{};
 };
 
 // Engine operations unit creation calls out to. These are required

@@ -2583,6 +2583,41 @@ void ten_players_watch_without_a_slot() {
     world_destroy(world);
 }
 
+// Players that started on one team are allied both ways as the replay starts,
+// all ten of them, and nobody else is; without the rule nobody is.
+void players_of_one_starting_team_are_allies() {
+    auto setup = live_setup(OA_PLAYER_COUNT, false);
+    setup.players[1].team = 0;
+    setup.players[4].team = 3;
+    setup.players[9].team = 3;
+    DemoRecording recording;
+    recording_begin(&recording, std::move(setup));
+    recording_add(&recording, 0x100, 0, moving_state(1));
+    const auto written = recording_write(recording);
+    CHECK(written.ok());
+    DemoPlayback playback;
+    std::string error;
+    CHECK(demo_load(&playback, written.bytes, &error));
+    CHECK(playback.players.size() == OA_PLAYER_COUNT && playback.players[9].team == 3);
+    playback.ten_player_replay = TenPlayerReplay::watcher_view;
+    World* world = make_world();
+    uint8_t watcher = 0xff;
+    for (const bool rule : {false, true}) {
+        playback.starting_teams = rule;
+        CHECK(demo_bind_players(playback, world, &watcher));
+        bool right = true;
+        for (uint8_t a = 0; a < OA_PLAYER_COUNT; ++a)
+            for (uint8_t b = 0; b < OA_PLAYER_COUNT; ++b) {
+                const bool team = rule && ((a == 4 && b == 9) || (a == 9 && b == 4));
+                const auto& player = world->game.players[a];
+                right = right && (player.alliance[b] != 0) == (a == b || team) &&
+                        (player.allied_by[b] != 0) == (a == b || team);
+            }
+        CHECK(right);
+    }
+    world_destroy(world);
+}
+
 // A recording with a loadout text writes that text as the mutators sector.
 // An empty text writes none, and the file matches a recording that never
 // carried one. A text one byte past one sector chunk is left out, and the
@@ -2833,6 +2868,33 @@ void slotless_viewer_watches_the_recording() {
     for (int t = 0; t < 10; ++t)
         demo_session_frame(session.get());
     CHECK(std::count(session->lines.begin(), session->lines.end(), "player1: hello") == 1);
+}
+
+// The match a replay starts keeps the starting teams the players were bound with.
+void replay_starts_with_its_teams_allied() {
+    for (const bool rule : {false, true}) {
+        auto recording = make_recording(kUnitsPerPlayer, OA_PLAYER_COUNT);
+        const auto release = [](DemoSession* session) {
+            demo_session_end(session);
+            delete session;
+        };
+        std::unique_ptr<DemoSession, decltype(release)> session(new DemoSession(), release);
+        std::string error;
+        CHECK(demo_load(&session->playback, recording.bytes(), &error));
+        session->playback.ten_player_replay = TenPlayerReplay::watcher_view;
+        session->playback.starting_teams = rule;
+        session->playback.players[2].team = 3;
+        session->playback.players[6].team = 3;
+        Machine replay;
+        replay.build(0);
+        CHECK(demo_session_begin(session.get(), replay.match.get(), &error));
+        if (session->match == nullptr)
+            return;
+        const auto& players = replay.match->state().game.players;
+        CHECK((players[2].alliance[6] != 0) == rule);
+        CHECK((players[6].alliance[2] != 0) == rule);
+        CHECK(players[2].alliance[2] != 0 && players[2].alliance[5] == 0);
+    }
 }
 
 // A recording keeps a line in UTF-8 when its speaker's block says UTF-8
@@ -3935,6 +3997,8 @@ int main() {
     a_stream_finished_in_pieces_holds_the_same_replay();
     a_replay_describes_the_game_it_was_made_from();
     ten_players_watch_without_a_slot();
+    players_of_one_starting_team_are_allies();
+    replay_starts_with_its_teams_allied();
     recording_carries_loadout_text();
     recording_carries_brains_text();
     recording_carries_limits();

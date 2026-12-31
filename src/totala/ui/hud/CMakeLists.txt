@@ -5,8 +5,9 @@ file(GLOB oa_ui_hud_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*
 oa_add_module_library(oa-ui-hud ${oa_ui_hud_sources}
   PUBLIC oa-base-geometry oa-core-types oa-data-campaign oa-data-persist oa-present
     oa-present-shape-marks
-    oa-present-live-camera oa-platform-job-pool
-  PRIVATE oa-base-game-math oa-ui-order-marks oa-ui-range-rings oa-data-defs
+    oa-present-live-camera oa-ui-megamap oa-ui-whiteboard oa-ui-message-log
+    oa-ui-resource-figures oa-ui-unit-counters
+  PRIVATE oa-base-game-math oa-present-drawing oa-ui-order-marks oa-ui-range-rings oa-data-defs
     oa-data-languages-unit-texts oa-formats-tdf oa-present-colour-vision oa-sim-feature-runtime
     oa-sim-messages oa-sim-unit-movement oa-ui-console oa-ui-gui-input oa-options)
 

@@ -59,7 +59,6 @@ constexpr int k_game_kind_seven = 7;
 constexpr int k_race_count = 5;
 constexpr int k_slider_base = 300;
 constexpr int k_slider_span = 500;
-constexpr int k_slider_inset = 20;
 constexpr int k_tint_red = 190;
 constexpr int k_tint_green = 175;
 constexpr int k_tint_blue = 90;
@@ -808,8 +807,8 @@ void ui_apply_match_option_widgets(
         const int32_t chosen = settings.unit_modulus;
         const int32_t limit = std::min(chosen, cap);
         KingdomsWindow& slider = picture_of(hooks, row.picture[10]);
-        need(hooks.set_range, "set range")(hooks.context, slider, cap - k_slider_inset);
-        need(hooks.set_position, "set position")(hooks.context, slider, limit - k_slider_inset);
+        need(hooks.set_range, "set range")(hooks.context, slider, cap - hooks.unit_floor);
+        need(hooks.set_position, "set position")(hooks.context, slider, limit - hooks.unit_floor);
     }
     if (row.picture[11] != 0) {
         char caption[32];

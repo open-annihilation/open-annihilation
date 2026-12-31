@@ -569,6 +569,12 @@ oa::sim::gameplay_input::OrderCursorHooks Runtime::order_cursor_hooks() {
     hooks.pad_load_cursor =
         fixes.enabled &&
         fixes.fixes.contains(oa::data::mod_profile::UiInterfaceFixesFixes::pad_cursor);
+    if (match_ && queueing() && match_->rules().transport.projected_capacity.enabled)
+        hooks.room_when_reached = [](void* context, const Unit& transport, const Unit& cargo) {
+            const auto& match = *static_cast<Runtime*>(context)->match_;
+            const auto click = oa::sim::gameplay_input::pointer_position(match.state().game);
+            return match.queued_load_fits(transport.id, cargo.id, {click.x, click.y, click.z});
+        };
     return hooks;
 }
 

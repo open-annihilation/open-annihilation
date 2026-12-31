@@ -1894,6 +1894,29 @@ void check_commander() {
     }
 }
 
+/// The hack leaves a hit monarch's building time, its order and the match's draws alone.
+void check_commander_keeps_orders() {
+    for (const bool keeps : {false, true}) {
+        World world;
+        bind(world);
+        KingdomsUnit self{};
+        self.node_list = 1;
+        constexpr uint32_t clear_mark = 0x8;
+        world.nodes[1].marks = world.pieces[1].marks = clear_mark;
+        world.piece_used[1] = 1;
+        world.definition.capability_flags = OA_KINGDOMS_CAP_COMMANDER;
+        world.seat.occupied = 1;
+        world.seat.status = 2;
+        world.table.ready_tick = 7;
+        world.hooks.commander_keeps_orders = keeps;
+        uint32_t seed = 1;
+        sim_react_to_nearby_unit(*game, nullptr, self, 0, seed, world.hooks);
+        OA_CHECK((world.table.ready_tick == 7) == keeps);
+        OA_CHECK((seed == 1) == keeps);
+        OA_CHECK((self.node_list == 1) == keeps);
+    }
+}
+
 void check_react() {
     World world;
     bind(world);
@@ -2147,6 +2170,7 @@ int main() {
     check_jitter();
     check_score_bounds();
     check_commander();
+    check_commander_keeps_orders();
     check_react();
     check_walk();
     oa::test::expect_abort("invalid index: squad_slot\n", abort_high_slot);

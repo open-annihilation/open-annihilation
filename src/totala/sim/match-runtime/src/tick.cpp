@@ -66,6 +66,7 @@ void Match::tick() {
         meteor.step(meteor.context);
     mark_profile(OA_PROFILE_MISC);
     sim::effect_particles::tick_particles(*effects_, state().game, effect_host());
+    finish_group_searches();
     mark_profile(OA_PROFILE_SFX);
     // The game lets the viewer's remembered sight lapse after its batch of
     // ticks, compacting the memory every time; the match steps one tick.
@@ -81,6 +82,7 @@ void Match::tick() {
     // Share-panel structure gifts that waited out their time go across after
     // the tick (sharing.structure-gift-rate-limit).
     give_due_structure_gifts();
+    follow_share_threshold_percents();
 }
 
 void Match::finish_load() {
@@ -116,6 +118,7 @@ void Match::run_load_pass() {
         sim::ai::computer_players_reopen_setup(sim::ai::match_computer_players(*this));
     sim::ai::prepare_match_computer_players(*this);
     advance_path_search();
+    finish_group_searches();
     update_player_slots();
     if (!input_.resuming_saved_game) {
         for (std::size_t player = 0; player < stores.size(); ++player) {
@@ -420,37 +423,9 @@ bool Match::prepare_search_job(
     // searching unit's own tick reads as the current one there. It walks
     // them only when its projection moves, on its class's first search of a
     // tick, so the tick's later searches of the class gather none.
-    // Planning that passes through moving units needs only the units whose
-    // refresh reaches the map's far edges, where the whole-map build pads
-    // past the edge and a refresh reads it as off the map; the footprint
-    // listener (movement_maps.cpp) keeps the same refreshes.
-    const bool skip_inside = enhanced_features_.has(Feature::static_interior_refresh_skip);
-    const auto& class_map = *klass->map;
-    const auto stays_inside = [&class_map](const oa::Unit& unit) {
-        // The refresh reaches anchors up to cell + footprint; each needs its
-        // footprint, its rim and one cell more inside the map.
-        constexpr int64_t edge_band = 2;
-        return unit.cell_x >= 0 && unit.cell_z >= 0 && unit.footprint_x > 0 &&
-               unit.footprint_z > 0 && class_map.footprint_x() > 0 && class_map.footprint_z() > 0 &&
-               int64_t{unit.cell_x} + unit.footprint_x + class_map.footprint_x() + edge_band <=
-                   class_map.width() &&
-               int64_t{unit.cell_z} + unit.footprint_z + class_map.footprint_z() + edge_band <=
-                   class_map.height();
-    };
     occupancy_feed_.clear();
     if (klass->map->projection_moves(begin.current_tick))
-        for (std::size_t i = 1; i < slots_.size(); ++i) {
-            if (i == slot.unit_index || !movement_[i])
-                continue;
-            const auto& unit = state().units[i];
-            if (skip_inside && stays_inside(unit))
-                continue;
-            occupancy_feed_.push_back(
-                {sim::ground_orders::occupancy_rectangle(unit),
-                 spatial_units_[i].object_tick,
-                 (unit.flags & OA_UNIT_FLAG_LIVE) != 0}
-            );
-        }
+        gather_occupancy(slot.unit_index, *klass->map);
     begin.unit_changed_tick = &spatial_units_[slot.unit_index].object_tick;
     begin.occupancy = occupancy_feed_;
     begin.world_width = spatial_.terrain_width;
@@ -492,7 +467,92 @@ void Match::EnhancedState::count_crowds(const Match& match) noexcept {
     crowds.counted = true;
 }
 
+void Match::gather_occupancy(std::size_t searching, const sim::ground_orders::MovementMap& map) {
+    // Planning that passes through moving units needs only the units whose
+    // refresh reaches the map's far edges, where the whole-map build pads
+    // past the edge and a refresh reads it as off the map; the footprint
+    // listener (movement_maps.cpp) keeps the same refreshes.
+    const bool skip_inside = enhanced_features_.has(Feature::static_interior_refresh_skip);
+    const auto stays_inside = [&map](const oa::Unit& unit) {
+        // The refresh reaches anchors up to cell + footprint; each needs its
+        // footprint, its rim and one cell more inside the map.
+        constexpr int64_t edge_band = 2;
+        return unit.cell_x >= 0 && unit.cell_z >= 0 && unit.footprint_x > 0 &&
+               unit.footprint_z > 0 && map.footprint_x() > 0 && map.footprint_z() > 0 &&
+               int64_t{unit.cell_x} + unit.footprint_x + map.footprint_x() + edge_band <=
+                   map.width() &&
+               int64_t{unit.cell_z} + unit.footprint_z + map.footprint_z() + edge_band <=
+                   map.height();
+    };
+    occupancy_feed_.clear();
+    for (std::size_t i = 1; i < slots_.size(); ++i) {
+        if (i == searching || !movement_[i])
+            continue;
+        const auto& unit = state().units[i];
+        if (skip_inside && stays_inside(unit))
+            continue;
+        occupancy_feed_.push_back(
+            {sim::ground_orders::occupancy_rectangle(unit),
+             spatial_units_[i].object_tick,
+             (unit.flags & OA_UNIT_FLAG_LIVE) != 0}
+        );
+    }
+}
+
+void Match::publish_search_route(
+    sim::unit_spawn::Slot& slot, std::span<const sim::ground_orders::RoutePoint> route
+) {
+    auto* runtime = ground_runtime(slot.unit_index);
+    if (!runtime || !slot.unit)
+        return;
+    const bool local_flow = enhanced_ && enhanced_features_.has(Feature::local_flow);
+    // A unit held up in traffic whose search finds no way past the
+    // parked units round it keeps its route and waits, its order going
+    // on, so a patrol caught in a jam does not turn back.
+    auto& navigation = runtime->navigation;
+    if (route.empty() && settled_units_block(enhanced_features_) && local_flow && navigation.goal &&
+        enhanced_->local_flow_heads[slot.unit_index].blocked_ticks >=
+            sim::unit_movement::local_flow_retry_ticks &&
+        !sim::ground_orders::goal_contains_unit(*navigation.goal, runtime->geometry)) {
+        navigation.flags =
+            static_cast<uint8_t>(navigation.flags & ~sim::ground_orders::search_pending_flag);
+        return;
+    }
+    std::array<uint8_t, 3> flags{};
+    sim::ground_orders::UnitView view{
+        *slot.unit,
+        runtime->geometry,
+        runtime->movement,
+        navigation,
+        slot.record.attach_parent != 0,
+        flags
+    };
+    const bool unreachable = sim::ground_orders::accept_path(view, route);
+    // A replacement route supersedes the old traffic detour even when
+    // the destination has not changed. Keep its collision retry clock.
+    if (local_flow) {
+        enhanced_->local_flow_heads[slot.unit_index].active = false;
+        enhanced_->local_flow_heads[slot.unit_index].count = 0;
+    }
+    if (!unreachable)
+        return;
+    const auto* goal = runtime->navigation.goal;
+    auto* goal_order = goal != nullptr ? goal->order : nullptr;
+    if (goal_order == nullptr)
+        return;
+    if (auto* record = runtime_order(goal_order)) {
+        if (record->path_failure_reported)
+            return;
+        record->path_failure_reported = true;
+    }
+    emit_event<&EventHooks::path_failed>(state(), slot.unit_index, goal_order->kind);
+}
+
 void Match::advance_path_search() {
+    if (group_searches_) {
+        advance_group_searches();
+        return;
+    }
     if (enhanced_ && enhanced_->static_passability_memo)
         enhanced_->static_passability_memo->begin_pass();
     // Counted again from unit state when a field first asks in this call.
@@ -811,53 +871,8 @@ void Match::advance_path_search() {
                         sim::ground_orders::Navigation&,
                         std::span<const sim::ground_orders::RoutePoint> route) {
         auto& ctx = *static_cast<Context*>(c);
-        auto* slot = (*ctx.find)(unit);
-        auto* runtime = slot ? ctx.match->ground_runtime(slot->unit_index) : nullptr;
-        if (!runtime)
-            return;
-        // A unit held up in traffic whose search finds no way past the
-        // parked units round it keeps its route and waits, its order going
-        // on, so a patrol caught in a jam does not turn back.
-        auto& navigation = runtime->navigation;
-        if (route.empty() && settled_units_block(ctx.match->enhanced_features_) && ctx.local_flow &&
-            navigation.goal &&
-            ctx.match->enhanced_->local_flow_heads[slot->unit_index].blocked_ticks >=
-                sim::unit_movement::local_flow_retry_ticks &&
-            !sim::ground_orders::goal_contains_unit(*navigation.goal, runtime->geometry)) {
-            navigation.flags =
-                static_cast<uint8_t>(navigation.flags & ~sim::ground_orders::search_pending_flag);
-            return;
-        }
-        std::array<uint8_t, 3> flags{};
-        sim::ground_orders::UnitView view{
-            unit,
-            runtime->geometry,
-            runtime->movement,
-            navigation,
-            slot->record.attach_parent != 0,
-            flags
-        };
-        const bool unreachable = sim::ground_orders::accept_path(view, route);
-        // A replacement route supersedes the old traffic detour even when
-        // the destination has not changed. Keep its collision retry clock.
-        if (ctx.local_flow) {
-            ctx.match->enhanced_->local_flow_heads[slot->unit_index].active = false;
-            ctx.match->enhanced_->local_flow_heads[slot->unit_index].count = 0;
-        }
-        if (!unreachable)
-            return;
-        const auto* goal = runtime->navigation.goal;
-        auto* goal_order = goal != nullptr ? goal->order : nullptr;
-        if (goal_order == nullptr)
-            return;
-        if (auto* record = ctx.match->runtime_order(goal_order)) {
-            if (record->path_failure_reported)
-                return;
-            record->path_failure_reported = true;
-        }
-        ctx.match->emit_event<&EventHooks::path_failed>(
-            ctx.match->state(), slot->unit_index, goal_order->kind
-        );
+        if (auto* slot = (*ctx.find)(unit))
+            ctx.match->publish_search_route(*slot, route);
     };
     access.occupancy = [](void* c,
                           sim::simulation_state::Unit& unit,
@@ -1070,6 +1085,7 @@ constexpr unit_events::CarryRules carry_rules{
 
 struct Match::CarryAccess {
     Match& match;
+    static constexpr uint32_t movement_layer_mask = 3;
     static constexpr bool stop_on_detach = false;
     static constexpr bool link_sounds = false;
 
@@ -1181,8 +1197,73 @@ struct Match::CarryAccess {
     /// Installs BeCarried in place of the child's orders.
     void carried(uint16_t child) { match.install_be_carried(child); }
 
-    /// Updates selection, then reports the carrier left before the one joined.
+    /// Tells the other transports loading the child that it is taken
+    /// (transport.single-pickup-claim).
+    ///
+    /// Only a pickup at the head of its transport's queue that waits for the
+    /// loss of its target hears it; one queued for later stays.
+    ///
+    /// @param child slot of the unit just attached
+    /// @param carrier slot of the transport that has it
+    void wake_rival_pickups(uint16_t child, uint16_t carrier) {
+        constexpr uint32_t target_lost_event = 0x08;
+        auto* const* head = match.observer_head(*match.slots_[child].unit);
+        if (head == nullptr)
+            return;
+        const auto* taker = match.slots_[carrier].unit;
+        for (auto* entry = *head; entry != nullptr; entry = entry->observer_next) {
+            auto& order = entry->order;
+            const bool loads = order.kind == vtol_pickup_kind || order.kind == ground_pickup_kind;
+            if (loads && entry->unit != nullptr && entry->unit != taker &&
+                entry->unit->primary == &order && (order.wait_events & target_lost_event) != 0)
+                order.raised_events |= target_lost_event;
+        }
+    }
+
+    /// Takes the pitch and roll of its transport off a unit set down on the
+    /// ground or the sea (transport.unload-level).
+    ///
+    /// @param child slot of the unit just let go
+    void level(uint16_t child) {
+        auto* runtime = match.ground_runtime(child);
+        if (runtime == nullptr ||
+            (runtime->movement.flags & movement_layer_mask) != sim::air::layer_ground)
+            return;
+        auto& unit = match_unit(match, child);
+        unit.bank = 0;
+        unit.pitch = 0;
+        runtime->geometry.pitch = 0;
+    }
+
+    /// Numbers a unit taken aboard and forgets one set down
+    /// (orders.group-transport).
+    ///
+    /// @param child slot of the unit
+    /// @param carrier slot of the transport that has it, 0 for none
+    void log_pickup(uint16_t child, uint16_t carrier) {
+        auto& log = match.transport_orders_.log;
+        auto& entry = match.runtime_state(child).transport_log;
+        if (carrier == 0) {
+            log.note_detached(entry);
+            return;
+        }
+        // Only a transport on the ground or the sea moves its cargo from the
+        // crane to the deck.
+        const bool flies = (match_unit_def(match, match_unit(match, carrier)).flags &
+                            OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
+        log.note_attached(entry, carrier, !flies);
+    }
+
+    /// Applies the transport rules, updates selection, then reports the
+    /// carrier left before the one joined.
     void finish(uint16_t child, uint16_t old, uint16_t carrier) {
+        const auto& rules = match.rules().transport;
+        if (match.rules().orders.group_transport.enabled)
+            log_pickup(child, carrier);
+        if (carrier != 0 && rules.single_pickup_claim.enabled)
+            wake_rival_pickups(child, carrier);
+        if (carrier == 0 && old != 0 && rules.unload_level.enabled)
+            level(child);
         match.finalize_attachment(child);
         if (old != 0 && old != carrier)
             match.emit_event<&EventHooks::unit_carried>(match.state(), child, old, false);

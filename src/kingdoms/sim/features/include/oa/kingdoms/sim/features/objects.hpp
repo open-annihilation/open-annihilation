@@ -53,6 +53,8 @@ struct FeatureObjects {
     std::span<movement::PathShoreSample> sites{};
     std::size_t site_count{};
     FeatureObjectHooks hooks{};
+    /// Whether a wreck left above dry ground falls to it (units.airborne-wrecks-fall).
+    bool airborne_wrecks_fall{};
 };
 
 /// Finds the feature covering a world point, following one continuation.

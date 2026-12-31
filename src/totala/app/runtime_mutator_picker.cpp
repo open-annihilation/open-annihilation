@@ -21,6 +21,7 @@
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/mutator_picker/screen.hpp"
 #include "oa/ui/oa_layer/picker_lists.hpp"
@@ -213,6 +214,7 @@ picker::Inputs Runtime::own_picker_inputs(void* context, picker::Setup /*setup*/
     sources.played = runtime.mutator_played_mod();
     sources.base_game = library::supported_base;
     sources.base_name = library::words::base_supported;
+    sources.game = oa::platform::game_in_play().id;
     sources.snapshot = snapshot.get();
     sources.downloads = &downloads;
     runtime.fill_picker_readers(sources.readers);

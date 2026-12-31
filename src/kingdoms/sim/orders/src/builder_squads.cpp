@@ -672,7 +672,8 @@ void sim_react_to_nearby_unit(
     }
     const KingdomsUnitDef& definition = definition_of(self, hooks);
     KingdomsPlayer& owner = owner_of(self, hooks);
-    if ((definition.capability_flags & OA_KINGDOMS_CAP_COMMANDER) != 0 && owner.occupied != 0 &&
+    if (!hooks.commander_keeps_orders &&
+        (definition.capability_flags & OA_KINGDOMS_CAP_COMMANDER) != 0 && owner.occupied != 0 &&
         owner.status == 2) {
         uint32_t next = game.sim_tick + k_react_margin;
         next += draw(random_state, k_react_bound);

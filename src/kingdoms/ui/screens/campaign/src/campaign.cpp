@@ -187,8 +187,9 @@ bool tdf_load_campaign_list(
     const AssetStore& store,
     const language::TranslationTable& words,
     bool expansion,
-    bool suppressed
+    const BookOptions& options
 ) {
+    const bool suppressed = options.suppress_expansion;
     auto& books = choice.campaigns;
     books.clear();
     for (const auto& path : store.list_effective_in_mount_order("camps", ".tdf")) {
@@ -199,6 +200,9 @@ bool tdf_load_campaign_list(
         // The demo's word list does not name its book.
         if (file == darien && title == file)
             title = "Book of Darien";
+        if (options.title)
+            if (std::string own = options.title(file); !own.empty())
+                title = std::move(own);
         books.push_back({file, std::move(title), {}});
     }
     std::stable_sort(books.begin(), books.end(), [](const auto& left, const auto& right) {
@@ -371,6 +375,7 @@ struct Adventure::State {
     bool available{};
     bool multiple{};
     bool balance{};
+    std::function<std::string(std::string_view)> show{}; ///< BookOptions::show
     sim::core::units::MissionHeader mission{};
     Widget covered{};
     Widget loading{};
@@ -423,8 +428,8 @@ void Adventure::open(const std::filesystem::path& folder, const BookOptions& opt
     if (!problem.empty())
         return;
     s.available = installed(s.store, options.suppress_expansion);
-    s.multiple =
-        tdf_load_campaign_list(choice, s.store, s.words, s.available, options.suppress_expansion);
+    s.show = options.show;
+    s.multiple = tdf_load_campaign_list(choice, s.store, s.words, s.available, options);
     const auto help = s.multiple ? s.word("CHANGE_USER_CAMPAIGN_BUTTON_HELP") : "";
     if (!s.player.empty() &&
         ((!s.available && s.file == plague) || choice.campaign_index(s.file) < 0)) {
@@ -808,6 +813,10 @@ void Adventure::dispatch(std::string_view name) {
         auto& state = j.state;
         const char* book_file = detail ? detail : darien;
         j.volume.name = book_file;
+        if (state.show)
+            j.owner.problem = state.show(book_file);
+        if (!j.owner.problem.empty())
+            return;
         const std::string resource = std::string("camps/") + book_file;
         auto file = read_campaign(state.store, resource);
         if (!file) {

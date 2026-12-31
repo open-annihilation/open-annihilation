@@ -122,7 +122,8 @@ struct ParseLimits {
 /// out-of-range sections are rejected. Kingdoms reads sound pairs at the
 /// start of the name pool, resolving the second word of each pair as a name.
 /// Total Annihilation requires a zero sound count. All copied text shares
-/// one byte limit.
+/// one byte limit. Under Kingdoms' rule the text at the end of the file may
+/// end there without a zero. Total Annihilation's rule refuses it.
 ///
 /// @param bytes the whole COB file
 /// @param limits allocation and count bounds, and which game's rules apply

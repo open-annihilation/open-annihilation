@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/data/map_pack/campaign.hpp"
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/platform/preferences/identity.hpp"
 
@@ -80,6 +81,43 @@ void field(std::string& out, int indent, std::string_view key, std::string_view 
     line(out, indent, std::string{key} + ": " + std::string{value});
 }
 
+/// Writes a key and its list of paths.
+///
+/// @param[in,out] out the text
+/// @param indent how many levels in the key sits
+/// @param files the paths
+void file_list(std::string& out, int indent, const std::vector<std::string>& files) {
+    line(out, indent, files.empty() ? "files: []" : "files:");
+    for (const std::string& path : files)
+        line(out, indent + 1, "- " + quoted(path));
+}
+
+/// Writes the campaign block.
+///
+/// @param[in,out] out the text
+/// @param campaign the campaign
+void campaign_block(std::string& out, const Campaign& campaign) {
+    line(out, 0, "campaign:");
+    field(out, 1, "title", quoted(campaign.title));
+    if (!campaign.picture.empty())
+        field(out, 1, "picture", quoted(campaign.picture));
+    if (!campaign.closing.empty())
+        field(out, 1, "closing", quoted(campaign.closing));
+    if (!campaign.files.empty())
+        file_list(out, 1, campaign.files);
+    line(out, 1, "missions:");
+    for (const Mission& mission : campaign.missions) {
+        line(out, 2, "- stem: " + quoted(mission.stem));
+        field(out, 3, "title", quoted(mission.title));
+        if (!mission.briefing.empty())
+            field(out, 3, "briefing", quoted(mission.briefing));
+        if (mission.difficulty != Difficulty::unrated)
+            field(out, 3, "difficulty", difficulty_word(mission.difficulty));
+        field(out, 3, "side", quoted(mission.side));
+        file_list(out, 3, mission.files);
+    }
+}
+
 } // namespace
 
 std::string write_manifest(const Manifest& manifest) {
@@ -117,12 +155,23 @@ std::string write_manifest(const Manifest& manifest) {
     field(out, 1, "revision", std::to_string(manifest.packaging.revision));
     field(out, 1, "date", quoted(manifest.packaging.date));
     field(out, 1, "packager", quoted(manifest.packaging.packager));
-    if (!manifest.requires_base.empty() || !manifest.requires_engine.empty()) {
+    const bool needs_mod = !manifest.requires_mod.id.empty();
+    if (!manifest.requires_base.empty() || !manifest.requires_engine.empty() || needs_mod) {
         line(out, 0, "requires:");
         if (!manifest.requires_base.empty())
             field(out, 1, "base", quoted(manifest.requires_base));
         if (!manifest.requires_engine.empty())
             field(out, 1, "engine", quoted(manifest.requires_engine));
+        if (needs_mod) {
+            line(out, 1, "mod:");
+            field(out, 2, "id", quoted(manifest.requires_mod.id));
+            if (!manifest.requires_mod.name.empty())
+                field(out, 2, "name", quoted(manifest.requires_mod.name));
+        }
+    }
+    if (manifest.campaign) {
+        campaign_block(out, *manifest.campaign);
+        return out;
     }
     line(out, 0, "maps:");
     for (const MapEntry& map : manifest.maps) {

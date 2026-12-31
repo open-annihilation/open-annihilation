@@ -38,6 +38,7 @@
 #include "oa/kingdoms/sim/core/walk.hpp"
 #include "oa/kingdoms/sim/features/objects.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/movement/track.hpp"
 #include "oa/kingdoms/sim/scenario/map_script.hpp"
 #include "oa/kingdoms/sim/script/binding.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
@@ -59,6 +60,33 @@ namespace oa::kingdoms::app {
 namespace {
 
 constexpr std::size_t saved_prefix_letters = OA_KINGDOMS_SIDE_PREFIX_BYTES - 1;
+
+/// Returns the unit a script's slot number names when it can ride: one of the match's own slots,
+/// taken by a unit that moves. The carry link itself refuses the rest.
+const KingdomsUnit* script_passenger(const Setup& state, int32_t slot) {
+    const auto units = state.walk.world.ground.carry.units;
+    if (slot <= 0 || static_cast<std::size_t>(slot) >= units.size())
+        return nullptr;
+    const auto& unit = units[static_cast<std::size_t>(slot)];
+    return unit.motion ? &unit : nullptr;
+}
+
+/// Joins the match's carry link and footprint test for a script that attaches or drops a unit.
+sim::movement::CarryHooks script_carry(Setup& state) {
+    const auto& ground = state.walk.world.ground;
+    sim::movement::CarryHooks hooks{&state, ground.carry, ground.send_carry_link};
+    hooks.test_move_cells = [](void* owner,
+                               oa_ref32 definition,
+                               uint16_t slot,
+                               uint32_t cell,
+                               int32_t select,
+                               int32_t occupied) {
+        return check_landing_cells(
+            owner, match(owner).definitions[definition], slot, cell, select, occupied
+        );
+    };
+    return hooks;
+}
 
 /// Appends each saved seat's side prefix and a separating space. A seat with
 /// no account, no side text, or a name that matches no loaded side is left out.
@@ -132,6 +160,9 @@ bool select_types(
                 if (side < 0)
                     continue;
                 const char* name = game.sides[side].commander;
+                // The seat of the units no player owns has no monarch.
+                if (!name[0])
+                    continue;
                 const auto id = script.type_id(script.context, name);
                 if (!id || id >= static_cast<uint32_t>(env.def_count))
                     return false;
@@ -139,7 +170,7 @@ bool select_types(
             }
         } else {
             for (const auto& seat : game.players) {
-                if (!seat.occupied)
+                if (!seat.occupied || wild_seat(setup, seat))
                     continue;
                 const auto side = script.player_info(script.context, seat)->side;
                 const char* name = game.sides[side].commander;
@@ -288,6 +319,11 @@ bool select_types(
             *world.manager, world, {point[0], point[1], point[2]}, kind, delay
         );
     };
+    shots.calls.emit_smoke = [](void* owner, int32_t* point, int32_t) {
+        auto& state = match(owner);
+        if (state.spray.smoke)
+            spawn_shared_smoke(state, 1, {point[0], point[1], point[2]}, 0, 0, 0);
+    };
     shots.calls.point_inside_unit = [](void* owner, const KingdomsUnit& unit, const int32_t* live) {
         auto& state = match(owner);
         const auto* def = unit_definition(owner, unit);
@@ -370,10 +406,9 @@ bool select_types(
         if (!assets.shadow_gaf.empty())
             weapon.shadow = shadow_animation(state, assets);
         const auto geometry = [&](const std::string& name) {
-            const auto root = state.scripts.hooks.geometry(owner, name);
-            if (!root)
-                records::not_implemented("projectile geometry");
-            return root;
+            const auto& hooks = state.scripts.hooks;
+            const auto root = hooks.geometry(owner, name);
+            return root ? root : hooks.empty_geometry(owner, name);
         };
         if (!assets.model.empty())
             weapon.model = geometry(assets.model);
@@ -539,6 +574,34 @@ bool select_types(
             origin.piece = match_unit_ref(state, source);
             sim::combat::cob_emit_piece_burst(
                 origin, piece, static_cast<uint32_t>(flags), state.shot_env
+            );
+        };
+        services.attach =
+            [](void* context, KingdomsUnit& carrier, int32_t slot, int32_t piece, int32_t mode) {
+                auto& state = match(context);
+                if (!script_passenger(state, slot))
+                    return;
+                sim::movement::sim_link_carried_unit(
+                    state.game,
+                    state.walk.world.ground.carry.units,
+                    &carrier,
+                    match_unit_ref(state, carrier),
+                    static_cast<uint16_t>(slot),
+                    piece,
+                    mode,
+                    script_carry(state)
+                );
+            };
+        services.drop = [](void* context, KingdomsUnit& carrier, int32_t slot) {
+            auto& state = match(context);
+            if (!script_passenger(state, slot))
+                return;
+            sim::movement::sim_drop_carried_if_clear(
+                state.game,
+                state.walk.world.ground.carry.units,
+                match_unit_ref(state, carrier),
+                static_cast<uint16_t>(slot),
+                script_carry(state)
             );
         };
         services.commands.context = &sound;

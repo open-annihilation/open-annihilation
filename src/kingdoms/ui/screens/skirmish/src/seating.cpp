@@ -10,6 +10,7 @@
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/ui/language.hpp"
+#include "oa/ui/team_rules.hpp"
 
 #include <array>
 #include <cstdio>
@@ -137,6 +138,13 @@ const char* ComputerNames::next() {
 
 const char* ComputerNames::label(const char* key) const {
     return lists_->label(key);
+}
+
+std::string formatted_computer_name(std::string_view format, const char* player, uint8_t seat) {
+    namespace rules = oa::ui::team_rules;
+    char name[rules::computer_name_bytes + 1]{};
+    rules::format_computer_name(name, format, player, seat);
+    return name;
 }
 
 NameClick click_name(const KingdomsPlayer& seat) noexcept {

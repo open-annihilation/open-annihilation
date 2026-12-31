@@ -467,6 +467,7 @@ WriteGrant grant_for(const oamut::Manifest& manifest) {
     grant.features = declares(manifest, oamut::Layer::features);
     grant.sides = declares(manifest, oamut::Layer::sides);
     grant.tables = declares(manifest, oamut::Layer::tables);
+    grant.wild = declares(manifest, oamut::Layer::wild);
     return grant;
 }
 
@@ -4019,6 +4020,8 @@ bool unit_file_remainder(
         return true;
     if (iequals(folder, "anims") && iequals(remainder, "_gadget.gaf"))
         return true;
+    if (iequals(folder, "anims/buildpic") && iequals(remainder, ".jpg"))
+        return true;
     const auto digits_then = [](std::string_view text, std::string_view extension) {
         if (text.size() <= extension.size() ||
             !iequals(text.substr(text.size() - extension.size()), extension))
@@ -4411,6 +4414,7 @@ bool redirect_renamed_unit_files(
         if (shift.move_model)
             consider("objects3d/" + shift.asked + ".3DO");
         consider("anims/" + shift.asked + "_gadget.GAF");
+        consider("anims/buildpic/" + shift.asked + ".jpg");
         const auto probe_page = [&](const std::string& page) {
             const std::string gui = pages + "/" + shift.asked + page + ".GUI";
             const std::string anim = "anims/" + shift.asked + page + ".GAF";

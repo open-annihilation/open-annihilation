@@ -5,6 +5,7 @@
 | --- | --- |
 | Limit id | `limits.build-list-entries` |
 | Written as | `build-list-entries` under `limits` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Limits (`limits`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -79,6 +80,27 @@ units until it holds 31. Under `dynamic` the list keeps the first 1,024
 Both parameters are fixed. Only the profile sets them. No INI key and no
 registry value adjusts them.
 
+### Kingdoms
+
+Kingdoms has one parameter, `count`: the entries each builder's menu keeps, 1
+to 32. The menu is the player's as well as the computer players', so a shorter
+one leaves out the buttons past `count` and none of those units can be
+ordered. The entries kept are the first in the menu's own order, by the
+`Priority` of the files under `canbuild`. The menus of missions follow it too.
+
+Kingdoms refuses to load a builder with more than 32 entries, and `count` does
+not change that: `true`, `count: 32` and leaving the limit out play the same.
+
+```yaml
+limits:
+  build-list-entries: 12
+```
+
+### Tests
+
+`kingdoms-data-defs-canbuild` and the menu battle of
+`native-kingdoms-hack-battles` check Kingdoms' menus.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -111,6 +133,16 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 This limit takes no shorthand: write `true`, `false` or a parameter map.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `count` | `int` | entries | `1` to `32` | - | `32` | `32` | `fixed` | `sim` | - |
+
+A bare value sets `count`.
 
 ### Every parameter at its default
 

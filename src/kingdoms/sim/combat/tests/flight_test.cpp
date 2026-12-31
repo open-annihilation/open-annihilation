@@ -785,7 +785,7 @@ void check_idle() {
                 return;
             const auto& call = idle_calls[walk.next++];
             OA_CHECK(behavior == static_cast<oa_ref32>(call.arguments[0].buffer));
-            OA_CHECK(((&shot - walk.f.pool.shots) * 220) == call.arguments[1].offset);
+            OA_CHECK(((&shot - walk.f.pool.shots.data()) * 220) == call.arguments[1].offset);
         };
         sim_step_idle_shots(w.f.env, w.f.hooks);
         OA_CHECK(w.next == row.first_call + row.call_count);

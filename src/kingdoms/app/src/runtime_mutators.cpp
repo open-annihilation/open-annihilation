@@ -149,6 +149,32 @@ std::string check_saved_mod(
            ", which is not installed for this game. Start with that mod to load it.";
 }
 
+void play_by_profile(Setup& setup, const oa::data::mod_profile::ModProfile* profile) {
+    setup.mod_rules = profile ? profile->rules : oa::data::match_rules::MatchRules{};
+    setup.host_stays_watching = profile && profile->network.host_stays_as_watcher.enabled;
+    setup.saved_mod = played_mod_of(profile);
+    setup.commands.state.rules = &setup.mod_rules;
+    const bool gifts_count = !setup.mod_rules.economy.stats_exclude_shared_income.enabled;
+    setup.commands.state.sharing.gifts_count = gifts_count;
+    setup.session.gifts_count = gifts_count;
+    setup.structure_gifts.reset();
+    if (setup.mod_rules.sharing.structure_gift_rate_limit.enabled)
+        setup.structure_gifts = std::make_unique<oa::sim::structure_gifts::StructureGiftState>();
+    setup.feature_objects.airborne_wrecks_fall = setup.mod_rules.units.airborne_wrecks_fall.enabled;
+    if (const auto& pool = setup.mod_rules.weapons.projectile_pool; pool.enabled) {
+        const auto shots = static_cast<std::size_t>(pool.shots);
+        setup.larger_shots.assign(shots, {});
+        setup.shots.shots.larger = setup.larger_shots;
+        setup.hail_sprays.resize(shots);
+        setup.flames.resize(shots);
+        setup.waves.resize(shots);
+    }
+    if (profile && profile->kingdoms) {
+        setup.search_budget = profile->kingdoms->limits.path_search_budget;
+        setup.menu_entries = profile->kingdoms->limits.build_list_entries;
+    }
+}
+
 std::optional<oa::data::saves::SavedMod>
 played_mod_of(const oa::data::mod_profile::ModProfile* profile) {
     if (!profile)

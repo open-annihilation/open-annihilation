@@ -6,8 +6,11 @@
 // moment it creates the session, who each record leaves from and how they
 // are batched, pings and their echoes, probes and pings heard from their
 // sender, a joiner the host refuses, and presence records: whole to a reader
-// of them, and lost alone to a reader without them, as on OA 0.7.
+// of them, and lost alone to a reader without them, as on OA 0.7. In a
+// session that drops a silent machine, one that is busy building its world
+// still answers the host's pings.
 
+#include "oa/netgame/match/building_frames.hpp"
 #include "oa/netgame/match/packet_layer.hpp"
 #include "oa/netgame/match/session_lobby.hpp"
 #include "oa/netgame/presence.hpp"
@@ -15,6 +18,7 @@
 #include "oa/ui/frontend_multiplayer/connect.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -616,6 +620,69 @@ void a_reader_without_presence_records_ignores_one() {
     teardown();
 }
 
+// The client reports its loading screen's rows once and is then busy, as in
+// a long step of building its world. The host's ping timer elapses: the
+// client answers all the same, and goes on telling how far it has loaded.
+void a_machine_building_its_world_answers_pings() {
+    current_test = "a_machine_building_its_world_answers_pings";
+    auto host = std::make_unique<Machine>();
+    auto client = std::make_unique<Machine>();
+    setup(*host, 0, "hoster", "", 0xd1);
+    setup(*client, 1, "joiner", "", 0xf7);
+    host_and_join(*host, *client);
+
+    // From here each machine runs by the steady clock, on from the simulated time, and
+    // services itself alone.
+    for (auto* m : {host.get(), client.get()}) {
+        auto& own = *m->connection.host;
+        own.config.clock = {};
+        own.clock_origin -= static_cast<int64_t>(g_now_ms) - sock::host_now_ms(&own);
+        m->connection.pump_other = nullptr;
+    }
+    auto& engine = host->connection.host->engine;
+    LoadingPace pace{};
+    constexpr std::array<uint8_t, load_progress_rows> rows{100, 100, 100, 0, 0, 0};
+    {
+        // The session is without the keep-alive flag: the reports do the work alone.
+        BuildingFrames frames(client->connection, *client->game, pace);
+        frames.report(rows);
+        CHECK(!frames.runs_apart());
+    }
+    for (auto* m : {host.get(), client.get()})
+        m->connection.host->engine.desc.flags |= dplay::session_flag::keep_alive;
+    const auto progress_heard = [&] {
+        return host->connection.packets->traffic
+            .record_count[static_cast<uint8_t>(RecordType::load_progress)]
+                         [static_cast<uint8_t>(TrafficChannel::received)];
+    };
+    bool pinged = false;
+    bool answered = false;
+    {
+        BuildingFrames frames(client->connection, *client->game, pace);
+        const auto progress = frames.report(rows);
+        CHECK(frames.runs_apart());
+        const auto self = mp::slot_for_player_id(*client->lobby, client->connection.local_id);
+        CHECK(self >= 0 && progress[static_cast<std::size_t>(self)] == 50);
+
+        const auto start = std::chrono::steady_clock::now();
+        while ((!answered || progress_heard() < 3) && elapsed_ms(start) < kWaitLimitMs) {
+            // The first look starts the ping timer; it elapses once, with nothing heard since.
+            if (engine.ping_timer_running && !pinged) {
+                pinged = true;
+                engine.ping_due_at = sock::host_now_ms(host->connection.host);
+                for (auto& player : engine.players)
+                    player.chatter_count = 0;
+            }
+            sock::host_pump(host->connection.host, 5);
+            answered = answered || engine.message.command == dplay::command::ping_reply;
+            drain(*host);
+        }
+    }
+    CHECK(answered);
+    CHECK(progress_heard() >= 3);
+    teardown();
+}
+
 } // namespace
 
 int main() {
@@ -627,6 +694,7 @@ int main() {
     a_launched_host_admits_joiners_to_a_closed_game();
     a_presence_record_arrives_whole();
     a_reader_without_presence_records_ignores_one();
+    a_machine_building_its_world_answers_pings();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

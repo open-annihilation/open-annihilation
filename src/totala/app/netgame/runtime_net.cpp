@@ -45,6 +45,8 @@
 #include "oa/app/netgame/extension_api.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/campaign/campaign_file.hpp"
+#include "oa/formats/zip.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/defs/unit_header.hpp"
 #include "oa/data/limits.hpp"
@@ -198,6 +200,10 @@ constexpr uint32_t kLoopbackRoundPauseMs = 8;
 // play the same way every run, reads every record sent before the next
 // step instead (loopback_deliver), pausing this long between looks.
 constexpr uint32_t kTickPumpWaitMs = 0;
+// What machines tell each other by the clock, not by the tick (units' health,
+// allies' building queues), needs ticks that last as long as they do in play:
+// a check of it pauses this long after each, a tick at 30 a second rounded up.
+constexpr uint32_t kLoopbackPlayedTickMs = 34;
 constexpr std::chrono::microseconds kLoopbackDeliverPause{50};
 constexpr int32_t kLoopbackMoveDistance = 64 << 16;
 // The host commander fires at the ground this far ahead of it, within its
@@ -1483,6 +1489,23 @@ struct NetworkPlay::NetHost {
                 hear_remote_seat_chat(self(context).runtime_, sender, addressee, broadcast, line);
             };
         hooks.notice = notice;
+        hooks.identity_differs = [](void*,
+                                    const oa::netgame::IdentityDigest& own,
+                                    const oa::netgame::IdentityDigest& received,
+                                    bool lasting) {
+            std::fprintf(
+                stderr,
+                "network play: player %d has other units there than here at tick %u%s: "
+                "%d units, digest %08x; here %d, %08x\n",
+                received.player_slot + 1,
+                received.tick,
+                lasting ? ", and it lasts" : "",
+                received.live,
+                received.digest,
+                own.live,
+                own.digest
+            );
+        };
         hooks.translate_game_text = translate_text;
         hooks.rand15 = rand15;
         hooks.credit = [](void*, World* world, uint8_t to, bool metal, float amount) {
@@ -1519,6 +1542,11 @@ struct NetworkPlay::NetHost {
             [](void* context, uint8_t sender, const uint8_t* batch, std::size_t size) {
                 self(context).runtime_.receive_whiteboard_batch({batch, size}, sender);
             };
+        // ui.allied-build-queues: what an ally says of its queued buildings.
+        hooks.allied_queue =
+            [](void* context, uint8_t sender, const uint8_t* record, std::size_t size) {
+                self(context).net_->allied_queues.receive(sender, record, size);
+            };
         hooks.vote_shown =
             [](void* context, const nm::Vote& vote, uint8_t target, uint8_t, uint8_t) {
                 auto& play = self(context);
@@ -1554,7 +1582,8 @@ struct NetworkPlay::NetHost {
     // host's 0x08 at a client. The host queues its 0x08 as the battle room
     // closes; the loading screen's first frame sends it, so clients load
     // alongside the host. While the world is built no frame runs: the
-    // engine's load_progress hook keeps the connection alive meanwhile.
+    // engine's load_progress hook keeps the connection alive meanwhile, with a
+    // thread in a session that drops a silent machine (BuildingFrames).
     static void launch(NetworkPlay& play, mp::Lobby& lobby) {
         auto& state = *play.net_;
         if (!state.connected || !state.connection.in_session || lobby.game == nullptr ||
@@ -1765,17 +1794,29 @@ struct NetworkPlay::NetHost {
                 memory_seats.seats[seat_index].place = static_cast<int32_t>(seat_index);
             runtime.remember_brain_seats(oa::data::brain_library::Setup::multiplayer, memory_seats);
         }
-        runtime.bootstrap_match(
-            {.units_per_player = limit,
-             .place_commanders = false,
-             .defeat_allowed = !local_watcher,
-             .unit_filter = {&lobby.sync, verdicts ? mark_agreed_units : nullptr},
-             .multiplayer = true,
-             // The host's room starts from the run's limit; a joiner plays
-             // at the host's.
-             .run_unit_limit = state.hosting,
-             .unit_player_mask = unit_player_mask}
-        );
+        {
+            // Until the world stands, only the loading screen's work uses the connection.
+            nm::BuildingFrames frames(state.connection, *lobby.game, state.loading_pace);
+
+            struct Lend {
+                NetState& state;
+
+                ~Lend() { state.building_frames = nullptr; }
+            } lend{state};
+
+            state.building_frames = &frames;
+            runtime.bootstrap_match(
+                {.units_per_player = limit,
+                 .place_commanders = false,
+                 .defeat_allowed = !local_watcher,
+                 .unit_filter = {&lobby.sync, verdicts ? mark_agreed_units : nullptr},
+                 .multiplayer = true,
+                 // The host's room starts from the run's limit; a joiner plays
+                 // at the host's.
+                 .run_unit_limit = state.hosting,
+                 .unit_player_mask = unit_player_mask}
+            );
+        }
         // Other machines' computers, as the room showed them. This machine's
         // own are the brains the match just seated.
         runtime.keep_remote_played_brains(lobby);
@@ -1869,6 +1910,7 @@ struct NetworkPlay::NetHost {
         state.local_slot = local_slot;
         state.loading = true;
         state.active = true;
+        state.allied_queues.clear();
         state.pause_seen = false;
         state.finish_pending = false;
         state.stalled_player = nm::no_player_id;
@@ -2601,6 +2643,128 @@ struct NetworkPlay::NetHost {
     static void loopback_pump(NetworkPlay& play, uint32_t wait_ms) {
         if (play.net_->connection.opened)
             oa::netgame::sock::host_pump(play.net_->connection.host, wait_ms);
+    }
+
+    /// Checks that the joiner shows the host's units as the host last told
+    /// (ui.remote-health-sync), while its own copies stay as the game's
+    /// records leave them.
+    ///
+    /// The host begins a building beside the joiner's commander and builds
+    /// most of it at once: the joiner's nanoframe follows. Then the host
+    /// finishes it, and it loses and regains health there with no record of
+    /// the game's. Each change is made just after the building's full record
+    /// went out and has to show before the next one, which would bring it to
+    /// the joiner by itself. A failure throws std::runtime_error. With --snapshot the
+    /// joiner's picture is written there as each of the two stands.
+    ///
+    /// @param host The host.
+    /// @param joiner The joiner.
+    /// @param step Runs one networked tick on the host, and on the joiner too when passed true.
+    static void check_remote_health(
+        NetworkPlay& host, NetworkPlay& joiner, const std::function<void(bool peer_runs)>& step
+    ) {
+        const auto require = [](bool ok, const char* what) {
+            if (!ok)
+                throw std::runtime_error(std::string("remote health check: ") + what);
+        };
+        constexpr int32_t beside = 96;
+        constexpr float told_remaining = 0.25F;
+        constexpr int most_steps = 600;
+        constexpr int steps_past_record = 2; // the record goes out and is read
+        constexpr uint8_t weapon_kind = 1;
+        Runtime& viewer = joiner.runtime_;
+        auto& match = *host.runtime_.match_;
+        World& world = match.state();
+        World& copy_world = viewer.match_->state();
+        const uint16_t commander = local_commander(joiner);
+        const auto type = unit_type_named(world, "ARMSOLAR");
+        require(commander != 0 && type != 0, "no commander, or no building to make");
+        const auto& at = world.units[commander].position;
+        sim::unit_spawn::Request request{};
+        request.player = static_cast<uint8_t>(world.game.local_player_index);
+        request.type = type;
+        request.position = {
+            static_cast<uint32_t>(at.x + (beside << 16)),
+            static_cast<uint32_t>(at.y),
+            static_cast<uint32_t>(at.z)
+        };
+        request.state = 1;
+        const auto* made = match.create(request);
+        require(made != nullptr && made->unit != nullptr, "the host could not begin the building");
+        const auto unit = static_cast<uint16_t>(made->unit_index);
+        Unit& own = world.units[unit];
+        const Unit& copy = copy_world.units[unit];
+        const auto wait = [&](const auto& done, const char* what) {
+            for (int i = 0; i < most_steps && !done(); ++i) {
+                step(true);
+                SDL_Delay(1);
+            }
+            require(done(), what);
+        };
+        const uint16_t period = world.game.units_per_player;
+        const int32_t rotation_slot =
+            unit - world.game.players[world.game.local_player_index].base_unit_id;
+        const auto pass_full_record = [&] {
+            wait(
+                [&] {
+                    return oa::netgame::unit_state_full_record_slot(world.game.tick, period) ==
+                           rotation_slot;
+                },
+                "the building's full record did not come round"
+            );
+            for (int i = 0; i < steps_past_record; ++i)
+                step(true);
+        };
+        const auto wait_told = [&](const auto& done, const char* what) {
+            for (int i = steps_past_record + 1; i < period && !done(); ++i) {
+                step(true);
+                SDL_Delay(kLoopbackPlayedTickMs);
+            }
+            require(done(), what);
+        };
+        const auto picture = [&](const char* name) {
+            if (viewer.options_.snapshot.empty())
+                return;
+            copy_world.game.cursor_unit_id = unit;
+            viewer.centre_view_on(copy.position.x >> 16, copy.position.z >> 16);
+            viewer.render_match_surface();
+            write_ppm(viewer.options_.snapshot.parent_path() / name, viewer.surface_);
+        };
+        const auto& shared = viewer.match_->multiplayer;
+        wait([&] { return copy.type_index == type; }, "the building did not reach the joiner");
+        const auto most = static_cast<int16_t>(world_unit_def_of(&world, &own)->max_damage);
+        pass_full_record();
+        own.build_remaining = told_remaining;
+        own.health = static_cast<int16_t>(static_cast<float>(most) * (1.0F - told_remaining));
+        const float begun = copy.build_remaining;
+        wait_told(
+            [&] {
+                const auto shown = shared.shown_build_remaining(shared.context, unit);
+                return shown && std::abs(*shown - told_remaining) < 0.01F;
+            },
+            "the joiner does not show how far the building is"
+        );
+        require(copy.build_remaining == begun, "the joiner's own building progress changed");
+        picture("remote-health-building.ppm");
+        match.finish_unit(unit, unit);
+        wait([&] { return copy.build_remaining == 0.0F; }, "the end did not reach the joiner");
+        const auto shows = [&](int16_t health) {
+            return shared.shown_health(shared.context, unit).value_or(copy.health) == health;
+        };
+        auto& slot = match.world().slots[unit];
+        pass_full_record();
+        match.apply_damage_event(slot, nullptr, static_cast<int16_t>(most / 2), weapon_kind, 0);
+        const int16_t hurt = own.health;
+        wait_told([&] { return shows(hurt); }, "the joiner does not show the damage");
+        picture("remote-health-hurt.ppm");
+        pass_full_record();
+        own.health = most;
+        wait_told([&] { return shows(most); }, "the joiner does not show the repair");
+        picture("remote-health-repaired.ppm");
+        copy_world.game.cursor_unit_id = 0;
+        std::cout << "remote health check: the joiner showed a building " << told_remaining
+                  << " unbuilt, then " << hurt << " and " << most << " health, by "
+                  << joiner.net_->net->remote_health_applied << " records\n";
     }
 
     // A networked tick pushed out at once; the paced flush of real play
@@ -4576,11 +4740,70 @@ void NetworkPlay::net_bind_multiplayer() {
                                         }});
 }
 
+namespace {
+
+/// Names the rules archive the game runs on, with its checksum (network.version-reports).
+///
+/// The archive is read once for each path, size and time of change.
+///
+/// @param assets the asset store
+/// @param profile the mod profile, or null for the base game
+/// @return the archive; no name when it is not mounted
+oa::netgame::VersionArchive
+version_archive(const oa::AssetStore& assets, const oa::data::mod_profile::ModProfile* profile) {
+    const std::string wanted = profile != nullptr
+                                   ? profile->layout.revision_archive
+                                   : oa::data::mod_profile::Layout{}.revision_archive;
+    const std::filesystem::path* found = nullptr;
+    for (const auto& path : assets.mount_paths())
+        if (oa::same_archive_file_name(oa::platform::path_to_utf8(path.filename()), wanted))
+            found = &path;
+    if (found == nullptr)
+        return {};
+    static std::filesystem::path read_path;
+    static uint64_t read_size = 0;
+    static std::filesystem::file_time_type read_time{};
+    static uint32_t read_crc = 0;
+    std::error_code failed;
+    const auto size = std::filesystem::file_size(*found, failed);
+    const auto time = failed ? read_time : std::filesystem::last_write_time(*found, failed);
+    if (failed)
+        return {};
+    if (*found != read_path || size != read_size || time != read_time) {
+        std::ifstream file(*found, std::ios::binary);
+        std::vector<uint8_t> piece(size_t{1} << 16);
+        uint32_t crc = 0;
+        while (file) {
+            file.read(
+                reinterpret_cast<char*>(piece.data()), static_cast<std::streamsize>(piece.size())
+            );
+            crc =
+                oa::formats::zip::crc32_of({piece.data(), static_cast<size_t>(file.gcount())}, crc);
+        }
+        if (!file.eof())
+            return {};
+        read_path = *found;
+        read_size = size;
+        read_time = time;
+        read_crc = crc;
+    }
+    oa::netgame::VersionArchive archive{};
+    oa::base::text::copy_terminated(archive.name, wanted);
+    archive.crc = read_crc;
+    return archive;
+}
+
+} // namespace
+
 void NetworkPlay::bind_profile_rules() {
     const auto rules = runtime_wire_rules(runtime_);
     if (net_ && net_->connected)
         nm::net_connection_set_rules(&net_->connection, rules);
     mp::multiplayer_bind_wire_rules(rules, kProgramLine);
+    mp::multiplayer_bind_version_archive(
+        rules.version_reports ? version_archive(runtime_.assets_, runtime_.mod_profile())
+                              : oa::netgame::VersionArchive{}
+    );
     const uint8_t buttons = view_rules::lobby_button_bits(runtime_.ui_rules());
     mp::multiplayer_bind_lobby_buttons(buttons);
     const auto* profile = runtime_.mod_profile();
@@ -4730,6 +4953,7 @@ void NetworkPlay::net_frame() {
         state.speed_seen = game.requested_speed;
     }
     share_cameras();
+    share_queued_sites();
     if (sim_paused)
         nm::net_match_paused_frame(state.net.get());
     // ui.whiteboard: the marks drawn here since the last frame go to the
@@ -4761,6 +4985,63 @@ void NetworkPlay::share_cameras() {
             match.recorder.camera_y[slot],
         };
     runtime_.take_reported_cameras(reported);
+}
+
+void NetworkPlay::share_queued_sites() {
+    auto& state = *net_;
+    const auto& world = runtime_.match_->state();
+    const auto& game = world.game;
+    const uint8_t local = game.local_player_index;
+    if (!runtime_.ui_rules().allied_build_queues.enabled ||
+        state.net->rules.private_channel != oa::netgame::PrivateChannel::sub_id_dispatch ||
+        local >= OA_PLAYER_COUNT)
+        return;
+    const auto& player = game.players[local];
+    using oa::netgame::AlliedQueues;
+    AlliedQueues::Step turn{};
+    turn.now_ms = lag_guard_clock_ms();
+    turn.wanted = runtime_.allied_sites_shown();
+    turn.paused = (game.sim_run_flags & nm::run_flag_paused) != 0;
+    if (!nm::match_slot_watcher(&world, local))
+        for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
+            const auto& ally = game.players[slot];
+            if (slot != local && ally.in_use != 0 && ally.status == OA_PLAYER_STATUS_MIRRORED &&
+                ally.alliance[local] != 0 && player.alliance[slot] != 0 &&
+                !nm::match_slot_watcher(&world, slot))
+                turn.allies[slot] = ally.player_id;
+        }
+    const auto whole = [](int32_t fixed) { return static_cast<uint16_t>(fixed >> 16); };
+    state.allied_queues.step(
+        turn,
+        [&](std::vector<oa::netgame::QueuedSite>& out) {
+            for (const auto& site : runtime_.queued_building_sites())
+                out.push_back(
+                    {whole(site.position.x),
+                     whole(site.position.z),
+                     whole(site.position.y),
+                     site.type_index,
+                     site.facing}
+                );
+        },
+        [&](uint32_t to, std::span<const uint8_t> record) {
+            return nm::net_match_send(
+                state.net.get(), player.player_id, to, record.data(), record.size()
+            );
+        }
+    );
+    std::vector<oa::ui::hud::SharedSite> sites;
+    const auto fixed = [](uint16_t pixels) {
+        return static_cast<int32_t>(static_cast<uint32_t>(pixels) << 16);
+    };
+    for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot)
+        for (const auto& site : state.allied_queues.sites(slot))
+            sites.push_back(
+                {site.type_index,
+                 slot,
+                 site.facing,
+                 {fixed(site.across), fixed(site.height), fixed(site.down)}}
+            );
+    runtime_.take_allied_sites(std::move(sites));
 }
 
 bool NetworkPlay::net_match_active() const {
@@ -4895,6 +5176,8 @@ void NetworkPlay::net_leave() {
     // What the match's route batches did here, for whoever reads the run's output.
     if (state.net->rules.route_batches)
         std::cout << "network play: " << nm::net_match_route_batch_line(state.net.get()) << "\n";
+    if (state.net->rules.commander_state || state.net->rules.identity_digest)
+        std::cout << "network play: " << nm::net_match_unit_check_line(state.net.get()) << "\n";
     if (runtime_.match_)
         nm::net_connection_finish(&state.connection, &runtime_.match_->state().game);
     state.active = false;
@@ -6529,6 +6812,67 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
             whiteboard_batches = joiner_play.net_->net->whiteboard_batches;
             whiteboard_drawn = true;
         };
+        // ui.allied-build-queues: once the alliance goes both ways, a building
+        // the host's commander has queued is told to the joiner while the
+        // joiner holds Shift, and is gone there once the order is.
+        const auto shows_sites = [](const Runtime& side) {
+            return side.ui_rules().allied_build_queues.enabled;
+        };
+        const bool tells_sites =
+            shows_sites(runtime_) && shows_sites(joiner) &&
+            net_->net->rules.private_channel == oa::netgame::PrivateChannel::sub_id_dispatch;
+        const auto tell_queued_site = [&] {
+            auto& joiner_players = joiner_play.net_->net->world->game.players;
+            const auto ally_back = [&](uint8_t value) {
+                panel_world.game.players[panel_client_slot].alliance[panel_host_slot] = value;
+                joiner_players[joiner_local.index].alliance[client_host_slot] = value;
+            };
+            const auto told = [&](std::size_t count) {
+                LoopbackWait wait;
+                while (joiner.allied_sites_.size() != count) {
+                    if (!wait.next_round())
+                        return false;
+                    share_queued_sites();
+                    joiner_play.share_queued_sites();
+                    run_both(1);
+                    SDL_Delay(kLoopbackPlayedTickMs);
+                }
+                return true;
+            };
+            const auto& at = panel_world.units[host_commander].position;
+            const oa::sim::ground_orders::Point here{at.x, at.y, at.z};
+            const oa::sim::ground_orders::Point site{at.x + (320 << 16), at.y, at.z};
+            ally_back(1);
+            uint16_t building = 0;
+            for (uint32_t type = 1; type < panel_world.unit_def_count && building == 0; ++type)
+                if (field_text(
+                        panel_world.unit_defs[type].unit_name,
+                        sizeof panel_world.unit_defs[type].unit_name
+                    ) == "ARMSOLAR")
+                    building = static_cast<uint16_t>(type);
+            require(building != 0, "the install has no ARMSOLAR to queue");
+            runtime_.match_->issue_mobile_build(host_commander, building, site, false);
+            run_both(8);
+            require(joiner.allied_sites_.empty(), "sites were told while nobody looked at them");
+            joiner.shift_held_by_check_ = true;
+            require(told(1), "the host's queued building did not reach the joiner");
+            const auto shown = joiner.allied_sites_.front();
+            const auto own = runtime_.queued_building_sites();
+            require(
+                own.size() == 1 && shown.type_index == own[0].type_index &&
+                    shown.owner == client_host_slot && shown.facing == own[0].facing &&
+                    shown.position.x >> 16 == own[0].position.x >> 16 &&
+                    shown.position.y >> 16 == own[0].position.y >> 16 &&
+                    shown.position.z >> 16 == own[0].position.z >> 16,
+                "the joiner holds another site than the host queued"
+            );
+            runtime_.match_->issue_ground_move(host_commander, here, false);
+            require(told(0), "the host's site stayed with the joiner after its order was gone");
+            joiner.shift_held_by_check_ = false;
+            ally_back(0);
+            std::cout << "net loopback check: the joiner was told the building its ally queued, "
+                         "and its end\n";
+        };
         for (const uint8_t allied : {uint8_t{1}, uint8_t{0}}) {
             const auto result = oa::ui::hud::allies_panel_click(
                 panel_world, ally_control, no_controls, events, panels
@@ -6556,6 +6900,8 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
             );
             if (whiteboard)
                 draw_on_whiteboard(allied);
+            if (allied != 0 && tells_sites)
+                tell_queued_site();
         }
         if (whiteboard)
             std::cout << "net loopback check: the host's whiteboard marks reached the allied "
@@ -6992,6 +7338,8 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     check_console_session_cheats(joiner, session_step);
     runtime_.check_console_network_takeover(joiner, session_step);
     check_console_network_session(joiner, session_step);
+    if (net_->net->rules.remote_health && !watching)
+        NetHost::check_remote_health(*this, joiner_play, session_step);
     if (watching) {
         // The opponent check passes over a watcher, so the host wins at once.
         require(

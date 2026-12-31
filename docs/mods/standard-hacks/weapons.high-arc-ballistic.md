@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `weapons.high-arc-ballistic` |
+| Games | Total Annihilation |
 | Area | Weapons (`weapons`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |

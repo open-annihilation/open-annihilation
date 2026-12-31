@@ -32,13 +32,16 @@ oa_add_module_library(oa-kingdoms-sim-orders
   src/order_reach.cpp
   src/construction_orders.cpp
   src/seat_orders.cpp
+  src/site_kickout.cpp
   src/order_pieces.cpp
   src/seat_grids.cpp
   src/command_dispatch.cpp
   PUBLIC
+    oa::data::match_rules
     oa::kingdoms::core::unit
     oa::kingdoms::core::game
     oa::kingdoms::sim::core_effect
+    oa::data::match_rules oa-sim-factory-controls oa-sim-site-clearing
     oa::data::save_bank
     oa::kingdoms::core::combat
     oa::kingdoms::sim::map
@@ -69,6 +72,8 @@ if(BUILD_TESTING)
   oa_add_module_test(kingdoms-sim-orders tests/layout_test.cpp
     PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
   oa_add_module_test(kingdoms-sim-orders-ground-orders tests/ground_orders_test.cpp
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  oa_add_module_test(kingdoms-sim-orders-site-kickout tests/site_kickout_test.cpp
     PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
   oa_add_module_test(kingdoms-sim-orders-chase-orders tests/chase_orders_test.cpp
     PRIVATE oa-kingdoms-sim-orders oa::kingdoms::sim::combat oa::base::game_math oa-test-support

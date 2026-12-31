@@ -66,7 +66,7 @@ struct LoadedGeometry {
     oa_ref32 root{};
     int32_t height{};
     std::vector<uint8_t> bytes;
-    std::string path{};   ///< the file it was packed from
+    std::string path{};   ///< the file it was packed from, empty for the piece with nothing to draw
     SourceModel source{}; ///< the decoded model, once a frame has to name it
     PreparedMesh mesh{};
     /// The models installed graphics packs gave in its place, each kept once made.
@@ -186,6 +186,21 @@ void bind_model_textures(
     const oa::present::GameRenderProfile& profile,
     std::string_view name,
     std::string_view path
+);
+
+/// Keeps a model of one piece with nothing to draw under a name whose own file cannot be read.
+/// @param[in,out] game match containing the texture table and playback list
+/// @param[in,out] cache match storage
+/// @param files texture archives in directory order
+/// @param profile the game's rules, as bind_model_textures takes them
+/// @param name model name used as the cache key
+/// @return root byte slot of the model, or of the one the cache already holds
+[[nodiscard]] oa_ref32 empty_unit_geometry(
+    KingdomsGame& game,
+    ModelCache& cache,
+    const TextureFiles& files,
+    const oa::present::GameRenderProfile& profile,
+    std::string_view name
 );
 
 /// Returns a texture's frames as a recorded frame names them.

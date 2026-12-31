@@ -21,6 +21,7 @@
 namespace {
 
 using oa::kingdoms::KingdomsPlayer;
+using oa::kingdoms::KingdomsPlayerPool;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::sim::orders::AreaKind;
@@ -1184,7 +1185,83 @@ void check_leash_and_cross() {
     OA_CHECK(item.spec.count == 2);
 }
 
+/// Builder Patrol: a patrolling builder heals what it finds and clears nothing. With the options on
+/// it looks for what its standing move order names, and clears only while mana is low. With the
+/// thresholds on it saves mana below the share the profile sets.
+void check_patrol_work() {
+    using oa::data::match_rules::MatchRules;
+    using Hold = oa::data::match_rules::OrdersConPatrolGuardOptionsPatrolHoldPosition;
+    enum class Did : uint8_t { nothing, healed, cleared };
+    constexpr uint32_t heal_command = 8, clear_command = 12;
+    static KingdomsPlayerPool pool;
+    const auto patrolled = [&](const MatchRules& rules, float mana, bool patient) {
+        World item{};
+        bind(item);
+        pool.level = mana;
+        pool.cap = 100.0f;
+        item.env.rules.match = &rules;
+        item.env.hooks.pool_of = [](void*, const KingdomsPlayer&) -> const KingdomsPlayerPool* {
+            return &pool;
+        };
+        item.env.hooks.find_feature = [](void*, KingdomsUnit&, int32_t radius, int32_t* at) {
+            at[0] = radius;
+            return 1;
+        };
+        KingdomsPlayer seat{};
+        seat.allied[0] = 1;
+        item.player = &seat;
+        KingdomsUnit unit{}, hurt{};
+        unit.motion = 1;
+        unit.seat = 1;
+        hurt.seat = 1;
+        item.park_count = patient ? 1 : 0;
+        item.park_listed[0] = &hurt;
+        item.random_state = 1;
+        item.choose_byte = 9;
+        KingdomsUnitDef definition{};
+        definition.sight_distance = 2;
+        definition.capability_flags = OA_KINGDOMS_CAP_BUILDER | OA_KINGDOMS_CAP_CAN_RECLAIM;
+        KingdomsOrder order{};
+        order.state = 3;
+        const int32_t result =
+            oa::kingdoms::sim::orders::sim_order_park(item.env, unit, definition, order, 0);
+        if (item.queued == 0) {
+            OA_CHECK(result == 2);
+            return Did::nothing;
+        }
+        OA_CHECK(result == 3 && order.state == 1);
+        OA_CHECK(item.choose_code == heal_command || item.choose_code == clear_command);
+        return item.choose_code == heal_command ? Did::healed : Did::cleared;
+    };
+    constexpr float low = 10.0f, plenty = 90.0f;
+    const MatchRules plain{};
+    OA_CHECK(patrolled(plain, low, true) == Did::healed);
+    OA_CHECK(patrolled(plain, low, false) == Did::nothing);
+
+    MatchRules both{};
+    both.orders.con_patrol_guard_options.enabled = true;
+    OA_CHECK(patrolled(both, low, true) == Did::healed);
+    OA_CHECK(patrolled(both, low, false) == Did::cleared);
+    OA_CHECK(patrolled(both, plenty, false) == Did::nothing);
+
+    MatchRules clearing = both;
+    clearing.orders.con_patrol_guard_options.patrol_hold_position = Hold::reclaim_only;
+    OA_CHECK(patrolled(clearing, low, true) == Did::cleared);
+    MatchRules healing = both;
+    healing.orders.con_patrol_guard_options.patrol_hold_position = Hold::assist_only;
+    OA_CHECK(patrolled(healing, low, false) == Did::nothing);
+
+    MatchRules saving = both;
+    saving.orders.patrol_reclaim_thresholds.enabled = true;
+    saving.orders.patrol_reclaim_thresholds.mana_percent = 50;
+    constexpr float forty = 40.0f;
+    OA_CHECK(patrolled(both, forty, true) == Did::healed);
+    OA_CHECK(patrolled(saving, forty, true) == Did::cleared);
+    OA_CHECK(patrolled(saving, plenty, true) == Did::healed);
+}
+
 void check_paralyze_and_park() {
+    check_patrol_work();
     World item{};
     bind(item);
     KingdomsUnit unit{};

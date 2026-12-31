@@ -5,6 +5,7 @@
 
 #include "stored_words.hpp"
 
+#include "oa/data/mod_profile.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/ui/kit/layout.hpp"
 
@@ -1164,6 +1165,36 @@ const RetiredRenderer* move_retired_renderer(oa::platform::preferences::Values& 
 const RetiredRenderer* noted_retired_renderer(const oa::platform::preferences::Values& values) {
     const auto found = values.find(std::string{key::renderer_note});
     return found == values.end() ? nullptr : retired_renderer(found->second);
+}
+
+ExplosionFlash
+explosion_flash_drawn(const oa::data::mod_profile::UiRules& ui, ExplosionFlash player) noexcept {
+    // Each level by its strength, so that the lower one wins.
+    const auto strength = [](ExplosionFlash level) {
+        switch (level) {
+        case ExplosionFlash::off:
+            return 0;
+        case ExplosionFlash::reduced:
+            return 1;
+        case ExplosionFlash::full:
+            break;
+        }
+        return 2;
+    };
+    ExplosionFlash designed = ExplosionFlash::full;
+    if (ui.explosion_flash.enabled) {
+        switch (ui.explosion_flash.level) {
+        case mod_profile::UiExplosionFlashLevel::off:
+            designed = ExplosionFlash::off;
+            break;
+        case mod_profile::UiExplosionFlashLevel::reduced:
+            designed = ExplosionFlash::reduced;
+            break;
+        case mod_profile::UiExplosionFlashLevel::full:
+            break;
+        }
+    }
+    return strength(designed) < strength(player) ? designed : player;
 }
 
 bool forget_renderer_note(oa::platform::preferences::Values& values) {

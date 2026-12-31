@@ -52,6 +52,21 @@ constexpr std::size_t kSidesChecked = 2;
 // Rows each bar shows of its art.
 constexpr int kBarRows = 32;
 
+// Where the resource panel is put to read its background, in source pixels:
+// over ground near the player's commander, which it sees as the match starts.
+constexpr int kPanelX = 400;
+constexpr int kPanelY = 320;
+
+// The columns read of a row of the panel.
+constexpr int kPanelColumnsRead = 24;
+
+// A place in the panel left of the colour square and over the metal amount.
+constexpr int kPanelEmptyX = 4;
+constexpr int kPanelEmptyY = 4;
+
+// The panel's row just under its energy bar.
+constexpr int kPanelEnergyEdgeY = 23;
+
 // Failures reported in full; the rest are counted.
 constexpr std::size_t kReportedFailures = 40;
 
@@ -206,6 +221,67 @@ void Runtime::check_clock_line_room(
         failed(label + ": the game time did not come back with +clock off");
 }
 
+void Runtime::check_resource_panel_background(
+    const std::string& label, const std::function<void(std::string)>& failed
+) {
+    namespace hud = oa::ui::hud;
+    if (!ui_rules().resource_panel.enabled)
+        return;
+    const auto panel = resource_panel_;
+    const auto shared = shared_views_;
+    const auto chosen = view_settings_.panel_background;
+    resource_panel_.x = kPanelX;
+    resource_panel_.y = kPanelY;
+    shared_views_.shares_position[hud::kResourcePanelFirstSlot] = true;
+    if (resource_panel_rows_shown().count != 1)
+        failed(label + ": the resource panel does not list the one ally");
+    renderer::Surface frame;
+    // How many of a row's columns are black, from a place in the panel.
+    const auto black_columns = [&](int x, int y) {
+        int black = 0;
+        for (int column = 0; column < kPanelColumnsRead; ++column) {
+            const auto at = oa::ui::display_layout::source_to_canvas(
+                match_layout_, kPanelX + x + column, kPanelY + y
+            );
+            const auto* pixel = frame.rgb.data() + (static_cast<std::size_t>(at.y) * frame.width +
+                                                    static_cast<std::size_t>(at.x)) *
+                                                       3U;
+            black += pixel[0] == 0 && pixel[1] == 0 && pixel[2] == 0 ? 1 : 0;
+        }
+        return black;
+    };
+
+    struct Choice {
+        view_rules::PanelBackground background;
+        const char* name;
+        bool ground; ///< the empty place is black
+        bool edge;   ///< the row under the energy bar is black
+    };
+    using enum view_rules::PanelBackground;
+    for (const auto& choice :
+         {Choice{none, "None", false, true},
+          Choice{text, "Text", false, false},
+          Choice{solid, "Solid", true, true}}) {
+        view_settings_.panel_background = choice.background;
+        render_match_surface();
+        compose_match_frame(frame);
+        const int ground = black_columns(kPanelEmptyX, kPanelEmptyY);
+        const int edge = black_columns(hud::kResourcePanelBarX, kPanelEnergyEdgeY);
+        if ((ground == kPanelColumnsRead) != choice.ground ||
+            (edge == kPanelColumnsRead) != choice.edge)
+            failed(
+                label + ": with Resource bar background " + choice.name + ", " +
+                std::to_string(ground) + " of " + std::to_string(kPanelColumnsRead) +
+                " columns of the panel's empty place and " + std::to_string(edge) +
+                " under its energy bar are black"
+            );
+    }
+    resource_panel_ = panel;
+    shared_views_ = shared;
+    view_settings_.panel_background = chosen;
+    render_match_surface();
+}
+
 void Runtime::check_match_bars() {
     if (sdl_.renderer == nullptr || sdl_.window == nullptr)
         throw std::runtime_error("match bars check: needs the SDL renderer");
@@ -267,6 +343,9 @@ void Runtime::check_match_bars() {
                 throw std::runtime_error("match bars check: could not size the match to " + label);
             render_match_surface();
             check_clock_line_room(label, failed);
+            // The choice does not depend on the window's shape.
+            if (window == kWindowSizes.front())
+                check_resource_panel_background(label, failed);
             const int left = match_layout_.left;
             const int columns = match_layout_.bar_columns();
 

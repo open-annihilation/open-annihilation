@@ -676,6 +676,30 @@ void test_build_effect_lag() {
 // An unfinished unit's bands and outline take its owner's team's ramp, step
 // for step, in its picture and in the draw described for the other renderers,
 // and the game's greens without the ramps.
+// An unfinished unit another machine tells of is drawn as far built as told
+// (ModelRenderer::shown_builds), as one that far built itself is; another
+// unit's entry changes nothing.
+void test_build_effect_at_a_shown_progress() {
+    const auto drawn = [](float own, std::optional<float> shown, uint16_t offset) {
+        Scene scene;
+        scene.unit->build_remaining = own;
+        std::vector<ModelRenderer::ShownBuild> builds;
+        if (shown)
+            builds.push_back({static_cast<uint16_t>(scene.unit->id + offset), *shown});
+        scene.renderer.shown_builds = builds;
+        CHECK(prepare_model_image(scene.renderer, scene.ref(), false, pass_all_pieces));
+        const auto& image = scene.state.image.sprite;
+        CHECK(apply_build_effect(scene.renderer, scene.state.image.sprite, scene.ref()));
+        const auto* pixels = static_cast<const uint8_t*>(image.data);
+        return std::vector<uint8_t>(
+            pixels, pixels + static_cast<std::size_t>(image.width) * image.height
+        );
+    };
+    CHECK(drawn(0.9F, 0.2F, 0) == drawn(0.2F, std::nullopt, 0));
+    CHECK(drawn(0.9F, 0.2F, 1) == drawn(0.9F, std::nullopt, 0));
+    CHECK(drawn(0.9F, std::nullopt, 0) != drawn(0.2F, std::nullopt, 0));
+}
+
 void test_build_effect_in_team_colours() {
     constexpr uint8_t owner = 2;
     constexpr uint8_t team = 3;
@@ -1527,6 +1551,7 @@ int main(int argc, char** argv) {
     test_build_pulse_frame_rate();
     test_build_pulse_rate();
     test_build_effect_lag();
+    test_build_effect_at_a_shown_progress();
     test_build_effect_in_team_colours();
     test_shift_threshold();
     test_piece_changes();

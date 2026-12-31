@@ -3,7 +3,8 @@
 
 // describe_oamap and check_map_fit. The manifest is read in package use.
 // Each target is the store the game would build, and each map is mounted
-// from the pack for that check alone.
+// from the pack for that check alone. A Kingdoms pack is checked against the
+// game without its expansion and with it.
 
 #include "check_map.hpp"
 
@@ -11,18 +12,24 @@
 #include "oa/app/profile_data_layout.hpp"
 #include "oa/app/package_install/origin.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/data/content_bundles.hpp"
+#include "oa/data/limits.hpp"
 #include "oa/data/map_fit/map_fit.hpp"
+#include "oa/data/map_pack/campaign.hpp"
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/zip/stream.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -57,9 +64,10 @@ struct TargetOutcome {
     map_fit::Fit fit{}; ///< the rules it broke; empty when it fits
 };
 
-/// One map and the targets it was checked against, in order.
+/// One map, or the pack's campaign, and the targets it was checked against, in
+/// order.
 struct MapOutcome {
-    map_pack::MapEntry map{};             ///< the manifest entry
+    map_pack::MapEntry map{};             ///< the manifest entry; empty for a campaign
     std::vector<TargetOutcome> targets{}; ///< one per target that was reached
 };
 
@@ -290,23 +298,33 @@ bool read_pack_manifest(
     return false;
 }
 
-/// Writes requires.base and requires.engine when the manifest has them.
+/// Writes requires.base, requires.engine and requires.mod when the manifest
+/// has them.
 ///
 /// @param manifest the manifest
 /// @param json the object; null writes text
 /// @param[in,out] output receives the text when `json` is null
 void write_requires(const map_pack::Manifest& manifest, json::JsonWriter* json, Output& output) {
-    if (manifest.requires_base.empty() && manifest.requires_engine.empty())
+    if (manifest.requires_base.empty() && manifest.requires_engine.empty() &&
+        manifest.requires_mod.id.empty())
         return;
     if (json == nullptr) {
         write_line(output, "requires.base", manifest.requires_base);
         write_line(output, "requires.engine", manifest.requires_engine);
+        write_line(output, "requires.mod", manifest.requires_mod.id);
         return;
     }
     json->key("requires");
     json->begin_object();
     write_text(*json, "base", manifest.requires_base);
     write_text(*json, "engine", manifest.requires_engine);
+    if (!manifest.requires_mod.id.empty()) {
+        json->key("mod");
+        json->begin_object();
+        write_text(*json, "id", manifest.requires_mod.id);
+        write_text(*json, "name", manifest.requires_mod.name);
+        json->end_object();
+    }
     json->end_object();
 }
 
@@ -428,6 +446,68 @@ void write_fit_line(
         output.out << "  " << map_fit::describe(failure) << '\n';
 }
 
+/// Writes the compatible and failures members of one map or campaign.
+///
+/// @param[in,out] writer the map's or the campaign's object
+/// @param targets the results
+void write_targets(json::JsonWriter& writer, const std::vector<TargetOutcome>& targets) {
+    writer.key("compatible");
+    writer.begin_object();
+    for (const TargetOutcome& target : targets) {
+        if (!target.checked)
+            continue;
+        writer.key(target.key);
+        writer.boolean(target.fit.fits());
+    }
+    writer.end_object();
+    writer.key("failures");
+    writer.begin_object();
+    for (const TargetOutcome& target : targets) {
+        if (!target.checked || target.fit.fits())
+            continue;
+        writer.key(target.key);
+        writer.begin_array();
+        for (const map_fit::Failure& failure : target.fit.failures) {
+            writer.begin_object();
+            writer.key("rule");
+            writer.string(rule_id(failure.rule));
+            writer.key("subject");
+            writer.string(failure.subject);
+            writer.key("detail");
+            writer.string(failure.detail);
+            writer.end_object();
+        }
+        writer.end_array();
+    }
+    writer.end_object();
+}
+
+/// Writes the campaign member.
+///
+/// @param[in,out] writer the object
+/// @param campaign the campaign
+/// @param outcome its results
+void write_campaign(
+    json::JsonWriter& writer, const map_pack::Campaign& campaign, const MapOutcome& outcome
+) {
+    writer.key("campaign");
+    writer.begin_object();
+    write_text(writer, "title", campaign.title);
+    write_text(writer, "picture", campaign.picture);
+    writer.key("missions");
+    writer.begin_array();
+    for (const map_pack::Mission& mission : campaign.missions) {
+        writer.begin_object();
+        write_text(writer, "title", mission.title);
+        write_text(writer, "side", mission.side);
+        write_text(writer, "difficulty", map_pack::difficulty_word(mission.difficulty));
+        writer.end_object();
+    }
+    writer.end_array();
+    write_targets(writer, outcome.targets);
+    writer.end_object();
+}
+
 /// Writes the maps member.
 ///
 /// @param[in,out] writer the object
@@ -450,38 +530,110 @@ void write_maps(
         writer.key("size");
         writer.string(map.size);
         write_text(writer, "preview", map.preview);
-        writer.key("compatible");
-        writer.begin_object();
-        for (const TargetOutcome& target : outcome.targets) {
-            if (!target.checked)
-                continue;
-            writer.key(target.key);
-            writer.boolean(target.fit.fits());
-        }
-        writer.end_object();
-        writer.key("failures");
-        writer.begin_object();
-        for (const TargetOutcome& target : outcome.targets) {
-            if (!target.checked || target.fit.fits())
-                continue;
-            writer.key(target.key);
-            writer.begin_array();
-            for (const map_fit::Failure& failure : target.fit.failures) {
-                writer.begin_object();
-                writer.key("rule");
-                writer.string(rule_id(failure.rule));
-                writer.key("subject");
-                writer.string(failure.subject);
-                writer.key("detail");
-                writer.string(failure.detail);
-                writer.end_object();
-            }
-            writer.end_array();
-        }
-        writer.end_object();
+        write_targets(writer, outcome.targets);
         writer.end_object();
     }
     writer.end_array();
+}
+
+/// What one target's store is checked with.
+struct StoreCheck {
+    const oa::data::defs::DataLayout& layout; ///< the target's data layout
+    map_fit::TerrainVersions versions{};      ///< the terrain versions its game accepts
+    std::string_view key{};                   ///< the target's catalogue key
+    bool required{};                          ///< a map that does not fit it refuses the pack
+};
+
+/// One thing a target's store is asked about: the files mounted for it and
+/// the check made while they are.
+struct Subject {
+    std::string name{};                                            ///< what the lines call it
+    std::vector<oa::PackLayerFile> files{};                        ///< the files it is mounted with
+    std::function<map_fit::Fit(const map_fit::MapFiles&)> check{}; ///< the check
+};
+
+/// Mounts each map, or the campaign, on a target's store in turn and records
+/// its result.
+///
+/// @param store the target, with its archives mounted
+/// @param check what the store is checked with
+/// @param pack the pack's file
+/// @param label the mounted layer's name
+/// @param manifest the manifest
+/// @param[in,out] maps receives each map's result for this target
+/// @param json null when the lines are written as the maps are checked
+/// @param[in,out] output receives those lines
+/// @param[in,out] problems receives one sentence for each map that does not
+///        fit a required target
+void check_store(
+    oa::AssetStore& store,
+    const StoreCheck& check,
+    const fs::path& pack,
+    const std::string& label,
+    const map_pack::Manifest& manifest,
+    std::vector<MapOutcome>& maps,
+    const json::JsonWriter* json,
+    Output& output,
+    std::vector<std::string>& problems
+) {
+    const map_fit::GameNames names = map_fit::collect_game_names(store, check.layout);
+    std::vector<Subject> subjects;
+    if (manifest.campaign) {
+        subjects.push_back(
+            {manifest.id,
+             map_fit::campaign_layer_files(manifest),
+             [&](const map_fit::MapFiles& files) {
+                 return map_fit::check_campaign(store, names, files, manifest, check.layout);
+             }}
+        );
+    }
+    for (const map_pack::MapEntry& map : manifest.maps) {
+        subjects.push_back(
+            {map_pack::pack_map_name(map.stem, manifest.id),
+             map_fit::layer_files(map, manifest.id),
+             [&](const map_fit::MapFiles& files) {
+                 map_fit::Fit fit = map_fit::check_map(
+                     store, names, files, map, manifest.id, check.layout, check.versions
+                 );
+                 if (check.versions == map_fit::TerrainVersions::kingdoms) {
+                     map_fit::Fit battle = map_fit::check_kingdoms_battle(
+                         files, map, manifest.id, oa::data::limits::base_map_side
+                     );
+                     for (map_fit::Failure& failure : battle.failures)
+                         fit.failures.push_back(std::move(failure));
+                 }
+                 return fit;
+             }}
+        );
+    }
+    for (std::size_t index = 0; index < maps.size() && index < subjects.size(); ++index) {
+        const std::string& name = subjects[index].name;
+        map_fit::Fit fit;
+        {
+            MountedLayer layer{store};
+            oa::PackLayerSpec spec;
+            spec.kind = oa::PackLayerKind::zip;
+            spec.location = pack;
+            spec.files = subjects[index].files;
+            spec.label = label;
+            std::string error;
+            if (!store.mount_pack_layer(spec, &error)) {
+                fit.failures.push_back({map_fit::Rule::complete, name, error});
+            } else {
+                layer.on = true;
+                fit = subjects[index].check(*map_fit::mounted_map_files(store));
+            }
+        }
+        if (check.required && manifest.requires_mod.id.empty() && !fit.fits()) {
+            problems.push_back(
+                name + " does not fit " + std::string(check.key) + ": " +
+                map_fit::describe(fit.failures.front())
+            );
+        }
+        if (json == nullptr)
+            write_fit_line(output, name, check.key, fit);
+        maps[index].targets.push_back(TargetOutcome{std::string(check.key), true, std::move(fit)});
+    }
 }
 
 /// Checks every map against one target.
@@ -489,7 +641,6 @@ void write_maps(
 /// @param request the pack and the game
 /// @param folder the mod folder; empty for the base game
 /// @param given_key the key from the command; empty to take it from the folder
-/// @param id the pack's id
 /// @param label the mounted layer's name
 /// @param manifest the manifest
 /// @param[in,out] maps receives each map's result for this target
@@ -501,7 +652,6 @@ bool check_target(
     const MapCheckRequest& request,
     const fs::path& folder,
     const std::string& given_key,
-    std::string_view id,
     const std::string& label,
     const map_pack::Manifest& manifest,
     std::vector<MapOutcome>& maps,
@@ -532,47 +682,17 @@ bool check_target(
             store.mount(archive);
         }
         const oa::data::defs::DataLayout layout = app::data_layout_of(install.profile.get());
-        const map_fit::GameNames names = map_fit::collect_game_names(store, layout);
-        for (std::size_t index = 0; index < maps.size() && index < manifest.maps.size(); ++index) {
-            const map_pack::MapEntry& map = manifest.maps[index];
-            map_fit::Fit fit;
-            {
-                MountedLayer layer{store};
-                oa::PackLayerSpec spec;
-                spec.kind = oa::PackLayerKind::zip;
-                spec.location = request.pack;
-                spec.files = map_fit::layer_files(map, id);
-                spec.label = label;
-                std::string error;
-                if (!store.mount_pack_layer(spec, &error)) {
-                    fit.failures.push_back(
-                        {map_fit::Rule::complete, map_pack::pack_map_name(map.stem, id), error}
-                    );
-                } else {
-                    layer.on = true;
-                    const std::unique_ptr<map_fit::MapFiles> files =
-                        map_fit::mounted_map_files(store);
-                    fit = map_fit::check_map(
-                        store,
-                        names,
-                        *files,
-                        map,
-                        id,
-                        layout,
-                        map_fit::TerrainVersions::total_annihilation
-                    );
-                }
-            }
-            if (base && !fit.fits()) {
-                problems.push_back(
-                    map_pack::pack_map_name(map.stem, id) + " does not fit " +
-                    std::string(base_key) + ": " + map_fit::describe(fit.failures.front())
-                );
-            }
-            if (json == nullptr)
-                write_fit_line(output, map_pack::pack_map_name(map.stem, id), key, fit);
-            maps[index].targets.push_back(TargetOutcome{key, true, std::move(fit)});
-        }
+        check_store(
+            store,
+            {layout, map_fit::TerrainVersions::total_annihilation, key, base},
+            request.pack,
+            label,
+            manifest,
+            maps,
+            json,
+            output,
+            problems
+        );
     } catch (const std::exception& error) {
         const char* what = error.what();
         problems.push_back(
@@ -581,6 +701,89 @@ bool check_target(
         return false;
     }
     return true;
+}
+
+/// Checks every map of a Kingdoms pack against the game, without its
+/// expansion and then with it.
+///
+/// The first row is the game's id, and the second adds the expansion's id
+/// after a `+`. The second is left out when the folder does not hold the
+/// expansion. A map has to fit the game the player would play it in: with
+/// the expansion when the pack requires it, and otherwise both ways.
+///
+/// @param request the pack and the game
+/// @param label the mounted layer's name
+/// @param manifest the manifest
+/// @param[in,out] maps receives each map's results
+/// @param json null when the lines are written as the maps are checked
+/// @param[in,out] output receives those lines
+/// @param[in,out] problems receives a map that does not fit, and a folder or
+///        a mod that cannot be used
+void check_kingdoms(
+    const MapCheckRequest& request,
+    const std::string& label,
+    const map_pack::Manifest& manifest,
+    std::vector<MapOutcome>& maps,
+    const json::JsonWriter* json,
+    Output& output,
+    std::vector<std::string>& problems
+) {
+    const oa::platform::GameIdentity& game = oa::platform::kingdoms();
+    const std::string expansion(game.expansions.front().id);
+    if (!request.mods.empty()) {
+        problems.emplace_back(
+            "a Kingdoms map pack is checked against the game alone; leave --mod out"
+        );
+        return;
+    }
+    const oa::KingdomsInstall install = oa::inspect_kingdoms_install(request.game_dir);
+    if (!install.present) {
+        problems.push_back(
+            "a Kingdoms map pack is checked against Kingdoms, and " +
+            app::path_to_utf8(request.game_dir) + " does not hold it"
+        );
+        return;
+    }
+    const auto& needed = manifest.required_expansions;
+    const bool required = std::find(needed.begin(), needed.end(), expansion) != needed.end();
+    if (required && !install.iron_plague) {
+        problems.push_back(
+            "the pack requires " + expansion + ", and " + app::path_to_utf8(request.game_dir) +
+            " does not hold it"
+        );
+        return;
+    }
+    for (const bool with_expansion : {false, true}) {
+        if (with_expansion && !install.iron_plague)
+            break;
+        std::string key(game.id);
+        oa::DiscoveryPlan plan = oa::kingdoms_discovery_plan();
+        if (with_expansion) {
+            key += "+" + expansion;
+        } else if (const auto* bundle = oa::data::content_bundles::find_bundle(expansion)) {
+            for (const auto& file : bundle->files)
+                plan.excluded_archives.emplace_back(file.copy_name);
+        }
+        try {
+            oa::AssetStore store(request.game_dir);
+            store.discover(plan);
+            const oa::data::defs::DataLayout layout{};
+            check_store(
+                store,
+                {layout, map_fit::TerrainVersions::kingdoms, key, with_expansion || !required},
+                request.pack,
+                label,
+                manifest,
+                maps,
+                json,
+                output,
+                problems
+            );
+        } catch (const std::exception& error) {
+            problems.push_back(key + " cannot be used: " + error.what());
+            return;
+        }
+    }
 }
 
 } // namespace
@@ -638,42 +841,34 @@ bool check_map_fit(
         !read_pack_manifest(bytes, manifest, problems)) {
         return false;
     }
-    // A Kingdoms pack is not checked here. The rows kingdoms and
-    // kingdoms+iron-plague are left to the list that knows that game. This
-    // check would otherwise treat the pack as Total Annihilation and print
-    // a ta-3.1c row.
-    if (map_pack::kingdoms_pack(manifest.supported_games)) {
-        problems.push_back("checking a Kingdoms pack is not there yet");
-        return false;
-    }
-    std::vector<MapOutcome> maps(manifest.maps.size());
+    std::vector<MapOutcome> maps(manifest.campaign ? 1 : manifest.maps.size());
     for (std::size_t index = 0; index < manifest.maps.size(); ++index)
         maps[index].map = manifest.maps[index];
     const std::string label = layer_label(request.pack, manifest.id);
-    if (!check_target(
-            request, {}, {}, manifest.id, label, manifest, maps, json, output, problems
-        )) {
-        if (json != nullptr)
+    const auto write_results = [&] {
+        if (json == nullptr)
+            return;
+        if (manifest.campaign)
+            write_campaign(*json, *manifest.campaign, maps.front());
+        else
             write_maps(*json, manifest.id, maps);
+    };
+    if (map_pack::kingdoms_pack(manifest.supported_games)) {
+        check_kingdoms(request, label, manifest, maps, json, output, problems);
+        write_results();
+        return problems.size() == before;
+    }
+    if (!check_target(request, {}, {}, label, manifest, maps, json, output, problems)) {
+        write_results();
         return false;
     }
     for (const MapTarget& mod : request.mods) {
         if (!check_target(
-                request,
-                mod.folder,
-                mod.key,
-                manifest.id,
-                label,
-                manifest,
-                maps,
-                json,
-                output,
-                problems
+                request, mod.folder, mod.key, label, manifest, maps, json, output, problems
             ))
             break;
     }
-    if (json != nullptr)
-        write_maps(*json, manifest.id, maps);
+    write_results();
     return problems.size() == before;
 }
 

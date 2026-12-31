@@ -86,6 +86,27 @@ struct NetworkCommanderStartState {
     bool operator==(const NetworkCommanderStartState&) const = default;
 };
 
+/// network.version-reports: Report requests 3 to 7 of the chat extension channel (sub-id 0x2b) are
+/// answered in the battle room and in the game, each kind at most once a second; the archive's
+/// request names the revision archive with its CRC-32. The room commands .tdreport, .gp3report,
+/// .tpreport, .exereport and .crcreport say this machine's line and ask the others for theirs.
+/// Needs network.chat-extension-channel.
+struct NetworkVersionReports {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const NetworkVersionReports&) const = default;
+};
+
+/// network.identity-digest: Every 150 ticks each machine digests which units every player has, and
+/// broadcasts its own human player's digest on the chat extension channel (sub-id 0x31); receivers
+/// compare it with theirs of the same tick and log a difference. Needs
+/// network.chat-extension-channel.
+struct NetworkIdentityDigest {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const NetworkIdentityDigest&) const = default;
+};
+
 /// network.packet-encryption: Recorder peers exchange keys in 0xf7 records; once the match runs,
 /// packets to a player who has the game key are encrypted, and the rest go plain. With
 /// send-key-copy, the host of a game a launcher started also sends a copy of the game key, locked
@@ -141,6 +162,8 @@ struct NetworkRules {
     NetworkLagGuard lag_guard{};
     NetworkCommanderStartSync commander_start_sync{};
     NetworkCommanderStartState commander_start_state{};
+    NetworkVersionReports version_reports{};
+    NetworkIdentityDigest identity_digest{};
     NetworkPacketEncryption packet_encryption{};
     NetworkPreserveRemotePlayerColour preserve_remote_player_colour{};
     NetworkSessionDescClear session_desc_clear{};
@@ -173,6 +196,24 @@ struct RecorderTaDemoRecorder {
     bool operator==(const RecorderTaDemoRecorder&) const = default;
 };
 
+/// recorder.outdated-recorder-notice: A peer's cheat mask with bit 0x02, which only outdated
+/// recorders set, is announced as an outdated recorder; the other bits still read as cheats. Needs
+/// recorder.ta-demo-recorder.
+struct RecorderOutdatedRecorderNotice {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const RecorderOutdatedRecorderNotice&) const = default;
+};
+
+/// recorder.replay-starting-teams: Players of a recording whose starting teams (0x24 in their
+/// status datagrams, 0 to 4) are equal are allied both ways as the replay starts, all ten players
+/// included.
+struct RecorderReplayStartingTeams {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const RecorderReplayStartingTeams&) const = default;
+};
+
 /// The values of recorder.ten-player-replay form.
 enum class RecorderTenPlayerReplayForm : uint8_t {
     off, ///< off
@@ -196,6 +237,8 @@ struct RecorderTenPlayerReplay {
 /// The rules of every hack in area recorder.
 struct RecorderRules {
     RecorderTaDemoRecorder ta_demo_recorder{};
+    RecorderOutdatedRecorderNotice outdated_recorder_notice{};
+    RecorderReplayStartingTeams replay_starting_teams{};
     RecorderTenPlayerReplay ten_player_replay{};
     /// Compares every field.
     bool operator==(const RecorderRules&) const = default;
@@ -209,8 +252,12 @@ struct UiMegamap {
     bool enhanced_minimap{false};
     /// dither; 3.1c: false
     bool dither{false};
+    /// dither-diffusion; 3.1c: false
+    bool dither_diffusion{false};
     /// feature-blobs; 3.1c: false
     bool feature_blobs{false};
+    /// shots; 3.1c: false
+    bool shots{false};
     /// ring-minimums (pixels); 3.1c: [0, 0, 0, 0, 512]
     std::array<int32_t, 5> ring_minimums{0, 0, 0, 0, 512};
     /// icon-categories (categories); 3.1c: 0
@@ -219,8 +266,6 @@ struct UiMegamap {
     std::array<int32_t, 10> dot_colours{227, 212, 80, 235, 108, 219, 208, 93, 130, 67};
     /// under-attack-flash; 3.1c: false
     bool under_attack_flash{false};
-    /// shots; 3.1c: false
-    bool shots{false};
     /// Compares every field.
     bool operator==(const UiMegamap&) const = default;
 };
@@ -233,12 +278,52 @@ struct UiWhiteboard {
     bool operator==(const UiWhiteboard&) const = default;
 };
 
+/// The values of ui.resource-panel style.
+enum class UiResourcePanelStyle : uint8_t {
+    classic, ///< classic
+    enhanced, ///< enhanced
+};
+/// @return the number of UiResourcePanelStyle values
+[[nodiscard]] constexpr size_t enum_size(UiResourcePanelStyle) noexcept { return 2; }
+
 /// ui.resource-panel: Allied/spectator resource panel, clock/wind/tidal line, and spectator view
-/// switching and camera lock-on (watchers and replays only).
+/// switching and camera lock-on (watchers and replays only), optionally with requested rates and
+/// storage, allied computer players, and a replay's totals.
 struct UiResourcePanel {
     bool enabled{}; ///< the profile turns the hack on
+    /// style; 3.1c: classic
+    UiResourcePanelStyle style{UiResourcePanelStyle::classic};
+    /// allied-computers; 3.1c: false
+    bool allied_computers{false};
+    /// replay-totals; 3.1c: false
+    bool replay_totals{false};
     /// Compares every field.
     bool operator==(const UiResourcePanel&) const = default;
+};
+
+/// ui.allied-build-queues: While the order-queue modifier is held with a builder in view, the
+/// buildings allied players have queued are outlined in purple.
+struct UiAlliedBuildQueues {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiAlliedBuildQueues&) const = default;
+};
+
+/// ui.remote-health-sync: Each machine tells the players who see its units how their health changes
+/// by repair and how far their building is, on the chat extension channel (sub-id 0x41); receivers
+/// show it and leave the match as it is.
+struct UiRemoteHealthSync {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiRemoteHealthSync&) const = default;
+};
+
+/// ui.remote-transport-animation: Transports that other machines run show their pickup and drop
+/// animations, with the cargo riding the arm, and cargo they set down stands in its place at once.
+struct UiRemoteTransportAnimation {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiRemoteTransportAnimation&) const = default;
 };
 
 /// ui.camera-sharing: Ally camera rectangles on the minimap (.sharemappos) and spectator lock-on
@@ -259,11 +344,13 @@ struct UiAlliedUnitDisplay {
 
 /// ui.selection-shortcuts: Double-click selects same type on screen, CTRL+S/B/F variants, W/B/Y
 /// drag filters, CTRL ±100 queue step, and optionally a same-type selection that works past type
-/// index 512.
+/// index 512 and an unfinished factory that stays selected only on its own.
 struct UiSelectionShortcuts {
     bool enabled{}; ///< the profile turns the hack on
     /// same-type-bitset-fix; 3.1c: false
     bool same_type_bitset_fix{false};
+    /// unfinished-alone; 3.1c: false
+    bool unfinished_alone{false};
     /// Compares every field.
     bool operator==(const UiSelectionShortcuts&) const = default;
 };
@@ -405,10 +492,10 @@ struct UiHealthBarColours {
 /// number's colour can be set.
 struct UiUnitCounters {
     bool enabled{}; ///< the profile turns the hack on
-    /// stockpile; 3.1c: false
-    bool stockpile{false};
     /// transport; 3.1c: false
     bool transport{false};
+    /// stockpile; 3.1c: false
+    bool stockpile{false};
     /// stockpile-colour (palette index); 3.1c: 255
     int32_t stockpile_colour{255};
     /// transport-colour (palette index); 3.1c: 255
@@ -419,9 +506,17 @@ struct UiUnitCounters {
     bool operator==(const UiUnitCounters&) const = default;
 };
 
+/// ui.reload-bars: A bar under the health bar of the player's own units shows how far a weapon
+/// marked by the weapons.reload-bar data key has reloaded; of several marked weapons, the one that
+/// takes longest.
+struct UiReloadBars {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiReloadBars&) const = default;
+};
+
 /// ui.self-destruct-countdown: A unit with a self-destruct order shows the count it has left as a
-/// number above its health bar (3.1c: no number; its owner hears the count). Kingdoms has this hack
-/// too.
+/// number above its health bar (3.1c: no number; its owner hears the count).
 struct UiSelfDestructCountdown {
     bool enabled{}; ///< the profile turns the hack on
     /// Compares every field.
@@ -429,8 +524,7 @@ struct UiSelfDestructCountdown {
 };
 
 /// ui.select-commander-at-start: A new battle opens with the player's commander selected (3.1c:
-/// nothing selected). In Kingdoms, which has this hack too, it is the monarch. A loaded game keeps
-/// the selection it was saved with.
+/// nothing selected). A loaded game keeps the selection it was saved with.
 struct UiSelectCommanderAtStart {
     bool enabled{}; ///< the profile turns the hack on
     /// Compares every field.
@@ -640,17 +734,21 @@ enum class UiAudioMusic : uint8_t {
     cd, ///< cd
     numbered_mp3, ///< numbered-mp3
     folder_scan, ///< folder-scan
+    folder_scan_ogg, ///< folder-scan-ogg
 };
 /// @return the number of UiAudioMusic values
-[[nodiscard]] constexpr size_t enum_size(UiAudioMusic) noexcept { return 3; }
+[[nodiscard]] constexpr size_t enum_size(UiAudioMusic) noexcept { return 4; }
 
 /// ui.audio: Audio: 3D sound buffers, CD pause on menu and end, music from numbered MP3 files or a
-/// scanned folder, Victory announcement at most every 300 ticks, sound-mode and mixing-buffer
+/// scanned folder of MP3 or of MP3 and Ogg files, optionally no sound started again within a gap of
+/// its last start, Victory announcement at most every 300 ticks, sound-mode and mixing-buffer
 /// defaults, Mission Complete sound.
 struct UiAudio {
     bool enabled{}; ///< the profile turns the hack on
     /// music; 3.1c: cd
     UiAudioMusic music{UiAudioMusic::cd};
+    /// repeat-gap (milliseconds); 3.1c: 0
+    int32_t repeat_gap{0};
     /// Compares every field.
     bool operator==(const UiAudio&) const = default;
 };
@@ -683,6 +781,9 @@ struct UiRules {
     UiMegamap megamap{};
     UiWhiteboard whiteboard{};
     UiResourcePanel resource_panel{};
+    UiAlliedBuildQueues allied_build_queues{};
+    UiRemoteHealthSync remote_health_sync{};
+    UiRemoteTransportAnimation remote_transport_animation{};
     UiCameraSharing camera_sharing{};
     UiAlliedUnitDisplay allied_unit_display{};
     UiSelectionShortcuts selection_shortcuts{};
@@ -699,6 +800,7 @@ struct UiRules {
     UiVeterancyLabel veterancy_label{};
     UiHealthBarColours health_bar_colours{};
     UiUnitCounters unit_counters{};
+    UiReloadBars reload_bars{};
     UiSelfDestructCountdown self_destruct_countdown{};
     UiSelectCommanderAtStart select_commander_at_start{};
     UiAircraftRepairSpray aircraft_repair_spray{};
@@ -952,6 +1054,9 @@ struct DataKeyBindings {
     /// weapons.not-over-water (weapon files): Weapon TDF key notoverwater=1: a unit over water does
     /// not fire the weapon; its aim waits until the unit is over dry ground.
     std::string weapons_not_over_water{};
+    /// weapons.reload-bar (weapon files): Weapon TDF key reloadbar=1: the player's own units show
+    /// how far the weapon has reloaded, in a bar under the health bar.
+    std::string weapons_reload_bar{};
     /// intel.nanoframe-sight (unit files): FBI key NanoframeSight=1: units of this type keep their
     /// sight while under construction.
     std::string intel_nanoframe_sight{};

@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `units.placement-by-builder` |
+| Games | Total Annihilation |
 | Area | Units (`units`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |

@@ -10,7 +10,6 @@ add_library(oa-ui-frontend-multiplayer
   src/room_limits.cpp
   src/room_enhanced.cpp
   src/room_stock_files.cpp
-  src/team_rules.cpp
   src/unit_sync.cpp
   src/restrict.cpp
   src/restrict_lists.cpp
@@ -25,6 +24,7 @@ target_include_directories(oa-ui-frontend-multiplayer PUBLIC include)
 target_link_libraries(oa-ui-frontend-multiplayer
   PUBLIC oa-ui-library oa-core-types oa-ui-gui-layout oa-ui-gui-input oa-netgame oa-ui-screen-registry oa-options
     oa-data-campaign oa-data-match-rules oa-ui-kit oa-data-content-bundles oa-ui-frontend-state
+    oa-ui-team-rules
   PRIVATE oa-ui-frontend oa-ui-frontend-dialogs oa-platform-shims oa-base-text oa-base-bytes oa-ui-frontend-renderer oa-ui-decoded oa-formats-hpi oa-data-defs-assets oa-formats-tnt oa-data-unit-definitions
     oa-formats-tdf
     oa-data-campaign-assets oa-data-defs oa-data-languages-unit-texts oa-netgame-sync oa-present oa-present-model
@@ -129,9 +129,6 @@ if(BUILD_TESTING)
     oa-ui-frontend-multiplayer oa-netgame oa-app-content)
   add_test(NAME ui-multiplayer-host-mutators COMMAND oa-ui-frontend-multiplayer-host-mutators-test)
   set_tests_properties(ui-multiplayer-host-mutators PROPERTIES TIMEOUT 30)
-  add_executable(oa-ui-frontend-multiplayer-team-rules-test tests/team_rules_test.cpp)
-  target_link_libraries(oa-ui-frontend-multiplayer-team-rules-test PRIVATE oa-ui-frontend-multiplayer)
-  add_test(NAME ui-multiplayer-team-rules COMMAND oa-ui-frontend-multiplayer-team-rules-test)
   add_executable(oa-ui-frontend-multiplayer-lobby-rules-test tests/lobby_rules_test.cpp)
   target_link_libraries(oa-ui-frontend-multiplayer-lobby-rules-test PRIVATE oa-ui-frontend-multiplayer
     oa-formats-hpi oa-test-game-data oa-test-support)

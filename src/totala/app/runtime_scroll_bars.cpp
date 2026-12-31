@@ -262,6 +262,45 @@ bool Runtime::route_scroll_pointer(const SDL_Event& event, float x, float y) {
     return false;
 }
 
+bool Runtime::turn_menu_wheel(SDL_Event& event) {
+    const bool over_match = screen_ == Screen::match;
+    if (over_match && (!match_paused_ || match_finished_))
+        return false;
+    auto* scrolls = over_match ? hud_scrolls() : frontend_scrolls();
+    // A held button keeps what it holds: the wheel waits for its release.
+    if (scrolls == nullptr || SDL_GetMouseState(nullptr, nullptr) != 0)
+        return false;
+    // The caller still converts the event for what else answers it.
+    SDL_Event turned = event;
+    if (sdl_.renderer != nullptr && !convert_event_to_frame(sdl_.renderer, turned))
+        return false;
+    const float x = turned.wheel.mouse_x;
+    const float y = turned.wheel.mouse_y;
+    auto& layout = over_match ? match_hud_->layout : resources_.layout;
+    const auto point = over_match ? hud_source_point(x, y) : frontend_panel_point(x, y);
+    renderer::refresh_layout_scrolls(*scrolls, layout);
+    // Parts of a notch add up, over the same screen, until one is whole.
+    menu_wheel_part_ += event.wheel.y;
+    const float whole = std::trunc(menu_wheel_part_);
+    const auto answered = renderer::wheel_layout_scrolls(
+        *scrolls, layout, point.x, point.y, static_cast<int32_t>(std::clamp(whole, -100.0F, 100.0F))
+    );
+    if (!answered.taken) {
+        menu_wheel_part_ = 0.0F;
+        // The screen of single missions steps its missions with a turn over
+        // nothing that scrolls. A turn over its campaigns is not for them.
+        const auto list = renderer::layout_list_at(*scrolls, layout, point.x, point.y);
+        return screen_ == Screen::any_mission && list &&
+               tdf_names_equal(layout.gadgets[*list].common.name, "Campaign");
+    }
+    menu_wheel_part_ -= whole;
+    if (answered.changed >= 0)
+        scroll_bar_changed(over_match, answered.changed);
+    if (!over_match)
+        rebuild_surface();
+    return true;
+}
+
 void Runtime::tick_scroll_bars() {
     const bool over_match = screen_ == Screen::match;
     auto* scrolls = over_match ? hud_scrolls() : frontend_scrolls();

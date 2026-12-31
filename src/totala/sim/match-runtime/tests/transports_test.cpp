@@ -318,6 +318,7 @@ struct Fixture {
     std::unique_ptr<sim::match_runtime::Match> match;
     uint32_t clock = 1;
     bool speech = true; ///< the match's speech with captions reaches Services::speak
+    data::match_rules::MatchRules rules{}; ///< the rules build_match gives the match
 
     /// Builds the match.
     ///
@@ -504,6 +505,7 @@ struct Fixture {
             2,    0,      30,    1,      &scenario, [] { return 0u; }, collision_plots, {}, 0,  0,
             0.0F, {}
         };
+        input.rules = rules;
         match = std::make_unique<sim::match_runtime::Match>(input, services);
         services.match = match.get();
         if (speech)
@@ -515,6 +517,15 @@ struct Fixture {
         allies[0] = 1;
         match->configure_player_alliances(0, allies);
         match->configure_outcomes(0, allies, false);
+    }
+
+    /// Builds the match again with changed rules, before any unit is spawned.
+    ///
+    /// @param change sets the rules under test
+    template <typename Change>
+    void use_rules(Change change) {
+        change(rules);
+        build_match();
     }
 
     /// Gives the type a script before any unit is spawned.
@@ -1093,6 +1104,182 @@ void speech_without_hooks_plays_the_category() {
     CHECK(f.services.captions.empty());
 }
 
+// transport.single-pickup-claim: two air transports sent for one unit. With the
+// rule the second gives up as soon as the first has it, without a word; without
+// it the second flies on to the unit the first carries.
+void second_air_transport_gives_up_a_taken_unit() {
+    for (const bool on : {false, true}) {
+        Fixture f;
+        f.use_rules([&](auto& rules) { rules.transport.single_pickup_claim.enabled = on; });
+        auto& near = f.spawn(air_transport_type, 300, 200);
+        auto& far = f.spawn(air_transport_type, 800, 200);
+        auto& tank = f.spawn(cargo_type, 360, 200);
+        f.match->issue_load(near.unit_index, tank.unit_index, false);
+        f.match->issue_load(far.unit_index, tank.unit_index, false);
+        f.run(2);
+        CHECK(kind_of(far) == vtol_pickup);
+        CHECK(f.run_until(600, [&] { return tank.record.attach_parent != 0; }));
+        CHECK(oa::oa_unit_slot_from_ref(tank.record.attach_parent) == near.unit_index);
+        f.run(2);
+        CHECK((kind_of(far) == vtol_pickup) == !on);
+        CHECK(!f.services.spoke(far.unit_index, speech_failed));
+        CHECK(oa::oa_unit_slot_from_ref(tank.record.attach_parent) == near.unit_index);
+        // The transport that has the unit finishes its own order.
+        CHECK(f.run_until(60, [&] { return kind_of(near) != vtol_pickup; }));
+        CHECK(oa::oa_unit_slot_from_ref(tank.record.attach_parent) == near.unit_index);
+    }
+}
+
+// transport.single-pickup-claim: a ground transport on its way to a unit hears
+// at once that another transport has it, and says its mission failed. A pickup
+// queued behind another order hears nothing.
+void ground_transport_hears_that_its_unit_is_taken() {
+    for (const bool on : {false, true}) {
+        Fixture f;
+        f.use_rules([&](auto& rules) { rules.transport.single_pickup_claim.enabled = on; });
+        auto& atlas = f.spawn(air_transport_type, 300, 200);
+        auto& bear = f.spawn(hover_transport_type, 800, 200);
+        auto& later = f.spawn(hover_transport_type, 800, 600);
+        auto& tank = f.spawn(cargo_type, 360, 200);
+        f.match->issue_load(bear.unit_index, tank.unit_index, false);
+        f.match->issue_ground_move(later.unit_index, point(200, 900), false);
+        f.match->issue_load(later.unit_index, tank.unit_index, true);
+        f.run(30);
+        CHECK(kind_of(bear) == ground_pickup && tank.record.attach_parent == 0);
+        f.match->set_carry_link(tank.unit_index, atlas.unit_index, 1, 0);
+        f.run(2);
+        CHECK((kind_of(bear) == ground_pickup) == !on);
+        CHECK(f.services.spoke(bear.unit_index, speech_failed) == on);
+        CHECK(kind_of(later) == move_ground && later.unit->primary->next != nullptr);
+    }
+}
+
+// transport.projected-capacity: a ground transport already full refuses the
+// pickup it comes to, without a word; without the rule it loads past its
+// capacity.
+void full_ground_transport_refuses_a_queued_pickup() {
+    for (const bool on : {false, true}) {
+        Fixture f;
+        f.use_rules([&](auto& rules) { rules.transport.projected_capacity.enabled = on; });
+        auto& bear = f.spawn(hover_transport_type, 200, 200);
+        auto& first = f.spawn(cargo_type, 200, 280);
+        auto& second = f.spawn(cargo_type, 280, 200);
+        f.match->issue_load(bear.unit_index, first.unit_index, false);
+        f.match->issue_load(bear.unit_index, second.unit_index, true);
+        CHECK(f.run_until(2000, [&] {
+            return bear.unit->primary == nullptr || (kind_of(bear) != ground_pickup);
+        }));
+        CHECK(first.record.attach_parent != 0);
+        CHECK((second.record.attach_parent != 0) == !on);
+        CHECK(!f.services.spoke(bear.unit_index, speech_failed));
+    }
+}
+
+// transport.projected-capacity: the cargo aboard at the end of the queue. A
+// pickup adds a unit up to the capacity, an unload takes one off, and a click
+// on a unit whose pickup is queued still takes it back when the hold is full.
+void queued_cargo_is_counted_to_the_end_of_the_queue() {
+    Fixture f;
+    auto& bear = f.spawn(hover_transport_type, 200, 200);
+    auto& first = f.spawn(cargo_type, 200, 280);
+    auto& second = f.spawn(cargo_type, 400, 200);
+    const auto transport = bear.unit_index;
+    const auto at_first = point(200, 280), at_second = point(400, 200);
+    CHECK(f.match->queued_cargo_count(transport) == 0);
+    f.match->issue_load(transport, first.unit_index, false);
+    CHECK(f.match->queued_cargo_count(transport) == 1);
+    CHECK(!f.match->queued_load_fits(transport, second.unit_index, at_second));
+    CHECK(f.match->queued_load_fits(transport, first.unit_index, at_first));
+    CHECK(!f.match->queued_load_fits(transport, first.unit_index, at_second));
+    f.match->issue_unload(transport, point(560, 560), true);
+    CHECK(f.match->queued_cargo_count(transport) == 0);
+    CHECK(f.match->queued_load_fits(transport, second.unit_index, at_second));
+    f.match->issue_load(transport, second.unit_index, true);
+    CHECK(f.match->queued_cargo_count(transport) == 1);
+    // The count at the end stays the same while the orders are carried out.
+    CHECK(f.run_until(4000, [&] {
+        CHECK(f.match->queued_cargo_count(transport) == 1);
+        return second.record.attach_parent != 0;
+    }));
+    CHECK(first.record.attach_parent == 0);
+}
+
+// orders.group-transport: what a shared click sees of a transport. A queued
+// click finds it at the end of its queue; its pickup number stays with the
+// cargo while the hack is on.
+void transports_are_described_for_a_shared_click() {
+    constexpr int64_t place = 256; // describe_transport's parts of a world unit
+    Fixture f;
+    f.use_rules([](auto& rules) { rules.orders.group_transport.enabled = true; });
+    auto& bear = f.spawn(hover_transport_type, 200, 200);
+    auto& first = f.spawn(cargo_type, 200, 280);
+    auto& second = f.spawn(cargo_type, 400, 200);
+    const auto transport = bear.unit_index;
+    f.match->issue_load(transport, first.unit_index, false);
+    const auto going = f.match->describe_transport(transport, true);
+    CHECK(going.unit == transport && going.aboard == 0 && going.at_queue_end == 1);
+    CHECK(going.loading && !going.unloading && !going.room && going.first_pickup == 0);
+    CHECK(going.x == 200 * place && going.z == 280 * place);
+    CHECK(f.match->describe_transport(transport, false).z == 200 * place);
+    CHECK(f.match->describe_transport(transport, false).room);
+    CHECK(f.match->pickup_queued(transport, first.unit_index));
+    CHECK(!f.match->pickup_queued(transport, second.unit_index));
+    CHECK(f.run_until(900, [&] { return first.record.attach_parent != 0; }));
+    CHECK(f.run_until(900, [&] { return kind_of(bear) != ground_pickup; }));
+    const auto picked = f.match->describe_transport(transport, false).first_pickup;
+    CHECK(picked != 0);
+    f.match->set_carry_link(second.unit_index, transport, 1, 0);
+    f.match->set_carry_link(first.unit_index, transport, -1, 0);
+    CHECK(f.match->describe_transport(transport, false).first_pickup == picked);
+    f.match->issue_unload(transport, point(560, 600), false);
+    const auto emptying = f.match->describe_transport(transport, true);
+    CHECK(emptying.aboard == 2 && emptying.at_queue_end == 1 && emptying.unloading);
+    CHECK(emptying.x == 560 * place && emptying.z == 600 * place);
+    f.match->set_carry_link(first.unit_index, 0, -1, 1);
+    CHECK(f.match->describe_transport(transport, false).first_pickup > picked);
+}
+
+// transport.hover-on-stop: Stop keeps a loaded air transport in the air. An
+// empty one still lands.
+void loaded_air_transport_hovers_on_stop() {
+    for (const auto& [on, loaded] : {std::pair{false, true}, {true, true}, {true, false}}) {
+        Fixture f;
+        f.use_rules([&](auto& rules) { rules.transport.hover_on_stop.enabled = on; });
+        auto& atlas = f.spawn(air_transport_type, 200, 200);
+        auto& tank = f.spawn(cargo_type, 360, 200);
+        f.match->issue_ground_move(atlas.unit_index, point(600, 600), false);
+        f.run(60);
+        CHECK((atlas.record.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) == 2);
+        if (loaded)
+            f.match->set_carry_link(tank.unit_index, atlas.unit_index, 1, 0);
+        f.match->issue_stop(atlas.unit_index);
+        f.run(400);
+        const bool flying = (atlas.record.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) == 2;
+        CHECK(flying == (on && loaded));
+        CHECK((tank.record.attach_parent != 0) == loaded);
+    }
+}
+
+// transport.unload-level: a unit let go onto the ground drops the tilt of its
+// transport, and keeps its heading. One let go into the air keeps the tilt.
+void unloaded_unit_stands_level() {
+    for (const auto& [on, layer] : {std::pair{false, 1}, {true, 1}, {true, 2}}) {
+        Fixture f;
+        f.use_rules([&](auto& rules) { rules.transport.unload_level.enabled = on; });
+        auto& atlas = f.spawn(air_transport_type, 200, 200);
+        auto& tank = f.spawn(cargo_type, 360, 200);
+        f.match->set_carry_link(tank.unit_index, atlas.unit_index, 1, 0);
+        tank.record.bank = 700;
+        tank.record.pitch = -900;
+        tank.record.heading = 0x2345;
+        f.match->set_carry_link(tank.unit_index, 0, -1, static_cast<uint8_t>(layer));
+        const bool levels = on && layer == 1;
+        CHECK(tank.record.bank == (levels ? 0 : 700));
+        CHECK(tank.record.pitch == (levels ? 0 : -900));
+        CHECK(tank.record.heading == 0x2345);
+    }
+}
+
 // A landing aircraft's position before it attaches, and its largest height
 // change from one tick to the next.
 struct Approach {
@@ -1537,6 +1724,13 @@ int main(int argc, char** argv) {
             air_transport_follows_a_moving_pad();
             landing_says_why_it_failed();
             unit_set_down_by_a_script_takes_its_default_mission();
+            second_air_transport_gives_up_a_taken_unit();
+            ground_transport_hears_that_its_unit_is_taken();
+            full_ground_transport_refuses_a_queued_pickup();
+            queued_cargo_is_counted_to_the_end_of_the_queue();
+            transports_are_described_for_a_shared_click();
+            loaded_air_transport_hovers_on_stop();
+            unloaded_unit_stands_level();
         }
         air_transport_capacity_is_enforced(installed);
         loaded_air_transport_levels_out_while_hovering(installed);

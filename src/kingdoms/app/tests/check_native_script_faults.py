@@ -5,12 +5,15 @@
 """No unit script of a mod ends a Kingdoms battle or holds it up.
 
 Each battle plays with a mod whose ARAKING script runs added words, first when the unit is
-placed and once more after a short sleep, or in place of every one of its functions.
+placed and once more after a short sleep, or in place of every one of its functions. In one
+more battle the file is not a script at all, so ARAKING plays without one. In the last the
+mod has no model for ARAKING, whose own script then names pieces it does not have.
 """
 
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -28,6 +31,10 @@ GET, SET = 0x10043000, 0x10082000
 EMIT, EXPLODE, SOUND, MISSION = 0x1000F000, 0x10071000, 0x10072000, 0x10073000
 ATTACH, DROP, SHADOW, CARRIES = 0x10083000, 0x10084000, 0x10009000, 0x10044000
 NUMBERS = (0, 1, -1, 5000, 0x7FFFFFFF, -0x80000000)
+
+# The contents of a file no script can be read from.
+NO_SCRIPT = b"not a script"
+OBJECT = re.compile(rb"(?im)^(\s*objectname\s*=)[^;\r\n]*;")
 
 
 def push(*values):
@@ -58,10 +65,20 @@ def effects():
     return words
 
 
+def passengers():
+    """Units picked up and dropped: itself, other units, empty slots and no slot at all."""
+    words = []
+    for slot in (*range(-1, 12), 0x7FFFFFFF):
+        for piece in (-1, 0, 9999):
+            for mode in (0, 1, -1):
+                words += [*push(slot, piece, mode), ATTACH]
+        words += [*push(slot), DROP]
+    return words
+
+
 # The words each battle's script runs. None in place of a target stands for the first of them.
 CASES = {
-    "attach": [*push(1, 0, 0), ATTACH],
-    "drop": [*push(1), DROP],
+    "passengers": passengers(),
     "shadow": [SHADOW, 9999],
     "sound": [*push(0), SOUND, 9999, POP],
     "values": values(),
@@ -116,13 +133,14 @@ def changed_script(script, added, everywhere):
             + bytes(rest))
 
 
-def battle(game, script, name, everywhere):
-    """Plays one battle and returns what is wrong with it, or nothing."""
+def battle(game, files):
+    """Plays one battle with a mod's files and returns what is wrong with it, or nothing."""
     with tempfile.TemporaryDirectory(prefix="oa-kingdoms-script-") as folder:
         root = Path(folder)
-        scripts = root / "mod" / "scripts"
-        scripts.mkdir(parents=True)
-        (scripts / "ARAKING.cob").write_bytes(changed_script(script, CASES[name], everywhere))
+        for name, contents in files.items():
+            path = root / "mod" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(contents)
         try:
             result = subprocess.run(
                 [game, "--game", "kingdoms", "--mod-dir", str(root / "mod"), "--terrain",
@@ -146,16 +164,26 @@ def main():
         sys.exit("usage: check_native_script_faults.py OA-TOOL GAME")
     tool, game = sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix="oa-kingdoms-script-") as folder:
-        stock = Path(folder) / "ARAKING.cob"
-        extract(tool, Path(os.environ["OA_KINGDOMS_GAME_DIR"]), "scripts/ARAKING.cob", stock)
-        script = stock.read_bytes()
-    runs = [(name, everywhere) for name in CASES for everywhere in (False, True)]
+        stock = {}
+        for name in ("scripts/ARAKING.cob", "units/ARAKING.fbi"):
+            path = Path(folder) / Path(name).name
+            extract(tool, Path(os.environ["OA_KINGDOMS_GAME_DIR"]), name, path)
+            stock[name] = path.read_bytes()
+    script, unit = stock.values()
+    modelless, count = OBJECT.subn(rb"\g<1>NOMODEL;", unit, count=1)
+    if count != 1:
+        sys.exit("ARAKING.fbi names no model")
+    runs = {"no script": {"scripts/ARAKING.cob": NO_SCRIPT},
+            "no model": {"units/ARAKING.fbi": modelless}}
+    for name, words in CASES.items():
+        for where in ("Create", "every function"):
+            changed = changed_script(script, words, where != "Create")
+            runs[f"{name} in {where}"] = {"scripts/ARAKING.cob": changed}
     with ThreadPoolExecutor(4) as pool:
-        found = list(pool.map(lambda run: battle(game, script, *run), runs))
+        found = list(pool.map(lambda files: battle(game, files), runs.values()))
     failed = 0
-    for (name, everywhere), problem in zip(runs, found):
-        where = "in every function" if everywhere else "in Create"
-        print(f"{name} {where}: {problem or 'played on'}")
+    for name, problem in zip(runs, found):
+        print(f"{name}: {problem or 'played on'}")
         failed += bool(problem)
     if failed:
         sys.exit(f"{failed} of {len(runs)} scripts ended the battle or held it up")

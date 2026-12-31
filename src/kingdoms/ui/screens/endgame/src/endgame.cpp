@@ -5,6 +5,7 @@
 #include "oa/kingdoms/ui/screens_endgame.hpp"
 
 #include "oa/formats/tdf.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/scenario/mission_files.hpp"
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
 #include "oa/kingdoms/ui/frontend.hpp"
@@ -108,14 +109,18 @@ void show_row(
     const auto& info = player_info(state, seat);
     const std::string sequence = prefix(state, info) + "team";
     auto* logo = field("Logo");
-    const auto image = need(state.hooks.image, "team logo")(
-        state.hooks.context,
-        "teamlogos.gaf",
-        sequence.c_str(),
-        info.colour + first_colour,
-        image_flags
-    );
-    gui::toolkit_ops::window_set_state_image(logo, normal_face, image, access);
+    if (sim::core::phases::unowned_seat(state.game.sides[info.side], info)) {
+        logo->enabled = 0;
+    } else {
+        const auto image = need(state.hooks.image, "team logo")(
+            state.hooks.context,
+            "teamlogos.gaf",
+            sequence.c_str(),
+            info.colour + first_colour,
+            image_flags
+        );
+        gui::toolkit_ops::window_set_state_image(logo, normal_face, image, access);
+    }
     access.static_set_caption(field("PlayerName"), name_of(seat.name).c_str(), literal);
     auto number = [&](const char* name, int32_t value) {
         access.static_set_caption(field(name), std::to_string(value).c_str(), 0);

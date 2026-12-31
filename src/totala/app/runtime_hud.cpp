@@ -31,6 +31,7 @@
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/ui/hud/build_page_fit.hpp"
 #include "oa/ui/hud/health_bar.hpp"
+#include "oa/ui/hud/reload_bar.hpp"
 #include "oa/ui/hud/unit_counters.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 #include "oa/ui/hud/resource_bar.hpp"
@@ -1167,6 +1168,23 @@ int Runtime::draw_unit_counters(const oa::Unit& unit, int x, int y) {
     return lowest - top;
 }
 
+int Runtime::draw_reload_bar(
+    const oa::Unit& unit, int x, int y, const oa::ui::hud::HealthBarSize& size
+) {
+    const auto& world = match_->state();
+    oa::ui::hud::HealthBar bar{};
+    if (!ui_rules().reload_bars.enabled || !oa::ui::hud::draws_health_bar(world, unit) ||
+        !oa::ui::hud::unit_reload_bar(world, unit, match_->rules_view(), x, y, bar, size))
+        return 0;
+    const auto fill = [this](const oa::Rect32& rect, uint8_t color) {
+        if (rect.x2 >= rect.x1)
+            fill_hud_rect(rect.x1, rect.y1, rect.x2 - rect.x1 + 1, rect.y2 - rect.y1 + 1, color);
+    };
+    fill(bar.trough, bar.trough_color);
+    fill(bar.fill, bar.fill_color);
+    return bar.trough.y2 - bar.trough.y1 + 1;
+}
+
 uint16_t Runtime::self_destruct_count(uint16_t id) const {
     return ui_rules().self_destruct_countdown.enabled ? match_->self_destruct_remaining(id)
                                                       : uint16_t{0};
@@ -1649,11 +1667,13 @@ void Runtime::draw_unit_panel() {
     const auto* def = unit != nullptr ? oa::world_unit_def_of(&world, unit) : nullptr;
     if (unit == nullptr || def == nullptr)
         return;
-    shown_unit_panel_ = {
-        panel, unit->health, static_cast<int32_t>(def->max_damage), world.game.tick
-    };
+    // Another machine's unit shows the health that machine told last.
+    int16_t health = unit->health;
+    if (const auto& shared = match_->multiplayer; shared.shown_health != nullptr)
+        health = shared.shown_health(shared.context, unit->id).value_or(health);
+    shown_unit_panel_ = {panel, health, static_cast<int32_t>(def->max_damage), world.game.tick};
     if (panel.show_damage)
-        meter(side_hud_.damage_bar, unit->health, static_cast<int32_t>(def->max_damage));
+        meter(side_hud_.damage_bar, health, static_cast<int32_t>(def->max_damage));
     if (panel.logo_player < OA_PLAYER_COUNT)
         draw_player_mark(world.game.players[panel.logo_player], side_hud_.logo2);
     // The status line, lowered to keep within the bar, takes the rate

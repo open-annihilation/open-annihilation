@@ -99,6 +99,7 @@ bool give_order(Seat& seat, const Give& give) {
         return false;
     }
     ++seat.orders_this_turn;
+    seat.hooks.order(seat, give.order);
     bool accepted = false;
     try {
         accepted = seat.hooks.play_order(seat.hooks.context, &give.order);

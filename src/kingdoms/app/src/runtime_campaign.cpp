@@ -13,6 +13,7 @@
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
 
+#include <algorithm>
 #include <optional>
 
 namespace oa::kingdoms::app {
@@ -76,6 +77,7 @@ bool compose_adventure(Runtime& runtime) {
                 ui::gui::panel::caption_existing(field, "");
         if (!draw(book, true))
             return false;
+        draw_campaign_picture(runtime, book, frame);
         dim_frame(frame);
     } else if (adventure.screen == Screen::saves && !draw(adventure.book, true))
         return false;
@@ -111,6 +113,8 @@ bool compose_adventure(Runtime& runtime) {
     const bool panel = adventure.screen != Screen::briefing && adventure.screen != Screen::choice;
     if (!draw(shown, panel, runtime.menu.get()))
         return false;
+    if (adventure.screen == Screen::book)
+        draw_campaign_picture(runtime, shown, frame);
     // Keep each slider, template and visible row under the list that owns it.
     auto children = [&](auto&& visit, const campaign::Widget& parent) -> bool {
         for (const auto& item : parent.children) {
@@ -387,9 +391,7 @@ bool start_chapter(
         }
     }
     if (!runtime.match_ticks) {
-        auto battle = begin_battle(
-            runtime.options, runtime.saves != nullptr, live_pace(runtime), runtime.ui_rules
-        );
+        auto battle = begin_played_battle(runtime, runtime.saves != nullptr);
         if (saved) {
             const auto chapter = prepare_chapter_resume(*battle, story, *runtime.store, saved);
             if (!chapter) {
@@ -398,10 +400,19 @@ bool start_chapter(
             }
             const auto& saved_book = story.books.at(static_cast<size_t>(chapter->book));
             const auto& mission = saved_book.table.missions[chapter->page - 1];
+            if (auto reason = show_campaign_pack(runtime, saved_book.file); !reason.empty()) {
+                refuse_save(runtime, std::move(reason));
+                return true;
+            }
             if (auto reason = saved_battle_problem(
-                    saved, *runtime.store, map_stem(mission.file), true, runtime.profile.get()
+                    saved,
+                    *runtime.store,
+                    map_stem(mission.file),
+                    true,
+                    runtime.played_profile.get()
                 );
                 !reason.empty()) {
+                std::ignore = show_campaign_pack(runtime, story.journal.file());
                 refuse_save(runtime, std::move(reason));
                 return true;
             }
@@ -422,6 +433,8 @@ bool start_chapter(
             }
         }
         runtime.battle = std::move(battle);
+    } else {
+        play_latest_profile(runtime);
     }
     if (!films_shown)
         play_chapter_films(runtime);
@@ -463,7 +476,7 @@ bool start_chapter(
         nullptr,
         runtime.options.language(),
         nullptr,
-        runtime.profile.get(),
+        runtime.played_profile.get(),
         mutators ? *mutators : runtime.launched_mutators(),
         runtime.mutators_folder,
         runtime.launch_mutators ? runtime.launch_mutators->none : runtime.no_mutators,

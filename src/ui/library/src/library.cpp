@@ -2114,6 +2114,9 @@ ActiveSetup active_setup(const Library& library) {
             }
         }
         for (const MapLine& map : pack.maps) {
+            // A mission is played from the campaign pages, not from a map list.
+            if (map.mission)
+                continue;
             ActiveMap line;
             line.name = map.name;
             line.players = filled(
@@ -2667,13 +2670,11 @@ std::vector<Fact> facts(const Library& library, const Entry& entry) {
     }
 
     if (listing != nullptr && listing->kind == Kind::map_pack) {
-        const std::string count = std::to_string(listing->maps.size());
-        const std::string maps = filled(
-            text,
-            listing->maps.size() == 1 ? words::map_count_one : words::map_count,
-            {{"count", count}}
-        );
-        list.push_back(fact_of(shown(text, words::fact_maps), maps, maps, Mark::none));
+        const std::string maps = map_count_text(listing->maps, text);
+        const bool missions = !listing->maps.empty() && listing->maps.front().mission;
+        list.push_back(fact_of(
+            shown(text, missions ? words::fact_missions : words::fact_maps), maps, maps, Mark::none
+        ));
     }
 
     if (listing != nullptr && listing->coverage) {

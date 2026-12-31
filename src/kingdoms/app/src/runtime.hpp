@@ -19,10 +19,12 @@
 #include "oa/kingdoms/ui/screens_mainmenu/menu_movie.hpp"
 #include "terrain.hpp"
 
+#include "oa/app/content/campaign_packs.hpp"
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/present/spoken_rules.hpp"
 #include "oa/app/shell/language_packs.hpp"
 #include "oa/app/shell/web_address_opener.hpp"
+#include "oa/app/mod_profile.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/start.hpp"
@@ -43,6 +45,7 @@
 #include "oa/platform/system.hpp"
 #include "oa/kingdoms/ui/touch.hpp"
 #include "oa/ui/kit/input.hpp"
+#include "oa/ui/map_previews/map_previews.hpp"
 
 #include <array>
 #include <filesystem>
@@ -69,6 +72,7 @@ class MatchEnd;
 struct Launch;
 struct PausedBattle;
 struct SetupPickers;
+struct BrainLabHost;
 class GameSound;
 
 /// How a run opens web addresses. The run's own opener goes with it.
@@ -263,6 +267,8 @@ struct Runtime {
     /// What the mutator and brain pickers list and keep for the rooms. Made
     /// when a room first shows them.
     std::shared_ptr<SetupPickers> setup_pickers{};
+    /// Brain Lab over this run (runtime_brain_lab.hpp), made when it is first asked for.
+    std::shared_ptr<BrainLabHost> brain_lab{};
     /// The mod folder layered over the game data. Empty plays the installation.
     std::filesystem::path mod_folder{};
     /// The profile file `--mod` named. Empty resolves the folder's own file.
@@ -272,9 +278,20 @@ struct Runtime {
     /// The standard hacks as that profile resolves them, in the registry's order; empty for
     /// none on.
     std::vector<oa::data::mod_profile::HackState> profile_hacks{};
+    /// What the profile is resolved from again when the player changes its hacks. Empty without
+    /// a profile, when 4.0BB's own is.
+    std::optional<oa::app::ProfileSource> profile_source{};
     /// The view's standard hacks in effect: the profile's with the player's own changes
     /// (apply_hack_overrides).
     oa::data::mod_profile::UiRules ui_rules{};
+    /// The profile the next battle plays by: `profile` with the player's own changes of its hacks.
+    /// Null plays by 4.0BB's rules.
+    std::shared_ptr<const oa::data::mod_profile::ModProfile> latest_profile{};
+    /// The profile the open room or battle plays by (play_latest_profile). A save, a room and a
+    /// battle's rules all come from this one.
+    std::shared_ptr<const oa::data::mod_profile::ModProfile> played_profile{};
+    /// The player's changes that were left out as they were last applied, one a line.
+    std::vector<std::string> refused_overrides{};
     /// The profile file the diagnostics name. Empty when this run has no profile.
     std::filesystem::path profile_file{};
     /// True when `--check-map-side` was given.
@@ -483,6 +500,11 @@ struct Runtime {
     uint32_t last_press{};
     uint32_t now{};
     std::unique_ptr<Campaign> story{};
+    /// The installed campaigns the book lists beside the game's own.
+    oa::app::CampaignPacks campaigns{};
+    /// The book campaign_picture was read for, and its picture; none for a book of the game's.
+    std::string campaign_picture_of{};
+    std::optional<oa::ui::map_previews::Thumbnail> campaign_picture{};
     /// The performance statistics over this run's battles.
     BattleFrameStats frame_stats{services};
     /// Keep the loaded battle alive across shell frames, including the mission briefing.

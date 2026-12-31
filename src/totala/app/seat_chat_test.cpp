@@ -393,6 +393,20 @@ void hear_remote_reaches_the_addressee(World& world) {
     heard.clear();
     chat.hear_remote(world, 7, 0, false, "<Ann->You> hello");
     CHECK(heard.empty());
+    chat.hear_remote(world, 7, 0, false, "<Ann> hello");
+    CHECK(heard.empty());
+    // While machines are shared the person's copy of a line to everyone is
+    // the machine's only one; a line to them alone stays theirs.
+    world.game.shared_machines = 1;
+    chat.hear_remote(world, 7, 0, false, "<Ann->You> hello");
+    chat.hear_remote(world, 7, 0, false, "<Ann->Allies> hello");
+    chat.hear_remote(world, 7, 0, false, "<Ann> +metal");
+    CHECK(heard.empty());
+    chat.hear_remote(world, 7, 0, false, "<Ann> hello");
+    CHECK(heard.size() == 2 && heard[0].seat == 1 && heard[1].seat == 2);
+    world.game.shared_machines = 0;
+
+    heard.clear();
     chat.hear_remote(world, 7, 1, true, "<Ann> +metal");
     chat.hear_remote(world, 7, 2, false, "<Ann> .take");
     chat.hear_remote(world, 7, 2, false, "<Ann>  +metal");

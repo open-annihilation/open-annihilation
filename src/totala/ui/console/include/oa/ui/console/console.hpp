@@ -139,6 +139,10 @@ struct ConsoleHost {
     int32_t (*patrol_reclaim)(void* context, bool metal){};
     /// Sets that share, 0 to 100; false when it cannot be set.
     bool (*set_patrol_reclaim)(void* context, bool metal, int32_t percent){};
+    /// Makes the local player's sharing threshold follow a percentage of
+    /// storage, or, for -1, stay at the amount it holds
+    /// (sharing.percent-thresholds); false when it cannot.
+    bool (*set_share_percent)(void* context, bool metal, int32_t percent){};
     // Adds an extension's commands to console->commands; called once at the
     // end of console_init.
     void* extension_context{};
@@ -163,8 +167,10 @@ struct Console {
     /// console.atm-amount (console_apply_rules).
     float atm_amount{};
     /// sharing.give-commands: +SetShareMetal and +SetShareEnergy take a
-    /// percentage of storage too.
+    /// percentage of the storage held then too.
     bool give_commands{};
+    /// sharing.percent-thresholds: that percentage follows the storage.
+    bool percent_thresholds{};
     /// console.key-remaps: Insert re-runs the last console line and F10 also
     /// toggles the debug keys, while '\' does nothing (hotkey_dispatch).
     bool key_remaps{};
@@ -208,7 +214,8 @@ bool console_init(Console* console, World* world, const ConsoleHost* host) noexc
 /// Console::key_remaps from console.key-remaps,
 /// Console::team_menu_every_game from teams.alliance-menu-all-game-types and
 /// Console::give_commands from sharing.give-commands, under which "Give" takes
-/// a player's name and "GiveMetal" and "GiveEnergy" are added. Under
+/// a player's name and "GiveMetal" and "GiveEnergy" are added, and
+/// Console::percent_thresholds from sharing.percent-thresholds. Under
 /// orders.patrol-reclaim-thresholds "SetReclaimMetal" and "SetReclaimEnergy"
 /// are added.
 ///

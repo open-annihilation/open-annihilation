@@ -7,8 +7,8 @@
 // 3.1c baseline, default, adjustability and scope, and each hack's presets,
 // constraints and whether this engine implements it.
 //
-// Total Annihilation's tables are generated from src/data/mod-profile/registry/hack-registry.yaml
-// by tools/gen_mod_registry.py (registry_table.inc); the mod-registry-sync
+// Both games' tables are generated from src/data/mod-profile/registry/hack-registry.yaml by
+// tools/gen_mod_registry.py (registry_table.inc); the mod-registry-sync
 // test fails when they differ from what the registry gives.
 #pragma once
 
@@ -160,6 +160,9 @@ struct Parameter {
     int16_t clamp_high{-1}; ///< the parameter a bound or match value is clamped below; -1 for none
     std::string_view per_type_key{}; ///< the data-key meaning that overrides it per unit or weapon
     std::string_view unit{};         ///< what a number counts, such as "ticks"; empty for none
+    /// Added after its entry was released: the canonical form leaves it out
+    /// at its baseline, so profiles that never wrote it keep their hashes.
+    bool late{};
 };
 
 /// One value of a preset.

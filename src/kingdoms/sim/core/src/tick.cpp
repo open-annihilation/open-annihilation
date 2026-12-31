@@ -168,6 +168,8 @@ void one_iteration(
     need(hooks.step_smoke, "render_step_smoke_emitter")(hooks.context);
     need(hooks.advance_effects, "render_advance_effect_nodes")(hooks.context);
     mark_if(game, hooks, 0x12);
+    if (hooks.hand_over_units)
+        hooks.hand_over_units(hooks.context);
     step_effect(effect(hooks));
     mark_if(game, hooks, 0x18);
     need(hooks.virtual_slot, "cpp_noop_virt")(hooks.context);

@@ -19,6 +19,7 @@
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/formats/url.hpp"
 #include "oa/ui/brain_picker/text.hpp"
+#include "oa/ui/library/games.hpp"
 #include "oa/ui/library/prerequisites.hpp"
 #include "oa/ui/library/text.hpp"
 #include "oa/ui/mutator_picker/text.hpp"
@@ -354,6 +355,8 @@ std::string unavailable_reason(
     }
     library::Inputs probe;
     probe.played = sources.played;
+    if (!sources.base_game.empty())
+        probe.base_game = sources.base_game;
     if (library::works_with_played(probe, facts))
         return {};
     const std::string names = works_with_names(facts.works_with, sources, text);
@@ -620,8 +623,17 @@ MutatorListBuilt build_mutator_inputs(MutatorListHold& hold, const MutatorListSo
             return;
         ids.push_back(std::move(id));
     };
-    for (const mutator_library::InstalledMutator& one : installed.mutators)
-        add_id(one.manifest.id);
+    const content::Snapshot* named = sources.games != nullptr ? sources.games : snapshot;
+    for (const mutator_library::InstalledMutator& one : installed.mutators) {
+        const std::vector<std::string> games =
+            !one.supported_games.empty()
+                ? one.supported_games
+                : content::catalogue_mutator_games(
+                      named, one.registry, one.catalogue_id, one.package_sha256
+                  );
+        if (sources.game.empty() || library::games_fit(games, sources.game, library::Kind::mutator))
+            add_id(one.manifest.id);
+    }
     for (const library::Listing& listing : hold.library->inputs.listings)
         add_id(listing.key);
 

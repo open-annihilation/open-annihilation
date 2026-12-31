@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The unit rules a mod sets, played through a match: the reuse delay of unit
-// slots (units.id-reuse-delay), the sea occupy codes (units.water-state-rules),
+// slots (units.id-reuse-delay), the places a player at the unit limit reuses
+// (ai.unit-limit-reuses-slots), the script variables of a new unit
+// (scripts.clear-statics), the sea occupy codes (units.water-state-rules),
 // building facings (units.build-rotation), the build-site options other rules
 // use, the kickout clearing a turned building's site
 // (orders.build-site-kickout), and a mobile builder placing a mobile unit as a
@@ -11,6 +13,7 @@
 #include "oa/sim/match_runtime.hpp"
 #include "oa/sim/world_environment/wind.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -71,6 +74,7 @@ uint32_t world_at(int32_t cell) {
 struct Setup {
     match_rules::MatchRules rules{};
     std::vector<match_rules::UnitTypeRules> unit_type_rules{};
+    uint32_t static_count = 0; // the script's variables
 };
 
 struct Fixture {
@@ -138,6 +142,7 @@ struct Fixture {
         script->scripts = {{"Create", 0}};
         script->entry_points = {0};
         script->piece_names = {"root"};
+        script->header.static_variable_count = setup.static_count;
         for (size_t i = 1; i < type_count; ++i) {
             const auto& model = i == wader ? tall_model : short_model;
             loaded[i].model = model;
@@ -354,6 +359,103 @@ void slot_reuse_waits_in_the_match() {
         CHECK(!table->restore(table->context, std::span(copy).first(4)));
         f.match->state().game.tick = static_cast<uint32_t>(5 + delay);
         CHECK(f.spawn(0, walker, 14, 4).unit_index == 1);
+    }
+}
+
+// units.id-reuse-delay with round-robin through the match: a free place is
+// passed over for one never used, and the queues are rule state the digest and
+// saves carry, whatever the delay.
+void slots_go_round_in_the_match() {
+    for (const int32_t delay : {150, 0}) {
+        auto setup = reuse_delay(delay);
+        setup.rules.units.id_reuse_delay.round_robin = true;
+        Fixture f(setup);
+        CHECK(f.match->rule_state().count == 1);
+        const auto* table = runtime::find_rule_state(f.match->rule_state(), "unit-slot-queue");
+        CHECK(table != nullptr);
+        f.match->state().game.tick = 5;
+        f.match->teardown_dead_unit(f.spawn(0, walker, 14, 4));
+        const auto saved = table->bytes(table->context);
+        const std::vector<uint8_t> copy(saved.begin(), saved.end());
+        const auto digest = f.match->fold_rule_state(0);
+        for (uint16_t slot = 2; slot <= per_player; ++slot)
+            CHECK(f.spawn(0, walker, 14 + 4 * (slot - 2), 4).unit_index == slot);
+        CHECK(f.match->fold_rule_state(0) != digest);
+        if (delay != 0) {
+            CHECK(f.create(0, walker, 14, 12) == nullptr);
+            f.match->state().game.tick = static_cast<uint32_t>(5 + delay);
+        }
+        CHECK(f.spawn(0, walker, 14, 12).unit_index == 1);
+        CHECK(table->restore(table->context, copy));
+        CHECK(f.match->fold_rule_state(0) == digest);
+        CHECK(!table->restore(table->context, std::span(copy).first(4)));
+    }
+}
+
+// ai.unit-limit-reuses-slots: a player at the unit limit builds again once a
+// unit dies, whichever player it is and with the places taken in turn or not.
+// The entry changes nothing.
+void every_player_reuses_places_at_the_limit() {
+    constexpr int32_t delay = 30;
+    for (const bool round_robin : {false, true})
+        for (const uint8_t player : {uint8_t{0}, uint8_t{1}}) {
+            auto setup = round_robin ? reuse_delay(delay) : Setup{};
+            setup.rules.units.id_reuse_delay.round_robin = round_robin;
+            setup.rules.ai.unit_limit_reuses_slots.enabled = round_robin;
+            Fixture f(setup);
+            f.match->state().game.tick = 5;
+            std::array<sim::unit_spawn::Slot*, per_player> owned{};
+            for (uint8_t unit = 0; unit < per_player; ++unit)
+                owned[unit] = &f.spawn(player, walker, 14 + 4 * unit, 4);
+            CHECK(f.create(player, walker, 14, 12) == nullptr);
+            const auto freed = owned[2]->unit_index;
+            f.match->teardown_dead_unit(*owned[2]);
+            if (round_robin) {
+                CHECK(f.create(player, walker, 14, 12) == nullptr);
+                f.match->state().game.tick = 5 + delay;
+            }
+            CHECK(f.spawn(player, walker, 14, 12).unit_index == freed);
+            CHECK(f.create(player, walker, 14, 16) == nullptr);
+        }
+}
+
+// scripts.clear-statics: a unit made in a dead unit's place starts with its
+// script variables at zero. The entry changes nothing.
+void new_units_start_with_clear_statics() {
+    for (const bool rule : {false, true}) {
+        Setup setup;
+        setup.rules.scripts.clear_statics.enabled = rule;
+        setup.static_count = 2;
+        Fixture f(setup);
+        auto& first = f.spawn(0, walker, 14, 4);
+        const auto place = first.unit_index;
+        auto& vm = f.match->instance(place)->script()->vm();
+        CHECK(vm.set_static(0, 7) && vm.set_static(1, -1));
+        f.match->teardown_dead_unit(first);
+        CHECK(f.spawn(0, walker, 14, 4).unit_index == place);
+        const auto& fresh = f.match->instance(place)->script()->vm();
+        CHECK(fresh.static_value(0) == 0 && fresh.static_value(1) == 0);
+    }
+}
+
+// scripts.hardened-interpreter: a type with no script that can run is not
+// created unless the request says so, and a division by zero ends no match.
+void types_without_a_script_are_disabled() {
+    for (const bool rule : {false, true}) {
+        Setup setup;
+        setup.rules.scripts.hardened_interpreter.enabled = rule;
+        Fixture f(setup);
+        const auto plays = f.spawn(0, walker, 14, 4).unit_index;
+        CHECK(f.match->instance(plays)->script()->vm().program().hardened == rule);
+        f.types[wader].cob = 0;
+        CHECK((f.create(0, wader, 14, 12) == nullptr) == rule);
+        sim::unit_spawn::Request sent;
+        sent.type = wader;
+        sent.position = {world_at(14), uint32_t{land_height} << 16, world_at(16)};
+        sent.finished = true;
+        sent.state = sim::unit_spawn::ground_occupancy_state;
+        sent.without_script = true;
+        CHECK(f.match->create(sent) != nullptr);
     }
 }
 
@@ -596,6 +698,10 @@ void kickout_clears_the_turned_footprint() {
 
 int main() {
     slot_reuse_waits_in_the_match();
+    slots_go_round_in_the_match();
+    every_player_reuses_places_at_the_limit();
+    new_units_start_with_clear_statics();
+    types_without_a_script_are_disabled();
     water_state_rules_in_the_match();
     buildings_turn_with_the_rule();
     builder_builds_in_the_order_facing();

@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `recorder.ten-player-replay` |
+| Games | Total Annihilation |
 | Area | Recorder (`recorder`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Each machine, for its own view. |
@@ -15,7 +16,7 @@
 
 A recording of a full ten-player game can be watched. In 3.1c the viewer needs a player slot of its own, so a recording that uses all ten slots is refused. Open Annihilation plays such a recording with the viewer in no slot whatever the form; the form chooses what that viewer sees.
 
-![Left: the original TA Demo Replayer's panel for a ten-player recording made by Open Annihilation, a match of ten computer players on Painted Desert, listing all ten players. Right: Open Annihilation playing the same recording back; its minimap shows the units of all ten players](images/recorder.ten-player-replay.png)
+![Left: the original replayer's panel for a ten-player recording made by Open Annihilation, a match of ten computer players on Painted Desert, listing all ten players. Right: Open Annihilation playing the same recording back; its minimap shows the units of all ten players](images/recorder.ten-player-replay.png)
 
 The original replayer opens such a file and lists its ten players; the refusal comes when 3.1c joins the replayer's session and finds no slot. Open Annihilation plays it with the hack off as well, as under `watcher-view`, and the whole-map view looks the same under every form; the forms differ only in a switched view and in what being allied shows, below.
 

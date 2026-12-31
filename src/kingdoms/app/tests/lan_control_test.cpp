@@ -1039,6 +1039,45 @@ void test_links_and_places_name_any_players_unit(
     OA_CHECK(!accepts({2, 0}, {2, 1}));
 }
 
+/// A player asks for a vote and answers it by typing, which happens between the battle's
+/// steps. The next step shows each line in the battle's messages, once and in order.
+void test_votes_typed_between_steps(
+    const oa::AssetStore* artwork, const languages::TranslationTable* labels
+) {
+    ArmedFixture f(true, 100, 200, artwork, labels);
+    f.room.vote_on_removals(60, 90);
+    std::strcpy(app::LoadProbe::game(f.room).players[1].name, "Bea");
+    const auto shown = [&] {
+        std::vector<std::string> lines;
+        for (const auto& chat : std::exchange(f.svc->chats, {}))
+            lines.push_back(chat.text);
+        return lines;
+    };
+    OA_CHECK(!f.room.cast_vote(true));
+
+    // Before the battle's first step, then between two steps.
+    const std::string asked = "Vote: reject Bea (1 yes/0 no/2, 60s)";
+    OA_CHECK(f.room.propose_removal(1));
+    OA_CHECK(shown().empty());
+    OA_CHECK(f.svc->dispatch());
+    OA_CHECK(shown() == std::vector{asked});
+    OA_CHECK(f.room.cast_vote(true));
+    OA_CHECK(f.room.cast_vote(false));
+    OA_CHECK(shown().empty());
+    OA_CHECK(f.svc->dispatch());
+    const std::string refused = "Vote: reject Bea (0 yes/1 no/2, 60s)";
+    const std::string kept = "Bea stays in the game";
+    OA_CHECK(shown() == (std::vector{asked, refused, kept}));
+    OA_CHECK(f.svc->dispatch());
+    OA_CHECK(shown().empty());
+    // The report has each line as it was said.
+    OA_CHECK(
+        f.log.str().find(asked + "\n" + asked + "\n" + refused + "\n" + kept + "\n") !=
+        std::string::npos
+    );
+    std::puts("votes typed between steps: each line shown once by the next step");
+}
+
 #if defined(__linux__)
 using app::tests::loopback_address;
 
@@ -4423,6 +4462,7 @@ int main(int argc, char** argv) {
         installed_labels ? installed_labels.get() : &fallback->labels;
 
     test_pause_and_speed(artwork, labels);
+    test_votes_typed_between_steps(artwork, labels);
     test_end_of_game_and_scores(artwork, labels);
     test_network_boxes_on_installed_game_screens();
     test_reject_dialog_on_installed_game_screen();

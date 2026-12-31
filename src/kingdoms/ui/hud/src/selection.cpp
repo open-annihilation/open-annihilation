@@ -440,18 +440,19 @@ void squad(const BattleView& v, const KingdomsPlayer& owner, int32_t number, int
     leave(h);
 }
 
-/// Prints the count a self-destructing unit has left over its health bar, in the squad
-/// numbers' lettering.
-void countdown(const BattleView& v, int32_t count, int32_t x, int32_t y) {
+/// Rows from a unit's place to the lowest line over its health bar, and between two lines.
+constexpr int32_t over_bar_y = 1;
+constexpr int32_t over_bar_step = 9;
+
+/// Prints a line over a health bar, centred, in the squad numbers' lettering.
+void over_bar(const BattleView& v, const std::string& label, int32_t x, int32_t y) {
     constexpr int32_t half_glyph = 2;
     constexpr int32_t glyph = 4;
-    constexpr int32_t label_y = 1;
-    const std::string label = std::to_string(count);
     const auto& ui = enter(v.hooks);
     text::startup::text_draw_glyphs(
         ui,
         wrap_sub(x, half_glyph + (static_cast<int32_t>(label.size()) - 1) * glyph),
-        wrap_add(y, label_y),
+        y,
         label.c_str(),
         font_slot,
         text_limit,
@@ -488,8 +489,14 @@ void bars(BattleView& v, uint8_t viewer) {
             if (int32_t(u->squad_index) > 0)
                 squad(v, owner, int32_t(u->squad_index), at.x, at.y);
         }
-        if (count > 0)
-            countdown(v, count, at.x, at.y);
+        int32_t line_y = wrap_add(at.y, over_bar_y);
+        if (count > 0) {
+            over_bar(v, std::to_string(count), at.x, line_y);
+            line_y = wrap_sub(line_y, over_bar_step);
+        }
+        if (d.bars && h.counters)
+            if (const auto line = h.counters(h.context, *u); !line.empty())
+                over_bar(v, line, at.x, line_y);
     }
 }
 } // namespace
@@ -598,6 +605,8 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
         }
         sim::orders::refresh_selected_order_marks(g, v.tables, &cursor, v.orders);
     }
+    if (draw && !d.bare && h.over_orders)
+        h.over_orders(h.context);
     phase(v, 13);
     if (draw) {
         bars(v, viewer);
@@ -857,8 +866,17 @@ void ui_hud_refresh_ingame_desktop(BattleView& v, int32_t draw) {
         debug_lines(v);
     ui_hud_follow_rate(d);
     phase(v, 5);
-    if (draw)
+    if (draw && !d.chat_layout.enabled)
         ui_hud_draw_messages(v.game, d.message_limit, d.show_all_messages, d.width, v.messages);
+    if (draw && d.chat_layout.enabled) {
+        const auto log = kingdoms_message_log(d.width, d.height);
+        for (const auto& place : oa::ui::message_log::message_log_places(
+                 d.chat_layout, log.area, log.corner, log.step, 1
+             ))
+            ui_hud_draw_messages(
+                v.game, d.message_limit, d.show_all_messages, d.width, v.messages, &place
+            );
+    }
     h.reset(h.context, device);
     char line[line_bytes]{};
     if (d.time) {

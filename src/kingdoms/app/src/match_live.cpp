@@ -146,6 +146,8 @@ int32_t tell_battle_speed(LiveBattle& battle, int32_t from, int32_t to) {
 
 void set_battle_speed(LiveBattle& battle, int32_t speed) {
     auto& state = *battle.state;
+    if (const auto range = match_calls::game_speed_range(state))
+        speed = std::max(std::min(speed, range->fastest), range->slowest);
     if (state.speed.target == speed)
         return;
     if (state.room) {
@@ -406,10 +408,20 @@ std::shared_ptr<LiveBattle> begin_battle(
     return battle;
 }
 
+void take_view_hacks(Setup& setup, const oa::data::mod_profile::UiRules& hacks) noexcept {
+    setup.view_hacks = hacks;
+    setup.show_countdown = hacks.self_destruct_countdown.enabled;
+    setup.five_health_colours = hacks.health_bar_colours.enabled;
+    setup.show_veteran_level = hacks.veterancy_label.enabled;
+    setup.megamap.rules = hacks.megamap;
+    setup.whiteboard.enabled = hacks.whiteboard.enabled;
+    setup.view_rules = hacks;
+}
+
 void set_battle_hacks(LiveBattle& battle, const oa::data::mod_profile::UiRules& hacks) {
     battle.hacks = hacks;
     if (battle.state)
-        battle.state->show_countdown = hacks.self_destruct_countdown.enabled;
+        take_view_hacks(*battle.state, hacks);
 }
 
 void set_battle_order_button(LiveBattle& battle, bool left) noexcept {

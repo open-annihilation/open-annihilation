@@ -69,6 +69,12 @@ struct BattleFrameHooks {
     /// Optional. Returns the count to print over a unit that is to destroy itself; 0
     /// prints none. Null prints none, as the original game does.
     int32_t (*countdown)(void*, const KingdomsUnit& unit){};
+    /// Optional. Returns the line to print over a unit's health bar while the bars show;
+    /// an empty one prints nothing. Null prints none, as the original game does.
+    std::string (*counters)(void*, const KingdomsUnit& unit){};
+    /// Optional. Draws what the player adds over the units and the order marks. Null adds
+    /// nothing, as the original game does.
+    void (*over_orders)(void*){};
     /// Resolves a writable definition including its model cache. Null is fatal.
     KingdomsUnitDef& (*definition)(void*, oa_ref32){};
     /// Opens the model cache. Null is fatal.
@@ -178,6 +184,8 @@ struct BattleFrameDisplay {
     bool time{};
     int32_t message_limit{};
     bool show_all_messages{};
+    /// Where ui.chat-layout draws the messages; off where Kingdoms does.
+    oa::data::mod_profile::UiChatLayout chat_layout{};
     bool bars{};
     /// The player's show-blood option.
     bool blood{};
@@ -185,6 +193,7 @@ struct BattleFrameDisplay {
     bool blood_spots{};
     /// The emitter holding the ground spots, or zero when there is none.
     oa_ref32 spots_node{};
+    /// The emitter holding the smoke no unit owns, drawn last, or zero when there is none.
     oa_ref32 overlay{};
     uint32_t stats{};
     uint32_t builder{};

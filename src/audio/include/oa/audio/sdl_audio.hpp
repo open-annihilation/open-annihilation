@@ -69,7 +69,7 @@ class SdlWavPlayer {
     ///        every unplaced effect, plays 5.85 dB below the loop and the stream.
     /// @param spatial Placement; a disabled mode plays at full level on both sides.
     /// @param[out] error Reason for a failure; cleared on success.
-    /// @return True when the sound started.
+    /// @return True when the sound started, or was left out by the repeat gap.
     [[nodiscard]] bool play_placed(
         std::string_view resource,
         int32_t volume,
@@ -131,6 +131,15 @@ class SdlWavPlayer {
     /// @param wave_out_volume Restored WaveOutVolume scalar, 0..0xffff.
     /// @param fx_volume Effects volume preference, 0..64.
     void set_volume(uint32_t wave_out_volume, uint32_t fx_volume) noexcept;
+
+    /// Sets how long a sound file stays quiet for further starts after one.
+    ///
+    /// A start within the gap of the file's last start plays nothing and
+    /// succeeds, whoever asked for it and wherever it is placed. The loop
+    /// and the stream are not held back.
+    ///
+    /// @param milliseconds the gap; 0, as the player begins, starts every one
+    void set_repeat_gap(uint32_t milliseconds) noexcept;
 
     /// Releases the streams of sounds, the one stream included, that have finished playing.
     void collect_finished() noexcept;

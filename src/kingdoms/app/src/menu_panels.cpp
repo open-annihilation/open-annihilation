@@ -34,6 +34,7 @@ namespace {
 struct Panel {
     formats::gui::Widget& root;
     const oa::ui::game_switch::GameServices& services;
+    const oa::data::mod_profile::ModProfile* profile{};
     std::vector<std::unique_ptr<uint8_t[]>> blocks{};
     std::vector<oa_ref32> children{};
     std::string_view source{};
@@ -390,10 +391,12 @@ struct Panel {
             preferences.flag(section_name, "DisableMapScript", rules.disable_map_script != 0);
         rules.crusades_balance =
             preferences.flag(section_name, "CrusadesBalance", rules.crusades_balance != 0);
-        rules.unit_modulus = favorite_units(services, preferences, section_name);
+        rules.unit_modulus = favorite_units(services, profile, preferences, section_name);
         front::MatchOptionHooks paint{};
         paint.context = this;
-        paint.unit_ceiling = settings_unit_ceiling(services);
+        const auto units = unit_range(services, profile);
+        paint.unit_ceiling = units.most;
+        paint.unit_floor = units.least;
         paint.store = store();
         paint.set_state = [](void*, KingdomsWindow& control, int32_t index) {
             control.state_index = index;
@@ -556,6 +559,7 @@ struct MenuPanels::State {
     const AssetStore& store;
     const platform::Options& options;
     const oa::ui::game_switch::GameServices& services;
+    const oa::data::mod_profile::ModProfile* profile{};
     std::unique_ptr<KingdomsGame> game{std::make_unique<KingdomsGame>()};
     std::unique_ptr<Panel> panel{};
     lobby::BattleMenuState battle{};
@@ -565,9 +569,10 @@ MenuPanels::MenuPanels(
     const AssetStore& store,
     const platform::Options& options,
     const oa::ui::game_switch::GameServices& services,
+    const oa::data::mod_profile::ModProfile* profile,
     GameSound* sound
 )
-    : sound_(sound), state_(new State{store, options, services}) {
+    : sound_(sound), state_(new State{store, options, services, profile}) {
     state_->game->match_phase = 1;
 }
 
@@ -595,7 +600,7 @@ void MenuPanels::open(menu::Destination target, void* storage, int32_t mode, uin
         return;
     }
     root = std::move(decoded.value->roots.front());
-    state.panel = std::make_unique<Panel>(*root, state.services);
+    state.panel = std::make_unique<Panel>(*root, state.services, state.profile);
     auto& panel = *state.panel;
     panel.preferences = state.options;
     panel.source = contents;

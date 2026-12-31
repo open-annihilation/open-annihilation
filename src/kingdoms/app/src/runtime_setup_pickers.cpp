@@ -26,6 +26,8 @@
 #include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/ui/oa_layer/setup_pickers.hpp"
 
+#include <algorithm>
+
 namespace oa::kingdoms::app {
 
 namespace layer = oa::ui::oa_layer;
@@ -313,6 +315,10 @@ oa::ui::library::PlayedMod listed_mod(const Runtime& runtime) {
     };
 }
 
+void list_brains_again(Runtime& runtime) {
+    pickers_of(runtime).installed = seat_brains(packages_folder(runtime));
+}
+
 bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     auto& pickers = pickers_of(runtime);
     const BattleRoom room = shown_room(runtime);
@@ -580,7 +586,9 @@ void set_room_mutators(Runtime& runtime, const std::vector<picker::Chosen>& set)
     runtime.pending.push_back(runtime.mutators.empty() ? line + " none" : line);
     if (!network)
         return;
-    runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
+    runtime.lan->set_loadout(
+        runtime.played_profile.get(), runtime.mutators, runtime.mutators_folder
+    );
     if (auto problem = runtime.lan->resend_loadout(); !problem.empty())
         (void)connection_error(runtime, std::move(problem));
 }

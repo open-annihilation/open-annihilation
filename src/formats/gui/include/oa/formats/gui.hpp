@@ -316,8 +316,8 @@ struct Document {
 /// space is discarded and the following bytes, exactly `length` of them, are
 /// the string. A length of zero does this too, except on a control's name and
 /// a grid cell's label: those have no bytes and discard nothing. A length that
-/// takes bytes and is then followed by a non-whitespace byte is
-/// `Fault::mid_token` at that byte. The file is bytes, not necessarily text: a
+/// takes bytes, the last of them not whitespace, and is then followed by a
+/// non-whitespace byte is `Fault::mid_token` at that byte. The file is bytes, not necessarily text: a
 /// byte above 127 is kept as
 /// it is. Counts, depth, string length and the whole file are bounded.
 ///

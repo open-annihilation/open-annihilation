@@ -6,7 +6,8 @@
 // which weapon slots attack and busy orders occupy, the repair pad's
 // activity test, blocked build sites and the units the builder sends off
 // them, builder patrol and guard choices, and the aircraft that never break
-// off to a repair pad or never leave Hold Position to defend what they guard.
+// off to a repair pad or never leave Hold Position to defend what they guard,
+// and the guards that keep to their standing orders and forget dead attackers.
 #include "match_tick_access.hpp"
 #include "oa/base/text.hpp"
 #include "oa/sim/match_runtime/rule_state.hpp"
@@ -1048,6 +1049,171 @@ void air_guard_holds_position() {
     }
 }
 
+/// The event a guard order is woken with when the guarded unit is hit.
+constexpr uint32_t hit_event = 0x10;
+// The damage kind of a weapon's hit.
+constexpr uint8_t weapon_hit = 1;
+
+/// Tells whether a unit's first weapon slot is locked on a unit.
+///
+/// @param unit the unit
+/// @param target the other unit
+/// @return true when it is
+bool aims_at(const sim::unit_spawn::Slot& unit, const sim::unit_spawn::Slot& target) {
+    const auto& weapon = unit.record.weapons[0];
+    return weapon.target_b == OA_UNIT_TARGET_IS_UNIT && weapon.target_a == target.unit_index;
+}
+
+/// Returns the order at the head of a unit's queue in a savegame's words.
+///
+/// @param match the match
+/// @param unit unit slot
+/// @return the order; all zero when the unit has none
+data::persist::SavedOrder head_as_saved(const runtime::Match& match, uint16_t unit) {
+    struct Head {
+        data::persist::SavedOrder order{};
+        bool found{};
+    } head;
+
+    match.visit_saved_orders(
+        unit,
+        [](void* walk, const data::persist::SavedOrder* order, const data::persist::SavedGoal*) {
+            auto& into = *static_cast<Head*>(walk);
+            if (!into.found)
+                into = {*order, true};
+        },
+        &head
+    );
+    return head.order;
+}
+
+// orders.guard-respects-stances on the ground: what a guard does about the
+// guarded unit's attacker under each of its standing orders, on both sides of
+// its manoeuvre leash. 3.1c attacks whatever they are.
+void guards_obey_standing_orders() {
+    struct Case {
+        bool rule;
+        uint32_t fire, move;
+        uint16_t leash;
+        bool attacks, aims;
+    };
+
+    // The guard stands 50 world units from what it guards.
+    constexpr Case cases[]{
+        {false, 0, 0, 40, true, false},
+        {true, 0, 2, 40, false, false},
+        {true, 1, 0, 90, false, true},
+        {true, 2, 1, 50, false, true},
+        {true, 2, 1, 51, true, false},
+        {true, 2, 1, 0, true, false},
+        {true, 2, 2, 40, true, false},
+    };
+    for (const auto& c : cases) {
+        match_rules::MatchRules rules;
+        rules.orders.guard_respects_stances.enabled = c.rule;
+        Ground f(rules);
+        f.defs[tank_type].maneuver_leash_length = static_cast<int16_t>(c.leash);
+        auto& guard = f.spawn(0, tank_type, 100, 100);
+        auto& guarded = f.spawn(0, tank_type, 140, 130);
+        auto& enemy = f.spawn(1, tank_type, 200, 100);
+        guarded.record.last_attacker_id = enemy.unit_index;
+        stand(guard, c.move);
+        guard.record.flags = (guard.record.flags & ~OA_UNIT_FLAG_FIRE_ORDER_MASK) |
+                             (c.fire << OA_UNIT_FLAG_FIRE_ORDER_SHIFT);
+        auto& follow = f.match->issue_guard(guard.unit_index, guarded.unit_index, false);
+        CHECK(step(*f.match, guard, follow) == 1);
+        free_all(guard);
+        follow.raised_events = hit_event;
+        CHECK((step(*f.match, guard, follow, hit_event) == 3) == c.attacks);
+        CHECK((f.head(guard.unit_index) != &follow) == c.attacks);
+        CHECK(aims_at(guard, enemy) == c.aims);
+        const bool leashed = c.rule && c.attacks && c.move == 1;
+        CHECK((follow.raised_events & hit_event) == (leashed ? 0 : hit_event));
+        if (!c.attacks)
+            continue;
+        const auto attack = head_as_saved(*f.match, guard.unit_index);
+        CHECK(attack.kind == runtime::attack_chase_kind);
+        CHECK((attack.parameter_3 == c.leash) == (leashed || c.leash == 0));
+        CHECK(!leashed || (attack.anchor[0] == 140 && attack.anchor[1] == 130));
+    }
+}
+
+// orders.guard-respects-stances in the air: on Hold Position the guard only
+// aims, and beyond its leash as well; within it, it attacks.
+void air_guards_obey_standing_orders() {
+    for (const uint32_t move : {0u, 1u, 2u}) {
+        match_rules::MatchRules rules;
+        rules.orders.guard_respects_stances.enabled = true;
+        Air f(rules, false);
+        f.defs[Air::fighter].maneuver_leash_length = 40;
+        auto& guard = f.spawn(0, Air::fighter, 100, 100);
+        auto& guarded = f.spawn(0, Air::tank, 140, 100);
+        auto& enemy = f.spawn(1, Air::tank, 200, 100);
+        // Above the sea, which is at 0, as a weapon's reach asks of both.
+        guard.unit->position[1] = 100u << 16;
+        enemy.unit->position[1] = 1u << 16;
+        guarded.record.last_attacker_id = enemy.unit_index;
+        stand(guard, move);
+        guard.record.flags |= 2u << OA_UNIT_FLAG_FIRE_ORDER_SHIFT;
+        auto& follow = f.match->issue_guard(guard.unit_index, guarded.unit_index, false);
+        follow.phase = 2;
+        free_all(guard);
+        const auto result = f.dispatch(guard, follow, hit_event);
+        CHECK((result == 3) == (move == 2));
+        CHECK(aims_at(guard, enemy) == (move != 2));
+    }
+}
+
+// orders.guard-stale-attacker: a unit that dies is forgotten by every unit that
+// remembers it, so a guard leaves a new unit in its place alone, and an
+// attacker that is remembered but not there is forgotten with the notice of its
+// attack. In 3.1c the guard goes after the new unit.
+void guards_forget_dead_attackers() {
+    for (const bool rule : {false, true}) {
+        match_rules::MatchRules rules;
+        rules.orders.guard_stale_attacker.enabled = rule;
+        Ground f(rules);
+        auto& guard = f.spawn(0, tank_type, 100, 100);
+        auto& guarded = f.spawn(0, tank_type, 140, 130);
+        auto& enemy = f.spawn(1, tank_type, 200, 100);
+        const auto place = enemy.unit_index;
+        guarded.record.last_attacker_id = place;
+        guarded.record.last_attacker_owner = 1;
+        enemy.record.last_attacker_id = place;
+        auto& follow = f.match->issue_guard(guard.unit_index, guarded.unit_index, false);
+        CHECK(step(*f.match, guard, follow) == 1);
+        f.match->teardown_dead_unit(enemy, {runtime::DeathKind::weapon, 0, 0});
+        CHECK(guarded.record.last_attacker_id == (rule ? 0 : place));
+        // Its last shot lands after it: the hit counts, the place is not remembered.
+        const auto health = guarded.unit->health;
+        f.match->apply_damage_event(guarded, &enemy, 1, weapon_hit, 0);
+        CHECK(guarded.unit->health == health - 1);
+        CHECK(guarded.record.last_attacker_id == (rule ? 0 : place));
+        CHECK(enemy.record.last_attacker_id == (rule ? 0 : place));
+        CHECK(guarded.record.last_attacker_owner == 1);
+        // With no attacker remembered the notice stays.
+        if (rule) {
+            follow.raised_events = hit_event;
+            CHECK(step(*f.match, guard, follow, hit_event) == 2);
+            CHECK((follow.raised_events & hit_event) != 0);
+            // One remembered that is not there takes the notice with it.
+            guarded.record.last_attacker_id = place;
+            CHECK(step(*f.match, guard, follow, hit_event) == 2);
+            CHECK(guarded.record.last_attacker_id == 0);
+            CHECK((follow.raised_events & hit_event) == 0);
+        }
+        auto& other = f.spawn(1, tank_type, 300, 300);
+        CHECK(other.unit_index == place);
+        CHECK((step(*f.match, guard, follow, hit_event) == 3) == !rule);
+        // A live attacker is still answered.
+        guarded.record.last_attacker_id = other.unit_index;
+        f.match->stop_orders(guard.unit_index);
+        auto& again = f.match->issue_guard(guard.unit_index, guarded.unit_index, false);
+        CHECK(step(*f.match, guard, again) == 1);
+        CHECK(step(*f.match, guard, again, hit_event) == 3);
+    }
+}
+
 // orders.build-site-kickout and orders.con-patrol-guard-options for
 // aircraft: a builder aircraft's blocked site waits up to the retry limit
 // and its kickout moves the local player's units; a repair patrol with
@@ -1122,6 +1288,9 @@ int main() {
         guard_choices();
         flagged_aircraft_never_retreat();
         air_guard_holds_position();
+        guards_obey_standing_orders();
+        air_guards_obey_standing_orders();
+        guards_forget_dead_attackers();
         aircraft_builders();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

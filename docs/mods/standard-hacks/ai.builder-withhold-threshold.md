@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ai.builder-withhold-threshold` |
+| Games | Total Annihilation and Kingdoms |
 | Area | AI (`ai`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -16,6 +17,10 @@
 A computer player's commander keeps building until the player owns N build-capable units (default 10). In 3.1c it stops taking build jobs once the player owns five, and leaves building to the other builders.
 
 ![Chart, measured in a match: off, the Arm computer player's commander takes its last build job at 7:09, soon after the player owns 5 builders, 14 jobs in all; on, it goes on to 21 jobs, the last at 11:42, after the player owns 10](images/ai.builder-withhold-threshold.png)
+
+![Kingdoms: a computer player's monarch while its player owns ten Dark Priests that can build. Left, 4.0BB: the monarch walks off to build. Right, on: it stays where it is](images/ai.builder-withhold-threshold-kingdoms.gif)
+
+*Kingdoms, the monarch of a computer player that owns ten more builders. In 4.0BB it walks off to put up buildings itself; with the hack on it gets no building order and stays.*
 
 ## Configuration example
 
@@ -62,6 +67,12 @@ In a network game the machine that hosts the computer player runs its AI and app
 - `run_construction` in `src/totala/sim/ai/src/computer_player.cpp` compares it with the player's builder count (`builder_count`, counted in `src/totala/sim/ai/src/computer_knowledge.cpp`). The idle circling keeps its own limit of five (`commander_patrol_quota`).
 - Tests: ctest `ai-computer-player` (`test_builder_withhold_threshold`) and `match-computer-build` (`computer_rules_through_the_match`).
 
+### Kingdoms
+
+In 4.0BB the computer player's monarch never stops building. With the hack on it gets no more
+building orders while the player owns `builders` or more finished units that can build, the monarch
+among them. The baseline, 1500, is more than a player can own.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -94,6 +105,20 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 The hack has one parameter, so a bare value sets `builders`: `ai.builder-withhold-threshold: 10` is `ai.builder-withhold-threshold: {builders: 10}`.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `builders` | `int` | builders | `0` to `1500` | - | `1500` | `10` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{builders: 1500}` |
+
+A bare value sets `builders`.
 
 ### Every parameter at its default
 

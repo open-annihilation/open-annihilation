@@ -64,6 +64,9 @@ struct BrainMatchDelete {
 /// (src/brain_library.hpp).
 struct BrainSeatExtras;
 
+/// What Brain Lab adds to a match it plays (src/brain_lab_seats.hpp).
+struct BrainLabSeating;
+
 /// When a brain is seated.
 enum class BrainSeating : uint8_t {
     /// Every brain at once.
@@ -74,6 +77,13 @@ enum class BrainSeating : uint8_t {
     first_pass,
     /// The brains `first_pass` left.
     rest,
+};
+
+/// A brain that could not take its seat, which the built-in player took.
+struct BrainRefusal {
+    uint8_t seat{};       ///< the seat
+    std::string name{};   ///< the brain's name, or its id when it was not read
+    std::string reason{}; ///< why it was not seated
 };
 
 /// What the running match hands a brain match. The pointers must outlive it.
@@ -130,6 +140,11 @@ struct BrainMatchSources {
     /// Gives every brain Classic's calls (oa::sim::brains::SeatSpec::classic_calls).
     /// Only a shadow asks for them: what its brains draw is put back.
     bool classic_calls{};
+    /// Where a brain chosen in a room that cannot be seated is noted. The
+    /// built-in player then takes its seat. Null refuses the match instead.
+    std::vector<BrainRefusal>* refused{};
+    /// What Brain Lab adds, and null in every other match.
+    const BrainLabSeating* lab{};
     /// What each brain's turns may spend. For tests: the game leaves it null,
     /// and every brain has the default bank.
     const oa::data::script_host::Bank* bank{};

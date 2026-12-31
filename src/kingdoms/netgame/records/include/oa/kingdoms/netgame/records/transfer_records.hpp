@@ -8,10 +8,12 @@
 #include "oa/kingdoms/netgame/records/session_records.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/netgame/transport/condenser.hpp"
+#include "oa/sim/speed_range.hpp"
 
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <variant>
@@ -90,11 +92,14 @@ struct SpeedHooks {
     const char* (*lookup_text)(void*, const char* key){};
     /// Adds a line to the message list. Null is fatal.
     void (*post_text)(void*, const char* line, uint32_t kind, uint32_t code, uint8_t seat){};
+    /// The speeds allowed in place of the game's own 0 through 20, both ends included.
+    std::optional<oa::sim::speed::Range> range{};
 };
 
 /// Stores a new game speed, announces it and, when asked, tells the other players.
 ///
-/// The speed is held to 0 through 20, and to at least 1 in a network game.
+/// The speed is held to 0 through 20, and to at least 1 in a network game; a
+/// range in the hooks replaces both.
 /// When asked to send and an online launch fixes the speed, nothing changes.
 /// An unchanged speed does nothing. Otherwise the message list shows
 /// "Game Speed Normal" at 10, or "Game Speed" with a signed step from 10, and

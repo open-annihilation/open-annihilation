@@ -125,6 +125,14 @@
 	it=1 altra unità;
 	}
 
+[A Brain Lab battle cannot be saved or loaded. Use replay in its panels to go back to a moment.]
+	{
+	de=Eine Brain-Lab-Schlacht kann nicht gespeichert oder geladen werden. Mit der Wiederholung in den Fenstern kehrst du zu einem Moment zurück.;
+	fr=Une bataille du Brain Lab ne peut être ni sauvegardée ni chargée. Utilise la relecture dans ses panneaux pour revenir à un moment.;
+	es=Una batalla de Brain Lab no se puede guardar ni cargar. Usa la repetición en sus paneles para volver a un momento.;
+	it=Una battaglia di Brain Lab non può essere salvata né caricata. Usa il replay nei suoi pannelli per tornare a un momento.;
+	}
+
 [A double press]
 	{
 	de=Ein Doppeldruck;
@@ -181,6 +189,14 @@
 	it=Alleanza;
 	}
 
+[Allied Build Queues]
+	{
+	de=Bauschlangen der Verbündeten;
+	fr=Files de construction alliées;
+	es=Colas de construcción aliadas;
+	it=Code di costruzione alleate;
+	}
+
 [Alt]
 	{
 	de=Alt;
@@ -203,6 +219,14 @@
 	fr=Anticrénelage;
 	es=Suavizado;
 	it=Antialiasing;
+	}
+
+[Armour]
+	{
+	de=Panzerung;
+	fr=Blindage;
+	es=Blindaje;
+	it=Corazza;
 	}
 
 [Black]
@@ -291,6 +315,14 @@
 	fr=Son champion en devient le chef.;
 	es=Su campeón pasa a ser su líder.;
 	it=Il suo campione ne diventa il capo.;
+	}
+
+[its files cannot be read]
+	{
+	de=die Dateien sind nicht lesbar;
+	fr=ses fichiers sont illisibles;
+	es=no se pueden leer sus archivos;
+	it=i suoi file non sono leggibili;
 	}
 
 [Join the House]
@@ -3229,6 +3261,22 @@
 	it=ANNULLA: interrompe il posizionamento dell'edificio.;
 	}
 
+[cannot be frozen]
+	{
+	de=kann nicht eingefroren werden;
+	fr=ne peut pas être gelé;
+	es=no se puede congelar;
+	it=non può essere congelato;
+	}
+
+[cannot be turned to stone]
+	{
+	de=kann nicht versteinert werden;
+	fr=ne peut pas être changé en pierre;
+	es=no se puede petrificar;
+	it=non può essere pietrificato;
+	}
+
 [CAPTURE]
 	{
 	de=EROBERN;
@@ -3923,6 +3971,14 @@
 	fr=Joueur ordinateur;
 	es=Jugador de ordenador;
 	it=Giocatore computer;
+	}
+
+[Computer Players Reuse Slots]
+	{
+	de=Computerspieler verwenden Plätze wieder;
+	fr=Les joueurs ordinateur réutilisent les emplacements;
+	es=Los jugadores de ordenador reutilizan huecos;
+	it=I giocatori computer riusano i posti;
 	}
 
 [Console]
@@ -4749,6 +4805,14 @@
 	it=Scarica, poi passa a quello.;
 	}
 
+[dragon]
+	{
+	de=Drache;
+	fr=dragon;
+	es=dragón;
+	it=drago;
+	}
+
 [Drawn Move Formations]
 	{
 	de=Gezeichnete Marschformationen;
@@ -5003,6 +5067,14 @@
 	fr=Les extensions, les cartes en plus et les mods s'ajoutent à ce qui est là. Rien de déjà présent n'est remplacé.;
 	es=Las expansiones, los mapas extra y los mods se añaden junto a lo que hay. No se reemplaza nada que ya esté.;
 	it=Le espansioni, le mappe extra e i mod si aggiungono a ciò che c'è. Niente di già presente viene sostituito.;
+	}
+
+[Experience]
+	{
+	de=Erfahrung;
+	fr=Expérience;
+	es=Experiencia;
+	it=Esperienza;
 	}
 
 [Explosion Flash]
@@ -5485,6 +5557,14 @@
 	it=Da {pack};
 	}
 
+[frozen]
+	{
+	de=eingefroren;
+	fr=gelé;
+	es=congelado;
+	it=congelato;
+	}
+
 [Frozen]
 	{
 	de=Eingefroren;
@@ -5949,6 +6029,14 @@
 	it=Tornare a {version}?;
 	}
 
+[god]
+	{
+	de=Gott;
+	fr=dieu;
+	es=dios;
+	it=dio;
+	}
+
 [Going back to {version}]
 	{
 	de=Zurück zu {version};
@@ -6013,6 +6101,14 @@
 	it=I tasti di gruppo centrano la vista;
 	}
 
+[Group Transport Orders]
+	{
+	de=Gruppenbefehle für Transporter;
+	fr=Ordres de transport en groupe;
+	es=Órdenes de transporte en grupo;
+	it=Ordini di trasporto di gruppo;
+	}
+
 [Group: select it, again to centre on it, hold to store the selection in it.]
 	{
 	de=Gruppe: wähle sie, noch einmal, um sie zu zentrieren, halte, um die Auswahl darin zu speichern.;
@@ -6051,6 +6147,22 @@
 	fr=En garde;
 	es=Protegiendo;
 	it=Di guardia;
+	}
+
+[Guards Forget Dead Attackers]
+	{
+	de=Bewacher vergessen tote Angreifer;
+	fr=Les gardes oublient les attaquants morts;
+	es=Los guardias olvidan a los atacantes muertos;
+	it=Le guardie dimenticano gli attaccanti morti;
+	}
+
+[Guards Obey Standing Orders]
+	{
+	de=Bewacher befolgen Dauerbefehle;
+	fr=Les gardes suivent les ordres permanents;
+	es=Los guardias obedecen las órdenes permanentes;
+	it=Le guardie seguono gli ordini permanenti;
 	}
 
 [Gunships Hover to Strafe]
@@ -6131,6 +6243,14 @@
 	fr=Bords nets qui avancent de case en case, comme le jeu dessinait le brouillard.;
 	es=Bordes nítidos que avanzan de celda en celda, como el juego dibujó la niebla.;
 	it=Bordi netti che avanzano di cella in cella, come il gioco ha disegnato la nebbia.;
+	}
+
+[Hardened Unit Scripts]
+	{
+	de=Abgesicherte Einheitenskripte;
+	fr=Scripts d'unité renforcés;
+	es=Scripts de unidad reforzados;
+	it=Script delle unità rinforzati;
 	}
 
 [Hardware 2D]
@@ -6771,6 +6891,14 @@
 	fr=Installer le cerveau {name} {version} ?;
 	es=¿Instalar el cerebro {name} {version}?;
 	it=Installare il cervello {name} {version}?;
+	}
+
+[Install the campaign {name} {version} ({n} missions)?]
+	{
+	de=Die Kampagne {name} {version} ({n} Missionen) installieren?;
+	fr=Installer la campagne {name} {version} ({n} missions) ?;
+	es=¿Instalar la campaña {name} {version} ({n} misiones)?;
+	it=Installare la campagna {name} {version} ({n} missioni)?;
 	}
 
 [Install the expansion {name}?]
@@ -8133,6 +8261,14 @@
 	it=Livello;
 	}
 
+[Level Unloading]
+	{
+	de=Waagerechtes Entladen;
+	fr=Déchargement à plat;
+	es=Descarga nivelada;
+	it=Scarico in piano;
+	}
+
 [Levels]
 	{
 	de=Stufen;
@@ -8179,6 +8315,14 @@
 	fr=Charger avec le joueur intégré ?;
 	es=¿Cargar con el jugador integrado?;
 	it=Caricare con il giocatore integrato?;
+	}
+
+[Loaded Transports Hover on Stop]
+	{
+	de=Beladene Transporter schweben bei Stopp;
+	fr=Les transports chargés planent à l'arrêt;
+	es=Los transportes cargados flotan al parar;
+	it=I trasporti carichi restano in volo allo stop;
 	}
 
 [Loading preview]
@@ -8283,6 +8427,14 @@
 	fr=M;
 	es=M;
 	it=M;
+	}
+
+[Mana]
+	{
+	de=Mana;
+	fr=Mana;
+	es=Maná;
+	it=Mana;
 	}
 
 [MAP PACK INSTALLED]
@@ -8669,6 +8821,14 @@
 	it=Il clic centrale sposta;
 	}
 
+[Mind-controlled]
+	{
+	de=Unter Gedankenkontrolle;
+	fr=Sous contrôle mental;
+	es=Bajo control mental;
+	it=Sotto controllo mentale;
+	}
+
 [Minus]
 	{
 	de=Minus;
@@ -8755,6 +8915,14 @@
 	fr=Mods;
 	es=Mods;
 	it=Mod;
+	}
+
+[monarch]
+	{
+	de=Monarch;
+	fr=monarque;
+	es=monarca;
+	it=monarca;
 	}
 
 [More cycles find routes faster but use more CPU.]
@@ -10501,6 +10669,14 @@
 	it=Fino a che l'intera mappa entra nella vista. In Grafica, Unità allontanate dice come appaiono le unità.;
 	}
 
+[Outdated Recorder Notice]
+	{
+	de=Hinweis auf veralteten Rekorder;
+	fr=Avis d'enregistreur obsolète;
+	es=Aviso de grabadora obsoleta;
+	it=Avviso di registratore obsoleto;
+	}
+
 [P]
 	{
 	de=P;
@@ -10515,6 +10691,22 @@
 	fr=Chiffrement des paquets;
 	es=Cifrado de paquetes;
 	it=Cifratura dei pacchetti;
+	}
+
+[paralysed]
+	{
+	de=gelähmt;
+	fr=paralysé;
+	es=paralizado;
+	it=paralizzato;
+	}
+
+[Pathfinding]
+	{
+	de=Wegfindung;
+	fr=Recherche de chemin;
+	es=Búsqueda de ruta;
+	it=Ricerca del percorso;
 	}
 
 [PATROL]
@@ -10875,6 +11067,14 @@
 	fr=Program Files;
 	es=Program Files;
 	it=Program Files;
+	}
+
+[Projected Transport Capacity]
+	{
+	de=Vorausberechnete Transportkapazität;
+	fr=Capacité de transport prévue;
+	es=Capacidad de transporte prevista;
+	it=Capacità di trasporto prevista;
 	}
 
 [Projectile Pool]
@@ -11261,6 +11461,22 @@
 	it=Relativo;
 	}
 
+[Reload Bars]
+	{
+	de=Nachladebalken;
+	fr=Barres de rechargement;
+	es=Barras de recarga;
+	it=Barre di ricarica;
+	}
+
+[Remote Transport Animation]
+	{
+	de=Transportanimation fremder Einheiten;
+	fr=Animation des transports distants;
+	es=Animación de transportes remotos;
+	it=Animazione dei trasporti remoti;
+	}
+
 [Remove all game files?]
 	{
 	de=Alle Spieldateien entfernen?;
@@ -11299,6 +11515,14 @@
 	fr=Retirer {name} ({size}) ?;
 	es=¿Quitar {name} ({size})?;
 	it=Rimuovere {name} ({size})?;
+	}
+
+[Remote Health Display]
+	{
+	de=Zustand fremder Einheiten aktuell halten;
+	fr=Santé des unités distantes à jour;
+	es=Salud de unidades remotas al día;
+	it=Salute delle unità remote aggiornata;
 	}
 
 [Removed when you press OK]
@@ -11395,6 +11619,14 @@
 	fr=Remplacer {name} de {old} par celui de {new} ?;
 	es=¿Reemplazar {name} de {old} por el de {new}?;
 	it=Sostituire {name} da {old} con quello da {new}?;
+	}
+
+[Replay Starting Teams]
+	{
+	de=Startteams in Wiederholungen;
+	fr=Équipes de départ des rediffusions;
+	es=Equipos iniciales en repeticiones;
+	it=Squadre iniziali nei replay;
 	}
 
 [Resource Panel]
@@ -11563,6 +11795,22 @@
 	fr=CAPTURES;
 	es=CAPTURAS;
 	it=ISTANTANEE;
+	}
+
+[Script Variables Start at Zero]
+	{
+	de=Skriptvariablen beginnen bei null;
+	fr=Les variables de script commencent à zéro;
+	es=Las variables de script empiezan en cero;
+	it=Le variabili degli script partono da zero;
+	}
+
+[seat {number}: team {team} is not one of this game's {count} teams]
+	{
+	de=Platz {number}: Team {team} ist keines der {count} Teams dieses Spiels;
+	fr=siège {number} : l'équipe {team} n'est pas l'une des {count} équipes de ce jeu;
+	es=asiento {number}: el equipo {team} no es uno de los {count} equipos de este juego;
+	it=posto {number}: la squadra {team} non è una delle {count} squadre di questo gioco;
 	}
 
 [SELECT]
@@ -15149,6 +15397,14 @@
 	it=Contatori delle unità;
 	}
 
+[Unit Identity Digest]
+	{
+	de=Vergleich der Einheiten;
+	fr=Comparaison des unités;
+	es=Comparación de unidades;
+	it=Confronto delle unità;
+	}
+
 [UNDO]
 	{
 	de=RÜCKGÄNGIG;
@@ -15763,6 +16019,14 @@
 	fr=Vérification de version;
 	es=Comprobación de versión;
 	it=Controllo versione;
+	}
+
+[Version Reports]
+	{
+	de=Versionsberichte;
+	fr=Rapports de version;
+	es=Informes de versión;
+	it=Rapporti di versione;
 	}
 
 [Version {version}]
@@ -18077,6 +18341,30 @@
 	it={brain} · {level};
 	}
 
+[{campaign} cannot be played: {reason}]
+	{
+	de={campaign} kann nicht gespielt werden: {reason};
+	fr=Impossible de jouer {campaign} : {reason};
+	es=No se puede jugar a {campaign}: {reason};
+	it=Impossibile giocare a {campaign}: {reason};
+	}
+
+[{campaign} is played with the mod {needs}. Choose it in the Library first.]
+	{
+	de={campaign} wird mit dem Mod {needs} gespielt. Wähle ihn zuerst in der Bibliothek.;
+	fr={campaign} se joue avec le mod {needs}. Choisis-le d'abord dans la Bibliothèque.;
+	es={campaign} se juega con el mod {needs}. Elígelo primero en la Biblioteca.;
+	it={campaign} si gioca con la mod {needs}. Sceglila prima nella Biblioteca.;
+	}
+
+[{campaign} needs the expansion {needs}. Turn it on in the Library first.]
+	{
+	de={campaign} braucht die Erweiterung {needs}. Schalte sie zuerst in der Bibliothek ein.;
+	fr={campaign} nécessite l'extension {needs}. Active-la d'abord dans la Bibliothèque.;
+	es={campaign} necesita la expansión {needs}. Actívala primero en la Biblioteca.;
+	it={campaign} richiede l'espansione {needs}. Attivala prima nella Biblioteca.;
+	}
+
 [{brain} could not start ({reason}); the engine plays this seat]
 	{
 	de={brain} konnte nicht starten ({reason}). Die Engine spielt diesen Platz.;
@@ -18227,6 +18515,22 @@
 	fr=il y a {count} min;
 	es=hace {count} min;
 	it={count} min fa;
+	}
+
+[{count} mission]
+	{
+	de={count} Mission;
+	fr={count} mission;
+	es={count} misión;
+	it={count} missione;
+	}
+
+[{count} missions]
+	{
+	de={count} Missionen;
+	fr={count} missions;
+	es={count} misiones;
+	it={count} missioni;
 	}
 
 [{count} of {limit}]
@@ -19293,12 +19597,28 @@
 	it={players} · {size};
 	}
 
+[{player} has an outdated recorder and needs to update it]
+	{
+	de={player} hat einen veralteten Rekorder und muss ihn aktualisieren;
+	fr={player} a un enregistreur obsolète et doit le mettre à jour;
+	es={player} tiene una grabadora obsoleta y debe actualizarla;
+	it={player} ha un registratore obsoleto e deve aggiornarlo;
+	}
+
 [{player} has cheats enabled]
 	{
 	de={player} hat Schummeln an;
 	fr={player} a les triches activées;
 	es={player} tiene trampas activadas;
 	it={player} ha i trucchi attivi;
+	}
+
+[{player} has cheats enabled and an outdated recorder]
+	{
+	de={player} hat Schummeln an und einen veralteten Rekorder;
+	fr={player} a les triches activées et un enregistreur obsolète;
+	es={player} tiene trampas activadas y una grabadora obsoleta;
+	it={player} ha i trucchi attivi e un registratore obsoleto;
 	}
 
 [{player} rejected]
@@ -33978,6 +34298,14 @@
 	it=In pausa al tick {tick}: il posto {seat} si è fermato: {message};
 	}
 
+[The battle could not start: {reason}]
+	{
+	de=Die Schlacht konnte nicht starten: {reason};
+	fr=La bataille n'a pas pu démarrer : {reason};
+	es=La batalla no pudo empezar: {reason};
+	it=La battaglia non è potuta partire: {reason};
+	}
+
 [Brain Lab could not start: {reason}]
 	{
 	de=Brain Lab konnte nicht starten: {reason};
@@ -34002,12 +34330,36 @@
 	it=Soglia minima d'ombreggiatura;
 	}
 
+[Shots Pass Through Allies]
+	{
+	de=Schüsse fliegen durch Verbündete;
+	fr=Les tirs traversent les alliés;
+	es=Los disparos atraviesan a los aliados;
+	it=I colpi attraversano gli alleati;
+	}
+
+[Shared Units Keep Their Settings]
+	{
+	de=Geteilte Einheiten behalten ihre Einstellungen;
+	fr=Les unités données gardent leurs réglages;
+	es=Las unidades cedidas conservan sus ajustes;
+	it=Le unità cedute mantengono le impostazioni;
+	}
+
 [Stacked Aircraft Damage]
 	{
 	de=Schaden an gestapelten Flugzeugen;
 	fr=Dégâts aux avions superposés;
 	es=Daño a aeronaves superpuestas;
 	it=Danni ad aerei sovrapposti;
+	}
+
+[Take Keeps Current Health]
+	{
+	de=Übernahme behält die aktuellen Trefferpunkte;
+	fr=La reprise garde la santé actuelle;
+	es=La toma conserva la salud actual;
+	it=La presa mantiene la salute attuale;
 	}
 
 [Take-Over Election]
@@ -35882,6 +36234,38 @@
 	it=OA non ha una copia propria da controllare. Il gioco parte dalla sua cartella.;
 	}
 
+[Share Thresholds in Percent]
+	{
+	de=Teilungsschwellen in Prozent;
+	fr=Seuils de partage en pourcentage;
+	es=Umbrales para compartir en porcentaje;
+	it=Soglie di condivisione in percentuale;
+	}
+
+[Single Pickup Claim]
+	{
+	de=Nur ein Transporter pro Abholung;
+	fr=Un seul transport par ramassage;
+	es=Un solo transporte por recogida;
+	it=Un solo trasporto per prelievo;
+	}
+
+[TADR Pathing]
+	{
+	de=TADR Pathing;
+	fr=TADR Pathing;
+	es=TADR Pathing;
+	it=TADR Pathing;
+	}
+
+[taken from seat {number}]
+	{
+	de=übernommen von Platz {number};
+	fr=pris au siège {number};
+	es=tomado del asiento {number};
+	it=preso dal posto {number};
+	}
+
 [To set it up, start Open Annihilation from its own icon and choose the game's folder here.]
 	{
 	de=Um es einzurichten, starte Open Annihilation über sein eigenes Symbol und wähle hier den Ordner des Spiels.;
@@ -35944,6 +36328,46 @@
 	fr=La lecture s'arrêtera. L'enregistrement sera conservé.;
 	es=La reproducción se detendrá. La grabación se conservará.;
 	it=La riproduzione si fermerà. La registrazione verrà conservata.;
+	}
+
+[Transports]
+	{
+	de=Transporter;
+	fr=Transports;
+	es=Transportes;
+	it=Trasporti;
+	}
+
+[turned to stone]
+	{
+	de=versteinert;
+	fr=changé en pierre;
+	es=petrificado;
+	it=pietrificato;
+	}
+
+[Unit Scripts]
+	{
+	de=Einheitenskripte;
+	fr=Scripts d'unité;
+	es=Scripts de unidad;
+	it=Script delle unità;
+	}
+
+[Veteran level]
+	{
+	de=Veteranenstufe;
+	fr=Niveau de vétéran;
+	es=Nivel de veterano;
+	it=Livello veterano;
+	}
+
+[Weapon chosen]
+	{
+	de=Gewählte Waffe;
+	fr=Arme choisie;
+	es=Arma elegida;
+	it=Arma scelta;
 	}
 
 [You will leave the network battle and lose control of your army.]

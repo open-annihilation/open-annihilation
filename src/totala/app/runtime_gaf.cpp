@@ -603,6 +603,8 @@ std::optional<uint8_t> Runtime::shown_match_cursor() {
                 cursor = at_feature;
             input::set_pointer_position(world.game, {(*ground)[0], (*ground)[1], (*ground)[2]});
         }
+    if (no_transport_takes(input::pointer_command(world.game), world.game.cursor_unit_id))
+        cursor = input::OrderCursor::normal;
     return static_cast<uint8_t>(cursor);
 }
 
@@ -624,6 +626,8 @@ uint8_t Runtime::pick_map_cursor(
     input::OrderCursor cursor{};
     if (!input::pointer_cursor(world, order_cursor_hooks(), &cursor))
         return static_cast<uint8_t>(input::OrderCursor::build);
+    if (no_transport_takes(input::pointer_command(world.game), target))
+        cursor = input::OrderCursor::normal;
     return static_cast<uint8_t>(cursor);
 }
 

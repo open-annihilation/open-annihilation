@@ -50,16 +50,17 @@
 
 #include "oa/app/runtime.hpp"
 
-#include "brain_lab_state.hpp"
+#include "oa/app/brain_lab_desk.hpp"
+
 #include "map_pack_check_packs.hpp"
 #include "map_packs.hpp"
 #include "oa/app/brain_lab.hpp"
-#include "oa/app/brain_lab_editor.hpp"
-#include "oa/app/brain_lab_inspector.hpp"
+#include "oa/app/brain_lab/editor.hpp"
+#include "oa/app/brain_lab/inspector.hpp"
 #include "oa/app/brain_seats.hpp"
-#include "oa/app/brain_lab_panels.hpp"
-#include "oa/app/brain_lab_setup.hpp"
-#include "oa/app/brain_lab_streams.hpp"
+#include "oa/app/brain_lab/panels.hpp"
+#include "oa/app/brain_lab/setup.hpp"
+#include "oa/app/brain_lab/streams.hpp"
 #include "oa/app/package_install/oamap.hpp"
 #include "oa/core/unit.h"
 #include "oa/core/world.h"
@@ -404,7 +405,7 @@ void Runtime::check_brain_lab() {
         return kept == preference_values_.end() ? std::string() : kept->second;
     };
     const auto panel_collapsed = [this](brain_lab_panels::LabPanel panel) {
-        return brain_lab_state().panel_memory.collapsed[static_cast<std::size_t>(panel)];
+        return brain_lab().state().panel_memory.collapsed[static_cast<std::size_t>(panel)];
     };
     const auto top_is = [this](std::string_view name) {
         const LayerScreen* top = oa_layer().top();
@@ -471,7 +472,7 @@ void Runtime::check_brain_lab() {
     std::cout << "brain lab check: the setup opened from the Library\n";
 
     // A third seat, and the second seat on team 1.
-    const BrainLabSetup& shown = brain_lab_state().setup;
+    const BrainLabSetup& shown = brain_lab().state().setup;
     require(shown.seats.size() == 2, "the setup did not open on two seats");
     require(brain_lab_seat_builtin(shown.seats[0].brain), "seat 1 is not the built-in player");
     click_named("oa.brain-lab.seats.more");
@@ -923,7 +924,7 @@ void Runtime::check_brain_lab() {
             match_->slotless_viewer() == oa::sim::match_runtime::SlotlessViewer::watcher,
         "Restart did not play the setup again"
     );
-    require(brain_lab_state().setup.seats.size() == 3, "Restart lost the setup's seats");
+    require(brain_lab().state().setup.seats.size() == 3, "Restart lost the setup's seats");
     std::cout << "brain lab check: Restart played the setup again\n";
 
     // The panels: the seat bar, the clock, the console and the timeline.
@@ -999,19 +1000,19 @@ void Runtime::check_brain_lab() {
 
     // The clock: pause, step one tick, run to a tick, by button and by key.
     click_named(panels + "pause");
-    require(brain_lab_paused(), "Pause did not pause the match");
+    require(brain_lab().paused(), "Pause did not pause the match");
     uint32_t tick = match_->state().game.tick;
     frames(3);
     require(match_->state().game.tick == tick, "the paused match played on");
     click_named(panels + "step");
     require(
-        match_->state().game.tick == tick + 1 && brain_lab_paused(), "Step did not play one tick"
+        match_->state().game.tick == tick + 1 && brain_lab().paused(), "Step did not play one tick"
     );
     tap(SDLK_PERIOD);
     require(match_->state().game.tick == tick + 2, "the step key did not play one tick");
     const uint32_t target = tick + 40;
     tap(SDLK_G);
-    require(brain_lab_state().run_to_focused, "the run-to key did not focus the field");
+    require(brain_lab().state().run_to_focused, "the run-to key did not focus the field");
     const std::string digits = std::to_string(target);
     {
         SDL_Event typed{};
@@ -1021,16 +1022,16 @@ void Runtime::check_brain_lab() {
         dispatch_event(typed, going);
         require(going, "typing ended the run");
     }
-    require(brain_lab_state().run_to_text == digits, "the run-to field did not take the digits");
+    require(brain_lab().state().run_to_text == digits, "the run-to field did not take the digits");
     tap(SDLK_RETURN);
-    for (int index = 0; index < kRunFrames && brain_lab_state().run_to; ++index)
+    for (int index = 0; index < kRunFrames && brain_lab().state().run_to; ++index)
         frame();
     require(
-        match_->state().game.tick == target && brain_lab_paused() && !brain_lab_state().run_to,
+        match_->state().game.tick == target && brain_lab().paused() && !brain_lab().state().run_to,
         "the run did not stop paused at tick " + std::to_string(target)
     );
     require(
-        run_brain_lab_to(target).empty() && !brain_lab_state().run_to &&
+        brain_lab().run_to(target).empty() && !brain_lab().state().run_to &&
             match_->state().game.tick == target,
         "a run to the tick on screen did something"
     );
@@ -1038,7 +1039,7 @@ void Runtime::check_brain_lab() {
     // replaces it rather than following it.
     tap(SDLK_G);
     require(
-        brain_lab_state().run_to_focused && brain_lab_state().run_to_selected,
+        brain_lab().state().run_to_focused && brain_lab().state().run_to_selected,
         "the run-to field did not select its tick"
     );
     {
@@ -1050,11 +1051,11 @@ void Runtime::check_brain_lab() {
         require(going, "typing ended the run");
     }
     require(
-        brain_lab_state().run_to_text == "7",
-        "typing after the run-to field's tick made " + brain_lab_state().run_to_text
+        brain_lab().state().run_to_text == "7",
+        "typing after the run-to field's tick made " + brain_lab().state().run_to_text
     );
     tap(SDLK_ESCAPE);
-    require(!brain_lab_state().run_to_focused, "Escape did not leave the run-to field");
+    require(!brain_lab().state().run_to_focused, "Escape did not leave the run-to field");
     // The clock says how fast the game runs; the game's messages start under the seat bar.
     require(
         named(panels + "clock").has_value() &&
@@ -1068,9 +1069,9 @@ void Runtime::check_brain_lab() {
         "the message log lies under the seat bar or the dock"
     );
     tap(SDLK_K);
-    require(!brain_lab_paused(), "the pause key did not let the match run on");
+    require(!brain_lab().paused(), "the pause key did not let the match run on");
     tap(SDLK_K);
-    require(brain_lab_paused(), "the pause key did not pause the match");
+    require(brain_lab().paused(), "the pause key did not pause the match");
     std::cout << "brain lab check: the clock paused, stepped and ran to tick " << target << '\n';
 
     // The panels fit three windows, and nothing of theirs meets.
@@ -1112,7 +1113,7 @@ void Runtime::check_brain_lab() {
     panels_fit("640x480", "panels");
     tap(SDLK_F10);
     require(
-        !brain_lab_state().panels_shown && !named(panels + "seat.1").has_value(),
+        !brain_lab().state().panels_shown && !named(panels + "seat.1").has_value(),
         "F10 did not hide the panels"
     );
     tap(SDLK_F10);
@@ -1123,7 +1124,7 @@ void Runtime::check_brain_lab() {
     require(!named(panels + "seat.1").has_value(), "the panels showed over the game menu");
     tick = match_->state().game.tick;
     require(
-        !step_brain_lab() && match_->state().game.tick == tick, "a step ran under the game menu"
+        !brain_lab().step() && match_->state().game.tick == tick, "a step ran under the game menu"
     );
     resume_match_pause();
     frame();
@@ -1178,22 +1179,22 @@ void Runtime::check_brain_lab() {
     const int32_t console_height = named(panels + "console")->window_height;
     drag_named(panels + "dock.grip", 0, -60);
     require(
-        brain_lab_state().panel_memory.dock_height > 0 &&
+        brain_lab().state().panel_memory.dock_height > 0 &&
             named(panels + "console")->window_height > console_height &&
             kept_layout().find("dock=") != std::string::npos,
         "the dock's grip did not make the dock taller"
     );
     drag_named(panels + "dock.split", -120, 0);
     require(
-        brain_lab_state().panel_memory.console_share > 0 &&
-            brain_lab_state().panel_memory.console_share < brain_lab_panels::console_share &&
+        brain_lab().state().panel_memory.console_share > 0 &&
+            brain_lab().state().panel_memory.console_share < brain_lab_panels::console_share &&
             named(panels + "console")->window_width < console_width,
         "the dock's split did not narrow the console"
     );
     snapshot("panels-resized");
-    brain_lab_state().panel_memory = {};
-    ++brain_lab_state().panel_memory_revision;
-    remember_brain_lab_panels();
+    brain_lab().state().panel_memory = {};
+    ++brain_lab().state().panel_memory_revision;
+    brain_lab().remember_panels();
     frames(2);
     require(
         kept_layout().empty() && named(panels + "console")->window_width == console_width,
@@ -1235,7 +1236,7 @@ void Runtime::check_brain_lab() {
     };
     // Every field the inspector shows of a unit is the match's own, at its tick.
     const auto shows_the_match = [&](uint16_t id) {
-        const BrainLabUnit& shown = brain_lab_state().inspection;
+        const BrainLabUnit& shown = brain_lab().state().inspection;
         const oa::World& world = match_->state();
         const oa::Unit& unit = world.units[id];
         const std::string named_unit = "the inspector's unit " + std::to_string(id);
@@ -1285,7 +1286,7 @@ void Runtime::check_brain_lab() {
     const uint16_t commander = first_unit_of(0);
     require(commander != 0, "seat 1 has no unit");
     click_unit(commander);
-    require(brain_lab_inspected() == commander, "a click did not show seat 1's commander");
+    require(brain_lab().inspected() == commander, "a click did not show seat 1's commander");
     require(!has_local_selection(), "the inspector's click selected a unit");
     require(
         named(panels + "inspector").has_value() &&
@@ -1294,11 +1295,11 @@ void Runtime::check_brain_lab() {
         "the inspector is not shown"
     );
     shows_the_match(commander);
-    require(step_brain_lab(), "a step did not play with the inspector open");
+    require(brain_lab().step(), "a step did not play with the inspector open");
     shows_the_match(commander);
     // A second click on the inspected unit keeps it.
     click_unit(commander);
-    require(brain_lab_inspected() == commander, "a second click lost the inspected unit");
+    require(brain_lab().inspected() == commander, "a second click lost the inspected unit");
     window_of(3840, 2160);
     panels_fit("3840x2160", "inspector");
     window_of(2560, 1440);
@@ -1317,7 +1318,7 @@ void Runtime::check_brain_lab() {
     );
     click_named(panels + "inspector.section.weapons");
     require(
-        (brain_lab_state().panel_memory.collapsed_sections &
+        (brain_lab().state().panel_memory.collapsed_sections &
          brain_lab_section_bit(BrainLabSection::weapons)) != 0 &&
             !named(panels + "inspector.section.weapons")->expanded &&
             kept_layout().find("sections=weapons") != std::string::npos,
@@ -1338,7 +1339,7 @@ void Runtime::check_brain_lab() {
     click_named(panels + "inspector.collapse");
     drag_named(panels + "inspector", -400, 30);
     require(
-        brain_lab_state().panel_memory.inspector_place.has_value() &&
+        brain_lab().state().panel_memory.inspector_place.has_value() &&
             kept_layout().find("inspector=") != std::string::npos,
         "a drag of the inspector's title bar did not move it"
     );
@@ -1346,18 +1347,18 @@ void Runtime::check_brain_lab() {
     drag_named(panels + "inspector.resize", 60, -120);
     require(
         named(panels + "inspector.resize")->window_y < inspector_height &&
-            brain_lab_state().panel_memory.inspector_size.x > 0,
+            brain_lab().state().panel_memory.inspector_size.x > 0,
         "a drag of the inspector's corner did not resize it"
     );
     snapshot("panels-floating");
     double_click_named(panels + "inspector");
     require(
-        !brain_lab_state().panel_memory.inspector_place && kept_layout().empty(),
+        !brain_lab().state().panel_memory.inspector_place && kept_layout().empty(),
         "a double click did not dock the inspector again"
     );
     panels_fit("1280x720", "inspector");
     // The orders it was given read as words: units by name and places in map units.
-    for (const BrainLabLine& given : brain_lab_state().streams.unit_orders(commander)) {
+    for (const BrainLabLine& given : brain_lab().state().streams.unit_orders(commander)) {
         const std::string worded = brain_lab_shown_text(given);
         require(
             !given.words.empty() &&
@@ -1365,7 +1366,7 @@ void Runtime::check_brain_lab() {
             "the order line " + given.text + " has no words"
         );
     }
-    for (const BrainLabLine* order : brain_lab_state().streams.lines(
+    for (const BrainLabLine* order : brain_lab().state().streams.lines(
              brain_lab_every_seat, brain_lab_kind_bit(BrainLabLineKind::order), 0, 4096
          )) {
         const std::string worded = brain_lab_shown_text(*order);
@@ -1385,11 +1386,11 @@ void Runtime::check_brain_lab() {
     panels_fit("640x480", "inspector");
     click_named(panels + "inspector.close");
     require(
-        brain_lab_inspected() == 0 && !named(panels + "inspector").has_value(),
+        brain_lab().inspected() == 0 && !named(panels + "inspector").has_value(),
         "Close did not close the inspector"
     );
-    inspect_brain_lab_unit(static_cast<uint16_t>(match_->state().unit_slot_count - 1));
-    require(brain_lab_inspected() == 0, "an empty slot opened the inspector");
+    brain_lab().inspect(static_cast<uint16_t>(match_->state().unit_slot_count - 1));
+    require(brain_lab().inspected() == 0, "an empty slot opened the inspector");
     std::cout << "brain lab check: the inspector showed seat 1's commander as the match holds it\n";
 
     // Reading a unit each tick leaves the match as it is: the setup played
@@ -1398,19 +1399,20 @@ void Runtime::check_brain_lab() {
     const auto play_watched = [&](bool inspecting) {
         restart_match();
         require(brain_lab_running(), "Restart did not play the setup again");
-        set_brain_lab_paused(true);
+        brain_lab().set_paused(true);
         frames(2);
         const uint16_t watched = first_unit_of(0);
         require(watched != 0, "seat 1 has no unit after Restart");
         click_unit(watched);
-        require(brain_lab_inspected() == watched, "a click did not show the commander");
+        require(brain_lab().inspected() == watched, "a click did not show the commander");
         if (!inspecting)
-            inspect_brain_lab_unit(0);
+            brain_lab().inspect(0);
         for (uint32_t index = 0; index < kInspectTicks; ++index)
-            require(step_brain_lab(), "a step did not play");
+            require(brain_lab().step(), "a step did not play");
         if (inspecting) {
             shows_the_match(watched);
-            const std::deque<BrainLabLine>& given = brain_lab_state().streams.unit_orders(watched);
+            const std::deque<BrainLabLine>& given =
+                brain_lab().state().streams.unit_orders(watched);
             require(
                 !given.empty() && given.front().seat == 0,
                 "the inspector has none of the orders seat 1 gave its commander"
@@ -1453,7 +1455,7 @@ void Runtime::check_brain_lab() {
     brainy.seats = {chatty_seat, builtin_seat};
     load(Screen::main_menu);
     frames(2);
-    start_brain_lab_when_free(brainy);
+    brain_lab().start_when_free(brainy);
     for (int index = 0; index < kStartFrames && !brain_lab_running(); ++index)
         frame();
     require(brain_lab_running(), "the brain match did not start: " + status_);
@@ -1464,11 +1466,12 @@ void Runtime::check_brain_lab() {
     // built-in player not yet played on, and says which brain stopped.
     const uint32_t held_at = match_->state().game.tick;
     require(
-        brain_lab_paused() && held_at >= 95 && held_at <= 96 && brain_lab_state().pause_stops == 1,
+        brain_lab().paused() && held_at >= 95 && held_at <= 96 &&
+            brain_lab().state().pause_stops == 1,
         "the match did not pause where the brain stopped, but at tick " + std::to_string(held_at)
     );
     frames(2);
-    const BrainLabEditor& stop_editor = brain_lab_state().editor;
+    const BrainLabEditor& stop_editor = brain_lab().state().editor;
     require(
         match_->state().game.tick == held_at && !stop_editor.pauses.empty() &&
             stop_editor.pauses.front().stopped && stop_editor.pauses.front().seat == 0 &&
@@ -1477,16 +1480,16 @@ void Runtime::check_brain_lab() {
         "the pause does not say the brain stopped: " + stop_editor.status
     );
     // Resume plays on with the built-in player in the seat.
-    set_brain_lab_paused(false);
+    brain_lab().set_paused(false);
     while (match_->state().game.tick < kBrainTicks && run_granted_ticks(10, false).ran > 0) {
     }
     require(
-        !brain_lab_paused() && match_->state().game.tick >= kBrainTicks &&
-            brain_lab_state().pause_stops == 1,
+        !brain_lab().paused() && match_->state().game.tick >= kBrainTicks &&
+            brain_lab().state().pause_stops == 1,
         "the match did not play on after the stop's pause"
     );
     frames(2);
-    const BrainLabStreams& streams = brain_lab_state().streams;
+    const BrainLabStreams& streams = brain_lab().state().streams;
     const auto kind = [](BrainLabLineKind line) { return brain_lab_kind_bit(line); };
     const std::vector<const BrainLabLine*> prints =
         streams.lines(0b01, kind(BrainLabLineKind::print), 0, 10);
@@ -1560,24 +1563,26 @@ void Runtime::check_brain_lab() {
 
     // The filters: a kind off and on, one seat alone, every seat again.
     require(
-        brain_lab_state().console_kinds == brain_lab_shown_kinds,
+        brain_lab().state().console_kinds == brain_lab_shown_kinds,
         "the console's kinds are not the first ones"
     );
     click_named(panels + "kind.print");
     require(
-        (brain_lab_state().console_kinds & kind(BrainLabLineKind::print)) == 0,
+        (brain_lab().state().console_kinds & kind(BrainLabLineKind::print)) == 0,
         "the print filter did not hide prints"
     );
     click_named(panels + "kind.print");
     require(
-        (brain_lab_state().console_kinds & kind(BrainLabLineKind::print)) != 0,
+        (brain_lab().state().console_kinds & kind(BrainLabLineKind::print)) != 0,
         "the print filter did not show prints again"
     );
     click_named(panels + "seats.2");
-    require(brain_lab_state().console_seats == 0b1111111101, "the seat filter did not hide seat 2");
+    require(
+        brain_lab().state().console_seats == 0b1111111101, "the seat filter did not hide seat 2"
+    );
     click_named(panels + "seats.all");
     require(
-        (brain_lab_state().console_seats & 0b11) == 0b11,
+        (brain_lab().state().console_seats & 0b11) == 0b11,
         "every seat's filter did not show seat 2 again"
     );
     snapshot("panels-brain");
@@ -1585,9 +1590,9 @@ void Runtime::check_brain_lab() {
 
     // A click on the stop's line opens the editor on the brain's folder at
     // the line the stop names.
-    brain_lab_state().console_kinds = kind(BrainLabLineKind::stop);
-    brain_lab_state().console_seats = 0b01;
-    brain_lab_state().console_anchor = 0;
+    brain_lab().state().console_kinds = kind(BrainLabLineKind::stop);
+    brain_lab().state().console_seats = 0b01;
+    brain_lab().state().console_anchor = 0;
     frames(2);
     {
         const std::optional<AutomationControl> console = named(panels + "console");
@@ -1595,16 +1600,16 @@ void Runtime::check_brain_lab() {
         click_at({console->window_x + console->window_width / 2, console->window_y + 3});
         frame();
     }
-    const BrainLabBuffer* stopped_at = brain_lab_current(brain_lab_state().editor);
+    const BrainLabBuffer* stopped_at = brain_lab_current(brain_lab().state().editor);
     require(
-        brain_lab_editor_shown() && brain_lab_state().editor.folder == chatty &&
+        brain_lab().editor_shown() && brain_lab().state().editor.folder == chatty &&
             stopped_at != nullptr && stopped_at->path == "brain.lua" &&
             stopped_at->area.caret.line + 1 == kChattyStopLine,
         "a click on the stop did not open brain.lua at line " + std::to_string(kChattyStopLine)
     );
-    close_brain_lab_editor();
-    brain_lab_state().console_kinds = brain_lab_shown_kinds;
-    brain_lab_state().console_seats = brain_lab_every_seat;
+    brain_lab().close_editor();
+    brain_lab().state().console_kinds = brain_lab_shown_kinds;
+    brain_lab().state().console_seats = brain_lab_every_seat;
     std::cout << "brain lab check: a click on the stop opened its source line in the editor\n";
     leave_match();
 
@@ -1623,7 +1628,7 @@ void Runtime::check_brain_lab() {
     painted.seats[0].brain = oa::platform::path_to_utf8(painter);
     load(Screen::main_menu);
     frames(2);
-    start_brain_lab_when_free(painted);
+    brain_lab().start_when_free(painted);
     for (int index = 0; index < kStartFrames && !brain_lab_running(); ++index)
         frame();
     require(brain_lab_running(), "the drawing match did not start: " + status_);
@@ -1631,9 +1636,9 @@ void Runtime::check_brain_lab() {
     while (match_->state().game.tick < kPaintTicks && run_granted_ticks(10, false).ran > 0) {
     }
     require(match_->state().game.tick >= kPaintTicks, "the drawing match did not play");
-    set_brain_lab_paused(true);
+    brain_lab().set_paused(true);
     frames(2);
-    require(brain_lab_drawing_shown(), "the drawing does not show at the start");
+    require(brain_lab().drawing_shown(), "the drawing does not show at the start");
     const BrainLabDrawing& drawing = streams.drawing(0);
     require(
         drawing.drawn && drawing.shapes.size() == 4 && drawing.dropped == 0 &&
@@ -1653,7 +1658,7 @@ void Runtime::check_brain_lab() {
     require(!streams.drawing(1).drawn, "the built-in seat has a drawing");
     const BrainLabKinds debug_kind = kind(BrainLabLineKind::debug);
     require(
-        (brain_lab_state().console_kinds & debug_kind) == 0,
+        (brain_lab().state().console_kinds & debug_kind) == 0,
         "the console shows debug lines at first"
     );
     const std::vector<const BrainLabLine*> debug_lines = streams.lines(0b01, debug_kind, 0, 1024);
@@ -1689,7 +1694,7 @@ void Runtime::check_brain_lab() {
     const std::array<std::size_t, 3> drawn_colours = coloured();
     tap(SDLK_D);
     frame();
-    require(!brain_lab_drawing_shown(), "D did not hide the drawing");
+    require(!brain_lab().drawing_shown(), "D did not hide the drawing");
     const std::array<std::size_t, 3> hidden_colours = coloured();
     require(
         drawn_colours[0] > hidden_colours[0] + 40 && drawn_colours[1] > hidden_colours[1] + 100 &&
@@ -1702,7 +1707,7 @@ void Runtime::check_brain_lab() {
     );
     tap(SDLK_D);
     frame();
-    require(brain_lab_drawing_shown(), "D did not show the drawing again");
+    require(brain_lab().drawing_shown(), "D did not show the drawing again");
     require(coloured() == drawn_colours, "the drawing did not come back as it was");
     click_named(panels + "seats.1");
     require(coloured() == hidden_colours, "the seat filter did not hide seat 1's drawing");
@@ -1722,23 +1727,23 @@ void Runtime::check_brain_lab() {
     const auto play_drawn = [&](bool drawn) {
         restart_match();
         require(brain_lab_running(), "Restart did not play the drawing setup again");
-        set_brain_lab_paused(true);
-        show_brain_lab_drawing(drawn);
+        brain_lab().set_paused(true);
+        brain_lab().show_drawing(drawn);
         frames(2);
         center_camera_on_unit(first_unit_of(0));
         for (uint32_t index = 0; index < kDrawnTicks; ++index) {
-            require(step_brain_lab(), "a step did not play");
+            require(brain_lab().step(), "a step did not play");
             render_match_surface();
         }
         require(
-            brain_lab_state().streams.drawing(0).shapes.size() == 4,
+            brain_lab().state().streams.drawing(0).shapes.size() == 4,
             "the drawing brain did not draw on its last turn"
         );
         return std::pair{match_->state().game.tick, match_world_digest()};
     };
     const auto with_drawing = play_drawn(true);
     const auto without = play_drawn(false);
-    show_brain_lab_drawing(true);
+    brain_lab().show_drawing(true);
     require(
         with_drawing.first == without.first && with_drawing.second == without.second,
         "the match drawn digests otherwise at tick " + std::to_string(with_drawing.first)
@@ -1765,7 +1770,7 @@ void Runtime::check_brain_lab() {
     kept.seats[0].brain = "lab-keeper";
     load(Screen::main_menu);
     frames(2);
-    start_brain_lab_when_free(kept);
+    brain_lab().start_when_free(kept);
     for (int index = 0; index < kStartFrames && !brain_lab_running(); ++index)
         frame();
     require(brain_lab_running(), "the keeper match did not start: " + status_);
@@ -1773,7 +1778,7 @@ void Runtime::check_brain_lab() {
     while (match_->state().game.tick < kKeeperTicks && run_granted_ticks(10, false).ran > 0) {
     }
     require(match_->state().game.tick >= kKeeperTicks, "the keeper match did not play");
-    set_brain_lab_paused(true);
+    brain_lab().set_paused(true);
     frames(2);
     const auto type = [this](std::string_view text) {
         const std::string typed_text(text);
@@ -1786,11 +1791,11 @@ void Runtime::check_brain_lab() {
     };
     tap(SDLK_E);
     frame();
-    const BrainLabEditor& editor = brain_lab_state().editor;
+    const BrainLabEditor& editor = brain_lab().state().editor;
     const fs::path workbench = brains_root / "Workbench" / "lab-keeper";
     // The editor opens with the keys left to the match.
     require(
-        brain_lab_editor_shown() && !editor.focused && !editor.find_focused,
+        brain_lab().editor_shown() && !editor.focused && !editor.find_focused,
         "E did not open the editor with the keys left to the match"
     );
     require(
@@ -1798,7 +1803,7 @@ void Runtime::check_brain_lab() {
         "the installed brain did not open in its Workbench copy"
     );
     require(
-        brain_lab_state().setup.seats[0].brain == oa::platform::path_to_utf8(workbench),
+        brain_lab().state().setup.seats[0].brain == oa::platform::path_to_utf8(workbench),
         "the setup's seat does not play the Workbench copy"
     );
     const BrainLabBuffer* shown_file = brain_lab_current(editor);
@@ -1816,15 +1821,15 @@ void Runtime::check_brain_lab() {
     type("r");
     frame();
     require(
-        !brain_lab_changed(*shown_file) && brain_lab_state().reloads.empty(),
+        !brain_lab_changed(*shown_file) && brain_lab().state().reloads.empty(),
         "R typed into the file while the match had the keys"
     );
     tap(SDLK_E);
     frame();
-    require(!brain_lab_editor_shown(), "E did not close the editor while the match had the keys");
+    require(!brain_lab().editor_shown(), "E did not close the editor while the match had the keys");
     tap(SDLK_E);
     frame();
-    require(brain_lab_editor_shown() && !editor.focused, "E did not open the editor again");
+    require(brain_lab().editor_shown() && !editor.focused, "E did not open the editor again");
     click_named(panels + "editor.text");
     require(
         editor.focused && named(panels + "editor.text")->checked,
@@ -1839,7 +1844,7 @@ void Runtime::check_brain_lab() {
     tap(SDLK_E);
     frame();
     require(
-        match_->state().game.tick == typed_at && brain_lab_editor_shown() && editor.focused,
+        match_->state().game.tick == typed_at && brain_lab().editor_shown() && editor.focused,
         "a key reached the match while the editor took the keys"
     );
     // The third line: the end of the second, Enter, and the mistake.
@@ -1966,21 +1971,23 @@ void Runtime::check_brain_lab() {
 
     // Escape gives the keys back to the match; E closes the editor.
     tap(SDLK_ESCAPE);
-    require(!editor.focused && brain_lab_editor_shown(), "Escape did not leave the editor's lines");
+    require(
+        !editor.focused && brain_lab().editor_shown(), "Escape did not leave the editor's lines"
+    );
     tap(SDLK_E);
     frame();
-    require(!brain_lab_editor_shown(), "E did not close the editor");
+    require(!brain_lab().editor_shown(), "E did not close the editor");
 
     // The saved copy differs from the code the seat plays: a reload is
     // offered. A change from another editor comes into the editor's file.
-    watch_brain_lab_folders(true);
-    require(brain_lab_state().reload_offered == 0b01, "the save did not offer a reload");
+    brain_lab().watch_folders(true);
+    require(brain_lab().state().reload_offered == 0b01, "the save did not offer a reload");
     {
         std::ofstream outside(workbench / "brain.lua", std::ios::binary | std::ios::app);
         outside << "-- " << kKeeperOutside << '\n';
         require(outside.good(), "the check cannot change the Workbench copy");
     }
-    watch_brain_lab_folders(true);
+    brain_lab().watch_folders(true);
     require(
         std::any_of(
             shown_file->area.lines.begin(),
@@ -1998,7 +2005,7 @@ void Runtime::check_brain_lab() {
     // at 640x480.
     tap(SDLK_E);
     frame();
-    require(brain_lab_editor_shown() && !editor.focused, "E did not open the editor again");
+    require(brain_lab().editor_shown() && !editor.focused, "E did not open the editor again");
     window_of(kCanvasWidth, kCanvasHeight);
     frames(2);
     click_named(panels + "editor.find");
@@ -2046,10 +2053,10 @@ void Runtime::check_brain_lab() {
     frame();
     require(!brain_lab_changed(*shown_file), "R typed into the file");
     require(
-        brain_lab_state().reloads_made == 1 && brain_lab_state().reloads.size() == 1 &&
-            brain_lab_state().reloads[0].reload.seat == 0 &&
-            brain_lab_state().reloads[0].reload.tick == reloaded_at &&
-            brain_lab_state().reload_offered == 0,
+        brain_lab().state().reloads_made == 1 && brain_lab().state().reloads.size() == 1 &&
+            brain_lab().state().reloads[0].reload.seat == 0 &&
+            brain_lab().state().reloads[0].reload.tick == reloaded_at &&
+            brain_lab().state().reload_offered == 0,
         "R did not reload the keeper at tick " + std::to_string(reloaded_at)
     );
     require(
@@ -2077,7 +2084,7 @@ void Runtime::check_brain_lab() {
         "the timeline has no reload mark"
     );
     for (int index = 0; index < 3; ++index)
-        require(step_brain_lab(), "the reloaded match did not step");
+        require(brain_lab().step(), "the reloaded match did not step");
     require(oa::sim::brains::brain_seated(*match_, 0), "the reloaded keeper stopped");
     std::cout << "brain lab check: a reload at tick " << reloaded_at
               << " seated the edited code and start received the count of " << resumed
@@ -2087,25 +2094,28 @@ void Runtime::check_brain_lab() {
     // view shown on the way, and its digest at a tick is kept; played again
     // from tick 0 to that tick it reaches the same digest, the reload made
     // again at its tick with the code it seated.
-    const auto moving = [&] { return brain_lab_state().run_to || brain_lab_state().replay_due; };
+    const auto moving = [&] {
+        return brain_lab().state().run_to || brain_lab().state().replay_due;
+    };
     const auto run_until = [&](uint32_t stop_at) {
         require(
-            run_brain_lab_to(stop_at).empty(), "the run to " + std::to_string(stop_at) + " refused"
+            brain_lab().run_to(stop_at).empty(),
+            "the run to " + std::to_string(stop_at) + " refused"
         );
         for (int index = 0; index < kRunFrames && moving(); ++index)
             frame();
         require(
-            match_->state().game.tick == stop_at && !brain_lab_state().run_to,
+            match_->state().game.tick == stop_at && !brain_lab().state().run_to,
             "the run did not reach tick " + std::to_string(stop_at)
         );
     };
     // The digest leaves out the camera and the clock's pace, which follow
     // the frames and the person.
-    show_brain_lab_view(1);
+    brain_lab().show_view(1);
     run_until(kReplayTick);
     const uint64_t first_digest = brain_lab_match_digest();
     run_until(kReplayTick + 60);
-    require(!brain_lab_state().replaying, "the run is marked a replay");
+    require(!brain_lab().state().replaying, "the run is marked a replay");
     // The person's view of seat 2, a camera moved off the start and the
     // console's filters stay across the replay; no file changed since the
     // reload, so Reload brain stays dark.
@@ -2114,39 +2124,40 @@ void Runtime::check_brain_lab() {
     center_camera_on_unit(seat_two);
     const BrainLabKinds kept_kinds =
         static_cast<BrainLabKinds>(kind(BrainLabLineKind::print) | kind(BrainLabLineKind::debug));
-    brain_lab_state().console_kinds = kept_kinds;
-    brain_lab_state().console_seats = 0b10;
+    brain_lab().state().console_kinds = kept_kinds;
+    brain_lab().state().console_seats = 0b10;
     frames(2);
     const std::array<double, 2> kept_camera = match_view_place();
     const float kept_zoom = match_zoom_;
-    require(brain_lab_state().reload_offered == 0, "Reload brain is lit before the replay");
-    const uint32_t replays_before = brain_lab_state().replays;
+    require(brain_lab().state().reload_offered == 0, "Reload brain is lit before the replay");
+    const uint32_t replays_before = brain_lab().state().replays;
     run_until(kReplayTick);
     require(
-        brain_lab_state().replays == replays_before + 1 && !brain_lab_state().replaying,
+        brain_lab().state().replays == replays_before + 1 && !brain_lab().state().replaying,
         "the run back to tick " + std::to_string(kReplayTick) + " was not a replay"
     );
     frames(2);
-    watch_brain_lab_folders(true);
+    brain_lab().watch_folders(true);
     require(
-        brain_lab_viewed() == 1 && match_view_place() == kept_camera && match_zoom_ == kept_zoom,
+        brain_lab().viewed() == 1 && match_view_place() == kept_camera && match_zoom_ == kept_zoom,
         "the replay did not keep the seat's view and the camera"
     );
     require(
-        brain_lab_state().console_kinds == kept_kinds && brain_lab_state().console_seats == 0b10,
+        brain_lab().state().console_kinds == kept_kinds &&
+            brain_lab().state().console_seats == 0b10,
         "the replay did not keep the console's filters"
     );
     require(
-        brain_lab_state().reload_offered == 0,
+        brain_lab().state().reload_offered == 0,
         "Reload brain lit up after the replay though no file changed since the reload"
     );
     std::cout << "brain lab check: the replay kept the camera, the seat's view and the console's "
                  "filters, and Reload brain stayed dark\n";
-    brain_lab_state().console_kinds = brain_lab_shown_kinds;
-    brain_lab_state().console_seats = brain_lab_every_seat;
-    show_brain_lab_view(-1);
+    brain_lab().state().console_kinds = brain_lab_shown_kinds;
+    brain_lab().state().console_seats = brain_lab_every_seat;
+    brain_lab().show_view(-1);
     require(
-        brain_lab_state().reloads_made == 1 && brain_lab_state().reloads.size() == 1,
+        brain_lab().state().reloads_made == 1 && brain_lab().state().reloads.size() == 1,
         "the replay did not make the reload again"
     );
     require(
@@ -2171,7 +2182,7 @@ void Runtime::check_brain_lab() {
     // pressed: one already passed is played again from tick 0.
     {
         const uint32_t pressed_at = match_->state().game.tick;
-        const uint32_t replays_then = brain_lab_state().replays;
+        const uint32_t replays_then = brain_lab().state().replays;
         const std::optional<AutomationControl> timeline = named(panels + "timeline");
         require(timeline.has_value(), "the timeline is not shown");
         click_at(
@@ -2179,12 +2190,13 @@ void Runtime::check_brain_lab() {
              timeline->window_y + timeline->window_height / 2}
         );
         require(
-            brain_lab_state().replay_due.has_value(), "a press on the timeline asked for no replay"
+            brain_lab().state().replay_due.has_value(),
+            "a press on the timeline asked for no replay"
         );
         for (int index = 0; index < kRunFrames && moving(); ++index)
             frame();
         require(
-            brain_lab_state().replays == replays_then + 1 && match_->state().game.tick > 0 &&
+            brain_lab().state().replays == replays_then + 1 && match_->state().game.tick > 0 &&
                 match_->state().game.tick < pressed_at && !moving(),
             "the press on the timeline did not replay to an earlier tick"
         );
@@ -2204,18 +2216,18 @@ void Runtime::check_brain_lab() {
             require(out.good(), "the check cannot write the keeper's " + std::string(file));
         };
         const auto reload_copy = [&] {
-            watch_brain_lab_folders(true);
-            require(ask_brain_lab_reload(), "a change to the keeper's copy offered no reload");
+            brain_lab().watch_folders(true);
+            require(brain_lab().ask_reload(), "a change to the keeper's copy offered no reload");
             frame();
-            require(brain_lab_state().reload_offered == 0, "Reload brain is still lit");
+            require(brain_lab().state().reload_offered == 0, "Reload brain is still lit");
         };
         const auto newest_section = [&] {
             const std::vector<const BrainLabLine*> sections =
                 streams.lines(0b01, kind(BrainLabLineKind::section), 0, 1);
             return sections.empty() ? std::string() : sections.back()->text;
         };
-        const std::size_t reloads_then = brain_lab_state().reloads.size();
-        const std::size_t made_then = brain_lab_state().reloads_made;
+        const std::size_t reloads_then = brain_lab().state().reloads.size();
+        const std::size_t made_then = brain_lab().state().reloads_made;
         const auto played_on = [&](std::string_view why, std::string_view what) {
             const std::string at_tick =
                 "Not reloaded at tick " + std::to_string(match_->state().game.tick) + ": ";
@@ -2225,8 +2237,8 @@ void Runtime::check_brain_lab() {
                 std::string(what) + " did not say why it was not reloaded: " + newest_section()
             );
             require(
-                brain_lab_state().reloads.size() == reloads_then &&
-                    brain_lab_state().reloads_made == made_then,
+                brain_lab().state().reloads.size() == reloads_then &&
+                    brain_lab().state().reloads_made == made_then,
                 std::string(what) + " was kept as a reload"
             );
             require(
@@ -2246,7 +2258,7 @@ void Runtime::check_brain_lab() {
         reload_copy();
         played_on("", "a manifest that cannot be read");
         for (int index = 0; index < 3; ++index)
-            require(step_brain_lab(), "the match did not step after the refused reloads");
+            require(brain_lab().step(), "the match did not step after the refused reloads");
         require(
             oa::sim::brains::brain_seated(*match_, 0) && !brain_seat_stopped_[0],
             "the old code stopped after the refused reloads"
@@ -2257,8 +2269,8 @@ void Runtime::check_brain_lab() {
         reload_copy();
         require(
             newest_section().rfind("Not reloaded at tick ", 0) == 0 &&
-                brain_lab_state().reloads.size() == made_then + 1 &&
-                brain_lab_state().reloads_made == made_then + 1,
+                brain_lab().state().reloads.size() == made_then + 1 &&
+                brain_lab().state().reloads_made == made_then + 1,
             "the broken script's reload was not kept: " + newest_section()
         );
         require(
@@ -2329,12 +2341,15 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
         const fs::path stem = options_.snapshot.parent_path() / options_.snapshot.stem();
         write_ppm(fs::path(stem) += "-" + std::string(word) + ".ppm", presented);
     };
-    const auto moving = [&] { return brain_lab_state().run_to || brain_lab_state().replay_due; };
+    const auto moving = [&] {
+        return brain_lab().state().run_to || brain_lab().state().replay_due;
+    };
     // Runs toward a tick, a frame at a time, until the run stops: there, or
     // at a pause.
     const auto run_toward = [&](uint32_t stop_at) {
         require(
-            run_brain_lab_to(stop_at).empty(), "the run to " + std::to_string(stop_at) + " refused"
+            brain_lab().run_to(stop_at).empty(),
+            "the run to " + std::to_string(stop_at) + " refused"
         );
         for (int index = 0; index < kRunFrames && moving(); ++index)
             frame();
@@ -2343,7 +2358,7 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
         return match_->state().game.tick;
     };
     const auto debug_pause_lines = [&] {
-        const std::vector<const BrainLabLine*> lines = brain_lab_state().streams.lines(
+        const std::vector<const BrainLabLine*> lines = brain_lab().state().streams.lines(
             0b01, brain_lab_kind_bit(BrainLabLineKind::debug), 0, 64
         );
         std::vector<std::string> texts;
@@ -2367,11 +2382,11 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
     }
     BrainLabSetup paused_setup = base;
     paused_setup.seats[0].brain = oa::platform::path_to_utf8(pauser);
-    ignore_brain_lab_pauses(false);
+    brain_lab().ignore_pauses(false);
     load(Screen::main_menu);
     for (int index = 0; index < 2; ++index)
         frame();
-    start_brain_lab_when_free(paused_setup);
+    brain_lab().start_when_free(paused_setup);
     for (int index = 0; index < kStartFrames && !brain_lab_running(); ++index)
         frame();
     require(brain_lab_running(), "the pausing match did not start: " + status_);
@@ -2382,22 +2397,22 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
     apply_output_mode();
     frame();
     frame();
-    const BrainLabEditor& editor = brain_lab_state().editor;
+    const BrainLabEditor& editor = brain_lab().state().editor;
 
     // A run to tick 100 stops at tick 30, where the brain paused: the
     // editor opens at the first call's line, every call of the tick listed,
     // the keys left to the match, and each call has its console line.
-    const uint32_t stops_base = brain_lab_state().pause_stops;
+    const uint32_t stops_base = brain_lab().state().pause_stops;
     uint32_t stopped = run_toward(100);
     const BrainLabBuffer* paused_file = brain_lab_current(editor);
     require(
-        stopped == kPauserFirstTick && brain_lab_paused() &&
-            brain_lab_state().pause_stops == stops_base + 1,
+        stopped == kPauserFirstTick && brain_lab().paused() &&
+            brain_lab().state().pause_stops == stops_base + 1,
         "the run did not stop at tick " + std::to_string(kPauserFirstTick) + " but at " +
             std::to_string(stopped)
     );
     require(
-        brain_lab_editor_shown() && editor.folder == pauser && paused_file != nullptr &&
+        brain_lab().editor_shown() && editor.folder == pauser && paused_file != nullptr &&
             paused_file->path == "brain.lua" && paused_file->area.caret.line + 1 == 4 &&
             !editor.focused,
         "the pause did not open the editor at brain.lua line 4"
@@ -2437,7 +2452,7 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
     // On, it stops at tick 50; the list is that tick's.
     stopped = run_toward(100);
     require(
-        stopped == kPauserSecondTick && brain_lab_state().pause_stops == stops_base + 2 &&
+        stopped == kPauserSecondTick && brain_lab().state().pause_stops == stops_base + 2 &&
             editor.pauses.size() == 1 && editor.pauses[0].line == 8 &&
             editor.pauses[0].message == "second stop 50" &&
             brain_lab_current(editor)->area.caret.line + 1 == 8,
@@ -2452,13 +2467,13 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
     click_named(panels + "ignore-pauses");
     const auto kept = preference_values_.find("open-annihilation.brain-lab.ignore-pauses");
     require(
-        brain_lab_ignores_pauses() && named(panels + "ignore-pauses")->checked &&
+        brain_lab().ignores_pauses() && named(panels + "ignore-pauses")->checked &&
             kept != preference_values_.end() && kept->second == "1",
         "Ignore pauses did not tick and keep itself"
     );
     stopped = run_toward(100);
     require(
-        stopped == 100 && brain_lab_state().pause_stops == stops_base + 2,
+        stopped == 100 && brain_lab().state().pause_stops == stops_base + 2,
         "the match stopped at tick " + std::to_string(stopped) + " with pauses ignored"
     );
 
@@ -2467,12 +2482,12 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
     // one digest at tick 60 and at tick 120; replays to tick 60 with them
     // ignored and not reach the same.
     const auto play_to = [&](bool ignoring) {
-        ignore_brain_lab_pauses(ignoring);
+        brain_lab().ignore_pauses(ignoring);
         restart_match();
         require(brain_lab_running(), "Restart did not play the pausing setup again");
         frame();
-        const uint32_t stops_before = brain_lab_state().pause_stops;
-        const uint64_t passed_before = brain_lab_state().pauses_passed;
+        const uint32_t stops_before = brain_lab().state().pause_stops;
+        const uint64_t passed_before = brain_lab().state().pauses_passed;
         std::array<uint64_t, 2> digests{};
         for (std::size_t which = 0; which < 2; ++which) {
             const uint32_t target = which == 0 ? 60 : 120;
@@ -2480,8 +2495,8 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
             }
             digests[which] = brain_lab_match_digest();
         }
-        const uint32_t stops = brain_lab_state().pause_stops - stops_before;
-        const uint64_t passed = brain_lab_state().pauses_passed - passed_before;
+        const uint32_t stops = brain_lab().state().pause_stops - stops_before;
+        const uint64_t passed = brain_lab().state().pauses_passed - passed_before;
         require(
             ignoring ? stops == 0 && passed == 3 : stops == 2 && passed == 0,
             "the setup stopped " + std::to_string(stops) + " times and ran past " +
@@ -2496,11 +2511,12 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
         ignored == stopping, "the match stopped at its pauses digests otherwise than run past them"
     );
     for (const bool ignore : {false, true}) {
-        ignore_brain_lab_pauses(ignore);
-        const uint32_t stops_before = brain_lab_state().pause_stops;
+        brain_lab().ignore_pauses(ignore);
+        const uint32_t stops_before = brain_lab().state().pause_stops;
         require(run_toward(60) == 60, "the replay to tick 60 stopped");
         require(
-            brain_lab_match_digest() == ignored[0] && brain_lab_state().pause_stops == stops_before,
+            brain_lab_match_digest() == ignored[0] &&
+                brain_lab().state().pause_stops == stops_before,
             std::string("the replay to tick 60 with pauses ") + (ignore ? "ignored" : "stopping") +
                 " stopped or reached another digest"
         );
@@ -2508,7 +2524,7 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
     }
     std::cout << "brain lab check: pauses ignored or stopping, played and replayed, left the "
                  "digest at ticks 60 and 120 as it was\n";
-    ignore_brain_lab_pauses(false);
+    brain_lab().ignore_pauses(false);
     require(
         preference_values_.find("open-annihilation.brain-lab.ignore-pauses") ==
             preference_values_.end(),

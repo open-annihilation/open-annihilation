@@ -442,7 +442,10 @@ std::string seat_players(
             block.colour = UINT8_MAX;
             block.colour = free_colour(info, game);
         }
-        if (block.side >= game.side_count || game.sides[block.side].commander[0] == '\0' ||
+        // The units no player owns have a side without a monarch, and their seat watches.
+        const bool wild = (block.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0;
+        if (block.side >= game.side_count ||
+            (!wild && game.sides[block.side].commander[0] == '\0') ||
             block.colour >= OA_KINGDOMS_PLAYER_COUNT)
             return "The recording names a side or colour this installation does not have.";
         block.unit_modulus_low = static_cast<uint16_t>(watch.unit_limit);

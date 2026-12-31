@@ -1734,7 +1734,8 @@ struct RuntimeExtension {
     /// progress records, and at most every 200 ms (the loading screen's pace)
     /// the connection is serviced and each local or computer player of the
     /// battle room sends a probe and its load progress, the mean of the rows
-    /// (net_match_building_frame). The first such frame also sends the host's
+    /// (net_match_building_frame), between two reports too
+    /// in a session that drops a silent machine (BuildingFrames). The first such frame also sends the host's
     /// queued start record. Received frames stay queued for the match; the
     /// other players' progress in them is read ahead for the bars. Other
     /// loads change nothing.
@@ -1746,22 +1747,10 @@ struct RuntimeExtension {
     static void
     load_progress(void* /*context*/, Runtime& runtime, const uint8_t* rows, size_t row_count) {
         auto* state = net_of(runtime);
-        if (state == nullptr || state->building_game == nullptr || rows == nullptr)
+        if (state == nullptr || state->building_frames == nullptr || rows == nullptr)
             return;
         std::copy_n(rows, std::min(row_count, state->load_rows.size()), state->load_rows.begin());
-        oa::netgame::match::net_match_read_building_progress(
-            &state->connection,
-            *state->building_game,
-            state->load_rows.data(),
-            state->building_progress
-        );
-        if (!oa::netgame::match::loading_frame_due(
-                &state->loading_pace, oa::netgame::match::net_connection_time(&state->connection)
-            ))
-            return;
-        oa::netgame::match::net_match_building_frame(
-            &state->connection, *state->building_game, state->load_rows.data()
-        );
+        state->building_progress = state->building_frames->report(state->load_rows);
     }
 
     /// Returns the loaded network match a team panel's change goes to.

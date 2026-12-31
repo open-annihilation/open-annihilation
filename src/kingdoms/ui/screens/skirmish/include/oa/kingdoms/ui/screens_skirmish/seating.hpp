@@ -64,6 +64,14 @@ class ComputerNames {
     std::unique_ptr<Lists> lists_;
 };
 
+/// Names a computer player from a profile's format, cut to 16 characters.
+/// @param format text with one %s, for the player's name, and at most one %d, for the seat
+/// @param player name of the player at this machine
+/// @param seat the computer player's seat
+/// @return the name
+[[nodiscard]] std::string
+formatted_computer_name(std::string_view format, const char* player, uint8_t seat);
+
 /// What a click on the name in a battle room's row asks for.
 enum class NameClick : uint8_t {
     none,  ///< the row belongs to a player

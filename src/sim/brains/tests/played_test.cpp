@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -247,7 +248,8 @@ std::optional<ToolSeat> open_deck(
     bool read,
     bool play,
     oa::World* world,
-    oa::data::script_host::ScriptError& error
+    oa::data::script_host::ScriptError& error,
+    const std::function<void(ToolSeatSpec&)>& change = {}
 ) {
     const std::vector<uint8_t> bytes(script.begin(), script.end());
     oa::sim::brains::PackageFile file{"brain.lua", bytes};
@@ -377,6 +379,8 @@ std::optional<ToolSeat> open_deck(
             seat.hooks = bound;
         };
     }
+    if (change)
+        change(spec);
     return ToolSeat::open(spec, error);
 }
 
@@ -754,6 +758,86 @@ void a_seat_with_no_sight_callback_sees_nothing() {
         OA_CHECK(tick_of(*seat, "quiet"));
 }
 
+/// What a watched seat reports: its brain log, its prints and its saved bytes.
+struct Watched {
+    std::string log{};
+    std::string printed{};
+    std::vector<uint8_t> saved{};
+};
+
+const char* keeping_script() {
+    return "local hooks = {}\n"
+           "local kept = { turns = 0 }\n"
+           "function hooks.start(_, _, saved)\n"
+           "  if saved then kept = saved end\n"
+           "  print(\"start \" .. kept.turns)\n"
+           "end\n"
+           "function hooks.onTick()\n"
+           "  kept.turns = kept.turns + 1\n"
+           "  local unit = me:units()[1]\n"
+           "  unit:move({x = 1, y = 0, z = 0})\n"
+           "  unit:cloak(true)\n"
+           "end\n"
+           "function hooks.save() return kept end\n"
+           "return hooks\n";
+}
+
+void a_watched_seat_logs_prints_and_hands_over_its_state() {
+    Deck deck;
+    ListedUnit king{};
+    king.slot = 4;
+    king.alive = true;
+    king.type_index = 1;
+    deck.units = {king};
+    Watched watched;
+    const auto watch = [&](ToolSeatSpec& spec) {
+        spec.log.context = &watched;
+        spec.log.lines = [](void* context, std::string_view text) {
+            static_cast<Watched*>(context)->log += text;
+        };
+        spec.prints.context = &watched;
+        spec.prints.printed = [](void* context, uint8_t, uint32_t tick, std::string_view line) {
+            static_cast<Watched*>(context)->printed +=
+                std::to_string(tick) + ":" + std::string(line) + "\n";
+        };
+        spec.opening_tick = 9;
+    };
+    oa::data::script_host::ScriptError error;
+    auto seat = open_deck(deck, keeping_script(), true, true, true, nullptr, error, watch);
+    OA_CHECK(seat.has_value());
+    if (!seat)
+        return;
+    OA_CHECK(watched.printed == "9:start 0\n");
+    OA_CHECK(tick_of(*seat, "watched"));
+    OA_CHECK(watched.log.find("\nmove 4 ") != std::string::npos);
+    OA_CHECK(watched.log.find("order cloak 4 1") != std::string::npos);
+    const auto given = seat->orders();
+    OA_CHECK(given.given == 2);
+
+    oa::sim::brains::SaveHooks take;
+    take.context = &watched;
+    take.accept = [](void* context, std::span<const uint8_t> bytes) {
+        static_cast<Watched*>(context)->saved.assign(bytes.begin(), bytes.end());
+    };
+    OA_CHECK(seat->save(take, error) == oa::sim::brains::SaveOutcome::stored);
+    OA_CHECK(!watched.saved.empty());
+
+    // New code takes the seat over with what the old code saved.
+    watched.printed.clear();
+    auto next = open_deck(
+        deck, keeping_script(), true, true, true, nullptr, error, [&](ToolSeatSpec& spec) {
+            watch(spec);
+            spec.spec.saved = watched.saved;
+            spec.replaces = &*seat;
+        }
+    );
+    OA_CHECK(next.has_value());
+    if (!next)
+        return;
+    OA_CHECK(watched.printed == "9:start 1\n");
+    OA_CHECK(next->orders().given == given.given);
+}
+
 } // namespace
 
 int main() {
@@ -763,5 +847,6 @@ int main() {
     a_failed_read_keeps_the_type_name_nil();
     a_seat_reads_the_map_the_menu_and_what_it_sees();
     a_seat_with_no_sight_callback_sees_nothing();
+    a_watched_seat_logs_prints_and_hands_over_its_state();
     return oa::test::check_exit_status();
 }

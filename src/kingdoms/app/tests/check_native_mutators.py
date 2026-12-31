@@ -6,7 +6,8 @@
 
 The package sits in an isolated user folder. The match report must show the
 changed weapon range and build-menu priority, and the written save must hold
-that run's canonical loadout.
+that run's canonical loadout. A second package sets units loose that no player
+owns: they appear on the map, and nobody has to beat them.
 """
 
 import re
@@ -39,6 +40,11 @@ works-with: ["*"]
 layers: ["units", "menus"]
 """
 
+WILD_SCRIPT = """function mutate(ctx)
+  return { units = function(units, ctx) ctx.kingdoms:wild("MONBOAR", 3) end }
+end
+"""
+
 LINE = re.compile(
     r"^Mutators: ARAKING weapon 1 range 40, first ARANGATE, ARAKING/ARAWALL priority 4(?:\.0)?, "
     r"loadout (\{.*\}), save (.+)$",
@@ -69,6 +75,25 @@ def watch_skirmish(game, root, package):
     package.rename(root / "removed")
     check(command, "missing recorded mutator", watch, None, "keep-range", "is not an installed mutator",
           without=["Recorded battle at tick"], profile_home=root)
+
+
+def set_units_loose(game, root):
+    """Three boars of no player's stand on the map, beside the two players."""
+    package = root / "Mutators" / "wild-boars"
+    package.mkdir(parents=True)
+    (package / "oamut.yaml").write_text(
+        MANIFEST.replace("keep-range", "wild-boars").replace('"units", "menus"', '"units", "wild"'),
+        encoding="utf-8")
+    (package / "mutator.lua").write_text(WILD_SCRIPT, encoding="utf-8")
+    result = subprocess.run(
+        [game, "--game", "kingdoms", "--mutator", "wild-boars", "--terrain", "Abnar's Terrace",
+         "--match-ticks", "60", "--seed", "7", "--headless-check", "--skip-intro", "--mute",
+         "--user-folder", str(root)],
+        env=quiet_environment(), capture_output=True, text=True, timeout=600, check=False)
+    boars = re.findall(r"^FINAL slot \d+ MONBOAR ", result.stdout, re.MULTILINE)
+    placed = "Wild units: 3 placed" in result.stdout
+    if result.returncode != 0 or not placed or len(boars) != 3:
+        sys.exit(f"wild units: status {result.returncode}\n{result.stdout}\n{result.stderr}")
 
 
 def main():
@@ -118,6 +143,7 @@ def main():
         if loadout.encode("utf-8") not in save.read_bytes():
             sys.exit("save does not hold the loadout")
         watch_skirmish(game, root, package)
+        set_units_loose(game, root)
         print("kingdoms mutator", "keep-range")
 
 

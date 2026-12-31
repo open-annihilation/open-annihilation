@@ -6,6 +6,8 @@
 
 #include "match_setup.hpp"
 
+#include "oa/data/saves/save_profile.hpp"
+
 #include "campaign.hpp"
 #include "campaign_restore.hpp"
 #include "campaign_save.hpp"
@@ -134,6 +136,19 @@ bool saved_units_fit(oa::data::save_bank::Bank& bank) {
     return orders < order_slots(rules.unit_modulus);
 }
 
+/// Gives the match's rules back what a save kept for them. A save without a table leaves it as
+/// the match started it.
+void restore_rule_state(Setup& state, oa::data::save_bank::Bank& bank) {
+    start_rule_state(state);
+    if (state.rule_state.count == 0 || !oa::data::saves::save_read_profile(&bank))
+        return;
+    for (const auto& table : std::span(state.rule_state.tables).first(state.rule_state.count)) {
+        const auto bytes = oa::data::saves::save_read_rule_state(&bank, table.name);
+        if (bytes && !table.restore(table.context, *bytes))
+            throw std::runtime_error("a table of the mod's rules has another size");
+    }
+}
+
 void restore_chapter(void* owner, oa_ref32 ref) {
     auto& state = match(owner);
     auto& bank = chapter_bank(owner, ref);
@@ -187,6 +202,7 @@ void restore_chapter(void* owner, oa_ref32 ref) {
     };
     try {
         campaign_load_session_state(bank, load);
+        restore_rule_state(state, bank);
     } catch (const std::runtime_error& damage) {
         // The match is half restored. Its start stops here and the match is dropped.
         state.load_failure = damaged_save;
@@ -317,6 +333,7 @@ bool write_battle_save(Setup& state, const char* path, const oa::data::save_bank
             },
         .mutator_loadout = state.mutator_loadout.c_str(),
         .mod = state.saved_mod ? &*state.saved_mod : nullptr,
+        .rule_state = &state.rule_state,
     };
     return sim_write_scenario_summary(
         save,
@@ -356,9 +373,14 @@ std::string saved_battle_problem(
         !reason.empty())
         return reason;
     const auto modes = saved_seat_modes(*bank);
-    const auto players = static_cast<std::size_t>(std::ranges::count_if(modes, [](int32_t mode) {
-        return mode != 0;
-    }));
+    std::size_t players = 0;
+    for (std::size_t seat = 0; seat < modes.size(); ++seat) {
+        const auto account = "Player" + std::to_string(seat);
+        // A seat that watches needs no start on the map.
+        if (modes[seat] != 0 && bank_open_account(bank.get(), account.c_str()) &&
+            bank_get_int(bank.get(), "Watching", 0) == 0)
+            ++players;
+    }
     if (!chapter && players > ground.starts)
         return "This saved game has " + std::to_string(players) + " players. Its map, " + map +
                ", has room for " + std::to_string(ground.starts) + ".";

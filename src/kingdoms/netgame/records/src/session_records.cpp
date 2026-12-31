@@ -518,11 +518,13 @@ void apply_share(Session& s, uint8_t from, uint8_t to, Bytes bytes) {
         const double room = static_cast<double>(pool.cap) - pool.level;
         if (room >= amount) {
             pool.level = static_cast<float>(amount + pool.level);
-            pool.total = amount + pool.total;
+            if (s.gifts_count)
+                pool.total = amount + pool.total;
             return;
         }
         pool.level = static_cast<float>(room + pool.level);
-        pool.total = room + pool.total;
+        if (s.gifts_count)
+            pool.total = room + pool.total;
         amount -= room;
     }
     if (amount > 0 && hops)

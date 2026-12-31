@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ai.patrol-group-size` |
+| Games | Total Annihilation and Kingdoms |
 | Area | AI (`ai`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -16,6 +17,10 @@
 The computer player's aircraft patrol out to a random point on the map edge only once the wing holds N aircraft (default 15). Smaller wings stay near the base and scout around it. In 3.1c a wing goes out at five.
 
 ![Chart, measured in a match of two computer players on Ashap Plateau with the base game's units: off, every wing of five or more patrols to the map edge, the first at 35 minutes with 6 aircraft; on, wings of up to 14 keep scouting the base and the first trip to the edge comes at 52 minutes with 15](images/ai.patrol-group-size.png)
+
+![Kingdoms: two Harpies and the monarch Thirsha, all flyers of a computer player. Left, 4.0BB: they take off and leave across the map. Right, on: they stay on the ground](images/ai.patrol-group-size-kingdoms.gif)
+
+*Kingdoms, a computer player with three flyers. In 4.0BB they set off across the map at once; with the hack on they wait for more. Flyers may still leave for another reason: in 40 battles that began like this one, the Harpies were still at home after 13 seconds in 4 with the hack off and in 19 with it on.*
 
 ## Configuration example
 
@@ -61,6 +66,12 @@ In a network game the machine that hosts the computer player runs its AI and app
 - `run_air_raid` in `src/totala/sim/ai/src/computer_player.cpp` compares the wing's size with it.
 - Tests: ctest `ai-computer-player` (`test_patrol_group_size`, `test_patrol_null_enemy_skip`) and `match-computer-build` (`computer_rules_through_the_match`).
 
+### Kingdoms
+
+A Kingdoms computer player's flyers set off for random points of the map or its edge as soon as there
+is one of them. With the hack on, fewer than `units` of them stay where they are and go on
+collecting. A value of 1 plays as 4.0BB.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -93,6 +104,20 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 The hack has one parameter, so a bare value sets `units`: `ai.patrol-group-size: 15` is `ai.patrol-group-size: {units: 15}`.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `units` | `int` | units | `1` to `1500` | - | `1` | `5` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{units: 1}` |
+
+A bare value sets `units`.
 
 ### Every parameter at its default
 

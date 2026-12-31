@@ -2722,9 +2722,33 @@ void check_energy_walk() {
         );
     }
 }
+
+/// A tinted picture keeps each sample's alpha and strongest channel, in the
+/// hue asked for. Black, and a paletted frame, change nothing.
+void tinted_sparkles() {
+    using oa::formats::gaf::PixelFormat;
+    const auto one = [](PixelFormat format, uint16_t sample) {
+        oa::formats::gaf::Sequence sequence{};
+        auto& frame = sequence.frames.emplace_back();
+        frame.width = frame.height = 1;
+        frame.pixel_format = format;
+        frame.pixels = {static_cast<uint8_t>(sample), static_cast<uint8_t>(sample >> 8)};
+        return sequence;
+    };
+    const auto tint = [&](PixelFormat format, uint16_t sample, uint32_t colour) {
+        const auto made = tinted_sequence(one(format, sample), colour);
+        const auto& bytes = made.frames.front().pixels;
+        return bytes[0] | (bytes[1] << 8);
+    };
+    OA_CHECK(tint(PixelFormat::argb4444, 0x72c4, 0xff8000) == 0x7c60);
+    OA_CHECK(tint(PixelFormat::argb1555, 0x83e0, 0x0000ff) == 0x801f);
+    OA_CHECK(tint(PixelFormat::argb4444, 0x72c4, 0) == 0x72c4);
+    OA_CHECK(tint(PixelFormat::index8, 0x72c4, 0xff8000) == 0x72c4);
+}
 } // namespace
 
 int main() {
+    tinted_sparkles();
     check_energy_release();
     check_energy_walk();
     check_append_picture();

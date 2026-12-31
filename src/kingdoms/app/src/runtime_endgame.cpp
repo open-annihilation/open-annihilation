@@ -96,7 +96,7 @@ void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
         nullptr,
         {},
         nullptr,
-        runtime.profile.get(),
+        runtime.played_profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators,

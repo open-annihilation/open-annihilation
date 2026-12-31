@@ -53,11 +53,26 @@ struct ContactPlot {
 /// @return occupants, heights and feature height
 [[nodiscard]] ContactPlot contact_plot(const World& world, const MapPlot& plot) noexcept;
 
+/// Tells whether a shot flies through a unit of a player instead of exploding on it.
+///
+/// A shot always flies through its own player's units. With `through_allies` it also
+/// flies through those of a player its own player is allied with now; whether that
+/// player returns the alliance does not matter. A shot no player fired hits every unit.
+///
+/// @param world players and their alliances
+/// @param shot projectile whose owner fired it
+/// @param owner player index of the unit's owner
+/// @param through_allies the match plays weapons.allied-pass-through
+/// @return whether the shot flies through
+[[nodiscard]] bool passes_through(
+    const World& world, const Projectile& shot, uint8_t owner, bool through_allies
+) noexcept;
+
 /// Runs one contact test after a projectile moved.
 ///
 /// The intercept test runs first and does not stop the map tests. A ground occupant is
-/// hit below its model top and an air occupant between its bounds, never by its own
-/// player's shot. A unitsonly weapon skips feature, ground and water. Entering a new
+/// hit below its model top and an air occupant between its bounds, never when the shot
+/// flies through its owner's units (passes_through). A unitsonly weapon skips feature, ground and water. Entering a new
 /// feature cell below the feature height plus the low plot height detonates; the same
 /// cell again falls through to the ground test. Below the low height a groundbounce
 /// shot reflects, anything else detonates. Otherwise a non-water weapon below sea level
@@ -69,10 +84,15 @@ struct ContactPlot {
 /// @param water_surface_ignored whether a shot below sea level flies on instead of
 ///        detonating, which 3.1c takes from a game option not otherwise identified;
 ///        the match passes false
+/// @param through_allies whether the shot also flies through its owner's allies' units
 /// @return whether it intercepted and what it hit
 [[nodiscard]]
 ProjectileContact projectile_plot_contact(
-    World& world, Projectile& projectile, const ContactPlot* plot, bool water_surface_ignored
+    World& world,
+    Projectile& projectile,
+    const ContactPlot* plot,
+    bool water_surface_ignored,
+    bool through_allies = false
 ) noexcept;
 
 /// Runs projectile_plot_contact over the canonical plot under the shot.
@@ -81,9 +101,11 @@ ProjectileContact projectile_plot_contact(
 /// @param[in,out] projectile moved projectile
 /// @param water_surface_ignored whether a shot below sea level flies on instead of
 ///        detonating, which 3.1c takes from a game option not otherwise identified
+/// @param through_allies whether the shot also flies through its owner's allies' units
 /// @return whether it intercepted and what it hit
 [[nodiscard]]
-ProjectileContact
-projectile_map_contact(World& world, Projectile& projectile, bool water_surface_ignored) noexcept;
+ProjectileContact projectile_map_contact(
+    World& world, Projectile& projectile, bool water_surface_ignored, bool through_allies = false
+) noexcept;
 
 } // namespace oa::sim::weapon_execution

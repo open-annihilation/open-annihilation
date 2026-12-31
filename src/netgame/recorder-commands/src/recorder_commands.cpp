@@ -166,6 +166,32 @@ bool recorder_arguments_name(
     return false;
 }
 
+std::string_view recorder_arguments_as_name(const RecorderCommandLine& line) noexcept {
+    std::string_view text{line.arguments, ::strnlen(line.arguments, sizeof line.arguments)};
+    const auto trim = [&text] {
+        while (!text.empty() && text.front() == ' ')
+            text.remove_prefix(1);
+        while (!text.empty() && text.back() == ' ')
+            text.remove_suffix(1);
+    };
+    trim();
+    if (text.size() >= 2 && text.front() == '"' && text.back() == '"') {
+        text = text.substr(1, text.size() - 2);
+        trim();
+    }
+    return text;
+}
+
+RecorderNameMatch
+recorder_name_match(std::string_view typed, const char* name, std::size_t length) noexcept {
+    if (name == nullptr || typed.empty())
+        return RecorderNameMatch::none;
+    const std::string_view whole{name, ::strnlen(name, length)};
+    if (typed.size() > whole.size() || !same_nocase(typed, whole.substr(0, typed.size())))
+        return RecorderNameMatch::none;
+    return typed.size() == whole.size() ? RecorderNameMatch::whole : RecorderNameMatch::start;
+}
+
 bool recorder_command_host_only(RecorderCommand command) noexcept {
     switch (command) {
     case RecorderCommand::speed_lock:

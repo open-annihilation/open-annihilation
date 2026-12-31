@@ -218,9 +218,10 @@ class Reader {
         pos_ += static_cast<std::size_t>(length);
         // A length of zero takes no bytes, so the next token follows the space
         // just discarded. A longer string that stops before whitespace has
-        // ended inside its token.
+        // ended inside its token, unless its last byte was the whitespace.
         if (length > 0 && pos_ < text_.size() &&
-            !whitespace(static_cast<unsigned char>(text_[pos_]))) {
+            !whitespace(static_cast<unsigned char>(text_[pos_])) &&
+            !whitespace(static_cast<unsigned char>(payload.back()))) {
             fail_at(
                 pos_, DecodeCode::malformed, Fault::mid_token, "string length stops inside a token"
             );

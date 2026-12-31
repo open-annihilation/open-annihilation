@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Kingdoms' Explosion flash. Full, the default, mixes white into the ground
-// by the shares the drawer already uses for that mix. Reduced mixes less.
+// by the shares the drawer already uses for that mix. Reduced mixes half of it.
 // Off draws no flash. A choice stored for Total Annihilation does not change
 // Kingdoms' picture.
 
+#include "flash_strength.hpp"
 #include "flat_map.hpp"
 #include "renderer_live_scene.hpp"
 
@@ -57,9 +58,7 @@ Picture draw_flash(settings::ExplosionFlash chosen) {
         sprite.place = {4, 4};
         frame.sprites.push_back(sprite);
         frame.draws.push_back({scene::DrawKind::lit_sprite, 0});
-        frame.flash_strength = chosen == settings::ExplosionFlash::reduced
-                                   ? scene::FlashStrength::reduced
-                                   : scene::FlashStrength::white;
+        frame.flash_strength = oa::kingdoms::app::flash_strength_of(chosen);
     }
     oa::PaletteBytes palette{};
     live::Inputs inputs;
@@ -129,7 +128,8 @@ int main() {
     OA_CHECK(reduced.built);
     OA_CHECK(reduced.sprites == 1);
     OA_CHECK(reduced.found);
-    OA_CHECK(reduced.alpha[2] > 0 && reduced.alpha[2] < white_mix[2]);
+    // Half of each row's white, rounded to a byte.
+    OA_CHECK((reduced.alpha == std::array<uint8_t, 4>{0, 4, 124, 0}));
 
     OA_CHECK(settings::default_settings({}).explosion_flash == settings::ExplosionFlash::full);
     return oa::test::check_exit_status();

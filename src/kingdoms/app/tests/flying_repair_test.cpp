@@ -4,114 +4,18 @@
 // The routines behind the orders a unit can be given, run by the match as its order queue runs them:
 // a flying builder's repair in full, the feature orders, and a routine for every order there is.
 
-#include "match_setup.hpp"
-#include "match_state.hpp"
+#include "order_yard.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/test/check.hpp"
 
 #include <bit>
 #include <cstdio>
-#include <filesystem>
-#include <memory>
 
 namespace {
 using namespace oa::kingdoms;
 using namespace oa::kingdoms::app;
-
-/// A match of one player with a flying builder in slot 1 beside a damaged unit in slot 2.
-struct Yard {
-    static constexpr int16_t damaged = 40;
-    static constexpr uint32_t on_the_ground = 1;
-
-    oa::AssetStore artwork{std::filesystem::path{"."}};
-    std::unique_ptr<MatchState> state = std::make_unique<MatchState>();
-    std::unique_ptr<match_calls::Setup> match =
-        std::make_unique<match_calls::Setup>(artwork, *state);
-    KingdomsPlayerPool pool{};
-    sim::orders::KingdomsOrder order{};
-    inline static bool allowed{true};
-
-    Yard() {
-        auto& m = *match;
-        m.size_pool(m.rules.unit_modulus); // As the match does before it seats anyone.
-        m.labels.register_orders();
-        m.definitions.resize(3);
-        m.scripts.definitions = m.definitions;
-        auto& builder = m.definitions[1];
-        builder.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
-        builder.build_distance = 100;
-        builder.worker_time = 3.15F; // Just over a tenth of the work each tick, at 30 a second.
-        auto& tower = m.definitions[2];
-        tower.max_damage = 100;
-        tower.build_rate = 1.0F;
-        tower.build_cost = 10.0F;
-
-        pool.level = 1000.0F;
-        pool.ratio = 1.0F;
-        auto& seat = m.game.players[0];
-        seat.occupied = 1;
-        seat.status = 1;
-        seat.float_object = 1;
-
-        auto& world = m.env;
-        world.units = m.slots.data();
-        world.unit_count = 4;
-        world.defs = m.definitions.data();
-        world.def_count = 3;
-        world.pools = &pool;
-        world.pool_count = 1;
-        for (uint16_t slot : {uint16_t{1}, uint16_t{2}}) {
-            auto& unit = m.slots[slot];
-            unit.slot_index = slot;
-            unit.def = slot;
-            unit.seat = 1;
-            unit.script_machine = slot;
-            unit.motion = slot;
-            unit.flags = OA_KINGDOMS_UNIT_ALIVE | on_the_ground;
-            m.models[slot - 1].state = std::make_unique<present::model::ModelState>();
-        }
-        m.slots[2].health = damaged;
-        m.game.altitude_limit = -1;
-        m.options.chat_level = 0; // No language is loaded for the builder to speak in.
-
-        m.walk_state.announcements = &m.announcements;
-        m.sight.context = &m;
-        m.sight.definition = [](void* owner, oa_ref32 id) -> const KingdomsUnitDef* {
-            return &static_cast<match_calls::Setup*>(owner)->definitions.at(id);
-        };
-        m.alerts.definition = [](void* owner, oa_ref32 id) -> const KingdomsUnitDef& {
-            return static_cast<match_calls::Setup*>(owner)->definitions.at(id);
-        };
-        m.order_queue.activity_hooks = &m.activity;
-        m.order_queue.hooks.context = &m;
-        m.order_queue.hooks.player_from_ref = [](void* owner, oa_ref32 ref) {
-            return &static_cast<match_calls::Setup*>(owner)->game.players[ref - 1];
-        };
-        m.pieces.hooks.unit_for_ref = [](void* owner, oa_ref32 ref) {
-            return ref ? &static_cast<match_calls::Setup*>(owner)->slots.at(ref) : nullptr;
-        };
-        m.pieces.choice.can_repair = [](void*, const KingdomsUnit&, const KingdomsUnit&) {
-            return int32_t{allowed};
-        };
-        order.kind = m.labels.find("VTOL_RepairUnit");
-        order.target = 2;
-    }
-
-    /// The units are this test's own, so the match has none to free.
-    ~Yard() { match->env.units = nullptr; }
-
-    Yard(const Yard&) = delete;
-    Yard& operator=(const Yard&) = delete;
-
-    int32_t run(uint8_t phase, uint32_t flags = 0) {
-        order.state = phase;
-        const auto* script = match->labels.script_at(order.kind);
-        return match_calls::order_handler(
-            match.get(), script->handler, &match->slots[1], order, flags
-        );
-    }
-};
+using oa::kingdoms::app::tests::Yard;
 
 /// Close by, each step of the order heals the target by the builder's work and is paid in mana.
 void test_the_order_heals_its_target() {

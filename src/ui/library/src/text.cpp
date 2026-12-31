@@ -265,14 +265,20 @@ std::string rules_text(const base::sha256::Digest& digest) {
     return written;
 }
 
+std::string map_count_text(std::span<const MapLine> maps, const TextHooks& text) {
+    const bool one = maps.size() == 1;
+    const bool missions = !maps.empty() && maps.front().mission;
+    const std::string_view words = missions
+                                       ? (one ? words::mission_count_one : words::mission_count)
+                                       : (one ? words::map_count_one : words::map_count);
+    return filled(text, words, {{"count", std::to_string(maps.size())}});
+}
+
 std::string version_text(const Listing& listing, const TextHooks& text) {
     std::string written = version_and_revision(listing.version, listing.revision, text);
     if (listing.kind != Kind::map_pack)
         return written;
-    const std::string count = std::to_string(listing.maps.size());
-    const std::string maps = filled(
-        text, listing.maps.size() == 1 ? words::map_count_one : words::map_count, {{"count", count}}
-    );
+    const std::string maps = map_count_text(listing.maps, text);
     if (written.empty())
         return maps;
     return filled(text, words::version_with_maps, {{"version", written}, {"maps", maps}});

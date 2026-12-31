@@ -10,9 +10,11 @@
 #include "oa/kingdoms/sim/features/events.hpp"
 #include "oa/sim/projectiles_shared/area_blast.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace oa::kingdoms::sim::features {
 using oa::base::game_math::wrap_add;
@@ -37,6 +39,61 @@ struct Access {
     KingdomsShot& shot;
     map::ImpactScore score;
     combat::ShotEnv& env;
+    /// How many units the blast has met, listed in the match's room for them while weapons.stacked-aircraft-damage is on.
+    uint32_t met{};
+
+    /// Aircraft a cell offers beyond the one it holds.
+    int32_t stacked_most() const {
+        return env.rules != nullptr ? env.rules->weapons.stacked_aircraft_damage.extra_per_cell : 0;
+    }
+
+    bool marks_units() const { return stacked_most() > 0; }
+
+    bool mark(const KingdomsUnit& unit) {
+        const auto room = env.aircraft->met;
+        const auto seen = room.first(met);
+        if (met == room.size() || std::ranges::find(seen, &unit) != seen.end())
+            return false;
+        room[met++] = &unit;
+        return true;
+    }
+
+    /// Only a live unit other than the shooter can be hurt.
+    bool hurtable(const KingdomsUnit* unit) const {
+        return unit != nullptr && (unit->flags & OA_KINGDOMS_UNIT_ALIVE) != 0 &&
+               unit != combat::unit_from(env.units, shot.owner);
+    }
+
+    /// The further aircraft over a cell, which holds one at most.
+    template <class Strike>
+    void more_units(int32_t x, int32_t z, Strike&& strike) const {
+        const int32_t most = stacked_most();
+        if (most <= 0)
+            return;
+        const auto* plot = map::map_plot_cell(*env.game, env.plots, x, z);
+        const KingdomsUnit* held = plot ? occupant(plot, blast::Layer::air) : nullptr;
+        int32_t found = 0;
+        for (KingdomsUnit* unit : combat::aircraft_in_flight(env)) {
+            if (found == most)
+                break;
+            if (unit == held || !hurtable(unit) || x < unit->cell[0] || z < unit->cell[1] ||
+                x >= unit->cell[0] + unit->footprint_x || z >= unit->cell[1] + unit->footprint_z)
+                continue;
+            ++found;
+            strike(*unit);
+        }
+    }
+
+    /// The aircraft past the map's edge that air.off-map-targets reaches.
+    template <class Strike>
+    void units_off_the_map(Strike&& strike) const {
+        if (env.rules == nullptr || env.rules->air.off_map_targets.margin_cells <= 0)
+            return;
+        for (KingdomsUnit* unit : combat::aircraft_in_flight(env)) {
+            if (hurtable(unit) && combat::within_off_map_margin(env, *unit))
+                strike(*unit);
+        }
+    }
 
     int32_t width() const { return env.game->map_tiles_x; }
 
@@ -57,17 +114,13 @@ struct Access {
 
     float edge() const { return weapon_for(env, shot).edge_effectiveness; }
 
-    /// Only a live unit other than the shooter can be hurt.
     KingdomsUnit* occupant(Cell cell, blast::Layer layer) const {
         const uint16_t slot = layer == blast::Layer::ground ? cell->ground_unit : cell->air_unit;
         if (!slot || (layer == blast::Layer::air && slot == 0xffffu) || !env.units.begin ||
             !env.units.end || env.units.end < env.units.begin)
             return nullptr;
         auto* unit = combat::unit_from(env.units, static_cast<oa_ref32>(slot) + 1u);
-        if (!unit || !(unit->flags & OA_KINGDOMS_UNIT_ALIVE) ||
-            unit == combat::unit_from(env.units, shot.owner))
-            return nullptr;
-        return unit;
+        return hurtable(unit) ? unit : nullptr;
     }
 
     blast::Box box(const KingdomsUnit& unit) const {

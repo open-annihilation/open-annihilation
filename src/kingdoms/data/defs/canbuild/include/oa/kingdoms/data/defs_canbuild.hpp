@@ -75,12 +75,14 @@ void reset(MenuTable* table) noexcept;
 /// @param units loaded definitions
 /// @param[out] table menus, cleared on failure
 /// @param[out] overflow_builder name of the builder exceeding 32 loaded grants, otherwise empty
+/// @param kept most entries each menu keeps, the first ones in its order
 /// @return false for a null table, null units, duplicate product names or an oversized menu
 [[nodiscard]] bool load_installed(
     const AssetStore& store,
     const defs_units::UnitTable* units,
     MenuTable* table,
-    std::string* overflow_builder = nullptr
+    std::string* overflow_builder = nullptr,
+    uint32_t kept = max_grants
 );
 
 /// Sets build counts and adjusts guard and weapon capabilities for immobile builders.

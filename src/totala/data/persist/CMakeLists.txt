@@ -6,7 +6,6 @@ oa_add_module_library(oa-data-persist
   src/save_features.cpp
   src/save_units.cpp
   src/save_orders.cpp
-  src/save_profile.cpp
   src/save_enhanced_mode.cpp
   src/save_brains.cpp
   PUBLIC oa-core-types oa-sim-world-environment oa-data-save-bank oa-data-saves

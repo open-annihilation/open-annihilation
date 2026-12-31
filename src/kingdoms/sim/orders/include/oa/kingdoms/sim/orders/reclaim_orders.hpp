@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/core/combat.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
@@ -176,6 +177,8 @@ struct ReclaimEnv {
     uint32_t feature_anim_count{};
     const KingdomsWeapon* weapons{};
     uint32_t weapon_count{};
+    /// The match's rules (orders.*). Left unset, the orders run as in 4.0BB.
+    oa::data::match_rules::MatchRulesView rules{};
 };
 
 /// Reclaims one feature when the unit can reclaim, then spends the feature's energy.

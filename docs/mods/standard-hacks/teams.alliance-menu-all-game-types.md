@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `teams.alliance-menu-all-game-types` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Teams (`teams`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -20,6 +21,10 @@ menu belongs to multiplayer, and Tab opens the options panel in other games.
 ![Alliance dialog over a skirmish listing Player, Core and Arm in coloured bars with gray team icons beside them, an "Allied Victory: Off" setting and an OK button, above a bottom bar with "Options Menu" and "Allies" buttons.](images/teams.alliance-menu-all-game-types-allies.png)
 
 *In a skirmish, Tab opens the team menu, and its ALLIES button opens the alliance dialog listing the computer players.*
+
+![Kingdoms, a skirmish a moment after the Diplomacy key was pressed. Left, Kingdoms 4.0BB: nothing opened. Right, Open Annihilation with the hack on: the Diplomacy dialog lists the three computer players with their teams and what is shared with each](images/teams.alliance-menu-all-game-types-kingdoms.png)
+
+*Kingdoms, the Diplomacy key in a skirmish: 4.0BB opens nothing, the hack opens the dialog.*
 
 ## Configuration example
 
@@ -54,6 +59,14 @@ part of the profile hash, so every machine agrees that it is on.
 
 - [console.key-remaps](console.key-remaps.md): other changes to what keys do.
 
+### In Kingdoms
+
+With the hack the Diplomacy key opens its dialog in a skirmish. A skirmish's battle menu has Save and
+Load where a network battle's has Diplomacy, so the key is the only way in. The dialog lists the computer players and shares units, mana and sight with those on your
+team, as in a network battle. Alliances themselves come from the teams chosen in the battle room;
+Kingdoms' dialog has nothing to change them with. A chapter of a story has no Diplomacy, and the
+battle runs on under the dialog. 4.0BB opens it in network battles alone.
+
 ### Implementation notes
 
 - `console_apply_rules` (`src/totala/ui/console/src/commands.cpp`) sets `Console::team_menu_every_game`,
@@ -63,6 +76,8 @@ part of the profile hash, so every machine agrees that it is on.
   `src/totala/app/runtime_team_panels.cpp` allow the menu and the alliance panel outside multiplayer.
 - `toggle_tab_menu` in `src/totala/ui/hud/src/ingame_menu.cpp` shows the buttons
   (`allies_every_game`).
+- In Kingdoms `diplomacy_opens` in `src/kingdoms/app/src/runtime_console.cpp` tells which
+  battles have the dialog.
 - It reads `MatchRules::teams.alliance_menu_all_game_types`.
 - Tests: `ui-console` (`test_team_menu_every_game`) and `ui-hud-team-panels` (`test_tab_menu`).
 

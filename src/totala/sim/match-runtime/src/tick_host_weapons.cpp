@@ -431,8 +431,13 @@ void Match::apply_shot(const ShotEvent& shot) {
     const auto* definition = weapons_[shot.source_unit].definitions[shot.slot];
     if (definition == nullptr)
         return;
-    // The constructors launch the slot's weapon; the carried one only picks them.
+    // The constructors launch the slot's weapon; the carried one only picks
+    // them, and with round-robin slots the slot's weapon does that too, so a
+    // shot of a type this machine does not have in the slot flies as the
+    // slot's own does.
     const auto& slot_weapon = weapon_record(*definition);
+    const auto& reuse = rules().units.id_reuse_delay;
+    const auto kind_flags = reuse.enabled && reuse.round_robin ? slot_weapon.flags : weapon->flags;
     const uint16_t target_unit = shot.target_unit < slots_.size() ? shot.target_unit : 0;
     const sim::weapon_execution::FixedVector start{shot.start.x, shot.start.y, shot.start.z};
     const sim::weapon_execution::FixedVector target{shot.target.x, shot.target.y, shot.target.z};
@@ -442,7 +447,7 @@ void Match::apply_shot(const ShotEvent& shot) {
     uint16_t linked_unit = target_unit;
     oa_ref32 intercept = 0;
     bool fire_scripts = true;
-    if ((weapon->flags & OA_WEAPON_FLAG_BALLISTIC) != 0) {
+    if ((kind_flags & OA_WEAPON_FLAG_BALLISTIC) != 0) {
         sim::weapon_execution::set_weapon_muzzle_offset(
             aimed, weapons_[shot.source_unit].slots[shot.slot].muzzle_offset
         );
@@ -450,15 +455,15 @@ void Match::apply_shot(const ShotEvent& shot) {
             slot_weapon, aimed, world.game.gravity, start, target, tick
         );
         aim_point = nullptr;
-    } else if ((weapon->flags & OA_WEAPON_FLAG_VLAUNCH) != 0) {
+    } else if ((kind_flags & OA_WEAPON_FLAG_VLAUNCH) != 0) {
         launch = sim::weapon_execution::launch_vertical_projectile(slot_weapon, tick);
         if (shot.interceptor)
             intercept = sim::weapon_execution::find_intercept_target_fired_by(
                 world, shot.target, shot.target_unit
             );
-    } else if ((weapon->flags & (OA_WEAPON_FLAG_LINE_OF_SIGHT | OA_WEAPON_FLAG_SELF_PROP)) != 0) {
+    } else if ((kind_flags & (OA_WEAPON_FLAG_LINE_OF_SIGHT | OA_WEAPON_FLAG_SELF_PROP)) != 0) {
         launch = sim::weapon_execution::launch_line_projectile(slot_weapon, start, target, tick);
-    } else if ((weapon->flags & OA_WEAPON_FLAG_DROPPED) != 0) {
+    } else if ((kind_flags & OA_WEAPON_FLAG_DROPPED) != 0) {
         const auto* ground = ground_runtime(shot.source_unit);
         launch = sim::weapon_execution::launch_dropped_projectile(
             source.record, ground ? ground->movement.speed : 0

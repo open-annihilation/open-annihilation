@@ -38,6 +38,10 @@ The pack layer is never part of that game.
   file's first little-endian word. `references_of` names the sprite, the
   model, the burn weapon and the linked sections of one feature section.
 
+- `check_kingdoms_battle` is asked besides `check_map` for a Kingdoms map:
+  whether its terrain is within the side a battle plays, and whether it has a
+  start position inside the terrain for each of its players.
+
 ## State
 
 None. `GameNames` belongs to the caller. `mounted_map_files` borrows the

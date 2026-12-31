@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ai.commander-keeps-orders-when-damaged` |
+| Games | Total Annihilation and Kingdoms |
 | Area | AI (`ai`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -18,6 +19,10 @@ A computer player's commander keeps its orders when it is hit. In 3.1c, damage t
 ![Chart, measured in a match with an enemy Light Laser Tower beside the computer player's commander: off, the commander loses its orders at every hit, stands still under fire and is destroyed at 32 seconds; on, its build order takes it into range and it destroys the tower at 10 seconds, at about 85% health](images/ai.commander-keeps-orders-when-damaged.png)
 
 The hold starts again at every hit, so in 3.1c a commander under steady fire from something it cannot reach takes no build job until the fire stops.
+
+![Kingdoms: Lokken, a computer player's monarch, builds a Cabal and is shot at by two Archers. Left, hack off: it walks away to fight them and the unfinished Cabal is lost. Right, on: it keeps building](images/ai.commander-keeps-orders-when-damaged-kingdoms.gif)
+
+*Kingdoms, a computer player's monarch at work on a Cabal when two Archers shoot at it. With the hack off, as in 4.0BB, it goes after them and the Cabal falls apart; with it on the building goes on.*
 
 ## Configuration example
 
@@ -58,6 +63,12 @@ The damage reaction runs on the machine that owns the damaged unit, which for a 
 - `retaliate` in `src/totala/sim/weapon-execution/src/retaliation.cpp` skips the computer player's alert, and its draw, when the hack is on.
 - With the hack off, the damage alert in `src/totala/sim/match-runtime/src/tick_damage.cpp` calls `hold_capturer_builds` (`src/totala/sim/match-runtime/src/computer_host.cpp`) and clears the unit's orders.
 - Tests: ctest `weapon-retaliation` (`commander_keeps_orders`) and `match-computer-build` (`computer_rules_through_the_match`).
+
+### Kingdoms
+
+In 4.0BB a computer player's monarch that is hit may drop everything it was told to do, to answer the
+attack or to get away. With the hack on it goes on building or walking, and none of the random
+numbers of that choice are drawn. Its weapons still return fire.
 
 ## Full configuration schema
 

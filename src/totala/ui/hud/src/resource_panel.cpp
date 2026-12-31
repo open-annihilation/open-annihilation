@@ -4,25 +4,30 @@
 #include "oa/ui/hud/resource_panel.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 
 namespace oa::ui::hud {
 namespace {
 
-/// Below this a stored amount is shown whole.
-constexpr float kAmountThousandsFrom = 10000.0F;
-/// From this on a stored amount is shown in whole thousands.
-constexpr float kAmountWholeThousandsFrom = 100000.0F;
-constexpr float kThousand = 1000.0F;
-constexpr float kBarScale = 100.0F;
-constexpr int32_t kBarFullest = kResourcePanelBarWidth - 1;
 /// Rows of a storage bar, below its row's text line.
 constexpr int32_t kBarRows = 3;
 constexpr int32_t kMetalLineY = 10;
 constexpr int32_t kEnergyLineY = 20;
 constexpr int32_t kSquareSide = 8;
+/// An enhanced row's colour square, beside the name.
+constexpr int32_t kEnhancedSquareX = 4;
+constexpr int32_t kEnhancedSquareSide = 7;
+/// Rows from an enhanced line's top to its bar, level with its figures.
+constexpr int32_t kEnhancedBarDown = 3;
+/// Rows from an enhanced row's top to the line under its name.
+constexpr int32_t kEnhancedUnderline = 9;
+/// Columns of a ranking's names, bars and figures, and its longest bar.
+constexpr int32_t kTotalsNameX = 14;
+constexpr int32_t kTotalsBarX = 110;
+constexpr int32_t kTotalsBarWidth = 90;
+constexpr int32_t kTotalsFigureX = 208;
+constexpr int32_t kTotalsBarRows = 5;
 constexpr uint32_t kTicksPerSecond = 30;
 constexpr uint32_t kSecondsPerMinute = 60;
 constexpr uint32_t kSecondsPerHour = 3600;
@@ -41,7 +46,9 @@ ResourcePanelFigures figures_of(const Player& player) noexcept {
         player.metal_produced,
         player.energy,
         player.energy_storage,
-        player.energy_produced
+        player.energy_produced,
+        player.metal_requested,
+        player.energy_requested
     };
 }
 
@@ -86,6 +93,52 @@ void draw_amount(const ResourcePanelSink& sink, int32_t x, int32_t y, float amou
         );
 }
 
+/// Tells whether a slot is a computer player in play whose alliance with the
+/// local player is mutual.
+bool allied_computer(const World& world, uint8_t slot) noexcept {
+    const uint8_t local = static_cast<uint8_t>(world.game.local_player_index);
+    const Player& player = world.game.players[slot];
+    return slot != local && local < OA_PLAYER_COUNT && slot_in_use(player) &&
+           player.status == OA_PLAYER_STATUS_COMPUTER && player.alliance[local] != 0 &&
+           world.game.players[local].alliance[slot] != 0;
+}
+
+/// Draws one resource of an enhanced row: the stored amount over its
+/// storage, the bar, and the produced and requested rates.
+void draw_enhanced_line(
+    const ResourcePanel& panel,
+    const ResourcePanelSink& sink,
+    int32_t x,
+    int32_t y,
+    float stored,
+    float storage,
+    float produced,
+    float requested,
+    bool metal
+) {
+    if (sink.text != nullptr) {
+        char amount[32];
+        char capacity[32];
+        char text[72];
+        format_panel_amount(amount, sizeof amount, stored);
+        format_panel_amount(capacity, sizeof capacity, storage);
+        std::snprintf(text, sizeof text, "%s/%s", amount, capacity);
+        sink.text(sink.user, x + kEnhancedPanelNameX, y, text, kEnhancedPanelNameColor);
+        format_panel_income(text, sizeof text, produced, metal);
+        sink.text(sink.user, x + kEnhancedPanelProducedX, y, text, kEnhancedPanelProducedColor);
+        std::snprintf(text, sizeof text, metal ? "-%.1f" : "-%.0f", static_cast<double>(requested));
+        sink.text(sink.user, x + kEnhancedPanelRequestedX, y, text, kEnhancedPanelRequestedColor);
+    }
+    draw_bar(
+        panel,
+        sink,
+        x + kEnhancedPanelBarX,
+        y + kEnhancedBarDown,
+        panel_bar_pixels(stored, storage),
+        metal ? kResourcePanelMetalBarColor : kResourcePanelEnergyBarColor
+    );
+}
+
 /// The energy of one wind speed: rounded to nearest over the divisor, at most the output.
 int32_t wind_energy(int32_t speed, int32_t generator, int32_t divisor) noexcept {
     const int32_t half = divisor / 2;
@@ -103,13 +156,15 @@ bool local_player_watches(const World& world) noexcept {
     return info != nullptr && (info->options & kWatcherOption) != 0;
 }
 
-ResourcePanelRows
-resource_panel_rows(const World& world, bool watching, const SharedPlayerViews& shared) noexcept {
+ResourcePanelRows resource_panel_rows(
+    const World& world, bool watching, const SharedPlayerViews& shared, bool allied_computers
+) noexcept {
     ResourcePanelRows rows{};
     for (uint8_t slot = kResourcePanelFirstSlot; slot < kResourcePanelSlotEnd; ++slot) {
         const Player& player = world.game.players[slot];
-        const bool listed =
-            watching ? slot_in_use(player) && player.name[0] != '\0' : shared.shares_position[slot];
+        const bool listed = watching ? slot_in_use(player) && player.name[0] != '\0'
+                                     : shared.shares_position[slot] ||
+                                           (allied_computers && allied_computer(world, slot));
         if (!listed)
             continue;
         rows.slots[rows.count] = slot;
@@ -144,30 +199,6 @@ resource_panel_seat_rows(const World& world, std::span<const ResourcePanelSeat> 
     return rows;
 }
 
-void format_panel_amount(char* out, std::size_t size, float amount) {
-    if (kAmountThousandsFrom > amount)
-        std::snprintf(out, size, "%.0f", static_cast<double>(amount));
-    else if (kAmountWholeThousandsFrom > amount)
-        std::snprintf(out, size, "%.1fK", static_cast<double>(amount / kThousand));
-    else
-        std::snprintf(out, size, "%.0fK", static_cast<double>(amount / kThousand));
-}
-
-int32_t panel_bar_pixels(float stored, float capacity) noexcept {
-    if (capacity == 0.0F || std::isnan(capacity))
-        return 0;
-    const float share = stored / capacity * kBarScale;
-    if (!(share >= 0.0F))
-        return 0;
-    if (share >= static_cast<float>(kBarFullest))
-        return kBarFullest;
-    return static_cast<int32_t>(share);
-}
-
-void format_panel_income(char* out, std::size_t size, float income, bool metal) {
-    std::snprintf(out, size, metal ? "+%.1f" : "+%.0f", static_cast<double>(income));
-}
-
 int32_t resource_panel_height(const ResourcePanelRows& rows) noexcept {
     return kResourcePanelRowHeight * (rows.count + (rows.own_view_row ? 1 : 0));
 }
@@ -182,10 +213,10 @@ void draw_resource_panel(
     const int32_t height = resource_panel_height(rows);
     if (height == 0)
         return;
+    const int32_t width = resource_panel_width(panel.style);
+    const bool enhanced = panel.style == ResourcePanelStyle::enhanced;
     if (panel.background == ResourcePanelBackground::solid && sink.fill != nullptr)
-        sink.fill(
-            sink.user, panel.x, panel.y, kResourcePanelWidth, height, kResourcePanelTroughColor
-        );
+        sink.fill(sink.user, panel.x, panel.y, width, height, kResourcePanelTroughColor);
     for (uint8_t row = 0; row < rows.count; ++row) {
         const uint8_t slot = rows.slots[row];
         const Player& player = world.game.players[slot < OA_PLAYER_COUNT ? slot : 0];
@@ -193,34 +224,67 @@ void draw_resource_panel(
         const int32_t y = panel.y + row * kResourcePanelRowHeight;
         if (sink.fill != nullptr) {
             if (panel.locked_slot != 0 && slot == panel.locked_slot)
-                sink.fill(
-                    sink.user, x, y, kResourcePanelWidth, kResourcePanelRowHeight, panel.flash
-                );
+                sink.fill(sink.user, x, y, width, kResourcePanelRowHeight, panel.flash);
             else if (panel.viewed_slot != 0 && slot == panel.viewed_slot)
                 sink.fill(
-                    sink.user,
-                    x,
-                    y,
-                    kResourcePanelWidth,
-                    kResourcePanelRowHeight,
-                    kResourcePanelViewRowColor
+                    sink.user, x, y, width, kResourcePanelRowHeight, kResourcePanelViewRowColor
                 );
             sink.fill(
                 sink.user,
-                x + kResourcePanelSquareX,
+                x + (enhanced ? kEnhancedSquareX : kResourcePanelSquareX),
                 y + 1,
-                kSquareSide,
-                kSquareSide,
+                enhanced ? kEnhancedSquareSide : kSquareSide,
+                enhanced ? kEnhancedSquareSide : kSquareSide,
                 rows.colours[row]
             );
+            if (enhanced)
+                sink.fill(
+                    sink.user,
+                    x + kEnhancedPanelNameX,
+                    y + kEnhancedUnderline,
+                    width - 2 * kEnhancedPanelNameX,
+                    1,
+                    rows.colours[row]
+                );
         }
         char text[64];
         copy_name(text, sizeof text, player);
         if (sink.text != nullptr)
-            sink.text(sink.user, x + kResourcePanelBarX, y, text, kResourcePanelNameColor);
+            sink.text(
+                sink.user,
+                x + (enhanced ? kEnhancedPanelNameX : kResourcePanelBarX),
+                y,
+                text,
+                enhanced ? kEnhancedPanelNameColor : kResourcePanelNameColor
+            );
         const std::optional<ResourcePanelFigures>& figures = rows.figures[row];
         if (!figures)
             continue;
+        if (enhanced) {
+            draw_enhanced_line(
+                panel,
+                sink,
+                x,
+                y + kMetalLineY,
+                figures->metal,
+                figures->metal_storage,
+                figures->metal_income,
+                figures->metal_requested,
+                true
+            );
+            draw_enhanced_line(
+                panel,
+                sink,
+                x,
+                y + kEnergyLineY,
+                figures->energy,
+                figures->energy_storage,
+                figures->energy_income,
+                figures->energy_requested,
+                false
+            );
+            continue;
+        }
         draw_amount(sink, x, y + kMetalLineY, figures->metal);
         draw_bar(
             panel,
@@ -264,12 +328,125 @@ void draw_resource_panel(
         );
 }
 
+namespace {
+
+/// A player's total.
+double total_of(const Player& player, ResourceTotal by) noexcept {
+    switch (by) {
+    case ResourceTotal::metal:
+        return player.metal_produced_total;
+    case ResourceTotal::energy:
+        return player.energy_produced_total;
+    case ResourceTotal::units:
+        return player.unit_count;
+    }
+    return 0.0;
+}
+
+/// One ranking of a replay's totals: its title, its bars' colour and the total.
+struct Ranking {
+    const char* title{};
+    uint8_t color{};
+    ResourceTotal by{};
+};
+
+constexpr std::array kRankings{
+    Ranking{"Total metal produced", kResourcePanelMetalBarColor, ResourceTotal::metal},
+    Ranking{"Total energy produced", kResourcePanelEnergyBarColor, ResourceTotal::energy},
+    Ranking{"Total current units", kEnhancedPanelNameColor, ResourceTotal::units},
+};
+
+} // namespace
+
+int32_t resource_totals_height(uint8_t players) noexcept {
+    return players == 0
+               ? 0
+               : static_cast<int32_t>(kRankings.size()) * (players + 1) * kResourceTotalsLine;
+}
+
+std::array<uint8_t, OA_PLAYER_COUNT>
+rank_resource_total(const World& world, const ResourcePanelRows& rows, ResourceTotal by) noexcept {
+    std::array<uint8_t, OA_PLAYER_COUNT> order{};
+    for (uint8_t index = 0; index < OA_PLAYER_COUNT; ++index)
+        order[index] = index;
+    const auto total = [&](uint8_t row) {
+        const uint8_t slot = rows.slots[row];
+        return total_of(world.game.players[slot < OA_PLAYER_COUNT ? slot : 0], by);
+    };
+    std::sort(order.begin(), order.begin() + rows.count, [&](uint8_t a, uint8_t b) {
+        const double first = total(a);
+        const double second = total(b);
+        return first > second || (first == second && a < b);
+    });
+    return order;
+}
+
+void draw_resource_totals(
+    const World& world,
+    int32_t x,
+    int32_t y,
+    const ResourcePanelRows& rows,
+    const ResourcePanelSink& sink
+) {
+    if (rows.count == 0 || sink.fill == nullptr || sink.text == nullptr)
+        return;
+    const auto player_of = [&](uint8_t row) -> const Player& {
+        const uint8_t slot = rows.slots[row];
+        return world.game.players[slot < OA_PLAYER_COUNT ? slot : 0];
+    };
+    for (const Ranking& ranking : kRankings) {
+        sink.text(sink.user, x + kEnhancedSquareX, y, ranking.title, kResourcePanelTextColor);
+        y += kResourceTotalsLine;
+        const auto order = rank_resource_total(world, rows, ranking.by);
+        const double most = total_of(player_of(order[0]), ranking.by);
+        for (uint8_t place = 0; place < rows.count; ++place) {
+            const uint8_t row = order[place];
+            const Player& player = player_of(row);
+            const double total = total_of(player, ranking.by);
+            char text[64];
+            sink.fill(
+                sink.user,
+                x + kEnhancedSquareX,
+                y + 1,
+                kEnhancedSquareSide,
+                kEnhancedSquareSide,
+                rows.colours[row]
+            );
+            copy_name(text, sizeof text, player);
+            sink.text(sink.user, x + kTotalsNameX, y, text, kEnhancedPanelNameColor);
+            sink.fill(
+                sink.user,
+                x + kTotalsBarX,
+                y + 2,
+                kTotalsBarWidth,
+                kTotalsBarRows,
+                kResourcePanelTroughColor
+            );
+            const auto pixels =
+                most > 0.0 ? static_cast<int32_t>(total / most * kTotalsBarWidth) : 0;
+            if (pixels > 0)
+                sink.fill(
+                    sink.user,
+                    x + kTotalsBarX,
+                    y + 2,
+                    std::min(pixels, kTotalsBarWidth),
+                    kTotalsBarRows,
+                    ranking.color
+                );
+            format_panel_amount(text, sizeof text, static_cast<float>(total));
+            sink.text(sink.user, x + kTotalsFigureX, y, text, kEnhancedPanelNameColor);
+            y += kResourceTotalsLine;
+        }
+    }
+}
+
 ResourcePanelHit resource_panel_hit(
     const ResourcePanel& panel, const ResourcePanelRows& rows, int32_t x, int32_t y
 ) noexcept {
     ResourcePanelHit hit{};
     const int32_t height = resource_panel_height(rows);
-    if (x <= panel.x || x >= panel.x + kResourcePanelWidth || y <= panel.y || y >= panel.y + height)
+    if (x <= panel.x || x >= panel.x + resource_panel_width(panel.style) || y <= panel.y ||
+        y >= panel.y + height)
         return hit;
     hit.inside = true;
     // The panel's last row's height belongs to the own-view row while a

@@ -339,6 +339,7 @@ void pick_battle_pointer(Setup& state) {
 void pick_selection_drag(Setup& active, uint32_t sample) {
     auto& game = active.game;
     ui::hud::Desktop desktop{game, active.slots, active.hot, active.definitions};
+    desktop.full_map = active.battle_map && active.battle_map->expanded;
     const auto pick = [&](const auto& mouse, uint32_t message) {
         game.mouse_x = mouse.first;
         game.mouse_y = mouse.second;

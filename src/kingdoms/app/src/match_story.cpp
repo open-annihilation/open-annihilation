@@ -168,6 +168,8 @@ void name_seat(Setup& setup, uint8_t index, int8_t mode, int8_t side, const char
     auto& info = setup.info[index];
     info.colour = index;
     info.unit_modulus_low = static_cast<uint16_t>(setup.rules.unit_modulus);
+    if (wild_seat(setup, setup.game.players[index]))
+        mark_wild_seat(setup, index);
 }
 
 void issue_match_order(

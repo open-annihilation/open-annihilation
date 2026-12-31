@@ -5,6 +5,7 @@
 | --- | --- |
 | Limit id | `limits.map-side` |
 | Written as | `map-side` under `limits` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Limits (`limits`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -17,6 +18,14 @@ How many attribute cells a map may have on a side. A map whose width or
 height is past `cells` does not load. The original games ship nothing
 past 1,280, which is Seven Islands on a side. The largest side a game
 finishes building is 2,040. The default when the limit is on is 2,040.
+
+![Skirmish setup in Total Annihilation with a map 1,600 cells wide, limit off on the left and on on the right: off, choosing the map brings the message "This map is larger than this game plays."; on, the map is chosen and tanks drive around past cell 1,280](images/limits.map-side.gif)
+
+*Total Annihilation, with a map made for the picture. Both sides are Open Annihilation: with the limit off it keeps the original game's 1,280.*
+
+![Play the Machine in Kingdoms with a map 1,600 cells wide, limit off on the left and on on the right: off, the map list does not have the map; on, A Long Road is first in the list and the battle on it starts past cell 1,280](images/limits.map-side-kingdoms.gif)
+
+*Kingdoms leaves a map past the limit out of its list. With the limit on, the map is listed and plays.*
 
 ## Configuration example
 
@@ -36,7 +45,8 @@ limit out.
 ### What refuses a map
 
 Selecting a map reads its terrain with this limit. A side past it does
-not load, and the picker says "This map is larger than this game plays."
+not load, and Total Annihilation's picker says "This map is larger than
+this game plays." Kingdoms' picker leaves the map out of its list.
 A side past 2,040 does not load even when the profile names 2,040.
 
 A battle room that already has a player on Total Annihilation 3.1c

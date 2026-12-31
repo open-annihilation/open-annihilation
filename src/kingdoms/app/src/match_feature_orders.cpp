@@ -26,16 +26,8 @@
 
 namespace oa::kingdoms::app {
 
-namespace {
+namespace match_calls {
 
-/// The three words of an order's point.
-sim::map::CellPoint order_cell_point(const int32_t* point) {
-    sim::map::CellPoint where{};
-    std::memcpy(static_cast<void*>(&where), point, sizeof where);
-    return where;
-}
-
-/// The feature a unit can work that lies nearest to it between two corners of the map.
 int32_t nearest_feature(
     void* owner,
     KingdomsUnit& unit,
@@ -61,6 +53,17 @@ int32_t nearest_feature(
         to,
         found
     );
+}
+
+} // namespace match_calls
+
+namespace {
+
+/// The three words of an order's point.
+sim::map::CellPoint order_cell_point(const int32_t* point) {
+    sim::map::CellPoint where{};
+    std::memcpy(static_cast<void*>(&where), point, sizeof where);
+    return where;
 }
 
 /// The features and calls of a ground unit that clears one feature or a whole area.

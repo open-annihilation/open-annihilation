@@ -89,6 +89,16 @@ std::string script_fault_line(
         // A script that ended names the word itself.
         if (named)
             line.append(program.scripts[static_cast<std::size_t>(note.script)].name).append(": ");
+        if (fault.code == ErrorCode::outside_unit || fault.code == ErrorCode::instruction_limit) {
+            line.append("the instruction at code word ")
+                .append(std::to_string(fault.pc))
+                .append(
+                    fault.code == ErrorCode::outside_unit ? " reaches outside the unit"
+                                                          : " jumps back for ever without waiting"
+                )
+                .append("; the script stops there");
+            return line;
+        }
         if (fault.code == ErrorCode::unsupported_opcode) {
             std::array<char, sizeof "0x00000000"> word{};
             std::snprintf(word.data(), word.size(), "0x%08X", static_cast<unsigned>(fault.opcode));
@@ -148,6 +158,33 @@ std::string script_fault_line(
             .append(missing == 1 ? "it reads 0" : "they read 0");
     line.append(" and the script goes on");
     return line;
+}
+
+std::vector<std::string> disabled_type_lines(
+    std::span<const sim::unit_spawn::LoadedType> types, std::span<const std::string_view> names
+) {
+    constexpr std::size_t named_types = 16;
+    // A name and a file name longer than these are cut, so a line stays one line.
+    constexpr std::size_t name_length = 24;
+    constexpr std::size_t file_length = 32;
+    std::vector<std::string> lines;
+    std::size_t disabled = 0;
+    for (std::size_t index = 0; index < types.size(); ++index) {
+        const auto& type = types[index];
+        if (type.script_error.code == base::bytes::DecodeCode::none || ++disabled > named_types)
+            continue;
+        const auto name = index < names.size() ? names[index] : std::string_view{};
+        const std::string_view path = type.script_path;
+        const auto file = path.substr(path.find_last_of('/') + 1);
+        lines.push_back(
+            std::string(name.substr(0, name_length)) + " (" +
+            type.unit_name.substr(0, name_length) + ") disabled:"
+        );
+        lines.push_back("its script " + std::string(file.substr(0, file_length)) + " is invalid");
+    }
+    if (disabled > named_types)
+        lines.push_back("and " + std::to_string(disabled - named_types) + " more unit types");
+    return lines;
 }
 
 } // namespace oa::app

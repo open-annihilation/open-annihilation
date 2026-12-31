@@ -368,7 +368,8 @@ void search_updates(
             if (mutator.package_sha256.empty())
                 std::ignore = work.mutator_digests.digest(mutator.folder);
         }
-        for (const content::InstalledPackage& package : installed) {
+        for (content::InstalledPackage& package : installed) {
+            content::name_mutator_games(package, snapshot);
             content::Match match = content::match_installed(package, snapshot);
             if (match.provenance == content::Provenance::matched) {
                 std::string error;

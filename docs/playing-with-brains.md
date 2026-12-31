@@ -215,12 +215,17 @@ Brain Lab is a match where every seat is a computer player and you
 watch, the workbench for writing a brain. **Open in Brain Lab**, on the
 built-in computer player or on an installed brain in the Library's
 **Brains** tab, opens its setup with that player in the first seat: the
-map, 2 to 10 seats, and each seat's player, level, options, side and
-team. The skirmish menus stay as Total Annihilation has them. In the
+map, 2 to 10 seats (8 in Kingdoms), and each seat's player, level,
+options, side and team. The skirmish menus stay as Total Annihilation has them. In the
 match, panels show each seat's economy and Lua budget, every line a
 brain prints and every order it gives, any unit's queues and script, and
 what a brain draws; an editor edits a brain's code, which reloads between
-two ticks. [Brain Lab](brains/brain-lab.md) is the whole guide.
+two ticks. [Brain Lab](brains/brain-lab.md) is the whole guide, and
+[In Kingdoms](brains/brain-lab.md#10-in-kingdoms) says what differs there.
+
+![Brain Lab in Kingdoms: a brain plays the built-in computer player, its drawings on the battlefield, with the seat bar above, the console and the timeline below and the monarch's inspector at the right.](images/brain-lab/kingdoms.png)
+
+*Brain Lab in Kingdoms: a brain against the built-in computer player.*
 
 ## From the command line
 

@@ -17,8 +17,8 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -28,8 +28,6 @@ namespace {
 namespace hud = oa::ui::hud;
 namespace keys = oa::ui::key_bindings;
 
-/// Map pixels past the view's edges that lines are still drawn within.
-constexpr int32_t kLineMargin = 75;
 /// The rows a marker's text line takes where the game's label font has not
 /// loaded.
 constexpr int32_t kMarkerTextFallbackRows = 12;
@@ -68,7 +66,7 @@ std::array<int32_t, 2> Runtime::battlefield_map_point(float x, float y) const {
 
 bool Runtime::whiteboard_pointer(const SDL_Event& event, float x, float y) {
     auto& input = whiteboard_input_;
-    const bool busy = input.drawing || input.erasing || input.moving >= 0;
+    const bool busy = hud::whiteboard_busy(input);
     if (!whiteboard_on() || (!busy && !action_held("whiteboard.draw")))
         return false;
     // A stroke starts in the overlays' area (the battlefield, or with the
@@ -82,111 +80,54 @@ bool Runtime::whiteboard_pointer(const SDL_Event& event, float x, float y) {
         return false;
     const auto point = battlefield_map_point(x, y);
     const auto color = hud::stock_dot_color(match_->state(), match_local_player_);
+    const auto button_of = [&](uint8_t button, bool doubled) {
+        const auto is = [&](std::string_view action, keys::Gesture gesture) {
+            return action_button_matches(action, button, gesture);
+        };
+        return hud::WhiteboardButton{
+            .line = is("whiteboard.line", keys::Gesture::press),
+            .move = is("whiteboard.move", keys::Gesture::press),
+            .wipe = is("whiteboard.wipe", keys::Gesture::press),
+            .dot = is("whiteboard.dot", keys::Gesture::press),
+            .text = doubled && is("whiteboard.text", keys::Gesture::double_press),
+            .erase = doubled && is("whiteboard.erase", keys::Gesture::double_press),
+        };
+    };
     switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:
-        if (input.drawing && (point[0] != input.last_x || point[1] != input.last_y)) {
-            hud::whiteboard_draw_line(
-                whiteboard_, input.last_x, input.last_y, point[0], point[1], color
-            );
-            input.last_x = point[0];
-            input.last_y = point[1];
-        } else if (input.erasing) {
-            hud::whiteboard_area_erase(whiteboard_, point[0], point[1]);
-        }
+        hud::whiteboard_follow(whiteboard_, input, point[0], point[1], color);
         return busy || action_held("whiteboard.draw");
     case SDL_EVENT_MOUSE_BUTTON_DOWN: {
-        const uint8_t button = event.button.button;
         const bool doubled = event.button.clicks >= 2 && event.button.clicks % 2 == 0;
-        if (doubled &&
-            action_button_matches("whiteboard.text", button, keys::Gesture::double_press)) {
-            // A double-click writes on the marker under it, or places one.
-            input.drawing = false;
-            const auto at = hud::whiteboard_marker_at(whiteboard_, point[0], point[1]);
-            input.editing = true;
-            input.editing_marker = at >= 0;
-            input.edit_x = at >= 0 ? whiteboard_.markers[static_cast<std::size_t>(at)].x : point[0];
-            input.edit_y = at >= 0 ? whiteboard_.markers[static_cast<std::size_t>(at)].y : point[1];
-            // The marker's game text is edited as the characters it holds.
-            input.edit_text = at >= 0 ? oa::present::decode_game_text(
-                                            whiteboard_.markers[static_cast<std::size_t>(at)].text,
-                                            game_text_utf8()
-                                        )
-                                      : "";
-            input.edit_after = 0;
-            // The marker's text box: from the dot's corner, a line of
-            // the label font tall with the dot, across the rest of the
-            // overlays' area.
-            const oa::formats::fnt::Font* font = match_label_font();
-            const int32_t text_rows =
-                font != nullptr ? static_cast<int32_t>(oa::formats::fnt::line_height(*font))
-                                : kMarkerTextFallbackRows;
-            const int32_t half = hud::kWhiteboardDotSide / 2;
-            const auto box_left = static_cast<int32_t>(x) - half;
-            const auto box_top = static_cast<int32_t>(y) - half;
-            start_text_input(
-                oa::ui::display_layout::Rect{
-                    box_left,
-                    box_top,
-                    std::max(area.x + area.width - box_left, hud::kWhiteboardDotSide),
-                    text_rows + hud::kWhiteboardDotSide,
-                }
-            );
-            return true;
-        }
-        if (doubled &&
-            action_button_matches("whiteboard.erase", button, keys::Gesture::double_press)) {
-            input.erasing = false;
-            hud::whiteboard_spot_erase(whiteboard_, point[0], point[1]);
-            return true;
-        }
-        if (action_button_matches("whiteboard.move", button, keys::Gesture::press) ||
-            action_button_matches("whiteboard.line", button, keys::Gesture::press)) {
-            const auto at = hud::whiteboard_marker_at(whiteboard_, point[0], point[1]);
-            if (at >= 0 && action_button_matches("whiteboard.move", button, keys::Gesture::press)) {
-                input.moving = at;
-                input.from_x = whiteboard_.markers[static_cast<std::size_t>(at)].x;
-                input.from_y = whiteboard_.markers[static_cast<std::size_t>(at)].y;
-            } else if (action_button_matches("whiteboard.line", button, keys::Gesture::press)) {
-                input.drawing = true;
-                input.last_x = point[0];
-                input.last_y = point[1];
-            } else {
-                return false;
+        const auto button = button_of(event.button.button, doubled);
+        const bool taken = hud::whiteboard_press(whiteboard_, input, button, point[0], point[1]);
+        if (!button.text)
+            return taken;
+        // The marker's game text is edited as the characters it holds.
+        input.edit_text = oa::present::decode_game_text(input.edit_text, game_text_utf8());
+        // The marker's text box: from the dot's corner, a line of the label
+        // font tall with the dot, across the rest of the overlays' area.
+        const oa::formats::fnt::Font* font = match_label_font();
+        const int32_t text_rows = font != nullptr
+                                      ? static_cast<int32_t>(oa::formats::fnt::line_height(*font))
+                                      : kMarkerTextFallbackRows;
+        const int32_t half = hud::kWhiteboardDotSide / 2;
+        const auto box_left = static_cast<int32_t>(x) - half;
+        const auto box_top = static_cast<int32_t>(y) - half;
+        start_text_input(
+            oa::ui::display_layout::Rect{
+                box_left,
+                box_top,
+                std::max(area.x + area.width - box_left, hud::kWhiteboardDotSide),
+                text_rows + hud::kWhiteboardDotSide,
             }
-            return true;
-        }
-        if (action_button_matches("whiteboard.wipe", button, keys::Gesture::press)) {
-            input.erasing = true;
-            hud::whiteboard_area_erase(whiteboard_, point[0], point[1]);
-            return true;
-        }
-        // The dot's press is taken so the battlefield does not see it. The
-        // dot itself is placed when the button comes up.
-        return action_button_matches("whiteboard.dot", button, keys::Gesture::press);
+        );
+        return true;
     }
-    case SDL_EVENT_MOUSE_BUTTON_UP: {
-        const uint8_t button = event.button.button;
-        if (action_button_matches("whiteboard.line", button, keys::Gesture::press) ||
-            action_button_matches("whiteboard.move", button, keys::Gesture::press)) {
-            if (input.moving >= 0)
-                std::ignore = hud::whiteboard_move_marker(
-                    whiteboard_, input.from_x, input.from_y, point[0], point[1]
-                );
-            input.moving = -1;
-            input.drawing = false;
-            return true;
-        }
-        if (action_button_matches("whiteboard.wipe", button, keys::Gesture::press)) {
-            input.erasing = false;
-            return true;
-        }
-        if (action_button_matches("whiteboard.dot", button, keys::Gesture::press)) {
-            // The dot action's chord is a press. The mark is placed on release.
-            hud::whiteboard_place_marker(whiteboard_, point[0], point[1], color, "");
-            return true;
-        }
-        return false;
-    }
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        return hud::whiteboard_release(
+            whiteboard_, input, button_of(event.button.button, false), point[0], point[1], color
+        );
     default:
         return false;
     }
@@ -198,16 +139,14 @@ bool Runtime::take_whiteboard_chord(const SDL_KeyboardEvent& key) {
     auto& input = whiteboard_input_;
     if (input.editing) {
         if (key.key == SDLK_RETURN || key.key == SDLK_ESCAPE) {
-            input.editing = false;
             stop_text_input();
-            const auto color = hud::stock_dot_color(match_->state(), match_local_player_);
             // The typed text is placed, and sent, as game text.
-            const std::string text = typed_game_text(input.edit_text);
-            if (input.editing_marker)
-                std::ignore =
-                    hud::whiteboard_edit_marker(whiteboard_, input.edit_x, input.edit_y, text);
-            else
-                hud::whiteboard_place_marker(whiteboard_, input.edit_x, input.edit_y, color, text);
+            hud::whiteboard_close_editor(
+                whiteboard_,
+                input,
+                typed_game_text(input.edit_text),
+                hud::stock_dot_color(match_->state(), match_local_player_)
+            );
             return true;
         }
         return true;
@@ -238,10 +177,10 @@ void Runtime::draw_whiteboard(const oa::present::world_renderer::BattlefieldView
             viewport, {static_cast<uint32_t>(x) << 16, 0, static_cast<uint32_t>(y) << 16}
         );
     };
-    const int32_t left = viewport.source_x - kLineMargin;
-    const int32_t top = viewport.source_y - kLineMargin;
-    const int32_t right = viewport.source_x + visible_map_width() + kLineMargin;
-    const int32_t bottom = viewport.source_y + visible_map_height() + kLineMargin;
+    const int32_t left = viewport.source_x - hud::kWhiteboardMargin;
+    const int32_t top = viewport.source_y - hud::kWhiteboardMargin;
+    const int32_t right = viewport.source_x + visible_map_width() + hud::kWhiteboardMargin;
+    const int32_t bottom = viewport.source_y + visible_map_height() + hud::kWhiteboardMargin;
     const auto inside = [&](int32_t x, int32_t y) {
         return x >= left && x < right && y >= top && y < bottom;
     };
@@ -250,25 +189,9 @@ void Runtime::draw_whiteboard(const oa::present::world_renderer::BattlefieldView
             continue;
         const auto from = screen(line.x1, line.y1);
         const auto to = screen(line.x2, line.y2);
-        // Each pixel of the line, from one end to the other.
-        int32_t x0 = from.x, y0 = from.y;
-        const int32_t dx = std::abs(to.x - x0), dy = -std::abs(to.y - y0);
-        const int32_t sx = x0 < to.x ? 1 : -1, sy = y0 < to.y ? 1 : -1;
-        int32_t error = dx + dy;
-        for (;;) {
-            fill_hud_rect(x0, y0, 1, 1, hud::drawn_dot_color(line.color));
-            if (x0 == to.x && y0 == to.y)
-                break;
-            const int32_t twice = 2 * error;
-            if (twice >= dy) {
-                error += dy;
-                x0 += sx;
-            }
-            if (twice <= dx) {
-                error += dx;
-                y0 += sy;
-            }
-        }
+        hud::whiteboard_line_pixels(from.x, from.y, to.x, to.y, [&](int32_t x, int32_t y) {
+            fill_hud_rect(x, y, 1, 1, hud::drawn_dot_color(line.color));
+        });
     }
     const auto& input = whiteboard_input_;
     // The text being typed, the input method's composition and then the

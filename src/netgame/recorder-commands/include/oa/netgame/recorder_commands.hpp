@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace oa::netgame {
 
@@ -77,6 +78,29 @@ struct RecorderCommandLine {
 [[nodiscard]] bool recorder_arguments_name(
     const RecorderCommandLine& line, const char* name, std::size_t length
 ) noexcept;
+
+/// Returns everything after the command word as one player's name, which may
+/// hold spaces and stand between double quotes.
+///
+/// @param line the command, which holds the text returned
+/// @return the name, without the spaces and quotes around it; empty for none
+[[nodiscard]] std::string_view recorder_arguments_as_name(const RecorderCommandLine& line) noexcept;
+
+/// How well a typed name fits a player's.
+enum class RecorderNameMatch : uint8_t {
+    none,
+    start, ///< it is how the player's name begins
+    whole, ///< it is the player's name
+};
+
+/// Compares a typed name with a player's, without case.
+///
+/// @param typed the typed name
+/// @param name the player's name; need not end in a NUL
+/// @param length the name's length in characters
+/// @return none for an empty name on either side or another player's
+[[nodiscard]] RecorderNameMatch
+recorder_name_match(std::string_view typed, const char* name, std::size_t length) noexcept;
 
 /// Tells whether only the host's command has an effect.
 ///

@@ -50,6 +50,7 @@ struct WeaponDataKeys {
     const char* no_map_alert{};      ///< ownerless zero-damage shots stay quiet
     const char* not_over_land{};     ///< not fired by a unit over dry ground
     const char* not_over_water{};    ///< not fired by a unit over water
+    const char* reload_bar{};        ///< its reload shows under the health bar
 
     /// Tells whether any key is bound.
     ///

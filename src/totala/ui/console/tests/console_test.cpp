@@ -1681,6 +1681,32 @@ void test_give_commands() {
     CHECK(said("SetShareEnergy 250") == "2:OK.  Will share energy if above 250");
 }
 
+// The percentages the local player's metal and energy thresholds follow; -1
+// for a plain amount.
+int32_t g_share_percents[2] = {-1, -1};
+
+void test_share_percent_commands() {
+    namespace rules = oa::data::match_rules;
+    Fixture f;
+    f.host.set_share_percent = [](void*, bool metal, int32_t percent) {
+        g_share_percents[metal ? 0 : 1] = percent;
+        return true;
+    };
+    rules::MatchRules mod{};
+    mod.sharing.percent_thresholds.enabled = true;
+    console::console_apply_rules(&f.con, mod);
+    auto& player = f.game().players[0];
+    player.metal_storage = 500.0f;
+    f.game().session_flags = 1;
+    f.run("SetShareMetal 40%");
+    CHECK(g_rec.messages.back() == "2:OK.  Will share metal if above 40% (200)");
+    CHECK(g_share_percents[0] == 40 && player.metal_share_threshold == 200.0f);
+    f.run("SetShareMetal 250");
+    CHECK(g_share_percents[0] == -1 && player.metal_share_threshold == 250.0f);
+    // The gift commands stay 3.1c's.
+    CHECK(!f.con.give_commands);
+}
+
 void test_patrol_reclaim_commands() {
     namespace rules = oa::data::match_rules;
     Fixture f;
@@ -1709,6 +1735,7 @@ void test_patrol_reclaim_commands() {
 
 int main() {
     test_give_commands();
+    test_share_percent_commands();
     test_patrol_reclaim_commands();
     test_console_flag_toggles();
     test_graphics_toggles();

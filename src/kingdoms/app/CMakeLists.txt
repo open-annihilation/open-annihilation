@@ -16,11 +16,12 @@ if(OA_BUILD_PLATFORM)
 else()
   add_library(oa-kingdoms-app src/runtime.cpp src/runtime_access_draw_none.cpp src/extensions.cpp src/menu_controls.cpp
     src/menu_input.cpp src/input_script.cpp src/window_none.cpp
-    src/runtime_game_surface_none.cpp src/runtime_fark_none.cpp src/runtime_photo_none.cpp)
+    src/runtime_game_surface_none.cpp src/runtime_fark_none.cpp src/runtime_photo_none.cpp
+    src/runtime_brain_lab_none.cpp)
 endif()
 # The runtime's jobs, one file each, as the other game's runtime is split.
 target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_present.cpp
-  src/runtime_events.cpp src/runtime_campaign.cpp src/runtime_frontend_host.cpp
+  src/runtime_events.cpp src/runtime_campaign.cpp src/runtime_campaign_packs.cpp src/runtime_frontend_host.cpp
   src/runtime_skirmish_host.cpp src/runtime_skirmish_start.cpp src/runtime_match_menus.cpp
   src/runtime_installed_options.cpp src/menu_marks.cpp src/runtime_first_run.cpp src/runtime_screen_size.cpp
   src/runtime_notices.cpp src/runtime_lifecycle.cpp src/runtime_replay_index.cpp
@@ -38,14 +39,16 @@ target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp s
   src/match_start.cpp src/match_start_world.cpp src/match_start_services.cpp
   src/match_start_terrain.cpp src/match_start_session.cpp
   src/match_fixed_view.cpp src/match_sides.cpp src/match_live.cpp src/match_aims.cpp src/match_watch.cpp src/runtime_effects.cpp
-  src/runtime_radar.cpp src/runtime_pointer_roles.cpp src/runtime_key_roles.cpp src/runtime_match_render.cpp
+  src/runtime_radar.cpp src/runtime_megamap.cpp src/runtime_whiteboard.cpp src/runtime_shared_views.cpp src/runtime_pointer_roles.cpp src/runtime_key_roles.cpp src/runtime_match_render.cpp
   src/runtime_order_overlays.cpp src/runtime_hud.cpp src/runtime_messages.cpp
-  src/runtime_console.cpp src/runtime_saveload.cpp src/runtime_loading.cpp
-  src/runtime_checks.cpp src/runtime_pointer.cpp src/runtime_hotkeys.cpp
+  src/runtime_console.cpp src/take_commands.cpp src/prebuilt_base.cpp src/runtime_saveload.cpp src/runtime_loading.cpp
+  src/runtime_checks.cpp src/runtime_factory_controls.cpp src/runtime_build_tools.cpp
+  src/runtime_pointer.cpp src/runtime_hotkeys.cpp
   src/runtime_camera.cpp src/runtime_bench.cpp
-  src/runtime_match_view.cpp src/match_photo.cpp src/runtime_mutators.cpp src/runtime_frame_stats.cpp)
+  src/runtime_match_view.cpp src/match_photo.cpp src/runtime_mutators.cpp src/wild_units.cpp src/runtime_frame_stats.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/recording_keyframes.cpp)
-target_link_libraries(oa-kingdoms-app PRIVATE oa-session-keyframes)
+target_link_libraries(oa-kingdoms-app PRIVATE oa-session-keyframes oa-ui-megamap oa-ui-whiteboard
+  oa-netgame-vote-reject oa-ui-resource-figures oa-ui-unit-counters oa-ui-player-mutes oa-ui-team-rules)
 # The performance statistics are written in the interface's own fonts.
 target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-frame-stats-text oa-ui-display-layout
   oa-ui-decoded)
@@ -82,7 +85,7 @@ target_include_directories(oa-kingdoms-app-headers INTERFACE include)
 target_link_libraries(oa-kingdoms-app-headers INTERFACE oa-app-shell-includes oa-platform-preferences)
 target_compile_features(oa-kingdoms-app-headers INTERFACE cxx_std_20)
 target_link_libraries(oa-kingdoms-app
-  PUBLIC oa-platform-preferences oa-app-shell-extensions oa-platform-screen-reader oa-app-shell-game oa-ui-game-switch oa-app-shell-language-packs
+  PUBLIC oa-app-content-maps oa-platform-preferences oa-app-shell-extensions oa-platform-screen-reader oa-app-shell-game oa-ui-game-switch oa-app-shell-language-packs
     oa-app-battle-card oa-kingdoms-sim-brains oa-kingdoms-session-demo oa-data-mutators
     oa-app-mutators-memory oa-netgame-room-loadout oa-formats-hpi oa-formats-gui oa-kingdoms-ui-gui
     oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu oa-kingdoms-ui-text
@@ -129,13 +132,16 @@ target_link_libraries(oa-kingdoms-app
     oa-base-sha256 oa-base-bytes oa-sim-trace-stream oa-kingdoms-sim-features-placement
     oa-kingdoms-present-core oa-sim-occupancy-shared oa-sim-sight oa-sim-feature-lists
     oa-kingdoms-sim-visibility oa-kingdoms-sim-spells oa-data-limits oa-app-brain-match
-    oa-app-brain-package oa-sim-brains oa-sim-unit-events oa-data-brain-library oa-formats-oamut oa-ui-first-run
-    oa-app-content oa-app-content-maps oa-data-map-pack oa-app-update oa-app-replay-index-shared)
+    oa-app-brain-package oa-sim-brains oa-sim-structure-gifts oa-sim-unit-events oa-data-brain-library oa-formats-oamut oa-ui-first-run
+    oa-app-content oa-data-map-pack oa-app-update oa-app-replay-index-shared
+    oa-sim-factory-controls oa-ui-placement-tools oa-kingdoms-sim-construction)
 if(OA_BUILD_PLATFORM)
   set_property(SOURCE src/runtime_replay_index.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "OA_PROCESS_SPAWNING=${oa_OA_PROCESS_SPAWNING_value}")
   target_sources(oa-kingdoms-app PRIVATE src/score.cpp src/runtime_setup_pickers.cpp
-    src/runtime_map_browser.cpp src/runtime_map_picture.cpp)
+    src/runtime_map_browser.cpp src/runtime_map_picture.cpp src/runtime_brain_lab.cpp
+    src/runtime_brain_lab_units.cpp)
+  target_link_libraries(oa-kingdoms-app PRIVATE oa-app-brain-lab oa-app-brain-lab-desk)
   target_compile_definitions(oa-kingdoms-app PRIVATE OA_KINGDOMS_AUDIO)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
     oa-present-card-scene oa-present-card-executor oa-base-float-precision
@@ -254,6 +260,10 @@ if(BUILD_TESTING)
   # The battle's own header includes every module the game library links.
   target_include_directories(oa-kingdoms-app-flying-repair-test PRIVATE src
     $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+  oa_add_module_test(kingdoms-app-order-hacks tests/order_hacks_test.cpp
+    PRIVATE oa-kingdoms-app oa-kingdoms-present-model oa-test-support oa-options)
+  target_include_directories(oa-kingdoms-app-order-hacks-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
   oa_add_module_test(kingdoms-app-display-clock tests/display_clock_test.cpp
     PRIVATE oa-kingdoms-app oa-kingdoms-present-model oa-test-support oa-options)
   target_include_directories(oa-kingdoms-app-display-clock-test PRIVATE src
@@ -357,6 +367,7 @@ if(BUILD_TESTING)
       oa-formats-ota oa-formats-tnt oa-platform-display-modes oa-platform-shims
       oa-platform-preferences oa-base-bytes oa-test-game-data oa-test-support oa-options)
   target_include_directories(oa-kingdoms-room-team-password-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-room-team-password-test PRIVATE oa-ui-map-previews)
   if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-kingdoms-room-team-password-test PRIVATE
       oa-app-shell-render-host oa-app-render-pattern)
@@ -495,9 +506,10 @@ if(BUILD_TESTING)
       PRIVATE oa-app-renderer-live oa-ui-engine-settings oa-test-support oa-options)
 
     # An explosion's flash in the shared drawer, the white mix until Kingdoms
-    # chooses less.
+    # chooses half of it.
     oa_add_module_test(kingdoms-app-explosion-flash tests/explosion_flash_test.cpp
       PRIVATE oa-app-renderer-live oa-ui-engine-settings oa-test-support oa-options)
+    target_include_directories(oa-kingdoms-app-explosion-flash-test PRIVATE src)
 
     # Coloured weapon lighting on the card, off until Kingdoms raises it. The
     # colour is the brightness-weighted mean of the effect picture.
@@ -697,7 +709,7 @@ if(BUILD_TESTING)
     target_link_libraries(oa-kingdoms-app-help-lines-test PRIVATE ${oa_kingdoms_app_test_pattern})
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
-    foreach(oa_battle_test map-side match-radar match-motion flying-repair display-clock viewed-poses undrawn-battle cast-ring model-colours mission-players owner-stream-flyer mirror-stop capture playback
+    foreach(oa_battle_test map-side match-radar match-motion flying-repair order-hacks display-clock viewed-poses undrawn-battle cast-ring model-colours mission-players owner-stream-flyer mirror-stop capture playback
         lan-room launch-rules lan-control match-display battle-picture battle-boxes battle-panel connection-boxes menu-answers chapter-small-map card-models enhanced-models match-turned smooth-motion
         classic-kingdoms brain-library)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
@@ -717,6 +729,15 @@ if(BUILD_TESTING)
       $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
     oa_kingdoms_game_data_tests(kingdoms-app-live-play-data)
     set_tests_properties(kingdoms-app-live-play-data PROPERTIES
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+    # An installed campaign from its first page to its closing words.
+    oa_add_module_test(kingdoms-app-campaign-pack-data tests/campaign_pack_test.cpp
+      PRIVATE ${oa_kingdoms_menu_play_libraries} ${oa_kingdoms_app_test_pattern}
+        oa-data-map-pack oa-kingdoms-sim-combat)
+    target_include_directories(oa-kingdoms-app-campaign-pack-data-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    oa_kingdoms_game_data_tests(kingdoms-app-campaign-pack-data)
+    set_tests_properties(kingdoms-app-campaign-pack-data PROPERTIES TIMEOUT 300
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
     oa_add_module_test(kingdoms-app-menu-sounds-data tests/menu_sounds_test.cpp
       PRIVATE ${oa_kingdoms_menu_play_libraries} oa-kingdoms-app-multiplayer-fixture
@@ -875,6 +896,7 @@ if(BUILD_TESTING)
       oa-ui-first-run oa-ui-settings oa-kingdoms-ui-shell oa-platform-shims oa-platform-preferences
       oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   target_include_directories(oa-kingdoms-app-finish-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-finish-test PRIVATE oa-ui-map-previews)
   add_test(NAME kingdoms-app-finish-data COMMAND oa-kingdoms-app-finish-test --data)
   oa_kingdoms_game_data_tests(kingdoms-app-finish-data)
   set_tests_properties(kingdoms-app-finish-data PROPERTIES TIMEOUT 180)
@@ -993,6 +1015,7 @@ if(BUILD_TESTING)
   # The campaigns' films before and after their chapters, each part on its own.
   add_executable(oa-kingdoms-app-campaign-films-test tests/campaign_films_test.cpp)
   target_include_directories(oa-kingdoms-app-campaign-films-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-campaign-films-test PRIVATE oa-ui-map-previews)
   target_link_libraries(oa-kingdoms-app-campaign-films-test PRIVATE oa-kingdoms-app
     oa-kingdoms-data-campaign oa-kingdoms-data-languages oa-kingdoms-netgame-match-status
     oa-kingdoms-sim-scenario oa-kingdoms-ui-screens-endgame
@@ -1101,6 +1124,7 @@ if(BUILD_TESTING)
       oa-kingdoms-ui-screens-dialogs oa-kingdoms-ui-screens-ingame-menus oa-kingdoms-ui-shell
       oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   target_include_directories(oa-kingdoms-app-language-packs-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-language-packs-test PRIVATE oa-ui-map-previews)
   # The campaign briefing case reads the installation. The mutation copies
   # configure from this cache and do not otherwise put the folder in the
   # environment, so the case would pass without ever reading the book.
@@ -1497,6 +1521,15 @@ if(BUILD_TESTING)
     oa_kingdoms_script_check(native-kingdoms-lan-computers check_native_lan_computers.py
       --scratch "${oa_kingdoms_checks}/lan-computers" --ticks 2400 -- ${oa_kingdoms_game}
       --headless-check HOSTS PROPERTIES TIMEOUT 600)
+    # The same match with every standard hack that changes the rules on.
+    oa_kingdoms_script_check(native-kingdoms-rule-hacks-network check_native_rule_hacks.py network
+      ${oa_kingdoms_game} --headless-check HOSTS PROPERTIES TIMEOUT 600)
+    # Both players have the base built that the host offers.
+    oa_kingdoms_script_check(native-kingdoms-rule-hacks-base check_native_rule_hacks.py base
+      ${oa_kingdoms_game} HOSTS PROPERTIES TIMEOUT 600)
+    # Both players' keeps and builders follow the hacks that change orders.
+    oa_kingdoms_script_check(native-kingdoms-rule-hacks-orders check_native_rule_hacks.py orders
+      ${oa_kingdoms_game} HOSTS PROPERTIES TIMEOUT 600)
     # The host turns every setting of the room, in one match with the left mouse button, in
     # one with the right and in one with the keys, while the guest tries to. Both games start
     # with the host's settings.
@@ -1536,12 +1569,12 @@ if(BUILD_TESTING)
       --recording "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/original-hosts-game.tkd" 5000
       1b963c553aca5f76 -- ${oa_kingdoms_game} PROPERTIES TIMEOUT 120)
     if(UNIX)
-      # Two live matches whose guests go away: one guest falls silent and is
-      # counted down and dropped, the other's connection closes. The silent one
-      # takes the 50 seconds the rule gives it. It stops a process by signal.
+      # Three live matches whose guests go away: one guest falls silent and is
+      # counted down and dropped, one's connection closes, and one falls silent
+      # and is voted out. The first takes the 50 seconds the rule gives it. It stops a process by signal.
       oa_kingdoms_script_check(native-kingdoms-lan-failure check_native_lan_failure.py
         --scratch "${oa_kingdoms_checks}/lan-failure" -- ${oa_kingdoms_game}
-        HOSTS PROPERTIES TIMEOUT 300)
+        HOSTS PROPERTIES TIMEOUT 420)
       # Live matches of three and of four players entered from the menus; the
       # host's window closes and the others agree on the new host and play on.
       oa_kingdoms_script_check(native-kingdoms-lan-players check_native_lan_players.py
@@ -1578,7 +1611,7 @@ if(BUILD_TESTING)
       endfunction()
       oa_kingdoms_network_scenes(network-menu check_native_network_menu.py
         menu control leave back lost three gone room watching host host-computer host-eight)
-      oa_kingdoms_network_scenes(watch-question check_native_watch_question.py yes no stay)
+      oa_kingdoms_network_scenes(watch-question check_native_watch_question.py yes no stay host)
     endif()
     # The same two games, each clicking its monarch and ordering it to open
     # ground, first headless and then in a window on the dummy driver: the
@@ -1667,12 +1700,18 @@ if(BUILD_TESTING)
       --custom-key ${oa_headless_game} --seed 7)
     oa_kingdoms_script_check(native-kingdoms-skirmish-key-families check_native_key_families.py
       ${oa_headless_game} --seed 7)
-    # Select Commander at Start and Self-Destruct Countdown, off and on.
-    foreach(scene IN ITEMS start mission load recording network countdown)
+    # The hacks of the view, off and on.
+    foreach(scene IN ITEMS start mission load recording network countdown megamap health whiteboard
+        chat mute names starts)
       oa_kingdoms_script_check(native-kingdoms-view-hacks-${scene} check_native_view_hacks.py
         ${scene} ${oa_headless_game} --seed 7)
     endforeach()
     oa_kingdoms_hosting_checks(native-kingdoms-view-hacks-network)
+    # The hacks of buildings and moves, off and on.
+    foreach(scene IN ITEMS tools factory snap kickout drawn keys load)
+      oa_kingdoms_script_check(native-kingdoms-order-hacks-${scene} check_native_order_hacks.py
+        ${scene} ${oa_headless_game} --seed 7 PROPERTIES TIMEOUT 600)
+    endforeach()
     # Game Information, the full map and Paused, in every kind of battle.
     oa_kingdoms_script_check(native-kingdoms-battle-pages check_native_battle_pages.py
       ${oa_headless_game} --seed 7)
@@ -1734,8 +1773,9 @@ if(BUILD_TESTING)
         check_native_queued_buildings.py --${part} ${oa_headless_game} --seed 7
         PROPERTIES TIMEOUT 600)
     endforeach()
-    # Shift ends the placing it kept, and the build buttons fade while it lasts.
-    foreach(part IN ITEMS shift fade)
+    # Every side places a building in the unmodified game. Shift ends the placing it kept, and the
+    # build buttons fade while it lasts.
+    foreach(part IN ITEMS sides shift fade)
       oa_kingdoms_script_check(native-kingdoms-build-placing-${part} check_native_build_placing.py
         --${part} ${oa_headless_game} --seed 7 PROPERTIES TIMEOUT 600)
     endforeach()
@@ -1761,6 +1801,9 @@ if(BUILD_TESTING)
     oa_kingdoms_script_check(native-kingdoms-unit-limit check_native_unit_limit.py
       46a93a14242ee3bf7d6d7a7d5ca2aa10b83a418d932073db7a831f1cf2a676c9 ${oa_unit_limit_ceiling}
       ${oa_headless_game} PROPERTIES TIMEOUT 600)
+    # The unit limits of a mod's profile, from the command line and in the battle room.
+    oa_kingdoms_script_check(native-kingdoms-profile-units check_native_profile_units.py
+      ${oa_headless_game} PROPERTIES TIMEOUT 300 PROCESSORS 4)
     # Main menu to a started skirmish, and back out of the setup, with pad buttons alone.
     oa_kingdoms_script_check(native-kingdoms-pad-menus check_native_pad_menus.py
       $<TARGET_FILE:oa-game>)
@@ -2342,6 +2385,12 @@ if(BUILD_TESTING)
           "${oa_setup_path}" ${renderer} ${check} ${backends} -- ${oa_headless_game}
           ${oa_battle_snapshot})
       endforeach()
+      # The standard hacks that change the rules, at their baseline: the unmodified battle.
+      if(mode STREQUAL "software")
+        oa_kingdoms_script_check(native-kingdoms-rule-hacks-baseline check_native_rule_hacks.py
+          baseline darien-wreck "${oa_setup_path}" ${renderer} ${check} ${backends}
+          -- ${oa_headless_game} ${oa_battle_snapshot})
+      endif()
       oa_kingdoms_headless_check(native-kingdoms-renderer-${mode} "${path}" EXPECTED ${outputs}
         CHECK --picture "${path}.ppm" --size 1280x960 ${digest}
         GAME --terrain "Abnar's Terrace" --renderer=${renderer} ${check} --snapshot "${path}.ppm")

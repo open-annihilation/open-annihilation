@@ -24,6 +24,10 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::data::mod_profile {
+struct UiRules;
+} // namespace oa::data::mod_profile
+
 namespace oa::ui::engine_settings {
 
 /// The preferences keys of the settings. 3.1c's own SwitchAlt keeps its key
@@ -1176,6 +1180,18 @@ inline constexpr std::array<ExplosionFlash, 3> explosion_flash_choices{
     ExplosionFlash::reduced,
     ExplosionFlash::full,
 };
+
+/// Returns how strongly explosions' flashes are drawn: the lower of the
+/// player's Explosion flash setting and the level a profile's display rules
+/// design them at (ui.explosion-flash), so that a player can always reduce
+/// the flash or turn it off whatever the mod asks, and a mod can reduce it
+/// but never draw it above the player's choice.
+///
+/// @param ui the profile's display rules; the game's full flash without the hack
+/// @param player the player's Explosion flash setting
+/// @return the level drawn
+[[nodiscard]] ExplosionFlash
+explosion_flash_drawn(const oa::data::mod_profile::UiRules& ui, ExplosionFlash player) noexcept;
 
 /// Fog of War: how the edges of the fog are drawn where the graphics card
 /// draws the battlefield (Hardware acceleration Full). Where the processor

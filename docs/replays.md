@@ -595,7 +595,7 @@ and no summary. `--play-demo` still owns the summary when both are set.
 
 A joined watcher has not read the recording, so oversized frames, bad packets,
 untimed unit states and tick errors are 0 in its line. Records applied can
-differ from `--play-demo`'s for the same file: TA Demo Recorder sends records
+differ from `--play-demo`'s for the same file: the original recorder's replayer sends records
 of its own (it removes the units of a player whose recording has ended, and
 the units left at the end), and its end can arrive before the last records
 have been applied. Every other field of the line is compared exactly.

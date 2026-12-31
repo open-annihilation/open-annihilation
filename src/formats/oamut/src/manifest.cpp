@@ -123,7 +123,7 @@ constexpr std::array<std::string_view, 4> translation_keys{
 constexpr std::array<std::string_view, 4> legacy_keys{"name", "prefix", "compatibility", "files"};
 
 /// The layer names, in Layer order.
-constexpr std::array<std::string_view, 9> layer_names{
+constexpr std::array<std::string_view, 10> layer_names{
     "files",
     "units",
     "weapons",
@@ -133,6 +133,7 @@ constexpr std::array<std::string_view, 9> layer_names{
     "menus",
     "maps",
     "hacks",
+    "wild",
 };
 
 /// The most bytes of an author's name, as a mod's author name allows.

@@ -44,6 +44,30 @@ struct PlayerSetupState {
     uint8_t side{}, color{};
 };
 
+/// The words of one player's row of SpawnRules::place_queue before its places.
+struct PlaceQueueRow {
+    /// Every place below it has been offered to a local creation once.
+    static constexpr std::size_t next_unused = 0;
+    /// The place free the longest, plus 1; 0 when none waits.
+    static constexpr std::size_t oldest = 1;
+    /// The place freed last, plus 1; 0 when none waits.
+    static constexpr std::size_t newest = 2;
+    static constexpr std::size_t header = 3;
+    /// Two words a place follow the header: the place freed after it, plus 1
+    /// (0 for the newest and for a place that does not wait), and the tick it
+    /// was freed at.
+    static constexpr std::size_t words_per_place = 2;
+};
+
+/// Returns how many words SpawnRules::place_queue holds.
+///
+/// @param units_per_player places in each player's range
+/// @return the words of every player's row
+[[nodiscard]] constexpr std::size_t place_queue_words(std::size_t units_per_player) noexcept {
+    return OA_PLAYER_COUNT *
+           (PlaceQueueRow::header + PlaceQueueRow::words_per_place * units_per_player);
+}
+
 /// How unit creation follows a mod's unit rules; the defaults are 3.1c's.
 struct SpawnRules {
     /// The tick from which each place of each player's unit range may be
@@ -52,12 +76,21 @@ struct SpawnRules {
     /// place's offset in the range. Empty when a free slot is taken at once,
     /// as in 3.1c. The match owns the entries.
     std::span<int32_t> reuse_ticks{};
+    /// The places each player's local creations take in turn
+    /// (units.id-reuse-delay with round-robin): one row a player, laid out as
+    /// PlaceQueueRow says, place_queue_words long. Zeroed, nothing has been
+    /// used yet. Empty without round-robin; reuse_ticks is empty with it. The
+    /// match owns the words.
+    std::span<int32_t> place_queue{};
     /// Ticks after a death before its place is taken again; read only with
-    /// reuse_ticks.
+    /// reuse_ticks or place_queue.
     int32_t reuse_delay_ticks{};
     /// A unit created with its model top under the sea starts with sea
     /// occupy code 3 (units.water-state-rules start-submerged).
     bool start_submerged{};
+    /// Unit scripts are hardened (scripts.hardened-interpreter), and a type
+    /// with no script that can run is not created unless the request says so.
+    bool hardened_scripts{};
 };
 
 /// Unit creation as 3.1c does it.
@@ -120,6 +153,10 @@ struct Request {
     // and the facing joins the heading (facing << 14) before the unit takes
     // its place on the map. The caller decides whether the type may face it.
     uint8_t facing{};
+    // Creates a type with no script that can run even with
+    // SpawnRules.hardened_scripts: a player's start unit, and a unit another
+    // machine sent.
+    bool without_script{};
 };
 
 // Work unit creation hands to other systems, in the order create calls it.
@@ -313,6 +350,12 @@ bool init_unit_pool(oa::World& world, uint16_t per_player_limit, uint16_t player
 ///        the first free slot whose reuse tick the game tick has reached
 ///        (signed), and fails when none has; a creation at game tick 0 first
 ///        clears every reuse tick.
+/// @quirk With SpawnRules::place_queue, such a creation takes the lowest
+///        place no local creation was offered yet that is free and does not
+///        wait, then the place that has waited longest. It fails while that
+///        one has not waited the delay (signed). A waiting place found
+///        occupied leaves the queue. A place an exact creation fills keeps its
+///        turn, and a creation at game tick 0 first clears every row.
 oa::Unit* create(
     oa::World& world,
     Tables& tables,
@@ -352,13 +395,14 @@ SpawnFault initialize_numeric(
 /// Records the tick from which a dead unit's place in its owner's range may
 /// be taken again (units.id-reuse-delay), once its record is torn down.
 ///
-/// Nothing is recorded without SpawnRules::reuse_ticks. At game tick 0 every
-/// reuse tick is cleared first.
+/// Nothing is recorded without SpawnRules::reuse_ticks or place_queue. At game
+/// tick 0 what they hold is cleared first. With place_queue the place joins the
+/// end of its owner's queue (Unit.owner_index), unless it waits there already.
 ///
 /// @param world world the unit died in
 /// @param[in,out] tables its rules' reuse ticks receive the entry
 /// @param unit the dead unit's record, its id, owner and capture cooldown kept
-/// @quirk The entry goes in the row of the player numbered by bits 8 to 23 of
+/// @quirk With reuse_ticks the entry goes in the row of the player numbered by bits 8 to 23 of
 ///        the unit's capture cooldown (Unit.capture_cooldown), which is
 ///        player 0 for every unit not handed over 256 or more ticks ago, at
 ///        the unit's place in its owner's range; a number past 9 records

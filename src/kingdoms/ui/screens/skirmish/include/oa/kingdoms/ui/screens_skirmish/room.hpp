@@ -37,6 +37,13 @@ struct Battle {
     /// The unit limit in Settings, which is the most the room's slider offers.
     /// Zero keeps the original game's room.
     int32_t unit_ceiling{};
+    /// The lowest unit limit the room's slider offers.
+    int32_t unit_floor{OA_KINGDOMS_UNIT_MODULUS_MIN};
+    /// The unit limit a new room starts with, held to what its slider offers.
+    int32_t unit_start{150};
+    /// The format computer players are named from (setup.ai-player-name-format).
+    /// Empty takes the next name of the installed list.
+    std::string computer_name_format{};
     int32_t capacity{};
     /// First map in view when a battle started from the room. The next room opens with
     /// that part of the list, and with the same seats and rules. Empty for a new room.
@@ -50,6 +57,9 @@ struct Battle {
     /// The brain, level and options chosen for each seat, whose `brains`
     /// entry names the same brain. An empty brain is the computer player.
     std::array<oa::ui::brain_picker::Choice, OA_KINGDOMS_PLAYER_COUNT> brain_choices{};
+    /// Every seat is a computer player's, the first one's too, and the person
+    /// only watches. No room makes such a match; Brain Lab does.
+    bool watched{};
 };
 
 /// Names the brain that plays a seat, keeping the level and the options of a

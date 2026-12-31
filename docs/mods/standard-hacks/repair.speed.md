@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `repair.speed` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Repair (`repair`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -16,6 +17,10 @@
 A builder's repair heals several times as much for the same energy and in the same number of steps.
 
 ![Chart, measured in a match: a construction kbot repairs a Bulldog in 22 seconds with repair.speed: 3, and is still at it after 50 when off](images/repair.speed.png)
+
+![Kingdoms: a Mage Builder repairs a Caged Demon that starts at 10 % health. After 13 seconds: left, hack off, it is at 41 %. Right, on: 96 %](images/repair.speed-kingdoms.gif)
+
+*Kingdoms, a Mage Builder repairing a Caged Demon that starts at 10 % health. After 13 seconds it is at 41 % with the hack off, as in 4.0BB, and at 96 % with it on.*
 
 ## Configuration example
 
@@ -56,6 +61,12 @@ The machine that simulates the repairing unit runs the step.
 
 - `recover_health` and `recover_health_exactly` in `src/totala/sim/unit-health/src/unit_health.cpp`.
 - Tests: `unit-health-repair-rate`.
+
+### Kingdoms
+
+The multiplier applies to a builder's repair step, which costs mana. The step heals that many times
+as much for the same mana. A unit that mends itself keeps its pace. The product is taken after
+[repair.rate](repair.rate.md) has bounded the step.
 
 ## Full configuration schema
 

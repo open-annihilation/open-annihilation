@@ -1217,7 +1217,8 @@ void developer_mode_is_kept_apart() {
     OA_CHECK(run.probe.press("settings.nav.developer"));
     OA_CHECK(run.probe.shows("Your own changes to the mod"));
     OA_CHECK(run.probe.shows("Game Setup") && run.probe.shows("Interface"));
-    OA_CHECK(!run.probe.shows("Aircraft"));
+    // An area with none of Kingdoms' hacks is left out.
+    OA_CHECK(!run.probe.shows("Transports"));
     OA_CHECK(run.probe.press("settings.developer-mode"));
     OA_CHECK(!shell.values().contains(kingdoms));
     // The hack acts as soon as it is turned on, before Settings closes.
@@ -2154,6 +2155,19 @@ void a_switched_off_install_id_stays_off() {
         server.clear_log();
         return bodies;
     };
+    // The same, once the one request the caller expects has come. A download
+    // asks from a thread of its own.
+    const auto asked_once = [&] {
+        oa::test::wait_for_end([&] {
+            (void)run.screens.update();
+            return std::ranges::any_of(server.requests(), [](const auto& request) {
+                return request.target == "/api/v1/downloads";
+            });
+        });
+        const auto bodies = asked();
+        OA_CHECK(bodies.size() == 1);
+        return bodies.empty() ? std::string{} : bodies.front();
+    };
     const auto press_switch = [&] {
         OA_CHECK(run.screens.open_settings());
         OA_CHECK(run.probe.press("settings.nav.downloads"));
@@ -2168,8 +2182,7 @@ void a_switched_off_install_id_stays_off() {
     run.probe.click(544, 36);
     send(Action::check_now);
     send(Action::get, tower);
-    const auto before = asked();
-    OA_CHECK(before.size() == 1 && before.front().find(id) != std::string::npos);
+    OA_CHECK(asked_once().find(id) != std::string::npos);
     OA_CHECK(run.probe.key(keys::escape));
     refuse_saves(shell);
 
@@ -2189,10 +2202,10 @@ void a_switched_off_install_id_stays_off() {
 
     press_switch();
     send(Action::get, keep);
-    const auto after = asked();
-    OA_CHECK(after.size() == 1 && after.front().find(id) == std::string::npos);
+    const auto after = asked_once();
+    OA_CHECK(after.find(id) == std::string::npos);
     const auto made = shell.values()[key];
-    OA_CHECK(made.size() == id.size() && after.front().find(made) != std::string::npos);
+    OA_CHECK(made.size() == id.size() && after.find(made) != std::string::npos);
 }
 
 /// Work each action with the package or recording that offers it. The two
@@ -2328,8 +2341,11 @@ void the_library_actions() {
         switch (action) {
         case Action::roll_back:
         case Action::turn_on:
-        case Action::open_brain_lab:
             hidden(action);
+            break;
+        case Action::open_brain_lab:
+            OA_CHECK(offered(brain, action));
+            OA_CHECK(!offered(range, action));
             break;
         case Action::change_base_game:
         case Action::copy_base_game:

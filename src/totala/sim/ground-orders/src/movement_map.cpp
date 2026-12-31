@@ -78,10 +78,71 @@ void MovementMap::prepare_search(
     active_changed_tick = current_tick;
     if (active_tick < previous)
         refresh(active);
-    if (next != previous)
-        for (const auto& unit : units)
-            if (unit.live && unit.changed_tick >= previous && unit.changed_tick < next)
-                refresh(unit.rectangle);
+    refresh_settled(units, previous, next);
+    active_changed_tick = active_tick;
+}
+
+void MovementMap::refresh_settled(
+    std::span<const OccupancyChange> units, uint32_t previous, uint32_t next
+) {
+    if (next == previous)
+        return;
+    for (const auto& unit : units)
+        if (unit.live && unit.changed_tick >= previous && unit.changed_tick < next)
+            refresh(unit.rectangle);
+}
+
+void MovementMap::place_own_ground(OccupancyRectangle rectangle, OwnGround& own) const noexcept {
+    const auto bounds = movement_grid::changed_bounds(
+        rectangle.origin, rectangle.extent, footprint_x_, footprint_z_, width_, height_
+    );
+    own.west = bounds.west;
+    own.north = bounds.north;
+    own.columns = std::max(bounds.east - bounds.west, 0);
+    own.rows = std::max(bounds.south - bounds.north, 0);
+    if (uint64_t(own.columns) * uint64_t(own.rows) > own.capacity)
+        own.columns = own.rows = 0;
+}
+
+OwnGroundSource MovementMap::prepare_group_search(
+    OccupancyRectangle active,
+    uint32_t& active_changed_tick,
+    std::span<const OccupancyChange> units,
+    uint32_t current_tick,
+    OwnGround& own
+) {
+    const auto previous = projection_tick_;
+    const auto next = projection_at(current_tick);
+    projection_tick_ = next;
+    own.columns = own.rows = 0;
+    const auto active_tick = active_changed_tick;
+    active_changed_tick = current_tick;
+    refresh_settled(units, previous, next);
+    active_changed_tick = active_tick;
+    if (active_tick >= next)
+        return OwnGroundSource::map;
+    const auto source = active_tick < previous ? OwnGroundSource::sampled : OwnGroundSource::kept;
+    if (source == OwnGroundSource::kept) {
+        place_own_ground(active, own);
+        auto* out = own.classes;
+        for (int32_t z = own.north; z < own.north + own.rows; ++z)
+            for (int32_t x = own.west; x < own.west + own.columns; ++x)
+                *out++ = cell(static_cast<uint32_t>(x), static_cast<uint32_t>(z));
+    }
+    refresh(active);
+    return source;
+}
+
+void MovementMap::sample_own_ground(
+    OccupancyRectangle active, uint32_t& active_changed_tick, uint32_t current_tick, OwnGround& own
+) {
+    const auto active_tick = active_changed_tick;
+    active_changed_tick = current_tick;
+    place_own_ground(active, own);
+    auto* out = own.classes;
+    for (int32_t z = own.north; z < own.north + own.rows; ++z)
+        for (int32_t x = own.west; x < own.west + own.columns; ++x)
+            *out++ = sampler_->classify_cell(x, z);
     active_changed_tick = active_tick;
 }
 

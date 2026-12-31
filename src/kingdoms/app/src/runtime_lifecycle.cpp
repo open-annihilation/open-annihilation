@@ -31,6 +31,8 @@ namespace runtime_calls {
 std::string open_recorded_match(
     Runtime& runtime, std::string& report, LiveBattle* battle, std::optional<std::size_t> ticks
 ) {
+    if (!battle)
+        play_latest_profile(runtime);
     return check_terrain(
         runtime.keyboard,
         *runtime.store,
@@ -52,7 +54,7 @@ std::string open_recorded_match(
         &runtime.skirmish_rules,
         runtime.options.language(),
         nullptr,
-        runtime.profile.get(),
+        runtime.played_profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators,
@@ -125,6 +127,7 @@ bool create_game(void* context) {
         .demo_archive = game.demo_archive.file_name,
         .profile = runtime.profile.get(),
         .profile_file = runtime.profile_file,
+        .mod_folder = runtime.mod_folder,
         .store = runtime.store.get(),
         .archives_mounted = &runtime.archives_mounted,
         .reject = [](void* context,
@@ -196,11 +199,14 @@ bool create_game(void* context) {
     if (!runtime.terrain_map.empty()) {
         // The skirmish screen applies FavoriteUnitsPerPlayer from its own options
         // section (menu_panels.cpp). A --terrain start is not that screen, so the
-        // ordinary path keeps the standard pool. The castle budget check is the
-        // one caller that asks for the heavy pool, through its preferences file.
+        // ordinary path keeps the standard pool, or the mod profile's. The
+        // castle budget check is the one caller that asks for the heavy pool, through its
+        // preferences file.
         const auto castle = oa::platform::environment_value("OA_CASTLE_CHECK");
         if (castle && *castle == "1") {
-            const int32_t units = favorite_units(runtime.services, runtime.options, "GameOptions");
+            const int32_t units = favorite_units(
+                runtime.services, runtime.profile.get(), runtime.options, "GameOptions"
+            );
             runtime.skirmish_rules.unit_modulus = units;
             runtime.skirmish_rules.favorite_units = units;
         }

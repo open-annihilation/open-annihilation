@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `setup.allow-start-with-ai` |
+| Games | Total Annihilation |
 | Area | Game Setup (`setup`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The host's machine. |

@@ -64,6 +64,20 @@ menu shows.
   graphics packs and key layouts made for Kingdoms
   ([Downloads in Kingdoms](../library.md#downloads-in-kingdoms)).
 
+The mouse wheel scrolls the lists in the menus, such as the battle room's
+maps.
+
+![The battle room's list of maps moving down and up again under the pointer as the wheel turns.](../images/kingdoms/mouse-wheel.gif)
+
+*The wheel over the battle room's list of maps.*
+
+The Kingdoms demo plays from its own main menu too: **Play the Machine** on
+its map, and the chapter it has under **Play the Adventure**.
+
+![The demo's main menu twice. On the left Play the Machine is pressed and a battle starts, the monarch walking off; on the right Play the Adventure opens the book at chapter 1, and the chapter begins.](../images/kingdoms/demo.gif)
+
+*The Kingdoms demo in Open Annihilation: a skirmish (left) and its chapter (right), both started from the main menu.*
+
 The languages Kingdoms shows are English, French, German, Italian and
 Spanish, and any a language pack brings. A pack in a script the game's
 own fonts lack, such as Russian, Japanese or Bengali, is drawn in the
@@ -95,6 +109,34 @@ does, the two were compared tick by tick.
 - **Network games:** Open Annihilation has played hour-long matches with
   itself. With the original game, only short battles of two players have
   been tested, with either one hosting.
+
+## Units and shots of mods
+
+A mod's unit can do things that no unit of the game does, or come with a
+file that cannot be read. The scenes below were made for the pictures, with
+changed copies of the game's own units.
+
+**A unit that carries another.** A unit's script can attach another unit to
+one of its pieces and drop it again, as in the original.
+
+![Kingdoms 4.0BB on the left, Open Annihilation on the right: a drake takes a swordsman off the ground, flies with him and drops him, and flies on](../images/kingdoms/script-attach.gif)
+
+**A shot that leaves smoke.** A weapon with `SmokeTrail` leaves a puff of
+smoke behind its shot every `SmokeDelay` ticks, as in the original.
+
+![Kingdoms 4.0BB on the left, Open Annihilation on the right: the arrows of three archers leave trails of smoke on their way to a castle](../images/kingdoms/shot-smoke-trail.gif)
+
+**A model that cannot be read.** A unit or a shot whose model is missing or
+cannot be read plays without being drawn. The game's log names the file.
+The original stops while it loads.
+
+![Kingdoms 4.0BB on the left stops while loading with a message that names the missing model; Open Annihilation on the right plays the battle, with a knight and arrows that are not drawn](../images/kingdoms/unit-without-model.gif)
+
+**A script that is missing or faulty.** A unit whose script file is missing
+or cannot be read still plays, and so does one whose script goes wrong:
+only that script stops. The original ends.
+
+![Kingdoms 4.0BB on the left ends when the battle has loaded and its picture goes black; Open Annihilation on the right plays on, with an archer whose script is faulty and a knight whose script file cannot be read, of which only the selection ring shows](../images/kingdoms/unit-without-script.gif)
 
 ## What is not available yet
 

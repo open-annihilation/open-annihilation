@@ -92,7 +92,7 @@ Every document in the repository, by what you want to do.
   selected, which centres the view and does not follow it.
 - [keys.md](keys.md): key bindings. Actions and chords, letter or place,
   Escape's one fixed job, the key editor, keys for a unit's tags,
-  layouts, sharing, older keys from tdraw, zdraw and cnc-ddraw,
+  layouts, sharing, older keys from 3.1c display patches,
   the accessibility helpers, the keys in a match, and the default chords.
 - [skirmish.md](skirmish.md): the skirmish setup's one **Player** row,
   which a campaign mission leaves as you set it, the **Mutators** button

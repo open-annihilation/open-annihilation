@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.click-snap` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -26,6 +27,10 @@ always uses the clicked cell.
 ![The same view with the metal extractor footprint centred on the metal patch.](images/ui.click-snap-on.png)
 
 *With the snap (mex-default 4 cells), the same pointer position puts the Metal Extractor's preview on the metal patch.*
+
+![Kingdoms, a lodestone held beside a sacred stone and clicked. In 4.0BB a red cross marks the place and the click does nothing. In Open Annihilation the lodestone moves onto the stone and is built there.](images/ui.click-snap-kingdoms.gif)
+
+*In Kingdoms, a lodestone clicked beside a sacred stone. Left: 4.0BB refuses the place. Right: with the hack on, the lodestone moves onto the stone and is built.*
 
 ## Configuration example
 
@@ -81,6 +86,14 @@ While the snap override key (Alt unless the player chose another) is up:
   map's edge, which the build cursor never places.
 - The building preview shows a snapped site as one that may be built on.
 
+### Kingdoms
+
+A building that needs a sacred stone, such as a lodestone, snaps to the stone.
+Of the places within the mex radius, the one that covers the most cells of a
+sacred stone wins, and of the best the one nearest the pointer. The override
+key places the building at the pointer. The reclaim snap is Total
+Annihilation's.
+
 ### Reclaim snap
 
 - A reclaim click on ground with no feature snaps, within the wreck radius,
@@ -120,12 +133,15 @@ their own radii and nothing needs to agree between machines.
 
 ### Implementation notes
 
+- Kingdoms: `snap_building_site` in
+  `src/kingdoms/app/src/runtime_build_tools.cpp`, with the same `snap_cell`.
 - The application reads `ModProfile::ui.click_snap` (`enabled`,
   `mex_default`, `mex_max`, `wreck_default`, `wreck_max`).
 - `Runtime::snapped_build_site` and `Runtime::snapped_reclaim_point` in
   [src/totala/app/runtime_view_rules.cpp](../../../src/totala/app/runtime_view_rules.cpp)
-  find the snapped click with `snap_cell`, `click_snap_radius` and
-  `yard_has_geothermal_cell` from
+  find the snapped click with `snap_cell` and `click_snap_radius` from
+  [src/ui/placement-tools/src/placement_tools.cpp](../../../src/ui/placement-tools/src/placement_tools.cpp),
+  and `yard_has_geothermal_cell` from
   [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp). The narrower
   cancel reach is `Match::cancel_queued_order` in
   [src/totala/sim/match-runtime/src/tick_orders.cpp](../../../src/totala/sim/match-runtime/src/tick_orders.cpp),
@@ -134,7 +150,7 @@ their own radii and nothing needs to agree between machines.
 - `Runtime::shown_match_cursor` in
   [src/totala/app/runtime_gaf.cpp](../../../src/totala/app/runtime_gaf.cpp) shows the
   Reclaim cursor where a RECLAIM click would snap.
-- Tests: `app-view-rules` (`click_snap_search`, `view_settings_round_trip`,
+- Tests: `ui-placement-tools` (`click_snap_search`), `app-view-rules` (`view_settings_round_trip`,
   `unchosen_snap_radius_not_stored`, `options_dialog_round_trip`) and
   `native-click-snap`, which shows the cursor and clicks beside a wreck
   and a metal deposit through SDL input under a profile with the hack on,
@@ -181,6 +197,19 @@ After resolution the values must keep:
 
 - `mex-default <= mex-max`
 - `wreck-default <= wreck-max`
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `mex-default` | `int` | cells | `0` to `9` | - | `0` | `0` | `install` | `view` | - |
+| `mex-max` | `int` | cells | `0` to `9` | - | `0` | `0` | `fixed` | `view` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{mex-default: 0, mex-max: 0}` |
 
 ### Every parameter at its default
 

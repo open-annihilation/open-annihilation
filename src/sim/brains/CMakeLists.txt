@@ -49,8 +49,10 @@ add_library(oa-sim-brains
   src/profile.cpp
   src/random.cpp
   src/read_only.cpp
+  src/save.cpp
   src/seat.cpp
   src/seat_hooks.cpp
+  src/seat_log.cpp
   src/shadow.cpp
   src/timers.cpp
   "${oa_classic_fingerprint_header}")

@@ -20,11 +20,13 @@
 #include "menu_controls.hpp"
 #include "package_checks.hpp"
 #include "runtime.hpp"
+#include "runtime_brain_lab.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
 
+#include "oa/app/brain_match/brain_notice.hpp"
 #include "oa/app/mutators_memory/questions.hpp"
 #include "oa/app/content/save_notes.hpp"
 #include "oa/data/brain_library/library.hpp"
@@ -158,6 +160,23 @@ loaded_battle(const Setup& setup, const std::string& map) {
     return battle;
 }
 
+/// Tells the player why the battle they asked for is not on the screen.
+///
+/// @param[in,out] runtime the run
+/// @param problem why, or empty when the match only did not finish loading
+void tell_refused_start(Runtime& runtime, std::string_view problem) {
+    namespace languages = oa::data::languages;
+    const auto reason =
+        problem.empty() ? languages::interface_text("the match could not be built") : problem;
+    runtime.oa_screens->notice_now(
+        "battle-refused",
+        "Open Annihilation",
+        oa::app::fill_notice_token(
+            languages::interface_text("The battle could not start: {reason}"), "{reason}", reason
+        )
+    );
+}
+
 /// Loads the terrain for Play, Load or Restart and enters the battle.
 ///
 /// A save supplies its own seats during loading. A fresh start uses the
@@ -174,7 +193,8 @@ void finish_start(
 ) {
     release_menu_pictures(runtime);
     const bool resume = battle->resume.has_value();
-    battle->record_skirmish = !resume && records_games(runtime);
+    // Nobody plays a watched battle, and its seats' orders are not kept.
+    battle->record_skirmish = !resume && !battle->watcher && records_games(runtime);
     const auto* setup = battle->loaded ? battle->loaded.get() : runtime.setup_battle.get();
     const auto& map = resume ? saved_map : setup->map;
     std::string report;
@@ -199,7 +219,7 @@ void finish_start(
         &runtime.skirmish_rules,
         runtime.options.language(),
         resume ? nullptr : setup,
-        runtime.profile.get(),
+        battle->played_profile.get(),
         mutators,
         runtime.mutators_folder,
         runtime.no_mutators,
@@ -212,7 +232,8 @@ void finish_start(
         nullptr,
         packages_folder(runtime)
     );
-    if (!resume && runtime.profile && battle->mod_gaps.games_cannot_start())
+    const bool missing_files = !resume && runtime.profile && battle->mod_gaps.games_cannot_start();
+    if (missing_files)
         runtime.oa_screens->missing_mod_files(battle->mod_gaps);
     if (resume) {
         if (!runtime.match_completed || !battle->state)
@@ -221,8 +242,11 @@ void finish_start(
             battle->loaded = loaded_battle(*battle->state, map);
     }
     runtime.pending.push_back(problem.empty() ? std::move(report) : problem);
-    if (!battle->mutator_stops.empty() && !battle->loaded)
+    const bool retry = !battle->mutator_stops.empty() && !battle->loaded;
+    if (retry)
         offer_mutator_retry(runtime, std::move(battle->mutator_stops));
+    else if (!resume && !missing_files && (!problem.empty() || !runtime.match_completed))
+        tell_refused_start(runtime, problem);
     if (!problem.empty() || !runtime.match_completed)
         return;
     if (battle->record_skirmish) {
@@ -265,9 +289,7 @@ void begin_skirmish(
     std::shared_ptr<const ui::screens_skirmish::Battle> loaded = {},
     const std::vector<oa::data::mutators::ResolvedMutator>* restarted = nullptr
 ) {
-    auto battle = begin_battle(
-        runtime.options, runtime.saves != nullptr, live_pace(runtime), runtime.ui_rules
-    );
+    auto battle = begin_played_battle(runtime, runtime.saves != nullptr);
     battle->loaded = std::move(loaded);
     const auto& mutators = restarted ? *restarted : runtime.mutators;
     // Record the set before any script runs. Only Play with a non-empty
@@ -287,9 +309,7 @@ void begin_skirmish(
 } // namespace
 
 void resume_skirmish(Runtime& runtime, const char* path, std::span<const int32_t> failed) {
-    auto battle = begin_battle(
-        runtime.options, runtime.saves != nullptr, live_pace(runtime), runtime.ui_rules
-    );
+    auto battle = begin_played_battle(runtime, runtime.saves != nullptr);
     const auto ground = prepare_skirmish_resume(*battle, path);
     if (!ground) {
         refuse_save(runtime, damaged_save);
@@ -303,7 +323,8 @@ void resume_skirmish(Runtime& runtime, const char* path, std::span<const int32_t
     const bool expansion = iron_plague_installed(runtime);
     auto reason = select_pack_map(*runtime.store, packages, map, expansion);
     if (reason.empty())
-        reason = saved_battle_problem(path, *runtime.store, map, false, runtime.profile.get());
+        reason =
+            saved_battle_problem(path, *runtime.store, map, false, runtime.played_profile.get());
     if (!reason.empty()) {
         std::ignore = select_pack_map(*runtime.store, packages, previous, expansion);
         refuse_save(runtime, std::move(reason));
@@ -353,7 +374,28 @@ bool start_skirmish(Runtime& runtime) {
     return true;
 }
 
+std::string start_watched_battle(
+    Runtime& runtime,
+    std::shared_ptr<const ui::screens_skirmish::Battle> room,
+    bool (*step)(void* context, LiveBattle& battle, bool fixed),
+    void* context,
+    const BrainLabSeating& brains
+) {
+    auto battle = begin_played_battle(runtime, runtime.saves != nullptr);
+    battle->loaded = std::move(room);
+    battle->watcher.emplace(LiveBattle::Watcher{context, step, &brains, 0.0});
+    const auto noted = runtime.pending.size();
+    finish_start(runtime, std::move(battle), {});
+    if (runtime.battle && runtime.battle->watcher)
+        return {};
+    return runtime.pending.size() > noted ? runtime.pending.back() : std::string{};
+}
+
 bool restart_battle(Runtime& runtime) {
+    if (brain_lab_running(runtime)) {
+        restart_brain_lab(runtime);
+        return true;
+    }
     // The battle goes before the next is loaded, and what it was played with goes along.
     const auto loaded = runtime.battle->loaded;
     const auto mutators = std::move(runtime.battle->state->mutators);
@@ -442,7 +484,7 @@ std::string fetch_network_map(
     const oa::data::mod_profile::ModProfile* played_profile
 ) {
     auto setup = std::make_unique<Setup>(store, lan.state());
-    setup->saved_mod = played_mod_of(played_profile);
+    play_by_profile(*setup, played_profile);
     auto& game = setup->game;
     auto& selected = setup->selected;
     if (map.size() >= sizeof(selected.mission_name))
@@ -571,10 +613,11 @@ std::string check_match(
         if (live->pace)
             setup->pace = live->pace;
         setup->external_saves = live->external_saves;
+        setup->watched = live->watcher.has_value();
         live->visuals = visuals;
         setup->options = live->interface_choices;
         setup->options.use_left_click = live->use_left_click;
-        setup->show_countdown = live->hacks.self_destruct_countdown.enabled;
+        take_view_hacks(*setup, live->hacks);
         // A loaded battle keeps the selection its save holds, none included.
         constexpr uint8_t looks = 2;
         setup->monarch_tries =
@@ -606,6 +649,7 @@ std::string check_match(
     }
     if (lan) {
         setup->room = lan;
+        setup->base_offer = lan->base_offer();
         lan->bind_load_clock(setup->display, {.seconds = elapsed});
         lan->bind_transfer_store(&store, user_folder);
         setup->rules = lan->settings();
@@ -791,7 +835,7 @@ std::string check_match(
         take_saved_rules(**live->resume, setup->rules);
     const auto set =
         setup->rules.crusades_balance ? defs::UnitSet::crusades : defs::UnitSet::standard;
-    setup->saved_mod = played_mod_of(played_profile);
+    play_by_profile(*setup, played_profile);
     if (live != nullptr && live->resume) {
         if (auto reason = check_saved_mod(*live->resume->get(), setup->saved_mod); !reason.empty())
             return reason;
@@ -835,6 +879,8 @@ std::string check_match(
         seat_builtin_computers(
             *setup, sides && sides->both_computers ? "builtin,builtin" : brain_match
         );
+    if (!story && !watch)
+        open_wild_seat(*setup, lan, live && live->resume);
     const auto& map = *terrain.kingdoms;
     setup->window_width = static_cast<int32_t>(display_width);
     setup->window_height = static_cast<int32_t>(display_height);
@@ -931,7 +977,8 @@ std::string check_match(
                 continue;
             const auto& info = setup->info[player.player_info - 1];
             const auto& side = game.sides[info.side];
-            if ((watch && player.index == game.local_seat) || (lan && lan->watching(player.index)))
+            if ((watch && player.index == game.local_seat) || wild_seat(*setup, player) ||
+                (lan && lan->watching(player.index)))
                 continue;
             const auto* unit = defs::find_by_unitname(&types, side.commander);
             if (!unit || unit->def.id == 0 || unit->def.id >= env.def_count) {
@@ -1118,6 +1165,8 @@ std::string check_match(
         brains.brain_match = brain_match;
         brains.brain_levels = brain_levels;
         brains.seating = seating;
+        if (live && live->watcher)
+            brains.lab = live->watcher->brains;
         return brains;
     };
     if (ticks || live)
@@ -1227,7 +1276,8 @@ std::string check_match(
         const auto& script = setup->load.script_hooks.owner;
         for (std::size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
             const auto& seat = game.players[i];
-            if (!seat.occupied || seat.status == 0 || (lan && lan->watching(seat.index)))
+            if (!seat.occupied || seat.status == 0 || wild_seat(*setup, seat) ||
+                (lan && lan->watching(seat.index)))
                 continue;
             if (lan && lan->left_loading(seat.index)) {
                 out << "Player " << seat.name << " left before the battle began.\n";
@@ -1349,12 +1399,22 @@ std::string check_match(
     if ((ticks || live) && pending.empty() && missing.empty()) {
         std::string brain_error;
         auto brains = seated_brains(BrainSeating::rest);
+        // A saved battle asks the player about its brains, and Brain Lab names
+        // the brain it could not seat.
+        std::vector<BrainRefusal> refused;
+        if (brains.lab == nullptr && (lan || (live && live->saved_brains.empty())))
+            brains.refused = &refused;
         setup->brain_match =
             open_brain_match(brains, out, brain_error, std::move(setup->brain_match));
         if (!brain_error.empty()) {
             if (live && !live->saved_brains.empty())
                 live->failed_brains = failed_brains(live->saved_brains, std::move(brains));
             return brain_error;
+        }
+        for (const auto& one : refused) {
+            const auto line =
+                oa::app::brain_notice(oa::app::brain_could_not_start_words, one.name, one.reason);
+            announce_battle_line(setup.get(), line.c_str());
         }
     }
     if (pending.empty() && missing.empty() && setup->recorded) {

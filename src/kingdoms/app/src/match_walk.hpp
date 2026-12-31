@@ -42,6 +42,8 @@ struct MatchWalk {
     sim::features::FeatureTable& features;
     data::defs_units::UnitTable& types;
     data::defs_effects::AnimationCache& animations;
+    /// The match's standard hacks (Setup::mod_rules).
+    const oa::data::match_rules::MatchRules& rules;
     int32_t veteran_limit{sim::health::initial_veteran_limit};
 
     const sim::scenario::map_script::MapScriptHooks* events{};
@@ -58,8 +60,8 @@ struct MatchWalk {
     void bind(sim::core::walk::WalkHooks& hooks);
 
     /// Resolves an attached script by its one-based slot.
-    /// @param ref machine reference
-    /// @return a view of the live machine
+    /// @param ref machine reference, or zero for a unit with no script
+    /// @return a view of the live machine, which is null for a unit with no script
     [[nodiscard]] oa::sim::unit_script::UnitScript<oa::sim::script_vm::Vm>
     unit_script(oa_ref32 ref);
 
@@ -73,7 +75,7 @@ struct MatchWalk {
 
     /// Resolves the current program's function names.
     /// @param unit owner of the script
-    /// @return temporary list until the next named call
+    /// @return temporary list until the next named call, empty for a type with no script
     [[nodiscard]] std::span<const char* const> names(const KingdomsUnit& unit);
 
     /// Resolves an installed behavior shared by the target and range queries.

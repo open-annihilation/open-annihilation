@@ -266,7 +266,9 @@ bool can_repair_unit(const World& world, const Unit& actor, const Unit& target) 
     return flies || sea_level - actor_def->max_water_depth <= top;
 }
 
-bool can_load_unit(const World& world, const Unit& actor, const Unit& target) noexcept {
+bool can_load_unit(
+    const World& world, const Unit& actor, const Unit& target, const OrderCursorHooks& hooks
+) noexcept {
     const UnitDef* actor_def = world_unit_def_of(&world, &actor);
     const UnitDef* target_def = world_unit_def_of(&world, &target);
     if (actor_def == nullptr || target_def == nullptr)
@@ -275,7 +277,10 @@ bool can_load_unit(const World& world, const Unit& actor, const Unit& target) no
         (actor_def->abilities & OA_UNIT_DEF_ABILITY_CAN_LOAD) == 0)
         return false;
     const auto capacity = static_cast<uint8_t>(actor_def->transport_capacity);
-    if (child_count(world, actor) >= capacity || target.movement == 0)
+    const bool room = hooks.room_when_reached != nullptr
+                          ? capacity != 0 && hooks.room_when_reached(hooks.context, actor, target)
+                          : child_count(world, actor) < capacity;
+    if (!room || target.movement == 0)
         return false;
     const auto size = static_cast<uint8_t>(actor_def->transport_size);
     if (target_def->footprint_x > static_cast<int16_t>(size) ||
@@ -379,7 +384,7 @@ OrderCursor order_cursor(
                     (target_def->flags & OA_UNIT_DEF_FLAG_IS_AIRBASE) != 0 &&
                     !kept_off_pads(*def, hooks))
                     return hooks.pad_load_cursor ? OrderCursor::load : OrderCursor::unload;
-                if (can_load_unit(world, actor, *target))
+                if (can_load_unit(world, actor, *target, hooks))
                     return load_cursor(*def);
                 if ((abilities & OA_UNIT_DEF_ABILITY_CAN_GUARD) != 0 && allied &&
                     !moves_to_aircraft(*def, target_def, hooks))
@@ -421,7 +426,7 @@ OrderCursor order_cursor(
             return (abilities & OA_UNIT_DEF_ABILITY_CAN_LOAD) != 0 ? OrderCursor::unload
                                                                    : OrderCursor::normal;
         case OrderCommand::load:
-            if (target != nullptr && can_load_unit(world, actor, *target))
+            if (target != nullptr && can_load_unit(world, actor, *target, hooks))
                 return load_cursor(*def);
             return OrderCursor::normal;
         case OrderCommand::guard: {
@@ -594,7 +599,7 @@ UnitOrder unit_order(
                     return assist_order();
                 if (flies && allied && target_airbase && !kept_off_pads(*def, hooks))
                     return UnitOrder::vtol_landing;
-                if (target != nullptr && can_load_unit(world, actor, *target))
+                if (target != nullptr && can_load_unit(world, actor, *target, hooks))
                     return by_air(UnitOrder::ground_pickup, UnitOrder::vtol_pickup);
                 if ((abilities & OA_UNIT_DEF_ABILITY_CAN_GUARD) != 0 && allied &&
                     !moves_to_aircraft(*def, target_def, hooks))
@@ -641,7 +646,7 @@ UnitOrder unit_order(
                 }
                 if (flies && allied && target_airbase && !kept_off_pads(*def, hooks))
                     return UnitOrder::vtol_landing;
-                if (can_load_unit(world, actor, *target))
+                if (can_load_unit(world, actor, *target, hooks))
                     return by_air(UnitOrder::ground_pickup, UnitOrder::vtol_pickup);
                 if ((abilities & OA_UNIT_DEF_ABILITY_CAN_GUARD) != 0 && allied &&
                     !moves_to_aircraft(*def, target_def, hooks))
@@ -715,7 +720,7 @@ UnitOrder unit_order(
             return by_air(UnitOrder::ground_unload, UnitOrder::vtol_unload);
         }
         case OrderCommand::load:
-            if (target != nullptr && can_load_unit(world, actor, *target))
+            if (target != nullptr && can_load_unit(world, actor, *target, hooks))
                 return by_air(UnitOrder::ground_pickup, UnitOrder::vtol_pickup);
             return UnitOrder::none;
         case OrderCommand::guard:

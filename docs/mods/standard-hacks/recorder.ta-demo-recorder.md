@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `recorder.ta-demo-recorder` |
+| Games | Total Annihilation |
 | Area | Recorder (`recorder`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -15,9 +16,9 @@
 
 The game recorder is present: every network game is recorded to a file, and the engine takes part in the recorder traffic that recorder-equipped players exchange inside the game's packets. In 3.1c there is no recorder: games are not recorded and no recorder traffic is sent or read.
 
-![The original TA Demo Replayer's information panel for two files: left, a two-player game on Show Down recorded by the original recorder, with its lobby chat; right, a two-player network game on Acid Foursome recorded by Open Annihilation with the hack on, which the replayer opens and offers to play](images/recorder.ta-demo-recorder.png)
+![The original replayer's information panel for two files: left, a two-player game on Show Down recorded by the original recorder, with its lobby chat; right, a two-player network game on Acid Foursome recorded by Open Annihilation with the hack on, which the replayer opens and offers to play](images/recorder.ta-demo-recorder.png)
 
-The picture shows the original TA Demo Replayer reading both files. With the hack off, as in 3.1c, the same game leaves no `.tad`: it is kept only as an `.oademo` replay, when the player's setting keeps replays.
+The picture shows the original replayer reading both files. With the hack off, as in 3.1c, the same game leaves no `.tad`: it is kept only as an `.oademo` replay, when the player's setting keeps replays.
 
 ## Configuration example
 

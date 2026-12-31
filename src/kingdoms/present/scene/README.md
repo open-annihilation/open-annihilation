@@ -18,7 +18,7 @@ Target `oa-kingdoms-present-scene`, umbrella header `oa/kingdoms/present/scene.h
 
 - `ground` holds the terrain's rectangles, which lie under every draw.
 - `draws` holds the pictures, lines and points, the rings and bolts, the models and shots, and a `commit` for each rectangle of `layers`: a model's picture or a shot's. A health plate is a picture like the others (`record_plate`).
-- `shroud` holds the fog's rectangles, and `fog_tiles` the same fog as the tiles a card draws (`record_shroud`). `fog_start` says how many draws lie under it.
+- `shroud` holds the fog's rectangles, and `fog_tiles` the same fog as the tiles a card draws (`record_shroud`). Both reach `fog_beyond` sight cells past the view, for a picture between two ticks. `fog_start` says how many draws lie under it.
 
 A picture is recorded a leaf at a time, by the same walk that draws it (`core::ui_hud_draw_scene_node`), so the frame holds the blend that walk settled on for each leaf. The match keeps a `LeafPicture` for each at a fixed address, and `SpriteDraw::key` is that address.
 

@@ -26,6 +26,8 @@ struct KingdomsArchiveMount {
     const oa::data::mod_profile::ModProfile* profile = nullptr;
     /// The profile file diagnostics name. Empty when there is no profile.
     std::filesystem::path profile_file{};
+    /// The folder of the mod this run plays, whose archives need no signature. Empty for none.
+    std::filesystem::path mod_folder{};
     /// The store the game folder was opened as.
     oa::AssetStore* store = nullptr;
     /// Counts archives this call mounts. May be null.

@@ -305,6 +305,27 @@ int main() {
                 sound_parsed.value->scripts[0].name == "Start",
             "a version 6 sound string was not read"
         );
+        // The last text of the file loses its zero, so it ends with the file.
+        auto unterminated = sound;
+        unterminated.pop_back();
+        const auto open_ended = oa::formats::cob::parse_cob(unterminated, kingdoms_rules());
+        require(
+            open_ended.ok() && open_ended.value->scripts[0].name == "Start",
+            "text that ends with a Kingdoms file was refused"
+        );
+        auto unterminated_ta = bytes;
+        while (unterminated_ta.back() == 0)
+            unterminated_ta.pop_back();
+        require(
+            !oa::formats::cob::parse_cob(unterminated_ta).ok(),
+            "text that ends with a Total Annihilation file was accepted"
+        );
+        auto short_name = kingdoms_rules();
+        short_name.max_name_bytes = 5;
+        require(
+            !oa::formats::cob::parse_cob(unterminated, short_name).ok(),
+            "text that ends with the file passed the name byte bound"
+        );
         auto version_five = sound;
         put32(version_five, 0, 5);
         const auto five_parsed = oa::formats::cob::parse_cob(version_five, kingdoms_rules());

@@ -248,7 +248,7 @@ its files fit that mod and drops out again when they do not. Uninstalling
 the pack removes both maps. The check serves the pack itself.
 
 `native-mod-map-settings` (`--check-mod-map-settings`) plays a mod folder
-(`--mod-dir`) whose maps folder holds, as Total Mayhem does for
+(`--mod-dir`) whose maps folder holds, as some mods do for
 downloadable maps, an OTA with no terrain for a map the check writes as a
 pack, and one for no map at all. It requires both left out of the lists,
 the pack map listed under the mod's title alone with the mod's
@@ -812,6 +812,15 @@ names, these run the game headless:
   200 rounds and 15 s with no progress (the unit sync shows its records as
   progress), so a machine under load takes longer over the checks without
   failing them;
+- `native-net-loopback-remote-health` runs that check on a profile with
+  [Remote Health Display](../mods/standard-hacks/ui.remote-health-sync.md). At
+  its end the host begins a building beside the joiner's commander, builds
+  most of it, finishes it, and has it lose and regain health; the joiner has
+  to show each, with its own copy left as the game's records have it. Units'
+  health is told by the clock, so these ticks last as long as they do in
+  play, and each change has to show before the building's next full record.
+  With `--snapshot FILE` the joiner's picture at three of these moments goes
+  into FILE's folder;
 - `native-net-loopback-wide` (`--net-loopback-check 300 --mod-dir` of
   `ridge-wide` and `--net-loopback-shooter RIDGEW300`) runs that check under
   a profile with more than 256 weapon types. The host makes one `RIDGEW300`
@@ -911,6 +920,13 @@ names, these run the game headless:
   `--game-password` is refused with the game list's notice, the right one
   joins the game `--game-name` names, and the joiners' preferences keep
   their address and name.
+- `native-net-unit-checks` (`tools/check_native_net_unit_checks.py`) plays a
+  host and a guest, each a program of its own on the dummy drivers over
+  127.0.0.1, under a mod profile the check writes. The guest types
+  `.crcreport` in the battle room, and both rooms show both players' lines
+  with the CRC-32 of the installation's `rev31.gp3`. The match plays past
+  tick 500; as it ends, each machine says it sent its commander's state,
+  applied the other's and found no unit identity digest that differs;
 - `native-room-keys` (`tools/check_native_room_keys.py`) hosts a TCP/IP room
   and joins it from a second game, both on the dummy drivers. By the keyboard
   alone the joiner gets ready, picks a side and a colour, and the host
@@ -1264,15 +1280,20 @@ nearest to any colour within 2 levels of Full 3D's either; it has its own
 ceiling. `mesh_over_outside_one_px` counts the mesh pixels over 2 levels
 that no pixel beside them in the other frame matches; it is only printed.
 
-On the dummy video driver Full 3D draws on SDL's software renderer. Run
-without `SDL_VIDEO_DRIVER=dummy` on a machine with a graphics card, it
-draws on the card: the Full 3D digest is then not compared, as each card
-rounds in its own way, and all else is held as above. The ceilings were
-measured on SDL's software renderer. A failing scene prints its row as
-measured, and writes both frames to `local/reports` in the check's folder,
-`native-checks/render-corpus` of the build. After an intended change, look
-at the frames, then copy the rows into the manifest. The check skips under
-2 GiB.
+On the dummy video driver Full 3D draws on SDL's software renderer, and
+the ceilings were measured there. Run without `SDL_VIDEO_DRIVER=dummy` on a
+machine with a graphics card, it draws on the card, in a window. A card
+rounds what it mixes and shades differently, nearly always by one level: the
+Full 3D digest is then not compared, and wherever a pixel may be 2 levels
+away it may be 3. Terrain, opaque sprites and particle squares must still be
+equal, and the ceilings, the lines' cover, the 0.5% and the SSIM are the
+same.
+
+A failing scene prints its row as measured, and writes both frames to
+`local/reports` in the check's folder, `native-checks/render-corpus` of the
+build. After an intended change, look at the frames, then copy the rows
+measured on the dummy video driver into the manifest, never a card's. The
+check skips under 2 GiB.
 
 `native-dialog-backdrop` (`--check-dialog-backdrop`) opens the in-game
 briefing, the save dialog and the help dialog over a paused CORE mission
@@ -2498,8 +2519,8 @@ paint, reading "Mutators", automation "Mutators · off" and "Mutators · N
 on", the lamp read from each frame (red with none on, green with some on
 and, in the battle room, blinking red while Visitor lacks one), the card
 the pointer shows on it, gone once the picker opens, and, in the battle room, the button disabled
-while the room's options are locked; in a battle room laid out as Total
-Mayhem's is, with a button over Select Map, the button meets no control and
+while the room's options are locked; in a battle room a mod laid
+out afresh, with a button over Select Map, the button meets no control and
 returns beside the switch once the controls do.
 Among the battle room's steps of
 `native-net-room-mutators` (`tools/check_native_room_mutators.py`), which
@@ -2510,8 +2531,8 @@ named by its id, and the room's chat names it by its name.
 alone and checks its Enhanced Mode switch at 640x480 and 1280x720: the
 label "Enhanced Mode" over the switch right of BATTLE ROOM, its right edge
 the player list's, meeting no control of the room nor Mutators; in rooms
-laid out afresh, the room's own controls moved into that strip where Total
-Mayhem's and TA Zero's GUIs put them, the switch elsewhere, still meeting
+laid out afresh, the room's own controls moved into that strip where some
+mods' GUIs put them, the switch elsewhere, still meeting
 no control nor Mutators, and back in the strip once the controls return
 (run with `--mod-dir`, a mod's own room is checked the same way); its
 automation text "Enhanced Mode · Revision 1" or "Enhanced Mode · off" and
@@ -2546,7 +2567,7 @@ and its lines without a game.
 a host and a guest as two programs; the guest runs
 `--check-guest-mutators`, which checks its Mutators button left of the
 Enhanced Mode switch, both grayed with their lamps out, and, with the room's own controls moved where
-Total Mayhem's and TA Zero's GUIs put them, meeting no control of the room
+some mods' GUIs put them, meeting no control of the room
 nor the Enhanced Mode switch, inside the room, at 640x480 and 1280x720, and
 back beside the switch once the controls return. A layout then moves Yes and
 Information, and the moved keys open the host's mutators and the button's

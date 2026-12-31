@@ -4,6 +4,7 @@
 #include "oa/app/content/session.hpp"
 
 #include "oa/app/content/settings.hpp"
+#include "oa/app/content/updates.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/package_install/origin.hpp"
 #include "oa/app/package_install/replay_release.hpp"
@@ -105,6 +106,10 @@ struct Session::Impl {
         record.catalogue_id = origin.key;
         record.release = origin.release;
         record.sha256 = origin.sha256;
+        if (origin.kind == data::catalogue::Kind::oamut)
+            record.supported_games = catalogue_mutator_games(
+                state->service.snapshot().get(), origin.registry, origin.key
+            );
         if (origin.beside) {
             // Beside the release in use. The ordinary installer would ask to
             // replace that folder, or would list the copy as an update.

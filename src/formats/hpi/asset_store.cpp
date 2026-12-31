@@ -2092,6 +2092,18 @@ std::vector<DiscoveredArchive> AssetStore::discover(
                 return &item;
         return nullptr;
     };
+    std::vector<std::filesystem::path> unsigned_folders;
+    for (const auto& folder : plan.unsigned_folders) {
+        std::error_code failure;
+        auto wanted = std::filesystem::absolute(folder, failure).lexically_normal();
+        if (!failure)
+            unsigned_folders.push_back(std::move(wanted));
+    }
+    const auto unsigned_item = [&](const LooseItem& item) {
+        const auto folder = item.path.parent_path().lexically_normal();
+        return std::find(unsigned_folders.begin(), unsigned_folders.end(), folder) !=
+               unsigned_folders.end();
+    };
     const bool kingdoms_scan = greatest_stamp_;
     // A kingdoms candidate that is not version 2, or whose signature the key
     // refuses, is reported and does not count toward the limit. A key that
@@ -2107,7 +2119,7 @@ std::vector<DiscoveredArchive> AssetStore::discover(
             error = "unsupported HPI version";
             return false;
         }
-        if (key.state == hpi_detail::KeyState::active &&
+        if (key.state == hpi_detail::KeyState::active && !unsigned_item(item) &&
             !hpi_detail::signature_accepts(key, item.path)) {
             error = "HPI archive signature was not accepted";
             return false;

@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `teams.team-number-alliances` |
+| Games | Total Annihilation |
 | Area | Teams (`teams`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game, and the host's machine. |
@@ -104,7 +105,7 @@ host's dealt teams differently. The hack is part of the profile hash.
 
 ### Implementation notes
 
-- The rules are in `src/totala/ui/frontend-multiplayer/src/team_rules.cpp`
+- The rules are in `src/ui/team-rules/src/team_rules.cpp`
   (`receive_team_number`, `alliance_requested`, `resend_alliances`, `dealt_team_count`,
   `deal_teams`, `alliances_by_position`), which the battle room and the network match share.
 - The battle room applies them in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp` (the
@@ -115,7 +116,7 @@ host's dealt teams differently. The hack is part of the profile hash.
   `src/totala/app/netgame/runtime_console_network.cpp`.
 - It reads `MatchRules::teams.team_number_alliances` (`bit7_keeps_alliances`,
   `lobby_rebroadcast`).
-- Tests: `ui-multiplayer-team-rules`, `ui-multiplayer-lobby-rules` (`test_team_records`,
+- Tests: `ui-team-rules`, `ui-multiplayer-lobby-rules` (`test_team_records`,
   `test_alliance_requests`, `test_resent_alliances`, `test_commands`) and `net-match-rules`
   (`team_records_move_local_alliances`, `alliance_requests_are_carried_out`,
   `the_host_deals_teams_by_position`).

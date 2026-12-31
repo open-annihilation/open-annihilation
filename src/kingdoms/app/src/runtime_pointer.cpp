@@ -25,10 +25,17 @@
 
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 namespace oa::kingdoms::app {
 
 namespace match_calls {
+
+namespace {
+/// The words of the UnitCommand rows for the two controls of a factory.
+constexpr std::string_view factory_repeat_word = "FactoryRepeat";
+constexpr std::string_view factory_pause_word = "FactoryPause";
+} // namespace
 
 bool battle_unit_input(BattleGesture& input, MenuInput::UnitInput event) {
     auto& active = input.state;
@@ -59,6 +66,14 @@ void battle_unit_command(
     ui::console::CommandContext& command, const ui::console::CommandLine& line
 ) {
     auto& input = BattleGesture::from(command.desktop->hooks.context);
+    const std::string_view word = ui::console::console_get_token(line, 1, "");
+    if (same_name(word, factory_repeat_word) || same_name(word, factory_pause_word)) {
+        (void)press_factory_control(
+            input.state,
+            same_name(word, factory_repeat_word) ? FactoryControl::repeat : FactoryControl::pause
+        );
+        return;
+    }
     auto root = *input.state.panel_root;
     refresh_battle_controls(input.state, root);
     (void)battle_unit_input(input, &line);

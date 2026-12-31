@@ -842,6 +842,9 @@ struct DiscoveryPlan {
     /// zero-word file does not either. A file that is not a key of four
     /// integers mounts nothing.
     std::string signature_key{};
+    /// Folders of the store whose archives mount without a signature check: the folder of a
+    /// mod the player chose. Archives of every other folder are still checked. Empty names none.
+    std::vector<std::filesystem::path> unsigned_folders{};
 };
 
 /// What a folder holds of TA: Kingdoms. GOG's folder is recognised by

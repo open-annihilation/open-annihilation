@@ -2616,6 +2616,22 @@ void pin_edges() {
         return true;
     });
 
+    // A guard that may look for an enemy asks for its weapon, which this match does not answer.
+    const auto guard_stands = [](uint32_t move_order, bool rule) {
+        pin_ready();
+        g->orders[slot_order].state = 2;
+        g->units[0].flags |=
+            OA_KINGDOMS_UNIT_ARMED | (2u << 18) | (move_order * (OA_KINGDOMS_UNIT_MOVE_ORDER / 3));
+        g->env.hooks.weapon_slot = nullptr;
+        g->hooks.guard_holds_position = rule;
+        const int32_t answer = call_follow(g->units[0], g->orders[slot_order]);
+        g->hooks.guard_holds_position = false;
+        return answer == 2;
+    };
+    want_abort("guard on hold looks for enemies", [&] { return guard_stands(0, false); });
+    want_live("guard on hold stays", [&] { return guard_stands(0, true); });
+    want_abort("guard on maneuver looks for enemies", [&] { return guard_stands(1, true); });
+
     want_live("one goal slot", [] {
         pin_ready();
         g->orders[slot_order].state = 1;

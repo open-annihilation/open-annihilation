@@ -1442,9 +1442,33 @@ void check_recorded() {
     playing = nullptr;
 }
 
+/// Ground Units Guard Aircraft: a move or a click on a friendly flyer moves a unit on foot there
+/// instead of guarding the flyer. The Guard command guards it, and other units are guarded as before.
+void check_moves_to_flyers() {
+    World& world = fresh();
+    ally(world);
+    world.unit.motion = 1;
+    oa::data::match_rules::MatchRules rules{};
+    world.hooks.rules.match = &rules;
+    world.def.capability_flags = OA_KINGDOMS_CAP_CAN_GUARD | OA_KINGDOMS_CAP_CAN_MOVE;
+    constexpr uint32_t click = 1, move = 2, guard = 7;
+    for (const bool on : {false, true}) {
+        rules.orders.ground_guards_aircraft.enabled = on;
+        const char* over_flyer = on ? "MOVE_GROUND" : "FOLLOW_GROUND";
+        world.target_def.trait_flags = k_fly;
+        expect_script(world, choose(world, click, &world.target), over_flyer);
+        expect_script(world, choose(world, move, &world.target), over_flyer);
+        expect_script(world, choose(world, guard, &world.target), "FOLLOW_GROUND");
+        world.target_def.trait_flags = 0;
+        expect_script(world, choose(world, move, &world.target), "FOLLOW_GROUND");
+    }
+    world.hooks.rules = {};
+}
+
 } // namespace
 
 int main() {
+    check_moves_to_flyers();
     check_recorded();
     check_orders();
     check_relation();

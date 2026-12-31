@@ -6,6 +6,7 @@
 #include "enhanced_state.hpp"
 #include "oa/sim/detection.hpp"
 
+#include <algorithm>
 #include <cstdint>
 
 namespace oa::sim::match_runtime {
@@ -587,23 +588,26 @@ class TickHost::VtolMissions {
 
     // Guard reaction to whoever last hit the guarded unit.
     bool defend(sim::simulation_state::Unit& guarded) {
-        auto* attacker = unit_at(guarded.record.last_attacker_id);
+        auto* attacker = host.guard_attacker_counts(guarded, order)
+                             ? unit_at(guarded.record.last_attacker_id)
+                             : nullptr;
         if (!attacker || allied_to_owner(attacker->record) || !(events & vtol::guard_alert_event))
             return false;
         const auto* masks = match().fields(s).target_masks;
         if (masks && masks->no_chase.contains(attacker->record.type_index))
             return false;
         // air.guard-respects-hold-position: a guard holding position lets the
-        // attacker be.
+        // attacker be. orders.guard-respects-stances, which lets it aim, comes first.
         if (match().rules().air.guard_respects_hold_position.enabled &&
+            !match().rules().orders.guard_respects_stances.enabled &&
             (s.record.flags & OA_UNIT_FLAG_MOVE_ORDER_MASK) == 0)
             return false;
-        const auto attacker_slot = host.slot(*attacker).unit_index;
-        if (match().issue_attack(s.unit_index, attacker_slot, true)) {
+        const auto answer = host.answer_guard_attacker(s, record, guarded, *attacker);
+        if (answer == GuardAnswer::attacks) {
             order.wait_events = 0;
             return true;
         }
-        if (!(s.record.flags & OA_UNIT_FLAG_FIRE_ORDER_MASK))
+        if (answer == GuardAnswer::stays || !(s.record.flags & OA_UNIT_FLAG_FIRE_ORDER_MASK))
             return false;
         AttackAdapter weapons(host, s, record);
         for (uint32_t slot = 0; slot < 3; ++slot) {
@@ -912,7 +916,17 @@ class TickHost::VtolMissions {
     /// @quirk After attaching, the hover goal stays on the cargo: no
     ///     cruise-altitude goal is installed, as in 3.1c.
     uint32_t pickup() {
+        constexpr uint8_t attach_phase = 4; // the cargo is attached on this step
         auto* cargo = target();
+        // transport.single-pickup-claim: a unit already carried is let go in
+        // silence. Only the phase after this transport's own attach goes on.
+        if (cargo && cargo->record.attach_parent &&
+            match().rules().transport.single_pickup_claim.enabled &&
+            (link_parent(cargo->record) != s.unit_index || order.phase <= attach_phase)) {
+            if (order.phase == attach_phase)
+                run_script(ScriptFunction::end_transport, false);
+            return 8;
+        }
         const auto sea_level = int32_t{match().state().game.sea_level} << 16;
         if (!cargo || (events & vtol::pickup_abort_events) ||
             vtol::wrap_add(def_of(cargo->record).model_height, cargo->record.position.y) <=
@@ -975,7 +989,7 @@ class TickHost::VtolMissions {
             order.wait_events = vtol::pickup_wait | vtol::order_destroyed_event;
             return 1;
         }
-        case 4:
+        case attach_phase:
             if (events & (vtol::order_destroyed_event | vtol::path_failed_event)) {
                 run_script(ScriptFunction::end_transport, false);
                 return 8;

@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `console.ai-control-cheat-group` |
+| Games | Total Annihilation |
 | Area | Console (`console`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |

@@ -24,7 +24,7 @@ The text is the strict YAML a mod profile is written in
   character boundary. That is the line the Library and the catalogue show.
 - `parse_version`, `version_text`, `parse_version_range`, `version_in_range`,
   `parse_condition` and `condition_met` are the version and condition grammar
-  below. `layer_name` and `parse_layer` are the nine layer names.
+  below. `layer_name` and `parse_layer` are the ten layer names.
   `clash_mode_name` and `parse_clash_mode` are `add` and `replace`.
 
 `oa/formats/oamut/shared.hpp` is the part a brain manifest shares: the author,
@@ -81,10 +81,10 @@ Required:
   bytes, none repeated), and then at most 4.
 - `works-with`: 1 to 32 conditions. No id twice. `*` is the only entry when
   it appears, and means any mod and the base game played alone.
-- `layers`: 1 to 9 of `files`, `units`, `weapons`, `features`, `sides`,
-  `tables`, `menus`, `maps`, `hacks`, none repeated. `features` is wrecks
+- `layers`: 1 to 10 of `files`, `units`, `weapons`, `features`, `sides`,
+  `tables`, `menus`, `maps`, `hacks`, `wild`, none repeated. `features` is wrecks
   and features, `sides` is `gamedata/sidedata.tdf`, `tables` is the other
-  `gamedata` tables.
+  `gamedata` tables, `wild` is units no player owns on a Kingdoms map.
 
 Optional:
 

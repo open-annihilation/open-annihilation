@@ -931,7 +931,7 @@ struct StaticSteeringHost : oa::sim::unit_movement::Host, Host {
 
     void update_spatial_membership(oa::sim::unit_movement::Unit&) override {}
 
-    void cancel_search(Navigation&) override {}
+    void cancel_search(UnitView&, const Goal*) override {}
 
     void play_sound(oa::sim::simulation_state::Unit&, uint32_t) override {}
 

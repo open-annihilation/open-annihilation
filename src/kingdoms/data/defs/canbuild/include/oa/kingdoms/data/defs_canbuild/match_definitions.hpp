@@ -39,6 +39,8 @@ struct MatchDefinitions {
     defs_units::UnitSet set{};
     bool delay_scripts{};
     const char* movement_path{"gamedata\\moveinfo.tdf"};
+    /// Most entries each builder's menu keeps (limits.build-list-entries).
+    uint32_t menu_entries{max_grants};
 };
 
 /// Loads movement classes, keeps the selected types, renumbers them by name,

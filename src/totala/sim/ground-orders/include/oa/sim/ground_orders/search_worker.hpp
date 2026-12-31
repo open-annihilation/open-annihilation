@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/sim/ai_shared/path_search.hpp"
+#include "oa/sim/ground_orders/crowd_routes.hpp"
 #include "oa/sim/ground_orders/movement_map.hpp"
 #include "oa/sim/ground_orders/orders.hpp"
 #include "oa/sim/ground_orders/search_heap.hpp"
@@ -54,6 +55,18 @@ struct SearchCellGrid {
     void allocate(int32_t map_width, int32_t map_height);
 };
 
+/// What a search does beside 3.1c's. As it starts out, it does nothing more.
+struct SearchAdditions {
+    /// The cells round the unit, read as if it were not there; null when the map serves.
+    const OwnGround* own{};
+    /// What the routes of the player's other units cost; null for no crowd.
+    const CrowdView* crowd{};
+    /// The most cells open at once; a search that needs more ends without a route. 0 for no limit.
+    uint32_t open_limit{};
+    bool map_ready{};  ///< the map's occupancy projection is already up to date
+    bool straighten{}; ///< the found route loses its needless corners
+};
+
 // Job inputs that are not on the unit record (cell, footprint and heading are
 // read from the record itself).
 struct SearchBegin {
@@ -72,6 +85,7 @@ struct SearchBegin {
     uint32_t world_height{};
     // Maximum charged seed-walk steps; zero retains the map-sized legacy bound.
     uint32_t seed_step_limit{};
+    SearchAdditions additions{};
 };
 
 /// Tests whether a wall-follow cell crossed the axis-aligned path from the start to the nearest goal cell.
@@ -209,6 +223,11 @@ class SearchWorker {
     /// Returns whether no unpopped open node remains.
     [[nodiscard]] bool exhausted() const noexcept { return heap_.exhausted(); }
 
+    /// Returns whether more cells are open than SearchAdditions::open_limit allows.
+    [[nodiscard]] bool over_open_limit() const noexcept {
+        return additions_.open_limit != 0 && heap_.size() > additions_.open_limit;
+    }
+
     /// Rebuilds the route from the finish cell and stores it in route().
     void publish_route();
 
@@ -281,6 +300,19 @@ class SearchWorker {
     /// @param[out] capped whether the configured limit stopped the walk
     /// @return the lowest heuristic seen on the walk, 0 when it reached a goal cell
     int32_t seed_wall_follow(uint32_t step_limit, bool& capped);
+
+    /// Returns what the crowd adds to the cost of entering a cell.
+    ///
+    /// @param x cell column
+    /// @param z cell row
+    /// @param direction the step's direction
+    /// @return the cost, 0 without a crowd
+    [[nodiscard]] int32_t crowd_cost(int32_t x, int32_t z, uint32_t direction) const noexcept {
+        return additions_.crowd ? crowd_charge(*additions_.crowd, x, z, direction) : 0;
+    }
+
+    /// Takes the needless corners out of the found route and stores it in route().
+    void publish_straight_route();
     /// Clears the route for a failed job.
     void fail_empty();
     /// Returns a search-map cell without a bounds check.
@@ -320,6 +352,8 @@ class SearchWorker {
     int32_t heuristic_scale_{search_heuristic_scale};
     uint32_t order_flags_{};
     uint8_t mask_bit_{};
+    uint8_t heading_direction_{};
+    SearchAdditions additions_{};
 };
 
 // How the job scan reaches units' movement objects (Unit.movement side table).

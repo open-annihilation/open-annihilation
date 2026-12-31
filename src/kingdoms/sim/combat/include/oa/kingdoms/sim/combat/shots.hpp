@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
@@ -13,6 +14,8 @@
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
 
 #include <cstdint>
+#include <cstddef>
+#include <array>
 #include <span>
 
 namespace oa::kingdoms::sim::core::walk {
@@ -40,14 +43,65 @@ struct DefTable {
     int32_t count = 0;
 };
 
+/// The shots the original game has room for, or a larger row that the match keeps.
+struct ShotArray {
+    /// The shots the original game has room for.
+    static constexpr std::size_t original = 300;
+
+    std::array<KingdomsShot, original> own{};
+    /// The row used instead when it holds any; weapons.projectile-pool asks for one.
+    std::span<KingdomsShot> larger{};
+
+    /// @return the first record of the row in use
+    [[nodiscard]] KingdomsShot* data() noexcept {
+        return larger.empty() ? own.data() : larger.data();
+    }
+
+    /// @return the first record of the row in use
+    [[nodiscard]] const KingdomsShot* data() const noexcept {
+        return larger.empty() ? own.data() : larger.data();
+    }
+
+    /// @return how many records the row in use holds
+    [[nodiscard]] std::size_t size() const noexcept {
+        return larger.empty() ? own.size() : larger.size();
+    }
+
+    /// @return the first record of the row in use
+    [[nodiscard]] KingdomsShot* begin() noexcept { return data(); }
+
+    /// @return past the last record of the row in use
+    [[nodiscard]] KingdomsShot* end() noexcept { return data() + size(); }
+
+    /// @return the first record of the row in use
+    [[nodiscard]] const KingdomsShot* begin() const noexcept { return data(); }
+
+    /// @return past the last record of the row in use
+    [[nodiscard]] const KingdomsShot* end() const noexcept { return data() + size(); }
+
+    /// @param index a record below size()
+    /// @return the record
+    [[nodiscard]] KingdomsShot& operator[](std::size_t index) noexcept { return data()[index]; }
+
+    /// @param index a record below size()
+    /// @return the record
+    [[nodiscard]] const KingdomsShot& operator[](std::size_t index) const noexcept {
+        return data()[index];
+    }
+};
+
 /// The shot array and how many slots are in use. Dead shots stay in the array.
 ///
 /// 300 slots. A claim past that returns null. Clearing the pool writes a
 /// cleared shot into every slot and sets the count to 0.
 struct ShotPool {
-    static constexpr int32_t capacity = 300;
-    KingdomsShot shots[capacity]{};
+    /// The shots the original game has room for.
+    static constexpr int32_t capacity = static_cast<int32_t>(ShotArray::original);
+    ShotArray shots{};
     int32_t count = 0;
+
+    /// The most shots that may be in flight at once.
+    [[nodiscard]] int32_t limit() const noexcept { return static_cast<int32_t>(shots.size()); }
 };
 
 /// A 14-byte notice that a shot was launched.
@@ -223,6 +277,18 @@ struct CombatCalls {
     void (*destroy_effect)(void* context, oa_ref32 effect) = nullptr;
 };
 
+/// The aircraft in flight, listed once a tick for the hacks that reach aircraft
+/// the map's cells do not hold.
+struct AircraftList {
+    /// Room for every unit of the match, which the match keeps.
+    std::span<KingdomsUnit*> units{};
+    /// Room for as many, for the units one blast has met.
+    std::span<const KingdomsUnit*> met{};
+    uint32_t count{};
+    uint32_t tick{};
+    bool listed{};
+};
+
 /// Surroundings a shot routine reads. Each routine uses the fields its comment names.
 struct ShotEnv {
     UnitWindow units{};
@@ -253,6 +319,10 @@ struct ShotEnv {
     CombatCalls calls{};
     /// Area hits use the feature owner's event hooks while combat keeps its own context.
     features::FeatureEvents* feature_events{};
+    /// The match's standard hacks. Null plays without any.
+    const oa::data::match_rules::MatchRules* rules = nullptr;
+    /// Must be set when `rules` turns on a hack that reaches aircraft off the cells.
+    AircraftList* aircraft = nullptr;
 };
 
 /// Reads the weapon reference from one of the three definition slots.
@@ -370,6 +440,20 @@ sim_scatter_weapon_damage(KingdomsShot& shot, KingdomsUnit& unit, float scale, S
 ///        `plot_at`, `hits_unit` and `point_inside_unit`
 /// @return 0, 1 or 2
 int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env);
+
+/// Lists the live aircraft in flight, in pool order.
+///
+/// @param env the unit window, the game's tick and the list to fill
+/// @return the list of this tick
+std::span<KingdomsUnit* const> aircraft_in_flight(ShotEnv& env);
+
+/// Whether an aircraft is past the map's edge, where no cell holds it, and
+/// within reach of air.off-map-targets.
+///
+/// @param env the match's hacks and map size
+/// @param unit an aircraft in flight
+/// @return true when shots and blasts may reach it there
+[[nodiscard]] bool within_off_map_margin(const ShotEnv& env, const KingdomsUnit& unit) noexcept;
 
 /// Retires a shot and leaves a following camera at the last position for the weapon's hold time.
 ///

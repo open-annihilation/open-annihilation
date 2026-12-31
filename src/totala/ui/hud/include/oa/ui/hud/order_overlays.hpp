@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace oa::ui::hud {
 
@@ -215,6 +216,14 @@ struct OverlayView {
     ScreenPoint (*project)(void* user, const FixedVec3& point){};
 };
 
+/// A building queued on another machine, as that machine told it.
+struct SharedSite {
+    uint16_t type_index{}; ///< Unit.type_index of the building
+    uint8_t owner{};       ///< the player slot whose builder is to build it
+    uint8_t facing{};      ///< quarter turns, 0 to 3
+    FixedVec3 position{};
+};
+
 struct OverlayContext {
     World* world{};
     OverlayView view;
@@ -229,6 +238,10 @@ struct OverlayContext {
     /// ui.interface-fixes radius-0: a circle too small for one segment draws
     /// its label alone instead of nothing.
     bool segmentless_circle_label{};
+    /// ui.allied-build-queues: allies' queued buildings are outlined too.
+    bool allied_sites{};
+    /// The queued buildings of allies on other machines, outlined with them.
+    std::span<const SharedSite> shared_sites{};
 };
 
 /// Projects a world point onto the screen: x across, z up the screen lifted by half the height.
@@ -281,6 +294,11 @@ void build_site_overlay_bounds(
 void draw_build_site_overlay(
     const OverlayContext& context, const OrderOverlay& order, FixedVec3& point
 );
+
+/// Palette indices of an ally's queued building: a light purple outer line
+/// and a dark inner one.
+inline constexpr uint8_t kAlliedSiteOuter = 217;
+inline constexpr uint8_t kAlliedSiteInner = 221;
 
 /// Draws a terrain-following circle, optionally labelled near segment `label_slot * 3`.
 ///
@@ -388,6 +406,11 @@ void draw_unit_order_overlays(
 /// The focused, panel and cursor units draw everything with animated pips;
 /// other selected units draw everything without pips; the rest draw build
 /// sites only while one of the focused, panel or cursor units is a builder.
+///
+/// With OverlayContext::allied_sites, while one of those three is a builder,
+/// the queued buildings of every mutual ally in play are outlined in purple
+/// (kAlliedSiteOuter, kAlliedSiteInner). The player's own are drawn over
+/// them, or under them while the cursor unit is an ally's builder.
 ///
 /// @param context World, view, mission table and drawing services.
 void draw_selection_overlays(const OverlayContext& context);

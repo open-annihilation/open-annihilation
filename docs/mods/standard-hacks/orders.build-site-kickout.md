@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `orders.build-site-kickout` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Orders (`orders`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -20,6 +21,10 @@ waits up to 20 times instead of 10 before giving up.
 ![Three moments side by side: four Arm tanks parked in a square next to a construction vehicle; the tanks driving away; then the tanks gone from the spot and a green nanoframe rising where they stood.](images/orders.build-site-kickout-clearing.png)
 
 *A Construction Vehicle ordered to build a Solar Collector where its own tanks are parked: the tanks drive off the footprint (left to right: ticks 180, 250, 330) and the nanoframe starts once the site is clear.*
+
+![Kingdoms, a watch tower asked for where a Mage Builder stands. In 4.0BB a red cross marks the place and the click does nothing. In Open Annihilation the builder walks off the place and the king starts the tower there.](images/orders.build-site-kickout-kingdoms.gif)
+
+*In Kingdoms, a watch tower asked for where a Mage Builder stands. Left: 4.0BB refuses the place. Right: with the hack on, the builder steps aside and the tower goes up.*
 
 ## Configuration example
 
@@ -96,6 +101,18 @@ of saves.
 normal speed) between checks. Once it has waited more than `retry-limit`
 times, it says `Target area was blocked` and the order fails.
 
+### Kingdoms
+
+A builder with a blocked site orders the player's own units off it, and the
+player may place a building over their own units, as above. What differs:
+
+- An idle unit moves, and so does one whose last order is a move that ends on
+  the site. A unit that does anything else stays until it is done.
+- The unit goes to a free spot on the side of the site it stands on. Nothing
+  is drawn at random, and no table is kept or saved.
+- A builder waits 10 ticks between checks, and gives up after `retry-limit`
+  of them: 30 in 4.0BB, 60 with the hack on.
+
 ### Baseline (3.1c)
 
 Own units block the build cursor like any other unit. Nothing clears a
@@ -121,6 +138,11 @@ on all three parameters, which are part of the profile hash.
   act independently.
 
 ### Implementation notes
+
+- Both games look for the free spot with `find_spot` in `src/sim/site-clearing`.
+  Kingdoms: `clear_build_site` and `only_own_movers` in
+  `src/kingdoms/sim/orders/src/site_kickout.cpp`. Tests: `sim-site-clearing`,
+  `kingdoms-sim-orders-site-kickout`.
 
 - The rules record is `MatchRules::orders.build_site_kickout`
   (`OrdersBuildSiteKickout` in
@@ -185,6 +207,20 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 This hack takes no shorthand: write `true`, `false` or a parameter map.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `place-over-own-units` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `sim` | - |
+| `kickout` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `sim` | - |
+| `retry-limit` | `int` | attempts | `1` to `900` | - | `30` | `60` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{place-over-own-units: false, kickout: false, retry-limit: 30}` |
 
 ### Every parameter at its default
 

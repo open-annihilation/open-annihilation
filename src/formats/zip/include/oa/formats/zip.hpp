@@ -176,7 +176,8 @@ write_archive(std::span<const NewEntry> entries, std::vector<uint8_t>& archive, 
 /// ISO 3309, starting from all ones and inverted at the end).
 ///
 /// @param bytes the data
-/// @return its CRC-32
-[[nodiscard]] uint32_t crc32_of(std::span<const uint8_t> bytes) noexcept;
+/// @param before the CRC-32 of the data before it, when it comes in pieces
+/// @return the CRC-32 of the whole
+[[nodiscard]] uint32_t crc32_of(std::span<const uint8_t> bytes, uint32_t before = 0) noexcept;
 
 } // namespace oa::formats::zip

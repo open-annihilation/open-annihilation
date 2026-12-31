@@ -8,6 +8,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -356,6 +357,12 @@ void folder_disc_scan() {
     require(disc.tracks[5].filename() == "b.mp3", "the last file");
     require(music_disc_present(disc) && disc.disc_id != 0, "a disc with an identity");
     require(!music_disc_present(music_disc_scan_folder(root / "missing")), "no directory, no disc");
+    // Both formats sort together, and no other file joins them.
+    const MusicDisc both = music_disc_scan_folder(root, MusicFolderFormats::mp3_and_ogg);
+    require(both.track_count == 6, "four MP3 files and an Ogg file after the data track");
+    require(both.tracks[5].filename() == "b.mp3", "the MP3 files keep their places");
+    require(both.tracks[6].filename() == "c.ogg", "the Ogg file comes by its name");
+    require(both.disc_id != disc.disc_id, "another set of tracks is another disc");
     std::filesystem::remove_all(root);
 }
 

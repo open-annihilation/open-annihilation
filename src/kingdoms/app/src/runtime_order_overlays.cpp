@@ -14,6 +14,7 @@
 #include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/netgame/records.hpp"
+#include "oa/kingdoms/present/core/drawing_lock.hpp"
 #include "oa/kingdoms/present/core/interface_drawing.hpp"
 #include "oa/kingdoms/present/effects/world_effects.hpp"
 #include "oa/kingdoms/present/scene/frame.hpp"
@@ -22,14 +23,18 @@
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/kingdoms/sim/script/binding.hpp"
 #include "oa/kingdoms/ui/console/labels.hpp"
+#include "oa/kingdoms/ui/gui/text_handler.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/kingdoms/ui/hud/order_marks.hpp"
 #include "oa/kingdoms/ui/hud/readout.hpp"
 #include "oa/kingdoms/ui/text/startup.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
+#include <vector>
 
 namespace oa::kingdoms::app {
 
@@ -48,7 +53,10 @@ int32_t mark_in_view(void* owner, const sim::map::CellPoint& point) {
                               : present::view::console_test_point_in_view(state.game, point);
 }
 
-/// The services the marks of queued orders draw with, over the match's records.
+} // namespace
+
+namespace match_calls {
+
 ui::hud::MarkView order_mark_view(Setup& active) {
     const auto& box = drawn_area(active);
     // The ShowRanges command has no handler yet, so the range display stays off.
@@ -125,10 +133,6 @@ ui::hud::MarkView order_mark_view(Setup& active) {
     return view;
 }
 
-} // namespace
-
-namespace match_calls {
-
 ui::hud::DragHooks placement_drawing(ui::hud::BattleView& view) {
     auto draw = selection_drawing(view);
     draw.definition = [](void* context, oa_ref32 ref) -> KingdomsUnitDef& {
@@ -199,6 +203,67 @@ ui::hud::DragHooks placement_drawing(ui::hud::BattleView& view) {
                 return hooks.screen(hooks.context, point, at);
             };
     return draw;
+}
+
+void draw_overlay(
+    Setup& active, std::span<const OverlayLine> lines, std::span<const OverlayLabel> labels
+) {
+    constexpr uint32_t line_list = 2;
+    constexpr uint32_t line_state = 1;
+    constexpr int32_t selected_font = -1;
+    constexpr int32_t most_bytes = 0x200;
+    const auto view = order_mark_view(active);
+    const auto& hooks = view.hooks;
+    const present::view::OrderFrame frame{{}, active.game.view_x, active.game.view_y};
+    std::vector<present::core::HandlerVertex> vertices;
+    std::vector<sim::map::CellPoint> places;
+    const auto add = [&](const sim::map::CellPoint& point, uint32_t colour) {
+        const auto at = present::view::project_order_point(point, frame);
+        vertices.push_back(
+            {static_cast<float>(at.x), static_cast<float>(at.y), 0.0F, 1.0F, colour, 0, 0.0F, 0.0F}
+        );
+        places.push_back(point);
+    };
+    for (const auto& line : lines) {
+        if (!mark_in_view(&active, line.from) && !mark_in_view(&active, line.to))
+            continue;
+        add(line.from, line.colour);
+        add(line.to, line.colour);
+    }
+    if (!vertices.empty()) {
+        const present::core::DrawingLock lock(hooks.draw, records::not_implemented);
+        hooks.state(hooks.context, lock.device, line_state, 0);
+        if (hooks.draw.places)
+            hooks.draw.places(hooks.draw.context, places);
+        hooks.submit(hooks.context, lock.device, line_list, vertices);
+    }
+    for (const auto& label : labels) {
+        if (!mark_in_view(&active, label.at))
+            continue;
+        auto pen = present::view::project_order_point(label.at, frame);
+        if (hooks.screen && !hooks.screen(hooks.context, label.at, pen))
+            continue;
+        hooks.label(
+            hooks.context,
+            pen.x + label.right,
+            pen.y + label.down,
+            label.text.c_str(),
+            selected_font,
+            most_bytes
+        );
+    }
+}
+
+std::array<int32_t, 2> overlay_text_size(Setup& active, const std::string& text) {
+    constexpr int32_t selected_font = -1;
+    int32_t width = 0;
+    int32_t height = 0;
+    auto& view = active.battle;
+    if (view.text_handler)
+        ui::gui::measure_text(
+            *view.text_handler, selected_font, &width, &height, text.c_str(), view.text_hooks
+        );
+    return {width, height};
 }
 
 void bind_order_marks(Setup& active) {

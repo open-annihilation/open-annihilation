@@ -477,14 +477,14 @@ sim::simulation_state::Order& Match::issue_order(
     return record->order;
 }
 
-bool Match::cancel_queued_order(
+sim::simulation_state::Order* Match::find_queued_order(
     uint16_t index,
     uint8_t kind,
     uint16_t target,
     const sim::ground_orders::Point* point,
     bool snapped_point
-) {
-    auto& unit = units_.at(index);
+) const {
+    const auto& unit = units_.at(index);
     const sim::simulation_state::Unit* aimed = target != 0 ? &units_.at(target) : nullptr;
     // Both differences are taken with 32-bit wraparound, as 3.1c takes them.
     // A snapped click compares whole pixels, the order's less the click's.
@@ -514,11 +514,133 @@ bool Match::cancel_queued_order(
             return;
         found = order;
     });
+    return found;
+}
+
+bool Match::cancel_queued_order(
+    uint16_t index,
+    uint8_t kind,
+    uint16_t target,
+    const sim::ground_orders::Point* point,
+    bool snapped_point
+) {
+    auto* found = find_queued_order(index, kind, target, point, snapped_point);
     if (found == nullptr)
         return false;
     TickHost host(*this);
-    note_step(sim::simulation_state::remove_order(unit, *found, host));
+    note_step(sim::simulation_state::remove_order(units_.at(index), *found, host));
     return true;
+}
+
+Match::TransportQueue Match::transport_queue(uint16_t index) const {
+    constexpr uint8_t air_set_down_phase = 3;    // the cargo is let go before this phase
+    constexpr uint8_t ground_set_down_phase = 2; // the drop script has run by this phase
+    const auto& record = match_unit(*this, index);
+    const uint32_t capacity =
+        static_cast<uint8_t>(match_unit_def(*this, record).transport_capacity);
+    TransportQueue queue;
+    queue.at_end = loaded_child_count(index);
+    const auto set_down = [&queue] {
+        if (queue.at_end > 0)
+            --queue.at_end;
+    };
+    for_each_primary_uncycled(units_.at(index).primary, [&](sim::simulation_state::Order* order) {
+        const auto* entry = runtime_order(order);
+        if (entry == nullptr)
+            return;
+        const auto* target =
+            entry->attack.target ? entry->attack.target : entry->construction.target;
+        const bool target_aboard =
+            target != nullptr && oa::oa_unit_slot_from_ref(target->record.attach_parent) == index;
+        bool unloads = false;
+        switch (order->kind) {
+        case vtol_pickup_kind:
+        case ground_pickup_kind:
+            if (target == nullptr || target_aboard)
+                break;
+            if (!queue.loading)
+                queue.load_tick = order->issue_tick;
+            queue.loading = true;
+            if (queue.at_end < capacity)
+                ++queue.at_end;
+            break;
+        case vtol_unload_kind:
+            unloads = order->phase < air_set_down_phase;
+            break;
+        case ground_unload_kind:
+            unloads = order->phase < ground_set_down_phase || target == nullptr || target_aboard;
+            break;
+        case sim::ground_orders::vtol_landing_kind:
+            set_down(); // the pad takes the cargo over
+            break;
+        default:
+            break;
+        }
+        if (unloads) {
+            queue.unloading = true;
+            set_down();
+        }
+    });
+    return queue;
+}
+
+uint32_t Match::queued_cargo_count(uint16_t index) const {
+    return transport_queue(index).at_end;
+}
+
+sim::transport_groups::Transport Match::describe_transport(uint16_t index, bool queued) const {
+    constexpr uint32_t place_shift = 8; // 16.16 to 1/256 world units
+    const auto& record = match_unit(*this, index);
+    const auto queue = transport_queue(index);
+    const uint32_t capacity =
+        static_cast<uint8_t>(match_unit_def(*this, record).transport_capacity);
+    sim::transport_groups::Transport transport;
+    transport.unit = index;
+    transport.x = int32_t{record.position.x} >> place_shift;
+    transport.z = int32_t{record.position.z} >> place_shift;
+    transport.aboard = loaded_child_count(index);
+    transport.at_queue_end = queue.at_end;
+    transport.loading = queue.loading;
+    transport.unloading = queue.unloading;
+    transport.load_tick = queue.load_tick;
+    const bool room_now = transport.aboard < capacity;
+    transport.room = queued ? queue.at_end < capacity &&
+                                  (room_now || rules().transport.projected_capacity.enabled)
+                            : room_now;
+    if (queued)
+        visit_primary_queue(index, [&transport](const QueuedCommandView& order) {
+            if (order.destination[0] == 0 && order.destination[2] == 0)
+                return;
+            transport.x = order.destination[0] >> place_shift;
+            transport.z = order.destination[2] >> place_shift;
+        });
+    const auto& log = transport_orders_.log;
+    transport.load_given =
+        log.load_given(bridge_->runtime(record).transport_log, record.type_index);
+    const auto* cargo = oa::world_unit(&state(), record.attach_first_child);
+    for (std::size_t steps = 0; cargo != nullptr && steps < slots_.size(); ++steps) {
+        const auto number = log.pickup(bridge_->runtime(*cargo).transport_log, index);
+        if (number != 0 && (transport.first_pickup == 0 || number < transport.first_pickup))
+            transport.first_pickup = number;
+        cargo = oa::world_unit(&state(), cargo->attach_next);
+    }
+    return transport;
+}
+
+bool Match::pickup_queued(uint16_t transport, uint16_t cargo) const {
+    return find_queued_order(transport, vtol_pickup_kind, cargo, nullptr, false) != nullptr ||
+           find_queued_order(transport, ground_pickup_kind, cargo, nullptr, false) != nullptr;
+}
+
+bool Match::queued_load_fits(
+    uint16_t transport, uint16_t cargo, const sim::ground_orders::Point& click
+) const {
+    const auto capacity = static_cast<uint8_t>(
+        match_unit_def(*this, match_unit(*this, transport)).transport_capacity
+    );
+    return queued_cargo_count(transport) < capacity ||
+           find_queued_order(transport, vtol_pickup_kind, cargo, &click, false) != nullptr ||
+           find_queued_order(transport, ground_pickup_kind, cargo, &click, false) != nullptr;
 }
 
 void Match::issue_or_cancel_order(

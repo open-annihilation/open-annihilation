@@ -17,8 +17,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -201,6 +204,76 @@ class PictureCache {
 
     struct State;
     std::unique_ptr<State> state_;
+};
+
+/// The longer side of a map preview the Library keeps, in pixels.
+inline constexpr int32_t map_preview_side = 128;
+/// The most map previews kept at once. The one longest off the screen goes first.
+inline constexpr std::size_t most_map_previews = 128;
+
+/// The map previews of the Library's rows, for the main thread.
+///
+/// The worker fetches a listed map's preview beside the badges. An installed
+/// pack's own picture is read from its folder. Only the rows on the screen,
+/// and a few around them, ask.
+class MapPreviews {
+  public:
+
+    /// @param cache fetches the listed previews; it outlives this object
+    explicit MapPreviews(PictureCache& cache) : cache_(cache) {}
+
+    /// Returns what PictureCache::request_visible asks for the rows' previews.
+    ///
+    /// @param inputs the Library's rows, read during that call alone
+    /// @return the source; it reads this object
+    [[nodiscard]] ui::library::PictureSource source(const ui::library::Inputs& inputs);
+
+    /// Decodes previews that have arrived.
+    ///
+    /// @param most how many to decode this call
+    /// @return true when one more can be shown
+    bool decode(std::size_t most = pictures_per_job);
+
+    /// Copies the previews kept onto the maps, and takes away those let go.
+    ///
+    /// @param[in,out] inputs the Library's rows
+    void apply(ui::library::Inputs& inputs) const;
+
+  private:
+
+    /// One preview on its way.
+    struct Wanted {
+        std::string registry{};       ///< the registry that lists it; empty for a file
+        std::string key{};            ///< its address, or its file's path
+        std::filesystem::path file{}; ///< an installed pack's picture
+    };
+
+    /// One preview kept.
+    struct Kept {
+        ui::library::MapPicture picture{}; ///< its pixels; none for one that cannot be shown
+        uint64_t asked{};                  ///< larger was on the screen later
+    };
+
+    /// Asks for every preview of one row that is not kept.
+    void request(const ui::library::Entry& entry, bool lead);
+
+    /// Puts one preview in the list of those to decode, unless it is kept or in the list already.
+    ///
+    /// @param wanted the preview
+    /// @param lead true to fetch it before the others
+    void want(Wanted wanted, bool lead);
+
+    /// Finds a preview that is kept.
+    ///
+    /// @param key its address, or its file's path
+    /// @return its picture, or null while there is none to show
+    [[nodiscard]] const ui::library::MapPicture* find(const std::string& key) const;
+
+    PictureCache& cache_;
+    const ui::library::Inputs* inputs_{};
+    std::vector<Wanted> wanted_;
+    std::map<std::string, Kept, std::less<>> kept_;
+    uint64_t asked_{};
 };
 
 } // namespace oa::app::content

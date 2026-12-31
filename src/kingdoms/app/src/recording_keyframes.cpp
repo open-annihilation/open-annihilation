@@ -235,7 +235,7 @@ std::string play_demo_jumps(Runtime& runtime) {
     std::ranges::sort(seeks, [](const RecordingSeek& earlier, const RecordingSeek& later) {
         return earlier.from < later.from;
     });
-    auto battle = begin_battle(runtime.options, true, live_pace(runtime), runtime.ui_rules);
+    auto battle = begin_played_battle(runtime, true);
     battle->recording_keyframes = armed_keyframes({});
     if (const auto problem = load_recorded_battle(runtime, *battle); !problem.empty())
         return problem;

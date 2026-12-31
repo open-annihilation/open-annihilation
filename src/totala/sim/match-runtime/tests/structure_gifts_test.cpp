@@ -7,7 +7,7 @@
 #include "combat_fixture.hpp"
 
 #include "oa/sim/match_runtime/rule_state.hpp"
-#include "oa/sim/match_runtime/structure_gifts.hpp"
+#include "oa/sim/structure_gifts.hpp"
 
 #include <array>
 #include <cstdint>
@@ -18,6 +18,7 @@
 namespace {
 
 using namespace combat_fixture;
+namespace gifts = oa::sim::structure_gifts;
 namespace runtime = oa::sim::match_runtime;
 
 /// The rules with the gift rate limit on at its usual values.
@@ -30,58 +31,58 @@ oa::data::match_rules::MatchRules gift_rules() {
 }
 
 void window_and_batches() {
-    runtime::StructureGiftState state{};
-    runtime::note_structure_gift(state, 100, 4);
-    runtime::note_structure_gift(state, 150, 0); // nothing went: nothing remembered
-    runtime::note_structure_gift(state, 200, 3);
-    CHECK(state.run_count == 2 && runtime::recent_structure_gifts(state) == 7);
+    gifts::StructureGiftState state{};
+    gifts::note_structure_gift(state, 100, 4);
+    gifts::note_structure_gift(state, 150, 0); // nothing went: nothing remembered
+    gifts::note_structure_gift(state, 200, 3);
+    CHECK(state.run_count == 2 && gifts::recent_structure_gifts(state) == 7);
     // A gift leaves the window once the window's length has passed.
-    runtime::prune_structure_gifts(state, 999, 900);
-    CHECK(runtime::recent_structure_gifts(state) == 7);
-    runtime::prune_structure_gifts(state, 1000, 900);
-    CHECK(state.run_count == 1 && runtime::recent_structure_gifts(state) == 3);
-    runtime::prune_structure_gifts(state, 1100, 900);
+    gifts::prune_structure_gifts(state, 999, 900);
+    CHECK(gifts::recent_structure_gifts(state) == 7);
+    gifts::prune_structure_gifts(state, 1000, 900);
+    CHECK(state.run_count == 1 && gifts::recent_structure_gifts(state) == 3);
+    gifts::prune_structure_gifts(state, 1100, 900);
     CHECK(state.run_count == 0);
 
     // A full memory folds its oldest gift into the next.
-    for (uint32_t i = 0; i < runtime::structure_gift_run_capacity + 1; ++i)
-        runtime::note_structure_gift(state, i, 1);
-    CHECK(state.run_count == runtime::structure_gift_run_capacity);
-    CHECK(runtime::recent_structure_gifts(state) == runtime::structure_gift_run_capacity + 1);
+    for (uint32_t i = 0; i < gifts::structure_gift_run_capacity + 1; ++i)
+        gifts::note_structure_gift(state, i, 1);
+    CHECK(state.run_count == gifts::structure_gift_run_capacity);
+    CHECK(gifts::recent_structure_gifts(state) == gifts::structure_gift_run_capacity + 1);
     CHECK(state.runs[0].tick == 1 && state.runs[0].count == 2);
     state = {};
 
     // Batches wait until their due tick, earliest first.
-    const std::array<runtime::StructureGift, 2> first{{{5, 1, 0, 1}, {6, 1, 0, 1}}};
-    const std::array<runtime::StructureGift, 1> second{{{7, 2, 0, 2}}};
-    CHECK(runtime::defer_structure_gifts(state, 900, first) == 2);
-    CHECK(runtime::defer_structure_gifts(state, 950, second) == 1);
-    std::array<runtime::StructureGift, runtime::structure_gift_capacity> taken{};
-    CHECK(runtime::take_due_structure_gifts(state, 899, taken) == 0);
-    CHECK(runtime::take_due_structure_gifts(state, 900, taken) == 2);
+    const std::array<gifts::StructureGift, 2> first{{{5, 1, 0, 1}, {6, 1, 0, 1}}};
+    const std::array<gifts::StructureGift, 1> second{{{7, 2, 0, 2}}};
+    CHECK(gifts::defer_structure_gifts(state, 900, first) == 2);
+    CHECK(gifts::defer_structure_gifts(state, 950, second) == 1);
+    std::array<gifts::StructureGift, gifts::structure_gift_capacity> taken{};
+    CHECK(gifts::take_due_structure_gifts(state, 899, taken) == 0);
+    CHECK(gifts::take_due_structure_gifts(state, 900, taken) == 2);
     CHECK(taken[0].unit == 5 && taken[1].unit == 6 && taken[1].recipient == 1);
-    CHECK(runtime::take_due_structure_gifts(state, 900, taken) == 0);
+    CHECK(gifts::take_due_structure_gifts(state, 900, taken) == 0);
 
     // The encoding keeps the window and the waiting batches, and refuses a
     // state that does not hold together.
-    runtime::note_structure_gift(state, 40, 9);
-    const auto bytes = runtime::encode_structure_gifts(state);
+    gifts::note_structure_gift(state, 40, 9);
+    const auto bytes = gifts::encode_structure_gifts(state);
     CHECK(bytes.size() == 8 + 8 + 8 + 6);
     const std::vector<uint8_t> saved(bytes.begin(), bytes.end());
-    runtime::StructureGiftState read{};
-    CHECK(runtime::decode_structure_gifts(read, saved));
+    gifts::StructureGiftState read{};
+    CHECK(gifts::decode_structure_gifts(read, saved));
     CHECK(read.run_count == 1 && read.runs[0].tick == 40 && read.runs[0].count == 9);
     CHECK(read.batch_count == 1 && read.batches[0].due_tick == 950 && read.batches[0].count == 1);
     CHECK(read.waiting_count == 1 && read.waiting[0].unit == 7 && read.waiting[0].type == 2);
     CHECK(read.waiting[0].recipient == 2);
     std::vector<uint8_t> short_bytes(saved.begin(), saved.end() - 1);
-    CHECK(!runtime::decode_structure_gifts(read, short_bytes));
+    CHECK(!gifts::decode_structure_gifts(read, short_bytes));
     std::vector<uint8_t> wrong_count = saved;
     wrong_count[8 + 8 + 4] = 2; // the batch claims two structures
-    CHECK(!runtime::decode_structure_gifts(read, wrong_count));
+    CHECK(!gifts::decode_structure_gifts(read, wrong_count));
     CHECK(read.run_count == 1 && read.waiting_count == 1);
     const std::array<uint8_t, 8> empty{};
-    CHECK(runtime::decode_structure_gifts(read, empty));
+    CHECK(gifts::decode_structure_gifts(read, empty));
     CHECK(read.run_count == 0 && read.batch_count == 0 && read.waiting_count == 0);
     std::cout << "window and batches passed\n";
 }
@@ -112,7 +113,7 @@ struct GiftMatch {
     ///
     /// @param units their slots
     /// @return what became of the structures
-    runtime::ShareGiftOutcome give(std::span<const uint16_t> units) {
+    gifts::ShareGiftOutcome give(std::span<const uint16_t> units) {
         f.match->begin_share_gift();
         for (const auto unit : units)
             f.match->share_gift_unit(unit, 1);

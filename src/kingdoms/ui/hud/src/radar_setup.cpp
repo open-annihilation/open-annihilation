@@ -197,7 +197,9 @@ void render_size_radar_pictures(const KingdomsGame& game, Radar& radar, const Ra
     if (!setup.picture)
         not_implemented("radar picture lookup");
     const auto& display = setup.display;
-    RadarMinimapContext minimap_context{&game, &radar, &display, setup.picture, display.context};
+    RadarMinimapContext minimap_context{
+        &game, &radar, &display, setup.picture, display.context, setup.redrawn
+    };
     const auto minimap_source = radar_minimap_source(minimap_context);
     auto& picture = image(display, radar.picture_surface);
     const auto fit = blit_radar_picture(game, panel, picture, minimap_source, setup);

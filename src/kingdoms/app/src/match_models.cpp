@@ -705,6 +705,14 @@ void bind_models(Setup& setup) {
             path
         );
     };
+    hooks.empty_geometry = [](void* owner, std::string_view name) {
+        auto& state = match(owner);
+        *state.report << "objects3d/" << name
+                      << ".3do is missing or cannot be read, so it is not drawn.\n";
+        return present::model::empty_unit_geometry(
+            state.game, state.geometry, state.textures, state.profile.rules, name
+        );
+    };
     hooks.height = [](void* owner, oa_ref32 root) {
         return present::model::render_max_piece_extent(match(owner).geometry, root);
     };

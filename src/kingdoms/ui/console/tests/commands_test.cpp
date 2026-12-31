@@ -2529,7 +2529,57 @@ void check_keys() {
 }
 } // namespace
 
+// Under sharing.give-commands the player is a name, the start of one or a slot, and the command
+// answers. Seat 1 is an ally on another machine, whose store is not known here.
+void check_named_gifts() {
+    oa::data::match_rules::MatchRules rules{};
+    rules.sharing.give_commands.enabled = true;
+    Fixture f;
+    f.state.rules = &rules;
+    f.interface_options.max_text_lines = 5;
+    f.game.match_phase = 3;
+    KingdomsPlayerPool pools[10]{};
+    f.state.pools = pools;
+    const char* names[]{"Me", "Big Bob", "Bill", "Enemy"};
+    for (uint8_t i = 0; i < std::size(names); ++i) {
+        auto& seat = f.game.players[i];
+        seat.occupied = 1;
+        seat.status = i == 0 ? 1 : i == 1 ? 3 : 2;
+        seat.index = i;
+        seat.float_object = i + 1u;
+        std::snprintf(seat.name, sizeof seat.name, "%s", names[i]);
+        if (i != 3)
+            seat.allied[0] = f.game.players[0].allied[i] = 1;
+    }
+    pools[0].level = 400;
+    pools[2].cap = 50;
+    f.state.sharing.context = &f.log;
+    f.state.sharing.net_send_shared_resource =
+        [](void* p, uint8_t from, uint8_t to, float value, uint8_t) {
+            log_of(p).values = {from, to, std::bit_cast<uint32_t>(value)};
+        };
+    const auto said = [&](const char* text) {
+        f.game.ring_read = f.game.ring_write;
+        console_give_mana(f.state, parse(text));
+        const auto last =
+            (f.game.ring_write + OA_KINGDOMS_MESSAGE_COUNT - 1) % OA_KINGDOMS_MESSAGE_COUNT;
+        return std::string(f.game.messages[last].text);
+    };
+    OA_CHECK(said("GiveMana big bob 70") == "Gave 70 mana to Big Bob.");
+    OA_CHECK(f.log.values.size() == 3 && f.log.values[1] == 1);
+    OA_CHECK(said("GiveMana bil 100") == "Gave 50 mana to Bill.");
+    OA_CHECK(pools[0].level == 280 && pools[2].level == 50);
+    OA_CHECK(said("GiveMana 2 5") == "Bill has no room for more mana.");
+    OA_CHECK(said("GiveMana b 5") == "More than one player's name begins with \"b\".");
+    OA_CHECK(said("GiveMana nobody 5") == "No player matches \"nobody\".");
+    OA_CHECK(said("GiveMana enemy 5") == "You can only give to allies.");
+    OA_CHECK(said("GiveMana me 5") == "You cannot give mana to yourself.");
+    OA_CHECK(said("GiveMana 1 -5") == "The amount must be a whole number of at least 1.");
+    OA_CHECK(said("GiveMana 1") == "Usage: +givemana <player> <amount>");
+}
+
 int main() {
+    check_named_gifts();
     check_tokens();
     check_table();
     check_scripts();

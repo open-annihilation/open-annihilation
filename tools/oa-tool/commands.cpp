@@ -634,12 +634,14 @@ const Command command_table[] = {
         "FOLDER[=KEY] is one more target, after the base game ta-3.1c. The key is the text "
         "after the last =, or the folder's catalogue origin as id@release, or the profile's id "
         "when that folder has no release. maps lists each map. compatible holds ta-3.1c and "
-        "then each mod, and failures holds the targets that do not fit. --json prints one JSON "
+        "then each mod, and failures holds the targets that do not fit. A Kingdoms map pack "
+        "needs a Kingdoms install and takes no --mod: its rows are kingdoms and, when the folder "
+        "holds The Iron Plague, kingdoms+iron-plague. --json prints one JSON "
         "object; otherwise each fact is a key: value line, then one line per map and target, "
         "and the last line is result: ok or result: refused. --accept-unimplemented-hacks "
         "accepts a hack this build does not carry out yet. Exit 0 when the package would be "
-        "installed, 1 when it would be refused or a map does not fit ta-3.1c. A mod that does "
-        "not fit leaves that exit code unchanged.",
+        "installed, 1 when it would be refused or a map does not fit ta-3.1c, or a Kingdoms "
+        "row it has to fit. A mod that does not fit leaves that exit code unchanged.",
         1,
         any_count,
         run_check,
@@ -793,6 +795,23 @@ const Command command_table[] = {
         1,
         1,
         run_tnt_describe,
+        {},
+    },
+    {
+        "kingdoms-mod",
+        "FOLDER --game-dir DIR [--side FILE]... [--ai FILE]...",
+        "Ready a folder of community files as a Kingdoms mod.",
+        "Writes an empty Kingdoms.key into FOLDER, so the game mounts the folder's archives "
+        "without checking their signatures. --side adds every [SIDEn] section of FILE to the "
+        "end of the side list, numbered on from its last side, and --ai adds FILE to the end "
+        "of ai/default.txt, which tells a computer player what to build. Each list starts from "
+        "the loose one in FOLDER, or from the game's, and is written into FOLDER. A side whose "
+        "name is in the list already, more than 16 sides, and a side whose commander no file "
+        "holds are refused. --game-dir is the Kingdoms folder. Run oa-tool pack on FOLDER "
+        "afterwards.",
+        1,
+        any_count,
+        run_kingdoms_mod,
         {},
     },
 };

@@ -99,6 +99,16 @@ void recorder_standard_base(RecorderBase& base) noexcept;
 /// @return "Erroneous number of possible buildings", "Erroneous base file1" to "...5", or empty for read
 [[nodiscard]] const char* recorder_base_read_text(RecorderBaseRead outcome) noexcept;
 
+/// The kinds of version report a player can ask every machine for, from the
+/// private channel's first report request.
+inline constexpr std::size_t version_report_kinds = 5;
+
+/// The rules archive a machine names in its version reports.
+struct VersionArchive {
+    char name[40]{}; ///< its file name; empty for none
+    uint32_t crc{};  ///< the CRC-32 of the whole file
+};
+
 /// The recorder's state of one session.
 struct RecorderSession {
     RecorderHostOptions options{}; ///< as the host set them
@@ -134,6 +144,10 @@ struct RecorderSession {
     bool watchers_ready{};      ///< after .votego or .forcego, watchers count as ready
     /// The lines this machine answers .report with, such as "*** Name uses Program 1.0".
     char program[48]{};
+    /// The archive this machine names in its version reports (network.version-reports).
+    VersionArchive archive{};
+    /// When each kind of version report was last given, in connection time plus 1; 0 for never.
+    uint32_t version_report_time[version_report_kinds]{};
     RecorderBase base{}; ///< the prebuilt base the host offers (.base)
 };
 
@@ -201,5 +215,35 @@ void recorder_speed_range(
 bool recorder_apply_host_command(
     RecorderSession& session, const RecorderCommandLine& line
 ) noexcept;
+
+/// Writes the line a machine answers a version report request with (network.version-reports).
+///
+/// Every line names Open Annihilation, whatever part of another program was
+/// asked about: the archive's own request names the archive too, and the
+/// request for everything both.
+///
+/// @param session the session, which holds the program's line and the archive
+/// @param player the answering player's name
+/// @param request the private channel's request, 3 to 7
+/// @param[out] out the line, NUL-terminated and cut between whole characters
+/// @param capacity the bytes out has room for
+/// @return false for another request, or with nothing to name
+[[nodiscard]] bool version_report_line(
+    const RecorderSession& session,
+    std::string_view player,
+    uint8_t request,
+    char* out,
+    std::size_t capacity
+) noexcept;
+
+/// Tells whether a version report may be given now, and notes that it is: each kind at most once a
+/// second.
+///
+/// @param[in,out] session the session
+/// @param request the private channel's request, 3 to 7
+/// @param now connection time, 30 to the second
+/// @return true when the report is due
+[[nodiscard]] bool
+version_report_due(RecorderSession& session, uint8_t request, uint32_t now) noexcept;
 
 } // namespace oa::netgame

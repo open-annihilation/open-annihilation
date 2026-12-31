@@ -9,6 +9,12 @@ a brain draws over the battlefield. You can pause the match where your
 brain asks, edit its code, reload it between two ticks, and play the match
 again to any tick it has passed.
 
+It plays in both games: Total Annihilation, and Total Annihilation:
+Kingdoms, where the setup, the panels, the editor, the keys and the loop
+are the same. What Kingdoms shows of its own, and the few things it does
+otherwise, are [In Kingdoms](#10-in-kingdoms), with Classic Kingdoms as
+its worked example.
+
 Brain Lab runs only on your own machine. Nothing in it reaches another
 player, and what you watch never changes how the match plays. The format
 of a brain is [the OABrain standard](oabrain-standard.md), and how to
@@ -28,6 +34,7 @@ in an ordinary game is [Playing with brains](../playing-with-brains.md).
 - [7. Packaging and publishing](#7-packaging-and-publishing)
 - [8. Troubleshooting](#8-troubleshooting)
 - [9. What Brain Lab does not do](#9-what-brain-lab-does-not-do)
+- [10. In Kingdoms](#10-in-kingdoms)
 
 ## 1. Getting started
 
@@ -1161,3 +1168,127 @@ traceback.
 - The setup screen has no seed, time limit, end rule or series of
   matches; a setup file has the first three.
 - A Brain Lab match cannot be saved, and runs only on this machine.
+
+## 10. In Kingdoms
+
+**Open in Brain Lab** is on every brain in Kingdoms' Library too, the
+built-in computer player included. The setup opens with Kingdoms' maps,
+its sides and up to eight seats. Everything above holds, with these
+differences.
+
+![Brain Lab in Kingdoms at 1600 by 900: My Brain against the built-in player. A yellow ring the brain draws lies round its monarch, light blue lines run to where it sends its swordsmen, the console lists its orders, the timeline has graphs for mana, units and instructions, and the inspector at the right shows the monarch's mana, chosen weapon and three weapons.](../images/brain-lab/kingdoms.png)
+
+*A brain's match in Kingdoms, with its monarch in the unit inspector.*
+
+### The setup and the match
+
+- **Seats and teams.** From 2 to 8 seats, on **No team** or **Team 1** to
+  **Team 4**, the four alliances a battle has.
+- **Levels.** Kingdoms has one built-in computer player and no
+  difficulty, so the picker offers it once, and a brain's difficulty is
+  only its own word.
+- **Rules.** The match plays with the options of your last skirmish, and
+  with no mutators.
+- **Start positions, `--seed` and the end** work as in section 1. The
+  setup is opened from the Library; there is no `--brain-lab` setup file
+  and no headless report for Kingdoms.
+- **Saving.** Brain Lab matches are neither saved nor recorded. The save
+  and load keys say "A Brain Lab battle cannot be saved or loaded. Use
+  replay in its panels to go back to a moment."
+- **The whole map** shows the map uncovered and every unit on it. A
+  seat's view shows that seat's own fog, its mana in the game's bar and
+  its monarch.
+
+### The seat bar and the timeline
+
+Kingdoms has one store, so one column and one graph, **Mana**, stands in
+place of **Metal** and **Energy**, and **Army** counts mana.
+
+**Orders**, the console's orders and the inspector's **Orders given** hold
+the orders a brain gives its units through `me` and its units. The
+built-in player's, and those a brain gives through the `kingdoms` calls as
+Classic Kingdoms does, are not counted or listed.
+
+### The unit inspector
+
+A Kingdoms unit's first part has its owner, health, position, stance and
+flags as above, and then what only Kingdoms has:
+
+| Row | What it shows |
+| --- | --- |
+| **Mana** | The caster's own mana and the most it holds, for a unit that has any. |
+| **Veteran level**, **Experience** | Its level, and the experience it has gathered. |
+| **Kills** | The units it has killed. |
+| **Attack**, **Armour** | What its level and the spells on it multiply its attack and its armour by, once that is not 1. |
+| **Weapon chosen** | The weapon it is told to use, for a unit that has a choice. |
+| **Mind-controlled** | "taken from seat" and the seat it began with, for a unit another seat has converted. |
+
+Its **Flags** add monarch, god and dragon, paralysed, turned to stone and
+frozen, and cannot be turned to stone or cannot be frozen for the units
+those spells pass by. The build a unit is on shows in its **Order queue**
+whether the builder is a building or, as every Zhon builder is, a unit in
+the field.
+
+### The worked example: Classic Kingdoms
+
+[Classic Kingdoms](../../brains/classic-kingdoms/README.md) is the
+engine's own Kingdoms player written in Lua, so it is the brain to take
+apart first. This makes it draw what it is thinking: where each of its
+squads stands, whom each strike squad is after, and the sacred stone each
+builder squad has claimed.
+
+1. In the main menu open the Library, choose **Brains**, then **Classic
+   Kingdoms**, then **Open in Brain Lab**. Choose a map and press
+   **Start**.
+2. Press **Tab** for seat 1's view, and let it play a minute or so until
+   it has squads. **K** pauses.
+3. Press **E**. The editor copies the brain to
+   `Brains/Workbench/classic-kingdoms` and opens `brain.lua`. A copy
+   keeps the `kingdoms` calls and the draws of the match's set-up that
+   the installed brain has, so it plays on as the same player.
+4. Above `function hooks.onTick(tick)` type:
+
+   ```lua
+   local function draw_squads()
+       for number = rules.builder_first, rules.gathered_squad do
+           local x, _, z = squads.position(number)
+           if x and kingdoms.squad.size(number) > 0 then
+               local at = { x = x // 65536, z = z // 65536 }
+               brain.debug.circle(at, 60, 0xffe080)
+               brain.debug.text(at, "squad " .. number, 0xffe080)
+               local target = kingdoms.squad.value(number, rules.value_target) & 0xFFFF
+               if number > rules.builder_last and target ~= 0 then
+                   local unit = kingdoms.unit
+                   local to = { x = unit.x(target) // 65536, z = unit.z(target) // 65536 }
+                   brain.debug.line(at, to, 0xff6060)
+               end
+           end
+       end
+   end
+   ```
+
+   and at the end of `onTick`, after `picture.refresh(tick)`:
+
+   ```lua
+       draw_squads()
+   ```
+
+5. Press **Save**. The line under the lines says "Saved brain.lua.", or
+   names the line of a mistake.
+6. Press Escape, then **R**, and **K** to play on. The console has
+   "Reloaded at tick", and from the next turn each squad has a ring and
+   its number, with a red line from a strike squad to its target. A
+   builder squad's ring lies on the start or the sacred stone it has
+   claimed. The builder squads come first; strike squads need soldiers,
+   which take some minutes.
+7. To see how it came to that, type an earlier tick in **Run to tick**.
+   The match plays again from its start to that tick, with the reload
+   made again where you made it.
+
+The drawing changes nothing the brain decides: it makes no draw from the
+match's random stream and gives no order. To try a decision instead, open
+`lua/tasks/strike.lua` and change the `3` in `score` that divides the
+distance, or the `draw(900) + 150` ticks a squad without a target waits,
+save, reload, and watch the red lines. Once a copy decides something else
+it no longer matches the built-in player, which is what `--brain-shadow`
+is there to tell you.

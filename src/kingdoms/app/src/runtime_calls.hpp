@@ -150,6 +150,7 @@ struct MutatorListHold;
 namespace oa::kingdoms::app {
 
 struct RecordingKeyframes;
+struct BrainLabSeating;
 
 /// Returns the battle's frame, with the card's picture in it where the card
 /// drew the battle: what mixes with the frame, or keeps it, needs all of it.
@@ -401,6 +402,32 @@ void bind_adventure(Runtime& runtime);
 /// Loads the displayed chapter and its orders together.
 bool show_chapter(Runtime& runtime);
 
+// Defined in runtime_campaign_packs.cpp.
+
+/// Reads the installed campaigns and shows their tables to the book.
+void open_campaign_packs(Runtime& runtime);
+
+/// Takes the installed campaigns' files away when the book closes.
+void close_campaign_packs(Runtime& runtime);
+
+/// Shows an installed campaign's files. A book of the game's own needs none.
+/// @param table the book's file
+/// @return why the campaign cannot be played, for the player; empty when it can
+[[nodiscard]] std::string show_campaign_pack(Runtime& runtime, std::string_view table);
+
+/// @param table a book's file
+/// @return an installed campaign's title, empty for a book of the game's own
+[[nodiscard]] std::string campaign_pack_title(const Runtime& runtime, std::string_view table);
+
+/// Lays an installed campaign's picture over the open book's chapter picture.
+/// @param book the book's panel
+/// @param[in,out] frame the frame the panel is drawn in
+void draw_campaign_picture(Runtime& runtime, const campaign::Widget& book, Frame& frame);
+
+/// @return the closing text of an installed campaign whose last chapter was just won,
+/// empty otherwise
+[[nodiscard]] std::string campaign_closing(const Runtime& runtime);
+
 /// Plays one of the campaign's films over the whole screen, with the menu's
 /// music held. A film the installation lacks is passed over.
 /// @param path installed movie name, null or empty for none
@@ -567,6 +594,12 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event);
 /// @param runtime the running session
 /// @return the mod; an empty id for the original game
 [[nodiscard]] oa::ui::library::PlayedMod listed_mod(const Runtime& runtime);
+
+/// Reads the folder of installed brains again, for a brain picker that opens
+/// away from a battle room.
+///
+/// @param[in,out] runtime the running session
+void list_brains_again(Runtime& runtime);
 
 /// The battle rooms whose setup can be changed.
 enum class BattleRoom : uint8_t {
@@ -742,6 +775,23 @@ bool start_skirmish(Runtime& runtime);
 /// Offers to forget the mutators of an interrupted game at the first menu.
 /// @param[in,out] runtime the running session
 void offer_mutator_crash(Runtime& runtime);
+
+/// Starts a battle that nobody plays, without mutators, and shows it.
+///
+/// The map must be mounted when it is a pack's. The run's seed is the match's.
+/// @param[in,out] runtime the run, with no battle
+/// @param room the map, the rules and the seats, every one a computer player's
+/// @param step plays the ticks of a frame (LiveBattle::Watcher::step)
+/// @param context passed to `step`
+/// @param brains what the seats' brains are seated with; it outlives the battle
+/// @return empty when the battle shows, or why it did not start
+[[nodiscard]] std::string start_watched_battle(
+    Runtime& runtime,
+    std::shared_ptr<const ui::screens_skirmish::Battle> room,
+    bool (*step)(void* context, LiveBattle& battle, bool fixed),
+    void* context,
+    const BrainLabSeating& brains
+);
 
 /// Starts the current mission or skirmish again with its original mutators.
 ///
@@ -922,14 +972,39 @@ void write_game_options(
 ///     the plain game's
 [[nodiscard]] std::string overrides_profile_id(const Runtime& runtime);
 
-/// Puts the view's standard hacks in effect: the played profile's, with the player's own
-/// changes over them while Developer Mode is on. A running battle follows.
+/// Puts the standard hacks in effect: the played profile's, with the player's own changes over
+/// them while Developer Mode is on. A running battle follows the hacks of the view. Those that
+/// change its rules wait in Runtime::latest_profile for the next battle. A change that does not
+/// fit is left out, and the log says why.
 ///
 /// @param[in,out] runtime the run
 /// @param settings the settings in effect
 void apply_hack_overrides(
     Runtime& runtime, const oa::ui::engine_settings::EngineSettings& settings
 );
+
+/// Makes the profile with the player's latest changes the one that is played. Call it as a room
+/// or a battle opens, never while one is open, since both keep to the rules they began with.
+///
+/// @param[in,out] runtime the run
+void play_latest_profile(Runtime& runtime);
+
+/// Makes the battle of one machine that is about to load, with the player's latest changes of
+/// the standard hacks.
+///
+/// @param[in,out] runtime the run
+/// @param external_saves whether the save and load choosers belong to the shell
+/// @return the battle, not loaded yet
+[[nodiscard]] std::shared_ptr<LiveBattle>
+begin_played_battle(Runtime& runtime, bool external_saves);
+
+/// Makes the battle of an open room that is about to load. It plays by the profile the room was
+/// opened with, which its machines agreed on.
+///
+/// @param[in,out] runtime the run
+/// @param external_saves whether the save and load choosers belong to the shell
+/// @return the battle, not loaded yet
+[[nodiscard]] std::shared_ptr<LiveBattle> begin_room_battle(Runtime& runtime, bool external_saves);
 
 /// Keep the live session and the saved profile on the same sound, mouse and cursor choices.
 void set_game_options(
@@ -1624,6 +1699,11 @@ void open_endpoint(Runtime& runtime);
 /// @param[in,out] runtime the running session
 /// @param stage the stage
 void serve_endpoint(Runtime& runtime, oa::app::FrameStage stage);
+
+/// The format this machine names computer players from (setup.ai-player-name-format).
+/// @param runtime the running game
+/// @return the played profile's format, or empty for the installed names
+[[nodiscard]] std::string computer_name_format(const Runtime& runtime);
 
 } // namespace runtime_calls
 

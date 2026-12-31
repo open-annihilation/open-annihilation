@@ -199,6 +199,14 @@ console::Console* Runtime::match_console() {
                                           runtime->match_local_player_, metal, percent
                                       );
         };
+        host.set_share_percent = [](void* context, bool metal, int32_t percent) {
+            auto* runtime = runtime_of(context);
+            return runtime->match_ && runtime->match_->set_share_threshold_percent(
+                                          runtime->match_local_player_,
+                                          metal,
+                                          percent < 0 ? std::nullopt : std::optional{percent}
+                                      );
+        };
         host.transfer_energy = [](void* context, uint8_t from, uint8_t to, float amount) {
             runtime_of(context)->console_give(from, to, amount, false);
         };

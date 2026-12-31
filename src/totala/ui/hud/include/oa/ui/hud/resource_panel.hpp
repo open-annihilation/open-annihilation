@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/ui/hud/shared_views.hpp"
+#include "oa/ui/resource_figures.hpp"
 
 #include "oa/core/world.h"
 
@@ -23,7 +24,7 @@ namespace oa::ui::hud {
 inline constexpr int32_t kResourcePanelWidth = 210;
 inline constexpr int32_t kResourcePanelRowHeight = 30;
 /// Pixels of a full storage bar, which shows at most one less.
-inline constexpr int32_t kResourcePanelBarWidth = 100;
+inline constexpr int32_t kResourcePanelBarWidth = resource_figures::bar_width;
 /// The panel's first place: this far down, against the right edge.
 inline constexpr int32_t kResourcePanelFirstY = 50;
 /// Player slots the panel can list: 1 to 9. Slot 0 stands for the
@@ -52,6 +53,26 @@ inline constexpr uint8_t kResourcePanelLockFlash = 0x20;
 /// Text of the row that returns a watcher to their own view.
 inline constexpr const char* kResourcePanelOwnViewRow = "My Original Camera";
 
+/// The enhanced style's width and its columns: the stored amount over its
+/// storage, the bar, and the produced and requested rates.
+inline constexpr int32_t kEnhancedPanelWidth = 300;
+inline constexpr int32_t kEnhancedPanelNameX = 16;
+inline constexpr int32_t kEnhancedPanelBarX = 100;
+inline constexpr int32_t kEnhancedPanelProducedX = 208;
+inline constexpr int32_t kEnhancedPanelRequestedX = 256;
+/// Its colours: white names, green production and red requests.
+inline constexpr uint8_t kEnhancedPanelNameColor = 0xff;
+inline constexpr uint8_t kEnhancedPanelProducedColor = 0xea;
+inline constexpr uint8_t kEnhancedPanelRequestedColor = 0xf9;
+
+/// What each row of the panel shows (ui.resource-panel's style).
+enum class ResourcePanelStyle : uint8_t {
+    classic, ///< stored amounts, bars and incomes
+    /// The storage and the requested rates too, with the name in white over
+    /// a line in the player's colour.
+    enhanced,
+};
+
 /// How the panel's background is drawn (the player's choice).
 enum class ResourcePanelBackground : uint8_t {
     none,  ///< no background; the bars get black edges
@@ -69,6 +90,7 @@ struct ResourcePanel {
     int32_t drag_y{};
     uint8_t flash{kResourcePanelLockColor}; ///< the locked-on row's colour this draw
     ResourcePanelBackground background{};
+    ResourcePanelStyle style{};
     /// The slot whose view a watcher shows, 0 for their own.
     uint8_t viewed_slot{};
     /// The slot whose camera a watcher's camera follows, 0 for none.
@@ -77,12 +99,14 @@ struct ResourcePanel {
 
 /// What one row shows of its player's economy.
 struct ResourcePanelFigures {
-    float metal{};          ///< stored metal
-    float metal_storage{};  ///< metal storage
-    float metal_income{};   ///< metal produced per settlement
-    float energy{};         ///< stored energy
-    float energy_storage{}; ///< energy storage
-    float energy_income{};  ///< energy produced per settlement
+    float metal{};            ///< stored metal
+    float metal_storage{};    ///< metal storage
+    float metal_income{};     ///< metal produced per settlement
+    float energy{};           ///< stored energy
+    float energy_storage{};   ///< energy storage
+    float energy_income{};    ///< energy produced per settlement
+    float metal_requested{};  ///< metal asked for per settlement
+    float energy_requested{}; ///< energy asked for per settlement
 };
 
 /// The players a panel lists, in the order it lists them.
@@ -125,9 +149,15 @@ struct ResourcePanelSeat {
 /// @param world players
 /// @param watching the local player watches (local_player_watches)
 /// @param shared what other machines report
+/// @param allied_computers a computer player that is in a mutual alliance
+///        with the local player is listed too
 /// @return the rows
-[[nodiscard]] ResourcePanelRows
-resource_panel_rows(const World& world, bool watching, const SharedPlayerViews& shared) noexcept;
+[[nodiscard]] ResourcePanelRows resource_panel_rows(
+    const World& world,
+    bool watching,
+    const SharedPlayerViews& shared,
+    bool allied_computers = false
+) noexcept;
 
 /// Lists a replay's players: one row per seat, in the order given, at most
 /// OA_PLAYER_COUNT, with no own-view row. A seat whose stored resources the
@@ -141,29 +171,9 @@ resource_panel_rows(const World& world, bool watching, const SharedPlayerViews& 
 [[nodiscard]] ResourcePanelRows
 resource_panel_seat_rows(const World& world, std::span<const ResourcePanelSeat> seats) noexcept;
 
-/// Formats a stored amount: whole below 10000, thousands to one decimal
-/// with a K below 100000, whole thousands with a K from there.
-///
-/// @param[out] out destination
-/// @param size bytes of `out`
-/// @param amount the amount
-void format_panel_amount(char* out, std::size_t size, float amount);
-
-/// Returns the filled pixels of a storage bar: the stored share of the
-/// capacity of 100 pixels, truncated, at most 99; none for no capacity.
-///
-/// @param stored the stored amount
-/// @param capacity the storage capacity
-/// @return the pixels, 0 to 99
-[[nodiscard]] int32_t panel_bar_pixels(float stored, float capacity) noexcept;
-
-/// Formats an income: metal to one decimal, energy whole, both with a plus.
-///
-/// @param[out] out destination
-/// @param size bytes of `out`
-/// @param income the income
-/// @param metal true for metal
-void format_panel_income(char* out, std::size_t size, float income, bool metal);
+using resource_figures::format_panel_amount;
+using resource_figures::format_panel_income;
+using resource_figures::panel_bar_pixels;
 
 /// Drawing services of the panel, in source pixels.
 struct ResourcePanelSink {
@@ -171,6 +181,14 @@ struct ResourcePanelSink {
     void (*fill)(void* user, int32_t x, int32_t y, int32_t width, int32_t height, uint8_t color){};
     void (*text)(void* user, int32_t x, int32_t y, const char* text, uint8_t color){};
 };
+
+/// Returns the panel's width.
+///
+/// @param style what each row shows
+/// @return pixels
+[[nodiscard]] constexpr int32_t resource_panel_width(ResourcePanelStyle style) noexcept {
+    return style == ResourcePanelStyle::enhanced ? kEnhancedPanelWidth : kResourcePanelWidth;
+}
 
 /// Returns the panel's height for its rows.
 ///
@@ -190,6 +208,48 @@ struct ResourcePanelSink {
 void draw_resource_panel(
     const World& world,
     ResourcePanel& panel,
+    const ResourcePanelRows& rows,
+    const ResourcePanelSink& sink
+);
+
+/// What a replay's totals rank its players by.
+enum class ResourceTotal : uint8_t { metal, energy, units };
+
+/// Pixels across and down of a replay's totals: each ranking has a title and
+/// a line for each player.
+inline constexpr int32_t kResourceTotalsWidth = 260;
+inline constexpr int32_t kResourceTotalsLine = 12;
+
+/// Returns the height of a replay's three rankings.
+///
+/// @param players the players each ranks
+/// @return pixels, 0 without a player
+[[nodiscard]] int32_t resource_totals_height(uint8_t players) noexcept;
+
+/// Ranks players by a total, the largest first and the earlier row first
+/// among equals.
+///
+/// @param world the players: metal and energy produced since the match
+///        began, and the units each has now
+/// @param rows the players to rank
+/// @param by the total
+/// @return indices into `rows`, the first `rows.count` in use
+[[nodiscard]] std::array<uint8_t, OA_PLAYER_COUNT>
+rank_resource_total(const World& world, const ResourcePanelRows& rows, ResourceTotal by) noexcept;
+
+/// Draws a replay's totals: the metal and the energy each player has
+/// produced and the units each has now, ranked, each with a bar as long as
+/// its share of the largest.
+///
+/// @param world players
+/// @param x left edge
+/// @param y top edge
+/// @param rows the players, those who have left included
+/// @param sink drawing services
+void draw_resource_totals(
+    const World& world,
+    int32_t x,
+    int32_t y,
     const ResourcePanelRows& rows,
     const ResourcePanelSink& sink
 );

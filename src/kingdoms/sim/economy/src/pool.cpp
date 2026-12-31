@@ -111,7 +111,8 @@ void sim_transfer_seat_resource(
             amount = static_cast<float>(space);
         giver.level -= amount;
         receiver.level = amount + receiver.level;
-        receiver.total = static_cast<double>(amount) + receiver.total;
+        if (hooks.gifts_count)
+            receiver.total = static_cast<double>(amount) + receiver.total;
     }
     auto& charged = pool_of(pools, source);
     charged.requested = amount + charged.requested;

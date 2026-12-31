@@ -218,6 +218,9 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
     // A turn of the wheel ends a middle-click pan and does not zoom.
     if (event.type == SDL_EVENT_MOUSE_WHEEL && middle_pan_take(event))
         return;
+    // A menu's list, scroll bar or slider under the pointer.
+    if (event.type == SDL_EVENT_MOUSE_WHEEL && turn_menu_wheel(event))
+        return;
     if (event.type == SDL_EVENT_MOUSE_WHEEL && screen_ == Screen::match) {
         // The menus have nothing a turn moves, and the battle behind one
         // stays as it is. The megamap still closes beside the team menu it

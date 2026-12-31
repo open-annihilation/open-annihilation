@@ -38,7 +38,7 @@ held_program(std::shared_ptr<const formats::cob::CobProgram> program) {
 } // namespace
 
 SharedScriptProgram
-prepare_type_script(const std::shared_ptr<const formats::cob::CobProgram>& program) {
+prepare_type_script(const std::shared_ptr<const formats::cob::CobProgram>& program, bool hardened) {
     SharedScriptProgram made;
     if (!program) {
         made.vm_program = sim::script_vm::prepare_program({});
@@ -51,6 +51,10 @@ prepare_type_script(const std::shared_ptr<const formats::cob::CobProgram>& progr
     script_program.static_count = program->header.static_variable_count;
     script_program.piece_count = program->piece_names.size();
     script_program.owner = program;
+    script_program.hardened = hardened;
+    // The entry points follow the code in the file.
+    script_program.zero_after_code =
+        !program->entry_points.empty() && program->entry_points.front() == 0;
     made.vm_program = sim::script_vm::prepare_program(std::move(script_program));
     for (std::size_t index = 0; index < made.function_index.size(); ++index) {
         made.function_index[index] = named_script(

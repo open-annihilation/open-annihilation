@@ -35,6 +35,7 @@ struct MatchBinding {
     FullRecordProbe full_record_probe{};
     FeatureRecordLink
         features{}; // where the match's feature hooks send; filled by match_binding_install
+    bool applying_heard_damage{}; // a 0x0b record of another machine is being applied
 };
 
 /// Prepares a binding for a match without moving its unit ranges.

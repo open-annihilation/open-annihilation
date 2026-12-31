@@ -15,6 +15,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace oa::app::card_scene {
@@ -284,6 +285,25 @@ gw::ColourSet BattleStage::sprite_colours(oa::present::PictureUse use, uint8_t c
     return number;
 }
 
+namespace {
+
+/// Returns the part of an axis whose ground shows, which the fog must cover. A
+/// zoomed battlefield can end inside a map pixel, and that whole pixel counts.
+///
+/// @param first the first map pixel shown, from the fog's camera
+/// @param pixels the battlefield's screen pixels along the axis
+/// @param zoom screen pixels to a map pixel
+/// @param camera the map pixel the fog was built for
+/// @param map the map's size along the axis; 0 for one not known
+/// @return the first map pixel and the one past the last, from the fog's camera
+[[nodiscard]] std::pair<int32_t, int32_t>
+shown_ground(int32_t first, int32_t pixels, float zoom, int32_t camera, int32_t map) noexcept {
+    const int32_t end = first + static_cast<int32_t>(std::ceil(static_cast<float>(pixels) / zoom));
+    return {std::max(first, -camera), map > 0 ? std::min(end, map - camera) : end};
+}
+
+} // namespace
+
 void BattleStage::emit_shroud(const full::SpriteStageInputs& inputs, card::CardFrame& frame) {
     shroud_ = {};
     const auto& list = *inputs.list;
@@ -343,8 +363,29 @@ void BattleStage::emit_shroud(const full::SpriteStageInputs& inputs, card::CardF
         static_cast<int32_t>(std::lround(static_cast<double>(view.width) * view.scale)),
         static_cast<int32_t>(std::lround(static_cast<double>(view.height) * view.scale))
     };
+    const auto [left, right] = shown_ground(
+        view.camera_x + view.offset.x - list.fog.camera_x,
+        view.width,
+        view.zoom,
+        list.fog.camera_x,
+        list.shown_map_width
+    );
+    const auto [top, bottom] = shown_ground(
+        view.camera_y + view.offset.y - list.fog.camera_y,
+        view.height,
+        view.zoom,
+        list.fog.camera_y,
+        list.shown_map_height
+    );
     shroud_ = full_fog::append_shroud(
-        frame, list.fog, profile_->fog, list.view.clip, placement, pictures, view.target, &scissor
+        frame,
+        list.fog,
+        profile_->fog,
+        {left, top, right, bottom},
+        placement,
+        pictures,
+        view.target,
+        &scissor
     );
 }
 

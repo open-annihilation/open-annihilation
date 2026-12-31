@@ -398,6 +398,9 @@ uint32_t sim_local_has_no_enemy(const KingdomsGame& game) noexcept {
             continue;
         if (local.allied[seat] != 0)
             continue;
+        // Nobody has to beat the seat of the units no player owns.
+        if (game.players[seat].occupied != 0 && game.players[seat].units_live == 0)
+            continue;
         if (game.players[seat].unit_limit != 0)
             return 0;
     }

@@ -142,7 +142,12 @@ void SeatChat::hear_remote(
     const messages::ChatLineParts parts = messages::split_chat_line(line);
     if (messages::chat_words_command(parts.words))
         return;
-    if (broadcast) {
+    // While machines are shared a line to everyone comes once, addressed to the person here.
+    const bool everyone =
+        broadcast || (world.game.shared_machines != 0 && addressee < OA_PLAYER_COUNT &&
+                      !computer_seat(world.game.players[addressee]) && !parts.speaker.empty() &&
+                      parts.target.empty());
+    if (everyone) {
         for (uint8_t hearer = 0; hearer < OA_PLAYER_COUNT; ++hearer) {
             if (!computer_seat(world.game.players[hearer]))
                 continue;

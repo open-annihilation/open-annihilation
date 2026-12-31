@@ -4,9 +4,9 @@
 
 """What a player sees when the other player of a live LAN match goes away.
 
-Two pairs of games enter a LAN battle from the menus, each presented in a
+Three pairs of games enter a LAN battle from the menus, each presented in a
 window on the dummy driver, so each match runs on its own clock. Every game
-sets the shortest wait for a silent player, 30 seconds. The pairs play at the
+sets the shortest wait for a silent player, 30 seconds. Two pairs play at the
 same time on Linux.
 
 - Silent: the guest's process is stopped, its connection still open. The host
@@ -21,8 +21,11 @@ same time on Linux.
   name in the battle room: the line is not sent, and the file has that name.
   The host's file has the date, time and map. It was cut short, and still plays
   to its last tick, with the player's units gone once the player has left.
+- Voted: both games play a mod whose profile turns Vote to Remove Players on,
+  and the guest's process is stopped. The host counts nothing down. It opens a
+  vote on the silent player, who is dropped when the vote's time is up.
 
-In both the host's match ends by its own result, not by a network error. The
+In each the host's match ends by its own result, not by a network error. The
 result is not looked at in the first 900 ticks, 30 seconds of play, and the
 match plays on for about four seconds after it is decided.
 The silent player takes 50 seconds by the host's clock, so the check does too.
@@ -45,6 +48,7 @@ from kingdoms_lan import DRIVERS, HOST_BUTTONS, addresses, live_steps, recorded_
 TIMEOUT = 30  # the option's shortest wait
 COUNTDOWN = 20  # seconds the window counts down
 SLACK = 4  # seconds allowed for a busy machine
+VOTE = 10  # seconds the vote on a silent player stays open
 RESULT = 45  # seconds allowed for the first look at the result, at tick 900
 OPTIONS = f'"GameOptions\\\\MultiTimeOutSecs" "{TIMEOUT}"\n'
 PLAYING = re.compile(r"^Network battle at tick (\d+)", re.M)
@@ -55,6 +59,16 @@ LEFT = "The other Kingdoms player left the game."
 NAME = "friday"
 RECORDING = re.compile(r"^This game is being recorded as (.+)\.$", re.M)
 DATED = re.compile(r"\d{4}-\d\d-\d\d \d{4} \S.*")
+VOTES = re.compile(r"^Timeout: reject (.+) \((\d) yes/(\d) no/(\d), (\d+)s\)$", re.M)
+PROFILE = f"""oamod: 1
+id: lan-votes
+name: LAN Votes
+version: "1"
+requires: {{base: tak-30bb, catalogue: 1}}
+author: {{name: unknown}}
+packaging: {{revision: 1, date: 2026-12-31, packager: Open Annihilation}}
+hacks: {{network.vote-reject: {{timeout-vote-s: {VOTE}}}}}
+"""
 MANY_FRAMES = 10_000_000  # the most --frames takes; the check stops the games itself
 TRAFFIC = re.compile(r"^Kingdoms (sent|received) frame ")
 
@@ -142,6 +156,26 @@ def gone(command, scratch):
     return "gone", took, problem or recordings(command, scratch, path), path
 
 
+def voted(command, scratch):
+    mod = scratch / "mod"
+    mod.mkdir(parents=True)
+    (mod / "oamod.yaml").write_text(PROFILE, encoding="utf-8")
+    took, problem, path = scenario([*command, "--mod-dir", str(mod)], scratch, 3, signal.SIGSTOP,
+                                   TIMEOUT + VOTE + 3 * SLACK)
+    text = text_of(path)
+    if not problem:
+        name = DROPPED.search(text)[1]
+        if VOTES.findall(text) != [(name, "0", "0", "1", str(VOTE))]:
+            problem = f"the votes shown are {VOTES.findall(text)}"
+        elif f"\n{name} rejected\n" not in text:
+            problem = "the vote's result was not shown"
+        elif COUNT.search(text):
+            problem = "the countdown ran beside the vote"
+        elif abs(took - TIMEOUT - VOTE) > SLACK:
+            problem = f"the player was dropped after {took:.1f} seconds"
+    return "voted", took, problem, path
+
+
 def recordings(command, scratch, host_log):
     """What is wrong with the two recordings the pair made, empty for nothing."""
     files = {}
@@ -191,7 +225,7 @@ def main():
     shutil.rmtree(args.scratch, ignore_errors=True)
     # Only Linux gives each pair addresses of its own.
     with ThreadPoolExecutor(2 if sys.platform.startswith("linux") else 1) as pool:
-        runs = [pool.submit(run, command, args.scratch / run.__name__) for run in (silent, gone)]
+        runs = [pool.submit(run, command, args.scratch / run.__name__) for run in (silent, gone, voted)]
         results = [run.result() for run in runs]
     failed = [result for result in results if result[2]]
     for name, _took, problem, path in failed:

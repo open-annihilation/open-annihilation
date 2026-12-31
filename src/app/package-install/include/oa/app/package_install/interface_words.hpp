@@ -65,6 +65,7 @@ inline constexpr std::string_view interface_words[] = {
     "INSTALLING MOD",
     "INSTALLING MUTATOR",
     "Install the brain {name} {version}?",
+    "Install the campaign {name} {version} ({n} missions)?",
     "Install the expansion {name}?",
     "Install the graphics pack {name} {version}?",
     "Install the key layout {name} {version}?",

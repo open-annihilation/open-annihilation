@@ -269,6 +269,8 @@ struct MatchModels {
     oa::present::model::BuildPulseClock build_pulse{};
     // The team colours unfinished units are drawn in (ui.team-coloured-nanolathe).
     oa::present::model::NanoframeRamps nanoframe_ramps{};
+    /// The unfinished units of other machines drawn at the progress those told, by unit.
+    std::vector<oa::present::model::ModelRenderer::ShownBuild> shown_builds{};
     /// Each player's construction light in the 3D views, while the hack is on.
     std::optional<TeamGlow> team_glow{};
     uint32_t animation_tick{};

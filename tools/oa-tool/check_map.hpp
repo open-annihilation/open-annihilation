@@ -38,7 +38,7 @@ struct MapCheckRequest {
 /// Reads the manifest in package use. After the keys every package shares,
 /// whose revision is packaging.revision, the facts are summary (the
 /// manifest's description), author (author.name), homepage, tags, requires
-/// (base and engine as written) and packaging (revision, date and packager).
+/// (base, engine and mod as written) and packaging (revision, date and packager).
 /// A key the manifest does not have is left out. A null `json` writes the
 /// same facts as `key: value` lines.
 ///
@@ -61,6 +61,15 @@ struct MapCheckRequest {
 /// layout. One map is mounted from the pack at a time and unmounted before
 /// the next. A map that does not fit the base game adds one problem. A mod's
 /// result is only recorded. A null `json` writes one line per map and target.
+///
+/// A Kingdoms pack is checked against Kingdoms without The Iron Plague and
+/// with it, and against no mod. A map that does not fit the game its pack is
+/// played in, or that a battle cannot start on, adds one problem.
+///
+/// A campaign is checked as one: its missions together with the files they
+/// share. The campaign member holds its title, its missions and the results.
+/// One that names a mod in requires.mod adds no problem when it does not fit
+/// the game alone; the result is only recorded.
 ///
 /// @param request the pack, the game and the mods
 /// @param json the object the maps member is written into; null writes text

@@ -200,6 +200,29 @@ struct Program {
     /// Opcode words counted while measuring the stack. Empty unless a caller
     /// supplied bindings. A word of zero is unused.
     std::array<OpcodeBinding, opcode_binding_limit> opcodes{};
+    /// A thread that would reach outside its unit stops, and the tick goes on.
+    ///
+    /// Every instruction is checked before it runs. A stack word outside a
+    /// thread's own 32 is the word 3.1c has there, on the thread's header, the
+    /// other threads' records or the unit's script fields; past those the thread
+    /// stops as at a word that is no instruction. So does one that names a piece,
+    /// axis, static or operand kind the script lacks, and one that jumps back ten
+    /// million times without waiting. A division by zero gives 1000. A move or
+    /// turn of a piece the model lacks arrives at the next step.
+    ///
+    /// Set before the program is prepared, for the shared machine's opcodes and
+    /// eight threads only.
+    bool hardened = false;
+    /// The word after the code in the script's file is zero, so a hardened
+    /// thread may go on to it, and ends there. Read only with `hardened`.
+    bool zero_after_code = false;
+    /// For a hardened program, one byte for each code word: sound_bit with the
+    /// stack words the instruction takes and gives, or 0 for one that needs
+    /// more checks than of those. Null when the program is not sound throughout.
+    std::shared_ptr<const uint8_t[]> sound_words{};
+    static constexpr uint32_t sound_bit = 0x80;
+    static constexpr uint32_t sound_pops_mask = 0x07;
+    static constexpr uint32_t sound_push_shift = 3;
 };
 
 /// Validates a program, records the stack its deepest script needs, and
@@ -235,6 +258,11 @@ class Host {
   public:
 
     virtual ~Host() = default;
+
+    /// Returns how many pieces the posed model has. A hardened program asks it.
+    ///
+    /// @return pieces a script may move, show and place effects at; 0 for no model
+    [[nodiscard]] uint32_t model_piece_count() const noexcept { return model_pieces_; }
 
     /// Returns a piece's current offset along one axis.
     ///
@@ -361,6 +389,11 @@ class Host {
     /// @param bound span of the range; RANDOM adds its lower limit
     /// @return a value below bound
     virtual uint32_t random_bounded(uint32_t bound) = 0;
+
+  protected:
+
+    /// The posed model's piece count, which a host that knows its model sets.
+    uint32_t model_pieces_ = static_cast<uint32_t>(limit::pieces);
 };
 
 /// Hooks a game binds for opcode words and unit values that are not the
@@ -553,6 +586,8 @@ enum class ErrorCode {
     instruction_limit,
     invalid_argument_count,
     invalid_state,
+    /// A hardened program's thread would reach outside its unit.
+    outside_unit,
 };
 
 struct Error {
@@ -590,9 +625,12 @@ struct Error {
 /// holds no instruction. Mods' scripts reach both: in some, a POP's word
 /// reads as SLEEP, and its operand is then the next instruction; some jump
 /// to the end of their last script, past its code.
+///
+/// A hardened program (Program::hardened) also ends a thread that would reach
+/// outside its unit (outside_unit) and one that never waits (instruction_limit).
 struct ScriptFault {
-    /// invalid_piece, invalid_axis, stack_underflow, unsupported_opcode or
-    /// program_counter_out_of_range
+    /// invalid_piece, invalid_axis, stack_underflow, unsupported_opcode,
+    /// program_counter_out_of_range, outside_unit or instruction_limit
     ErrorCode code = ErrorCode::none;
     /// The context that ran it.
     std::size_t context = context_count;
@@ -620,11 +658,13 @@ struct ScriptFault {
 /// Returns whether a script fault ended its script.
 ///
 /// @param fault the fault
-/// @return true for a word that is no instruction and for a script past its
-///         code; false for a piece instruction the script ran past
+/// @return true for a word that is no instruction, a script past its code and
+///         a hardened program's thread that was stopped; false for a piece
+///         instruction the script ran past
 [[nodiscard]] constexpr bool ends_script(const ScriptFault& fault) noexcept {
     return fault.code == ErrorCode::unsupported_opcode ||
-           fault.code == ErrorCode::program_counter_out_of_range;
+           fault.code == ErrorCode::program_counter_out_of_range ||
+           fault.code == ErrorCode::outside_unit || fault.code == ErrorCode::instruction_limit;
 }
 
 struct StartResult {
@@ -983,7 +1023,114 @@ class Vm {
         // This context's stack_slots() slots of stack_block_.
         std::span<uint32_t> slots{};
         ReturnCallback return_callback;
+        // The completion word a hardened script wrote over since the thread
+        // was claimed, which stands for return_callback's from then on.
+        uint32_t written_completion = 0;
+        bool completion_written = false;
     };
+
+    /// The stack words one instruction uses when they are not all the thread's
+    /// own (Program::hardened): it runs on a copy of them.
+    struct BorrowedWords {
+        std::array<uint32_t, 8> words{};
+        std::span<uint32_t> own{}; ///< the thread's own stack meanwhile
+        uint32_t first = 0;        ///< the first word's index in the thread's stack
+        bool lent = false;
+    };
+
+    /// What check_instruction leaves of an instruction.
+    enum class CheckedStep : uint8_t {
+        runs,        ///< the interpreter is to run it
+        carried_out, ///< it is done, and the thread goes on
+        left,        ///< it is done, and the thread waits or has ended
+    };
+
+    /// Returns where a thread's stack word lies among its unit's script fields.
+    ///
+    /// @param index the thread
+    /// @param word the word's index in its stack, which may lie outside it
+    /// @return the index of the word in the unit's fields, past them for one outside
+    [[nodiscard]] static uint32_t unit_word_of(std::size_t index, uint32_t word) noexcept;
+    /// Tells whether a hardened thread may read a stack word.
+    ///
+    /// @param index the thread
+    /// @param word the word's index in its stack
+    /// @return true for its own words and any other of the unit's script fields
+    [[nodiscard]] bool may_read_word(std::size_t index, uint32_t word) const noexcept;
+    /// Tells whether a hardened thread may write a stack word.
+    ///
+    /// @param index the thread
+    /// @param word the word's index in its stack
+    /// @return true for its own words, the thread records and the active count,
+    ///         but not for its own program counter or stack pointer
+    [[nodiscard]] bool may_write_word(std::size_t index, uint32_t word) const noexcept;
+    /// Reads a stack word may_read_word allows.
+    ///
+    /// @param index the thread
+    /// @param word the word's index in its stack
+    /// @return the word; 1 for one that holds an address
+    [[nodiscard]] uint32_t read_word(std::size_t index, uint32_t word) const noexcept;
+    /// Writes a stack word may_write_word allows.
+    ///
+    /// @param index the thread
+    /// @param word the word's index in its stack
+    /// @param value the word's new value
+    void write_word(std::size_t index, uint32_t word, uint32_t value) noexcept;
+    /// Returns a thread's completion word.
+    ///
+    /// @param context the thread
+    /// @return zero when nothing waits for its RETURN
+    [[nodiscard]] static uint32_t completion_of(const StoredContext& context) noexcept;
+    /// Ends a thread as RETURN does, whatever its state word holds, waking no caller.
+    ///
+    /// @param index the thread
+    void release_context(std::size_t index) noexcept;
+    /// Notes and ends a hardened thread that may not go on.
+    ///
+    /// @param index the thread
+    /// @param code why
+    /// @return CheckedStep::left
+    CheckedStep stop_reaching_out(std::size_t index, ErrorCode code);
+    /// Returns the thread a launch of a script would claim.
+    ///
+    /// @param script_index index in the entry-point table
+    /// @return the thread, or no_child_context for a bad index or a full pool
+    [[nodiscard]] std::size_t launch_slot(uint32_t script_index) const noexcept;
+    /// Carries out a hardened thread's START_SCRIPT or CALL_SCRIPT.
+    ///
+    /// @param index the thread, at the instruction
+    /// @param waits true for CALL_SCRIPT
+    /// @return what is left of the instruction
+    [[nodiscard]] CheckedStep launch_checked(std::size_t index, bool waits);
+    /// Carries out a hardened thread's RETURN.
+    ///
+    /// @param index the thread, at the instruction
+    /// @return CheckedStep::left
+    [[nodiscard]] CheckedStep return_checked(std::size_t index);
+    /// Checks a hardened thread's next instruction, and carries out the ones the
+    /// interpreter would refuse.
+    ///
+    /// @param index the thread
+    /// @param[out] borrowed the instruction's stack words, when it is to run on a copy
+    /// @return what is left of the instruction
+    [[nodiscard]] CheckedStep check_instruction(std::size_t index, BorrowedWords& borrowed);
+    /// Puts a borrowed instruction's result in its place and gives the thread
+    /// its own stack back.
+    ///
+    /// @param index the thread
+    /// @param[in,out] borrowed what check_instruction lent
+    void give_back(std::size_t index, BorrowedWords& borrowed);
+    /// Reads the motion word a waiting hardened thread waits to see at zero.
+    ///
+    /// @param context the thread, waiting on a turn or move
+    /// @return the word, or nothing past the script's pieces
+    [[nodiscard]] std::optional<uint32_t> awaited_word(const StoredContext& context) const noexcept;
+    /// Wakes and runs one hardened thread, as tick_context does.
+    ///
+    /// @param index the thread
+    /// @param elapsed scheduler ticks charged to a sleeping thread
+    /// @return instructions executed
+    [[nodiscard]] TickResult turn_checked(std::size_t index, uint32_t elapsed);
 
     /// Sizes the machine's storage for the prepared script.
     void size_program_storage();

@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ai.attack-wave-size` |
+| Games | Total Annihilation and Kingdoms |
 | Area | AI (`ai`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -16,6 +17,10 @@
 The computer player's land and naval attack groups gather until they hold N units (default 10) before they set off. In 3.1c they set off at six. Once attacking, a group keeps attacking while it has more than three units, as in 3.1c.
 
 ![Chart, measured in a match: off, the Core computer player's land attack group sets off with 6 units at 13:50; on, it waits for 10 and sets off at 15:10, and in both it keeps attacking down to 4 units](images/ai.attack-wave-size.png)
+
+![Kingdoms chart, measured in three battles: units of the computer player around the enemy monarch at their first hit on it. Off: 4, 3 and 1, after 11 to 14 minutes. On: 15, 12 and 10, after 15 to 23 minutes](images/ai.attack-wave-size-kingdoms.png)
+
+*Kingdoms, three battles on Two Castles, each played with the hack off and on. Off, the first attack on the enemy monarch comes with one to four units; on, it comes later, with ten or more.*
 
 ## Configuration example
 
@@ -58,6 +63,13 @@ In a network game the machine that hosts the computer player runs its AI and app
 - `computer_player_create` in `src/totala/sim/ai/src/computer_player.cpp` sets the launch size of both strike tasks from it; `run_strike` in the same file decides when a group attacks.
 - Tests: ctest `ai-computer-player` (`test_attack_wave_size`) and `match-computer-build` (`computer_rules_through_the_match`).
 
+### Kingdoms
+
+A Kingdoms computer player draws at random how many land units, spell casters and ships a squad must
+have ready before they leave as an attack wave, anything from a few to fifty. With the hack on, a
+wave leaves only when it also holds at least `units`. The draws themselves do not change. A value of
+1 plays as 4.0BB.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -90,6 +102,20 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 The hack has one parameter, so a bare value sets `units`: `ai.attack-wave-size: 10` is `ai.attack-wave-size: {units: 10}`.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `units` | `int` | units | `1` to `1500` | - | `1` | `10` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{units: 1}` |
+
+A bare value sets `units`.
 
 ### Every parameter at its default
 

@@ -10,7 +10,7 @@
 // runs with the retired hack on and off, which changes nothing.
 #include "oa/netgame/records.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
-#include "oa/ui/frontend_multiplayer/team_rules.hpp"
+#include "oa/ui/team_rules.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "lobby_expect.hpp"
@@ -23,7 +23,7 @@
 
 namespace mp = oa::ui::frontend_multiplayer;
 namespace rules = oa::data::match_rules;
-namespace tr = oa::ui::frontend_multiplayer::team_rules;
+namespace tr = oa::ui::team_rules;
 
 namespace {
 

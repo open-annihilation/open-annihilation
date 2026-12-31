@@ -4,7 +4,7 @@
 # The content a save, a recording or a film notes, what loading one that needs
 # other content asks, and the file a save's name is kept in.
 add_library(oa-data-saves src/content_record.cpp src/save_mod.cpp src/save_mutators.cpp
-  src/save_name.cpp)
+  src/save_name.cpp src/save_profile.cpp)
 add_library(oa::data::saves ALIAS oa-data-saves)
 target_include_directories(oa-data-saves PUBLIC include)
 target_compile_features(oa-data-saves PUBLIC cxx_std_20)

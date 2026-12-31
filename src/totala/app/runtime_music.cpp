@@ -90,7 +90,8 @@ void Runtime::destroy_music_host(MusicHost* host) noexcept {
 
 audio::MusicDisc Runtime::music_disc() const {
     // The profile's display rules may take the disc's tracks from numbered
-    // MP3 files from 1.mp3 or from every MP3 file of the folder instead.
+    // MP3 files from 1.mp3, or from every MP3 file of the folder, with or
+    // without its Ogg files, instead.
     const auto source = view_rules::music_source(ui_rules());
     const auto scan = [source](const fs::path& directory) {
         switch (source) {
@@ -98,6 +99,8 @@ audio::MusicDisc Runtime::music_disc() const {
             return audio::music_disc_scan_numbered(directory);
         case view_rules::MusicSource::folder_scan:
             return audio::music_disc_scan_folder(directory);
+        case view_rules::MusicSource::folder_scan_ogg:
+            return audio::music_disc_scan_folder(directory, audio::MusicFolderFormats::mp3_and_ogg);
         case view_rules::MusicSource::disc:
             break;
         }

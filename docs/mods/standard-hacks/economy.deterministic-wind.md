@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `economy.deterministic-wind` |
+| Games | Total Annihilation |
 | Area | Economy (`economy`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine, each reaching the same result. |

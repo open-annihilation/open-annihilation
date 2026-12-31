@@ -40,6 +40,7 @@ SeatHooks unanswered_seat_hooks(void* context, const char* game) noexcept {
     hooks.pause = hooks.debug;
     hooks.integer = [](Seat&, int64_t, int64_t, int64_t) {};
     hooks.floating = [](Seat&, uint64_t) {};
+    hooks.order = [](Seat&, const PlayedOrder&) {};
     hooks.log = [](const Seat&) { return LogHooks{}; };
     hooks.stream_ready = [](const Seat&) { return false; };
     hooks.setup_draw = [](Seat&, uint32_t, uint32_t) {};

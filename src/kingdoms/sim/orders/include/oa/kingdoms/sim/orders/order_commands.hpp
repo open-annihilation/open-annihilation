@@ -4,6 +4,7 @@
 // Resolving a command into an order.
 #pragma once
 
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
@@ -55,6 +56,8 @@ struct OrderCommandWorld {
 struct OrderCommandHooks {
     /// Match context passed to every query. Unused by queries with no external state.
     void* context{};
+    /// The match's rules (orders.*). Left unset, the orders run as in 4.0BB.
+    oa::data::match_rules::MatchRulesView rules{};
     /// Selected weapon. The low byte is a slot of 0, 1 or 2, and the upper
     /// bytes can hold other data. The reach calls take the same value and use
     /// its low byte.

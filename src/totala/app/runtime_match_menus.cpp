@@ -32,6 +32,8 @@
 #include "oa/ui/console/hotkeys.hpp"
 #include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "oa_layer.hpp"
 #include "gui_actions.hpp"
 #include "panel_first_draw.hpp"
@@ -2470,6 +2472,7 @@ void Runtime::enter_campaign_end() {
     end_mission_rows_.clear();
     campaign_mission_first_visible_ = 0;
     start_endgame();
+    show_campaign_closing();
 }
 
 void Runtime::open_end_panel(oa::ui::campaign::ScoreLayout* reopened) {
@@ -4434,7 +4437,7 @@ ui::GameSettingsView Runtime::game_settings_view() {
 void Runtime::restart_match() {
     // A Brain Lab match plays its own setup again.
     if (brain_lab_running()) {
-        restart_brain_lab();
+        brain_lab().restart();
         return;
     }
     auto& session = match_menu_session();

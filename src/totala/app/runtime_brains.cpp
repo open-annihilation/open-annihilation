@@ -7,6 +7,8 @@
 
 #include "oa/app/runtime.hpp"
 
+#include "oa/app/brain_lab_desk.hpp"
+
 #include "oa/app/brain_match.hpp"
 #include "oa/core/player.h"
 #include "oa/data/script_host/script_host.hpp"
@@ -134,7 +136,7 @@ void Runtime::brain_printed(void* context, uint8_t player, uint32_t tick, std::s
     } catch (const std::exception&) {
         // A printed line must not escape into the tick.
     }
-    runtime->brain_lab_take_print(player, tick, line);
+    runtime->brain_lab().take_print(player, tick, line);
 }
 
 void Runtime::brain_stopped(
@@ -150,8 +152,8 @@ void Runtime::brain_stopped(
         if (described.empty())
             described = notice_reason(error);
         runtime->brain_stop_text_[player] = std::move(described);
-        runtime->brain_lab_take_stop(player, tick, error);
-        runtime->brain_lab_pause_for_stop(player, tick, error);
+        runtime->brain_lab().take_brain_stop(player, tick, error);
+        runtime->brain_lab().pause_for_stop(player, tick, error);
         BrainLog& log = runtime->brain_logs_[player];
         log.stop(tick, error);
         const bool shadow = runtime->match_ != nullptr &&
@@ -177,7 +179,7 @@ void Runtime::brain_cut(
     } catch (const std::exception&) {
         // The cut must not escape into the tick.
     }
-    runtime->brain_lab_take_cut(player, tick, error);
+    runtime->brain_lab().take_cut(player, tick, error);
 }
 
 void Runtime::brain_resting(void* context, uint8_t player, uint32_t tick, bool resting) {

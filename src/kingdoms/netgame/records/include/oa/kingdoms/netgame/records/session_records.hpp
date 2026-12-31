@@ -390,6 +390,7 @@ struct Session {
     uint32_t counter{};
     uint32_t spawn_flags{}; ///< last spawn's flag word, whose upper bits the next one keeps
     uint32_t malformed{};   ///< records refused at the wire boundary
+    bool gifts_count{true}; ///< whether mana from an ally counts as produced
 };
 
 /// Broadcasts a departure after any required seat cleanup.

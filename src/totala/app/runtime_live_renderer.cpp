@@ -3,6 +3,8 @@
 
 // Live match camera and GPU battlefield composition.
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "unit_bounds.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "bench_timers.hpp"
@@ -2424,7 +2426,7 @@ void Runtime::draw_live_selection(bool selection_only) {
     for (const auto id : selected_local_ids())
         outline(id, selection_color);
     // Brain Lab's inspected unit is boxed as a selected one is.
-    if (const uint16_t inspected = brain_lab_inspected(); inspected != 0)
+    if (const uint16_t inspected = brain_lab().inspected(); inspected != 0)
         outline(inspected, selection_color);
     // Photo mode draws the selection without the unit overlay, so the
     // markers go here. The ordinary turned view stamps them with that overlay.

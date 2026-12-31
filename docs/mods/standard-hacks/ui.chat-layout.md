@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.chat-layout` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -16,6 +17,10 @@
 The message log can start at the middle of the battlefield, at its top or near its foot, in place of the top left. The game's own messages can stay at the top left while the players' chat moves.
 
 ![The same three chat lines: at the top left when off, at the bottom centre with the newest last when on](images/ui.chat-layout.png)
+
+![Kingdoms: the same chat line typed in both games. The original shows it at the top left; Open Annihilation shows it at the bottom centre of the battlefield.](images/ui.chat-layout-kingdoms.gif)
+
+*Kingdoms: the same line in Kingdoms 4.0BB (left) and in Open Annihilation with the hack on (right).*
 
 ## Configuration example
 
@@ -41,9 +46,15 @@ hacks:
 
 The log keeps clear of the clock and of the touch controls, as it does at the top left. Which messages show is still the player's own choice.
 
+In Kingdoms the same settings place the message list in the battlefield, between the side panel and the bottom bar. The players' chat is every line a player typed.
+
 ### 3.1c behaviour
 
 Every line shows at the top left of the battlefield, the oldest first, running down.
+
+### Kingdoms behaviour
+
+The same as in 3.1c: every line at the top left of the battlefield, running down.
 
 ### Network games
 
@@ -51,8 +62,10 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `Runtime::message_log_places` in `src/totala/app/runtime_messages.cpp` places the parts, and `draw_message_log` in `src/totala/ui/hud/src/chat_panel.cpp` picks and lays out their lines.
-- Test: `ui-hud-chat-panel` (`test_message_log_parts`).
+- `message_log_places` in `src/ui/message-log/src/message_log.cpp` works out where the parts go, for both games.
+- `Runtime::message_log_places` in `src/totala/app/runtime_messages.cpp` gives it the battlefield, and `draw_message_log` in `src/totala/ui/hud/src/chat_panel.cpp` picks and lays out their lines.
+- In Kingdoms `ui_hud_draw_messages` in `src/kingdoms/ui/hud/src/messages.cpp` draws each part.
+- Tests: `ui-message-log`, `ui-hud-chat-panel` (`test_message_log_parts`) and `kingdoms-ui-hud-messages`.
 
 ## Full configuration schema
 

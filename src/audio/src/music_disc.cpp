@@ -72,15 +72,20 @@ void identify_disc(MusicDisc& disc) {
     disc.disc_id = hash == 0 ? 1 : hash;
 }
 
-// The regular files of a directory whose extension is .mp3, matched
-// without case.
-std::vector<std::filesystem::path> mp3_files(const std::filesystem::path& directory) {
+// The regular files of a directory in the formats asked for, their
+// extensions matched without case.
+std::vector<std::filesystem::path>
+folder_files(const std::filesystem::path& directory, MusicFolderFormats formats) {
     std::vector<std::filesystem::path> files;
     std::error_code error;
     for (std::filesystem::directory_iterator it(directory, error), end; !error && it != end;
-         it.increment(error))
-        if (it->is_regular_file(error) && lower(utf8_text(it->path().extension())) == ".mp3")
+         it.increment(error)) {
+        const std::string extension = lower(utf8_text(it->path().extension()));
+        const bool wanted = extension == ".mp3" ||
+                            (formats == MusicFolderFormats::mp3_and_ogg && extension == ".ogg");
+        if (wanted && it->is_regular_file(error))
             files.push_back(it->path());
+    }
     return files;
 }
 
@@ -137,7 +142,7 @@ MusicDisc music_disc_scan_numbered(const std::filesystem::path& directory) {
     MusicDisc disc;
     disc.directory = directory;
     std::vector<std::filesystem::path> found(static_cast<std::size_t>(music_disc_max_tracks) + 1);
-    for (const auto& file : mp3_files(directory)) {
+    for (const auto& file : folder_files(directory, MusicFolderFormats::mp3)) {
         // Only the number's own spelling: 01.mp3 is not track 1.
         const int32_t number = track_number(file.filename());
         if (number >= 1 && number <= music_disc_max_tracks &&
@@ -157,10 +162,11 @@ MusicDisc music_disc_scan_numbered(const std::filesystem::path& directory) {
     return disc;
 }
 
-MusicDisc music_disc_scan_folder(const std::filesystem::path& directory) {
+MusicDisc
+music_disc_scan_folder(const std::filesystem::path& directory, MusicFolderFormats formats) {
     MusicDisc disc;
     disc.directory = directory;
-    auto files = mp3_files(directory);
+    auto files = folder_files(directory, formats);
     std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) {
         const auto left = upper(utf8_text(a.filename()));
         const auto right = upper(utf8_text(b.filename()));

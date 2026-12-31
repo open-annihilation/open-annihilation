@@ -9,7 +9,9 @@ with 17001. The picture archive holds a picture and no unit file, so the
 unit's health stays the installation's and the sim hash stays 4.0BB's.
 The stored mod-folder preference selects the folder. A profile the loader
 cannot read stops the start. The unit profile with its archive removed
-stops the start and names that archive.
+stops the start and names that archive. The archives carry no signature and
+the mods no key file: a chosen mod's archives are not checked. The same
+archive beside the installation's own files is left out.
 """
 
 import os
@@ -176,7 +178,7 @@ def write_preferences(path, folder):
     )
 
 
-def play(game, folder, preferences, user, mod_dir):
+def play(game, folder, preferences, user, mod_dir, install=None):
     """Runs one headless skirmish. mod_dir is set only for a refused profile."""
     command = [
         game,
@@ -202,6 +204,8 @@ def play(game, folder, preferences, user, mod_dir):
     env["SDL_VIDEO_DRIVER"] = "dummy"
     env["SDL_AUDIO_DRIVER"] = "dummy"
     env["SDL_RENDER_DRIVER"] = "software"
+    if install is not None:
+        command.extend(["--game-dir", str(install)])
     return subprocess.run(
         command,
         env=env,
@@ -212,19 +216,19 @@ def play(game, folder, preferences, user, mod_dir):
     )
 
 
-def require_play(result, label):
-    """The match ran, and the report names a health, a sim hash and a mount count."""
+def require_play(result, label, modded=True):
+    """The match ran, and the report names a health and a mount count, and with a mod its sim hash."""
     if result.returncode != 0:
         sys.exit(f"{label} status {result.returncode}\n{result.stdout}\n{result.stderr}")
     health = HEALTH_LINE.search(result.stdout)
     digest = SIM_HASH.search(result.stdout)
     ticks = TICKS.search(result.stdout)
     mounted = ARCHIVES.search(result.stdout)
-    if not health or not digest or not ticks or not mounted:
-        sys.exit(f"{label} report is missing a line\n{result.stdout}\n{result.stderr}")
+    if not health or bool(digest) != modded or not ticks or not mounted:
+        sys.exit(f"{label} report is missing a line, or names a mod it should not\n{result.stdout}\n{result.stderr}")
     if int(ticks.group(1)) != TICK_COUNT:
         sys.exit(f"{label} ran {ticks.group(1)} ticks\n{result.stdout}")
-    return int(health.group(1)), digest.group(1), int(mounted.group(1))
+    return int(health.group(1)), digest.group(1) if digest else None, int(mounted.group(1))
 
 
 def main():
@@ -249,7 +253,6 @@ def main():
         unit = root / "unit"
         for mod in (base, picture, unit):
             mod.mkdir()
-            (mod / "Kingdoms.key").write_bytes(b"")
         (base / "oamod.yaml").write_text(BASE, encoding="utf-8")
         (picture / "oamod.yaml").write_text(PICTURE, encoding="utf-8")
         (picture / "picture only.hpi").write_bytes(write_v2("unitpics/swatch.pcx", b"picture", STAMP))
@@ -283,7 +286,25 @@ def main():
         if unit_archives != base_archives + 1:
             sys.exit(f"unit mounted {unit_archives}, 4.0BB mounted {base_archives}")
 
+        if any((install / name).name.lower() == "kingdoms.key" for name in os.listdir(install)):
+            beside = root / "install"
+            beside.mkdir()
+            for path in install.iterdir():
+                (beside / path.name).symlink_to(path)
+            (beside / "zz unit data.hpi").write_bytes(
+                write_v2("units/ARAKING.fbi", changed, STAMP)
+            )
+            write_preferences(preferences, "")
+            plain_health, _, plain_archives = require_play(
+                play(game, root, preferences, user, None, beside),
+                "unsigned archive, no mod",
+                modded=False,
+            )
+            if (plain_health, plain_archives) != (base_health, base_archives):
+                sys.exit(f"no mod: health {plain_health}, {plain_archives} archives mounted")
+
         (unit / "unit data.hpi").unlink()
+        write_preferences(preferences, unit.resolve())
         missing = play(game, root, preferences, user, None)
         missing_text = missing.stdout + missing.stderr
         if missing.returncode == 0 or MISSING not in missing_text:

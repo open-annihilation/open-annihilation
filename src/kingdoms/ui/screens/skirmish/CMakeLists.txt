@@ -12,7 +12,7 @@ oa_add_module_library(oa-kingdoms-ui-screens-skirmish src/skirmish.cpp src/dialo
     oa-kingdoms-ui-multiplayer oa-kingdoms-data-defs-sides oa-kingdoms-data-languages
     oa-kingdoms-ui-language oa-kingdoms-sim-ai oa-base-text oa-kingdoms-present-blit oa-formats-tdf
     oa-formats-ota oa-kingdoms-present-palette oa-data-limits oa-kingdoms-ui-screens-campaign
-    oa-kingdoms-ui-text)
+    oa-kingdoms-ui-text oa-ui-team-rules)
 
 if(BUILD_TESTING)
   oa_add_module_test(kingdoms-ui-screens-skirmish-data tests/skirmish_test.cpp

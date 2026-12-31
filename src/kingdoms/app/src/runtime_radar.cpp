@@ -65,7 +65,7 @@ void plot_radar(void* owner, tick::EffectSlot& blink) {
     auto& active = match(owner);
     focus_snapshot(active);
     const auto& flying = active.shots;
-    if (flying.count < 0 || flying.count > flying.capacity)
+    if (flying.count < 0 || flying.count > flying.limit())
         records::not_implemented("active radar shots");
     const ui::hud::RadarContacts contacts{
         std::span{active.slots}.first(static_cast<std::size_t>(active.env.unit_count)),
@@ -80,9 +80,13 @@ void plot_radar(void* owner, tick::EffectSlot& blink) {
     };
     paint_displayed_colours(active);
     match_minimap_dots(active);
-    ui::hud::match_plot_visible_units(
-        active.game, battle_radar(active, blink), contacts, active.radar_images.markers()
-    );
+    const auto& radar = battle_radar(active, blink);
+    auto markers = active.radar_images.markers();
+    if (active.megamap.rules.enabled && radar.expanded) {
+        markers.over_context = &active;
+        markers.over = draw_over_megamap;
+    }
+    ui::hud::match_plot_visible_units(active.game, radar, contacts, markers);
 }
 
 void refresh_radar_picture(Setup& setup) {

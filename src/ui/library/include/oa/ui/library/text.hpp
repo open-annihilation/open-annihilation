@@ -303,6 +303,10 @@ inline constexpr std::string_view change_old_copy_short = "old";
 inline constexpr std::string_view change_new_copy_short = "new";
 inline constexpr std::string_view map_count_one = "{count} map";
 inline constexpr std::string_view map_count = "{count} maps";
+inline constexpr std::string_view mission_count_one = "{count} mission";
+inline constexpr std::string_view mission_count = "{count} missions";
+/// A campaign's fact, beside a map pack's Maps.
+inline constexpr std::string_view fact_missions = "Missions";
 /// A mod's Graphics fact: the graphics packs it carries.
 inline constexpr std::string_view fact_graphics = "Graphics";
 inline constexpr std::string_view graphics_pack_count_one = "{count} graphics pack";
@@ -333,7 +337,7 @@ inline constexpr std::string_view adds_files_one = "adds {count} file";
 inline constexpr std::string_view adds_files = "adds {count} files";
 inline constexpr std::string_view hides_files_one = "hides {count} file";
 inline constexpr std::string_view hides_files = "hides {count} files";
-/// The nine layers, in the order a manifest names them. Units, Weapons,
+/// The ten layers, in the order a manifest names them. Units, Weapons,
 /// Maps and Hacks reuse words the catalogue already has.
 inline constexpr std::string_view layer_files = "Files";
 inline constexpr std::string_view layer_units = "Units";
@@ -342,6 +346,7 @@ inline constexpr std::string_view layer_features = "Features";
 inline constexpr std::string_view layer_sides = "Sides";
 inline constexpr std::string_view layer_tables = "Game tables";
 inline constexpr std::string_view layer_menus = "Build menus";
+inline constexpr std::string_view layer_wild = "Wild units";
 
 // Engine requirements, one comparison each, joined with list_separator.
 inline constexpr std::string_view engine_at_least = "{version} or later";
@@ -1609,6 +1614,13 @@ refusal_text(std::string_view sentence, uint64_t size, uint64_t limit, const Tex
 /// @return the text, such as "9c1f 4e0b"
 [[nodiscard]] std::string rules_text(const base::sha256::Digest& digest);
 
+/// Writes how many maps a pack has, or how many missions its campaign has.
+///
+/// @param maps the pack's maps or missions
+/// @param text how texts are looked up
+/// @return the text, such as "2 maps" or "8 missions"
+[[nodiscard]] std::string map_count_text(std::span<const MapLine> maps, const TextHooks& text);
+
 /// Writes a listing's version, its revision above 1, and a map pack's number of maps.
 ///
 /// @param listing the listing
@@ -1814,6 +1826,8 @@ registry_note(const std::vector<Registry>& registries, const TextHooks& text = {
         return words::tab_maps;
     if (id == "hacks")
         return words::fact_hacks;
+    if (id == "wild")
+        return words::layer_wild;
     return {};
 }
 

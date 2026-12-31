@@ -1580,6 +1580,7 @@ struct Screens::State {
         frontend::MatchOptionHooks h{};
         h.context = &controls;
         h.unit_ceiling = session.unit_ceiling;
+        h.unit_floor = session.unit_floor;
         h.store = form.blocks;
         h.cheat_picture = [](void* p, const KingdomsMatchSettings* rules, const int32_t*) {
             return static_cast<Controls*>(p)->room.effective_cheats(*rules);
@@ -1605,12 +1606,13 @@ struct Screens::State {
         );
     }
 
-    /// Updates the room's selected limit, counting the first slider position as twenty.
+    /// Updates the room's selected limit. The first slider position is the lowest limit.
     void change_units(int position) {
         if (!may_change_rules())
             return;
-        session.rules().unit_modulus =
-            frontend::room_units(OA_KINGDOMS_UNIT_MODULUS_MIN + position, session.unit_ceiling);
+        session.rules().unit_modulus = frontend::room_units(
+            session.unit_floor + position, session.unit_ceiling, session.unit_floor
+        );
         show_rules(active());
     }
 
@@ -1654,8 +1656,8 @@ struct Screens::State {
         } else if (name == "SlowGame") {
             constexpr int32_t normal_limit = 200;
             rules.option_high = selected;
-            const int32_t limit =
-                selected ? frontend::room_unit_ceiling(session.unit_ceiling) : normal_limit;
+            const int32_t limit = selected ? frontend::room_unit_ceiling(session.unit_ceiling)
+                                           : std::max(normal_limit, session.unit_floor);
             if (rules.unit_modulus > limit)
                 rules.unit_modulus = limit;
         }
@@ -2033,11 +2035,11 @@ bool Screens::open(std::string_view id) {
     if (id == battle) {
         if (!s.session.map_script_available && s.session.briefing_text.empty())
             s.session.rules().disable_map_script = 1;
-        constexpr int32_t default_units = 150;
         auto& rules = s.session.rules();
         const int32_t limit = rules.unit_modulus;
-        rules.unit_modulus =
-            frontend::room_units(limit < 1 ? default_units : limit, s.session.unit_ceiling);
+        rules.unit_modulus = frontend::room_units(
+            limit < 1 ? s.session.unit_start : limit, s.session.unit_ceiling, s.session.unit_floor
+        );
         s.show_rules(root);
         static_cast<void>(s.show_seats(root));
         if (auto* hidden = find(root, s.hosting ? "ViewMap" : "Map")) {

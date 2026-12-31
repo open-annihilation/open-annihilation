@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `sharing.recorder-take-give` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Sharing (`sharing`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -19,6 +20,10 @@ granted player who types `.take` or `.takecmd` takes over the units of a grantin
 machine has sent nothing for more than 30 seconds. 3.1c has no such commands.
 
 ![Alpha's view of Bravo's base in a three-player game, after Bravo typed .give Alpha, Bravo's machine fell silent for 34 seconds and Alpha typed .take: off, the line is only chat and the buildings stay red; on, "Alpha taking Bravos units" and "Bravo has been shown the door" show, the buildings are Alpha's blue and Bravo's commander is gone](images/sharing.recorder-take-give.png)
+
+![Kingdoms, a few seconds after Alpha typed .take for an ally whose game stopped answering. Left, Kingdoms 4.0BB: the line is only chat and Bravo's tower and monarch are still red. Right, Open Annihilation with the hack on: "alpha taking bravos units" and "bravo has been defeated." show, and the tower is Alpha's blue](images/sharing.recorder-take-give-kingdoms.png)
+
+*Kingdoms, Bravo's game has been silent for more than 30 seconds. In 4.0BB `.take` does nothing, and Bravo's units go when Bravo is dropped; with the hack they become Alpha's.*
 
 ## Configuration example
 
@@ -118,8 +123,31 @@ agree that the commands are available; the hack is part of the profile hash.
 - [sharing.take-requires-live-commander](sharing.take-requires-live-commander.md) holds back a
   `.take` or `.takecmd` line while another player's commander lies destroyed. A line held back
   starts no take and makes no claim.
+- [sharing.take-current-health](sharing.take-current-health.md) hands each unit over with the
+  health it has now, in place of its last full record's.
 - [network.recorder-session-commands](network.recorder-session-commands.md): the other opt-in
   commands the recorder reads.
+
+### Kingdoms
+
+The same commands are read from what players say in a network battle; no recorder is needed.
+
+- `.give <names>` and `.stopgive <names>` work as above. Being allied is enough.
+- `.take` hands over every finished unit of the first silent player at once, except the monarch.
+  `.takecmd` takes the monarch too. A player is silent when nothing has arrived from their machine for
+  more than 30 seconds.
+- The units keep their health and place and become the taker's own. Those the taker has no room for
+  stay behind.
+- The taker's machine then puts the silent player out of the battle, as the time limit would have:
+  what is left of theirs falls, the unfinished buildings among it.
+- Without a player to take from, the taker reads "There are no units to take." and nothing is said.
+- Two players who take at the same moment may both get the units. Use
+  [Take-Over Election](sharing.take-election.md) where that matters.
+- Players without the hack read the commands as talk. The hack is part of the profile, which every
+  player of a battle shares.
+
+`src/kingdoms/app/src/take_commands.cpp` holds the commands. 4.0BB has none: a silent player's units
+are lost with them.
 
 ### Implementation notes
 

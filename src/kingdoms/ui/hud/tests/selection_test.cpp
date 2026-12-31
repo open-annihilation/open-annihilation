@@ -1955,7 +1955,8 @@ static void test_drawn_units() {
 }
 
 /// The count over a self-destructing unit: none without the hook, and with it over the
-/// viewer's units alone, whether the bars show or not.
+/// viewer's units alone, whether the bars show or not. A counter line, which goes with the
+/// bars, prints nothing without them.
 static void test_countdown() {
     struct Shown {
         std::vector<std::pair<std::string, int32_t>> labels{}; ///< each count and its column
@@ -2024,6 +2025,7 @@ static void test_countdown() {
             h.countdown = [](void*, const KingdomsUnit& unit) {
                 return unit.slot_index == 1 ? 7 : unit.slot_index == 2 ? 12 : 0;
             };
+        h.counters = [](void*, const KingdomsUnit&) { return std::string("2/5"); };
         log.ui.font_handler = 1;
         v.text.context = &log;
         v.text.draw_glyphs =

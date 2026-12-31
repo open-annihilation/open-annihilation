@@ -3,6 +3,8 @@
 
 #include "campaign_save.hpp"
 
+#include "oa/data/saves/save_profile.hpp"
+
 #include "oa/data/mission_bind.hpp"
 #include "oa/data/saves/save_mutators.hpp"
 #include "oa/data/saves/session.hpp"
@@ -124,6 +126,20 @@ struct Writer {
             );
     }
 
+    /// Writes the state of the mod's rules, one blob a table, when they keep any.
+    void write_rule_state(Bank& bank) const {
+        if (match.rule_state == nullptr || match.rule_state->count == 0 || match.mod == nullptr)
+            return;
+        std::vector<oa::data::saves::SavedRuleState> tables;
+        for (const auto& table : std::span(match.rule_state->tables).first(match.rule_state->count))
+            tables.push_back({table.name, table.bytes(table.context)});
+        const oa::data::saves::SavedProfile profile{
+            .id = match.mod->id, .version = match.mod->version, .sim_hash = match.mod->profile
+        };
+        if (!oa::data::saves::save_write_profile(&bank, profile, tables))
+            throw std::runtime_error("the state of the mod's rules cannot be saved");
+    }
+
     void finish(Bank& bank) const {
         if (!in_match())
             return;
@@ -147,6 +163,7 @@ struct Writer {
         }
         if (match.mod != nullptr && !oa::data::saves::save_write_mod(&bank, *match.mod))
             throw std::runtime_error("the mod's account cannot be saved");
+        write_rule_state(bank);
     }
 };
 } // namespace

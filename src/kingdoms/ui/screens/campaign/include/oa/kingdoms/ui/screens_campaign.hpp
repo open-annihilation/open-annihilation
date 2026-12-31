@@ -9,6 +9,7 @@
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/screens_campaign/choice.hpp"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -39,6 +40,12 @@ struct BookOptions {
     std::filesystem::path saves{};
     /// Measures the chooser's name, which takes only the letters its field has room for.
     gui::panel::TextMeasure name_width{};
+    /// Names a book that brings its own title. An empty name, or no hook, leaves the
+    /// game's word for the file.
+    std::function<std::string(std::string_view)> title{};
+    /// Makes a book's files readable before they are read. Returns why it cannot, for
+    /// the player, or nothing.
+    std::function<std::string(std::string_view)> show{};
 };
 
 /// Checks the two expansion tables and the first playable map.

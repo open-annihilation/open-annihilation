@@ -44,7 +44,7 @@ void SpawnBridge::prepare_type_scripts() {
             }
         }
         if (earlier == index)
-            type_scripts_[index] = prepare_type_script(cob);
+            type_scripts_[index] = prepare_type_script(cob, tables_.rules.hardened_scripts);
     }
 }
 

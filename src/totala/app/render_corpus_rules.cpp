@@ -459,7 +459,8 @@ FrameComparison compare_corpus_frames(
     int32_t camera_z,
     std::span<const uint8_t> pixel_flags,
     const oa::PaletteBytes& palette,
-    std::span<const std::array<uint8_t, 3>> line_colours
+    std::span<const std::array<uint8_t, 3>> line_colours,
+    int max_channel_diff
 ) {
     if (software.width != full.width || software.height != full.height ||
         software.rgb.size() != full.rgb.size())
@@ -474,6 +475,7 @@ FrameComparison compare_corpus_frames(
         throw std::invalid_argument("render corpus: pixel_flags size does not match battlefield");
 
     FrameComparison out;
+    out.max_channel_diff = max_channel_diff;
     out.battlefield_pixels = expected_flags;
     const SortedPalette sorted_palette(palette);
 
@@ -532,7 +534,7 @@ FrameComparison compare_corpus_frames(
             const int32_t fx = field.x + bx;
             const uint8_t kind = pixel_flags[row_offset + static_cast<std::size_t>(bx)];
             const int diff = pixel_max_diff(software, fx, fy, full, fx, fy);
-            const bool over = diff > kMaxChannelDiff;
+            const bool over = diff > max_channel_diff;
             const int32_t x_mod = (camera_x + bx) & (kTerrainTileEdge - 1);
             const bool on_seam = z_seam || x_mod == 0 || x_mod == kTerrainTileEdge - 1;
             const bool on_mesh = (kind & kPixelMesh) != 0U;
@@ -567,7 +569,7 @@ FrameComparison compare_corpus_frames(
                     (static_cast<std::size_t>(fy) * software.width + static_cast<std::size_t>(fx)) *
                     3U;
                 if (!palette_blend_matches(
-                        &software.rgb[off], &full.rgb[off], sorted_palette, kMaxChannelDiff
+                        &software.rgb[off], &full.rgb[off], sorted_palette, max_channel_diff
                     ))
                     ++out.blend_unmatched;
             } else {
@@ -596,6 +598,7 @@ FrameComparison compare_corpus_frames(
 std::vector<std::string>
 check_limits(const FrameComparison& comparison, const SceneCeilings& ceilings) {
     std::vector<std::string> failures;
+    const std::string over = " over " + std::to_string(comparison.max_channel_diff) + " levels";
     const auto hold = [&failures](std::size_t count, std::size_t most, std::string_view what) {
         if (count > most)
             failures.push_back(
@@ -606,14 +609,14 @@ check_limits(const FrameComparison& comparison, const SceneCeilings& ceilings) {
     hold(comparison.opaque_mismatches, 0, "terrain and opaque sprites that differ");
     hold(comparison.seam_mismatches, 0, "terrain and opaque sprites that differ on a tile seam");
     hold(comparison.line_uncovered, 0, "lines not covered within a pixel");
-    hold(comparison.line_over, ceilings.line_over, "lines over 2 levels");
-    hold(comparison.mesh_over, ceilings.mesh_over, "meshes over 2 levels");
-    hold(comparison.mesh_seam_over, ceilings.mesh_seam_over, "meshes over 2 levels on a tile seam");
-    hold(comparison.blend_over, ceilings.blend_over, "blends over 2 levels");
+    hold(comparison.line_over, ceilings.line_over, "lines" + over);
+    hold(comparison.mesh_over, ceilings.mesh_over, "meshes" + over);
+    hold(comparison.mesh_seam_over, ceilings.mesh_seam_over, "meshes" + over + " on a tile seam");
+    hold(comparison.blend_over, ceilings.blend_over, "blends" + over);
     hold(
         comparison.blend_unmatched,
         ceilings.blend_unmatched,
-        "blends over 2 levels and not the palette's nearest colour"
+        "blends" + over + " and not the palette's nearest colour"
     );
     const auto fixed = [](double value, int digits) {
         std::ostringstream text;
@@ -622,7 +625,7 @@ check_limits(const FrameComparison& comparison, const SceneCeilings& ceilings) {
     };
     if (!ceilings.mesh_share_over && comparison.mesh_share() > kMaxMeshBattlefieldShare)
         failures.push_back(
-            "meshes over 2 levels: " + fixed(comparison.mesh_share() * 100.0, 4) +
+            "meshes" + over + ": " + fixed(comparison.mesh_share() * 100.0, 4) +
             "% of the battlefield, at most " + fixed(kMaxMeshBattlefieldShare * 100.0, 4) + "%"
         );
     const auto hold_ssim = [&](double ssim, std::string_view what) {

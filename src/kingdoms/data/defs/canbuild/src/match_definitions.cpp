@@ -49,7 +49,7 @@ void select_units(MatchDefinitions& tables, size_t count) {
 /// Writes the ordered product ids to the live lists and publishes their one-based links.
 bool build_menus(MatchDefinitions& tables) {
     auto& catalogue = tables.catalogue;
-    if (!load_installed(tables.files, &catalogue, &tables.menus))
+    if (!load_installed(tables.files, &catalogue, &tables.menus, nullptr, tables.menu_entries))
         return false;
     apply_menus(catalogue, tables.menus);
     tables.products.clear();

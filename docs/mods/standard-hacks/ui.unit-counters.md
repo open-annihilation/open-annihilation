@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.unit-counters` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -16,6 +17,10 @@
 Units show their stockpiled shots, and transports how many units they carry, above their health bars. The colour of the squad numbers under the bars can be set as well.
 
 ![A missile silo shows 0 +3 and a transport 1/5 over their health bars when on, nothing when off, and the same figures in 3.1c with a mod that has them](images/ui.unit-counters.png)
+
+![Kingdoms: a flying ship takes zombies aboard. With the hack on 1/10, 2/10 and 3/10 appear above its health bar in turn; with it off only the bar shows.](images/ui.unit-counters-kingdoms.gif)
+
+*Kingdoms: a Ghost Ship loads three zombies with the hack off, as in 4.0BB (left), and with the hack on (right).*
 
 ## Configuration example
 
@@ -36,9 +41,15 @@ The figures are drawn where the health bar is: for the player's own units, while
 
 `group-colour` is the palette index the squad digit under the bar is drawn in.
 
+In Kingdoms a transport of yours shows the units it carries in the same words, above its bar. Kingdoms has no stockpiles, and its counters have one colour, so `stockpile` and the colours are not used there.
+
 ### 3.1c behaviour
 
 3.1c shows neither figure and draws squad digits in palette colour 255.
+
+### Kingdoms behaviour
+
+Nothing is shown over a transport.
 
 ### Network games
 
@@ -46,8 +57,9 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `unit_counter_lines` in `src/totala/ui/hud/src/unit_counters.cpp` writes the lines and `Runtime::draw_unit_counters` draws them.
-- Test: `ui-hud-unit-counters`.
+- `unit_counter_lines` in `src/ui/unit-counters/src/unit_counters.cpp` writes the lines, for both games. `src/totala/ui/hud/src/unit_counters.cpp` gathers a unit's figures and `Runtime::draw_unit_counters` draws the lines.
+- In Kingdoms `unit_counter_line` in `src/kingdoms/app/src/match_unit_hooks.cpp` gathers the figures and `src/kingdoms/ui/hud/src/selection.cpp` draws the line over the bar.
+- Tests: `ui-unit-counters`, `ui-hud-unit-counters` and `kingdoms-ui-hud-selection`.
 
 ## Full configuration schema
 
@@ -79,6 +91,14 @@ This hack has no presets.
 ### Shorthand
 
 This hack takes no shorthand: write `true`, `false` or a parameter map.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `transport` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
 
 ### Every parameter at its default
 

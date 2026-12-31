@@ -196,10 +196,28 @@ enum class FlashStrength : uint8_t {
     /// of row r of the light table, 30 at most, gives r / flash_white_shares of
     /// white.
     white,
+    white_reduced, ///< as white, with half as much white
 };
 
 /// What the rows of a flash are shares of at FlashStrength::white.
 inline constexpr int32_t flash_white_shares = 32;
+
+/// Returns how much of the white its rows name a flash mixes in.
+///
+/// @param strength the frame's strength
+/// @return 1 or a half, or 0 where flashes brighten what is under them instead
+[[nodiscard]] constexpr float flash_white_level(FlashStrength strength) noexcept {
+    switch (strength) {
+    case FlashStrength::white:
+        return 1.0F;
+    case FlashStrength::white_reduced:
+        return 0.5F;
+    case FlashStrength::full:
+    case FlashStrength::reduced:
+        break;
+    }
+    return 0.0F;
+}
 
 /// Frame::shadow_level at which shadows are as dark as the game draws them.
 inline constexpr uint32_t shadow_full_level = 64;
@@ -669,8 +687,9 @@ struct FogDraw {
     /// The sight cell in whose middle the first tile's top-left corner lies.
     int32_t first_cell_x{};
     int32_t first_cell_z{};
-    /// Where the first tile lies from the camera, map pixels: -31 to 0, or
-    /// up to 31 where it is stretched to reach the edge (wide_left, wide_top).
+    /// Where the first tile lies from the camera, map pixels: -31 to 0, less
+    /// where tiles past the view are kept, or up to 31 where it is stretched to
+    /// reach the edge (wide_left, wide_top).
     int32_t offset_x{};
     int32_t offset_z{};
     /// Which variant of its shape a tile takes: its row, its column and this,

@@ -5,6 +5,7 @@
 // dispatch of one order through the mission table.
 #pragma once
 
+#include "oa/data/match_rules/patrol_work.hpp"
 #include "tick_internal.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/base/game_math.hpp"
@@ -36,9 +37,10 @@ constexpr uint8_t vtol_patrol_kind = 56;
 constexpr uint8_t vtol_repair_patrol_kind = 60;
 
 // What a builder on a repair patrol looks for (orders.con-patrol-guard-options).
-constexpr uint8_t patrol_reclaim_only = 0; // skips the repair and assist search
-constexpr uint8_t patrol_both = 1;         // as in 3.1c
-constexpr uint8_t patrol_assist_only = 2;  // skips the reclaim search
+using data::match_rules::PatrolWork;
+constexpr auto patrol_reclaim_only = static_cast<uint8_t>(PatrolWork::reclaim_only);
+constexpr auto patrol_both = static_cast<uint8_t>(PatrolWork::both); // as in 3.1c
+constexpr auto patrol_assist_only = static_cast<uint8_t>(PatrolWork::assist_only);
 // Where a guarding unit stands (orders.con-patrol-guard-options).
 constexpr uint8_t guard_stay = 0;    // 7/20 of the guard spacing out on each axis
 constexpr uint8_t guard_base = 1;    // as in 3.1c
@@ -53,17 +55,9 @@ constexpr uint8_t guard_scatter = 2; // the whole guard spacing out on each axis
 /// @param unit the patrolling unit
 /// @return the choice
 inline uint8_t patrol_choice(const data::match_rules::MatchRules& rules, const oa::Unit& unit) {
-    const auto& options = rules.orders.con_patrol_guard_options;
-    switch ((unit.flags & OA_UNIT_FLAG_MOVE_ORDER_MASK) >> OA_UNIT_FLAG_MOVE_ORDER_SHIFT) {
-    case 0:
-        return static_cast<uint8_t>(options.patrol_hold_position);
-    case 1:
-        return static_cast<uint8_t>(options.patrol_maneuver);
-    case 2:
-        return static_cast<uint8_t>(options.patrol_roam);
-    default:
-        return patrol_both;
-    }
+    const auto standing =
+        (unit.flags & OA_UNIT_FLAG_MOVE_ORDER_MASK) >> OA_UNIT_FLAG_MOVE_ORDER_SHIFT;
+    return static_cast<uint8_t>(patrol_work(rules.orders.con_patrol_guard_options, standing));
 }
 
 /// Returns where a guarding unit stands under its standing move order, by

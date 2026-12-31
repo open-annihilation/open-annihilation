@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `weapons.retarget-out-of-range` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Weapons (`weapons`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -56,6 +57,13 @@ The pass runs on the machine that owns the unit; the targets it chooses reach th
 
 - `Match::sweep_weapon_targets` in `src/totala/sim/match-runtime/src/targeting.cpp` reads the rules record field `weapons.retarget_out_of_range.enabled`, tests reach with `weapon_can_reach` and clears the slot's target.
 - Tested by `match-weapon-rules` (`out_of_reach_targets` and `fire_order_three`, each with the hack off and on).
+
+### Kingdoms
+
+The pass that lets idle weapons pick targets keeps a living enemy target however far away it is in
+4.0BB. With the hack on, a target the weapon cannot reach counts like a dead one: the weapon picks
+another in reach on the same visit, or is left without one. Only units set to fire at will are
+visited, and a unit carrying out an order keeps its target.
 
 ## Full configuration schema
 

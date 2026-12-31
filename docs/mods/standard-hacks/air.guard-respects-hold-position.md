@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `air.guard-respects-hold-position` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Aircraft (`air`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -32,7 +33,7 @@ When the unit an aircraft guards is hit, the guard is alerted and may react to t
 
 The other checks that come before the move order are unchanged: an allied attacker, or an attacker type the guard may not chase, is ignored in both cases.
 
-Only the aircraft guard order changes. Ground units guarding a unit behave as in 3.1c.
+Only the aircraft guard order changes. Ground units guarding a unit behave as in 3.1c, unless [`orders.guard-respects-stances`](orders.guard-respects-stances.md) is on, which also takes the place of this hack.
 
 ### 3.1c baseline
 
@@ -50,6 +51,12 @@ The machine that owns the guarding aircraft applies the rule. The hack is part o
 
 - Applied in the guard reaction (`defend`) in `src/totala/sim/match-runtime/src/tick_missions_vtol.cpp` (module `src/totala/sim/match-runtime`), which reads `MatchRules::air.guard_respects_hold_position.enabled` and treats a move order field of 0 as Hold Position.
 - Tested by `air_guard_holds_position` in `src/totala/sim/match-runtime/tests/order_rules_test.cpp` (ctest `match-order-rules`), which checks every combination of the hack and Hold Position or Maneuver.
+
+### Kingdoms
+
+In 4.0BB an armed flyer that guards a unit and is set to fire at will goes after enemies that come
+near it, whatever its move order is, and guards again afterwards. With the hack on, one whose move
+order is Hold Position stays with the unit it guards. Its weapons still fire at what they reach.
 
 ## Full configuration schema
 

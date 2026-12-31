@@ -4,10 +4,11 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.resource-panel` |
+| Games | Total Annihilation |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
-| Parameters | 0 |
+| Parameters | 3 |
 | Status | implemented |
 <!-- END GENERATED: facts -->
 
@@ -18,6 +19,10 @@ Adds a floating panel that lists allied players' stored resources, storage bars 
 ![Top of the battlefield: a panel with two allies, each with a colour square, stored metal and energy, storage bars and income figures.](images/ui.resource-panel-allies.png)
 
 *The floating resource panel lists each ally's stored metal and energy, storage bars and incomes.*
+
+![The same saved game in both games: Total Annihilation 3.1c on the left shows only the top bar with the player's own metal and energy; Open Annihilation on the right also shows the enhanced panel over the battlefield, with the allied computer's name, stored metal and energy, bars and incomes.](images/ui.resource-panel-enhanced.png)
+
+*One saved game with an allied computer player: 3.1c shows the player's own stores alone; the panel, here with `style: enhanced` and `allied-computers: true`, lists the ally's too.*
 
 ## Configuration example
 
@@ -63,12 +68,47 @@ or narrower keeps its lines on the battlefield. A player whose economy the recor
 computer's often is not, and a player who has left, show their name and
 square alone.
 
-The panel's background is the player's choice (none, behind the text, or
-solid), set in the [options dialog](ui.options-dialog.md).
+The panel's background is the player's choice, set in the
+[options dialog](ui.options-dialog.md) as Resource bar background: None
+draws no background and gives the bars black edges, Text (the default)
+draws no background and no edges, and Solid draws a black panel.
 
 F4 shares the key with the game's statistics board: with the panel out and
 the board away, F4 puts the panel away; with the panel away and the board
 out, F4 brings the panel back; otherwise the key goes to the board.
+
+#### More on each row
+
+With `style: enhanced` each row also shows the storage behind each stored
+amount, as `250/1000`, and beside the income, in green, what the player
+asked for, in red. The name is white with a line in the player's colour
+under it. A request can be larger than what is spent while a player is
+short. `classic` is the panel described above.
+
+With `allied-computers`, computer players in a mutual alliance with the
+player are listed too, whichever machine runs them. An enemy never is.
+
+#### Totals in a replay
+
+With `replay-totals` a replay shows three rankings beside the panel: the
+metal and the energy each player has produced since the start, and the
+units each has now. Every recorded player is ranked, those who have left
+included, each with a bar as long as its share of the largest. F4 then goes
+round the panel and the rankings, the panel alone, the rankings alone, and
+neither. A game being played never shows them. Where the window has no room
+for them beside the panel and above the playback bar they stay away.
+
+```yaml
+hacks:
+  ui.resource-panel:
+    style: enhanced
+    allied-computers: true
+    replay-totals: true
+```
+
+![A replay of a four-player game at the same moment: on the left, Open Annihilation with the hack off, which plays 3.1c's rule, the panel alone with each player's stores; on the right the three rankings, total metal produced, total energy produced and total current units, stand beside the panel.](images/ui.resource-panel-replay-totals.png)
+
+*The same recording with `replay-totals` off, as 3.1c's rule has it, and on. 3.1c itself plays no recordings.*
 
 #### The clock line
 
@@ -150,6 +190,21 @@ control's **All players** returns to it.
 3.1c shows only the player's own resources and has no clock line or view
 switching.
 
+### In Kingdoms
+
+Kingdoms does not offer this hack yet. The rest of this part describes the unfinished work.
+
+The panel stands at the battlefield's top right, below the clock and the
+leader board, and has no key: it is there while there is somebody to list.
+Each player has one resource there, mana. A row shows the player's colour and
+name over their stored mana, its bar and what they make a second, written as
+above. A player sees everybody who has allied with them, computer players
+included; someone who watches sees every player. The game tells other
+machines nothing of a player's mana, so each machine with the hack on tells
+it once a second to the allies of its players and to those who watch, and a
+player whose machine has the hack off is not listed. A recording shows no
+panel, and there is no clock line and no view switching.
+
 ### In a network game
 
 This is a view rule: it changes only what this machine shows and how its own input works, never what another machine is told. It is not part of the match hash, so players in one game may have it on, off or set differently without breaking the game.
@@ -175,8 +230,15 @@ those machines report; a game played alone reports nothing.
 - `src/totala/app/runtime_view_panels.cpp` draws the panel and the clock line,
   takes the pointer and F4, follows a locked camera and switches the
   watcher's view.
-- Test: `ui-hud-resource-panel` (`src/totala/ui/hud/tests/resource_panel_test.cpp`:
+- `src/ui/resource-figures` writes the amounts and incomes and measures the bars
+  for both games. In Kingdoms `mana_rows` in
+  `src/kingdoms/app/src/runtime_shared_views.cpp` lists the players and
+  `draw_mana_panel` in `src/kingdoms/app/src/runtime_hud.cpp` draws them.
+- Tests: `ui-resource-figures`, the `resources` scene of
+  `src/kingdoms/app/tests/check_native_view_hacks.py`, and `ui-hud-resource-panel` (`src/totala/ui/hud/tests/resource_panel_test.cpp`:
   rows, formats, drawing, hits and switches, the F4 cycle, the clock line).
+  `native-match-bars-resource-panel` starts the game and checks the clock
+  line's place and the three backgrounds.
 - A seated player's panel lists the players sharing their map position
   with this machine (`SharedPlayerViews::shares_position`, read by
   `resource_panel_rows`): the allies whose machines send their camera, as
@@ -190,26 +252,45 @@ Hack id `ui.resource-panel`, written under the profile's `hacks` block.
 
 | Write | Means |
 | --- | --- |
-| `ui.resource-panel: true` | On. |
+| `ui.resource-panel: true` | On, every parameter at its default. |
+| `ui.resource-panel: {style: classic}` | On, the parameters named set and the rest at their defaults. |
+| `ui.resource-panel: {preset: baseline}` | On, starting from a preset; parameters named beside `preset` replace its values. |
 | `ui.resource-panel: false` | Off, the same as leaving it out: 3.1c behaviour. |
 
 ### Parameters
 
-This hack has no parameters.
+| Parameter | Type | Unit | Allowed | Length | Baseline (3.1c) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `style` | `enum` | - | `classic`, `enhanced` | - | `classic` | `classic` | `install` | `view` | - |
+| `allied-computers` | `bool` | - | `true`, `false` | - | `false` | `false` | `fixed` | `view` | - |
+| `replay-totals` | `bool` | - | `true`, `false` | - | `false` | `false` | `install` | `view` | - |
+
+Adjustable: `fixed`: only the profile sets it; `install`: the player's settings may set it when the profile binds it under `settings`.
+
+- `style` was added after the entry was released. A profile that leaves it at `classic` keeps the hashes it had.
+- `allied-computers` was added after the entry was released. A profile that leaves it at `false` keeps the hashes it had.
+- `replay-totals` was added after the entry was released. A profile that leaves it at `false` keeps the hashes it had.
 
 ### Presets
 
-This hack has no presets.
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{style: classic, allied-computers: false, replay-totals: false}` |
+
+`baseline` sets every parameter to its 3.1c value: the hack is on and plays as 3.1c.
 
 ### Shorthand
 
-This hack has no parameters to set: write `true` or `false`.
+This hack takes no shorthand: write `true`, `false` or a parameter map.
 
 ### Every parameter at its default
 
 ```yaml
 hacks:
-  ui.resource-panel: true
+  ui.resource-panel:
+    style: classic
+    allied-computers: false
+    replay-totals: false
 ```
 <!-- END GENERATED: schema -->
 

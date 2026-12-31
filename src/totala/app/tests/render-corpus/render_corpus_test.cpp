@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -159,6 +160,9 @@ void test_counts() {
     // 103 is a palette entry that 101 or more rounds to; 140 is no such entry.
     differ(5, 23, corpus::kPixelBlend, 3);
     differ(5, 26, corpus::kPixelBlend, 40);
+    // 140 is the entry nearest to 122, 3 levels from 119, and to nothing nearer.
+    differ(5, 36, corpus::kPixelBlend, 40);
+    put(full, 5, 36, {100, 100, 119});
     // A line moved one pixel, one the Full 3D frame lacks, and one hidden in
     // both frames by a picture that differs.
     flags[at(5, 40)] = corpus::kPixelLine;
@@ -176,23 +180,36 @@ void test_counts() {
         palette[entry * 4U + 2U] = blues[entry % blues.size()];
     }
     const std::array<Colour, 1> lines{kLineColour};
-    const auto found =
-        corpus::compare_corpus_frames(software, full, kField, 16, 0, flags, palette, lines);
+    const auto compare = [&](std::span<const uint8_t> kinds, int most_levels) {
+        return corpus::compare_corpus_frames(
+            software, full, kField, 16, 0, kinds, palette, lines, most_levels
+        );
+    };
+    const auto found = compare(flags, corpus::kMaxChannelDiff);
+    OA_CHECK(found.max_channel_diff == corpus::kMaxChannelDiff);
     OA_CHECK(found.opaque_mismatches == 3U);
     OA_CHECK(found.seam_mismatches == 1U);
     OA_CHECK(found.mesh_over == 4U);
     OA_CHECK(found.mesh_seam_over == 1U);
     OA_CHECK(found.mesh_over_outside_one_px == 2U);
     OA_CHECK(found.mesh_share() == 4.0 / 4096.0);
-    OA_CHECK(found.blend_over == 2U);
-    OA_CHECK(found.blend_unmatched == 1U);
+    OA_CHECK(found.blend_over == 3U);
+    OA_CHECK(found.blend_unmatched == 2U);
     OA_CHECK(found.line_over == 3U);
     OA_CHECK(found.line_uncovered == 1U);
-    OA_CHECK(throws([&] {
-        static_cast<void>(
-            corpus::compare_corpus_frames(software, full, kField, 0, 0, {}, palette, lines)
-        );
-    }));
+    OA_CHECK(throws([&] { static_cast<void>(compare({}, corpus::kMaxChannelDiff)); }));
+
+    // A card's frame may be 3 levels away. Pixels further off still count, and
+    // so does every opaque pixel that differs at all.
+    differ(5, 30, corpus::kPixelMesh, 4);
+    differ(5, 33, corpus::kPixelBlend, 4);
+    const auto card = compare(flags, corpus::kMaxCardChannelDiff);
+    OA_CHECK(card.max_channel_diff == corpus::kMaxCardChannelDiff);
+    OA_CHECK(card.opaque_mismatches == 3U && card.seam_mismatches == 1U);
+    OA_CHECK(card.mesh_over == 3U && card.mesh_seam_over == 0U);
+    OA_CHECK(card.blend_over == 3U);
+    OA_CHECK(card.blend_unmatched == 2U);
+    OA_CHECK(card.line_over == 3U && card.line_uncovered == 1U);
 }
 
 /// SSIM is 1 for equal frames and, for two flat greys, its luminance term alone.
@@ -249,6 +266,15 @@ void test_limits() {
     OA_CHECK(fails([](auto& c) { c.blend_unmatched = 4; }, "blends over 2 levels and not"));
     OA_CHECK(fails([](auto& c) { c.battlefield_ssim = 0.9849; }, "battlefield luminance"));
     OA_CHECK(fails([](auto& c) { c.whole_frame_ssim = 0.9849; }, "whole-frame luminance"));
+
+    // The reason names the levels the frame was held to.
+    corpus::FrameComparison card = good;
+    card.max_channel_diff = corpus::kMaxCardChannelDiff;
+    card.mesh_seam_over = 7;
+    const auto card_failures = corpus::check_limits(card, ceilings);
+    OA_CHECK(
+        card_failures.size() == 1U && card_failures.front().starts_with("meshes over 3 levels")
+    );
 
     // One mesh pixel more passes the ceiling and the share, whose ceiling
     // cannot be raised past it without saying so.

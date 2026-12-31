@@ -257,6 +257,9 @@ void save_write_player_scores(
                 not_implemented("team");
             sb::bank_set_int(&bank, "Team", hooks.team(hooks.context, player));
         }
+        // The units no player owns have a seat that watches, and no start on the map.
+        if (info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN)
+            sb::bank_set_int(&bank, "Watching", 1);
     }
 }
 

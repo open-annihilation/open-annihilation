@@ -33,6 +33,44 @@ struct OccupancyChange {
     bool live{};             // Unit.flags has OA_UNIT_FLAG_LIVE
 };
 
+/// The classes of the cells round a searching unit, read as if it were not there.
+///
+/// A unit that has stood still blocks the searches of others but not its own.
+/// Its own search reads these cells here and every other cell from the map.
+struct OwnGround {
+    uint8_t* classes{};  ///< two-bit classes, row by row; the owner's memory
+    uint32_t capacity{}; ///< cells `classes` holds
+    int32_t west{}, north{};
+    int32_t columns{}, rows{}; ///< 0 when the map serves for every cell
+
+    /// Tests whether a cell is read here.
+    ///
+    /// @param x cell column
+    /// @param z cell row
+    /// @return true for a cell inside the rectangle
+    [[nodiscard]] bool covers(int32_t x, int32_t z) const noexcept {
+        return x >= west && z >= north && x - west < columns && z - north < rows;
+    }
+
+    /// Returns a covered cell's class.
+    ///
+    /// @param x cell column
+    /// @param z cell row
+    /// @return the class
+    [[nodiscard]] uint8_t at(int32_t x, int32_t z) const noexcept {
+        return classes
+            [static_cast<std::size_t>(z - north) * static_cast<std::size_t>(columns) +
+             static_cast<std::size_t>(x - west)];
+    }
+};
+
+/// Where the classes round a searching unit come from.
+enum class OwnGroundSource : uint8_t {
+    map,     ///< the unit has moved since the projection: the map serves
+    kept,    ///< copied from the map, which had not read the unit as a wall yet
+    sampled, ///< to be classified again: the map already reads the unit as a wall
+};
+
 class MovementMapSampler {
   public:
 
@@ -152,6 +190,40 @@ class MovementMap {
         std::span<const OccupancyChange> units,
         uint32_t current_tick
     );
+    /// Brings the occupancy projection up to date for one of several searches of a tick.
+    ///
+    /// As prepare_search, but the searching unit is a wall to the other
+    /// searches when it has stood still long enough, and its own search reads
+    /// the cells round it from `own`.
+    ///
+    /// @param active the searching unit's rectangle
+    /// @param[in,out] active_changed_tick the searching unit's object tick; current_tick during
+    ///     the refresh, then restored
+    /// @param units the live unit list, without the searching unit
+    /// @param current_tick current game tick
+    /// @param[in,out] own memory for the cells round the unit; filled when they are kept
+    /// @return where the cells round the unit come from; sampled asks for sample_own_ground
+    ///     before the search
+    [[nodiscard]] OwnGroundSource prepare_group_search(
+        OccupancyRectangle active,
+        uint32_t& active_changed_tick,
+        std::span<const OccupancyChange> units,
+        uint32_t current_tick,
+        OwnGround& own
+    );
+    /// Classifies the cells round a searching unit as if it were not there.
+    ///
+    /// @param active the searching unit's rectangle
+    /// @param[in,out] active_changed_tick the searching unit's object tick; current_tick
+    ///     meanwhile, then restored
+    /// @param current_tick current game tick
+    /// @param[in,out] own memory for the cells, filled
+    void sample_own_ground(
+        OccupancyRectangle active,
+        uint32_t& active_changed_tick,
+        uint32_t current_tick,
+        OwnGround& own
+    );
     /// Reclassifies a unit's rectangle when it changed after the projection.
     ///
     /// @param rectangle the unit's packed origin and extent
@@ -168,6 +240,17 @@ class MovementMap {
 
   private:
 
+    /// Sets the cells a refresh of a rectangle reaches as the ones `own` covers.
+    ///
+    /// @param rectangle the searching unit's rectangle
+    /// @param[in,out] own the cells; none when they do not fit its memory
+    void place_own_ground(OccupancyRectangle rectangle, OwnGround& own) const noexcept;
+    /// Reclassifies the rectangles of units that became walls between two projections.
+    ///
+    /// @param units the live unit list
+    /// @param previous the old projection
+    /// @param next the new projection
+    void refresh_settled(std::span<const OccupancyChange> units, uint32_t previous, uint32_t next);
     /// Writes one cell's two-bit class into its packed word.
     ///
     /// @param x cell column

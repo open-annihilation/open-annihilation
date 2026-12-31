@@ -24,8 +24,10 @@
 #include "oa/base/threads.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/data/map_pack/campaign.hpp"
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/formats/content_needs.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/key_bindings/layout_file.hpp"
@@ -244,7 +246,16 @@ void append_map_pack(ui::library::Inputs& inputs, const InstalledPackage& packag
         return;
     ui::library::InstalledMaps pack;
     const std::string name = manifest.name.empty() ? package.name : manifest.name;
-    if (manifest.maps.empty()) {
+    if (manifest.campaign) {
+        pack.name = name;
+        pack.key = package.key;
+        pack.supported_games = package.supported_games;
+        pack.required_expansions = package.required_expansions;
+        for (const oa::data::map_pack::Mission& mission : manifest.campaign->missions)
+            pack.maps.push_back(mission_line(
+                mission.title, mission.side, oa::data::map_pack::difficulty_word(mission.difficulty)
+            ));
+    } else if (manifest.maps.empty()) {
         append_library_map_pack(
             pack,
             name,
@@ -272,6 +283,9 @@ void append_map_pack(ui::library::Inputs& inputs, const InstalledPackage& packag
                 map.size,
                 map.description
             );
+            if (!map.preview.empty() && !pack.maps.empty())
+                pack.maps.back().preview_file =
+                    package.folder / oa::platform::path_from_utf8(map.preview);
         }
     }
     inputs.map_packs.push_back(std::move(pack));
@@ -788,6 +802,19 @@ void copy_installed_row(
     shown.required_expansions = package.required_expansions;
     shown.bundled_packages = package.bundled_packages;
     shown.playing = playing;
+}
+
+library::MapLine
+mission_line(std::string_view title, std::string_view side, std::string_view difficulty) {
+    library::MapLine line;
+    line.mission = true;
+    line.name = title;
+    line.side = side;
+    line.difficulty = difficulty;
+    if (!line.difficulty.empty() && line.difficulty.front() >= 'a' &&
+        line.difficulty.front() <= 'z')
+        line.difficulty.front() = static_cast<char>(line.difficulty.front() - 'a' + 'A');
+    return line;
 }
 
 void append_library_map_pack(

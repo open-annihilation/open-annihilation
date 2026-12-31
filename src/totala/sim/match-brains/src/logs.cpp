@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A match's brain log. One tick is collected in a seat buffer and handed
-// over whole. The built-in player's lines are the shadow call log's lines.
-// A brain's acting calls use that same writer; the three new kinds are
-// written here.
+// Where a match's brain log goes, and the wrappers that write a brain's
+// acting calls to it. The built-in player's lines are the shadow call log's
+// lines. The line buffer itself is the shared one (oa/sim/brains).
 
 #include "oa/sim/match_brains/detail/match_internal.hpp"
 
@@ -31,8 +30,6 @@ using sim::ai::ComputerHost;
 using sim::ai::Squad;
 using match_runtime::Match;
 
-constexpr uint32_t line_room = 256;
-
 Brains* brains_of(Match& match) noexcept {
     std::shared_ptr<void>& held = match.seat_state();
     if (!held)
@@ -45,82 +42,6 @@ bool lines_open(const Seat& seat) noexcept {
         return false;
     const Brains* brains = brains_of(const_cast<Match&>(*seat.match));
     return brains != nullptr && brains->logs.lines != nullptr;
-}
-
-bool log_reserve(Seat& seat, uint32_t extra) noexcept {
-    const uint64_t need64 = static_cast<uint64_t>(seat.log_used) + extra + 1u;
-    if (need64 > 0xffffffffu)
-        return false;
-    const auto need = static_cast<uint32_t>(need64);
-    if (seat.log_capacity >= need)
-        return true;
-    uint32_t capacity = seat.log_capacity == 0 ? 256u : seat.log_capacity;
-    while (capacity < need) {
-        if (capacity > 0x7fffffffu) {
-            capacity = need;
-            break;
-        }
-        capacity *= 2u;
-    }
-    void* fresh = std::realloc(seat.log_text, capacity);
-    if (fresh == nullptr)
-        return false;
-    seat.log_text = static_cast<char*>(fresh);
-    seat.log_capacity = capacity;
-    return true;
-}
-
-void log_append(Seat& seat, const char* text, uint32_t length) noexcept {
-    if (!seat.log_open || text == nullptr || length == 0)
-        return;
-    if (!log_reserve(seat, length))
-        return;
-    std::memcpy(seat.log_text + seat.log_used, text, length);
-    seat.log_used += length;
-    seat.log_text[seat.log_used] = '\0';
-}
-
-void log_append_written(Seat& seat, const char* storage, int wrote, uint32_t room) noexcept {
-    if (wrote <= 0 || static_cast<uint32_t>(wrote) >= room)
-        return;
-    log_append(seat, storage, static_cast<uint32_t>(wrote));
-}
-
-void log_words(
-    Seat& seat, const char* kind, const char* name, const int64_t* numbers, uint32_t count
-) noexcept {
-    if (!seat.log_open || kind == nullptr || name == nullptr)
-        return;
-    char storage[line_room];
-    int wrote = std::snprintf(storage, sizeof storage, "%s %s", kind, name);
-    if (wrote < 0 || static_cast<uint32_t>(wrote) >= sizeof storage)
-        return;
-    for (uint32_t index = 0; index < count; ++index) {
-        const int64_t number = numbers != nullptr ? numbers[index] : int64_t{0};
-        const int more = std::snprintf(
-            storage + wrote,
-            sizeof storage - static_cast<std::size_t>(wrote),
-            " %lld",
-            static_cast<long long>(number)
-        );
-        if (more < 0 ||
-            static_cast<uint32_t>(wrote) + static_cast<uint32_t>(more) >= sizeof storage)
-            return;
-        wrote += more;
-    }
-    if (static_cast<uint32_t>(wrote) + 1u >= sizeof storage)
-        return;
-    storage[wrote] = '\n';
-    storage[wrote + 1] = '\0';
-    log_append(seat, storage, static_cast<uint32_t>(wrote) + 1u);
-}
-
-void log_entry(Seat& seat, const LogEntry& entry) noexcept {
-    if (!seat.log_open)
-        return;
-    char storage[192];
-    const int wrote = format_call_log_entry(entry, storage, static_cast<uint32_t>(sizeof storage));
-    log_append_written(seat, storage, wrote, static_cast<uint32_t>(sizeof storage));
 }
 
 void copy_log_name(char* out, const char* text) noexcept {
@@ -776,114 +697,6 @@ void log_arm_seat(Seat& seat) noexcept {
         return;
     arm_logged_calls(seat);
     seat.calls_logged = true;
-}
-
-void log_begin_turn(Seat& seat, uint32_t tick, bool brain) noexcept {
-    seat.log_used = 0;
-    seat.log_open = false;
-    seat.debug_shapes = 0;
-    seat.debug_dropped = 0;
-    seat.debug_pauses = 0;
-    seat.debug_pauses_dropped = 0;
-    if (!lines_open(seat))
-        return;
-    char storage[128];
-    const int wrote = format_tick_heading(
-        tick, seat.player, brain, storage, static_cast<uint32_t>(sizeof storage)
-    );
-    seat.log_open = true;
-    log_append_written(seat, storage, wrote, static_cast<uint32_t>(sizeof storage));
-}
-
-void log_end_turn(Seat& seat) noexcept {
-    if (!seat.log_open) {
-        seat.log_used = 0;
-        return;
-    }
-    if (seat.debug_dropped > 0) {
-        char storage[64];
-        const int wrote = std::snprintf(
-            storage,
-            sizeof storage,
-            "debug dropped %lu\n",
-            static_cast<unsigned long>(seat.debug_dropped)
-        );
-        log_append_written(seat, storage, wrote, static_cast<uint32_t>(sizeof storage));
-    }
-    if (seat.debug_pauses_dropped > 0) {
-        char storage[64];
-        const int wrote = std::snprintf(
-            storage,
-            sizeof storage,
-            "debug pauses dropped %lu\n",
-            static_cast<unsigned long>(seat.debug_pauses_dropped)
-        );
-        log_append_written(seat, storage, wrote, static_cast<uint32_t>(sizeof storage));
-    }
-    seat.log_open = false;
-    if (seat.log_text != nullptr && seat.log_used > 0) {
-        const LogHooks hooks = seat_log_hooks(seat);
-        if (hooks.lines != nullptr)
-            hooks.lines(hooks.context, std::string_view(seat.log_text, seat.log_used));
-    }
-    seat.log_used = 0;
-}
-
-void log_call(Seat& seat, const char* name, const int64_t* numbers, uint32_t count) noexcept {
-    log_words(seat, "call", name, numbers, count);
-}
-
-void log_debug(Seat& seat, const char* line, uint32_t length) noexcept {
-    if (!seat.log_open || line == nullptr || length == 0)
-        return;
-    if (seat.debug_shapes >= debug_shapes_per_turn) {
-        ++seat.debug_dropped;
-        return;
-    }
-    ++seat.debug_shapes;
-    log_append(seat, line, length);
-    log_append(seat, "\n", 1);
-}
-
-void log_pause(Seat& seat, const char* line, uint32_t length) noexcept {
-    if (!seat.log_open || line == nullptr || length == 0)
-        return;
-    if (seat.debug_pauses >= debug_pauses_per_turn) {
-        ++seat.debug_pauses_dropped;
-        return;
-    }
-    ++seat.debug_pauses;
-    log_append(seat, line, length);
-    log_append(seat, "\n", 1);
-}
-
-void log_own_integer(Seat& seat, int64_t low, int64_t high, int64_t value) noexcept {
-    if (!seat.log_open)
-        return;
-    char storage[128];
-    const int wrote = std::snprintf(
-        storage,
-        sizeof storage,
-        "own-draw %lld %lld %lld\n",
-        static_cast<long long>(low),
-        static_cast<long long>(high),
-        static_cast<long long>(value)
-    );
-    log_append_written(seat, storage, wrote, static_cast<uint32_t>(sizeof storage));
-}
-
-void log_own_float(Seat& seat, uint64_t bits) noexcept {
-    if (!seat.log_open)
-        return;
-    char storage[64];
-    const int wrote = std::snprintf(
-        storage, sizeof storage, "own-draw float %016llx\n", static_cast<unsigned long long>(bits)
-    );
-    log_append_written(seat, storage, wrote, static_cast<uint32_t>(sizeof storage));
-}
-
-void log_order(Seat& seat, const char* name, const int64_t* numbers, uint32_t count) noexcept {
-    log_words(seat, "order", name, numbers, count);
 }
 
 void log_standing_order(Seat& seat, uint16_t slot, bool fire_field, int32_t value) noexcept {

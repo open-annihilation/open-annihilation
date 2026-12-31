@@ -3293,10 +3293,148 @@ void check_healing() {
     }
 }
 
+/// What the hacks let one step heal, in 1/65536 of a hit point carried from no fraction.
+void check_healing_rules() {
+    using oa::data::match_rules::RepairRateMode;
+    oa::data::match_rules::RepairRules rules{};
+    const auto healed = [&](float work, uint8_t paid) {
+        KingdomsUnit builder{};
+        KingdomsUnit target{};
+        KingdomsUnitDef type{};
+        KingdomsPlayerPool pool{};
+        target.health = 1;
+        type.max_damage = 100;
+        type.build_rate = 1.0f;
+        pool.level = 1000.0f;
+        pool.ratio = 1.0f;
+        int32_t whole = 0;
+        orders::BuildTransitions hits{&whole};
+        hits.damage = [](
+                          void* sum, KingdomsUnit&, KingdomsUnit&, int32_t points, int32_t, int32_t
+                      ) { *static_cast<int32_t*>(sum) = points; };
+        (void)orders::sim_apply_scaled_repair(
+            builder, target, work, paid, type, &pool, hits, rules
+        );
+        return whole * 256 + target.health_extra;
+    };
+    constexpr int32_t half = 128;
+    constexpr int32_t one = 256;
+    constexpr float slow = 0.005f;
+    constexpr float fast = 0.0625f;
+    OA_CHECK(healed(slow, 1) == half - 1 && healed(fast, 1) == 6 * one + 64);
+
+    rules.rate = {true, RepairRateMode::clamp_min_1};
+    OA_CHECK(healed(slow, 1) == one && healed(fast, 1) == 6 * one + 64 && healed(0.0f, 1) == 0);
+    rules.rate.mode = RepairRateMode::clamp_max_1;
+    OA_CHECK(healed(slow, 1) == half - 1 && healed(fast, 1) == one);
+
+    // Only work somebody pays for goes faster.
+    rules.speed = {true, 3};
+    OA_CHECK(healed(fast, 1) == 3 * one && healed(fast, 0) == one);
+
+    KingdomsUnit unit{};
+    unit.health_extra = half;
+    int32_t whole = 0;
+    orders::BuildTransitions hits{&whole};
+    hits.damage =
+        [](void* sum, KingdomsUnit& from, KingdomsUnit& to, int32_t points, int32_t, int32_t) {
+            OA_CHECK(&from == &to);
+            *static_cast<int32_t*>(sum) = points;
+        };
+    orders::sim_restore_health(unit, 0x18000, hits);
+    OA_CHECK(whole == 2 && unit.health_extra == 0);
+}
+
 } // namespace
 
+/// Factory Repeat: with a control off, a factory's order opens the building, and its last step
+/// takes one from the count. Pause holds the order at each step that starts or works on a unit,
+/// which changes nothing. Repeat queues the unit once more before the count falls.
+void check_factory_controls() {
+    using namespace oa::kingdoms::sim::orders;
+    namespace controls = oa::sim::factory_controls;
+    constexpr uint16_t slot = 1;
+    constexpr uint8_t opens = 0, places = 2, works = 3, finishes = 4;
+    constexpr int32_t next = 1, waits = 2, again = 0;
+
+    struct Seen {
+        KingdomsUnit target{};
+        int activities{};
+        int sleeps{};
+        int added{};
+    };
+
+    struct Step {
+        int32_t result;
+        int32_t left;
+        int activities;
+        int added;
+    };
+
+    const auto step = [&](uint8_t state, bool repeat, bool pause, bool keep = true) {
+        static KingdomsGame game{};
+        Seen seen{};
+        seen.target.flags = OA_KINGDOMS_UNIT_ALIVE;
+        seen.target.build_remaining = 0.5F;
+        KingdomsUnit factory{};
+        factory.slot_index = slot;
+        factory.flags = OA_KINGDOMS_UNIT_STRUCTURE;
+        KingdomsOrder order{};
+        order.state = state;
+        order.extra = 2;
+        order.count = 7;
+        order.target = state >= works ? 1 : 0;
+        oa::sim::rule_state::RuleState tables;
+        controls::FactoryControls flags;
+        OA_CHECK(flags.start(slot + 1, tables));
+        flags.set_repeating(slot, repeat);
+        flags.set_paused(slot, pause);
+        ConstructionEnv env{};
+        env.game = &game;
+        env.factories = keep ? &flags : nullptr;
+        auto& hooks = env.hooks;
+        hooks.context = &seen;
+        hooks.unit_at = [](void* p, uint32_t) { return &static_cast<Seen*>(p)->target; };
+        hooks.set_activity = [](void* p, KingdomsUnit&, uint32_t, uint32_t) {
+            ++static_cast<Seen*>(p)->activities;
+        };
+        hooks.sleep_order = [](void* p, KingdomsOrder&, int32_t) {
+            ++static_cast<Seen*>(p)->sleeps;
+        };
+        hooks.rebind = [](void*, KingdomsOrder& piece, KingdomsUnit* unit) {
+            piece.target = unit ? 1 : 0;
+        };
+        FactoryHooks building{};
+        building.context = &seen;
+        building.complete = [](void*, KingdomsUnit&, KingdomsUnit*, int32_t) {};
+        building.queue_again = [](void* p, KingdomsUnit&, uint8_t, uint32_t type) {
+            OA_CHECK(type == 7);
+            ++static_cast<Seen*>(p)->added;
+        };
+        OrderQueueEnv queue{};
+        const auto result = audio_chatter_for_construction(factory, order, 0, env, queue, building);
+        OA_CHECK(seen.sleeps == (result == waits ? 1 : 0));
+        OA_CHECK(order.state == state && seen.target.build_remaining == 0.5F);
+        return Step{result, order.extra, seen.activities, seen.added};
+    };
+    const auto open = step(opens, false, false);
+    OA_CHECK(open.result == next && open.left == 2 && open.activities == 1);
+    const auto without = step(opens, false, true, false);
+    OA_CHECK(without.result == next && without.activities == 1);
+    for (const auto state : {opens, places, works}) {
+        const auto held = step(state, true, true);
+        OA_CHECK(held.result == waits && held.left == 2 && held.activities == 0);
+    }
+    const auto once = step(finishes, false, false);
+    OA_CHECK(once.result == again && once.left == 1 && once.added == 0);
+    const auto repeated = step(finishes, true, false);
+    OA_CHECK(repeated.result == again && repeated.left == 1 && repeated.added == 1);
+}
+
 int main() {
+    check_factory_controls();
     check_healing();
+    check_healing_rules();
     check_completion();
     check_progress();
     check_script_mark();

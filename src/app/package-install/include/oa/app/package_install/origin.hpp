@@ -19,6 +19,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::app::package_install {
 
@@ -48,12 +49,16 @@ struct Origin {
     std::optional<oa::base::sha256::Digest> sha256{};
     /// The UTC date of the install, YYYY-MM-DD. Empty until it is known.
     std::string installed{};
+    /// The base games the catalogue lists the package for. Kept for a mutator,
+    /// whose own manifest names none; empty otherwise and in older records.
+    std::vector<std::string> supported_games{};
 };
 
 /// Writes an origin record.
 ///
 /// The keys are oa-origin, origin, then registry, catalogue-id and release
-/// for a catalogue origin, then sha256 and installed. UTF-8, LF line
+/// for a catalogue origin, then sha256 and installed, then supported-games
+/// for a catalogue origin that has some. UTF-8, LF line
 /// endings, ending in a newline. sha256 and installed must be set.
 ///
 /// @param origin the origin

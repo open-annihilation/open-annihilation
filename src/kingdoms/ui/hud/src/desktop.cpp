@@ -130,6 +130,18 @@ bool selectable(const Desktop& desktop, const KingdomsUnit& unit) {
     return (carrier.flags & OA_KINGDOMS_UNIT_AIRBASE) != 0;
 }
 
+/// Tests whether a click can select a unit: a selectable one, and under
+/// orders.factory-prequeue a factory that is still being built.
+bool clickable(const Desktop& desktop, const KingdomsUnit& unit) {
+    if (selectable(desktop, unit))
+        return true;
+    if (!desktop.rules.rules().orders.factory_prequeue.enabled)
+        return false;
+    if (unit.def >= desktop.definitions.size())
+        not_implemented("unit definition");
+    return sim::orders::seat_selection::unfinished_factory(unit, desktop.definitions[unit.def]);
+}
+
 /// Tests the marks counted by the desktop, even when the unit can no longer be selected.
 bool selected(const KingdomsUnit& unit) {
     constexpr uint32_t required = OA_KINGDOMS_UNIT_ALIVE | walk::selected_mark;
@@ -153,18 +165,21 @@ std::span<KingdomsUnit> local_units(const Desktop& desktop) {
     return desktop.units.subspan(first, count);
 }
 
-/// Checks the movement class and the definition's builder trait.
-bool builder_structure(const Desktop& desktop, const KingdomsUnit& unit) {
-    if ((unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) == 0)
-        return false;
+/// Checks the definition's builder trait.
+bool builder(const Desktop& desktop, const KingdomsUnit& unit) {
     if (unit.def >= desktop.definitions.size())
         not_implemented("unit definition");
     return (desktop.definitions[unit.def].trait_flags & OA_KINGDOMS_TRAIT_BUILDER) != 0;
 }
+
+/// Checks the movement class and the definition's builder trait.
+bool builder_structure(const Desktop& desktop, const KingdomsUnit& unit) {
+    return (unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0 && builder(desktop, unit);
+}
 } // namespace
 
 void recheck_unit_selection(Desktop& desktop, KingdomsUnit& unit) {
-    if ((unit.flags & selected_bit) && !selectable(desktop, unit)) {
+    if ((unit.flags & selected_bit) && !clickable(desktop, unit)) {
         unit.flags &= ~selected_bit;
         refresh_selection(desktop);
     }
@@ -283,6 +298,40 @@ void mark_visible(Desktop& desktop) {
         [&](uint16_t id) { return live_unit(desktop, id); },
         [&](const KingdomsUnit& unit) { return unit.seat_byte == desktop.game.local_seat; }
     );
+}
+
+KingdomsUnit* select_next_idle(Desktop& desktop, const IdleWalk& cycle, uint16_t after) {
+    if (cycle.idle == nullptr)
+        not_implemented("idle walk");
+    const auto units = local_units(desktop);
+    const auto wanted = [&](const KingdomsUnit& unit) {
+        const bool building = (unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0;
+        return selectable(desktop, unit) && building == cycle.buildings && builder(desktop, unit) &&
+               cycle.idle(cycle.context, unit);
+    };
+    KingdomsUnit* first = nullptr;
+    KingdomsUnit* next = nullptr;
+    for (auto& unit : units) {
+        if (!wanted(unit))
+            continue;
+        if (first == nullptr)
+            first = &unit;
+        if (unit.slot_index > after) {
+            next = &unit;
+            break;
+        }
+    }
+    if (next == nullptr)
+        next = first;
+    if (next == nullptr)
+        return nullptr;
+    for (auto& unit : units)
+        if (&unit != next)
+            unit.flags &= ~walk::selected_mark;
+    next->flags |= walk::selected_mark;
+    reset_order(desktop);
+    refresh_selection(desktop);
+    return next;
 }
 
 KingdomsUnit* next_unvisited_unit(Desktop& desktop) {
@@ -422,7 +471,8 @@ void update_playfield_drag(Desktop& desktop, uint32_t clock, bool consumed) {
             game.command_flags &= ~build_pressed;
         if (consumed)
             return;
-        if (!(game.command_flags & selection_available)) {
+        const bool on_full_map = desktop.full_map && (game.command_flags & scroll_available) != 0;
+        if (!(game.command_flags & selection_available) && !on_full_map) {
             if (game.command_flags & scroll_available) {
                 const auto action =
                     game.mouse_msg == left_down ? FieldAction::click : FieldAction::stored;
@@ -528,7 +578,7 @@ void select_hovered_unit(
     const sim::orders::OrderSoundHooks& sound
 ) {
     auto* unit = hovered_unit(desktop);
-    if (!unit || unit->seat_byte != desktop.game.local_seat || !selectable(desktop, *unit))
+    if (!unit || unit->seat_byte != desktop.game.local_seat || !clickable(desktop, *unit))
         return;
     if ((mouse.flags & shift_key) != 0) {
         unit->flags ^= selected_bit;

@@ -11,10 +11,12 @@
 #include "oa/test/reference_cases.hpp"
 #include "resting_pieces.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -221,6 +223,8 @@ struct Placement {
     KingdomsModelObject& object = objects[1];
     int64_t started = 4294967295LL;
     bool rejected{};
+    bool modelless{};
+    oa_ref32 loaded{};
 
     Placement(const BindCase& input, const Paths& expected)
         : row(input), path(expected),
@@ -278,7 +282,14 @@ struct Placement {
             (source.buffer == bind_model_name && source.offset == 0) ||
             (source.buffer == bind_def && source.offset == 32)
         );
-        return static_cast<oa_ref32>(load.result.offset);
+        self.loaded = static_cast<oa_ref32>(load.result.offset);
+        return self.modelless ? 0 : self.loaded;
+    }
+
+    static oa_ref32 empty_geometry(void* p, std::string_view key) {
+        auto& self = get(p);
+        OA_CHECK(self.modelless && key == self.path.geometry);
+        return self.loaded;
     }
 
     static int32_t height(void* p, oa_ref32 root) {
@@ -406,7 +417,9 @@ struct Placement {
              read,
              machine_host,
              plain,
-             build}
+             build,
+             nullptr,
+             empty_geometry}
         };
     }
 
@@ -522,5 +535,14 @@ int main() {
     Placement refused(bind_cases[0], paths[0]);
     refused.rejected = true;
     refused.check();
+    const auto* first_load =
+        std::find_if(std::begin(bind_cases), std::end(bind_cases), [](const auto& row) {
+            return row.def_model == 0;
+        });
+    OA_CHECK(first_load != std::end(bind_cases));
+    Placement modelless(*first_load, paths[first_load - std::begin(bind_cases)]);
+    modelless.modelless = true;
+    modelless.check();
+    OA_CHECK(modelless.loaded && modelless.def.model == modelless.loaded);
     return oa::test::check_exit_status();
 }

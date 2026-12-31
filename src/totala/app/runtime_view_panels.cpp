@@ -61,6 +61,32 @@ struct ClockLines {
     hud::WindReadout widest_wind{};
 };
 
+/// What each row of the resource panel shows.
+///
+/// @param rules ui.resource-panel
+/// @return the style
+hud::ResourcePanelStyle panel_style(const oa::data::mod_profile::UiResourcePanel& rules) noexcept {
+    return rules.enabled && rules.style == oa::data::mod_profile::UiResourcePanelStyle::enhanced
+               ? hud::ResourcePanelStyle::enhanced
+               : hud::ResourcePanelStyle::classic;
+}
+
+/// How the resource panel's background is drawn.
+///
+/// @param chosen the options dialog's "Resource bar background"
+/// @return the background
+hud::ResourcePanelBackground panel_background(view_rules::PanelBackground chosen) noexcept {
+    switch (chosen) {
+    case view_rules::PanelBackground::none:
+        return hud::ResourcePanelBackground::none;
+    case view_rules::PanelBackground::solid:
+        return hud::ResourcePanelBackground::solid;
+    case view_rules::PanelBackground::text:
+        break;
+    }
+    return hud::ResourcePanelBackground::text;
+}
+
 /// Writes ui.resource-panel's game time, wind and tidal strength lines.
 ///
 /// @param match the running match
@@ -159,7 +185,10 @@ hud::ResourcePanelRows Runtime::resource_panel_rows_shown() const {
         const auto seats = replay_panel_seats();
         return hud::resource_panel_seat_rows(world, seats);
     }
-    return hud::resource_panel_rows(world, local_player_watches(), shared_views_);
+    const auto& rules = ui_rules().resource_panel;
+    return hud::resource_panel_rows(
+        world, local_player_watches(), shared_views_, rules.enabled && rules.allied_computers
+    );
 }
 
 Runtime::ReplayPanelPlace Runtime::replay_panel_place(const hud::ResourcePanelRows& rows) const {
@@ -175,7 +204,8 @@ Runtime::ReplayPanelPlace Runtime::replay_panel_place(const hud::ResourcePanelRo
     const int32_t floor = std::min(area.y + area.height, replay_bar_top());
     for (int scale = hud_text_scale(); scale >= 1; --scale) {
         const int32_t margin = kReplayPanelMargin * scale;
-        const int32_t width = hud::kResourcePanelWidth * scale;
+        const int32_t width =
+            hud::resource_panel_width(panel_style(ui_rules().resource_panel)) * scale;
         const int32_t room = floor - area.y - margin * 2;
         const int32_t fits = room / (hud::kResourcePanelRowHeight * scale);
         if (width + margin * 2 > area.width && scale > 1)
@@ -193,59 +223,109 @@ Runtime::ReplayPanelPlace Runtime::replay_panel_place(const hud::ResourcePanelRo
 void Runtime::draw_replay_stats_panel() {
     if (!match_ || replay_stats_hidden_ || photo_mode())
         return;
-    auto rows = resource_panel_rows_shown();
-    const ReplayPanelPlace place = replay_panel_place(rows);
-    if (place.rows == 0)
+    const auto listed = resource_panel_rows_shown();
+    const auto style = panel_style(ui_rules().resource_panel);
+    const ReplayPanelPlace place = replay_panel_place(listed);
+    const bool totals = replay_totals_on() && replay_stats_view_ != ReplayStatsView::incomes;
+    const bool incomes = !totals || replay_stats_view_ != ReplayStatsView::totals;
+    if (listed.count == 0)
         return;
-    rows.count = place.rows;
-    // The ground under it is darkened as under the kills board, so its lines
-    // read over any ground and the battlefield still shows through.
-    shade_canvas_rect(
-        place.corner.x,
-        place.corner.y,
-        hud::kResourcePanelWidth * place.scale,
-        hud::kResourcePanelRowHeight * place.scale * rows.count,
-        hud::kBoardShadeLevel
-    );
-    // Its rows are laid out for the game's font.
-    const PanelText panel(*this);
 
     struct Painter {
         Runtime* runtime{};
         ReplayPanelPlace place{};
-    } painter{this, place};
+    };
 
-    hud::ResourcePanelSink sink{};
-    sink.user = &painter;
-    sink.fill = [](void* user, int32_t x, int32_t y, int32_t width, int32_t height, uint8_t color) {
-        auto& paint = *static_cast<Painter*>(user);
-        const int scale = paint.place.scale;
-        const auto at = paint.runtime->canvas_paint(
-            paint.place.corner.x + x * scale, paint.place.corner.y + y * scale
-        );
-        paint.runtime->fill_hud_rect(at.x, at.y, width * scale, height * scale, color);
+    // Its rows are laid out for the game's font.
+    const PanelText panel(*this);
+    const auto sink_of = [](Painter& painter) {
+        hud::ResourcePanelSink sink{};
+        sink.user = &painter;
+        sink.fill =
+            [](void* user, int32_t x, int32_t y, int32_t width, int32_t height, uint8_t color) {
+                auto& paint = *static_cast<Painter*>(user);
+                const int scale = paint.place.scale;
+                const auto at = paint.runtime->canvas_paint(
+                    paint.place.corner.x + x * scale, paint.place.corner.y + y * scale
+                );
+                paint.runtime->fill_hud_rect(at.x, at.y, width * scale, height * scale, color);
+            };
+        sink.text = [](void* user, int32_t x, int32_t y, const char* text, uint8_t color) {
+            auto& paint = *static_cast<Painter*>(user);
+            const int scale = paint.place.scale;
+            const auto at = paint.runtime->canvas_paint(
+                paint.place.corner.x + x * scale, paint.place.corner.y + y * scale
+            );
+            paint.runtime->draw_match_label(at.x, at.y, text, color, scale);
+        };
+        return sink;
     };
-    sink.text = [](void* user, int32_t x, int32_t y, const char* text, uint8_t color) {
-        auto& paint = *static_cast<Painter*>(user);
-        const int scale = paint.place.scale;
-        const auto at = paint.runtime->canvas_paint(
-            paint.place.corner.x + x * scale, paint.place.corner.y + y * scale
+    // The ground under each panel is darkened as under the kills board, so
+    // its lines read over any ground and the battlefield still shows through.
+    if (incomes && place.rows != 0) {
+        auto rows = listed;
+        rows.count = place.rows;
+        shade_canvas_rect(
+            place.corner.x,
+            place.corner.y,
+            hud::resource_panel_width(style) * place.scale,
+            hud::kResourcePanelRowHeight * place.scale * rows.count,
+            hud::kBoardShadeLevel
         );
-        paint.runtime->draw_match_label(at.x, at.y, text, color, scale);
-    };
-    // The view control marks whose view is on show; the panel's rows are not
-    // lit, and the panel stays where it is put.
-    hud::ResourcePanel drawn = resource_panel_;
-    drawn.x = 0;
-    drawn.y = 0;
-    drawn.viewed_slot = 0;
-    drawn.locked_slot = 0;
-    hud::draw_resource_panel(match_->state(), drawn, rows, sink);
-    resource_panel_.flash = drawn.flash;
+        Painter painter{this, place};
+        // The view control marks whose view is on show; the panel's rows are
+        // not lit, and the panel stays where it is put.
+        hud::ResourcePanel drawn = resource_panel_;
+        drawn.x = 0;
+        drawn.y = 0;
+        drawn.viewed_slot = 0;
+        drawn.locked_slot = 0;
+        drawn.style = style;
+        hud::draw_resource_panel(match_->state(), drawn, rows, sink_of(painter));
+        resource_panel_.flash = drawn.flash;
+    }
+    if (!totals)
+        return;
+    // The totals stand left of the incomes, or in their place, at the
+    // largest scale at which they fit; where none does they stay away.
+    const auto area = overlay_area();
+    const int32_t floor = std::min(area.y + area.height, replay_bar_top());
+    for (int scale = place.scale; scale >= 1; --scale) {
+        const int32_t margin = kReplayPanelMargin * scale;
+        const int32_t width = hud::kResourceTotalsWidth * scale;
+        const int32_t height = hud::resource_totals_height(listed.count) * scale;
+        const int32_t right = incomes ? place.corner.x : area.x + area.width;
+        const oa::ui::display_layout::Point corner{right - margin - width, area.y + margin};
+        if (corner.x < area.x || corner.y + height + margin > floor)
+            continue;
+        shade_canvas_rect(corner.x, corner.y, width, height, hud::kBoardShadeLevel);
+        Painter painter{this, {corner, scale, listed.count}};
+        hud::draw_resource_totals(match_->state(), 0, 0, listed, sink_of(painter));
+        return;
+    }
+}
+
+bool Runtime::replay_totals_on() const {
+    const auto& rules = ui_rules().resource_panel;
+    return rules.enabled && rules.replay_totals;
 }
 
 void Runtime::replay_toggle_stats_panel() {
-    replay_stats_hidden_ = !replay_stats_hidden_;
+    if (!replay_totals_on()) {
+        replay_stats_hidden_ = !replay_stats_hidden_;
+        return;
+    }
+    // Both, the incomes, the totals, nothing, and round again.
+    if (replay_stats_hidden_) {
+        replay_stats_hidden_ = false;
+        replay_stats_view_ = ReplayStatsView::both;
+    } else if (replay_stats_view_ == ReplayStatsView::both) {
+        replay_stats_view_ = ReplayStatsView::incomes;
+    } else if (replay_stats_view_ == ReplayStatsView::incomes) {
+        replay_stats_view_ = ReplayStatsView::totals;
+    } else {
+        replay_stats_hidden_ = true;
+    }
 }
 
 void Runtime::draw_resource_panel_overlay() {
@@ -260,8 +340,11 @@ void Runtime::draw_resource_panel_overlay() {
     const PanelText panel(*this);
     const auto& world = match_->state();
     const auto rows = resource_panel_rows_shown();
+    resource_panel_.style = panel_style(ui_rules().resource_panel);
+    resource_panel_.background = panel_background(view_settings_.panel_background);
     if (resource_panel_.x < 0)
-        resource_panel_.x = oa::ui::display_layout::kSourceWidth - hud::kResourcePanelWidth;
+        resource_panel_.x =
+            oa::ui::display_layout::kSourceWidth - hud::resource_panel_width(resource_panel_.style);
     hud::ResourcePanelSink sink{};
     sink.user = this;
     sink.fill = [](void* user, int32_t x, int32_t y, int32_t width, int32_t height, uint8_t color) {
@@ -513,7 +596,8 @@ void Runtime::draw_clock_line(PaintLayer layer) {
 }
 
 bool Runtime::replay_stats_panel_pointer(const SDL_Event& event, float x, float y) {
-    if (!match_ || screen_ != Screen::match || replay_stats_hidden_ || photo_mode())
+    if (!match_ || screen_ != Screen::match || replay_stats_hidden_ || photo_mode() ||
+        (replay_totals_on() && replay_stats_view_ == ReplayStatsView::totals))
         return false;
     if (event.type != SDL_EVENT_MOUSE_BUTTON_DOWN)
         return false;
@@ -530,6 +614,7 @@ bool Runtime::replay_stats_panel_pointer(const SDL_Event& event, float x, float 
     hud::ResourcePanel at_origin{};
     at_origin.x = 0;
     at_origin.y = 0;
+    at_origin.style = panel_style(ui_rules().resource_panel);
     const auto hit = hud::resource_panel_hit(at_origin, rows, column, row);
     if (!hit.inside)
         return false;

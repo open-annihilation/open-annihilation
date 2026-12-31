@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `console.atm-amount` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Console (`console`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -20,6 +21,10 @@ Sets how much metal and energy the `+ATM` cheat gives. The default fills any sto
 The original game, 3.1c, adds 1000 of each, as Open Annihilation does with the hack off:
 
 ![The 3.1c resource bar before and a moment after +ATM: metal 10287 to 11292 and energy 10936 to 12074, 1000 of each plus a few seconds' income](images/console.atm-amount-original.png)
+
+![Kingdoms, a few seconds after a player with about 2600 of 5000 mana typed +atm. Left, Kingdoms 4.0BB: the store is full, 5000 of 5000. Right, Open Annihilation with the hack on: 3650 of 5000](images/console.atm-amount-kingdoms.png)
+
+*Kingdoms, a few seconds after `+atm` with about 2600 mana in store: 4.0BB fills it, the hack adds 1000.*
 
 ## Configuration example
 
@@ -62,6 +67,11 @@ None.
 - Applied in `console_apply_rules` in `src/totala/ui/console/src/commands.cpp` (module `src/totala/ui/console`), which reads `MatchRules::console.atm_amount` and stores it in `Console::atm_amount`; the command itself is `add_atm_resources` in the same file.
 - Tested by `test_mod_console_rules` in `src/totala/ui/console/tests/console_test.cpp` (ctest `ui-console`): the default amount, the single-precision rounding, a small amount, and 1000 with the hack off. The application's console checks hold under any profile: `src/totala/app/runtime_console_cheats.cpp` reads the amount from the console, and the network game's check in `src/totala/app/netgame/runtime_session_cheats.cpp` takes each machine's amount from its own profile's rules through `console_atm_amount` in `src/totala/ui/console/src/commands.cpp`, from which `console_apply_rules` also sets `Console::atm_amount`.
 
+### Kingdoms
+
+4.0BB's `+ATM` fills the mana store to its cap, so the baseline is an amount no store holds. With the
+hack on it adds `amount` mana, never past the cap.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -94,6 +104,20 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 The hack has one parameter, so a bare value sets `amount`: `console.atm-amount: 4294967296000` is `console.atm-amount: {amount: 4294967296000}`.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `amount` | `decimal` | mana | `0` to `1000000000000000.0` | - | `1000000000000000.0` | `1000` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{amount: 1000000000000000.0}` |
+
+A bare value sets `amount`.
 
 ### Every parameter at its default
 

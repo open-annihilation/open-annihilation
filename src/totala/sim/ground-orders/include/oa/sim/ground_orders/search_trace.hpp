@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/sim/ai_shared/path_search.hpp"
 #include "oa/sim/ground_orders/search_heap.hpp"
 
 #include <array>
@@ -23,6 +24,22 @@ struct SearchMapCell {
 
 static_assert(sizeof(SearchMapCell) == 8);
 static_assert(sizeof(SearchMapCell::handle) == sizeof(SearchHeap::Handle));
+
+/// Walks a finished search back to its start and keeps the cells where the direction changes.
+///
+/// @param width search map width in cells
+/// @param height search map height in cells
+/// @param start start cell
+/// @param finish finish cell
+/// @param cells the search map, row by row; each cell's predecessor is 0..7
+/// @return the corners, finish first; none for a broken map
+[[nodiscard]] ai_shared::RouteCorners reconstruct_search_corners(
+    uint32_t width,
+    uint32_t height,
+    std::array<int16_t, 2> start,
+    std::array<int16_t, 2> finish,
+    std::span<const SearchMapCell> cells
+);
 
 /// Rebuilds a route from the finish cell back to the start through the predecessor directions.
 ///

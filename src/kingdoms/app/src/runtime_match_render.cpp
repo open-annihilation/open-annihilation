@@ -68,6 +68,41 @@ namespace oa::kingdoms::app {
 
 namespace {
 
+/// The colour of a unit's owner as the radar shows it.
+/// @param state the match
+/// @param unit the unit
+/// @return 0xRRGGBB
+uint32_t sparkle_colour(Setup& state, const KingdomsUnit& unit) {
+    constexpr uint32_t rgb = 0xffffff;
+    const auto& player = state.game.players[unit.seat_byte];
+    const auto colours = player_mark_colours(state);
+    const std::size_t number = player_info(&state, player.player_info)->colour;
+    return colours[std::min(number, colours.size() - 1)] & rgb;
+}
+
+/// Answers the sparkles' picture lookup with the copy in `sparkle_colour`,
+/// which it makes and gives the renderer the first time.
+/// @param owner the match
+/// @param slot the sequence
+/// @return the copy
+const formats::gaf::Sequence& tinted_sparkle(void* owner, oa_ref32 slot) {
+    auto& state = match(owner);
+    const auto [entry, fresh] =
+        state.tinted_sparkles.try_emplace(std::pair{slot, state.sparkle_colour});
+    if (fresh) {
+        const auto* sequence = state.animations.sequence(slot);
+        if (sequence == nullptr)
+            records::not_implemented("building sparkle sequence");
+        entry->second = effects::tinted_sequence(*sequence, state.sparkle_colour);
+        const auto& frames = entry->second.frames;
+        if (!frames.empty() && frames.front().pixel_format != formats::gaf::PixelFormat::index8)
+            state.software->upload_animation(
+                entry->second, frames.front().pixel_format == formats::gaf::PixelFormat::argb4444
+            );
+    }
+    return entry->second;
+}
+
 /// Readies a model the first time a frame names it. It stays so for the match.
 void ready_mesh(Setup& state, present::model::LoadedGeometry& geometry) {
     if (geometry.mesh.model.model)
@@ -450,7 +485,15 @@ struct MatchPainter : present::model::IndexedLayers {
     void energy(oa_ref32 link, bool front) const {
         const auto paint =
             front ? effects::render_draw_energy_in_front : effects::render_draw_energy_behind;
-        paint(active.build_slots.at(link - 1).emitter, active.energy, active.game, draw);
+        const auto& emitter = active.build_slots.at(link - 1).emitter;
+        if (!active.view_hacks.team_coloured_nanolathe.enabled) {
+            paint(emitter, active.energy, active.game, draw);
+            return;
+        }
+        auto store = active.energy;
+        active.sparkle_colour = sparkle_colour(active, store.units.at(emitter.owner));
+        store.pictures.sequence = tinted_sparkle;
+        paint(emitter, store, active.game, draw);
     }
 
     /// Draws an attached picture through the same animation store as world effects.
@@ -533,41 +576,7 @@ struct MatchPainter : present::model::IndexedLayers {
             records::not_implemented("unit particle emitter draw");
         if (link > smoke_base) {
             const auto& smoke = attached_smoke(active, link);
-            const auto& chain = smoke.storage.slot.emitter;
-
-            // The emitter links are one-based slots. The legacy smoke draw normally
-            // resolves byte offsets, so expose its packed view through a slot lookup.
-            struct SmokeView {
-                const ModelSmoke& smoke;
-                effects::SmokeNode current{};
-            } view{smoke};
-
-            effects::EffectRecords<const effects::SmokeNode> nodes{};
-            nodes.context = &view;
-            nodes.resolve = [](void* record_view, oa_ref32 slot) -> const effects::SmokeNode& {
-                auto& source = *static_cast<SmokeView*>(record_view);
-                const auto& item = source.smoke.nodes.at(slot - 1);
-                source.current = {
-                    item.next, item.previous, std::bit_cast<effects::SmokeSprite>(item.particle)
-                };
-                return source.current;
-            };
-            effects::EffectDrawHooks smoke_draw{};
-            smoke_draw.context = &active;
-            smoke_draw.smoke = [](void* session, const effects::SmokeSprite& puff) {
-                auto& state = match(session);
-                const auto& box = drawn_area(state);
-                effects::render_draw_smoke_sprite(
-                    state.game,
-                    {box.x1, box.y1, box.x2, box.y2},
-                    std::bit_cast<effects::SmokePuff>(puff),
-                    effect_pictures(state)
-                );
-            };
-            smoke_draw.device = active.software->drawing();
-            effects::render_draw_effect_list(
-                {chain.calls, chain.allocator, chain.sentinel, chain.count}, nodes, smoke_draw
-            );
+            draw_smoke_ring(active, smoke.storage.slot.emitter, smoke.nodes);
             return;
         }
         const auto& list = model_fire(active, link).emitter;
@@ -795,11 +804,15 @@ void draw_match_model(void* context, present::model::ModelView view) {
             .damage_countdown = unit.attach_extra,
             .kills = unit.kill_count,
             .cloaked = (unit.flags & OA_KINGDOMS_UNIT_CLOAKED) != 0,
+            // A building under the pointer is no unit of the match, so its type is named here.
             .veterancy = placed ? std::nullopt
                                 : std::optional(
                                       static_cast<uint32_t>(std::max(
                                           sim::health::veteran_level(
-                                              unit, type, active.walk_state.veteran_limit
+                                              unit,
+                                              type,
+                                              active.walk_state.veteran_limit,
+                                              active.walk_state.rules.veterancy.model
                                           ),
                                           0
                                       ))
@@ -888,6 +901,48 @@ std::optional<oa::present::PictureUse> picture_use(const Setup& state, oa_ref32 
 } // namespace
 
 namespace match_calls {
+void draw_smoke_ring(
+    Setup& state,
+    const effects::ParticleChain& chain,
+    std::span<const effects::ParticleNode<effects::SmokePuff>> nodes
+) {
+    // The links are one-based slots. The draw resolves records through a lookup, so the
+    // packed view of each puff is made as it is asked for.
+    struct SmokeView {
+        std::span<const effects::ParticleNode<effects::SmokePuff>> nodes;
+        effects::SmokeNode current{};
+    } view{nodes};
+
+    effects::EffectRecords<const effects::SmokeNode> lookup{};
+    lookup.context = &view;
+    lookup.resolve = [](void* record_view, oa_ref32 slot) -> const effects::SmokeNode& {
+        auto& source = *static_cast<SmokeView*>(record_view);
+        if (!slot || slot > source.nodes.size())
+            records::not_implemented("smoke particle slot");
+        const auto& item = source.nodes[slot - 1];
+        source.current = {
+            item.next, item.previous, std::bit_cast<effects::SmokeSprite>(item.particle)
+        };
+        return source.current;
+    };
+    effects::EffectDrawHooks smoke_draw{};
+    smoke_draw.context = &state;
+    smoke_draw.smoke = [](void* session, const effects::SmokeSprite& puff) {
+        auto& active = match(session);
+        const auto& box = drawn_area(active);
+        effects::render_draw_smoke_sprite(
+            active.game,
+            {box.x1, box.y1, box.x2, box.y2},
+            std::bit_cast<effects::SmokePuff>(puff),
+            effect_pictures(active)
+        );
+    };
+    smoke_draw.device = state.software->drawing();
+    effects::render_draw_effect_list(
+        {chain.calls, chain.allocator, chain.sentinel, chain.count}, lookup, smoke_draw
+    );
+}
+
 namespace {
 
 /// Where one unit's mark is drawn. `shown` is false when the point is off the picture.

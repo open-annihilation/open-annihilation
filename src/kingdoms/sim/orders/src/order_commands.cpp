@@ -548,6 +548,11 @@ Decision resolve_once(
         return stop(refused);
 
     const auto definition = [&]() -> const KingdomsUnitDef& { return *definition_of(unit, world); };
+    const bool guards_flyers = hooks.rules.rules().orders.ground_guards_aircraft.enabled;
+    const auto over_flyer = [&] {
+        return !has_bit(definition().trait_flags, fly_bit) && live != nullptr &&
+               has_bit(definition_of(*live, world)->trait_flags, fly_bit);
+    };
     switch (command) {
     case command_attack:
         return resolve_plain(unit, live, point, allied, hostile, game, world, hooks);
@@ -568,7 +573,8 @@ Decision resolve_once(
             if (need(hooks.can_load, "transport_can_load")(hooks.context, unit, *live) != 0 &&
                 selection_is_single_transport(game, world.tables, load_arg_fallback) != 0)
                 return stop(load_order);
-            if (has_bit(definition().capability_flags, guard_bit) && allied)
+            if (has_bit(definition().capability_flags, guard_bit) && allied &&
+                !(guards_flyers && over_flyer()))
                 return stop(guard_order);
         }
         return stop(move_order);
@@ -611,8 +617,7 @@ Decision resolve_once(
             return stop(refused);
         if (!allied)
             return stop(refused);
-        if (!has_bit(definition().trait_flags, fly_bit) && live != nullptr &&
-            has_bit(definition_of(*live, world)->trait_flags, fly_bit))
+        if (!guards_flyers && over_flyer())
             return stop(refused);
         return stop(guard_order);
     case command_repair:

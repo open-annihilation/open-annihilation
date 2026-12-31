@@ -19,6 +19,7 @@
 #include <exception>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -94,7 +95,8 @@ struct CachedSound {
     StreamFormat format{}; ///< the samples' format: 16-bit at mixer_output_rate
     std::vector<int16_t> samples;
     std::array<SoundBuffer, sample_buffers> buffers{};
-    uint64_t last_started{}; ///< the count of starts when it last started
+    uint64_t last_started{};            ///< the count of starts when it last started
+    std::optional<uint64_t> started_ms; ///< the clock at its last start (SDL_GetTicks)
 };
 
 /// One of the default_voice_limit voices; a restarted buffer holds two.
@@ -139,6 +141,7 @@ struct SdlWavPlayer::Impl {
     std::unique_ptr<OutputStream> stream; // the one streamed sound, played once
     uint32_t wave_out_volume{full_wave_out_volume};
     uint32_t fx_volume{default_fx_volume};
+    uint32_t repeat_gap_ms{}; // set_repeat_gap
 
     explicit Impl(const oa::AssetStore& value) : assets(value) {}
 
@@ -415,6 +418,11 @@ bool SdlWavPlayer::play_placed(
         found = impl.sounds.find(key);
     }
     CachedSound& sound = found->second;
+    const uint64_t now_ms = SDL_GetTicks();
+    if (sound.started_ms && now_ms - *sound.started_ms < impl.repeat_gap_ms) {
+        error.clear();
+        return true;
+    }
     sound.last_started = ++impl.starts;
 
     // The game's voice policy: at most default_voice_limit voices, the
@@ -501,8 +509,13 @@ bool SdlWavPlayer::play_placed(
     // A restarted buffer keeps the voice it had and gains another, as the
     // game's mixer counts it: it holds two of the voices until it stops.
     impl.voices.push_back({chosen, ++impl.serial});
+    sound.started_ms = now_ms;
     error.clear();
     return true;
+}
+
+void SdlWavPlayer::set_repeat_gap(uint32_t milliseconds) noexcept {
+    impl_->repeat_gap_ms = milliseconds;
 }
 
 bool SdlWavPlayer::start_loop_resource(std::string_view resource, std::string& error) {

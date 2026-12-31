@@ -172,6 +172,30 @@ constexpr ShareThreshold kShareThresholds[] = {
     {"SRL_SETSHAREGRY", "SE#", "+setshareenergy %d", false},
 };
 
+/// The top of a threshold slider that runs over percentages of the storage
+/// (sharing.percent-thresholds).
+constexpr float kWholeStoragePercent = 100.0F;
+
+/// Returns the percentage of storage the share panel shows for a threshold:
+/// the one it follows, or the plain amount's share of the storage.
+///
+/// @param match the running match
+/// @param metal true for metal, false for energy
+/// @return 0 to 100
+int32_t shown_share_percent(const oa::sim::match_runtime::Match& match, bool metal) {
+    const auto& game = match.state().game;
+    const auto slot = static_cast<uint8_t>(game.local_player_index % OA_PLAYER_COUNT);
+    if (const auto percent = match.share_threshold_percent(slot, metal))
+        return *percent;
+    const auto& me = game.players[slot];
+    const float storage = metal ? me.metal_storage : me.energy_storage;
+    const float threshold = metal ? me.metal_share_threshold : me.energy_share_threshold;
+    if (!(storage > 0.0F))
+        return 0;
+    const float percent = threshold * kWholeStoragePercent / storage;
+    return static_cast<int32_t>(std::clamp(percent, 0.0F, kWholeStoragePercent));
+}
+
 /// The per-player state SHARE.GUI works over, gathered from a World.
 struct ShareView {
     std::array<oa::UnitEconomy*, OA_PLAYER_COUNT> economies{};
@@ -435,9 +459,17 @@ void Runtime::share_bar_moved(std::size_t gadget) {
         const float storage = threshold.metal ? me.metal_storage : me.energy_storage;
         const float current =
             threshold.metal ? me.metal_share_threshold : me.energy_share_threshold;
+        const auto controls = team_panel_controls();
+        if (match_->rules().sharing.percent_thresholds.enabled) {
+            const auto percent = view_rules::share_threshold_value(
+                entry->bar.knob, entry->bar.range, kWholeStoragePercent
+            );
+            if (const auto label = hud::find_control(controls, threshold.readout); label != -1)
+                controls.set_text(controls.user, label, (std::to_string(percent) + "%").c_str());
+            return;
+        }
         const auto value =
             view_rules::share_threshold_value(entry->bar.knob, entry->bar.range, storage);
-        const auto controls = team_panel_controls();
         if (const auto label = hud::find_control(controls, threshold.readout);
             label != -1 && value != static_cast<int32_t>(current))
             controls.set_text(controls.user, label, std::to_string(value).c_str());
@@ -638,9 +670,14 @@ void Runtime::prepare_share_dialog_extras() {
     set_stage("EN_NOSHAKE", (flags & console::console_flag::no_shake) != 0);
     auto* scrolls = hud_scrolls();
     for (const auto& threshold : kShareThresholds) {
-        const float storage = threshold.metal ? me.metal_storage : me.energy_storage;
+        const bool percents = match_->rules().sharing.percent_thresholds.enabled;
+        const float storage = percents          ? kWholeStoragePercent
+                              : threshold.metal ? me.metal_storage
+                                                : me.energy_storage;
         const float current =
-            threshold.metal ? me.metal_share_threshold : me.energy_share_threshold;
+            percents          ? static_cast<float>(shown_share_percent(*match_, threshold.metal))
+            : threshold.metal ? me.metal_share_threshold
+                              : me.energy_share_threshold;
         if (scrolls != nullptr)
             for (auto& entry : scrolls->bars) {
                 if (match_hud_->layout.gadgets[entry.gadget].common.name != threshold.slider)
@@ -659,7 +696,9 @@ void Runtime::prepare_share_dialog_extras() {
             }
         if (const auto label = hud::find_control(controls, threshold.readout); label != -1)
             controls.set_text(
-                controls.user, label, std::to_string(static_cast<int32_t>(current)).c_str()
+                controls.user,
+                label,
+                (std::to_string(static_cast<int32_t>(current)) + (percents ? "%" : "")).c_str()
             );
     }
     // A game speed slider, when the dialog's GUI has one, runs over the
@@ -714,6 +753,24 @@ bool Runtime::share_dialog_extras_click(const std::string& name) {
             for (const auto& entry : scrolls->bars) {
                 if (match_hud_->layout.gadgets[entry.gadget].common.name != threshold.slider)
                     continue;
+                if (match_->rules().sharing.percent_thresholds.enabled) {
+                    // A knob left where the panel put it stands for the
+                    // percentage shown, so a plain amount is kept.
+                    const auto shown = shown_share_percent(*match_, threshold.metal);
+                    const auto knob = view_rules::share_threshold_knob(
+                        static_cast<float>(shown), kWholeStoragePercent, entry.bar.range
+                    );
+                    if (entry.bar.knob == knob)
+                        continue;
+                    const auto percent = view_rules::share_threshold_value(
+                        entry.bar.knob, entry.bar.range, kWholeStoragePercent
+                    );
+                    const auto command =
+                        std::string{threshold.metal ? "+setsharemetal " : "+setshareenergy "} +
+                        std::to_string(percent) + "%";
+                    give_view_command(command.c_str(), false);
+                    continue;
+                }
                 const float storage = threshold.metal ? me.metal_storage : me.energy_storage;
                 const float current =
                     threshold.metal ? me.metal_share_threshold : me.energy_share_threshold;

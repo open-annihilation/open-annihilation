@@ -579,6 +579,14 @@ struct ReportHooks {
 /// @param hooks the hooks; empty functions report nothing
 void set_report_hooks(match_runtime::Match& match, ReportHooks hooks) noexcept;
 
+/// Where a tool seat's printed lines go. Null forgets them.
+struct PrintHooks {
+    /// Passed to `printed`. May be null.
+    void* context{};
+    /// One printed line, oldest first. The view lasts for the call.
+    void (*printed)(void* context, uint8_t player, uint32_t tick, std::string_view line){};
+};
+
 /// The game keeps the hook context and the published spans alive for the seat.
 struct ToolSeatSpec {
     /// Package views are copied at open.
@@ -593,6 +601,18 @@ struct ToolSeatSpec {
     /// that keeps no record of the draws. `brain.setup_random` then draws
     /// them again.
     std::optional<uint32_t> setup_stream{};
+    /// Where the seat's brain log and samples go. Empty hooks collect
+    /// nothing, and the seat then plays as it does with no log at all. The
+    /// caller writes the file's first line itself.
+    LogHooks log{};
+    /// Where the lines the brain prints go. Null leaves them in the sandbox.
+    PrintHooks prints{};
+    /// The tick `fits` and `start` are logged at.
+    uint32_t opening_tick{};
+    /// The seat this one takes over from, when new code replaces running
+    /// code: its count of orders goes on, and `brain.setup_random` draws
+    /// what it drew. Null for a seat of its own. Read only while opening.
+    const class ToolSeat* replaces{};
 };
 
 /// How one turn of a tool seat ended.
@@ -668,6 +688,24 @@ class ToolSeat {
     ///
     /// @return the outcome of `open`
     [[nodiscard]] const SeatOutcome& outcome() const noexcept;
+
+    /// Asks the brain for the plain data it wants kept.
+    ///
+    /// @param hooks takes the bytes, when there are any
+    /// @param[out] error set when the call failed; the seat then plays no more
+    /// @return what came of it; `absent` for an empty seat
+    [[nodiscard]] SaveOutcome
+    save(const SaveHooks& hooks, oa::data::script_host::ScriptError& error);
+
+    /// The orders given and refused since the seat was made.
+    ///
+    /// @return the counts; all zero for an empty seat
+    [[nodiscard]] SeatOrders orders() const noexcept;
+
+    /// What the brain owes, and the turns that were cut short or skipped.
+    ///
+    /// @return the debts and counts; all zero for an empty seat
+    [[nodiscard]] SeatDebt debt() const noexcept;
 
     /// The sandbox, until the seat is destroyed or moved from.
     ///

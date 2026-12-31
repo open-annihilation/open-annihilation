@@ -11,7 +11,9 @@
 #include "oa/base/game_loop.hpp"
 #include "oa/base/threads.hpp"
 
+#include "oa/netgame/allied_queues.hpp"
 #include "oa/netgame/console/console_commands.hpp"
+#include "oa/netgame/match/building_frames.hpp"
 #include "oa/netgame/match/match_binding.hpp"
 #include "oa/netgame/match/net_match.hpp"
 #include "oa/netgame/match/session_lobby.hpp"
@@ -82,6 +84,8 @@ struct NetState {
     // before the match owns the session: the engine's load_progress hook
     // keeps the connection alive for them. Null otherwise.
     const oa::Game* building_game{};
+    /// The loading screen's network work while the world is built; null otherwise.
+    oa::netgame::match::BuildingFrames* building_frames{};
     // The host's slot table (Game.slot_table, record 0x26) as the battle
     // room had it at the launch: each of the host's slots' player id. The
     // host deals fixed starts in its own slot order, which this machine's
@@ -121,6 +125,8 @@ struct NetState {
     const oa::ui::console::ConsoleHost* console_host{};
     /// The lag guard (network.lag-guard): steps held while the other players are silent.
     oa::base::game_loop::LagGuard lag_guard{};
+    /// The queued buildings told to and by allies on other machines (ui.allied-build-queues).
+    oa::netgame::AlliedQueues allied_queues{};
     /// The player the last vote shown would reject; Vote Yes and Vote No answer it.
     uint32_t vote_target{oa::netgame::match::no_player_id};
     /// The recording of the running game (recorder.ta-demo-recorder, the player's setting,

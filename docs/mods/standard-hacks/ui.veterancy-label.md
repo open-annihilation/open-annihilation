@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.veterancy-label` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -22,6 +23,10 @@ The unit panel labels a veteran unit's kill line with its veterancy level, "Vet1
 ![The same scene with the bottom panel reading "9 kills - Veteran".](images/ui.veterancy-label-off.png)
 
 *The same unit with the hack off: 3.1c's "9 kills - Veteran".*
+
+![Kingdoms: the unit panel of a veteran Swordsman with one kill. Left, hack off: Swordsman. Right, on: Swordsman - Vet6](images/ui.veterancy-label-kingdoms.png)
+
+*Kingdoms, a Swordsman that has reached level 6 by destroying an Abyss. With the hack off the panel names only the unit; with it on it adds the level.*
 
 ## Configuration example
 
@@ -55,11 +60,18 @@ hacks:
 
 **Interactions.** [veterancy.model](veterancy.model.md) decides the thresholds. Without it the `VeterancyThresholds` key is not read and the 3.1c thresholds apply. [ui.allied-unit-display](ui.allied-unit-display.md) decides whether an ally's kill line shows at all.
 
+### Kingdoms
+
+The unit panel ends the line that names a unit with its veteran level: "Swordsman - Vet3". Levels run
+from 1 to 10 and follow the unit's experience. 4.0BB shows only a medal in three steps, from level 4
+on, beside the number of kills.
+
 ### Implementation notes
 
 - The profile record is `ModProfile::ui.veterancy_label.enabled`. While it is set, `src/totala/app/runtime_hud.cpp` gives the unit panel a `hud::UnitPanelHooks::veterancy_level` callback. The callback reads the type's thresholds from the match rules (`unit_type(t).veterancy_thresholds`, else `rules().veterancy.model.default_thresholds`).
 - `veterancy_label_level` and `format_kill_count_at_level` in `src/totala/ui/hud/src/unit_labels.cpp` count the level and write the line; `src/totala/ui/hud/src/unit_panel.cpp` uses them. Without the callback the panel writes 3.1c's line (`format_kill_count`).
-- Tests: `ui-hud-hud-labels` (levels, the signed count, the line) and `ui-hud-unit-panel` (the callback labels the kill line).
+- Kingdoms: `ui_hud_fill_selected_unit_card` in `src/kingdoms/ui/hud/src/unit_card.cpp` adds the level while `CardHooks::level_shown` is set.
+- Tests: `ui-hud-hud-labels` (levels, the signed count, the line), `ui-hud-unit-panel` (the callback labels the kill line) and `kingdoms-ui-hud-03` (`check_card_level`).
 
 ## Full configuration schema
 

@@ -17,6 +17,7 @@
 #include <memory>
 #include <span>
 #include <type_traits>
+#include <vector>
 
 namespace {
 using namespace oa::kingdoms;
@@ -709,10 +710,78 @@ void check_limits() {
         hooks.scatter_wide(hooks, data->shot, score);
     });
 }
+
+/// Aircraft the map's cells do not hold: three over one crowded cell and one past the edge.
+void check_aircraft_off_the_cells() {
+    auto data = std::make_unique<Records>(direct_cases[0]);
+    auto& r = *data;
+    r.game.map_tiles_x = r.game.map_tiles_y = 8;
+    for (auto& plot : r.plots) {
+        plot = {};
+        plot.feature = map::feature_none;
+    }
+    for (auto& unit : r.units)
+        unit = {};
+    const auto fly = [&](std::size_t slot, int16_t cell_x) {
+        const int32_t at[] = {cell_x << 20, 0, 2 << 20};
+        r.unit(slot, at, 1, OA_KINGDOMS_UNIT_ALIVE | 2u);
+        r.units[slot].cell[0] = cell_x;
+        r.units[slot].cell[1] = 2;
+        r.units[slot].footprint_x = r.units[slot].footprint_z = 1;
+    };
+    for (std::size_t slot = 1; slot <= 3; ++slot)
+        fly(slot, 1);
+    fly(4, -2);
+    r.plots[2 * 8 + 1].air_unit = map::feature_none;
+    r.shot.owner = 0;
+    r.shot.live_x = 0;
+    r.shot.live_y = 0;
+    r.shot.live_z = 2 << 20;
+    r.weapons[1].area_of_effect = 200;
+    combat::ShotEnv env{};
+    env.game = &r.game;
+    env.weapons = {r.weapons, 2};
+    env.definitions = {r.kinds, 2};
+    env.units = {r.units, r.units + 4};
+    env.plots = std::span{r.plots}.first(64);
+    FeatureObjects objects{r.game, std::span{r.plots}.first(64), r.definitions, r.animations};
+    FeatureEvents events{objects, r.seed, 1};
+    env.feature_events = &events;
+    oa::data::match_rules::MatchRules rules{};
+    std::array<KingdomsUnit*, 64> aircraft_room{};
+    std::array<const KingdomsUnit*, 64> met_room{};
+    combat::AircraftList aircraft{.units = aircraft_room, .met = met_room};
+    env.rules = &rules;
+    env.aircraft = &aircraft;
+    map::ImpactHooks hooks{};
+    hooks.context = &env;
+    static std::vector<const KingdomsUnit*> hurt;
+    const auto score = [](void*, KingdomsShot&, KingdomsUnit& unit, float) -> int32_t {
+        hurt.push_back(&unit);
+        return 1;
+    };
+    const auto blast = [&](int32_t stacked, int32_t margin) {
+        rules.weapons.stacked_aircraft_damage.extra_per_cell = stacked;
+        rules.air.off_map_targets.margin_cells = margin;
+        hurt.clear();
+        net_send_area_tile_damage(hooks, r.shot, score);
+        return hurt;
+    };
+    using Hurt = std::vector<const KingdomsUnit*>;
+    OA_CHECK(blast(0, 0).empty());
+    OA_CHECK((blast(2, 0) == Hurt{&r.units[1], &r.units[2]}));
+    OA_CHECK((blast(6, 0) == Hurt{&r.units[1], &r.units[2], &r.units[3]}));
+    OA_CHECK(blast(0, 1).empty());
+    OA_CHECK((blast(0, 2) == Hurt{&r.units[4]}));
+    r.units[4].flags &= ~OA_KINGDOMS_UNIT_ALIVE;
+    OA_CHECK(blast(0, 2).empty());
+}
+
 } // namespace
 
 int main() {
     check_limits();
+    check_aircraft_off_the_cells();
     for (const auto& c : area_cases)
         run(c);
     for (const auto& c : direct_cases)

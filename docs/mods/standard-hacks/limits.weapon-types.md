@@ -5,6 +5,7 @@
 | --- | --- |
 | Limit id | `limits.weapon-types` |
 | Written as | `weapon-types` under `limits` |
+| Games | Total Annihilation |
 | Area | Limits (`limits`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |

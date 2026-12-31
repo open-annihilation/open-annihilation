@@ -7,23 +7,14 @@
 #pragma once
 
 #include "oa/core/world.h"
+#include "oa/ui/unit_counters.hpp"
 
 #include <cstdint>
-#include <string>
 
 namespace oa::ui::hud {
 
-/// The lines over one unit's health bar; an empty one is not drawn.
-struct UnitCounterLines {
-    std::string stockpile{}; ///< "<ready> +<queued>"
-    std::string transport{}; ///< "<carried>/<capacity>"
-};
-
-/// Which lines are wanted.
-struct UnitCounterOptions {
-    bool stockpile{};
-    bool transport{};
-};
+using oa::ui::unit_counters::UnitCounterLines;
+using oa::ui::unit_counters::UnitCounterOptions;
 
 /// Returns the lines of a unit.
 ///

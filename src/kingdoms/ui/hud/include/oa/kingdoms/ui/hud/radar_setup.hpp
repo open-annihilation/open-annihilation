@@ -64,6 +64,9 @@ struct RadarSetup {
     present::core::SurfaceAllocator allocate{};
     /// Resolves the minimap or full-screen picture.
     const present::core::Picture& (*picture)(void*, oa_ref32){};
+    /// The map as ui.megamap redraws it, in place of the game's own picture.
+    /// Null shows the game's.
+    const present::core::Picture* redrawn{};
     /// Resolves the tile set carrying the terrain palette.
     const KingdomsTerrainTileSet& (*tiles)(void*, oa_ref32){};
     /// Draws an opaque picture or its children at the specified scale.

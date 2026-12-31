@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The installed map index and the checked layer shared by both games.
-oa_add_module_library(oa-app-content-maps src/map_packs.cpp
+# The installed map and campaign indexes and the layers shared by both games.
+oa_add_module_library(oa-app-content-maps src/map_packs.cpp src/campaign_packs.cpp
   PUBLIC oa-data-map-pack oa-data-map-fit oa-formats-hpi
   PRIVATE oa-app-package-install oa-platform-preferences oa-app-shell-user-folder oa-base-sha256
-    oa-data-content-bundles oa-formats-ota oa-platform-shims oa-options)
+    oa-data-content-bundles oa-data-languages oa-formats-ota oa-platform-shims oa-options)
 
 # Registries in effect, their cached catalogues and the worker that refreshes
 # them, which installed packages a catalogue has a newer release of, the
@@ -27,7 +27,7 @@ target_link_libraries(oa-app-content
     oa-app-game-files-folder oa-ui-game-files oa-ui-library oa-ui-first-run
     oa-data-mutators oa-data-mutator-library oa-data-brain-library oa-data-key-library oa-ui-key-bindings
     oa-formats-oamut oa-formats-oabrain oa-formats-oakeys oa-data-input-actions
-  PRIVATE oa-data-saves oa-ui-brain-picker oa-app-brain-package oa-sim-brains oa-data-script-host oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
+  PRIVATE oa-data-saves oa-ui-map-previews oa-ui-brain-picker oa-app-brain-package oa-sim-brains oa-data-script-host oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
     oa-base-sha256 oa-base-signing oa-base-threads oa-app-shell-user-folder oa-data-mod-profile oa-data-content-bundles
     oa-data-map-pack oa-platform-random)
 set_property(SOURCE src/updates.cpp src/download_api.cpp APPEND PROPERTY COMPILE_DEFINITIONS
@@ -43,6 +43,12 @@ if(OA_BUILD_PLATFORM)
 endif()
 
 if(BUILD_TESTING)
+  # A made-up campaign for each game: listed, blocked by what it needs, and
+  # shown to the game through the pack layer.
+  oa_add_module_test(app-content-campaigns tests/campaign_packs_test.cpp
+    PRIVATE oa-app-content-maps oa-formats-hpi oa-data-map-pack oa-test-support oa-options)
+  set_tests_properties(app-content-campaigns PROPERTIES TIMEOUT 30)
+
   # The Library's offline check serves the same signed listing as Game files.
   add_library(oa-app-content-demo-fixture INTERFACE)
   add_library(oa::app::content_demo_fixture ALIAS oa-app-content-demo-fixture)

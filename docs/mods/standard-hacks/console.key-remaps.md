@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `console.key-remaps` |
+| Games | Total Annihilation |
 | Area | Console (`console`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Each machine, for its own view. |

@@ -550,9 +550,61 @@ int push_tool_tick(void* context, lua_State* state) {
         lua_pushcfunction(state, tool_noop);
         return 0;
     }
+    const int64_t shown = box->turn;
+    box->seat->hooks.call(*box->seat, "onTick", &shown, 1);
     lua_pushinteger(state, static_cast<lua_Integer>(box->turn));
     return 1;
 }
+
+void forward_tool_print(void* context, std::string_view line) {
+    const auto& seat = *static_cast<const Seat*>(context);
+    seat.tool_prints.printed(seat.tool_prints.context, seat.player, seat.tool_tick, line);
+}
+
+/// Points a tool seat's log and printed lines at the hooks its spec gave.
+void bind_tool_streams(Seat& seat, const ToolSeatSpec& spec) noexcept {
+    seat.tool_log = spec.log;
+    seat.tool_prints = spec.prints;
+    seat.tool_tick = spec.opening_tick;
+    seat.opening_tick = spec.opening_tick;
+    if (spec.log.lines != nullptr || spec.log.sample != nullptr) {
+        seat.hooks.log = [](const Seat& held) { return held.tool_log; };
+        seat.hooks.begin_turn = log_begin_turn;
+        seat.hooks.end_turn = log_end_turn;
+        seat.hooks.call = log_call;
+        seat.hooks.debug = log_debug;
+        seat.hooks.pause = log_pause;
+        seat.hooks.integer = log_own_integer;
+        seat.hooks.floating = log_own_float;
+        seat.hooks.order = log_played_order;
+    }
+    if (spec.prints.printed != nullptr)
+        seat.hooks.prints = [](Seat& held) {
+            if (held.sandbox)
+                held.sandbox->drain_printed(&held, forward_tool_print);
+        };
+}
+
+/// Hands over what a tool seat printed. A seat with nowhere to send its
+/// lines keeps them in the sandbox, for a caller that reads them there.
+void drain_tool_prints(Seat& seat) {
+    if (seat.tool_prints.printed != nullptr)
+        seat.hooks.prints(seat);
+}
+
+/// Ends a tool seat's logged turn, however the turn ends.
+struct ToolTurnLog {
+    Seat& seat;
+
+    ~ToolTurnLog() {
+        try {
+            drain_tool_prints(seat);
+        } catch (const std::exception&) {
+            // A line that could not be handed over must not end the turn.
+        }
+        seat.hooks.end_turn(seat);
+    }
+};
 
 struct ToolWork {
     Seat* seat{};
@@ -627,7 +679,13 @@ std::optional<ToolSeat> ToolSeat::open(const ToolSeatSpec& spec, script_host::Sc
     held.hooks = spec.hooks;
     if (spec.bind)
         spec.bind(held, spec.binding);
-    if (spec.setup_stream) {
+    bind_tool_streams(held, spec);
+    if (spec.replaces != nullptr && spec.replaces->body != nullptr) {
+        const Seat& old = spec.replaces->body->seat;
+        held.match_orders = old.match_orders;
+        held.setup_ready = old.setup_ready;
+        held.setup_copy = old.setup_copy;
+    } else if (spec.setup_stream) {
         held.setup_ready = true;
         held.setup_copy = *spec.setup_stream;
     }
@@ -649,6 +707,9 @@ std::optional<ToolSeat> ToolSeat::open(const ToolSeatSpec& spec, script_host::Sc
         start_hooks.context = &starting;
         start_hooks.push = push_seat_start;
         outcome.start_ran = true;
+        held.hooks.begin_turn(held, held.opening_tick, true);
+        const ToolTurnLog turn_log{held};
+        held.hooks.call(held, "start", nullptr, 0);
         if (!held.sandbox->call("start", start_hooks, error)) {
             outcome.start_instructions = held.sandbox->instructions_used();
             outcome.result = SeatResult::failed;
@@ -670,8 +731,12 @@ ToolTurn ToolSeat::tick(uint32_t turn, script_host::ScriptError& error) {
     held.sandbox->refill_bank();
     if (held.sandbox->bank_resting()) {
         held.sandbox->rest_bank();
+        ++held.rested_turns;
         return ToolTurn::rested;
     }
+    held.tool_tick = turn;
+    held.hooks.begin_turn(held, turn, true);
+    const ToolTurnLog turn_log{held};
     begin_order_turn(held);
     held.hooks.set_tick(held.hooks.context, turn);
     ToolTick box;
@@ -684,6 +749,7 @@ ToolTurn ToolSeat::tick(uint32_t turn, script_host::ScriptError& error) {
     case script_host::BankedEnd::finished:
         return ToolTurn::played;
     case script_host::BankedEnd::cut:
+        ++held.cut_turns;
         return ToolTurn::cut;
     default:
         return ToolTurn::failed;
@@ -700,6 +766,20 @@ const SeatOutcome& ToolSeat::outcome() const noexcept {
         return empty;
     }
     return body->outcome;
+}
+
+SaveOutcome ToolSeat::save(const SaveHooks& hooks, script_host::ScriptError& error) {
+    if (body == nullptr || !body->seat.sandbox.has_value())
+        return SaveOutcome::absent;
+    return save_seat(body->seat, hooks, error);
+}
+
+SeatOrders ToolSeat::orders() const noexcept {
+    return body != nullptr ? orders_of(body->seat) : SeatOrders{};
+}
+
+SeatDebt ToolSeat::debt() const noexcept {
+    return body != nullptr ? debt_of(body->seat) : SeatDebt{};
 }
 
 script_host::Sandbox* ToolSeat::sandbox() noexcept {

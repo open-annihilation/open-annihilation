@@ -111,24 +111,23 @@ void NetworkPlay::bind_console_network_hooks(console::ConsoleHost& host) {
     const auto* profile = runtime_.mod_profile();
     commands.deal_teams = nullptr;
     if (profile != nullptr && profile->rules.teams.team_number_alliances.enabled)
-        commands.deal_teams =
-            [](void* context, const char* argument, char* notice, std::size_t capacity) {
-                auto& state = *play_of(context)->net_;
-                if (!state.active || !state.net) {
-                    std::snprintf(
-                        notice,
-                        capacity,
-                        "+autoteam is only available to the host of a multiplayer game"
-                    );
-                    return;
-                }
-                nm::net_match_deal_teams(
-                    state.net.get(),
-                    oa::ui::frontend_multiplayer::team_rules::dealt_team_count(argument),
+        commands.deal_teams = [](void* context,
+                                 const char* argument,
+                                 char* notice,
+                                 std::size_t capacity) {
+            auto& state = *play_of(context)->net_;
+            if (!state.active || !state.net) {
+                std::snprintf(
                     notice,
-                    capacity
+                    capacity,
+                    "+autoteam is only available to the host of a multiplayer game"
                 );
-            };
+                return;
+            }
+            nm::net_match_deal_teams(
+                state.net.get(), oa::ui::team_rules::dealt_team_count(argument), notice, capacity
+            );
+        };
     commands.cast_vote = [](void* context, bool yes) {
         auto* play = play_of(context);
         const auto* state = play->session_net_match();

@@ -587,7 +587,9 @@ void check_sound_bounds() {
     bad = file;
     bad.back() = 'x';
     store_le32(bad.data() + 100, 159);
-    refused(cob::parse_cob(bad, kingdoms_rules), DecodeCode::out_of_range, 100);
+    // The last text may end with the file.
+    const auto open_ended = cob::parse_cob(bad, kingdoms_rules);
+    OA_CHECK(open_ended.ok() && open_ended.value->sounds[0].name == "x");
 
     // An image may end exactly at the end of its pairs, leaving no room for a name.
     Image pairs{};

@@ -85,7 +85,8 @@ struct Packaging {
 };
 
 /// The folders, capacities and file key aliases for a Kingdoms mod.
-/// The selected unit set determines which folder supplies the definitions.
+/// The unit set the profile selects (rules.setup.unit_set) determines which
+/// folder supplies the definitions.
 struct KingdomsProfile {
     std::string units{};
     std::string unitscb{};
@@ -94,7 +95,6 @@ struct KingdomsProfile {
     std::string max_mana{};
     std::string mana_recharge_rate{};
     std::string mana_per_shot{};
-    std::string unit_set{"standard"};
     std::string unit_directory{};
 };
 
@@ -127,9 +127,11 @@ struct ModProfile {
     std::vector<std::string> bundled_packages{};
     Author author{};
     Packaging packaging{};
-    /// Set only for Kingdoms. The records from identity through media below
-    /// belong to Total Annihilation and stay at their defaults for Kingdoms,
-    /// but for layout's installation archives and the ui hacks both games have.
+    /// Set only for Kingdoms: what its profiles hold besides the hacks. The
+    /// hack records below (rules, network, recorder and ui) are filled for
+    /// both games, each hack a game does not have staying off. Identity,
+    /// layout but for its installation archives, limits, data keys, strings
+    /// and media belong to Total Annihilation and stay at their defaults here.
     std::optional<KingdomsProfile> kingdoms{};
     Identity identity{};
     Layout layout{};

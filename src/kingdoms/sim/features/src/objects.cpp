@@ -83,8 +83,14 @@ struct WreckAccess {
         animation.velocity_z = 0;
     }
 
-    /// Starts the decay of a wreck on land.
+    /// Starts the decay of a wreck on land, and the fall of one above it when the rule is on.
     void rest(FeatureAnimation& animation) const {
+        const Point at{animation.pos_x, animation.pos_y, animation.pos_z};
+        if (objects.airborne_wrecks_fall &&
+            !(objects.definitions[animation.definition].flags & OA_KINGDOMS_FEATURE_PICTURE) &&
+            animation.velocity_x == 0 && animation.velocity_y == 0 && animation.velocity_z == 0)
+            animation.velocity_y =
+                oa::sim::features_shared::first_fall_speed(at.y, ground_height(at));
         animation.sink_ticks = 0;
         animation.decompose_time = objects.definitions[animation.definition].decompose_time;
     }

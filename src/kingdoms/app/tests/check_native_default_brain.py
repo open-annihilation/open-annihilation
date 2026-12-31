@@ -2,7 +2,10 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Choose a compatible brain, read it in the other game and restore the built-in player."""
+"""Choose a compatible brain, read it in the other game and restore the built-in player.
+
+A default brain that fails at its start leaves the built-in player in the seat.
+"""
 
 from contextlib import closing
 import os
@@ -47,6 +50,31 @@ def choose(native, home, name, installed):
     expect(name + " cleared the key for built-in", DEFAULT in saved, installed)
 
 
+def start_failing(native, home):
+    """The skirmish room's Play starts the battle when the default brain cannot start."""
+    profile = home / "start.conf"
+    profile.write_text(automation.PREFERENCES + f'{DEFAULT} "breaks"\n', encoding="utf-8")
+    with tempfile.TemporaryDirectory(dir=home) as work:
+        game = automation.Game(
+            native, os.environ["OA_KINGDOMS_GAME_DIR"], Path(work),
+            ["--game", "kingdoms", "--user-folder", str(home / "user"),
+             "--preferences-file", str(profile)], profile=False)
+        try:
+            with closing(connect(game)) as client:
+                player = Player(client, game)
+                player.reach("mainmenu1", [])
+                player.press("PlayComputer")
+                player.reach("battlemenusingle")
+                player.press("Play")
+                player.reach("battle")
+                player.until("a second of battle", lambda shown: shown["tick"] >= 30)
+                client.ask("quit")
+                game.wait_end()
+        finally:
+            game.stop()
+        expect("the log names the reason", "no such unit" in "".join(game.lines), True)
+
+
 def main(native):
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
@@ -60,6 +88,14 @@ def main(native):
             choose(native, home, source, True)
             choose(native, home, other, False)
             print(f"{other} recognised {source}'s default and cleared it for the built-in player")
+        breaks = home / "user" / "Brains" / "breaks"
+        breaks.mkdir()
+        (breaks / "oabrain.yaml").write_text(BRAIN.format(id="breaks", games='"*"'),
+                                             encoding="utf-8")
+        (breaks / "brain.lua").write_text(
+            "return { start = function() error('no such unit') end }\n", encoding="utf-8")
+        start_failing(native, home)
+        print("the built-in player took the seat of a brain that failed at its start")
 
 
 if __name__ == "__main__":

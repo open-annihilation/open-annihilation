@@ -198,6 +198,11 @@ nothing writes it.
   reads installed badges during its package search. Kingdoms queues them
   with `request_installed` on the catalogue worker. Both use
   `read_installed_badge` for mod folders and manifest icons.
+- `MapPreviews` keeps the map previews of the Library's rows in Kingdoms.
+  A listed map's preview has the address `address_map_previews` gives it and
+  is fetched beside the badges; an installed pack's is read from its folder.
+  Only the rows on the screen and a few around them ask, and at most
+  `most_map_previews` are kept.
 
 The runtime owns one service and one queue from start to quit
 (`start_content`, `tick_content`, `content_service`, `content_downloads`

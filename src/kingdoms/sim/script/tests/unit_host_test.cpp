@@ -361,20 +361,30 @@ void writes(const auto& cases, const auto& changes, auto run) {
     }
 }
 
-/// The shadow instruction passes over a piece the model does not have.
-void missing_shadow_piece() {
+/// A piece the model does not have reads as zero, and every write or effect on it is passed over.
+void missing_piece() {
     Match match;
     const auto before = match.bytes();
     const auto hooks = match.host.hooks();
-    for (const uint32_t piece : {2u, 0xffffffffu, 1u << 20})
-        for (const int32_t on : {0, 1})
-            hooks.set_piece_flag(hooks.context, piece, on);
+    for (const uint32_t piece : {2u, 0xffffffffu}) {
+        hooks.set_piece_flag(hooks.context, piece, 1);
+        match.host.set_piece_position(piece, 0, 5);
+        match.host.set_piece_angle(piece, 0, 5);
+        match.host.set_piece_visible(piece, 0);
+        match.host.set_piece_cached(piece, 1);
+        match.host.set_piece_shaded(piece, 1);
+        match.host.emit_sfx(piece, 1);
+        match.host.explode(piece, 1);
+        OA_CHECK(match.host.piece_position(piece, 0) == 0 && match.host.piece_angle(piece, 0) == 0);
+        OA_CHECK(match.host.piece_visible(piece) == 0 && match.host.piece_cached(piece) == 0);
+        OA_CHECK(match.host.piece_shaded(piece) == 0);
+    }
     OA_CHECK(match.bytes() == before);
 }
 
-/// Attach, drop and the piece instruction the profile replaces are passed over: a mod's script can
-/// hold them, though no installed one does. The script runs on to its end.
-void passed_over() {
+/// Attach and drop reach the match with the script's own numbers in the order it gave them, and
+/// the piece instruction the profile replaces is passed over. The script runs on to its end.
+void carry_requests() {
     constexpr uint32_t code[]{
         vm::opcode::push_constant,
         5,
@@ -394,15 +404,37 @@ void passed_over() {
     };
     constexpr uint32_t entries[]{0};
     Match match;
+
+    struct Requests {
+        Match& match;
+        std::array<int32_t, 3> attached{};
+        int32_t dropped{};
+    } requests{match};
+
+    script::HostServices services{&requests};
+    services.model = [](void* owner, oa_ref32 link) {
+        return Match::model(&static_cast<Requests*>(owner)->match, link);
+    };
+    services.attach =
+        [](void* owner, KingdomsUnit& unit, int32_t slot, int32_t piece, int32_t mode) {
+            auto& seen = *static_cast<Requests*>(owner);
+            OA_CHECK(&unit == &seen.match.storage[1]);
+            seen.attached = {slot, piece, mode};
+        };
+    services.drop = [](void* owner, KingdomsUnit& unit, int32_t slot) {
+        auto& seen = *static_cast<Requests*>(owner);
+        OA_CHECK(&unit == &seen.match.storage[1]);
+        seen.dropped = slot;
+    };
+    script::UnitHost host{match.storage[1], services};
     vm::Vm machine(
-        vm::Program{code, entries, 1, 2},
-        match.host,
-        script::machine::profile(30, match.host.hooks())
+        vm::Program{code, entries, 1, 2}, host, script::machine::profile(30, host.hooks())
     );
     const auto before = match.bytes();
     OA_CHECK(machine.start(0).ok() && machine.tick(0).ok());
+    OA_CHECK((requests.attached == std::array<int32_t, 3>{5, 1, 0}) && requests.dropped == 5);
     OA_CHECK(machine.active_count() == 0 && machine.static_value(0) == 1);
-    match.host.ignored_piece_op(1, 2, 3);
+    host.ignored_piece_op(1, 2, 3);
     OA_CHECK(match.bytes() == before);
 }
 
@@ -776,8 +808,8 @@ int main(int argc, char** argv) {
             const auto hooks = host.hooks();
             hooks.set_piece_flag(hooks.context, row.piece, vm::as_signed(row.value));
         });
-        missing_shadow_piece();
-        passed_over();
+        missing_piece();
+        carry_requests();
         reads(host_shown_cases, &script::UnitHost::piece_visible);
         reads(host_cache_cases, &script::UnitHost::piece_cached);
         reads(host_shade_cases, &script::UnitHost::piece_shaded);

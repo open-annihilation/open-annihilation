@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `sharing.even-auto-share` |
+| Games | Total Annihilation |
 | Area | Sharing (`sharing`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |

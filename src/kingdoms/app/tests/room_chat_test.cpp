@@ -564,7 +564,7 @@ struct OnlineRoom {
     netgame::lobby::BattleRoomMenu controls{};
     app::Runtime runtime{quiet};
 
-    OnlineRoom(oa::AssetStore& assets, bool hosting) : panels(assets, preferences, quiet) {
+    OnlineRoom(oa::AssetStore& assets, bool hosting) : panels(assets, preferences, quiet, nullptr) {
         runtime.lan = std::make_unique<app::LanRoom>(hosting, log, quiet);
         app::LoadProbe::arm(*runtime.lan, hosting ? 1 : 2, hosting ? 2 : 1);
         static_cast<void>(app::LoadProbe::take_sent(*runtime.lan));

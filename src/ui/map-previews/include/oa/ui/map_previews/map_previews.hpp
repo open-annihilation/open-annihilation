@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <list>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -56,6 +58,13 @@ struct Thumbnail {
     int32_t height{};          ///< height in pixels
     std::vector<uint8_t> rgba; ///< width times height pixels, 4 bytes each
 };
+
+/// Decodes a PNG and scales it so its longer side is `side`, keeping its shape.
+///
+/// @param file the picture's bytes
+/// @param side the longer side of the result, in pixels
+/// @return the picture, or nothing when the bytes are not one that can be read
+[[nodiscard]] std::optional<Thumbnail> decode_picture(std::span<const uint8_t> file, int32_t side);
 
 /// Reads the bytes a thumbnail is decoded from.
 ///

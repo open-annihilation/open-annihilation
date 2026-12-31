@@ -9,10 +9,14 @@
 // button, and a place without a positive size draws none. No object of a
 // game's runtime is linked.
 
+#include "oa/app/content/updates.hpp"
+#include "oa/app/package_install/origin.hpp"
 #include "oa/app/shell/engine_services.hpp"
 #include "oa/app/shell/game_surface.hpp"
 #include "oa/app/shell/picker_feeds.hpp"
+#include "oa/data/catalogue/catalogue.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
 #include "oa/ui/brain_picker/model.hpp"
 #include "oa/ui/brain_picker/screen.hpp"
 #include "oa/ui/engine_settings/challenge.hpp"
@@ -28,6 +32,7 @@
 #include "oa/ui/mutator_picker/screen.hpp"
 #include "oa/ui/oa_layer.hpp"
 #include "oa/ui/oa_layer/key_use.hpp"
+#include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/ui/oa_layer/setup_pickers.hpp"
 
 #include <SDL3/SDL.h>
@@ -36,6 +41,8 @@
 #include <cstdint>
 #include <memory>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -533,6 +540,86 @@ void check_drawn_buttons() {
     OA_CHECK(layer.find(brains::screen_name) != nullptr);
 }
 
+/// A mutator that its record, or for an older install its catalogue, lists for
+/// another game is not offered. One that names no game is offered in both.
+void check_mutator_games() {
+    const auto user = oa::test::make_scratch_directory("oa-mutator-games");
+    const auto place = [&](const std::string& id, std::vector<std::string> games) {
+        const auto folder = user / "Mutators" / id;
+        std::filesystem::create_directories(folder);
+        std::ofstream(folder / "oamut.yaml")
+            << "oamut: 1\nid: \"" << id << "\"\nname: \"" << id
+            << "\"\nversion: \"1\"\nauthor:\n  name: \"Ada\"\ntags: [\"economy\"]\n"
+               "works-with: [\"*\"]\nlayers: [\"units\"]\n";
+        std::ofstream(folder / "mutator.lua") << "return {}\n";
+        package_install::Origin origin;
+        origin.kind = package_install::OriginKind::catalogue;
+        origin.registry = "fixture-core";
+        origin.catalogue_id = id;
+        origin.release = 1;
+        origin.sha256.emplace();
+        origin.installed = "2026-12-31";
+        origin.supported_games = std::move(games);
+        std::ofstream(folder / package_install::origin_file_name)
+            << package_install::origin_text(origin);
+    };
+    place("castles", {"kingdoms"});
+    place("every", {});
+    place("old-castles", {});
+    place("tanks", {"totala"});
+    // One opened from its file, which only its SHA-256 ties to the catalogue.
+    place("opened", {});
+    package_install::Origin opened;
+    opened.kind = package_install::OriginKind::file;
+    opened.sha256.emplace().fill(7);
+    opened.installed = "2026-12-31";
+    std::ofstream(user / "Mutators" / "opened" / package_install::origin_file_name)
+        << package_install::origin_text(opened);
+
+    content::RegistryView view;
+    view.registry.descriptor.id = "fixture-core";
+    auto catalogue = std::make_shared<oa::data::catalogue::Catalogue>();
+    for (const std::string id : {"every", "old-castles", "opened"}) {
+        oa::data::catalogue::Package package;
+        package.kind = oa::data::catalogue::Kind::oamut;
+        package.id = id;
+        if (id == "opened")
+            package.sha256.fill(7);
+        if (id != "every")
+            package.supported_games = {"kingdoms"};
+        catalogue->packages.push_back(std::move(package));
+    }
+    view.catalogue = catalogue;
+    content::Snapshot snapshot;
+    snapshot.registries.push_back(std::move(view));
+
+    using Names = std::vector<std::string>;
+    const auto offered = [&](std::string_view game) {
+        oa::ui::oa_layer::MutatorListHold hold;
+        oa::ui::oa_layer::MutatorListSources sources;
+        sources.folder = user / "Mutators";
+        sources.game = game;
+        sources.games = &snapshot;
+        Names names;
+        for (const auto& one : build_mutator_inputs(hold, sources).inputs.mutators)
+            names.push_back(one.id);
+        return names;
+    };
+    OA_CHECK((offered("totala") == Names{"every", "tanks"}));
+    OA_CHECK((offered("kingdoms") == Names{"castles", "every", "old-castles", "opened"}));
+
+    // The Library's rows come from the same three places.
+    for (auto& package : content::list_installed(user)) {
+        content::name_mutator_games(package, snapshot);
+        const bool castles = package.key != "every" && package.key != "tanks";
+        OA_CHECK(
+            package.supported_games == (castles                  ? Names{"kingdoms"}
+                                        : package.key == "tanks" ? Names{"totala"}
+                                                                 : Names{})
+        );
+    }
+}
+
 /// Without a feed the buttons show and open nothing.
 void check_no_feed() {
     World world;
@@ -557,6 +644,7 @@ int main() {
     check_no_button();
     check_drawn_buttons();
     check_no_feed();
+    check_mutator_games();
     SDL_Quit();
     return oa::test::check_exit_status();
 }

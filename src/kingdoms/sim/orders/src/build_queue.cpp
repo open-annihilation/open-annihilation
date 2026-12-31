@@ -819,7 +819,11 @@ void aim_finished_weapons(
                 ) ||
                 ((weapon->flags & OA_KINGDOMS_WEAPON_DAMAGE_MASK) ==
                      OA_KINGDOMS_WEAPON_DAMAGE_PARALYZER &&
-                 (target->activity & k_activity_paralyzed) != 0);
+                 (target->activity & k_activity_paralyzed) != 0) ||
+                (hooks.retarget_out_of_range &&
+                 need(hooks.nearby.weapon_damage, "weapon_damage")(
+                     hooks.nearby.context, unit, *target, static_cast<uint32_t>(index)
+                 ) == 0);
         }
         if (aim) {
             sim_aim_builder_weapon(unit, index, random_state, hooks);
@@ -1101,6 +1105,9 @@ void sim_tick_vtol_squad(
     }
     set_changed(hooks, roster, order, 1);
     if (busy && draw(random_state, k_vtol_span) != 0) {
+        return;
+    }
+    if (squad_list_count(order) < hooks.patrol_size) {
         return;
     }
     int32_t map_point[3]{};

@@ -43,6 +43,24 @@ namespace oa::ui::oa_layer {
     uint16_t modifiers
 );
 
+/// Tells whether a key is bound to one action, whatever is on screen: it
+/// fired the action, or the action is bound to its chord exactly. A chord by
+/// place reads the position the keyboard's layout gives the key now.
+///
+/// @param resolver the game's resolver
+/// @param events the actions the key fired, which answer first
+/// @param id the action
+/// @param sdl_key the key code
+/// @param modifiers SDL_Keymod bits
+/// @return true when the key means the action
+[[nodiscard]] bool key_means_action(
+    const oa::ui::key_bindings::KeyResolver& resolver,
+    std::span<const oa::ui::key_bindings::ActionEvent> events,
+    std::string_view id,
+    uint32_t sdl_key,
+    uint16_t modifiers
+);
+
 /// Returns the clipboard's text up to its first line break, as a paste into
 /// a field of one line takes it.
 ///

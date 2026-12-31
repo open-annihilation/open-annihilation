@@ -8,6 +8,8 @@
 #include "oa/app/hook_call.hpp"
 #include "oa/ui/decoded.hpp"
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "oa/base/text/line_break.hpp"
 #include "oa/data/languages/unit_texts.hpp"
 #include "oa/app/view_rules.hpp"
@@ -447,7 +449,7 @@ oa::ui::display_layout::Rect Runtime::message_log_area() const {
     oa::ui::display_layout::Rect area = overlay_area();
     // Brain Lab's seat bar and dock lie over the battlefield's top and
     // bottom: the log starts under the one and stops above the other.
-    const std::array<int32_t, 2> covered = brain_lab_panel_rows();
+    const std::array<int32_t, 2> covered = brain_lab().panel_rows();
     const int32_t top = std::min(covered[0], area.height);
     area.y += top;
     area.height = std::max(area.height - top - covered[1], 0);
@@ -455,34 +457,12 @@ oa::ui::display_layout::Rect Runtime::message_log_area() const {
 }
 
 std::vector<Runtime::MessageLogPlace> Runtime::message_log_places() {
-    using oa::ui::hud::MessageLogPart;
-    using Anchor = decltype(oa::data::mod_profile::UiChatLayout::anchor);
     const auto area = message_log_area();
     const auto top_left = message_log_corner(match_layout_, area);
-    const auto& rule = ui_rules().chat_layout;
-    if (!rule.enabled)
-        return {{top_left}};
     const int scale = hud_text_scale();
-    const int step = std::max(message_log_step() * scale, 1);
-    MessageLogPlace chat{top_left, MessageLogPart::all, rule.rows, rule.grow_up};
-    if (rule.anchor != Anchor::top_left)
-        chat.corner.x = area.x + area.width / 2;
-    if (rule.anchor == Anchor::bottom_center)
-        chat.corner.y = area.y + area.height - step * (rule.grow_up ? 1 : rule.rows);
-    // An offset leaves the log's first row on the battlefield.
-    constexpr int kept_columns = 16;
-    chat.corner.x = std::clamp(
-        chat.corner.x + rule.offset_x * scale,
-        area.x,
-        std::max(area.x, area.x + area.width - kept_columns * scale)
+    return oa::ui::message_log::message_log_places(
+        ui_rules().chat_layout, area, top_left, message_log_step() * scale, scale
     );
-    chat.corner.y = std::clamp(
-        chat.corner.y + rule.offset_y * scale, area.y, std::max(area.y, area.y + area.height - step)
-    );
-    if (!rule.split)
-        return {chat};
-    chat.part = MessageLogPart::chat;
-    return {{top_left, MessageLogPart::game, rule.game_rows, false}, chat};
 }
 
 int32_t Runtime::message_log_most_rows(int32_t step, const MessageLogPlace& place) {

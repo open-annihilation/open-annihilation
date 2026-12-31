@@ -515,6 +515,19 @@ void check_setup() {
     }
 }
 
+/// A gift is stored either way, and counts as produced unless the rules leave gifts out.
+void check_gift_count() {
+    for (const bool counted : {true, false}) {
+        Pools pools{};
+        pools[0].level = pools[1].cap = 100;
+        KingdomsPlayer source{}, destination{};
+        source.float_object = 1;
+        destination.float_object = 2;
+        sim_transfer_seat_resource(source, destination, 40, pools, {.gifts_count = counted});
+        OA_CHECK(pools[1].level == 40 && pools[1].total == (counted ? 40 : 0));
+    }
+}
+
 /// An invalid slot or a missing sender must stop play with a diagnostic.
 void check_fault(oa_ref32 ref, const char* message) {
     oa::test::expect_abort(message, [&] {
@@ -536,6 +549,7 @@ int main() {
     check_column(income_cases, income_pool, sim_sum_sample_column_1);
     check_column(outgo_cases, outgo_pool, sim_sum_sample_column_2);
     check_gifts();
+    check_gift_count();
     check_setup();
     check_fault(11, "invalid player pool\n");
     check_fault(1, "not implemented: net_send_shared_resource\n");

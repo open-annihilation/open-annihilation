@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `network.session-desc-clear` |
+| Games | Total Annihilation |
 | Area | Network (`network`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The host's machine. |

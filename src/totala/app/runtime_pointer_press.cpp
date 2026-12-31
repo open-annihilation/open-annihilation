@@ -396,6 +396,8 @@ std::string_view Runtime::issue_selection_orders(
 
     if (ground)
         input::set_pointer_position(world.game, fixed_point(*ground));
+    if (const auto shared = share_transport_order(command, target, ground, queue))
+        return *shared;
     const uint16_t bound =
         input::command_binds_cursor_unit(static_cast<uint8_t>(command)) ? target : uint16_t{0};
     std::vector<input::SelectionOrder> orders(world.unit_slot_count);

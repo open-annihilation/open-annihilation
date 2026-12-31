@@ -64,6 +64,7 @@ struct WriteGrant {
     bool features{}; ///< feature records
     bool sides{};    ///< side data and the build lists
     bool tables{};   ///< other game-data tables
+    bool wild{};     ///< how many units no player owns a battle starts with
 };
 
 /// What a removal took out of the document set.

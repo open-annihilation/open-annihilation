@@ -9,7 +9,9 @@
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/library/library.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -38,6 +40,30 @@ namespace oa::ui::library {
 [[nodiscard]] constexpr std::string_view slot_title(GameSlot slot) noexcept {
     const oa::platform::GameIdentity& game = oa::platform::game_identity(game_of(slot));
     return is_demo(slot) ? game.demo_title : game.name;
+}
+
+/// Tells whether a package's games fit the game being played, in the Library
+/// and in the lists a battle is set up from.
+///
+/// A language pack, a mutator, a brain or a key layout that names no game
+/// fits every game. Every other empty list means Total Annihilation. A
+/// package for another title is omitted, so the lists follow the game
+/// being played.
+///
+/// @param games the package's games
+/// @param playing the game being shown
+/// @param kind the package's kind
+/// @return true when the package stays on the lists
+[[nodiscard]] inline bool
+games_fit(std::span<const std::string> games, std::string_view playing, Kind kind) {
+    if (games.empty() && (kind == Kind::language || kind == Kind::mutator || kind == Kind::brain ||
+                          kind == Kind::key_layout))
+        return true;
+    // The catalogue's check refuses nothing for a game it does not know, which
+    // takes the packages that name it.
+    if (!playing.empty() && !oa::formats::content_needs::known_base_game(playing))
+        return std::find(games.begin(), games.end(), playing) != games.end();
+    return oa::formats::content_needs::package_game_refusal(games, playing).empty();
 }
 
 /// The game the Library is showing: the running game without a row, else the

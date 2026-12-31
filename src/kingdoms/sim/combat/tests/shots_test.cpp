@@ -18,10 +18,12 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
 namespace {
+using oa::kingdoms::KingdomsShot;
 using oa::kingdoms::sim::combat::DamageScale;
 using oa::kingdoms::sim::combat::DefTable;
 using oa::kingdoms::sim::combat::EffectLabels;
@@ -1192,7 +1194,33 @@ void apply_slot_change(Record& expected, const Change& change, uint32_t start = 
         reinterpret_cast<unsigned char*>(&expected)[offset] = change.value;
 }
 
+/// Applies a change to the byte it names in a pool's records.
+template <class Change>
+void apply_slot_change(combat::ShotArray& expected, const Change& change) {
+    const auto bytes = std::as_writable_bytes(std::span{expected});
+    OA_CHECK(change.offset < bytes.size());
+    if (change.offset < bytes.size())
+        bytes[change.offset] = static_cast<std::byte>(change.value);
+}
+
+/// Compares two pools' records byte by byte.
+bool same_shots(const combat::ShotArray& a, const combat::ShotArray& b) {
+    return a.size() == b.size() &&
+           std::memcmp(a.data(), b.data(), a.size() * sizeof(KingdomsShot)) == 0;
+}
+
+// A larger pool (weapons.projectile-pool) hands out every record it holds.
+void check_larger_pool() {
+    std::array<KingdomsShot, 301> room{};
+    ShotPool pool{};
+    pool.shots.larger = room;
+    pool.count = 300;
+    OA_CHECK(oa::kingdoms::sim::combat::sim_claim_shot(pool) == &pool.shots[300]);
+    OA_CHECK(oa::kingdoms::sim::combat::sim_claim_shot(pool) == nullptr);
+}
+
 void check_claim_and_clear() {
+    check_larger_pool();
     OA_CHECK(ShotPool::capacity == 300);
     for (const auto& row : claim_slot_cases) {
         ShotPool pool{};
@@ -1219,7 +1247,7 @@ void check_claim_and_clear() {
             OA_CHECK(shot == nullptr);
         }
         OA_CHECK(pool.count == (row.count_written ? row.count_after : row.count));
-        OA_CHECK(std::memcmp(pool.shots, expected.shots, sizeof(pool.shots)) == 0);
+        OA_CHECK(same_shots(pool.shots, expected.shots));
     }
     for (const auto& row : empty_pool_cases) {
         ShotPool pool{};
@@ -1233,9 +1261,12 @@ void check_claim_and_clear() {
 
         oa::kingdoms::sim::combat::sim_alloc_weapon_array(pool);
         const auto& allocation = empty_pool_calls[row.first_call];
-        OA_CHECK(static_cast<int64_t>(sizeof(pool.shots)) == allocation.arguments[1].offset);
+        OA_CHECK(
+            static_cast<int64_t>(pool.shots.size() * sizeof(KingdomsShot)) ==
+            allocation.arguments[1].offset
+        );
         OA_CHECK(pool.count == row.count_after);
-        OA_CHECK(std::memcmp(pool.shots, expected.shots, sizeof(pool.shots)) == 0);
+        OA_CHECK(same_shots(pool.shots, expected.shots));
     }
 }
 
@@ -1356,7 +1387,7 @@ void check_retirement(const RetireShotCase& row, bool use_focus_pointer) {
     oa::kingdoms::sim::combat::render_release_focus_object(shot, world.env);
     OA_CHECK(trace.next == trace.end);
     OA_CHECK(pool.count == expected.count);
-    OA_CHECK(std::memcmp(pool.shots, expected.shots, sizeof(pool.shots)) == 0);
+    OA_CHECK(same_shots(pool.shots, expected.shots));
     OA_CHECK(std::memcmp(&game, expected_game.get(), sizeof(game)) == 0);
     if (use_focus_pointer) {
         const auto slot = expected_game->focus_object;
@@ -1402,7 +1433,7 @@ void check_compact() {
         for (auto& shot : expected.shots)
             if (shot.slide_link != 0)
                 shot.slide_link = 1 + (shot.slide_link - base) / stride;
-        OA_CHECK(std::memcmp(shots, expected.shots, sizeof(shots)) == 0);
+        OA_CHECK(same_shots(shots, expected.shots));
     }
 }
 
@@ -3303,6 +3334,51 @@ void check_apply() {
     OA_CHECK(world.emits.back().x == 3 && world.emits.back().y == 4 && world.emits.back().z == 5);
 }
 
+/// air.off-map-targets: past the edge a shot flies on toward another player's aircraft within
+/// the margin and strikes one it is inside.
+void check_off_map_aircraft() {
+    World world;
+    bind(world);
+    world.env.features = world.features.data();
+    world.game->map_tiles_x = world.game->map_tiles_y = 4;
+    world.env.calls.plot_at = [](void*, const int32_t*) -> const MapPlot* { return nullptr; };
+    auto& unit = world.units[1];
+    unit.flags = OA_KINGDOMS_UNIT_ALIVE | 2u;
+    unit.def = 1;
+    unit.seat_byte = 2;
+    unit.cell[0] = -3;
+    unit.cell[1] = 1;
+    unit.footprint_x = unit.footprint_z = 1;
+    unit.pos_y = 100 << 16;
+    world.defs[1].extent_min_y = 0;
+    world.defs[1].extent_or_model = 20 << 16;
+    oa::data::match_rules::MatchRules rules{};
+    std::array<oa::kingdoms::KingdomsUnit*, 64> aircraft_room{};
+    combat::AircraftList aircraft{.units = aircraft_room};
+    world.env.rules = &rules;
+    world.env.aircraft = &aircraft;
+    const auto probe = [&](int32_t margin, int32_t cell_x, int32_t height, uint8_t owner = 0) {
+        rules.air.off_map_targets.margin_cells = margin;
+        oa::kingdoms::KingdomsShot shot{};
+        shot.weapon = 1;
+        shot.owner_byte = owner;
+        shot.live_x = cell_x * (1 << 20);
+        shot.live_y = height * (1 << 16);
+        shot.live_z = 1 << 20;
+        const int32_t result = combat::sim_probe_shot_cell(shot, world.env);
+        OA_CHECK(shot.hit_unit == (result == 2 ? combat::ref_of(world.env.units, &unit) : 0u));
+        return result;
+    };
+    OA_CHECK(probe(0, -3, 110) == 1);
+    OA_CHECK(probe(3, -1, 110) == 0);
+    OA_CHECK(probe(3, -3, 110) == 2);
+    OA_CHECK(probe(3, -3, 150) == 0);
+    OA_CHECK(probe(3, -3, -1) == 1);
+    OA_CHECK(probe(2, -2, 110) == 1);
+    OA_CHECK(probe(3, -4, 110) == 1);
+    OA_CHECK(probe(3, -3, 110, 2) == 1);
+}
+
 void check_missing_calls() {
     uint8_t flag = 0;
     EffectLabels labels{{"command", "fire", "joy", "frozen", nullptr}, 5};
@@ -3522,6 +3598,7 @@ int main() {
     check_steps_and_handlers();
     check_recorded_special_shots();
     check_apply();
+    check_off_map_aircraft();
     check_missing_calls();
     return oa::test::check_exit_status();
 }

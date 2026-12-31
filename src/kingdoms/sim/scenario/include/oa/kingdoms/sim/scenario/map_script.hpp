@@ -168,6 +168,15 @@ struct MapScriptHooks {
         void* context, const KingdomsGame& game, map::CellPoint& point, int32_t index
     ){};
 
+    /// Works out each seat's start in a skirmish in place of the game's own
+    /// order, -1 for none. Returns false to keep that order.
+    bool (*choose_starts)(
+        void* context,
+        bool shuffled,
+        uint32_t& seed,
+        std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> starts
+    ){};
+
     /// Moves the view to whole map coordinates. A zero glide moves immediately.
     void (*set_view)(void* context, int32_t x, int32_t y, int32_t glide, ViewOrigin origin){};
 

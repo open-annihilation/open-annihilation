@@ -232,6 +232,28 @@ void test_kingdoms_map_data() {
     }
 }
 
+void test_kingdoms_start_positions() {
+    oa::formats::ota::KingdomsMapData map;
+    const auto starts = [&](std::initializer_list<const char*> names, int32_t x) {
+        map.specials.clear();
+        for (const char* name : names) {
+            oa::formats::ota::MapMarker marker;
+            marker.special_what = name;
+            marker.x = x;
+            map.specials.push_back(marker);
+        }
+        return oa::formats::ota::kingdoms_start_positions(map, 8, 8);
+    };
+    // In any order and case.
+    CHECK(starts({"startpos2", "StartPos1", "Wall"}, 7) == 2);
+    // The first missing number ends the count.
+    CHECK(starts({"StartPos1", "StartPos3"}, 7) == 1);
+    CHECK(starts({"StartPos0"}, 7) == 0);
+    // A start outside the terrain is no start.
+    CHECK(starts({"StartPos1"}, 8) == 0);
+    CHECK(starts({"StartPos1"}, -1) == 0);
+}
+
 void test_malformed() {
     // An unterminated comment, at the comment's start.
     CHECK(fails_with("[GlobalHeader]{} /* open", ErrorCode::malformed, 17));
@@ -257,6 +279,7 @@ void test_malformed() {
 int main() {
     test_valid();
     test_kingdoms_map_data();
+    test_kingdoms_start_positions();
     test_limits();
     test_malformed();
     if (failures != 0) {

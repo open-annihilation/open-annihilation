@@ -14,6 +14,8 @@
 #include "engine_settings_state.hpp"
 #include "pad_state.hpp"
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "oa/present/blit.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/gaf_sprites.hpp"
@@ -384,7 +386,9 @@ std::vector<uint8_t> Runtime::downscale_megamap_terrain(const oa::ui::hud::Megam
         layout.width,
         layout.height,
         match_palette_,
-        ui_rules().megamap.dither,
+        oa::ui::megamap::terrain_dither(
+            ui_rules().megamap.dither, ui_rules().megamap.dither_diffusion
+        ),
         &colours,
         draw_pool_.get()
     );
@@ -560,7 +564,7 @@ bool Runtime::take_megamap_toggle(const SDL_KeyboardEvent& key) {
         };
         for (const std::string_view view_action : lab_view_actions) {
             if (action_key_matches(view_action, key)) {
-                std::ignore = brain_lab_action(view_action);
+                std::ignore = brain_lab().action(view_action);
                 return true;
             }
         }
@@ -1263,6 +1267,23 @@ void Runtime::draw_megamap_orders(oa::Surface& picture, const oa::ui::hud::Megam
     const bool prefer_allied = hovered != nullptr && hovered->owner_index != local &&
                                allied_to_local(hovered) && builder(hovered);
     std::vector<std::array<int32_t, 5>> drawn;
+    const auto allied_site = [&](uint16_t type, const auto& point, uint8_t facing) {
+        const int32_t x = point[0] >> 16, height = point[1] >> 16, z = point[2] >> 16;
+        if (type == 0 || type >= world.unit_def_count ||
+            (!prefer_allied &&
+             std::find(own_sites.begin(), own_sites.end(), std::array<int32_t, 2>{x, z}) !=
+                 own_sites.end()))
+            return;
+        const std::array<int32_t, 5> key{x, z, height, type, facing & 3};
+        if (std::find(drawn.begin(), drawn.end(), key) != drawn.end())
+            return;
+        drawn.push_back(key);
+        const auto& def = world.unit_defs[type];
+        outline(
+            hud::megamap_footprint(layout, x, height, z, def.footprint_x, def.footprint_z, facing),
+            kAlliedSiteColor
+        );
+    };
     for (const auto& slot : match_->world().slots) {
         if (slot.unit_index == 0 || slot.unit == nullptr || slot.owner_index == local)
             continue;
@@ -1272,30 +1293,17 @@ void Runtime::draw_megamap_orders(oa::Surface& picture, const oa::ui::hud::Megam
         const std::size_t count = read_queue(slot.unit_index);
         for (std::size_t index = 0; index < count; ++index) {
             const View& record = records[index];
-            if ((hud::kMissionOverlays[record.kind].mask & hud::kOverlayBuildSite) == 0)
-                continue;
-            const auto* def = site_of(record);
-            const int32_t x = record.point[0] >> 16, z = record.point[2] >> 16;
-            const int32_t height = record.point[1] >> 16;
-            if (def == nullptr ||
-                (!prefer_allied &&
-                 std::find(own_sites.begin(), own_sites.end(), std::array<int32_t, 2>{x, z}) !=
-                     own_sites.end()))
-                continue;
-            const std::array<int32_t, 5> key{
-                x, z, height, static_cast<int32_t>(record.parameter_1), record.facing & 3
-            };
-            if (std::find(drawn.begin(), drawn.end(), key) != drawn.end())
-                continue;
-            drawn.push_back(key);
-            outline(
-                hud::megamap_footprint(
-                    layout, x, height, z, def->footprint_x, def->footprint_z, record.facing
-                ),
-                kAlliedSiteColor
-            );
+            if ((hud::kMissionOverlays[record.kind].mask & hud::kOverlayBuildSite) != 0)
+                allied_site(static_cast<uint16_t>(record.parameter_1), record.point, record.facing);
         }
     }
+    // Those of allies on other machines (ui.allied-build-queues).
+    for (const auto& site : allied_sites_)
+        allied_site(
+            site.type_index,
+            std::array<int32_t, 3>{site.position.x, site.position.y, site.position.z},
+            site.facing
+        );
 }
 
 void Runtime::draw_megamap_build_site(
@@ -1588,6 +1596,10 @@ void Runtime::megamap_click(
     auto& world = match_->state();
     const auto cursor = static_cast<input::OrderCursor>(pick_map_cursor(target, ground));
     const auto command = input::pointer_command(world.game);
+    // Over a unit no selected transport can take, the click is spent, as on
+    // the battlefield.
+    if (!select_only && no_transport_takes(command, target))
+        return;
     const auto action =
         select_only ? input::ClickAction::select_unit : input::click_action(world, command, cursor);
     switch (action) {
@@ -1733,6 +1745,14 @@ void Runtime::enhance_radar_picture() {
             return static_cast<const Runtime*>(user)->map_terrain_pixel(x, z);
         };
     }
+    // With its errors shared out the picture keeps to the colours the map
+    // file's own minimap uses, so that none the map lacks shows up in it.
+    const auto dither = oa::ui::megamap::terrain_dither(
+        ui_rules().megamap.dither, ui_rules().megamap.dither_diffusion
+    );
+    std::optional<hud::PerceptualPalette> colours;
+    if (dither == hud::TerrainDither::diffused && minimap.pixels != nullptr)
+        colours = hud::perceptual_palette(match_palette_, map.minimap->palette_indices);
     const auto pixels = hud::downscale_terrain(
         source,
         source_w,
@@ -1740,8 +1760,8 @@ void Runtime::enhance_radar_picture() {
         picture->width,
         picture->height,
         match_palette_,
-        ui_rules().megamap.dither,
-        nullptr
+        dither,
+        colours ? &*colours : nullptr
     );
     if (pixels.empty())
         return;

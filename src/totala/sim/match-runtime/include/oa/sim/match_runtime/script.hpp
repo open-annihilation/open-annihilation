@@ -73,9 +73,11 @@ struct SharedScriptProgram {
 /// interpreter, which starts no script.
 ///
 /// @param program Loaded COB program, or null when the type has no script.
+/// @param hardened Hardens the program (scripts.hardened-interpreter).
 /// @return The prepared program and the engine-function indices.
-[[nodiscard]] SharedScriptProgram
-prepare_type_script(const std::shared_ptr<const formats::cob::CobProgram>& program);
+[[nodiscard]] SharedScriptProgram prepare_type_script(
+    const std::shared_ptr<const formats::cob::CobProgram>& program, bool hardened = false
+);
 
 /// A fault in a unit script's own code (script_vm::ScriptFault): a faulty
 /// piece instruction the script ran past, or a word where it ended, with the

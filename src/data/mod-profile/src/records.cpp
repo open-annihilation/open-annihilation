@@ -71,7 +71,7 @@ struct Filler {
         enabled = find_member(*find_member(*effective, "hacks"), id) != nullptr;
     }
 
-    /// Stores a limit's or hack's parameter; an absent hack keeps its baselines.
+    /// Stores a limit's or hack's parameter; an absent hack has the game's baselines.
     template <class Field>
     void parameter(std::string_view id, std::string_view name, Field& field) {
         const auto* entry = registry::find_entry(id, rules);
@@ -82,10 +82,12 @@ struct Filler {
         );
         const int index = registry::find_parameter(*entry, name);
         const Value* value = values != nullptr ? find_member(*values, name) : nullptr;
-        if (value != nullptr && index >= 0)
-            std::ignore = assign_field(
-                registry::parameters_of(*entry)[static_cast<size_t>(index)].value, *value, field
-            );
+        if (index < 0)
+            return;
+        const auto& spec = registry::parameters_of(*entry)[static_cast<size_t>(index)].value;
+        std::ignore = assign_field(
+            spec, value != nullptr ? *value : registry::literal_value(spec.baseline, rules), field
+        );
     }
 
     /// Stores the key a mod's files spell a data-key meaning with.
@@ -123,25 +125,10 @@ void fill_records(const Value& effective, ModProfile& profile) {
     Filler filler{&effective, registry::registry_for(profile.base_game)};
     if (profile.base_game == kingdoms_base_game_id) {
         auto& game = profile.kingdoms.emplace();
-        filler.value("layout.directories.units", game.units);
-        filler.value("layout.directories.unitscb", game.unitscb);
-        filler.value("layout.directories.canbuild", game.canbuild);
-        filler.parameter("limits.units-per-player", "default", game.limits.default_limit);
-        filler.parameter("limits.units-per-player", "min", game.limits.minimum);
-        filler.parameter("limits.units-per-player", "max", game.limits.maximum);
-        filler.parameter("limits.build-list-entries", "count", game.limits.build_list_entries);
-        filler.parameter("limits.map-side", "cells", game.limits.map_side.cells);
-        filler.data_key("units.max-mana", game.max_mana);
-        filler.data_key("units.mana-recharge-rate", game.mana_recharge_rate);
-        filler.data_key("weapons.mana-per-shot", game.mana_per_shot);
-        filler.parameter("setup.unit-set", "set", game.unit_set);
-        game.unit_directory = game.unit_set == "crusades" ? game.unitscb : game.units;
-        // The shared layout stays the Total Annihilation record, except the
-        // installation archives: Kingdoms mounts that list in its own slot.
-        filler.value("layout.installation-archives", profile.layout.installation_archives);
-        // The two hacks both games have share their record too.
-        filler.hack("ui.self-destruct-countdown", profile.ui.self_destruct_countdown.enabled);
-        filler.hack("ui.select-commander-at-start", profile.ui.select_commander_at_start.enabled);
+        visit_kingdoms_bindings(filler, profile);
+        const bool crusades =
+            profile.rules.setup.unit_set.set == match_rules::SetupUnitSetSet::crusades;
+        game.unit_directory = crusades ? game.unitscb : game.units;
         return;
     }
     visit_bindings(filler, profile);

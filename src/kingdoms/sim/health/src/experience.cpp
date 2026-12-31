@@ -48,6 +48,21 @@ veteran_level(const KingdomsUnit& unit, const KingdomsUnitDef& definition, int32
     return std::min(unit.experience / step, limit);
 }
 
+int32_t veteran_level(
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    int32_t limit,
+    const oa::data::match_rules::VeterancyModel& model
+) noexcept {
+    if (model.enabled && override_absent(unit.level_override)) {
+        const int32_t rewarded = std::max(
+            model.damage_dealt_cap.value_or(highest_veteran_level), model.damage_taken_cap
+        );
+        limit = std::min(rewarded, highest_veteran_level);
+    }
+    return veteran_level(unit, definition, limit);
+}
+
 void set_veteran_level(
     KingdomsUnit& unit, const KingdomsUnitDef& definition, int32_t level
 ) noexcept {

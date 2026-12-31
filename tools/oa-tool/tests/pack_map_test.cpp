@@ -1451,6 +1451,136 @@ void installed_kingdoms_pack() {
     unpacking.cancel();
 }
 
+/// The manifest of a made-up campaign folder, whose missions the packer finds.
+///
+/// @param game the base game's id
+/// @return the text
+std::string campaign_manifest(std::string_view game) {
+    return "oamap: 1\nid: \"lost\"\nname: \"Lost\"\nversion: \"1\"\nsupportedGames: [\"" +
+           std::string(game) +
+           "\"]\nauthor: {name: \"Core Prime\"}\n"
+           "packaging: {revision: 1, date: \"2026-12-31\", packager: \"oa-tool 0.9\"}\n"
+           "campaign:\n  title: \"The Lost\"\n  closing: \"Found.\"\n";
+}
+
+/// Packs a campaign folder and reads the manifest back.
+///
+/// @param source the folder
+/// @param game the game's folder
+/// @param out the package
+/// @param[out] package the package
+/// @return the manifest; one without a campaign when anything failed
+map_pack::Manifest pack_campaign_folder(
+    const fs::path& source, const fs::path& game, const fs::path& out, Package& package
+) {
+    std::error_code error;
+    fs::remove(out, error);
+    std::ostringstream text;
+    std::ostringstream faults;
+    oa::tool::Output output{text, faults};
+    map_pack::Manifest read;
+    const int status =
+        oa::tool::pack_map(oa::tool::PackMapRequest{source, out, false, game}, output);
+    OA_CHECK(status == oa::tool::exit_done);
+    if (status != oa::tool::exit_done) {
+        std::fprintf(stderr, "campaign pack: %s\n", faults.str().c_str());
+        return read;
+    }
+    package = read_package(out);
+    std::vector<map_pack::Problem> problems;
+    const std::vector<uint8_t>* manifest = entry_bytes(package, "oamap.yaml");
+    OA_CHECK(manifest != nullptr);
+    if (manifest != nullptr)
+        OA_CHECK(
+            map_pack::read_manifest(*manifest, map_pack::ManifestUse::package, read, problems)
+        );
+    return read;
+}
+
+/// Packs a made-up campaign for each game from its campaign table.
+void test_campaign_packs() {
+    const fs::path root = fs::current_path();
+    const fs::path game = root / "pack-campaign-game";
+    std::error_code error;
+    fs::remove_all(game, error);
+    write_bytes(game / "palettes" / "Taros.pcx", make_pcx());
+    write_palette(game);
+
+    const fs::path kingdoms = root / "pack-campaign-kingdoms";
+    fs::remove_all(kingdoms, error);
+    write_text(kingdoms / "oamap.yaml", campaign_manifest("kingdoms"));
+    write_text(
+        kingdoms / "camps" / "lost.tdf",
+        "[HEADER]{campaignside=Taros;}\n"
+        "[MISSION0]{missionfile=Gate.ota;missionname=The Gate;}\n"
+        "[MISSION1]{missionfile=Cave.ota;missionname=The Cave;}\n"
+    );
+    // The missions have a script of their own in place of a map's scenario.
+    constexpr std::string_view scenario = "hasscenario=1;\n";
+    std::string ota = kingdoms_ota();
+    ota.erase(ota.find(scenario), scenario.size());
+    for (const std::string stem : {"Gate", "Cave"}) {
+        write_text(kingdoms / "missions" / (stem + ".ota"), ota);
+        write_bytes(kingdoms / "missions" / (stem + ".tnt"), make_kingdoms_tnt());
+    }
+    write_text(kingdoms / "missions" / "Gate.txt", "Hold the gate.\n");
+    write_bytes(kingdoms / "missions" / "Gate.cob", {1, 2, 3, 4});
+    write_bytes(kingdoms / "movies" / "postCave.bik", {1});
+    write_bytes(kingdoms / "sounds" / "wail.wav", {1});
+    Package package;
+    map_pack::Manifest read =
+        pack_campaign_folder(kingdoms, game, root / "pack-campaign-kingdoms.oamap", package);
+    OA_CHECK(read.campaign && read.campaign->missions.size() == 2);
+    if (read.campaign && read.campaign->missions.size() == 2) {
+        const map_pack::Mission& gate = read.campaign->missions[0];
+        OA_CHECK(gate.stem == "Gate" && gate.title == "The Gate");
+        OA_CHECK(gate.briefing == "missions/Gate.txt");
+        OA_CHECK(!gate.side.empty());
+        OA_CHECK(entry_bytes(package, "missions/Gate.cob") != nullptr);
+        OA_CHECK(entry_bytes(package, "movies/postCave.bik") != nullptr);
+        OA_CHECK(entry_bytes(package, "sounds/wail.wav") != nullptr);
+        OA_CHECK(entry_bytes(package, read.campaign->picture) != nullptr);
+        OA_CHECK(read.campaign->closing == "Found.");
+        OA_CHECK(entry_bytes(package, "camps/lost.tdf") == nullptr);
+    }
+
+    const fs::path totala = root / "pack-campaign-totala";
+    fs::remove_all(totala, error);
+    write_text(totala / "oamap.yaml", campaign_manifest("totala"));
+    write_text(
+        totala / "camps" / "lost.tdf",
+        "[HEADER]{campaignside=ARM;}\n[MISSION0]{missionfile=ash.ota;missionname=Ash;}\n"
+    );
+    write_text(
+        totala / "maps" / "ash.ota",
+        "[GlobalHeader]{\nmissionname=Ash;\nbrief=ash.txt;\nnarration=ash.wav;\n"
+        "[Schema 0]{\nType=Easy;\n[units]{\n}\n}\n}\n"
+    );
+    write_bytes(totala / "maps" / "ash.tnt", make_tnt({"tree"}, 3));
+    write_text(totala / "camps" / "briefs" / "ash.txt", "Take the hill.\n");
+    write_bytes(totala / "camps" / "briefs" / "ash.wav", {1});
+    read = pack_campaign_folder(totala, game, root / "pack-campaign-totala.oamap", package);
+    OA_CHECK(read.campaign && read.campaign->missions.size() == 1);
+    if (read.campaign && read.campaign->missions.size() == 1) {
+        OA_CHECK(read.campaign->missions[0].side == "ARM");
+        OA_CHECK(read.campaign->missions[0].briefing == "camps/briefs/ash.txt");
+        OA_CHECK(entry_bytes(package, "camps/briefs/ash.wav") != nullptr);
+    }
+
+    // A folder whose table names a map it lacks is not packed.
+    fs::remove(totala / "maps" / "ash.tnt", error);
+    const Captured refused = run(
+        {"pack",
+         totala.string(),
+         "--game-dir",
+         game.string(),
+         "--out",
+         (root / "pack-campaign-refused.oamap").string()}
+    );
+    OA_CHECK(refused.status == oa::tool::exit_failed);
+    OA_CHECK(contains(refused.err, "ash"));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1463,6 +1593,7 @@ int main(int argc, char** argv) {
             test_entry_rules();
             test_palette_inside_archive();
             test_kingdoms_pack();
+            test_campaign_packs();
         }
     } catch (const std::exception& failure) {
         std::fprintf(stderr, "pack map test threw: %s\n", failure.what());

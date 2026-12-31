@@ -16,6 +16,9 @@
 
 #include "pack_map.hpp"
 
+#include "files.hpp"
+#include "map_folder.hpp"
+#include "pack_campaign.hpp"
 #include "pack_names.hpp"
 #include "package_entries.hpp"
 
@@ -74,24 +77,10 @@ namespace png = oa::formats::png;
 /// Bytes read from one file and handed to the writer at a time.
 constexpr std::size_t read_piece = std::size_t{1} << 20;
 
-/// One regular file in the source folder.
-struct Source {
-    std::string name; ///< path inside the folder, '/' between parts
-    fs::path path;    ///< where its bytes are read
-    uint64_t bytes{}; ///< uncompressed size
-};
-
 /// One file the package will hold. Memory is the bytes when path is empty.
 struct Piece {
     detail::Item item;
     std::vector<uint8_t> memory;
-};
-
-/// The minimap share a preview keeps, at the minimap's own resolution.
-struct Crop {
-    uint32_t width{};
-    uint32_t height{};
-    std::vector<uint8_t> pixels;
 };
 
 /// One map after its files have been walked, before its preview is encoded.
@@ -130,22 +119,6 @@ using detail::Omit;
 using detail::omit_of;
 using detail::relative_of;
 using detail::utf8_of;
-
-/// A file opened for a positioned read or write.
-struct FilePos {
-    std::FILE* stream{};
-    oa::platform::Files files{};
-
-    FilePos() = default;
-    FilePos(const FilePos&) = delete;
-    FilePos& operator=(const FilePos&) = delete;
-
-    /// Closes the file.
-    ~FilePos() {
-        if (stream != nullptr)
-            std::fclose(stream);
-    }
-};
 
 /// Removes a path unless release() was called.
 class RemoveUnless {
@@ -191,12 +164,6 @@ bool network_schema(std::string_view type) {
         if (folded_type == folded(name))
             return true;
     return false;
-}
-
-/// Returns a map side in the game's units of 512 pixels, at least 1.
-uint32_t map_side(uint32_t attribute_cells) {
-    const uint32_t side = attribute_cells / 32;
-    return side < 1 ? 1 : side;
 }
 
 /// Writes bytes at an offset, seeking with the 64-bit file boundary.
@@ -251,35 +218,6 @@ std::string zip_failure(const zip::ZipError& error) {
     return text;
 }
 
-/// Opens a file for reading and measures it.
-uint64_t open_read(const fs::path& path, FilePos& file) {
-    file.stream = oa::platform::open_file(path, "rb");
-    if (file.stream == nullptr)
-        throw Failure("cannot read " + utf8_of(path));
-    file.files = oa::platform::stdio_files();
-    auto* handle = reinterpret_cast<oa::platform::FileHandle*>(file.stream);
-    if (file.files.seek(nullptr, handle, 0, oa::platform::SeekOrigin::end) != 0)
-        throw Failure("cannot read " + utf8_of(path));
-    const int64_t end = file.files.tell(nullptr, handle);
-    if (end < 0)
-        throw Failure("cannot read " + utf8_of(path));
-    if (file.files.seek(nullptr, handle, 0, oa::platform::SeekOrigin::begin) != 0)
-        throw Failure("cannot read " + utf8_of(path));
-    return static_cast<uint64_t>(end);
-}
-
-/// Reads a whole file.
-std::vector<uint8_t> read_file(const fs::path& path) {
-    FilePos file;
-    const uint64_t measured = open_read(path, file);
-    if (measured > std::numeric_limits<std::size_t>::max())
-        throw Failure("cannot read " + utf8_of(path));
-    std::vector<uint8_t> buffer(static_cast<std::size_t>(measured));
-    if (measured > 0 && std::fread(buffer.data(), 1, buffer.size(), file.stream) != buffer.size())
-        throw Failure("cannot read " + utf8_of(path));
-    return buffer;
-}
-
 /// Reads a manifest file, refusing one over 256 KiB.
 std::vector<uint8_t> read_manifest_bytes(const Source& manifest) {
     if (manifest.bytes > oa::formats::oamod::max_input_bytes)
@@ -306,75 +244,6 @@ void replace_output(const fs::path& part, const fs::path& output) {
     fs::rename(part, output, error);
     if (error)
         throw Failure("cannot replace " + utf8_of(output) + ": " + error.message());
-}
-
-/// Indexes the folder's regular files, refusing a link, a special file or a case clash.
-std::map<std::string, Source> index_folder(const fs::path& folder) {
-    std::error_code error;
-    const fs::file_status root = fs::symlink_status(folder, error);
-    if (error)
-        throw Failure("cannot read the folder: " + error.message());
-    if (install::is_link_or_junction(folder))
-        throw Failure("the folder is a link");
-    if (!fs::is_directory(root))
-        throw Failure("the folder is not a folder");
-
-    std::map<std::string, Source> files;
-    fs::recursive_directory_iterator cursor(folder, fs::directory_options::none, error);
-    if (error)
-        throw Failure("cannot read the folder: " + error.message());
-    const fs::recursive_directory_iterator end;
-    while (cursor != end) {
-        const fs::directory_entry& entry = *cursor;
-        const std::string relative = relative_of(folder, entry.path());
-        if (install::is_link_or_junction(entry.path()))
-            throw Failure("the folder holds a link: " + relative);
-        const fs::file_status status = entry.symlink_status(error);
-        if (error)
-            throw Failure("cannot read " + relative + ": " + error.message());
-        const bool directory = fs::is_directory(status);
-        if (!directory && !fs::is_regular_file(status))
-            throw Failure("the folder holds a special file: " + relative);
-        const Omit omit = omit_of(relative);
-        if (omit == Omit::tree)
-            cursor.disable_recursion_pending();
-        if (omit == Omit::none && !directory) {
-            const auto size = entry.file_size(error);
-            if (error)
-                throw Failure("cannot read " + relative + ": " + error.message());
-            const std::string key = folded(relative);
-            const auto clash = files.find(key);
-            if (clash != files.end())
-                throw Failure(
-                    "the folder holds two names that differ only in case: " + clash->second.name +
-                    " and " + relative
-                );
-            Source source;
-            source.name = relative;
-            source.path = entry.path();
-            source.bytes = static_cast<uint64_t>(size);
-            files.emplace(key, std::move(source));
-        }
-        cursor.increment(error);
-        if (error)
-            throw Failure("cannot read the folder: " + error.message());
-    }
-    return files;
-}
-
-/// Finds a source file by its folded path.
-const Source*
-find_source(const std::map<std::string, Source>& files, std::string_view folded_path) {
-    const auto found = files.find(std::string{folded_path});
-    return found == files.end() ? nullptr : &found->second;
-}
-
-/// Tells whether a terrain file is version 0x4000.
-///
-/// @param bytes the file
-/// @return true when the first word is that version
-bool kingdoms_terrain(std::span<const uint8_t> bytes) {
-    return map_fit::first_word(bytes) == static_cast<uint32_t>(tnt::Version::kingdoms);
 }
 
 /// Tells whether a special is a start position, ignoring ASCII case.
@@ -567,162 +436,6 @@ require_map_files(const std::map<std::string, Source>& files, const std::string&
     return {ota_file, tnt_file};
 }
 
-/// One feature section and the file that defined it.
-struct Section {
-    std::string name;
-    std::string file;
-    const tdf::Block* block{};
-};
-
-/// Parses every feature TDF once. A section defined twice stops the pack.
-std::map<std::string, Section> feature_index(
-    const std::map<std::string, Source>& files, std::vector<tdf::OwnedDocument>& documents
-) {
-    std::vector<const Source*> td_files;
-    for (const auto& [key, source] : files) {
-        if (key.starts_with("features/") && key.ends_with(".tdf"))
-            td_files.push_back(&source);
-    }
-    documents.reserve(td_files.size());
-    std::map<std::string, Section> sections;
-    for (const Source* source : td_files) {
-        const std::vector<uint8_t> bytes = read_file(source->path);
-        const std::string text(bytes.begin(), bytes.end());
-        tdf::OwnedDocument document;
-        tdf::ParseError error{};
-        if (!document.parse(text, &error))
-            throw Failure(source->name + " could not be read: " + tdf::describe(error));
-        documents.push_back(std::move(document));
-        const tdf::Block* root = documents.back().root();
-        for (uint32_t index = 0; index < tdf::child_count(root); ++index) {
-            const tdf::Block* child = tdf::child_at(root, index);
-            if (child == nullptr || child->name == nullptr || child->name[0] == '\0')
-                continue;
-            const std::string name = child->name;
-            const std::string key = folded(name);
-            const auto existing = sections.find(key);
-            if (existing != sections.end())
-                throw Failure(
-                    "the feature '" + name + "' is defined in " + existing->second.file + " and " +
-                    source->name
-                );
-            sections.emplace(key, Section{name, source->name, child});
-        }
-    }
-    return sections;
-}
-
-/// Notes a name the game must supply, keeping the first spelling.
-void add_need(std::vector<std::string>& needs, std::string name) {
-    const std::string key = folded(name);
-    for (const std::string& have : needs)
-        if (folded(have) == key)
-            return;
-    needs.push_back(std::move(name));
-}
-
-/// Remembers a file the map loads, once.
-void add_file(std::map<std::string, std::string>& files, const std::string& path) {
-    files.emplace(folded(path), path);
-}
-
-/// Walks the feature names a map places and fills its files and its needs.
-void walk_uses(
-    const map_fit::MapUses& uses,
-    const std::map<std::string, Section>& sections,
-    const std::map<std::string, Source>& sources,
-    std::map<std::string, std::string>& files,
-    std::vector<std::string>& needs
-) {
-    std::vector<std::string> pending = uses.features;
-    std::vector<std::string> seen;
-    for (std::size_t at = 0; at < pending.size(); ++at) {
-        const std::string name = pending[at];
-        const std::string key = folded(name);
-        bool again = false;
-        for (const std::string& earlier : seen) {
-            if (earlier == key)
-                again = true;
-        }
-        if (again)
-            continue;
-        seen.push_back(key);
-        const auto section = sections.find(key);
-        if (section == sections.end()) {
-            add_need(needs, name);
-            continue;
-        }
-        add_file(files, section->second.file);
-        const map_fit::SectionReferences references =
-            map_fit::references_of(*section->second.block);
-        const auto take_file = [&](const std::string& path) {
-            if (path.empty())
-                return;
-            if (const Source* source = find_source(sources, folded(path)))
-                add_file(files, source->name);
-            else
-                add_need(needs, path);
-        };
-        take_file(references.gaf);
-        take_file(references.model);
-        if (!references.burn_weapon.empty())
-            add_need(needs, references.burn_weapon);
-        for (const std::string& link : references.features)
-            pending.push_back(link);
-    }
-    for (const std::string& unit : uses.units)
-        add_need(needs, unit);
-}
-
-/// Sorts needs by folded path, then by the spelling first kept.
-void sort_needs(std::vector<std::string>& needs) {
-    std::sort(needs.begin(), needs.end(), [](const std::string& left, const std::string& right) {
-        const std::string folded_left = folded(left);
-        const std::string folded_right = folded(right);
-        if (folded_left != folded_right)
-            return bytes_before(folded_left, folded_right);
-        return bytes_before(left, right);
-    });
-}
-
-/// Returns the minimap share the game's map pictures show, from the top-left.
-std::optional<Crop>
-crop_minimap(const tnt::Minimap& minimap, uint32_t attribute_width, uint32_t attribute_height) {
-    if (minimap.width == 0 || minimap.height == 0)
-        return std::nullopt;
-    if (minimap.palette_indices.size() < uint64_t{minimap.width} * minimap.height)
-        return std::nullopt;
-    const int64_t world_width = int64_t{attribute_width} * 16;
-    const int64_t world_height = int64_t{attribute_height} * 16;
-    const int64_t playable_width = world_width - 32;
-    const int64_t playable_height = world_height - 128;
-    if (playable_width <= 0 || playable_height <= 0)
-        return std::nullopt;
-    int64_t used_width = minimap.width;
-    int64_t used_height = minimap.height;
-    if (playable_width >= playable_height)
-        used_height = int64_t{minimap.height} * playable_height / playable_width;
-    else
-        used_width = int64_t{minimap.width} * playable_width / playable_height;
-    if (used_width < 1 || used_height < 1)
-        return std::nullopt;
-    if (used_width > minimap.width)
-        used_width = minimap.width;
-    if (used_height > minimap.height)
-        used_height = minimap.height;
-    Crop crop;
-    crop.width = static_cast<uint32_t>(used_width);
-    crop.height = static_cast<uint32_t>(used_height);
-    crop.pixels.resize(static_cast<std::size_t>(crop.width) * crop.height);
-    for (uint32_t row = 0; row < crop.height; ++row) {
-        const uint8_t* from =
-            minimap.palette_indices.data() + static_cast<std::size_t>(row) * minimap.width;
-        uint8_t* to = crop.pixels.data() + static_cast<std::size_t>(row) * crop.width;
-        std::copy_n(from, crop.width, to);
-    }
-    return crop;
-}
-
 /// Builds one map's entry from its OTA, its TNT and the feature walk.
 ///
 /// @param stem the map's stem
@@ -895,44 +608,6 @@ BuiltMap build_map(
     return built;
 }
 
-/// Reads palettes/palette.pal. The file itself is never packed.
-///
-/// @param store the game
-/// @return 256 colours, four bytes each
-std::vector<uint8_t> load_palette(oa::AssetStore& store) {
-    try {
-        const oa::AssetData data = store.read("palettes/palette.pal");
-        if (data.bytes.size() != oa::PaletteBytes{}.size())
-            throw Failure("palettes/palette.pal is not a palette of 256 colours");
-        return data.bytes;
-    } catch (const Failure&) {
-        throw;
-    } catch (const std::exception& error) {
-        throw Failure(std::string("the game's palette could not be read: ") + error.what());
-    }
-}
-
-/// Reads one kingdom's palette picture. The file itself is never packed.
-///
-/// @param store the game
-/// @param kingdom the kingdom's name, with no slash
-/// @return 256 colours, four bytes each
-std::vector<uint8_t> load_kingdom_palette(oa::AssetStore& store, const std::string& kingdom) {
-    const std::string path = "palettes/" + kingdom + ".pcx";
-    try {
-        const oa::AssetData data = store.read(path);
-        const auto decoded = oa::decode_pcx(data.bytes);
-        if (!decoded.ok() || !decoded.value || !decoded.value->palette)
-            throw Failure(path + " is not a palette");
-        const oa::PaletteBytes& colours = *decoded.value->palette;
-        return {colours.begin(), colours.end()};
-    } catch (const Failure&) {
-        throw;
-    } catch (const std::exception& error) {
-        throw Failure(path + " could not be read: " + error.what());
-    }
-}
-
 /// A header that names only Total Annihilation, the default a folder leaves.
 ///
 /// @param games the ids
@@ -940,31 +615,6 @@ std::vector<uint8_t> load_kingdom_palette(oa::AssetStore& store, const std::stri
 bool only_total_annihilation(const std::vector<std::string>& games) {
     return games.empty() ||
            (games.size() == 1 && games[0] == oa::platform::total_annihilation().id);
-}
-
-/// Writes one minimap share as an 8-bit palette PNG.
-std::vector<uint8_t>
-preview_png(const std::vector<uint8_t>& palette, const Crop& crop, const std::string& stem) {
-    std::array<png::Rgb, oa::palette_color_count> colours{};
-    for (std::size_t index = 0; index < colours.size(); ++index) {
-        colours[index].r = palette[index * oa::palette_entry_bytes];
-        colours[index].g = palette[index * oa::palette_entry_bytes + 1];
-        colours[index].b = palette[index * oa::palette_entry_bytes + 2];
-    }
-    png::Header header{};
-    header.width = crop.width;
-    header.height = crop.height;
-    header.bit_depth = 8;
-    header.color_type = png::ColorType::palette;
-    header.interlace = png::Interlace::none;
-    png::Image image{};
-    image.header = header;
-    image.palette = colours;
-    image.rows = crop.pixels;
-    std::vector<uint8_t> encoded;
-    if (!png::write(image, &encoded))
-        throw Failure("the preview for " + stem + " could not be written");
-    return encoded;
 }
 
 /// Writes one piece into the archive.
@@ -1076,42 +726,27 @@ void verify_part(
         print_problems(output, problems);
         throw Failure("oamap.yaml has errors");
     }
-    for (const map_pack::MapEntry& map : read.maps) {
-        for (const std::string& listed : map.files) {
-            bool present = false;
-            for (const zip::StreamEntry& entry : directory.entries) {
-                if (entry.name == listed)
-                    present = true;
-            }
-            if (!present)
-                throw Failure("the package is missing " + listed);
-        }
-        if (!map.preview.empty()) {
-            bool present = false;
-            for (const zip::StreamEntry& entry : directory.entries) {
-                if (entry.name == map.preview)
-                    present = true;
-            }
-            if (!present)
-                throw Failure("the package is missing " + map.preview);
-        }
-    }
+    std::vector<std::string> listed = map_pack::listed_files(read);
+    const std::vector<std::string> pictures = map_pack::listed_pictures(read);
+    listed.insert(listed.end(), pictures.begin(), pictures.end());
+    for (const std::string& path : listed)
+        if (std::none_of(
+                directory.entries.begin(),
+                directory.entries.end(),
+                [&path](const zip::StreamEntry& entry) { return entry.name == path; }
+            ))
+            throw Failure("the package is missing " + path);
 }
 
-/// Prints one map's name, its file count and what it needs from the game.
-void print_map(std::ostream& out, const std::string& id, const BuiltMap& map) {
-    out << map.entry.stem << '@' << id << ": " << map.entry.files.size()
-        << " files; needs from the game: ";
-    if (map.needs.empty()) {
-        out << "nothing\n";
-        return;
-    }
-    for (std::size_t index = 0; index < map.needs.size(); ++index) {
-        if (index != 0)
-            out << ", ";
-        out << map.needs[index];
-    }
-    out << '\n';
+/// Describes one map: its name, its file count and what it needs from the game.
+std::string map_line(const std::string& id, const BuiltMap& map) {
+    std::string line = map.entry.stem + '@' + id + ": " + std::to_string(map.entry.files.size()) +
+                       " files; needs from the game: ";
+    if (map.needs.empty())
+        return line + "nothing";
+    for (std::size_t index = 0; index < map.needs.size(); ++index)
+        line += (index != 0 ? ", " : "") + map.needs[index];
+    return line;
 }
 
 /// Prints the folder's files that were not packed.
@@ -1158,122 +793,25 @@ void put_source(std::map<std::string, Piece>& pieces, const Source& source) {
     pieces.emplace(key, std::move(piece));
 }
 
-} // namespace
-
-int pack_map(const PackMapRequest& request, Output& output) {
-    if (!request.game_dir)
-        throw Failure("map packs need the game's palette for previews; pass --game-dir");
-
-    const std::map<std::string, Source> sources = index_folder(request.folder);
-    const Source* manifest_file = find_source(sources, map_pack::manifest_file);
-    if (manifest_file == nullptr)
-        throw Failure("the folder holds no oamap.yaml");
-    const std::vector<uint8_t> manifest_bytes = read_manifest_bytes(*manifest_file);
-    map_pack::Manifest header;
-    std::vector<map_pack::Problem> problems;
-    if (!map_pack::read_manifest(manifest_bytes, map_pack::ManifestUse::source, header, problems)) {
-        print_problems(output, problems);
-        throw Failure("oamap.yaml has errors");
-    }
-
-    const std::vector<std::string> stems = choose_stems(header, sources);
-    if (stems.empty())
-        throw Failure("the folder holds no map");
-    for (const std::string& stem : stems)
-        require_map_files(sources, stem);
-
-    std::vector<tdf::OwnedDocument> documents;
-    const std::map<std::string, Section> sections = feature_index(sources, documents);
-
-    std::unique_ptr<oa::AssetStore> store;
-    try {
-        store = std::make_unique<oa::AssetStore>(*request.game_dir);
-        if (oa::inspect_kingdoms_install(*request.game_dir).present)
-            store->discover(oa::kingdoms_discovery_plan());
-        else
-            store->discover(oa::app::discovery_plan_from(oa::platform::game_in_play()));
-    } catch (const std::exception& error) {
-        throw Failure(std::string("the game could not be read: ") + error.what());
-    }
-
-    std::vector<BuiltMap> maps;
-    maps.reserve(stems.size());
-    const std::vector<FolderFields> given = folder_fields(manifest_bytes);
-    for (const std::string& stem : stems) {
-        const auto [ota_file, tnt_file] = require_map_files(sources, stem);
-        BuiltMap built = build_map(stem, *ota_file, *tnt_file, sections, sources, *store);
-        apply_folder(built, header, given);
-        maps.push_back(std::move(built));
-    }
-
-    bool every_kingdoms = !maps.empty();
-    for (const BuiltMap& map : maps) {
-        if (!map.kingdoms)
-            every_kingdoms = false;
-    }
-    if (every_kingdoms) {
-        // A folder that left supportedGames out reads as Total Annihilation.
-        // One that wrote that game named it, and is refused like any other game.
-        if (!map_pack::kingdoms_pack(header.supported_games)) {
-            if (!header.supported_games_written && only_total_annihilation(header.supported_games))
-                header.supported_games = {std::string(oa::platform::kingdoms().id)};
-            else
-                throw Failure(
-                    "these maps are for Total Annihilation: Kingdoms, and oamap.yaml names "
-                    "another game"
-                );
-        }
-        const oa::platform::GameIdentity& totala = oa::platform::total_annihilation();
-        if (header.requires_base.empty() || header.requires_base == totala.profile_id ||
-            header.requires_base == totala.id)
-            header.requires_base.clear();
-    }
-
-    std::optional<std::vector<uint8_t>> palette;
-    for (BuiltMap& map : maps) {
-        if (!map.crop)
-            continue;
-        std::vector<uint8_t> kingdom_palette;
-        const std::vector<uint8_t>* colours = nullptr;
-        if (!map.kingdom.empty()) {
-            kingdom_palette = load_kingdom_palette(*store, map.kingdom);
-            colours = &kingdom_palette;
-        } else {
-            if (!palette)
-                palette = load_palette(*store);
-            colours = &*palette;
-        }
-        std::vector<uint8_t> encoded = preview_png(*colours, *map.crop, map.entry.stem);
-        map.entry.preview = "previews/" + map.entry.stem + ".png";
-        map.crop->pixels = std::move(encoded);
-    }
-
-    map_pack::Manifest packed = header;
-    packed.maps.clear();
-    for (const BuiltMap& map : maps)
-        packed.maps.push_back(map.entry);
-    const std::string yaml = map_pack::write_manifest(packed);
-    problems.clear();
-    map_pack::Manifest reread;
-    const std::vector<uint8_t> yaml_bytes(yaml.begin(), yaml.end());
-    if (!map_pack::read_manifest(yaml_bytes, map_pack::ManifestUse::package, reread, problems)) {
-        print_problems(output, problems);
-        throw Failure("oamap.yaml has errors");
-    }
-
-    std::map<std::string, Piece> piece_index;
-    put_memory(piece_index, std::string{map_pack::manifest_file}, yaml_bytes);
-    for (const BuiltMap& map : maps) {
-        for (const std::string& path : map.entry.files) {
-            const Source* source = find_source(sources, folded(path));
-            if (source == nullptr)
-                throw Failure("the package is missing " + path);
-            put_source(piece_index, *source);
-        }
-        if (!map.entry.preview.empty())
-            put_memory(piece_index, map.entry.preview, map.crop->pixels);
-    }
-
+/// Writes the package, reads it back and prints what it holds.
+///
+/// @param request the output, and whether to replace it
+/// @param header the manifest the output is named after
+/// @param yaml the packed manifest
+/// @param sources the folder's files, to name those left out
+/// @param piece_index the package's files, by folded path
+/// @param lines the lines printed before the summary
+/// @param[in,out] output receives the lines and the summary
+/// @return exit_done
+int write_package(
+    const PackMapRequest& request,
+    const map_pack::Manifest& header,
+    const std::string& yaml,
+    const std::map<std::string, Source>& sources,
+    std::map<std::string, Piece>& piece_index,
+    const std::vector<std::string>& lines,
+    Output& output
+) {
     std::vector<Piece> pieces;
     pieces.reserve(piece_index.size());
     for (auto& [key, piece] : piece_index)
@@ -1346,11 +884,8 @@ int pack_map(const PackMapRequest& request, Output& output) {
     const sha256::Digest digest = digest_file(destination, written);
     output_file.release();
 
-    for (const BuiltMap& map : maps) {
-        if (!map.player_note.empty())
-            output.out << map.player_note << '\n';
-        print_map(output.out, header.id, map);
-    }
+    for (const std::string& line : lines)
+        output.out << line << '\n';
     print_left(output.out, left);
     const auto hex = sha256::to_hex(digest);
     output.out << "packed " << utf8_of(destination) << ": " << pieces.size() << " files, "
@@ -1358,6 +893,186 @@ int pack_map(const PackMapRequest& request, Output& output) {
     output.out.write(hex.data(), static_cast<std::streamsize>(hex.size()));
     output.out << '\n';
     return exit_done;
+}
+
+/// Reads a packed manifest back, so a rule the folder broke is reported.
+///
+/// @param manifest the manifest to write
+/// @param[in,out] output receives the problems
+/// @return its text
+/// @throws Failure when it breaks a rule
+std::string checked_yaml(const map_pack::Manifest& manifest, Output& output) {
+    const std::string yaml = map_pack::write_manifest(manifest);
+    map_pack::Manifest reread;
+    std::vector<map_pack::Problem> problems;
+    const std::vector<uint8_t> bytes(yaml.begin(), yaml.end());
+    if (!map_pack::read_manifest(bytes, map_pack::ManifestUse::package, reread, problems)) {
+        print_problems(output, problems);
+        throw Failure("oamap.yaml has errors");
+    }
+    return yaml;
+}
+
+/// Packs a folder whose manifest has a campaign.
+///
+/// @param request the folder and the output
+/// @param header the folder's manifest
+/// @param sources the folder's files
+/// @param sections the feature sections it defines
+/// @param[in,out] store the game
+/// @param[in,out] output receives the summary
+/// @return exit_done
+int pack_campaign_folder(
+    const PackMapRequest& request,
+    const map_pack::Manifest& header,
+    const std::map<std::string, Source>& sources,
+    const std::map<std::string, Section>& sections,
+    oa::AssetStore& store,
+    Output& output
+) {
+    const BuiltCampaign built = build_campaign(header, sources, sections, store);
+    const std::string yaml = checked_yaml(built.manifest, output);
+    std::map<std::string, Piece> piece_index;
+    put_memory(
+        piece_index,
+        std::string{map_pack::manifest_file},
+        std::vector<uint8_t>(yaml.begin(), yaml.end())
+    );
+    const map_pack::Campaign& campaign = *built.manifest.campaign;
+    std::vector<std::string> listed = map_pack::listed_files(built.manifest);
+    if (!built.picture.empty())
+        put_memory(piece_index, campaign.picture, built.picture);
+    else if (!campaign.picture.empty())
+        listed.push_back(campaign.picture);
+    for (const std::string& path : listed) {
+        const Source* source = find_source(sources, folded(path));
+        if (source == nullptr)
+            throw Failure("the folder has no " + path);
+        put_source(piece_index, *source);
+    }
+    return write_package(request, header, yaml, sources, piece_index, built.lines, output);
+}
+
+} // namespace
+
+int pack_map(const PackMapRequest& request, Output& output) {
+    if (!request.game_dir)
+        throw Failure("map packs need the game's palette for previews; pass --game-dir");
+
+    const std::map<std::string, Source> sources = index_folder(request.folder);
+    const Source* manifest_file = find_source(sources, map_pack::manifest_file);
+    if (manifest_file == nullptr)
+        throw Failure("the folder holds no oamap.yaml");
+    const std::vector<uint8_t> manifest_bytes = read_manifest_bytes(*manifest_file);
+    map_pack::Manifest header;
+    std::vector<map_pack::Problem> problems;
+    if (!map_pack::read_manifest(manifest_bytes, map_pack::ManifestUse::source, header, problems)) {
+        print_problems(output, problems);
+        throw Failure("oamap.yaml has errors");
+    }
+
+    std::vector<tdf::OwnedDocument> documents;
+    const std::map<std::string, Section> sections = feature_index(sources, documents);
+
+    std::unique_ptr<oa::AssetStore> store;
+    try {
+        store = std::make_unique<oa::AssetStore>(*request.game_dir);
+        if (oa::inspect_kingdoms_install(*request.game_dir).present)
+            store->discover(oa::kingdoms_discovery_plan());
+        else
+            store->discover(oa::app::discovery_plan_from(oa::platform::game_in_play()));
+    } catch (const std::exception& error) {
+        throw Failure(std::string("the game could not be read: ") + error.what());
+    }
+
+    if (header.campaign)
+        return pack_campaign_folder(request, header, sources, sections, *store, output);
+
+    const std::vector<std::string> stems = choose_stems(header, sources);
+    if (stems.empty())
+        throw Failure("the folder holds no map");
+    for (const std::string& stem : stems)
+        require_map_files(sources, stem);
+
+    std::vector<BuiltMap> maps;
+    maps.reserve(stems.size());
+    const std::vector<FolderFields> given = folder_fields(manifest_bytes);
+    for (const std::string& stem : stems) {
+        const auto [ota_file, tnt_file] = require_map_files(sources, stem);
+        BuiltMap built = build_map(stem, *ota_file, *tnt_file, sections, sources, *store);
+        apply_folder(built, header, given);
+        maps.push_back(std::move(built));
+    }
+
+    bool every_kingdoms = !maps.empty();
+    for (const BuiltMap& map : maps) {
+        if (!map.kingdoms)
+            every_kingdoms = false;
+    }
+    if (every_kingdoms) {
+        // A folder that left supportedGames out reads as Total Annihilation.
+        // One that wrote that game named it, and is refused like any other game.
+        if (!map_pack::kingdoms_pack(header.supported_games)) {
+            if (!header.supported_games_written && only_total_annihilation(header.supported_games))
+                header.supported_games = {std::string(oa::platform::kingdoms().id)};
+            else
+                throw Failure(
+                    "these maps are for Total Annihilation: Kingdoms, and oamap.yaml names "
+                    "another game"
+                );
+        }
+        const oa::platform::GameIdentity& totala = oa::platform::total_annihilation();
+        if (header.requires_base.empty() || header.requires_base == totala.profile_id ||
+            header.requires_base == totala.id)
+            header.requires_base.clear();
+    }
+
+    std::optional<std::vector<uint8_t>> palette;
+    for (BuiltMap& map : maps) {
+        if (!map.crop)
+            continue;
+        std::vector<uint8_t> kingdom_palette;
+        const std::vector<uint8_t>* colours = nullptr;
+        if (!map.kingdom.empty()) {
+            kingdom_palette = load_kingdom_palette(*store, map.kingdom);
+            colours = &kingdom_palette;
+        } else {
+            if (!palette)
+                palette = load_palette(*store);
+            colours = &*palette;
+        }
+        std::vector<uint8_t> encoded = preview_png(*colours, *map.crop, map.entry.stem);
+        map.entry.preview = "previews/" + map.entry.stem + ".png";
+        map.crop->pixels = std::move(encoded);
+    }
+
+    map_pack::Manifest packed = header;
+    packed.maps.clear();
+    for (const BuiltMap& map : maps)
+        packed.maps.push_back(map.entry);
+    const std::string yaml = checked_yaml(packed, output);
+    const std::vector<uint8_t> yaml_bytes(yaml.begin(), yaml.end());
+
+    std::map<std::string, Piece> piece_index;
+    put_memory(piece_index, std::string{map_pack::manifest_file}, yaml_bytes);
+    for (const BuiltMap& map : maps) {
+        for (const std::string& path : map.entry.files) {
+            const Source* source = find_source(sources, folded(path));
+            if (source == nullptr)
+                throw Failure("the package is missing " + path);
+            put_source(piece_index, *source);
+        }
+        if (!map.entry.preview.empty())
+            put_memory(piece_index, map.entry.preview, map.crop->pixels);
+    }
+
+    std::vector<std::string> lines;
+    for (const BuiltMap& map : maps) {
+        if (!map.player_note.empty())
+            lines.push_back(map.player_note);
+        lines.push_back(map_line(header.id, map));
+    }
+    return write_package(request, header, yaml, sources, piece_index, lines, output);
 }
 
 } // namespace oa::tool

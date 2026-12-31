@@ -82,7 +82,8 @@ bool load_installed(
     const AssetStore& store,
     const defs_units::UnitTable* units,
     MenuTable* table,
-    std::string* overflow_builder
+    std::string* overflow_builder,
+    uint32_t kept
 ) {
     if (overflow_builder != nullptr)
         overflow_builder->clear();
@@ -126,6 +127,10 @@ bool load_installed(
             ++menu.count;
         }
         order_menu(std::span(loaded.entries).subspan(menu.begin));
+        if (menu.count > kept) {
+            menu.count = kept;
+            loaded.entries.resize(std::size_t{menu.begin} + kept);
+        }
         loaded.builders.push_back(std::move(menu));
     }
     *table = std::move(loaded);

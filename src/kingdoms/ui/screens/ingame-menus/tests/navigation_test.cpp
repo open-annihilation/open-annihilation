@@ -248,6 +248,9 @@ struct Journey {
         const auto folder = oa::test::make_scratch_directory("battle-menus");
         oa::kingdoms::app::Launch launch;
         launch.folder = oa::test::require_kingdoms_game_directory("battle menus");
+        // The screens must not depend on what this machine's player has installed.
+        launch.user_folder = folder / "player";
+        launch.preferences_file = folder / "options";
         launch.battle_menus = menus;
         launch.live_menus = live_menus;
         screens_loadsave::SaveSession session;

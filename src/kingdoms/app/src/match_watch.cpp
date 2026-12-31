@@ -3,7 +3,7 @@
 
 // The end of a battle for one player. Others may still play a network battle: a
 // beaten player is asked whether to watch it, and one whose machine runs computer
-// players is told to stay.
+// players is told to stay. With network.host-stays-as-watcher so is the host.
 
 #include "match_setup.hpp"
 
@@ -32,6 +32,13 @@ void send_own_setup(void* owner) {
     records::net_send_player_setup(match(owner).room->session());
 }
 
+/// Tells whether a beaten player here stays because this machine hosts the battle
+/// (network.host-stays-as-watcher).
+bool host_stays(Setup& state) {
+    return state.host_stays_watching &&
+           netgame::lobby::net_find_host_seat(state.room->session()) == state.game.local_seat;
+}
+
 /// Opens the question whether to watch, or the notice that this player must.
 /// @param stays whether this machine's computer players still play
 void open_watch_question(Setup& state, bool stays) {
@@ -48,6 +55,11 @@ void open_watch_question(Setup& state, bool stays) {
                           void (*)(int32_t)) {
         auto& active = match(owner);
         const auto& frame = active.software->frame;
+        // The game's own notice speaks of the computer players this machine runs.
+        if (form == BattleMessage::ok &&
+            netgame::match_status::net_count_own_computers(active.game) == 0)
+            text = "You have been defeated. You stay in the game as a watcher so that it goes on "
+                   "for the other players.";
         active.watch.question = std::make_unique<BattleMessage>(
             *active.catalogue.files,
             text,
@@ -148,9 +160,9 @@ bool end_match(Setup& state, bool fixed) {
         return netgame::match_status::net_count_playing_people(active.game, victory_seats(active));
     };
     hooks.pending_drop = [](void* owner) {
-        return netgame::match_status::net_count_own_computers(
-            static_cast<Ending*>(owner)->state.game
-        );
+        auto& active = static_cast<Ending*>(owner)->state;
+        const auto computers = netgame::match_status::net_count_own_computers(active.game);
+        return computers == 0 && host_stays(active) ? 1 : computers;
     };
     hooks.drop_seat = [](void* owner) -> uint32_t {
         return netgame::lobby::net_find_host_seat(

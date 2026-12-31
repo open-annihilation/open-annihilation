@@ -10,20 +10,21 @@ oa_add_module_library(oa-sim-match-runtime src/script.cpp src/unit.cpp src/spawn
   src/tick_host_movement.cpp src/tick_damage.cpp src/tick_projectiles.cpp src/tick_economy.cpp
   src/tick_construction.cpp src/tick_ai_builders.cpp src/tick_missions.cpp src/tick_orders.cpp
   src/order_log.cpp src/tick_missions_ground.cpp src/tick_missions_command.cpp
-  src/tick_missions_attack.cpp src/tick_missions_build.cpp src/tick_missions_vtol.cpp
+  src/tick_host_guard.cpp src/tick_missions_attack.cpp src/tick_missions_build.cpp src/tick_missions_vtol.cpp
   src/tick_missions_vtol_build.cpp src/tick_missions_air.cpp src/tick_missions_kickout.cpp
   src/tick_detection.cpp src/movement_maps.cpp src/targeting.cpp src/command.cpp
   src/construction_orders.cpp src/effects.cpp src/features.cpp src/saved_orders.cpp src/trace.cpp
-  src/computer_host.cpp src/rule_state.cpp src/unit_rules.cpp src/intel.cpp src/keyframe.cpp
-  src/structure_gifts.cpp src/off_map_targets.cpp src/ai_retarget.cpp
-  PUBLIC oa-sim-ai oa-sim-unit-spawn oa-formats-cob oa-sim-script-vm oa-sim-unit-script
+  src/computer_host.cpp src/unit_rules.cpp src/intel.cpp src/keyframe.cpp
+  src/structure_gifts.cpp src/off_map_targets.cpp src/ai_retarget.cpp src/group_searches.cpp
+  PUBLIC oa-sim-structure-gifts oa-sim-ai oa-sim-unit-spawn oa-formats-cob oa-sim-script-vm oa-sim-unit-script
     oa-sim-model-runtime oa-sim-unit-spawn-runtime oa-sim-unit-movement oa-sim-spatial-state
     oa-sim-visibility-state oa-sim-combat-state oa-base-game-math oa-sim-ground-orders
     oa-sim-unit-activation oa-sim-scenario oa-sim-unit-health oa-sim-weapon-execution
     oa-sim-world-environment oa-sim-detection oa-data-defs oa-sim-effect-particles
     oa-sim-feature-runtime oa-sim-map-runtime oa-sim-trace oa-data-mission-types
     oa-sim-gameplay-input oa-sim-air oa-data-persist oa-data-limits oa-data-match-rules
-    oa-base-sha256 oa-data-enhanced-mode oa-base-rand15
+    oa-base-sha256 oa-data-enhanced-mode oa-base-rand15 oa-sim-transport-groups
+    oa-sim-rule-state oa-sim-factory-controls oa-sim-site-clearing
   PRIVATE oa-sim-unit-tests-shared oa-sim-unit-slots-shared oa-sim-features-shared
     oa-sim-unit-events oa-sim-piece-query oa-sim-ai-shared oa-sim-build-site oa-sim-order-scheduler
     oa-sim-selection oa-sim-sight oa-sim-occupancy-shared oa-sim-air-flight-shared
@@ -188,6 +189,9 @@ if(BUILD_TESTING)
    PRIVATE oa-sim-match-runtime oa-data-enhanced-mode)
  oa_add_module_test(match-crowd-counts tests/crowd_counts_test.cpp
    PRIVATE oa-sim-match-runtime-tick-access oa-data-enhanced-mode)
+ oa_add_module_test(match-group-searches tests/group_searches_test.cpp
+   PRIVATE oa-sim-match-runtime oa-sim-state-hash oa-data-enhanced-mode)
+ set_tests_properties(match-group-searches PROPERTIES TIMEOUT 600)
  oa_add_module_test(match-patrol-route-keep tests/patrol_route_keep_test.cpp
    PRIVATE oa-sim-match-runtime-tick-access oa-data-enhanced-mode)
  set_tests_properties(match-patrol-route-keep PROPERTIES TIMEOUT 120)

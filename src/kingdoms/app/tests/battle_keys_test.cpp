@@ -1345,6 +1345,21 @@ std::unique_ptr<console::UnitKeys> small_table() {
 }
 } // namespace
 
+/// A hack's keys are the battle's only while the hack is on.
+void whiteboard_keys_follow_the_hack(const console::UnitKeys& table) {
+    Battle battle(table);
+    const auto drawn = [&] {
+        return std::ranges::any_of(battle.battle->bindings().actions, [](const auto& bound) {
+            return bound.id == "whiteboard.draw" && !bound.chords.empty();
+        });
+    };
+    OA_CHECK(!drawn());
+    battle.battle->set_hacks({"ui.whiteboard"});
+    OA_CHECK(drawn());
+    battle.battle->set_hacks({});
+    OA_CHECK(!drawn());
+}
+
 int main(int argc, char** argv) {
     auto table = small_table();
     const bool installed = argc > 1 && std::string_view(argv[1]) == "--installed";
@@ -1382,5 +1397,6 @@ int main(int argc, char** argv) {
     pointer_keys_move(*table);
     order_wheel_decides(*table);
     hud_focus_walks_the_stops(*table);
+    whiteboard_keys_follow_the_hack(*table);
     return oa::test::check_exit_status();
 }

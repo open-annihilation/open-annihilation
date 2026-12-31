@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `units.airborne-wrecks-fall` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Units (`units`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -44,6 +45,11 @@ All machines must use the same setting; it is part of the profile hash.
 
 - `Match::spawn_corpse` in `src/totala/sim/match-runtime/src/tick_damage.cpp`.
 - Test: `match-mod-rules` (`airborne_wrecks_fall`).
+
+### Kingdoms
+
+The remains of a Kingdoms unit fall the same way, whether it left its body, a statue or a block of
+ice.
 
 ## Full configuration schema
 

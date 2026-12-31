@@ -48,7 +48,7 @@ namespace oa::kingdoms::app {
 namespace {
 
 HailSpray& hail_spray(Setup& state, oa_ref32 ref) {
-    auto& item = state.hail_sprays.at(ref - hail_base - 1);
+    auto& item = state.hail_sprays.at(ref - hail_base(state) - 1);
     if (!item)
         records::not_implemented("missing hail emitter");
     return *item;
@@ -126,6 +126,28 @@ void release_spray(Setup& state, oa_ref32 link) {
     auto& spray = model_spray(state, link);
     spray.emitter.destroy(spray.store);
     state.sprays[link - spray_base - 1].reset();
+}
+
+void spawn_shared_smoke(
+    Setup& state,
+    uint32_t count,
+    const sim::map::CellPoint& point,
+    int32_t period,
+    uint8_t dark,
+    uint8_t steam
+) {
+    effects::render_spawn_smoke(
+        state.smoke,
+        state.emitters.puffs,
+        state.game,
+        effects::ParticleSequences(state.animations),
+        state.runtime_seed,
+        count,
+        point,
+        period,
+        dark,
+        steam
+    );
 }
 
 bool advance_smoke(Setup& state, effects::MatchEmitters& emitters) {
@@ -503,7 +525,7 @@ void launch_hail(
     const auto free = std::find(pool.begin(), pool.end(), nullptr);
     if (free == pool.end())
         records::not_implemented("hail emitter capacity");
-    const auto ref = hail_base + static_cast<oa_ref32>(free - pool.begin() + 1);
+    const auto ref = hail_base(state) + static_cast<oa_ref32>(free - pool.begin() + 1);
 
     struct Launch {
         Setup& state;
@@ -581,18 +603,7 @@ void bind_hail(Setup& setup) {
             auto& active = match(context);
             if (!ref || ref != active.spray.smoke)
                 records::not_implemented("hail smoke");
-            effects::render_spawn_smoke(
-                active.smoke,
-                active.emitters.puffs,
-                active.game,
-                effects::ParticleSequences(active.animations),
-                active.runtime_seed,
-                count,
-                point,
-                period,
-                kind,
-                steam
-            );
+            spawn_shared_smoke(active, count, point, period, kind, steam);
         };
         return oa::sim::particles_shared::walk_particles(
             spray, [&](effects::HailParticle& particle) {

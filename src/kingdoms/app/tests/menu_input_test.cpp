@@ -49,6 +49,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -566,7 +567,7 @@ void panel_constructors_and_movie_pauses() {
     });
     {
         oa::AssetStore store(folder);
-        MenuPanels panels(store, options, quiet);
+        MenuPanels panels(store, options, quiet, nullptr);
         oa::kingdoms::KingdomsGame game{};
         Campaign campaign(store, game);
         Campaign::Progress accounts;

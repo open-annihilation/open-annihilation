@@ -412,6 +412,36 @@ auto fire_nodes(ParticleStore<Particle>& store) {
 }
 } // namespace
 
+formats::gaf::Sequence tinted_sequence(const formats::gaf::Sequence& sequence, uint32_t colour) {
+    constexpr uint32_t channel_mask = 0xff;
+    const std::array<uint32_t, 3> hue{
+        (colour >> 16) & channel_mask, (colour >> 8) & channel_mask, colour & channel_mask
+    };
+    const uint32_t strongest = std::ranges::max(hue);
+    auto tinted = sequence;
+    if (strongest == 0)
+        return tinted;
+    for (auto& frame : tinted.frames) {
+        const bool four_bits = frame.pixel_format == formats::gaf::PixelFormat::argb4444;
+        if (!four_bits && frame.pixel_format != formats::gaf::PixelFormat::argb1555)
+            continue;
+        const uint32_t bits = four_bits ? 4 : 5;
+        const uint32_t mask = (1u << bits) - 1u;
+        for (std::size_t at = 0; at + 1 < frame.pixels.size(); at += 2) {
+            const uint32_t sample =
+                frame.pixels[at] | (static_cast<uint32_t>(frame.pixels[at + 1]) << 8);
+            const uint32_t bright =
+                std::max({(sample >> (2 * bits)) & mask, (sample >> bits) & mask, sample & mask});
+            uint32_t made = sample >> (3 * bits);
+            for (const uint32_t channel : hue)
+                made = (made << bits) | ((bright * channel + strongest / 2) / strongest);
+            frame.pixels[at] = static_cast<uint8_t>(made);
+            frame.pixels[at + 1] = static_cast<uint8_t>(made >> 8);
+        }
+    }
+    return tinted;
+}
+
 bool render_step_build_energy_freelist(EnergyEmitter& emitter, EnergyStore& store) {
     recycle_particles(
         emitter.head,

@@ -6,8 +6,10 @@
 // have, one the folder already holds and is read with no request, and none
 // fetched while a match runs. No request carries an install ID. A picture's
 // checked file is handed over whole (take_bytes), and never for a picture
-// refused.
+// refused. The Library's map previews are asked for by the rows on the screen.
 #include "oa/app/content/pictures.hpp"
+
+#include "oa/app/content/offers.hpp"
 
 #include "oa/app/game_files/mod_summary.hpp"
 #include "oa/base/sha256.hpp"
@@ -405,6 +407,89 @@ void test_fetch_order() {
     server.stop();
 }
 
+/// A listed map's preview is fetched for its row and an installed pack's is
+/// read from its folder. The one longest unasked is let go when too many are kept.
+void test_map_previews() {
+    namespace library = oa::ui::library;
+    const fs::path scratch = oa::test::make_scratch_directory("app-content-map-previews");
+    fixture::Server server;
+    OA_CHECK(server.start(nullptr));
+    const auto picture = badge_file(0x40);
+    const auto path = picture_path(sha::digest_of(picture));
+    server.serve_bytes(path, picture, "image/png");
+    std::ofstream(scratch / "own.png", std::ios::binary)
+        .write(reinterpret_cast<const char*>(picture.data()), std::streamsize(picture.size()));
+
+    // The address comes from the catalogue and the host that served it.
+    oa::data::catalogue::Package package;
+    package.kind = oa::data::catalogue::Kind::oamap;
+    package.maps.resize(2);
+    package.maps[0].name = "Lake";
+    package.maps[0].preview = path;
+    content::Snapshot snapshot;
+    snapshot.registries.resize(1);
+    snapshot.registries[0].registry.descriptor.id = kRegistry;
+    snapshot.registries[0].served_from = oa::formats::url::parse_http_url(server.url("/"));
+    library::Inputs inputs;
+    inputs.listings.resize(1);
+    auto& listing = inputs.listings[0];
+    listing.registry = kRegistry;
+    listing.kind = library::Kind::map_pack;
+    listing.key = "lake";
+    content::describe_library_listing(listing, package, "tak-30bb");
+    content::address_map_previews(listing, package, snapshot);
+    OA_CHECK(listing.maps.size() == 2 && listing.maps[1].preview_url.empty());
+    OA_CHECK(listing.maps[0].preview_url == server.url(path));
+
+    library::Installed own;
+    own.kind = library::Kind::map_pack;
+    own.key = "own";
+    inputs.map_packs.resize(1);
+    inputs.map_packs[0].key = "own";
+    inputs.map_packs[0].maps.resize(2);
+    inputs.map_packs[0].maps[0].preview_file = scratch / "own.png";
+    inputs.map_packs[0].maps[1].preview_file = scratch / "missing.png";
+    library::Entry listed, installed;
+    listed.id = {std::string(kRegistry), library::Kind::map_pack, "lake"};
+    listed.listing = &listing;
+    installed.id = {"", library::Kind::map_pack, "own"};
+    installed.installed = &own;
+
+    http::Client client;
+    content::PictureCache cache(scratch / "pictures");
+    content::MapPreviews previews(cache);
+    const auto ask = [&](const library::Entry& entry) {
+        const auto source = previews.source(inputs);
+        source.request(source.context, entry, false);
+    };
+    ask(listed);
+    ask(installed);
+    OA_CHECK(previews.decode()); // the installed one needs no fetch
+    previews.apply(inputs);
+    OA_CHECK(inputs.map_packs[0].maps[0].preview && !inputs.map_packs[0].maps[1].preview);
+    OA_CHECK(!listing.maps[0].preview);
+    cache.fetch_waiting(client, false);
+    OA_CHECK(previews.decode() && !previews.decode());
+    previews.apply(inputs);
+    const auto& shown = listing.maps[0].preview;
+    OA_CHECK(shown && shown->width == 128 && shown->height == 128);
+
+    // Asking for the lake again keeps it; the pack's own pictures are older.
+    ask(listed);
+    for (std::size_t made = 0; made < content::most_map_previews - 1; ++made) {
+        const fs::path file = scratch / (std::to_string(made) + ".png");
+        fs::copy_file(scratch / "own.png", file);
+        inputs.map_packs[0].maps[1].preview_file = file;
+        inputs.map_packs[0].maps[0].preview_file.clear();
+        ask(installed);
+        OA_CHECK(previews.decode());
+        ask(listed);
+    }
+    inputs.map_packs[0].maps[0].preview_file = scratch / "own.png";
+    previews.apply(inputs);
+    OA_CHECK(listing.maps[0].preview && !inputs.map_packs[0].maps[0].preview);
+}
+
 void test_cancel() {
     fixture::Server server;
     std::string error;
@@ -432,6 +517,7 @@ int main() {
     test_fetches();
     test_bytes();
     test_fetch_order();
+    test_map_previews();
     test_cancel();
     return oa::test::check_exit_status();
 }

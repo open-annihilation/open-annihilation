@@ -168,6 +168,12 @@ class NetworkPlay {
     /// the runtime's minimap, camera lock and resource panel.
     void share_cameras();
 
+    /// Tells allies on other machines the buildings this player has queued,
+    /// while they look at them, and gives the runtime's order overlays theirs
+    /// (ui.allied-build-queues). It needs the private channel's dispatch
+    /// (network.chat-extension-channel).
+    void share_queued_sites();
+
     /// Runs one simulation tick through the network binding.
     ///
     /// Under the lag guard (network.lag-guard) a step while every other

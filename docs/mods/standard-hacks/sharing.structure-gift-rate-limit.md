@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `sharing.structure-gift-rate-limit` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Sharing (`sharing`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -18,6 +19,10 @@ across lately; otherwise the whole batch waits a fixed time and the giver is tol
 still go across at once. In 3.1c every gift goes across immediately.
 
 ![The giver's base just after giving 14 selected structures to another player through the share panel: off, they are already the recipient's red; on, they are still the giver's blue under the message "Sharing 14 structures - transfer will complete in 30 seconds."](images/sharing.structure-gift-rate-limit.png)
+
+![Kingdoms, Alpha shares two selected towers through the Diplomacy dialog. Left, Kingdoms 4.0BB: both turn Bravo's red as the dialog closes. Right, Open Annihilation with the hack on: Alpha reads "Sharing 2 structures - transfer will complete in 8 seconds." and the towers stay blue until then](images/sharing.structure-gift-rate-limit-kingdoms.gif)
+
+*Kingdoms, two towers shared, with the hack set to one structure at once and a wait of 240 ticks so that two are enough. In 4.0BB they change hands at once.*
 
 ## Configuration example
 
@@ -74,8 +79,8 @@ agree on all three parameters.
 
 - `src/totala/sim/match-runtime/src/structure_gifts.cpp` holds the rule: `Match::begin_share_gift`,
   `share_gift_unit`, `end_share_gift` and `give_due_structure_gifts`, which the tick runs last
-  (`src/totala/sim/match-runtime/src/tick.cpp`). The state and its encoding are in
-  `src/totala/sim/match-runtime/include/oa/sim/match_runtime/structure_gifts.hpp`; a match keeps it only
+  (`src/totala/sim/match-runtime/src/tick.cpp`). The state, its encoding and the decision are in
+  `src/sim/structure-gifts/include/oa/sim/structure_gifts.hpp`, which Kingdoms uses too; a match keeps it only
   while the rule is on, as the rule-state table `structure-gifts`.
 - The share panel's give action, `Runtime::give_selected_units_to` in
   `src/totala/app/runtime_team_panels.cpp`, collects the gift and posts the message.
@@ -85,6 +90,14 @@ agree on all three parameters.
   `each_parameter`, `saved_and_restored`).
 - Limits: at most 64 batches and 2048 structures wait at once, and the window remembers 256 gifts,
   merging the oldest when it is full.
+
+### Kingdoms
+
+One use of the alliance menu's button that shares the selected units is one gift. Its structures are
+batched and limited as above, and its other units go across at once. `battle_share_units` in
+`src/kingdoms/app/src/runtime_console.cpp` collects the gift, and the match's tick hands over the
+batches that are due. A Kingdoms saved game does not keep the waiting batches: after loading one,
+those structures stay with the giver.
 
 ## Full configuration schema
 

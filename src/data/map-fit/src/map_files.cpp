@@ -6,6 +6,7 @@
 
 #include "oa/data/map_fit/map_fit.hpp"
 
+#include "oa/data/map_pack/campaign.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/platform/files.hpp"
 
@@ -14,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -236,6 +238,24 @@ class MountedMapFiles final : public MapFiles {
     const oa::AssetStore& store_;
 };
 
+/// Resolves a list of shown files in a folder.
+///
+/// @param folder the folder
+/// @param listed the files, each with the path it is read from
+/// @return the files; a path that is not in the folder reads as nothing
+std::unique_ptr<MapFiles>
+folder_files(const fs::path& folder, const std::vector<oa::PackLayerFile>& listed) {
+    std::vector<std::string> shown;
+    std::vector<std::optional<fs::path>> hosts;
+    shown.reserve(listed.size());
+    hosts.reserve(listed.size());
+    for (const auto& file : listed) {
+        shown.push_back(file.path);
+        hosts.push_back(resolve_file(folder, file.source));
+    }
+    return std::make_unique<FolderMapFiles>(std::move(shown), std::move(hosts));
+}
+
 } // namespace
 
 std::vector<oa::PackLayerFile> layer_files(const map_pack::MapEntry& map, std::string_view id) {
@@ -257,19 +277,33 @@ std::vector<oa::PackLayerFile> layer_files(const map_pack::MapEntry& map, std::s
     return files;
 }
 
+std::vector<oa::PackLayerFile> campaign_layer_files(const map_pack::Manifest& manifest) {
+    std::vector<oa::PackLayerFile> files;
+    if (!manifest.campaign)
+        return files;
+    const bool kingdoms = map_pack::kingdoms_pack(manifest.supported_games);
+    std::set<std::string> seen;
+    const auto add = [&](std::string shown, const std::string& source) {
+        if (seen.insert(fold_path(shown)).second)
+            files.push_back({std::move(shown), source});
+    };
+    for (const auto& file : manifest.campaign->files)
+        add(file, file);
+    for (const auto& mission : manifest.campaign->missions)
+        for (const auto& file : mission.files)
+            add(map_pack::shown_mission_file(file, mission.stem, manifest.id, kingdoms), file);
+    return files;
+}
+
 std::unique_ptr<MapFiles> folder_map_files(
     const std::filesystem::path& folder, const map_pack::MapEntry& map, std::string_view id
 ) {
-    const auto listed = layer_files(map, id);
-    std::vector<std::string> shown;
-    std::vector<std::optional<fs::path>> hosts;
-    shown.reserve(listed.size());
-    hosts.reserve(listed.size());
-    for (const auto& file : listed) {
-        shown.push_back(file.path);
-        hosts.push_back(resolve_file(folder, file.source));
-    }
-    return std::make_unique<FolderMapFiles>(std::move(shown), std::move(hosts));
+    return folder_files(folder, layer_files(map, id));
+}
+
+std::unique_ptr<MapFiles>
+folder_campaign_files(const std::filesystem::path& folder, const map_pack::Manifest& manifest) {
+    return folder_files(folder, campaign_layer_files(manifest));
 }
 
 std::unique_ptr<MapFiles> mounted_map_files(const oa::AssetStore& store) {

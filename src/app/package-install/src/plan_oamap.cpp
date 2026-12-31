@@ -14,6 +14,8 @@
 #include "oa/formats/png.hpp"
 #include "oa/platform/preferences/identity.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <exception>
 #include <fstream>
@@ -129,18 +131,30 @@ bool directory_name(std::string_view name) noexcept {
     return !name.empty() && name.back() == '/';
 }
 
+/// The folders a pack of maps may hold.
+constexpr std::array<std::string_view, 6> map_folders{
+    "maps", "features", "anims", "objects3d", "previews", "terrain"
+};
+
+/// The further folders a pack with a campaign may hold.
+constexpr std::array<std::string_view, 6> campaign_folders{
+    "missions", "movies", "camps", "ai", "sounds", "bitmaps"
+};
+
 /// Tells whether a file sits outside the folders a map pack may hold.
 ///
 /// @param name the file's name, below the package's top
-/// @return true for a top-level file or a first folder other than maps,
-///         features, anims, objects3d, previews and terrain
-bool outside_folders(std::string_view name) {
+/// @param campaign the pack holds a campaign
+/// @return true for a top-level file or a first folder the pack may not hold
+bool outside_folders(std::string_view name, bool campaign) {
     const auto slash = name.find('/');
     if (slash == std::string_view::npos)
         return true;
     const std::string top = detail::folded(name.substr(0, slash));
-    return top != "maps" && top != "features" && top != "anims" && top != "objects3d" &&
-           top != "previews" && top != "terrain";
+    const auto lists = [&top](const auto& folders) {
+        return std::find(folders.begin(), folders.end(), top) != folders.end();
+    };
+    return !lists(map_folders) && !(campaign && lists(campaign_folders));
 }
 
 /// Reads a folder's oamap.yaml, in package use.
@@ -218,6 +232,8 @@ bool read_manifest(
     package.incoming.version = manifest.version;
     package.incoming.revision = manifest.packaging.revision;
     package.incoming.maps = static_cast<uint32_t>(manifest.maps.size());
+    if (manifest.campaign)
+        package.incoming.missions = static_cast<uint32_t>(manifest.campaign->missions.size());
 
     std::set<std::string> held;
     for (const PackagedFile& file : package.files) {
@@ -225,29 +241,21 @@ bool read_manifest(
             continue;
         held.insert(detail::folded(file.name));
     }
-    for (const pack::MapEntry& map : manifest.maps) {
-        for (const std::string& name : map.files)
-            if (!held.contains(detail::folded(name))) {
-                problem = problem_of(Refusal::missing_entry, name);
-                return false;
-            }
-        if (!map.preview.empty() && !held.contains(detail::folded(map.preview))) {
-            problem = problem_of(Refusal::missing_entry, map.preview);
+    std::vector<std::string> listed = pack::listed_files(manifest);
+    const std::vector<std::string> pictures = pack::listed_pictures(manifest);
+    listed.insert(listed.end(), pictures.begin(), pictures.end());
+    std::set<std::string> used;
+    for (const std::string& name : listed) {
+        if (!held.contains(detail::folded(name))) {
+            problem = problem_of(Refusal::missing_entry, name);
             return false;
         }
-    }
-
-    std::set<std::string> used;
-    for (const pack::MapEntry& map : manifest.maps) {
-        for (const std::string& name : map.files)
-            used.insert(detail::folded(name));
-        if (!map.preview.empty())
-            used.insert(detail::folded(map.preview));
+        used.insert(detail::folded(name));
     }
     for (const PackagedFile& file : package.files) {
         if (directory_name(file.name) || detail::folded(file.name) == pack::manifest_file)
             continue;
-        if (outside_folders(file.name)) {
+        if (outside_folders(file.name, manifest.campaign.has_value())) {
             problem = problem_of(Refusal::outside_folder, file.name);
             return false;
         }
@@ -257,42 +265,40 @@ bool read_manifest(
         }
     }
 
-    for (const pack::MapEntry& map : manifest.maps) {
-        if (map.preview.empty())
-            continue;
+    for (const std::string& picture : pictures) {
         if (context.read_entry == nullptr) {
-            problem = problem_of(Refusal::preview_unreadable, map.preview);
+            problem = problem_of(Refusal::preview_unreadable, picture);
             return false;
         }
         std::vector<uint8_t> bytes;
         const EntryRead read =
-            context.read_entry(context.reader, map.preview, most_preview_bytes, bytes);
+            context.read_entry(context.reader, picture, most_preview_bytes, bytes);
         if (read == EntryRead::missing) {
-            problem = problem_of(Refusal::missing_entry, map.preview);
+            problem = problem_of(Refusal::missing_entry, picture);
             return false;
         }
         if (read != EntryRead::read) {
             problem = problem_of(
                 Refusal::preview_too_big,
-                map.preview,
-                "The preview " + map.preview + " is larger than 2 MiB."
+                picture,
+                "The preview " + picture + " is larger than 2 MiB."
             );
             return false;
         }
         if (!png::has_signature(bytes)) {
-            problem = problem_of(Refusal::preview_unreadable, map.preview);
+            problem = problem_of(Refusal::preview_unreadable, picture);
             return false;
         }
         png::Info info{};
         if (!png::read_info(bytes, png::Messages{}, &info)) {
-            problem = problem_of(Refusal::preview_unreadable, map.preview);
+            problem = problem_of(Refusal::preview_unreadable, picture);
             return false;
         }
         if (info.header.width > most_preview_side || info.header.height > most_preview_side) {
             problem = problem_of(
                 Refusal::preview_too_big,
-                map.preview,
-                "The preview " + map.preview + " is larger than 1024 pixels on a side."
+                picture,
+                "The preview " + picture + " is larger than 1024 pixels on a side."
             );
             return false;
         }

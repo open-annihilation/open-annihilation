@@ -118,6 +118,9 @@ def _text(command):
 
 
 def _game(arguments):
+    # oa-tool reads the game's data too, and starts nothing.
+    if any(Path(argument).name in ("oa-tool", "oa-tool.exe") for argument in arguments[:len(RUNNER) + 1]):
+        return False
     if "--game-dir" in arguments or "--fark" in arguments or "--headless-check" in arguments:
         return True
     if not arguments:

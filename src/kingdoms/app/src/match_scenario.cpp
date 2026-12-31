@@ -202,9 +202,11 @@ std::string bind_scenario(Setup& setup, std::ostream& out) {
     std::string path = setup.selected.strings[1];
     if (const auto dot = path.rfind('.'); dot != std::string::npos)
         path.resize(dot);
-    if (const auto packed = oa::data::map_pack::split_pack_map_name(
-            std::string_view(path).substr(path.find_last_of("/\\") + 1)
-        ))
+    // A map of a pack has its script under the plain name; a mission's keeps the pack's id.
+    const auto packed = oa::data::map_pack::split_pack_map_name(
+        std::string_view(path).substr(path.find_last_of("/\\") + 1)
+    );
+    if (packed && !path.starts_with("missions"))
         path.resize(path.size() - packed->id.size() - 1);
     path += ".crt";
     if (path.size() >= sizeof schema.crt)

@@ -1071,7 +1071,10 @@ int32_t sim_order_move_seek_pickup(
         return 5;
     if (unit.carrier != 0)
         return 7;
-    if ((definition_of(env, *target).trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0)
+    // orders.ground-guards-aircraft lets the guard keep by a flyer, and help with its work.
+    const bool guards_flyers = env.rules.rules().orders.ground_guards_aircraft.enabled;
+    if (!guards_flyers &&
+        (definition_of(env, *target).trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0)
         return 8;
     if (unit.motion != 0) {
         const int32_t outside = need(env.hooks.within_span, "within span")(
@@ -1160,7 +1163,9 @@ int32_t sim_order_move_seek_pickup(
             const uint8_t kind = current->kind;
             const bool named = assist_script(env, kind, "MobileBuild") ||
                                assist_script(env, kind, "BuildingBuild") ||
-                               assist_script(env, kind, "HelpBuild");
+                               assist_script(env, kind, "HelpBuild") ||
+                               (guards_flyers && (assist_script(env, kind, "VTOL_MobileBuild") ||
+                                                  assist_script(env, kind, "VTOL_HelpBuild")));
             if (named) {
                 const int32_t match =
                     need(env.hooks.order_link_b, "order link")(env.hooks.context, unit, assisted);
@@ -1182,13 +1187,23 @@ int32_t sim_order_move_seek_pickup(
                         free_order(queue, made);
                     }
                 }
-            } else if (assist_script(env, kind, "RepairUnit")) {
+            } else if (
+                assist_script(env, kind, "RepairUnit") ||
+                (guards_flyers && assist_script(env, kind, "VTOL_RepairUnit"))
+            ) {
                 const int32_t match =
                     need(env.hooks.order_link_a, "order link")(env.hooks.context, unit, assisted);
                 if (match != 0) {
                     need(env.hooks.prepare_follow, "prepare follow")(env.hooks.context, order, 0);
-                    KingdomsOrder& made =
-                        make_known(env, kind, assisted, order_point(*current), 0, 0, 0);
+                    KingdomsOrder& made = make_known(
+                        env,
+                        guards_flyers ? kind_named(env, "RepairUnit") : kind,
+                        assisted,
+                        order_point(*current),
+                        0,
+                        0,
+                        0
+                    );
                     if (made.kind != 0) {
                         queue_order(env, unit, made);
                         order.pieces = 0;

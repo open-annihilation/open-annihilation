@@ -559,205 +559,244 @@ and the hacks within each follow their titles alphabetically. Scope is
 <!-- BEGIN GENERATED: hacks table -->
 ### AI
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Attack Wave Size](standard-hacks/ai.attack-wave-size.md) | `ai.attack-wave-size` | Sets how many units the AI's land and naval attack groups gather before they attack. | sim | implemented |
-| [Commander Builder Limit](standard-hacks/ai.builder-withhold-threshold.md) | `ai.builder-withhold-threshold` | An AI commander stops taking builder jobs once the computer player owns a set number of builders. | sim | implemented |
-| [Commander Keeps Orders When Hit](standard-hacks/ai.commander-keeps-orders-when-damaged.md) | `ai.commander-keeps-orders-when-damaged` | A damaged AI commander keeps its orders instead of clearing its queue. | sim | implemented |
-| [Commander Runs Factories](standard-hacks/ai.squad5-factory-tick.md) | `ai.squad5-factory-tick` | The AI commander's third task runs the factory and economy tick, so computer players build and fire stockpile weapons. | sim | implemented |
-| [Difficulty Names](standard-hacks/ai.difficulty-names.md) | `ai.difficulty-names` | Reorders the difficulty names, so each difficulty selects a different AI profile. | sim | implemented |
-| [Factory Tick Filter](standard-hacks/ai.factory-tick-filter.md) | `ai.factory-tick-filter` | The AI factory tick skips buildings with queued background orders and switches power on any building that uses enough energy. | sim | implemented |
-| [Ignore Submerged Targets](standard-hacks/ai.nearest-enemy-filter.md) | `ai.nearest-enemy-filter` | AI land attack groups ignore fully submerged enemies when they choose the nearest target. | sim | implemented |
-| [Income Multipliers](standard-hacks/ai.income-multipliers.md) | `ai.income-multipliers` | Sets the computer player's production and reclaim income multipliers for each difficulty. | sim | implemented |
-| [Patrol Edge Fallback](standard-hacks/ai.patrol-null-enemy-skip.md) | `ai.patrol-null-enemy-skip` | When the AI's forces have no position, its patrol goes to a random map edge instead of attacking a missing enemy. | sim | implemented |
-| [Patrol Group Size](standard-hacks/ai.patrol-group-size.md) | `ai.patrol-group-size` | Sets how many units the AI's patrol group gathers before it scouts a map edge. | sim | implemented |
-| [Squad Assignment](standard-hacks/ai.squad-assignment.md) | `ai.squad-assignment` | Idle AI units are grouped into squads and given standing orders by role. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Attack Wave Size](standard-hacks/ai.attack-wave-size.md) | `ai.attack-wave-size` | Sets how many units the AI's land and naval attack groups gather before they attack. | Total Annihilation and Kingdoms | sim | implemented |
+| [Commander Builder Limit](standard-hacks/ai.builder-withhold-threshold.md) | `ai.builder-withhold-threshold` | An AI commander stops taking builder jobs once the computer player owns a set number of builders. | Total Annihilation and Kingdoms | sim | implemented |
+| [Commander Keeps Orders When Hit](standard-hacks/ai.commander-keeps-orders-when-damaged.md) | `ai.commander-keeps-orders-when-damaged` | A damaged AI commander keeps its orders instead of clearing its queue. | Total Annihilation and Kingdoms | sim | implemented |
+| [Commander Runs Factories](standard-hacks/ai.squad5-factory-tick.md) | `ai.squad5-factory-tick` | The AI commander's third task runs the factory and economy tick, so computer players build and fire stockpile weapons. | Total Annihilation | sim | implemented |
+| [Computer Players Reuse Slots](standard-hacks/ai.unit-limit-reuses-slots.md) | `ai.unit-limit-reuses-slots` | Computer players at the unit limit build again when units die. | Total Annihilation | sim | implemented |
+| [Difficulty Names](standard-hacks/ai.difficulty-names.md) | `ai.difficulty-names` | Reorders the difficulty names, so each difficulty selects a different AI profile. | Total Annihilation | sim | implemented |
+| [Factory Tick Filter](standard-hacks/ai.factory-tick-filter.md) | `ai.factory-tick-filter` | The AI factory tick skips buildings with queued background orders and switches power on any building that uses enough energy. | Total Annihilation | sim | implemented |
+| [Ignore Submerged Targets](standard-hacks/ai.nearest-enemy-filter.md) | `ai.nearest-enemy-filter` | AI land attack groups ignore fully submerged enemies when they choose the nearest target. | Total Annihilation | sim | implemented |
+| [Income Multipliers](standard-hacks/ai.income-multipliers.md) | `ai.income-multipliers` | Sets the computer player's production and reclaim income multipliers for each difficulty. | Total Annihilation and Kingdoms | sim | implemented |
+| [Patrol Edge Fallback](standard-hacks/ai.patrol-null-enemy-skip.md) | `ai.patrol-null-enemy-skip` | When the AI's forces have no position, its patrol goes to a random map edge instead of attacking a missing enemy. | Total Annihilation | sim | implemented |
+| [Patrol Group Size](standard-hacks/ai.patrol-group-size.md) | `ai.patrol-group-size` | Sets how many units the AI's patrol group gathers before it scouts a map edge. | Total Annihilation and Kingdoms | sim | implemented |
+| [Squad Assignment](standard-hacks/ai.squad-assignment.md) | `ai.squad-assignment` | Idle AI units are grouped into squads and given standing orders by role. | Total Annihilation | sim | implemented |
 
 ### Aircraft
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Guard Respects Hold Position](standard-hacks/air.guard-respects-hold-position.md) | `air.guard-respects-hold-position` | Guarding aircraft engage an attacker only when their move order is not Hold Position. | sim | implemented |
-| [Gunships Hover to Strafe](standard-hacks/air.gunships-hover-to-strafe.md) | `air.gunships-hover-to-strafe` | Gunships hover in range and strafe a point on the ground, and guarding gunships attack enemies in reach. | sim | implemented |
-| [No Repair Retreat](standard-hacks/air.no-repair-retreat-flag.md) | `air.no-repair-retreat-flag` | Aircraft with a chosen unit flag never break off to find a repair pad when damaged. | sim | implemented |
-| [Off-Map Aircraft Targets](standard-hacks/air.off-map-targets.md) | `air.off-map-targets` | Aircraft a little past the map's edge can be seen and hit. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Guard Respects Hold Position](standard-hacks/air.guard-respects-hold-position.md) | `air.guard-respects-hold-position` | Guarding aircraft engage an attacker only when their move order is not Hold Position. | Total Annihilation and Kingdoms | sim | implemented |
+| [Gunships Hover to Strafe](standard-hacks/air.gunships-hover-to-strafe.md) | `air.gunships-hover-to-strafe` | Gunships hover in range and strafe a point on the ground, and guarding gunships attack enemies in reach. | Total Annihilation | sim | implemented |
+| [No Repair Retreat](standard-hacks/air.no-repair-retreat-flag.md) | `air.no-repair-retreat-flag` | Aircraft with a chosen unit flag never break off to find a repair pad when damaged. | Total Annihilation | sim | implemented |
+| [Off-Map Aircraft Targets](standard-hacks/air.off-map-targets.md) | `air.off-map-targets` | Aircraft a little past the map's edge can be seen and hit. | Total Annihilation and Kingdoms | sim | implemented |
 
 ### Console
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [AI and Control Cheats](standard-hacks/console.ai-control-cheat-group.md) | `console.ai-control-cheat-group` | The +AI and +Control commands join the cheat commands, so they work in multiplayer games with cheats on. | sim | implemented |
-| [ATM Amount](standard-hacks/console.atm-amount.md) | `console.atm-amount` | Sets how much metal and energy +ATM adds. | sim | implemented |
-| [Game Speed Range](standard-hacks/console.game-speed-range.md) | `console.game-speed-range` | Keeps the game speed within a set range, which recorder commands can lock for everyone. | sim | implemented |
-| [Key Remaps](standard-hacks/console.key-remaps.md) | `console.key-remaps` | Moves the repeat-last-command key and adds a second key for the watch toggle. | sim | implemented |
-| [LOS Type Cheat](standard-hacks/console.lostype-cheat-group.md) | `console.lostype-cheat-group` | The +LOSType command needs cheats on. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [AI and Control Cheats](standard-hacks/console.ai-control-cheat-group.md) | `console.ai-control-cheat-group` | The +AI and +Control commands join the cheat commands, so they work in multiplayer games with cheats on. | Total Annihilation | sim | implemented |
+| [ATM Amount](standard-hacks/console.atm-amount.md) | `console.atm-amount` | Sets how much metal and energy +ATM adds. | Total Annihilation and Kingdoms | sim | implemented |
+| [Game Speed Range](standard-hacks/console.game-speed-range.md) | `console.game-speed-range` | Keeps the game speed within a set range, which recorder commands can lock for everyone. | Total Annihilation | sim | implemented |
+| [Key Remaps](standard-hacks/console.key-remaps.md) | `console.key-remaps` | Moves the repeat-last-command key and adds a second key for the watch toggle. | Total Annihilation | sim | implemented |
+| [LOS Type Cheat](standard-hacks/console.lostype-cheat-group.md) | `console.lostype-cheat-group` | The +LOSType command needs cheats on. | Total Annihilation | sim | implemented |
 
 ### Economy
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Deterministic Wind](standard-hacks/economy.deterministic-wind.md) | `economy.deterministic-wind` | Wind changes come from one generator seeded the same on every machine. | sim | implemented |
-| [Statistics Exclude Shared Income](standard-hacks/economy.stats-exclude-shared-income.md) | `economy.stats-exclude-shared-income` | Resources received from allies no longer count as produced in the statistics. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Deterministic Wind](standard-hacks/economy.deterministic-wind.md) | `economy.deterministic-wind` | Wind changes come from one generator seeded the same on every machine. | Total Annihilation | sim | implemented |
+| [Statistics Exclude Shared Income](standard-hacks/economy.stats-exclude-shared-income.md) | `economy.stats-exclude-shared-income` | Resources received from allies no longer count as produced in the statistics. | Total Annihilation and Kingdoms | sim | implemented |
 
 ### Game Setup
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [AI Player Names](standard-hacks/setup.ai-player-name-format.md) | `setup.ai-player-name-format` | Computer player names include the hosting player's name and slot. | sim | implemented |
-| [Commander Warp](standard-hacks/setup.commander-warp.md) | `setup.commander-warp` | Adds an opt-in start in which the game waits while each player places their commander. | sim | implemented |
-| [Enhanced Mode](standard-hacks/setup.enhanced-mode.md) | `setup.enhanced-mode` | Records the Enhanced Mode revision and the features a match plays. Revision 1 is the set new games play when Enhanced Mode is on. Graphics settings remain independent. | sim | implemented |
-| [Map Scripted Units](standard-hacks/setup.map-scripted-units.md) | `setup.map-scripted-units` | Maps may place units for each player at the start and at set times, with a neutral computer player for unowned ones. | sim | implemented |
-| [Prebuilt Base](standard-hacks/setup.recorder-prebuilt-base.md) | `setup.recorder-prebuilt-base` | Adds opt-in chat commands that build a prebuilt base for each player at the start. | sim | implemented |
-| [Several Local AI Players](standard-hacks/setup.multiple-local-ai.md) | `setup.multiple-local-ai` | One machine may add several computer players to a multiplayer game. | sim | implemented |
-| [Start with One Human](standard-hacks/setup.allow-start-with-ai.md) | `setup.allow-start-with-ai` | Retired: a multiplayer game may start with one human and computer players without it. | sim | retired |
-| [Team Start Positions](standard-hacks/setup.team-start-positions.md) | `setup.team-start-positions` | Start positions are given out by team, with team-mates next to each other. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [AI Player Names](standard-hacks/setup.ai-player-name-format.md) | `setup.ai-player-name-format` | Computer player names include the hosting player's name and slot. | Total Annihilation and Kingdoms | sim | implemented |
+| [Commander Warp](standard-hacks/setup.commander-warp.md) | `setup.commander-warp` | Adds an opt-in start in which the game waits while each player places their commander. | Total Annihilation | sim | implemented |
+| [Enhanced Mode](standard-hacks/setup.enhanced-mode.md) | `setup.enhanced-mode` | Records the Enhanced Mode revision and the features a match plays. Revision 1 is the set new games play when Enhanced Mode is on. Graphics settings remain independent. | Total Annihilation | sim | implemented |
+| [Map Scripted Units](standard-hacks/setup.map-scripted-units.md) | `setup.map-scripted-units` | Maps may place units for each player at the start and at set times, with a neutral computer player for unowned ones. | Total Annihilation | sim | implemented |
+| [Prebuilt Base](standard-hacks/setup.recorder-prebuilt-base.md) | `setup.recorder-prebuilt-base` | Adds opt-in chat commands that build a prebuilt base for each player at the start. | Total Annihilation and Kingdoms | sim | implemented |
+| [Several Local AI Players](standard-hacks/setup.multiple-local-ai.md) | `setup.multiple-local-ai` | One machine may add several computer players to a multiplayer game. | Total Annihilation | sim | implemented |
+| [Start with One Human](standard-hacks/setup.allow-start-with-ai.md) | `setup.allow-start-with-ai` | Retired: a multiplayer game may start with one human and computer players without it. | Total Annihilation | sim | retired |
+| [Team Start Positions](standard-hacks/setup.team-start-positions.md) | `setup.team-start-positions` | Start positions are given out by team, with team-mates next to each other. | Total Annihilation and Kingdoms | sim | implemented |
+| [Unit Set](standard-hacks/setup.unit-set.md) | `setup.unit-set` | Chooses the standard or the Crusades Balance unit definitions for a Kingdoms mod. | Kingdoms | sim | not yet implemented |
 
 ### Interface
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Aircraft Repair Spray](standard-hacks/ui.aircraft-repair-spray.md) | `ui.aircraft-repair-spray` | A repairing aircraft sprays nanolathe only while the repair goes on. | view | implemented |
-| [Allied Unit Display](standard-hacks/ui.allied-unit-display.md) | `ui.allied-unit-display` | The minimap and info panel show allied units and their details. | view | implemented |
-| [Audio](standard-hacks/ui.audio.md) | `ui.audio` | Audio changes: 3D sound, music from numbered or found files, and limits on announcements. | view | implemented |
-| [Build Preview](standard-hacks/ui.build-preview.md) | `ui.build-preview` | Shows the building under the build cursor before it is placed. | view | implemented |
-| [Build Tools](standard-hacks/ui.build-tools.md) | `ui.build-tools` | Adds line and ring building, dragging of queued orders, and a warning colour when units must clear a site. | view | implemented |
-| [Camera Sharing](standard-hacks/ui.camera-sharing.md) | `ui.camera-sharing` | Allies' camera positions show on the minimap, and watchers can follow a player's camera. | view | implemented |
-| [Chat Layout](standard-hacks/ui.chat-layout.md) | `ui.chat-layout` | The chat can sit elsewhere on the screen, apart from the game's own messages. | view | implemented |
-| [Click Snap](standard-hacks/ui.click-snap.md) | `ui.click-snap` | Build and reclaim cursors snap to the nearest metal spot or feature. | view | implemented |
-| [Display Modes](standard-hacks/ui.display-modes.md) | `ui.display-modes` | Display changes: a 1024x768 minimum, the menu resolution and screenshots. | view | implemented |
-| [Drawn Move Formations](standard-hacks/ui.move-formations.md) | `ui.move-formations` | Drawing a line with Alt held spreads the selected units along it. | view | implemented |
-| [Effects Tweaks](standard-hacks/ui.effects-tweaks.md) | `ui.effects-tweaks` | Changes explosion effects: end-smoke weapons add the explosion, and the extra smoke puff can go. | view | implemented |
-| [End-of-Game Statistics](standard-hacks/ui.endgame-stats.md) | `ui.endgame-stats` | End-of-game statistics list players who dropped or were removed. | view | implemented |
-| [Explosion Flash](standard-hacks/ui.explosion-flash.md) | `ui.explosion-flash` | Draws the flash of explosions at a lower level, which the player's own setting can lower further. | view | implemented |
-| [External Exports](standard-hacks/ui.external-exports.md) | `ui.external-exports` | Exports live unit state and the battle room's state for other programs. | view | implemented |
-| [Five-Colour Health Bars](standard-hacks/ui.health-bar-colours.md) | `ui.health-bar-colours` | The health bar under a unit changes through five colours instead of three. | view | implemented |
-| [Grid Build](standard-hacks/ui.grid-build.md) | `ui.grid-build` | Holding Alt with the line key lays a whole grid of buildings. | view | implemented |
-| [Interface Fixes](standard-hacks/ui.interface-fixes.md) | `ui.interface-fixes` | A set of small display fixes, each chosen by name. | view | implemented |
-| [Map Features Always Drawn](standard-hacks/ui.map-features-ignore-los.md) | `ui.map-features-ignore-los` | Features the map places are drawn whether or not they are in line of sight. | view | implemented |
-| [Megamap](standard-hacks/ui.megamap.md) | `ui.megamap` | Adds a full-screen strategic map with category icons and sensor rings. | view | implemented |
-| [Metal Extractor Upgrade](standard-hacks/ui.extractor-upgrade.md) | `ui.extractor-upgrade` | Placing a better metal extractor over an old one reclaims the old one first. | view | implemented |
-| [Options Dialog](standard-hacks/ui.options-dialog.md) | `ui.options-dialog` | Adds a settings dialog and options page for the added settings, and a chat macro key. | view | implemented |
-| [Player Mute](standard-hacks/ui.player-mute.md) | `ui.player-mute` | The chat lines .mute and .unmute hide a player's chat, pings or drawings. | view | implemented |
-| [Resource Panel](standard-hacks/ui.resource-panel.md) | `ui.resource-panel` | Watchers see every player's resources and can switch their view to a player and follow it. | view | implemented |
-| [Select Commander at Start](standard-hacks/ui.select-commander-at-start.md) | `ui.select-commander-at-start` | Selects your commander, or in Kingdoms your monarch, when a battle starts. | view | implemented |
-| [Selection Shortcuts](standard-hacks/ui.selection-shortcuts.md) | `ui.selection-shortcuts` | Adds selection shortcuts: same type, filters while dragging and larger queue steps. | view | implemented |
-| [Self-Destruct Countdown](standard-hacks/ui.self-destruct-countdown.md) | `ui.self-destruct-countdown` | Shows the count a self-destructing unit has left as a number above it. | view | implemented |
-| [Shading Floor](standard-hacks/ui.shading-floor.md) | `ui.shading-floor` | Model corners that would be drawn at the darkest shade get a lighter one. | view | implemented |
-| [Share Dialog and Lobby Buttons](standard-hacks/ui.share-dialog-and-lobby-buttons.md) | `ui.share-dialog-and-lobby-buttons` | Expands the share dialog and adds buttons to the battle room. | view | implemented |
-| [Team-Coloured Nanolathe](standard-hacks/ui.team-coloured-nanolathe.md) | `ui.team-coloured-nanolathe` | Nanolathe streams and unfinished units take their owner's colour. | view | implemented |
-| [Text Rendering](standard-hacks/ui.text-rendering.md) | `ui.text-rendering` | Sends and reads chat as UTF-8, for every language, and can force the message log's backdrop on. | view | implemented |
-| [Unit Counters](standard-hacks/ui.unit-counters.md) | `ui.unit-counters` | Shows a unit's stockpiled shots and a transport's load above its health bar. | view | implemented |
-| [Unit Voice Fixes](standard-hacks/ui.unit-voice-fixes.md) | `ui.unit-voice-fixes` | Changes when the reclaim and landing voices play. | view | implemented |
-| [Veterancy Label](standard-hacks/ui.veterancy-label.md) | `ui.veterancy-label` | The info panel shows a unit's veterancy level as a number. | view | implemented |
-| [Whiteboard](standard-hacks/ui.whiteboard.md) | `ui.whiteboard` | Allies draw lines, dots and text markers on the map for each other. | view | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Aircraft Repair Spray](standard-hacks/ui.aircraft-repair-spray.md) | `ui.aircraft-repair-spray` | A repairing aircraft sprays nanolathe only while the repair goes on. | Total Annihilation | view | implemented |
+| [Allied Build Queues](standard-hacks/ui.allied-build-queues.md) | `ui.allied-build-queues` | Outlines the buildings allies have queued while Shift is held. | Total Annihilation | view | implemented |
+| [Allied Unit Display](standard-hacks/ui.allied-unit-display.md) | `ui.allied-unit-display` | The minimap and info panel show allied units and their details. | Total Annihilation and Kingdoms | view | implemented |
+| [Audio](standard-hacks/ui.audio.md) | `ui.audio` | Audio changes: 3D sound, music from numbered or found files, and limits on announcements. | Total Annihilation | view | implemented |
+| [Build Preview](standard-hacks/ui.build-preview.md) | `ui.build-preview` | Shows the building under the build cursor before it is placed. | Total Annihilation | view | implemented |
+| [Build Tools](standard-hacks/ui.build-tools.md) | `ui.build-tools` | Adds line and ring building, dragging of queued orders, and a warning colour when units must clear a site. | Total Annihilation and Kingdoms | view | implemented |
+| [Camera Sharing](standard-hacks/ui.camera-sharing.md) | `ui.camera-sharing` | Allies' camera positions show on the minimap, and watchers can follow a player's camera. | Total Annihilation and Kingdoms | view | implemented |
+| [Chat Layout](standard-hacks/ui.chat-layout.md) | `ui.chat-layout` | The chat can sit elsewhere on the screen, apart from the game's own messages. | Total Annihilation and Kingdoms | view | implemented |
+| [Click Snap](standard-hacks/ui.click-snap.md) | `ui.click-snap` | Build and reclaim cursors snap to the nearest metal spot or feature. | Total Annihilation and Kingdoms | view | implemented |
+| [Display Modes](standard-hacks/ui.display-modes.md) | `ui.display-modes` | Display changes: a 1024x768 minimum, the menu resolution and screenshots. | Total Annihilation | view | implemented |
+| [Drawn Move Formations](standard-hacks/ui.move-formations.md) | `ui.move-formations` | Drawing a line with Alt held spreads the selected units along it. | Total Annihilation and Kingdoms | view | implemented |
+| [Effects Tweaks](standard-hacks/ui.effects-tweaks.md) | `ui.effects-tweaks` | Changes explosion effects: end-smoke weapons add the explosion, and the extra smoke puff can go. | Total Annihilation | view | implemented |
+| [End-of-Game Statistics](standard-hacks/ui.endgame-stats.md) | `ui.endgame-stats` | End-of-game statistics list players who dropped or were removed. | Total Annihilation | view | implemented |
+| [Explosion Flash](standard-hacks/ui.explosion-flash.md) | `ui.explosion-flash` | Draws the flash of explosions at a lower level, which the player's own setting can lower further. | Total Annihilation and Kingdoms | view | implemented |
+| [External Exports](standard-hacks/ui.external-exports.md) | `ui.external-exports` | Exports live unit state and the battle room's state for other programs. | Total Annihilation | view | implemented |
+| [Five-Colour Health Bars](standard-hacks/ui.health-bar-colours.md) | `ui.health-bar-colours` | The health bar under a unit changes through five colours instead of three. | Total Annihilation and Kingdoms | view | implemented |
+| [Grid Build](standard-hacks/ui.grid-build.md) | `ui.grid-build` | Holding Alt with the line key lays a whole grid of buildings. | Total Annihilation and Kingdoms | view | implemented |
+| [Interface Fixes](standard-hacks/ui.interface-fixes.md) | `ui.interface-fixes` | A set of small display fixes, each chosen by name. | Total Annihilation | view | implemented |
+| [Map Features Always Drawn](standard-hacks/ui.map-features-ignore-los.md) | `ui.map-features-ignore-los` | Features the map places are drawn whether or not they are in line of sight. | Total Annihilation | view | implemented |
+| [Megamap](standard-hacks/ui.megamap.md) | `ui.megamap` | Adds a full-screen strategic map with category icons and sensor rings. | Total Annihilation and Kingdoms | view | implemented |
+| [Metal Extractor Upgrade](standard-hacks/ui.extractor-upgrade.md) | `ui.extractor-upgrade` | Placing a better metal extractor over an old one reclaims the old one first. | Total Annihilation | view | implemented |
+| [Options Dialog](standard-hacks/ui.options-dialog.md) | `ui.options-dialog` | Adds a settings dialog and options page for the added settings, and a chat macro key. | Total Annihilation | view | implemented |
+| [Player Mute](standard-hacks/ui.player-mute.md) | `ui.player-mute` | The chat lines .mute and .unmute hide a player's chat, pings or drawings. | Total Annihilation and Kingdoms | view | implemented |
+| [Reload Bars](standard-hacks/ui.reload-bars.md) | `ui.reload-bars` | Shows under a unit's health bar how far a slow weapon has reloaded. | Total Annihilation | view | implemented |
+| [Remote Health Display](standard-hacks/ui.remote-health-sync.md) | `ui.remote-health-sync` | Other players' units show repairs and building progress as they happen. | Total Annihilation | view | implemented |
+| [Remote Transport Animation](standard-hacks/ui.remote-transport-animation.md) | `ui.remote-transport-animation` | Shows other players' transports picking up and setting down their cargo. | Total Annihilation | view | not yet implemented |
+| [Resource Panel](standard-hacks/ui.resource-panel.md) | `ui.resource-panel` | Watchers see every player's resources and can switch their view to a player and follow it. | Total Annihilation | view | implemented |
+| [Select Commander at Start](standard-hacks/ui.select-commander-at-start.md) | `ui.select-commander-at-start` | Selects your commander, or in Kingdoms your monarch, when a battle starts. | Total Annihilation and Kingdoms | view | implemented |
+| [Selection Shortcuts](standard-hacks/ui.selection-shortcuts.md) | `ui.selection-shortcuts` | Adds selection shortcuts: same type, filters while dragging and larger queue steps. | Total Annihilation and Kingdoms | view | implemented |
+| [Self-Destruct Countdown](standard-hacks/ui.self-destruct-countdown.md) | `ui.self-destruct-countdown` | Shows the count a self-destructing unit has left as a number above it. | Total Annihilation and Kingdoms | view | implemented |
+| [Shading Floor](standard-hacks/ui.shading-floor.md) | `ui.shading-floor` | Model corners that would be drawn at the darkest shade get a lighter one. | Total Annihilation | view | implemented |
+| [Share Dialog and Lobby Buttons](standard-hacks/ui.share-dialog-and-lobby-buttons.md) | `ui.share-dialog-and-lobby-buttons` | Expands the share dialog and adds buttons to the battle room. | Total Annihilation | view | implemented |
+| [Team-Coloured Nanolathe](standard-hacks/ui.team-coloured-nanolathe.md) | `ui.team-coloured-nanolathe` | Nanolathe streams and unfinished units take their owner's colour. | Total Annihilation and Kingdoms | view | implemented |
+| [Text Rendering](standard-hacks/ui.text-rendering.md) | `ui.text-rendering` | Sends and reads chat as UTF-8, for every language, and can force the message log's backdrop on. | Total Annihilation | view | implemented |
+| [Unit Counters](standard-hacks/ui.unit-counters.md) | `ui.unit-counters` | Shows a unit's stockpiled shots and a transport's load above its health bar. | Total Annihilation and Kingdoms | view | implemented |
+| [Unit Voice Fixes](standard-hacks/ui.unit-voice-fixes.md) | `ui.unit-voice-fixes` | Changes when the reclaim and landing voices play. | Total Annihilation | view | implemented |
+| [Veterancy Label](standard-hacks/ui.veterancy-label.md) | `ui.veterancy-label` | The info panel shows a unit's veterancy level as a number. | Total Annihilation and Kingdoms | view | implemented |
+| [Whiteboard](standard-hacks/ui.whiteboard.md) | `ui.whiteboard` | Allies draw lines, dots and text markers on the map for each other. | Total Annihilation and Kingdoms | view | implemented |
 
 ### Network
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Chat Extension Channel](standard-hacks/network.chat-extension-channel.md) | `network.chat-extension-channel` | Chat packets carry private add-on messages to the handlers that take them. | sim | implemented |
-| [Clear Session Description](standard-hacks/network.session-desc-clear.md) | `network.session-desc-clear` | The host clears one field of the session description before publishing it. | sim | implemented |
-| [Commander Start State](standard-hacks/network.commander-start-state.md) | `network.commander-start-state` | As a game begins each machine sends its commanders' whole state, and the others bring their copies to it. | sim | implemented |
-| [Commander Start Sync](standard-hacks/network.commander-start-sync.md) | `network.commander-start-sync` | At a set tick each machine sends where its commanders stand, and the others place them there. | sim | implemented |
-| [Host Stays as Watcher](standard-hacks/network.host-stays-as-watcher.md) | `network.host-stays-as-watcher` | A defeated host stays in the game as a watcher, so the session goes on. | sim | implemented |
-| [Keep Remote Player Colours](standard-hacks/network.preserve-remote-player-colour.md) | `network.preserve-remote-player-colour` | A remote player's colour and position slot survive player updates during a game. | sim | implemented |
-| [Lag Guard](standard-hacks/network.lag-guard.md) | `network.lag-guard` | While no remote player is heard from, the simulation slows to one step an interval and pausing is blocked. | sim | implemented |
-| [Packet Encryption](standard-hacks/network.packet-encryption.md) | `network.packet-encryption` | Players' packets are encrypted once the game runs, for each player who can read them. | sim | implemented |
-| [Recorder Session Commands](standard-hacks/network.recorder-session-commands.md) | `network.recorder-session-commands` | Adds opt-in recorder chat commands for pausing, starting, watching and choosing random maps. | sim | implemented |
-| [Version Check](standard-hacks/network.vercheck.md) | `network.vercheck` | Clients challenge each other to compare their game data and report any mismatch. | sim | implemented |
-| [Vote to Remove Players](standard-hacks/network.vote-reject.md) | `network.vote-reject` | Removing a timed-out or unwanted player becomes a vote of the players. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Chat Extension Channel](standard-hacks/network.chat-extension-channel.md) | `network.chat-extension-channel` | Chat packets carry private add-on messages to the handlers that take them. | Total Annihilation | sim | implemented |
+| [Clear Session Description](standard-hacks/network.session-desc-clear.md) | `network.session-desc-clear` | The host clears one field of the session description before publishing it. | Total Annihilation | sim | implemented |
+| [Commander Start State](standard-hacks/network.commander-start-state.md) | `network.commander-start-state` | As a game begins each machine sends its commanders' whole state, and the others bring their copies to it. | Total Annihilation | sim | implemented |
+| [Commander Start Sync](standard-hacks/network.commander-start-sync.md) | `network.commander-start-sync` | At a set tick each machine sends where its commanders stand, and the others place them there. | Total Annihilation | sim | implemented |
+| [Host Stays as Watcher](standard-hacks/network.host-stays-as-watcher.md) | `network.host-stays-as-watcher` | A defeated host stays in the game as a watcher, so the session goes on. | Total Annihilation and Kingdoms | sim | implemented |
+| [Keep Remote Player Colours](standard-hacks/network.preserve-remote-player-colour.md) | `network.preserve-remote-player-colour` | A remote player's colour and position slot survive player updates during a game. | Total Annihilation | sim | implemented |
+| [Lag Guard](standard-hacks/network.lag-guard.md) | `network.lag-guard` | While no remote player is heard from, the simulation slows to one step an interval and pausing is blocked. | Total Annihilation | sim | implemented |
+| [Packet Encryption](standard-hacks/network.packet-encryption.md) | `network.packet-encryption` | Players' packets are encrypted once the game runs, for each player who can read them. | Total Annihilation | sim | implemented |
+| [Recorder Session Commands](standard-hacks/network.recorder-session-commands.md) | `network.recorder-session-commands` | Adds opt-in recorder chat commands for pausing, starting, watching and choosing random maps. | Total Annihilation | sim | implemented |
+| [Unit Identity Digest](standard-hacks/network.identity-digest.md) | `network.identity-digest` | Every five seconds the machines compare which units each player has, and log a difference. | Total Annihilation | sim | implemented |
+| [Version Check](standard-hacks/network.vercheck.md) | `network.vercheck` | Clients challenge each other to compare their game data and report any mismatch. | Total Annihilation | sim | implemented |
+| [Version Reports](standard-hacks/network.version-reports.md) | `network.version-reports` | Players can ask every machine in the battle room which program and rules archive it runs. | Total Annihilation | view | implemented |
+| [Vote to Remove Players](standard-hacks/network.vote-reject.md) | `network.vote-reject` | Removing a timed-out or unwanted player becomes a vote of the players. | Total Annihilation and Kingdoms | sim | implemented |
 
 ### Orders
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Build Site Kickout](standard-hacks/orders.build-site-kickout.md) | `orders.build-site-kickout` | Players may place buildings over their own units, which then clear the site, and blocked builders retry longer. | sim | implemented |
-| [Builder Patrol and Guard Options](standard-hacks/orders.con-patrol-guard-options.md) | `orders.con-patrol-guard-options` | Each player chooses what patrolling and guarding builders do, for each standing move order. | sim | implemented |
-| [Factory Prequeue](standard-hacks/orders.factory-prequeue.md) | `orders.factory-prequeue` | Factories take builds and move orders while they are still being built. | sim | implemented |
-| [Factory Repeat](standard-hacks/orders.factory-repeat.md) | `orders.factory-repeat` | Factories can repeat the units they build, and pause production without losing the unit they have started. | sim | implemented |
-| [Fire While Building](standard-hacks/orders.weapons-free-while-busy.md) | `orders.weapons-free-while-busy` | A builder's weapons stay free to fire while it builds, repairs, reclaims or captures. | sim | implemented |
-| [Ground Units Guard Aircraft](standard-hacks/orders.ground-guards-aircraft.md) | `orders.ground-guards-aircraft` | Ground units can be told to guard an aircraft, and help it build and repair. | sim | implemented |
-| [Patrol Reclaim Thresholds](standard-hacks/orders.patrol-reclaim-thresholds.md) | `orders.patrol-reclaim-thresholds` | Each player sets how low metal and energy must run before patrolling builders reclaim. | sim | implemented |
-| [Reclaim Cursor on Any Unit](standard-hacks/orders.reclaim-command-any-unit.md) | `orders.reclaim-command-any-unit` | In Reclaim mode the cursor offers reclaim over any unit; the reclaim still refuses what it cannot take. | sim | implemented |
-| [Repair Finish Check](standard-hacks/orders.repairing-state-target-activity.md) | `orders.repairing-state-target-activity` | The repair order's finishing check looks at the target's activity, not the repairing unit's. | sim | implemented |
-| [Resurrectors Reclaim Wrecks](standard-hacks/orders.resurrector-reclaims-features.md) | `orders.resurrector-reclaims-features` | The Reclaim command reclaims a wreck even when the builder can resurrect it; right-click still resurrects. | sim | implemented |
-| [Selective Weapon Use](standard-hacks/orders.selective-weapon-occupy.md) | `orders.selective-weapon-occupy` | An attack order occupies only the ordered weapon, leaving the others free to choose their own targets. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Build Site Kickout](standard-hacks/orders.build-site-kickout.md) | `orders.build-site-kickout` | Players may place buildings over their own units, which then clear the site, and blocked builders retry longer. | Total Annihilation and Kingdoms | sim | implemented |
+| [Builder Patrol and Guard Options](standard-hacks/orders.con-patrol-guard-options.md) | `orders.con-patrol-guard-options` | Each player chooses what patrolling and guarding builders do, for each standing move order. | Total Annihilation and Kingdoms | sim | implemented |
+| [Factory Prequeue](standard-hacks/orders.factory-prequeue.md) | `orders.factory-prequeue` | Factories take builds and move orders while they are still being built. | Total Annihilation and Kingdoms | sim | implemented |
+| [Factory Repeat](standard-hacks/orders.factory-repeat.md) | `orders.factory-repeat` | Factories can repeat the units they build, and pause production without losing the unit they have started. | Total Annihilation and Kingdoms | sim | implemented |
+| [Fire While Building](standard-hacks/orders.weapons-free-while-busy.md) | `orders.weapons-free-while-busy` | A builder's weapons stay free to fire while it builds, repairs, reclaims or captures. | Total Annihilation and Kingdoms | sim | implemented |
+| [Ground Units Guard Aircraft](standard-hacks/orders.ground-guards-aircraft.md) | `orders.ground-guards-aircraft` | Ground units can be told to guard an aircraft, and help it build and repair. | Total Annihilation and Kingdoms | sim | implemented |
+| [Group Transport Orders](standard-hacks/orders.group-transport.md) | `orders.group-transport` | Several selected transports share out Load and Unload clicks, one unit and one drop site each. | Total Annihilation | sim | implemented |
+| [Guards Forget Dead Attackers](standard-hacks/orders.guard-stale-attacker.md) | `orders.guard-stale-attacker` | Guards no longer chase an unrelated unit after an attacker dies. | Total Annihilation | sim | implemented |
+| [Guards Obey Standing Orders](standard-hacks/orders.guard-respects-stances.md) | `orders.guard-respects-stances` | A guard answers an attack on the unit it guards by its own fire and move orders. | Total Annihilation | sim | implemented |
+| [Patrol Reclaim Thresholds](standard-hacks/orders.patrol-reclaim-thresholds.md) | `orders.patrol-reclaim-thresholds` | Each player sets how low metal and energy must run before patrolling builders reclaim. | Total Annihilation and Kingdoms | sim | implemented |
+| [Reclaim Cursor on Any Unit](standard-hacks/orders.reclaim-command-any-unit.md) | `orders.reclaim-command-any-unit` | In Reclaim mode the cursor offers reclaim over any unit; the reclaim still refuses what it cannot take. | Total Annihilation | sim | implemented |
+| [Repair Finish Check](standard-hacks/orders.repairing-state-target-activity.md) | `orders.repairing-state-target-activity` | The repair order's finishing check looks at the target's activity, not the repairing unit's. | Total Annihilation | sim | implemented |
+| [Resurrectors Reclaim Wrecks](standard-hacks/orders.resurrector-reclaims-features.md) | `orders.resurrector-reclaims-features` | The Reclaim command reclaims a wreck even when the builder can resurrect it; right-click still resurrects. | Total Annihilation | sim | implemented |
+| [Selective Weapon Use](standard-hacks/orders.selective-weapon-occupy.md) | `orders.selective-weapon-occupy` | An attack order occupies only the ordered weapon, leaving the others free to choose their own targets. | Total Annihilation | sim | implemented |
+
+### Pathfinding
+
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [TADR Pathing](standard-hacks/pathing.tadr.md) | `pathing.tadr` | Large groups get their routes sooner, spread out on the way and pass other groups side by side. | Total Annihilation | sim | implemented |
 
 ### Recorder
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Game Recorder](standard-hacks/recorder.ta-demo-recorder.md) | `recorder.ta-demo-recorder` | The game recorder is present: it records games and carries recorder messages between players. | sim | implemented |
-| [Ten-Player Replay](standard-hacks/recorder.ten-player-replay.md) | `recorder.ten-player-replay` | A recording of a full ten-player game can be replayed and watched. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Game Recorder](standard-hacks/recorder.ta-demo-recorder.md) | `recorder.ta-demo-recorder` | The game recorder is present: it records games and carries recorder messages between players. | Total Annihilation | sim | implemented |
+| [Outdated Recorder Notice](standard-hacks/recorder.outdated-recorder-notice.md) | `recorder.outdated-recorder-notice` | A player whose recorder is outdated is named as such, not accused of cheating. | Total Annihilation | view | implemented |
+| [Replay Starting Teams](standard-hacks/recorder.replay-starting-teams.md) | `recorder.replay-starting-teams` | In a replay, players who started on one team are shown as allies from the start. | Total Annihilation | view | implemented |
+| [Ten-Player Replay](standard-hacks/recorder.ten-player-replay.md) | `recorder.ten-player-replay` | A recording of a full ten-player game can be replayed and watched. | Total Annihilation | sim | implemented |
 
 ### Repair
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Repair Rate](standard-hacks/repair.rate.md) | `repair.rate` | Repair heals in proportion to the builder's work time and the unit's build time instead of one hit point a step. | sim | implemented |
-| [Repair Speed](standard-hacks/repair.speed.md) | `repair.speed` | Builders repair several times as fast for the same energy. | sim | implemented |
-| [Self-Repair by Heal Time](standard-hacks/repair.healtime-self-heal.md) | `repair.healtime-self-heal` | Self-repair skips unfinished units and takes its pace and amount from the unit's heal time. | sim | implemented |
-| [Self-Repair by Hit Points](standard-hacks/repair.heal-per-second.md) | `repair.heal-per-second` | A unit's heal time is the hit points it regenerates each second, at no cost. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Repair Rate](standard-hacks/repair.rate.md) | `repair.rate` | Repair heals in proportion to the builder's work time and the unit's build time instead of one hit point a step. | Total Annihilation and Kingdoms | sim | implemented |
+| [Repair Speed](standard-hacks/repair.speed.md) | `repair.speed` | Builders repair several times as fast for the same energy. | Total Annihilation and Kingdoms | sim | implemented |
+| [Self-Repair by Heal Time](standard-hacks/repair.healtime-self-heal.md) | `repair.healtime-self-heal` | Self-repair skips unfinished units and takes its pace and amount from the unit's heal time. | Total Annihilation and Kingdoms | sim | implemented |
+| [Self-Repair by Hit Points](standard-hacks/repair.heal-per-second.md) | `repair.heal-per-second` | A unit's heal time is the hit points it regenerates each second, at no cost. | Total Annihilation and Kingdoms | sim | implemented |
 
 ### Sharing
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Even Automatic Sharing](standard-hacks/sharing.even-auto-share.md) | `sharing.even-auto-share` | Automatic sharing divides the surplus among all allies who need it instead of giving it to one. | sim | implemented |
-| [Give Resource Commands](standard-hacks/sharing.give-commands.md) | `sharing.give-commands` | Adds chat commands that give an ally metal or energy by name, and share thresholds in percent. | sim | implemented |
-| [Structure Gift Rate Limit](standard-hacks/sharing.structure-gift-rate-limit.md) | `sharing.structure-gift-rate-limit` | Structure gifts are sent in batches, and a batch over the limit waits. | sim | implemented |
-| [Take and Give Commands](standard-hacks/sharing.recorder-take-give.md) | `sharing.recorder-take-give` | Adds opt-in chat commands with which a player lets named players take their units when they go silent. | sim | implemented |
-| [Take Waits for Commander Deaths](standard-hacks/sharing.take-requires-live-commander.md) | `sharing.take-requires-live-commander` | Taking over another player's units is refused while a destroyed commander is still in the world. | sim | implemented |
-| [Take-Over Election](standard-hacks/sharing.take-election.md) | `sharing.take-election` | When two allies ask for a lost player's units at once, one of them gets them all. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Even Automatic Sharing](standard-hacks/sharing.even-auto-share.md) | `sharing.even-auto-share` | Automatic sharing divides the surplus among all allies who need it instead of giving it to one. | Total Annihilation | sim | implemented |
+| [Give Resource Commands](standard-hacks/sharing.give-commands.md) | `sharing.give-commands` | Adds chat commands that give an ally metal or energy by name, and share thresholds in percent. | Total Annihilation and Kingdoms | sim | implemented |
+| [Share Thresholds in Percent](standard-hacks/sharing.percent-thresholds.md) | `sharing.percent-thresholds` | Automatic sharing thresholds can be a percentage that follows storage as it grows. | Total Annihilation | sim | implemented |
+| [Shared Units Keep Their Settings](standard-hacks/sharing.keep-unit-states.md) | `sharing.keep-unit-states` | Units given to another player keep their fire and move orders, on or off and cloak. | Total Annihilation | sim | implemented |
+| [Structure Gift Rate Limit](standard-hacks/sharing.structure-gift-rate-limit.md) | `sharing.structure-gift-rate-limit` | Structure gifts are sent in batches, and a batch over the limit waits. | Total Annihilation and Kingdoms | sim | implemented |
+| [Take and Give Commands](standard-hacks/sharing.recorder-take-give.md) | `sharing.recorder-take-give` | Adds opt-in chat commands with which a player lets named players take their units when they go silent. | Total Annihilation and Kingdoms | sim | implemented |
+| [Take Keeps Current Health](standard-hacks/sharing.take-current-health.md) | `sharing.take-current-health` | Units taken over with `.take` arrive with the health they have now, not an older one. | Total Annihilation | sim | implemented |
+| [Take Waits for Commander Deaths](standard-hacks/sharing.take-requires-live-commander.md) | `sharing.take-requires-live-commander` | Taking over another player's units is refused while a destroyed commander is still in the world. | Total Annihilation and Kingdoms | sim | implemented |
+| [Take-Over Election](standard-hacks/sharing.take-election.md) | `sharing.take-election` | When two allies ask for a lost player's units at once, one of them gets them all. | Total Annihilation and Kingdoms | sim | implemented |
 
 ### Teams
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Alliance Menu Everywhere](standard-hacks/teams.alliance-menu-all-game-types.md) | `teams.alliance-menu-all-game-types` | The alliance menu opens in every game type, so players can ally computer players outside multiplayer. | sim | implemented |
-| [Keep Allied Victory](standard-hacks/teams.allied-victory-kept.md) | `teams.allied-victory-kept` | The battle room keeps a player's Allied Victory choice whatever their team. | sim | implemented |
-| [Team Number Alliances](standard-hacks/teams.team-number-alliances.md) | `teams.team-number-alliances` | Team numbers set alliances: team-mates ally, other teams do not, and the host can assign teams. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Alliance Menu Everywhere](standard-hacks/teams.alliance-menu-all-game-types.md) | `teams.alliance-menu-all-game-types` | The alliance menu opens in every game type, so players can ally computer players outside multiplayer. | Total Annihilation and Kingdoms | sim | implemented |
+| [Keep Allied Victory](standard-hacks/teams.allied-victory-kept.md) | `teams.allied-victory-kept` | The battle room keeps a player's Allied Victory choice whatever their team. | Total Annihilation | sim | implemented |
+| [Team Number Alliances](standard-hacks/teams.team-number-alliances.md) | `teams.team-number-alliances` | Team numbers set alliances: team-mates ally, other teams do not, and the host can assign teams. | Total Annihilation | sim | implemented |
+
+### Transports
+
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Level Unloading](standard-hacks/transport.unload-level.md) | `transport.unload-level` | Unloaded units stand level instead of keeping their transport's tilt. | Total Annihilation | sim | implemented |
+| [Loaded Transports Hover on Stop](standard-hacks/transport.hover-on-stop.md) | `transport.hover-on-stop` | A loaded air transport told to stop hovers instead of landing. | Total Annihilation | sim | implemented |
+| [Projected Transport Capacity](standard-hacks/transport.projected-capacity.md) | `transport.projected-capacity` | Loads queued after unloads count the room the transport will have by then. | Total Annihilation | sim | implemented |
+| [Single Pickup Claim](standard-hacks/transport.single-pickup-claim.md) | `transport.single-pickup-claim` | An air transport gives up on a unit once another transport carries it. | Total Annihilation | sim | implemented |
+
+### Unit Scripts
+
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Hardened Unit Scripts](standard-hacks/scripts.hardened-interpreter.md) | `scripts.hardened-interpreter` | A faulty unit script no longer ends the game; a malformed one disables its unit. | Total Annihilation | sim | implemented |
+| [Script Variables Start at Zero](standard-hacks/scripts.clear-statics.md) | `scripts.clear-statics` | A new unit's script variables start at zero. | Total Annihilation | sim | implemented |
 
 ### Units
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Airborne Wrecks Fall](standard-hacks/units.airborne-wrecks-fall.md) | `units.airborne-wrecks-fall` | The wreck of a unit that dies in the air falls to the ground. | sim | implemented |
-| [Build Rotation](standard-hacks/units.build-rotation.md) | `units.build-rotation` | Buildings may be placed facing any of four directions when their definition allows it. | sim | implemented |
-| [Cloak After Build](standard-hacks/units.init-cloaked-after-build.md) | `units.init-cloaked-after-build` | An unfinished unit neither cloaks nor pays for its cloak. | sim | implemented |
-| [Ignore Unit 0 Deaths](standard-hacks/units.ignore-null-death-record.md) | `units.ignore-null-death-record` | A unit death record for unit 0 is ignored. | sim | implemented |
-| [Lower Unit Keeps Its Cell](standard-hacks/units.lower-index-keeps-cell.md) | `units.lower-index-keeps-cell` | Two units claiming one map cell are settled the same way on every machine. | sim | implemented |
-| [Mobile Unit Yard Maps](standard-hacks/units.mobile-unit-yardmap.md) | `units.mobile-unit-yardmap` | Mobile units read their yard map too, not only buildings. | sim | implemented |
-| [Placement by Builder](standard-hacks/units.placement-by-builder.md) | `units.placement-by-builder` | The selected builder decides whether a build-menu click places on the map or queues in a factory. | sim | implemented |
-| [Skip Empty Yard Maps](standard-hacks/units.skip-empty-yardmap.md) | `units.skip-empty-yardmap` | A unit with an empty yard map or no footprint builds no yard map. | sim | implemented |
-| [Unit Slot Reuse Delay](standard-hacks/units.id-reuse-delay.md) | `units.id-reuse-delay` | A dead unit's slot is not reused until a delay has passed since its death. | sim | implemented |
-| [Water State Rules](standard-hacks/units.water-state-rules.md) | `units.water-state-rules` | A unit's water state is worked out in a new order, and units created under water start submerged. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Airborne Wrecks Fall](standard-hacks/units.airborne-wrecks-fall.md) | `units.airborne-wrecks-fall` | The wreck of a unit that dies in the air falls to the ground. | Total Annihilation and Kingdoms | sim | implemented |
+| [Build Rotation](standard-hacks/units.build-rotation.md) | `units.build-rotation` | Buildings may be placed facing any of four directions when their definition allows it. | Total Annihilation | sim | implemented |
+| [Cloak After Build](standard-hacks/units.init-cloaked-after-build.md) | `units.init-cloaked-after-build` | An unfinished unit neither cloaks nor pays for its cloak. | Total Annihilation | sim | implemented |
+| [Ignore Unit 0 Deaths](standard-hacks/units.ignore-null-death-record.md) | `units.ignore-null-death-record` | A unit death record for unit 0 is ignored. | Total Annihilation | sim | implemented |
+| [Lower Unit Keeps Its Cell](standard-hacks/units.lower-index-keeps-cell.md) | `units.lower-index-keeps-cell` | Two units claiming one map cell are settled the same way on every machine. | Total Annihilation | sim | implemented |
+| [Mobile Unit Yard Maps](standard-hacks/units.mobile-unit-yardmap.md) | `units.mobile-unit-yardmap` | Mobile units read their yard map too, not only buildings. | Total Annihilation | sim | implemented |
+| [Placement by Builder](standard-hacks/units.placement-by-builder.md) | `units.placement-by-builder` | The selected builder decides whether a build-menu click places on the map or queues in a factory. | Total Annihilation | sim | implemented |
+| [Skip Empty Yard Maps](standard-hacks/units.skip-empty-yardmap.md) | `units.skip-empty-yardmap` | A unit with an empty yard map or no footprint builds no yard map. | Total Annihilation | sim | implemented |
+| [Unit Slot Reuse Delay](standard-hacks/units.id-reuse-delay.md) | `units.id-reuse-delay` | A dead unit's slot is not reused until a delay has passed since its death, and may wait its turn too. | Total Annihilation | sim | implemented |
+| [Water State Rules](standard-hacks/units.water-state-rules.md) | `units.water-state-rules` | A unit's water state is worked out in a new order, and units created under water start submerged. | Total Annihilation | sim | implemented |
 
 ### Veterancy
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Veterancy Model](standard-hacks/veterancy.model.md) | `veterancy.model` | Veterancy levels come from per-type kill thresholds, with adjustable bonuses, caps and accuracy. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Veterancy Model](standard-hacks/veterancy.model.md) | `veterancy.model` | Veterancy levels come from per-type kill thresholds, with adjustable bonuses, caps and accuracy. | Total Annihilation and Kingdoms | sim | implemented |
 
 ### Vision and Radar
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Allied Line of Sight](standard-hacks/intel.allied-los-sharing.md) | `intel.allied-los-sharing` | Allies share line of sight, radar and sonar coverage and unit visibility. | sim | implemented |
-| [Ignore Allied Jammers](standard-hacks/intel.allied-jammers-ignored.md) | `intel.allied-jammers-ignored` | Jammers of the viewer and the viewer's allies no longer jam the viewer's radar. | sim | implemented |
-| [Nanoframes Give No Sight](standard-hacks/intel.nanoframes-give-no-sight.md) | `intel.nanoframes-give-no-sight` | A unit under construction shows its owner nothing around it until it is finished. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Allied Line of Sight](standard-hacks/intel.allied-los-sharing.md) | `intel.allied-los-sharing` | Allies share line of sight, radar and sonar coverage and unit visibility. | Total Annihilation | sim | implemented |
+| [Ignore Allied Jammers](standard-hacks/intel.allied-jammers-ignored.md) | `intel.allied-jammers-ignored` | Jammers of the viewer and the viewer's allies no longer jam the viewer's radar. | Total Annihilation | sim | implemented |
+| [Nanoframes Give No Sight](standard-hacks/intel.nanoframes-give-no-sight.md) | `intel.nanoframes-give-no-sight` | A unit under construction shows its owner nothing around it until it is finished. | Total Annihilation | sim | implemented |
 
 ### Weapons
 
-| Hack | Id | What it does | Scope | Status |
-| --- | --- | --- | --- | --- |
-| [Circular Interceptor Coverage](standard-hacks/weapons.circular-interceptor-coverage.md) | `weapons.circular-interceptor-coverage` | An interceptor covers a circle instead of a square, and the minimap shows all of it. | sim | implemented |
-| [High-Arc Ballistics](standard-hacks/weapons.high-arc-ballistic.md) | `weapons.high-arc-ballistic` | Ballistic weapons fire on the high arc when the flat arc is below the barrel's minimum angle. | sim | implemented |
-| [Projectile Pool](standard-hacks/weapons.projectile-pool.md) | `weapons.projectile-pool` | Raises the number of shots that may be in flight at once. | sim | implemented |
-| [Retarget Out of Range](standard-hacks/weapons.retarget-out-of-range.md) | `weapons.retarget-out-of-range` | A weapon drops a target that leaves its range and acquires a new one. | sim | implemented |
-| [Stacked Aircraft Damage](standard-hacks/weapons.stacked-aircraft-damage.md) | `weapons.stacked-aircraft-damage` | A blast hits aircraft stacked over one spot, not only one of them. | sim | implemented |
-| [Timed Shell Detonation](standard-hacks/weapons.timed-shell-detonation.md) | `weapons.timed-shell-detonation` | A ballistic shell whose timer runs out explodes, unless its weapon opts out, instead of fizzling. | sim | implemented |
-| [Vertical Launch Before Turret](standard-hacks/weapons.vlaunch-before-turret.md) | `weapons.vlaunch-before-turret` | A weapon that is both vertical-launch and turreted fires as a vertical-launch weapon. | sim | implemented |
+| Hack | Id | What it does | Games | Scope | Status |
+| --- | --- | --- | --- | --- | --- |
+| [Circular Interceptor Coverage](standard-hacks/weapons.circular-interceptor-coverage.md) | `weapons.circular-interceptor-coverage` | An interceptor covers a circle instead of a square, and the minimap shows all of it. | Total Annihilation | sim | implemented |
+| [High-Arc Ballistics](standard-hacks/weapons.high-arc-ballistic.md) | `weapons.high-arc-ballistic` | Ballistic weapons fire on the high arc when the flat arc is below the barrel's minimum angle. | Total Annihilation | sim | implemented |
+| [Projectile Pool](standard-hacks/weapons.projectile-pool.md) | `weapons.projectile-pool` | Raises the number of shots that may be in flight at once. | Total Annihilation and Kingdoms | sim | implemented |
+| [Retarget Out of Range](standard-hacks/weapons.retarget-out-of-range.md) | `weapons.retarget-out-of-range` | A weapon drops a target that leaves its range and acquires a new one. | Total Annihilation and Kingdoms | sim | implemented |
+| [Shots Pass Through Allies](standard-hacks/weapons.allied-pass-through.md) | `weapons.allied-pass-through` | A player's shots fly through the units of allied players instead of exploding on them. | Total Annihilation | sim | implemented |
+| [Stacked Aircraft Damage](standard-hacks/weapons.stacked-aircraft-damage.md) | `weapons.stacked-aircraft-damage` | A blast hits aircraft stacked over one spot, not only one of them. | Total Annihilation and Kingdoms | sim | implemented |
+| [Timed Shell Detonation](standard-hacks/weapons.timed-shell-detonation.md) | `weapons.timed-shell-detonation` | A ballistic shell whose timer runs out explodes, unless its weapon opts out, instead of fizzling. | Total Annihilation | sim | implemented |
+| [Vertical Launch Before Turret](standard-hacks/weapons.vlaunch-before-turret.md) | `weapons.vlaunch-before-turret` | A weapon that is both vertical-launch and turreted fires as a vertical-launch weapon. | Total Annihilation | sim | implemented |
 <!-- END GENERATED: hacks table -->
 
 Engine limits are listed the same way. A profile writes each under
@@ -768,18 +807,18 @@ Each name links to its page. Scope is `sim` or `view`, as
 <!-- BEGIN GENERATED: limits table -->
 ### Limits
 
-| Limit | Id | Written as | What it does | Scope |
-| --- | --- | --- | --- | --- |
-| [Build List Entries](standard-hacks/limits.build-list-entries.md) | `limits.build-list-entries` | `build-list-entries` | Sets how many build-list entries a builder keeps, and what happens to the rest. | sim |
-| [Category Mask Types](standard-hacks/limits.category-mask-types.md) | `limits.category-mask-types` | `category-mask-types` | Sets how many unit types a category can hold; a type past it belongs to none. | sim |
-| [Effects](standard-hacks/limits.effects.md) | `limits.effects` | `effects` | Sets how many effect emitters a layer holds before it drops the oldest, and how many the shared pool hands out. | view |
-| [Map Side](standard-hacks/limits.map-side.md) | `limits.map-side` | `map-side` | Sets how many attribute cells a map may have on a side. Raised past 1,280, the profile plays only on Open Annihilation. | sim |
-| [Model Composite](standard-hacks/limits.model-composite.md) | `limits.model-composite` | `model-composite` | Sets the size of the buffer a unit's model is drawn into, and whether a larger model is cut to it. | view |
-| [Path Search Budget](standard-hacks/limits.path-search-budget.md) | `limits.path-search-budget` | `path-search-budget` | Sets how many path nodes a search may visit in one tick, before a local game's pathfinding setting scales it. | sim |
-| [Sides](standard-hacks/limits.sides.md) | `limits.sides` | `sides` | Sets how many sides the game loads. Raised past five, the profile plays only on Open Annihilation. | sim |
-| [Unit Types](standard-hacks/limits.unit-types.md) | `limits.unit-types` | `unit-types` | Sets how many unit type ids the same-type selection can hold. | sim |
-| [Units per Player](standard-hacks/limits.units-per-player.md) | `limits.units-per-player` | `units-per-player` | Sets how many units each player may own, and the range a player or host may choose. | sim |
-| [Weapon Types](standard-hacks/limits.weapon-types.md) | `limits.weapon-types` | `weapon-types` | Sets how many weapon ids a mod may number. Raised past 256, the profile plays only on Open Annihilation. | sim |
+| Limit | Id | Written as | What it does | Games | Scope |
+| --- | --- | --- | --- | --- | --- |
+| [Build List Entries](standard-hacks/limits.build-list-entries.md) | `limits.build-list-entries` | `build-list-entries` | Sets how many build-list entries a builder keeps, and what happens to the rest. | Total Annihilation and Kingdoms | sim |
+| [Category Mask Types](standard-hacks/limits.category-mask-types.md) | `limits.category-mask-types` | `category-mask-types` | Sets how many unit types a category can hold; a type past it belongs to none. | Total Annihilation | sim |
+| [Effects](standard-hacks/limits.effects.md) | `limits.effects` | `effects` | Sets how many effect emitters a layer holds before it drops the oldest, and how many the shared pool hands out. | Total Annihilation | view |
+| [Map Side](standard-hacks/limits.map-side.md) | `limits.map-side` | `map-side` | Sets how many attribute cells a map may have on a side. Raised past 1,280, the profile plays only on Open Annihilation. | Total Annihilation and Kingdoms | sim |
+| [Model Composite](standard-hacks/limits.model-composite.md) | `limits.model-composite` | `model-composite` | Sets the size of the buffer a unit's model is drawn into, and whether a larger model is cut to it. | Total Annihilation | view |
+| [Path Search Budget](standard-hacks/limits.path-search-budget.md) | `limits.path-search-budget` | `path-search-budget` | Sets how many path nodes a search may visit in one tick, before a local game's pathfinding setting scales it. | Total Annihilation and Kingdoms | sim |
+| [Sides](standard-hacks/limits.sides.md) | `limits.sides` | `sides` | Sets how many sides the game loads. Raised past five, the profile plays only on Open Annihilation. | Total Annihilation | sim |
+| [Unit Types](standard-hacks/limits.unit-types.md) | `limits.unit-types` | `unit-types` | Sets how many unit type ids the same-type selection can hold. | Total Annihilation | sim |
+| [Units per Player](standard-hacks/limits.units-per-player.md) | `limits.units-per-player` | `units-per-player` | Sets how many units each player may own, and the range a player or host may choose. | Total Annihilation and Kingdoms | sim |
+| [Weapon Types](standard-hacks/limits.weapon-types.md) | `limits.weapon-types` | `weapon-types` | Sets how many weapon ids a mod may number. Raised past 256, the profile plays only on Open Annihilation. | Total Annihilation | sim |
 <!-- END GENERATED: limits table -->
 
 ## Every script extension

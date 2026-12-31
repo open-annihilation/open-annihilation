@@ -402,14 +402,15 @@ names.
 | Base | Game | Hack registry | Settings key, no mod selected |
 | --- | --- | --- | --- |
 | `ta-3.1c` | Total Annihilation | [`hack-registry.yaml`](../../src/data/mod-profile/registry/hack-registry.yaml), catalogue 1 | `open-annihilation.hack-overrides.ta-3.1c` |
-| `tak-30bb` | Kingdoms | Kingdoms' own registry, catalogue 1 | `open-annihilation.hack-overrides.tak-30bb` |
+| `tak-30bb` | Kingdoms | the same file, catalogue 1 | `open-annihilation.hack-overrides.tak-30bb` |
 
-The two registries share two hacks,
-[`ui.select-commander-at-start`](standard-hacks/ui.select-commander-at-start.md)
-and [`ui.self-destruct-countdown`](standard-hacks/ui.self-destruct-countdown.md).
-Any other Total Annihilation hack written in a Kingdoms profile is refused
-even when set to `false`. For example, the error for `repair.rate` names
-`hacks.repair.rate` and both games.
+One registry holds the entries of both games, and each entry lists the games
+it is for in `games`. A profile can name every entry its game has. An entry of
+the other game alone is refused, even when set to `false`: the error for
+`repair.rate` in a Kingdoms profile names `hacks.repair.rate` and both games.
+Where Kingdoms gives an entry another baseline, range or unit, the entry's
+page has a section "In Kingdoms" that says so. The
+[list of hacks](README.md) shows the games of each.
 
 The settings keep a player's hack overrides of the plain game, with no mod
 selected, under that game's key in the table. A mod's overrides are kept
@@ -790,6 +791,7 @@ For each parameter:
 | `setting` | The INI key (`Section/Key`) or registry value the game reads for it, for a settings binding; for a list of a fixed length, one per item | — |
 | `clamp-between` | Two parameters a setting or host value is held between | — |
 | `per-unit`, `per-weapon` | The data-key meaning that overrides the value for one unit or weapon type | — |
+| `late` | The parameter was added after its entry was released; its default is its baseline, and the canonical form leaves it out there ([11](#11-the-resolved-profile-and-its-hashes)) | — (`round-robin` is) |
 
 For each entry, the registry also gives:
 
@@ -1250,6 +1252,7 @@ data-keys:
 | weapon | `surfacefire` | `weapons.surface-fire`: a water weapon fires at the surface | Integer; the low bit counts | 0 | — |
 | weapon | `nottounderwater` | `weapons.not-to-underwater`: a water weapon refuses submerged targets | Integer; the low bit counts | 0 | — |
 | weapon | `nomapweaponalert` | `weapons.no-map-alert`: an ownerless shot that does no damage raises no alert | Integer; the low bit counts | 0 | — |
+| weapon | `reloadbar` | `weapons.reload-bar`: the player's own units show how far the weapon has reloaded | Integer; the low bit counts | 0 | `ui.reload-bars` |
 | weapon | `notoverland` | `weapons.not-over-land`: a unit over dry ground does not fire the weapon | Integer; the low bit counts | 0 | — |
 | weapon | `notoverwater` | `weapons.not-over-water`: a unit over water does not fire the weapon | Integer; the low bit counts | 0 | — |
 | unit | `PreviewPieces` | `ui.preview-pieces`: pieces the build preview draws | String | All pieces but the muzzle flashes and wakes (`flare`, `flash`, `muzzle`, `fire`, `flame`, `wake`) | `ui.build-preview` |
@@ -1451,6 +1454,11 @@ leaves them there keeps the sim hash and the full hash it had:
 - `limits.sides`, 5;
 - `limits.map-side`, 1,280;
 - `media.boneyards-entry`, mode `auto`, x 497 and y 8.
+
+A limit's or hack's parameter that its registry marks `late` was added after
+the entry itself was released. The canonical form leaves it out at its
+baseline too, which is also its default, so a profile that turned the entry
+on before the parameter existed keeps both hashes.
 
 A Kingdoms profile leaves `limits.map-side` out of the canonical form at
 1,280 the same way, and includes it when the side is raised.

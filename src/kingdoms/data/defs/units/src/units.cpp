@@ -857,6 +857,9 @@ void fill_unit(
     assets.bad_secondary = read_text(info, "wsec_badTargetCategory", text_cap, "none");
     assets.bad_special = read_text(info, "wspe_badTargetCategory", text_cap, "none");
     assets.no_target = read_text(info, "noTargetCategory", text_cap, "none");
+    constexpr int32_t most_wild = 20;
+    assets.wild_count =
+        static_cast<uint8_t>(std::clamp(formats::tdf::get_int(info, "WildCount", 0), 0, most_wild));
     if (key_present(info, "DamageCategory")) {
         assets.damage_category = read_text(info, "DamageCategory", text_cap, "");
         const std::string folded = lower_copy(assets.damage_category);

@@ -918,12 +918,16 @@ void test_map_sizes() {
         auto copies = base_inputs();
         auto lake = listing(core, Kind::map_pack, "lake", "Lake");
         lake.summary = local ? "Hot springs" : "Hot springs, 10x10";
-        lake.maps = {{"Lake", 4, "9x9", "", "lake-map"}};
+        lake.maps = {{.name = "Lake", .players = 4, .size = "9x9", .stem = "lake-map"}};
         copies.listings.push_back(lake);
         copies.installed.push_back(installed(core, Kind::map_pack, "lake", "Lake"));
         copies.map_packs.push_back(
             {"Lake",
-             {{"Springs", 4, "9x9", local ? "10x10" : "Water", "lake-map"}},
+             {{.name = "Springs",
+               .players = 4,
+               .size = "9x9",
+               .description = local ? "10x10" : "Water",
+               .stem = "lake-map"}},
              "lake",
              std::string(core)}
         );

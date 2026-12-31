@@ -4,10 +4,11 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.megamap` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
-| Parameters | 8 |
+| Parameters | 9 |
 | Status | implemented |
 <!-- END GENERATED: facts -->
 
@@ -61,6 +62,14 @@ of its owner's colour, and selection shows only by the rings:
 ![The same base box-selected under three sets of data: with 3.1c's data and with a mod that ships no icon set, every unit is a plain blue square and nothing marks the selection but the green and red rings; with a mod's icon set, each icon has its shape and a white frame.](images/ui.megamap-mods.png)
 
 *The same box over the same base: 3.1c's data, a mod without an icon set, and a mod with one.*
+
+![Kingdoms: the full map of Abnar's Terrace with the monarch selected and three moves queued, in both games. The original shows its coarse picture of the map; Open Annihilation shows smoother ground, the monarch's green and red range rings and the dotted path from one queued move to the next.](images/ui.megamap-kingdoms.png)
+
+*Kingdoms: the same queued moves on the full map in Kingdoms 4.0BB (left) and in Open Annihilation with the hack on (right).*
+
+![Kingdoms: a box drawn round five swordsmen's dots on the full map, then one round four more units with Shift held, in both games. Both games draw the same white box; back on the battlefield both groups stand in their selection rings.](images/ui.megamap-box-kingdoms.gif)
+
+*Kingdoms: the same two boxes on the full map, the second with Shift held, in Kingdoms 4.0BB (left) and in Open Annihilation with the hack on (right), which also shows the reach of the selected units' weapons while Shift is held. The full map takes boxes with the hack off as well, as 4.0BB does.*
 
 ## Configuration example
 
@@ -144,8 +153,15 @@ fit with its proportions kept and dark grey bars on the long sides. Each
 pixel of the picture takes the mean colour of the map pixels it covers, then
 the colour that looks nearest among those the map's tiles use (the least
 distance in the OKLab colour space) or, with `dither`, a checkerboard of the
-two nearest. The picture is shaded by what the viewer has mapped and sees,
+two nearest. With `dither-diffusion`, whatever `dither` says, the difference
+between the colour wanted and the colour drawn is passed on to the pixels
+beside and below, so that a stretch of ground keeps its mean colour even
+where no single colour of the map is near it. The picture is shaded by what the viewer has mapped and sees,
 as the minimap is.
+
+![Mounds of Mars after a press of Tab, three times: Total Annihilation 3.1c pauses and stays on the battlefield, brown rusty ground; the megamap without dither-diffusion paints the same ground a purplish pink; with dither-diffusion it is the brown of the battlefield.](images/ui.megamap-dither-diffusion.png)
+
+*Mounds of Mars after Tab. 3.1c has no megamap: Tab pauses it with its menu open, and its battlefield shows the ground's true colour. No single colour of the map's tiles is near the ground's mean, so the plain picture turns pink; `dither-diffusion` spreads the error and keeps the brown.*
 
 The picture is made as the match starts, so that the megamap shows at
 once when it first opens. A window resized since makes it again the next
@@ -350,7 +366,8 @@ With `enhanced-minimap`, the minimap's picture is redrawn at the minimap's
 own size, from the map file's minimap where it has one, else from the map's
 terrain: each pixel the mean colour of the pixels it covers, then the
 nearest colour of the whole palette by red, green and blue; `dither`
-applies to it too.
+applies to it too. With `dither-diffusion` it is drawn as the megamap is,
+from the colours the map file's minimap uses.
 
 3.1c has no megamap and draws the minimap from the map file's picture as it
 is. Turning the hack on with every parameter at its baseline gives a
@@ -377,10 +394,34 @@ machine's simulation stay as they are.
 - [ui.map-features-ignore-los](ui.map-features-ignore-los.md) decides
   whether map features are drawn out of sight on the battlefield.
 
+### Kingdoms behaviour
+
+Kingdoms has a full map of its own: Tab spreads the small map over the
+battlefield, with a dot for each unit. With this hack on, that map is
+drawn from the map's own ground, at the size it is shown, with the pictures
+of the features that nothing can destroy. Over the units it shows
+
+- the radar ring of each selected unit;
+- with Shift held, the reach of each selected unit's weapons, its orders as
+  moving dashed lines, and the footprint of each building it is to raise;
+- each shot you may see, as a dot of two pixels (`shots`).
+
+Selecting and giving orders work there as they do on Kingdoms' own full map,
+with the hack on or off: a box selects your units in it, and with Shift held
+adds them to the selection. With the right-click interface the left button
+moves the view there instead, as in 4.0BB.
+While Mouse wheel zoom is off, a turn of the wheel toward you opens the full
+map and a turn away closes it, keeping the map point under the pointer in its
+place; the small map then shows the same picture (`enhanced-minimap`). With
+Mouse wheel zoom on, the wheel zooms the battlefield as before and the small
+map keeps the game's own picture.
+
+Units stay dots of their owner's colour: Kingdoms has no icon file.
+
 ### Implementation notes
 
 - The engine reads `UiRules::megamap` (fields `enabled`,
-  `enhanced_minimap`, `dither`, `feature_blobs`, `ring_minimums`,
+  `enhanced_minimap`, `dither`, `dither_diffusion`, `feature_blobs`, `ring_minimums`,
   `icon_categories`, `dot_colours`, `under_attack_flash`, `shots`).
 - `src/totala/app/runtime_megamap.cpp` opens, draws and clicks the megamap and
   redraws the enhanced minimap (`enhance_radar_picture`); its clicks go
@@ -397,8 +438,10 @@ machine's simulation stay as they are.
   `apply_megamap_dot_colors` hands `dot-colours` to
   `oa::ui::hud::set_player_dot_colors` (`shared_views.hpp`);
   `src/totala/app/include/oa/app/megamap_state.hpp` holds what a match keeps for it.
-- `src/totala/ui/hud/include/oa/ui/hud/megamap.hpp` and `src/totala/ui/hud/src/megamap.cpp`
-  hold the layout and its two-way mapping, the terrain downscale and its
+- `src/ui/megamap` (`oa/ui/megamap.hpp`), which both games use, and
+  `src/totala/ui/hud/include/oa/ui/hud/megamap.hpp` with
+  `src/totala/ui/hud/src/megamap.cpp` for what reads Total Annihilation's
+  records, hold the layout and its two-way mapping, the terrain downscale and its
   choice of colours by how they look, the features drawn, their pictures
   shrunk, placed and laid over the terrain, the marks of those without a
   picture, the icon file reader, the icon choice and recolouring, the
@@ -410,7 +453,17 @@ machine's simulation stay as they are.
   to the megamap and the minimap the enhanced picture only while the
   setting is off; `megamap_wheel_zoom_changed` swaps the minimap's picture
   when the setting changes in a match and leaves an open megamap open.
-- Test: `ui-hud-megamap` (`src/totala/ui/hud/tests/megamap_test.cpp`) covers the
+- Kingdoms: `src/kingdoms/app/src/runtime_megamap.cpp` draws the ground, lays
+  the marks over the units and takes the wheel;
+  `src/kingdoms/ui/hud/src/megamap.cpp` draws the rings, the lines and the
+  footprints. Test `kingdoms-ui-hud-megamap` covers those, and
+  `native-kingdoms-view-hacks-megamap` opens the full map by Tab and by the
+  wheel, off and on, with the same battle played. `kingdoms-ui-hud-desktop`
+  covers the press that starts a box on the full map and the one that acts at
+  once on the small radar, and `native-kingdoms-full-map-box` boxes units on
+  the full map, adds more with Shift and orders them, off and on.
+- Tests: `ui-megamap` (`src/ui/megamap/tests/megamap_test.cpp`) and
+  `ui-hud-megamap` (`src/totala/ui/hud/tests/megamap_test.cpp`) cover the
   layout, the terrain downscale by red, green and blue and among the map's
   own colours as they look, each pixel as the plain search of the colours
   finds it, on the drawing threads or not and read by rows or by pixels,
@@ -514,6 +567,7 @@ Hack id `ui.megamap`, written under the profile's `hacks` block.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `enhanced-minimap` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
 | `dither` | `bool` | - | `true`, `false` | - | `false` | `false` | `fixed` | `view` | - |
+| `dither-diffusion` | `bool` | - | `true`, `false` | - | `false` | `false` | `fixed` | `view` | - |
 | `feature-blobs` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
 | `ring-minimums` | `list<int>` | pixels | `0` to `65535` | 5 | `[0, 0, 0, 0, 512]` | `[128, 128, 64, 64, 512]` | `fixed` | `view` | - |
 | `icon-categories` | `int` | categories | `0` to `128` | - | `0` | `9` | `fixed` | `view` | - |
@@ -523,6 +577,7 @@ Hack id `ui.megamap`, written under the profile's `hacks` block.
 
 Adjustable: `fixed`: only the profile sets it; `install`: the player's settings may set it when the profile binds it under `settings`.
 
+- `dither-diffusion` was added after the entry was released. A profile that leaves it at `false` keeps the hashes it had.
 - `dot-colours` reads one settings-file value per item, in order, when the profile binds it under `settings`: `Preferences/Player1DotColors`, `Preferences/Player2DotColors`, `Preferences/Player3DotColors`, `Preferences/Player4DotColors`, `Preferences/Player5DotColors`, `Preferences/Player6DotColors`, `Preferences/Player7DotColors`, `Preferences/Player8DotColors`, `Preferences/Player9DotColors`, `Preferences/Player10DotColors`.
 - `under-attack-flash` reads the settings-file value `Preferences/UnderAttackFlash` when the profile binds it under `settings`.
 
@@ -534,6 +589,18 @@ This hack has no presets.
 
 This hack takes no shorthand: write `true`, `false` or a parameter map.
 
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `enhanced-minimap` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
+| `dither` | `bool` | - | `true`, `false` | - | `false` | `false` | `fixed` | `view` | - |
+| `dither-diffusion` | `bool` | - | `true`, `false` | - | `false` | `false` | `fixed` | `view` | - |
+| `feature-blobs` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
+| `shots` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
+
 ### Every parameter at its default
 
 ```yaml
@@ -541,6 +608,7 @@ hacks:
   ui.megamap:
     enhanced-minimap: true
     dither: false
+    dither-diffusion: false
     feature-blobs: true
     ring-minimums: [128, 128, 64, 64, 512]
     icon-categories: 9

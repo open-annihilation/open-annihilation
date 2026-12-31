@@ -74,10 +74,12 @@ def mission_text(units, start, kingdom, side, foe):
     return text + "}\n}\n}\n"
 
 
-def play_staged(tool, game, terrain, units, start, kingdom, side, foe, ticks, script, said=()):
+def play_staged(tool, game, terrain, units, start, kingdom, side, foe, ticks, script, said=(),
+                files=None, options=(), reports=None):
     """Plays the battle for its ticks and returns the trace's digest.
 
-    The report must hold each text of `said`.
+    The report must hold each text of `said`. `files` maps more of the mod's paths to their bytes.
+    A list passed as `reports` receives the report.
     """
     with tempfile.TemporaryDirectory(prefix="oa-staged-battle-") as folder:
         root = Path(folder)
@@ -93,9 +95,16 @@ def play_staged(tool, game, terrain, units, start, kingdom, side, foe, ticks, sc
         }
         for kind, text in texts.items():
             (missions / f"{MISSION}.{kind}").write_text(text, encoding="ascii", newline="\r\n")
-        report, found = play(game, DARIEN, MISSION, ticks, script, ("--mod-dir", str(root / "mod")))
+        for name, contents in (files or {}).items():
+            path = root / "mod" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(contents)
+        report, found = play(game, DARIEN, MISSION, ticks, script,
+                             ("--mod-dir", str(root / "mod"), *options))
     if f"{len(units)} unit placements" not in report:
         sys.exit(f"the made-up mission did not open\n{report}")
+    if reports is not None:
+        reports.append(report)
     for text in said:
         if text not in report:
             sys.exit(f"the report does not say \"{text}\"\n{report}")

@@ -3177,6 +3177,7 @@ void MenuInput::update_unit_menu(
                 const auto& source = static_cast<Controls*>(owner)->source;
                 return source.suffix(source.context, name);
             };
+            card.level_shown = info.card.level_shown;
             card.level = [](void* owner, const KingdomsUnit& unit) {
                 const auto& source = static_cast<Controls*>(owner)->source;
                 return source.level(source.context, unit);

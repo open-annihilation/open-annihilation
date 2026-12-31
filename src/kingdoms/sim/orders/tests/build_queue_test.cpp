@@ -1367,97 +1367,106 @@ void opening_assignment(KingdomsGame& game) {
 
 void air_orders(KingdomsGame& game) {
     std::size_t destination = 0;
-    for (const auto& row : air_tick_cases) {
-        Fixture x;
-        x.air_orders(game);
-        game.sim_tick = row.game_tick;
-        game.map_pixels_x = row.game_width;
-        game.map_pixels_y = row.game_height;
-        x.unit.flags = row.unit_flags;
-        x.unit.health = row.unit_health;
-        x.unit.node_list = row.unit_order.buffer == air_tick_order ? 1 : 0;
-        x.unit.flagged_node_list = row.unit_flagged;
-        x.node.marks = row.order_marks;
-        x.definition.max_damage = row.definition_damage;
-        x.states[22].seat = row.state_owner.buffer == air_tick_owner ? 2 : 0;
-        x.states[22].number = row.state_number;
-        if (row.state_last.offset != 0)
-            x.occupy(22, &x.member);
-        x.occupy(5, &x.candidate);
-        // A dropped unit goes to the squad's site, not to where its builder stands.
-        x.site = {65536, 131072, 196608};
-        x.builder.pos_x = 52428800;
-        x.builder.pos_z = 26214400;
-        x.weapon.damage_default = 100;
-        x.slots[22].wake_tick = 0x77777777;
-        auto expected = x.slots[22];
-        for (uint32_t i = 0; i < row.change_count; ++i) {
-            const auto& change = air_tick_changes[row.first_change + i];
-            OA_CHECK(change.buffer == air_tick_helper);
-            patch_byte(expected, change);
-        }
-        uint32_t state = row.seed;
-        sim_tick_vtol_squad(x.slots[22], game, state, x.hooks);
-        OA_CHECK(std::memcmp(&x.slots[22], &expected, sizeof expected) == 0);
-        OA_CHECK(x.unit.flagged_node_list == row.unit_flagged);
-        OA_CHECK(row.seed_written && state == row.seed_after);
-        int assignments = 0, changes = 0, issues = 0, searches = 0, ranges = 0, queued = 0,
-            choices = 0, places = 0;
-        for (uint32_t i = 0; i < row.call_count; ++i) {
-            const auto& call = air_tick_calls[row.first_call + i];
-            const auto* args = call.arguments;
-            switch (call.called) {
-            case air_tick_calls_search:
-                ++searches;
-                break;
-            case air_tick_calls_builder:
-            case air_tick_calls_center:
-                ++places;
-                break;
-            case air_tick_calls_assign:
-                ++assignments;
-                OA_CHECK(args[0].buffer == air_tick_unit && x.assigned == args[1].offset);
-                break;
-            case air_tick_calls_radius:
-                ++ranges;
-                break;
-            case air_tick_calls_choose:
-                ++choices;
-                break;
-            case air_tick_calls_queue: {
-                ++queued;
-                const auto& order = x.orders[1];
-                OA_CHECK(x.used[1] == 1 && x.unit.node_list == 1);
-                OA_CHECK(order.kind == static_cast<uint8_t>(args[0].offset));
-                OA_CHECK((order.marks & 0x1000u) != 0);
-                OA_CHECK(order.count == args[5].offset && order.extra == args[6].offset);
-                OA_CHECK(order.pos_x == 65536 && order.pos_y == 131072 && order.pos_z == 196608);
-                break;
+    // The last pass asks for wings of two, so the squad of one stays home.
+    for (const int32_t wing : {0, 2})
+        for (const auto& row : air_tick_cases) {
+            Fixture x;
+            x.air_orders(game);
+            x.hooks.patrol_size = wing;
+            game.sim_tick = row.game_tick;
+            game.map_pixels_x = row.game_width;
+            game.map_pixels_y = row.game_height;
+            x.unit.flags = row.unit_flags;
+            x.unit.health = row.unit_health;
+            x.unit.node_list = row.unit_order.buffer == air_tick_order ? 1 : 0;
+            x.unit.flagged_node_list = row.unit_flagged;
+            x.node.marks = row.order_marks;
+            x.definition.max_damage = row.definition_damage;
+            x.states[22].seat = row.state_owner.buffer == air_tick_owner ? 2 : 0;
+            x.states[22].number = row.state_number;
+            if (row.state_last.offset != 0)
+                x.occupy(22, &x.member);
+            x.occupy(5, &x.candidate);
+            // A dropped unit goes to the squad's site, not to where its builder stands.
+            x.site = {65536, 131072, 196608};
+            x.builder.pos_x = 52428800;
+            x.builder.pos_z = 26214400;
+            x.weapon.damage_default = 100;
+            x.slots[22].wake_tick = 0x77777777;
+            auto expected = x.slots[22];
+            for (uint32_t i = 0; i < row.change_count; ++i) {
+                const auto& change = air_tick_changes[row.first_change + i];
+                OA_CHECK(change.buffer == air_tick_helper);
+                patch_byte(expected, change);
             }
-            case air_tick_calls_changed:
-                ++changes;
-                OA_CHECK(args[0].buffer == air_tick_seat);
-                OA_CHECK(x.changed_number == args[1].offset && x.changed == args[2].offset);
-                break;
-            case air_tick_calls_issue:
-                ++issues;
-                OA_CHECK(x.args[0] == args[0].buffer);
-                for (int k = 1; k < 8; ++k)
-                    if (k != 5)
-                        OA_CHECK(x.args[k] == args[k].offset);
-                OA_CHECK(std::memcmp(x.point, destinations[destination], sizeof x.point) == 0);
-                ++destination;
-                break;
-            default:
-                break;
+            uint32_t state = row.seed;
+            sim_tick_vtol_squad(x.slots[22], game, state, x.hooks);
+            OA_CHECK(std::memcmp(&x.slots[22], &expected, sizeof expected) == 0);
+            if (wing != 0) {
+                OA_CHECK(x.issues == 0);
+                continue;
             }
+            OA_CHECK(x.unit.flagged_node_list == row.unit_flagged);
+            OA_CHECK(row.seed_written && state == row.seed_after);
+            int assignments = 0, changes = 0, issues = 0, searches = 0, ranges = 0, queued = 0,
+                choices = 0, places = 0;
+            for (uint32_t i = 0; i < row.call_count; ++i) {
+                const auto& call = air_tick_calls[row.first_call + i];
+                const auto* args = call.arguments;
+                switch (call.called) {
+                case air_tick_calls_search:
+                    ++searches;
+                    break;
+                case air_tick_calls_builder:
+                case air_tick_calls_center:
+                    ++places;
+                    break;
+                case air_tick_calls_assign:
+                    ++assignments;
+                    OA_CHECK(args[0].buffer == air_tick_unit && x.assigned == args[1].offset);
+                    break;
+                case air_tick_calls_radius:
+                    ++ranges;
+                    break;
+                case air_tick_calls_choose:
+                    ++choices;
+                    break;
+                case air_tick_calls_queue: {
+                    ++queued;
+                    const auto& order = x.orders[1];
+                    OA_CHECK(x.used[1] == 1 && x.unit.node_list == 1);
+                    OA_CHECK(order.kind == static_cast<uint8_t>(args[0].offset));
+                    OA_CHECK((order.marks & 0x1000u) != 0);
+                    OA_CHECK(order.count == args[5].offset && order.extra == args[6].offset);
+                    OA_CHECK(
+                        order.pos_x == 65536 && order.pos_y == 131072 && order.pos_z == 196608
+                    );
+                    break;
+                }
+                case air_tick_calls_changed:
+                    ++changes;
+                    OA_CHECK(args[0].buffer == air_tick_seat);
+                    OA_CHECK(x.changed_number == args[1].offset && x.changed == args[2].offset);
+                    break;
+                case air_tick_calls_issue:
+                    ++issues;
+                    OA_CHECK(x.args[0] == args[0].buffer);
+                    for (int k = 1; k < 8; ++k)
+                        if (k != 5)
+                            OA_CHECK(x.args[k] == args[k].offset);
+                    OA_CHECK(std::memcmp(x.point, destinations[destination], sizeof x.point) == 0);
+                    ++destination;
+                    break;
+                default:
+                    break;
+                }
+            }
+            OA_CHECK(x.assignments == assignments && x.changes == changes && x.issues == issues);
+            OA_CHECK(
+                x.positions == searches + ranges + places && x.ranges == ranges &&
+                x.queued == queued && x.choices == choices
+            );
         }
-        OA_CHECK(x.assignments == assignments && x.changes == changes && x.issues == issues);
-        OA_CHECK(
-            x.positions == searches + ranges + places && x.ranges == ranges && x.queued == queued &&
-            x.choices == choices
-        );
-    }
     OA_CHECK(destination == std::size(destinations));
 }
 
@@ -2032,12 +2041,59 @@ struct WalkFixture {
     }
 };
 
+// Under weapons.retarget-out-of-range a weapon drops a target it cannot reach.
+void check_out_of_range(KingdomsGame& game) {
+    constexpr uint32_t fire_at_will = 0x80000;
+    static bool reach;
+    static int32_t cleared;
+    for (const bool enabled : {false, true})
+        for (const bool in_range : {false, true}) {
+            reach = in_range;
+            cleared = 0;
+            WalkFixture w;
+            w.table.seat = 1;
+            w.player.units_begin = 0x1000;
+            w.player.units_end = 0x1270;
+            w.table.cursor = 0x1000;
+            w.enemy.index = 2;
+            w.target.flags = 0x1000001;
+            w.units[1].flags = 0x01000000u | OA_KINGDOMS_UNIT_ARMED | fire_at_will;
+            w.units[1].weapons[0].flags = OA_KINGDOMS_SLOT_ATTACHED;
+            w.pictures[0] = &w.picture;
+            auto hooks = w.bindings();
+            hooks.retarget_out_of_range = enabled;
+            hooks.current_target = [](void* ctx, KingdomsUnit&, int32_t) {
+                return &WalkFixture::get(ctx).target;
+            };
+            hooks.behavior_byte = [](void*, const KingdomsWeapon&, int32_t) -> uint8_t {
+                return 0;
+            };
+            hooks.bad_target = [](void*, const KingdomsUnitDef&, int32_t, uint16_t) {
+                return false;
+            };
+            hooks.nearby.weapon_damage =
+                [](void*, const KingdomsUnit&, const KingdomsUnit&, uint32_t) -> int32_t {
+                return reach ? 1 : 0;
+            };
+            hooks.nearby.defined_weapon = [](void*,
+                                             const KingdomsUnitDef&,
+                                             int32_t) -> const KingdomsWeapon* { return nullptr; };
+            hooks.clear_target = [](void*, KingdomsUnit&, int32_t) { ++cleared; };
+            uint32_t seed = 1;
+            sim_retarget_finished_units(
+                w.table, game, {w.units, w.units + 2}, 0, 1, {}, seed, hooks
+            );
+            OA_CHECK(cleared == (enabled && !in_range ? 1 : 0));
+        }
+}
+
 void run() {
     static KingdomsGame game{};
     for (const auto& c : aim_cases)
         AimFixture{}.test(c);
     for (const auto& c : walk_cases)
         WalkFixture{}.test(c, game);
+    check_out_of_range(game);
 }
 } // namespace retarget_tests
 

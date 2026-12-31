@@ -1424,6 +1424,43 @@ void unit_ceiling(const oa::AssetStore& store) {
     }
 }
 
+/// A mod's own range moves both ends of the slider and the limit a new room starts with.
+void unit_floor(const oa::AssetStore& store) {
+    struct Range {
+        int32_t least, most, start, shown;
+    };
+
+    for (const Range range :
+         {Range{40, 90, 60, 60}, {300, 450, 400, 400}, {30, 30, 30, 30}, {20, 80, 200, 80}}) {
+        Room room;
+        Widget root;
+        auto battle = std::make_unique<Battle>();
+        battle->unit_floor = range.least;
+        battle->unit_ceiling = range.most;
+        battle->unit_start = range.start;
+        open_room(room, root, store, *battle);
+        auto& slider = named(root, "MaxUnits");
+        OA_CHECK(battle->rules.unit_modulus == range.shown);
+        // With nothing to choose the slider is out of use.
+        if (range.least < range.most)
+            OA_CHECK(slider.maximum == range.most - range.least);
+        OA_CHECK(slider.value == range.shown - range.least);
+        // Turning Slow Game off lowers a limit above the regular one, never past the least.
+        auto& slow = named(root, "SlowGame");
+        slow.enabled = 1;
+        for (int turn = 0; turn < 2; ++turn)
+            OA_CHECK(room.click(slow, 0, 0) == Action::changed);
+        OA_CHECK(battle->rules.unit_modulus >= range.least);
+        if (range.least == range.most)
+            continue;
+        drag(room, slider, 630);
+        OA_CHECK(battle->rules.unit_modulus == range.most);
+        drag(room, slider, 100);
+        OA_CHECK(battle->rules.unit_modulus == range.least && slider.value == 0);
+        OA_CHECK(named(root, "NumberOfUnits").texts.at(1).text.text == std::to_string(range.least));
+    }
+}
+
 void play(const oa::AssetStore& store) {
     for (const auto& c : room_play_cases) {
         Room room;
@@ -1701,6 +1738,7 @@ int main(int argc, char** argv) {
         expansion_sides(store);
         rules(store);
         unit_ceiling(store);
+        unit_floor(store);
         play(store);
         capacity(store);
         resets(store);

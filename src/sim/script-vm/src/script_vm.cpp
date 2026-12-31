@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "oa/sim/script_vm.hpp"
+#include "hardened.hpp"
 #include "oa/base/game_math/wrap.hpp"
 
 #include <algorithm>
@@ -22,6 +22,8 @@ std::atomic<uint64_t> next_turn_revision{turn_revisions_per_vm};
 // The PUSH and POP families, whose low bits name the operand's kind.
 constexpr uint32_t push_family = opcode::push_constant & opcode_dispatch_mask;
 constexpr uint32_t pop_family = opcode::pop_local & opcode_dispatch_mask;
+// The EXPLODE type bit of an explosion that throws no debris.
+constexpr uint32_t explode_without_debris = 0x20;
 
 Error make_error(
     ErrorCode code, std::size_t context, uint32_t pc, uint32_t raw_opcode, std::string message
@@ -214,7 +216,10 @@ void prepare_in_place(Program& program) {
         program.prepared = true;
         return;
     }
-    program.stack_slots = deepest_stack(program);
+    if (program.hardened)
+        hardened::prepare(program);
+    else
+        program.stack_slots = deepest_stack(program);
     program.prepared = true;
 }
 
@@ -357,6 +362,7 @@ std::optional<std::size_t> Vm::allocate_context(uint32_t script_index) {
         context.sp = -1;
         context.signal_mask = 1;
         context.return_callback = {};
+        context.completion_written = false;
         ++active_count_;
         return i;
     }
@@ -480,9 +486,13 @@ QueryResult Vm::query(
 }
 
 void Vm::wake_callers(std::size_t child) {
+    // A hardened script may have written the low bits of a state word.
+    constexpr uint32_t state_bits = 0xfff00000U;
     for (std::size_t index = 0; index < thread_count_; ++index) {
         auto& context = contexts_[index];
-        if (context.state == ContextState::waiting_for_child && context.child == child)
+        if ((static_cast<uint32_t>(context.state) & state_bits) ==
+                static_cast<uint32_t>(ContextState::waiting_for_child) &&
+            context.child == child)
             context.state = ContextState::active;
     }
 }
@@ -528,8 +538,15 @@ void Vm::advance_motions(uint32_t elapsed) {
         if (piece_active_[piece] == 0)
             continue;
         piece_active_[piece] = 0;
+        const bool arrives = program_->hardened && piece >= host_->model_piece_count();
         for (std::size_t axis = 0; axis < piece_axis_count; ++axis) {
             auto& motion = motions_[piece * piece_axis_count + axis];
+            if (arrives) {
+                motion.move_speed = 0;
+                motion.spin_acceleration = 0;
+                set_turn_speed(motion, 0);
+                continue;
+            }
             if (motion.move_speed != 0) {
                 LiveAxis live;
                 live.move_target = motion.move_target;
@@ -582,8 +599,23 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
     // The instruction this run last carried out, which names where a script
     // that goes past its code went from.
     std::optional<uint32_t> previous;
-    while (context.state == ContextState::active) {
-        if (instructions >= instruction_budget) {
+    // A hardened thread runs until it waits or ends, whatever it writes to its
+    // own state word, and is bounded by its jumps back.
+    const bool is_hardened = program_->hardened;
+    BorrowedWords borrowed;
+    uint32_t jumps_back = 0;
+    while (is_hardened || context.state == ContextState::active) {
+        if (is_hardened) {
+            const auto checked_pc = context.pc;
+            const auto step = check_instruction(index, borrowed);
+            if (step != CheckedStep::runs) {
+                previous = checked_pc;
+                ++instructions;
+                if (step == CheckedStep::left)
+                    return std::nullopt;
+                continue;
+            }
+        } else if (instructions >= instruction_budget) {
             return make_error(
                 ErrorCode::instruction_limit, index, context.pc, 0, "instruction budget exhausted"
             );
@@ -604,7 +636,10 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                  0,
                  context.pc}
             );
-            end_script(index);
+            if (is_hardened && context.pc == program_->code.size() && program_->zero_after_code)
+                release_context(index);
+            else
+                end_script(index);
             return std::nullopt;
         }
 
@@ -630,6 +665,15 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
         auto valid_static = [&](uint32_t slot) { return slot < statics_.size(); };
         auto valid_piece = [&](uint32_t piece) { return piece < program_->piece_count; };
         auto valid_axis = [](uint32_t axis) { return axis < piece_axis_count; };
+        // A hardened script shows, flags and places effects at any piece the model has.
+        auto shown_piece = [&](uint32_t piece) {
+            return is_hardened ? piece < host_->model_piece_count() : valid_piece(piece);
+        };
+        // A speed a script gives in units a second, for each tick.
+        auto per_tick = [&](uint32_t value) {
+            return is_hardened ? hardened::divide(as_signed(value), time_scale_)
+                               : as_signed(value) / time_scale_;
+        };
         auto motion_at = [&](uint32_t piece, uint32_t axis) -> AxisMotion& {
             return motions_[static_cast<std::size_t>(piece) * piece_axis_count + axis];
         };
@@ -654,6 +698,9 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                      0}
                 );
             };
+
+        // Whether a hardened thread waits after this instruction, or ended itself.
+        bool leaves = op == opcode::sleep || op == opcode::wait_turn || op == opcode::wait_move;
 
         switch (op) {
         case opcode::ignored_piece_op: {
@@ -738,7 +785,8 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 context.pc += 3;
                 break;
             }
-            if (time_scale_ == 0 && op != opcode::move_now && op != opcode::turn_now)
+            if (!is_hardened && time_scale_ == 0 && op != opcode::move_now &&
+                op != opcode::turn_now)
                 return fail(
                     ErrorCode::invalid_time_scale, "piece transform divides by a zero time scale"
                 );
@@ -747,7 +795,8 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             const uint32_t first = stack_operand(0);
             const uint32_t second = pop_count == 2 ? stack_operand(1) : 0U;
             auto unsafe_scale = [&](uint32_t value) {
-                return time_scale_ == -1 && as_signed(value) == std::numeric_limits<int32_t>::min();
+                return !is_hardened && time_scale_ == -1 &&
+                       as_signed(value) == std::numeric_limits<int32_t>::min();
             };
             if ((op == opcode::move || op == opcode::turn) && unsafe_scale(second))
                 return fail(
@@ -767,7 +816,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             context.sp -= held;
             if (op == opcode::move) {
                 const auto target = as_signed(first);
-                auto speed = as_signed(second) / time_scale_;
+                auto speed = per_tick(second);
                 motion.move_target = target;
                 motion.move_speed = speed;
                 const auto current = host_->piece_position(piece, axis);
@@ -778,7 +827,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 motions_active_ = true;
             } else if (op == opcode::turn) {
                 const auto target = first & unit::angle_mask;
-                auto speed = as_signed(second) / time_scale_;
+                auto speed = per_tick(second);
                 motion.turn_target = target;
                 set_turn_speed(motion, speed);
                 motion.spin_acceleration = 0;
@@ -798,15 +847,15 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 motions_active_ = true;
             } else if (op == opcode::spin) {
                 motion.turn_target = unit::continuous_spin_target;
-                motion.spin_target_speed = as_signed(first) / time_scale_;
-                motion.spin_acceleration = as_signed(second) / time_scale_;
+                motion.spin_target_speed = per_tick(first);
+                motion.spin_acceleration = per_tick(second);
                 if (motion.spin_acceleration == 0)
                     set_turn_speed(motion, motion.spin_target_speed);
                 piece_active_[piece] = 1;
                 motions_active_ = true;
             } else if (op == opcode::stop_spin) {
                 motion.spin_target_speed = 0;
-                motion.spin_acceleration = wrap_neg(as_signed(first) / time_scale_);
+                motion.spin_acceleration = wrap_neg(per_tick(first));
                 if (motion.spin_acceleration == 0)
                     set_turn_speed(motion, 0);
             } else if (op == opcode::move_now) {
@@ -862,7 +911,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 );
             const auto piece = program_->code[pc + 1];
             context.pc += 2;
-            if (!valid_piece(piece))
+            if (!shown_piece(piece))
                 note_piece(ErrorCode::invalid_piece, piece, 0, 0, 0);
             else if (op == opcode::show || op == opcode::hide)
                 host_->set_piece_visible(piece, op == opcode::show);
@@ -883,7 +932,12 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             const auto value = as_signed(stack_operand(0));
             context.sp -= held;
             context.pc += 2;
-            if (!valid_piece(piece)) {
+            // An explosion with no debris is made at the unit when the model
+            // lacks the piece.
+            const bool at_unit = is_hardened && op == opcode::explode &&
+                                 (as_unsigned(value) & explode_without_debris) != 0 &&
+                                 host_->model_piece_count() != 0;
+            if (!shown_piece(piece) && !at_unit) {
                 note_piece(ErrorCode::invalid_piece, piece, 0, 1, held);
                 break;
             }
@@ -967,7 +1021,14 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             const auto second = as_signed(top(1));
             const auto first = as_signed(top(2));
             context.sp -= 3;
-            host_->attach_unit(first, second, third);
+            // The carried unit keeps the piece as a signed byte, and -1 carries it
+            // out of sight. A hardened script attaches to no other piece the model
+            // lacks.
+            const auto piece = static_cast<int8_t>(second);
+            const auto pieces = is_hardened ? host_->model_piece_count() : 0U;
+            if (!is_hardened ||
+                (pieces != 0 && (piece == -1 || (piece >= 0 && as_unsigned(piece) < pieces))))
+                host_->attach_unit(first, second, third);
             ++context.pc;
             break;
         }
@@ -1100,7 +1161,9 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 result = lhs - rhs;
             else if (op == opcode::multiply)
                 result = lhs * rhs;
-            else if (op == opcode::divide) {
+            else if (op == opcode::divide && is_hardened) {
+                result = as_unsigned(hardened::divide(as_signed(lhs), as_signed(rhs)));
+            } else if (op == opcode::divide) {
                 if (rhs == 0)
                     return fail(ErrorCode::divide_by_zero, "signed DIV divisor is zero");
                 if (as_signed(lhs) == std::numeric_limits<int32_t>::min() && as_signed(rhs) == -1)
@@ -1241,6 +1304,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             for (std::size_t target = 0; target < thread_count_; ++target) {
                 if (contexts_[target].state != ContextState::stopped &&
                     (contexts_[target].signal_mask & signal_mask) != 0) {
+                    leaves = leaves || target == index;
                     stop_context(target);
                 }
             }
@@ -1251,10 +1315,23 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             // 3.1c's interpreter has no case for the word: the script ends
             // here, its context keeping its words, and the tick goes on.
             note_script_fault({ErrorCode::unsupported_opcode, index, pc, raw, 0, 0, 0, 0, 0});
-            end_script(index);
+            if (is_hardened)
+                release_context(index);
+            else
+                end_script(index);
             return std::nullopt;
         }
         ++instructions;
+        if (!is_hardened)
+            continue;
+        if (borrowed.lent)
+            give_back(index, borrowed);
+        if (leaves)
+            return std::nullopt;
+        if (context.pc <= pc && ++jumps_back == hardened::jumps_back_limit) {
+            (void)stop_reaching_out(index, ErrorCode::instruction_limit);
+            return std::nullopt;
+        }
     }
     return std::nullopt;
 }
@@ -1267,8 +1344,10 @@ TickResult Vm::tick(uint32_t elapsed, std::size_t instruction_budget) {
         );
         return result;
     }
-    // The thread pass visits the machine's threads in ascending order.
-    for (std::size_t i = 0; i < thread_count_; ++i) {
+    // The thread pass visits the machine's threads in ascending order. A
+    // hardened script may have written the active count, which 3.1c tests first.
+    const bool any_thread = !program_->hardened || static_cast<uint32_t>(active_count_) != 0;
+    for (std::size_t i = 0; any_thread && i < thread_count_; ++i) {
         if (contexts_[i].state == ContextState::stopped)
             continue;
         auto step = tick_context(i, elapsed, instruction_budget - result.instructions);
@@ -1304,6 +1383,8 @@ TickResult Vm::tick_context(std::size_t index, uint32_t elapsed, std::size_t ins
         );
         return result;
     }
+    if (program_->hardened)
+        return turn_checked(index, elapsed);
     auto& context = contexts_[index];
     if (context.state == ContextState::waiting_for_turn ||
         context.state == ContextState::waiting_for_move) {
@@ -1418,6 +1499,8 @@ std::optional<Error> Vm::check_state(const sim::script_state::State& state) cons
         );
     }
 
+    // A hardened program checks each word where it uses it, and its scripts may
+    // have written any of them.
     std::size_t counted_active = 0;
     for (std::size_t index = 0; index < state.contexts.size(); ++index) {
         const auto& context = state.contexts[index];
@@ -1428,7 +1511,7 @@ std::optional<Error> Vm::check_state(const sim::script_state::State& state) cons
                                  execution_state == ContextState::waiting_for_child ||
                                  execution_state == ContextState::waiting_for_turn ||
                                  execution_state == ContextState::waiting_for_move;
-        if (!known_state) {
+        if (!known_state && !program_->hardened) {
             return make_error(
                 ErrorCode::invalid_state,
                 index,
@@ -1439,7 +1522,7 @@ std::optional<Error> Vm::check_state(const sim::script_state::State& state) cons
         }
         // A stopped thread can retain an unused stack word. Preserve it for
         // saving. allocate_context resets the stack before the slot runs again.
-        if (execution_state != ContextState::stopped &&
+        if (execution_state != ContextState::stopped && !program_->hardened &&
             (context.stack_pointer < -1 ||
              context.stack_pointer >= static_cast<int32_t>(stack_slots_))) {
             return make_error(
@@ -1452,6 +1535,7 @@ std::optional<Error> Vm::check_state(const sim::script_state::State& state) cons
         }
         if ((execution_state == ContextState::waiting_for_turn ||
              execution_state == ContextState::waiting_for_move) &&
+            !program_->hardened &&
             (context.wait_piece >= program_->piece_count ||
              context.wait_axis >= piece_axis_count)) {
             return make_error(
@@ -1466,7 +1550,7 @@ std::optional<Error> Vm::check_state(const sim::script_state::State& state) cons
             ++counted_active;
         }
     }
-    if (state.active_context_count != counted_active) {
+    if (state.active_context_count != counted_active && !program_->hardened) {
         return make_error(
             ErrorCode::invalid_state,
             thread_count_,
@@ -1499,6 +1583,7 @@ std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
         destination.child = source.child_context;
         destination.signal_mask = source.signal_mask;
         destination.return_callback = {};
+        destination.completion_written = false;
         // A stack saved deeper than the record's 32 slots is zero past them.
         for (std::size_t slot = 0; slot < destination.slots.size(); ++slot) {
             destination.slots[slot] =

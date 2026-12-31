@@ -45,13 +45,18 @@
 #include "match_walk.hpp"
 #include "menu_controls.hpp"
 #include "picture_pace.hpp"
+#include "prebuilt_base.hpp"
 #include "runtime_camera.hpp"
 #include "runtime_frame_stats.hpp"
+#include "runtime_megamap.hpp"
+#include "runtime_shared_views.hpp"
+#include "runtime_whiteboard.hpp"
 #include "saved_units.hpp"
 #include "seat_picture.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
 #include "unit_info_box.hpp"
+#include "take_commands.hpp"
 
 #include "oa/app/mutators_memory.hpp"
 #include "oa/app/shell/script_save.hpp"
@@ -59,6 +64,8 @@
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/data/match_rules.hpp"
+#include "oa/sim/structure_gifts.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/data/mutators/loadout.hpp"
 #include "oa/data/saves/save_mod.hpp"
@@ -208,6 +215,7 @@
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"
 #include "oa/kingdoms/ui/hud/commands.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/ui/hud/order_marks.hpp"
 #include "oa/kingdoms/ui/hud/radar_frame.hpp"
 #include "oa/kingdoms/ui/hud/radar_blips.hpp"
 #include "oa/kingdoms/ui/hud/radar.hpp"
@@ -217,8 +225,12 @@
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
+#include "oa/sim/factory_controls.hpp"
 #include "oa/present/model_binding/replacements.hpp"
 #include "oa/sim/particles_shared/pool.hpp"
+#include "oa/ui/placement_tools/move_formation.hpp"
+#include "oa/ui/placement_tools/placement_tools.hpp"
+#include "oa/sim/speed_range.hpp"
 #include "oa/ui/engine_settings.hpp"
 
 #include <algorithm>
@@ -413,6 +425,16 @@ struct MatchPalette {
         present::palette::bind(colours, tables, ramp, set);
         return 1;
     }
+};
+
+/// The move the player draws as a line (ui.move-formations).
+struct DrawnMove {
+    bool pressed{};    ///< the button that gives a move is down
+    bool moved{};      ///< the pointer has gone far enough to draw
+    bool right{};      ///< it is the right button
+    int32_t press_x{}; ///< where it went down, in the picture's columns
+    int32_t press_y{}; ///< and rows
+    std::vector<oa::ui::move_formation::Place> line{}; ///< the points drawn, in map pixels
 };
 
 /// The page over a chapter's battle that has not begun. It holds the pause.
@@ -882,6 +904,11 @@ struct Setup {
     std::unique_ptr<ui::hud::Radar> battle_map{};
     ui::hud::RadarLoad radar_load{};
     MatchRadar radar_images{};
+    MegamapState megamap{};
+    WhiteboardState whiteboard{};
+    SharedCameras shared_cameras{};
+    /// The other machines' mana (ui.resource-panel).
+    SharedManaFigures shared_mana{};
     /// What the shared backends ask about this game's pictures, with the match's
     /// palettes. The display reads it, so it outlives the display.
     present::scene::KingdomsRenderProfile profile{};
@@ -1121,6 +1148,8 @@ struct Setup {
     std::optional<data::persist::SavedGame> resume{};
     /// Set for a match opened from a save, including after the bank is released.
     bool resume_loaded{};
+    /// The units no player owns have yet to appear.
+    bool wild_due{};
     std::vector<scenario::ScenarioMarker> markers =
         std::vector<scenario::ScenarioMarker>(occupied_seats);
     scenario::ActiveMapScript script{};
@@ -1185,12 +1214,32 @@ struct Setup {
     std::string order_problem{};
     /// The bounded run keeps ticking once its result would open.
     bool play_past_end{};
+    /// Nobody plays the battle: every seat is a computer player's. No order,
+    /// selection or defeat is the person's, who watches from the first seat's
+    /// view until another is chosen, and who started it says when it ends.
+    bool watched{};
+    /// The slot last pressed on a watched battlefield, 0 for open ground,
+    /// until who watches takes it.
+    std::optional<uint16_t> watched_press{};
+    /// The seat each unit a spell turned was taken from, by its slot, kept for
+    /// a watched battle. Who plays its ticks takes out the ones no longer live.
+    std::map<uint16_t, uint8_t> taken_units{};
+
+    /// Draws over the units of a watched battle, once a frame, while the
+    /// frame takes the marks of queued orders. Null draws nothing.
+    struct WatchedDrawing {
+        void* context{};                             ///< passed back to `draw`
+        void (*draw)(void* context, Setup& state){}; ///< draws
+    } watched_drawing{};
+
     /// The run plays a number of ticks at any speed, so its finish wait is counted in them.
     bool counted_run{};
     bool presenting{};
     std::optional<formats::gui::Widget> panel_root{};
     /// The panels of the last picture, each with the controls drawn on it.
     std::vector<formats::gui::Widget> drawn_panels{};
+    /// Where Repeat and Pause were drawn last, empty when they were not (draw_factory_controls).
+    std::array<formats::gui::Widget, 2> factory_buttons{};
     /// The faction screen stem, such as araingame. Empty before the panels load.
     std::string faction_screen{};
     std::unique_ptr<MenuInput> panel_layout{};
@@ -1230,13 +1279,20 @@ struct Setup {
     scenario::mission_state::EffectSteps effect_steps{};
     sim::combat::ShotPool shots{};
     // Shot records move during compaction. Their emitter references remain stable.
-    std::array<std::unique_ptr<HailSpray>, sim::combat::ShotPool::capacity> hail_sprays{};
-    std::array<std::unique_ptr<effects::FlameEmitter>, sim::combat::ShotPool::capacity> flames{};
-    std::array<WaveEmitter, sim::combat::ShotPool::capacity> waves{};
+    std::vector<std::unique_ptr<HailSpray>> hail_sprays =
+        std::vector<std::unique_ptr<HailSpray>>(sim::combat::ShotPool::capacity);
+    std::vector<std::unique_ptr<effects::FlameEmitter>> flames =
+        std::vector<std::unique_ptr<effects::FlameEmitter>>(sim::combat::ShotPool::capacity);
+    std::vector<WaveEmitter> waves = std::vector<WaveEmitter>(sim::combat::ShotPool::capacity);
     std::vector<oa_ref32> wave_pictures{};
     std::vector<effects::ParticleNode<effects::FlameParticle>> flame_nodes{};
     effects::ParticleStore<effects::FlameParticle> flame_store{};
     sim::features::FeatureEvents feature_events{feature_objects, clock.generator};
+    sim::combat::AircraftList aircraft_list{};
+    /// What aircraft_list and a larger shot pool are kept in, while a hack asks for them.
+    std::vector<KingdomsUnit*> aircraft_room{};
+    std::vector<const KingdomsUnit*> met_room{};
+    std::vector<KingdomsShot> larger_shots{};
     sim::combat::ShotEnv shot_env{};
     sim::combat::DamageScale damage_scale{};
     sim::combat::ShotWalkHooks shot_hooks{};
@@ -1306,8 +1362,26 @@ struct Setup {
     ui::frontend::messages::VisualSettings visual{
         .anti_alias = 1, .draw_shadows = 1, .shading = 1, .unit_redraw_pct = 101
     };
+    /// The display rules of the profile in play, read as a frame is drawn.
+    oa::data::mod_profile::UiRules view_hacks{};
+    /// Building sparkles in a player's colour, by sequence slot and colour
+    /// (ui.team-coloured-nanolathe). Their frames' textures stay for the match.
+    std::map<std::pair<oa_ref32, uint32_t>, formats::gaf::Sequence> tinted_sparkles{};
+    /// The colour of the unit whose sparkles are being drawn, 0xRRGGBB.
+    uint32_t sparkle_colour{};
+    /// The slots of the last idle builder and the last idle building the cycles of
+    /// ui.selection-shortcuts gave; 0 before the first.
+    std::array<uint16_t, 2> idle_after{};
+    /// What each seat is kept from showing here (ui.player-mute), as mute_ bits.
+    std::array<uint8_t, OA_KINGDOMS_PLAYER_COUNT> mutes{};
     /// The count of a self-destructing unit shows over it.
     bool show_countdown{};
+    /// Health bars in the five colours of ui.health-bar-colours.
+    bool five_health_colours{};
+    /// The unit panel names a veteran's level.
+    bool show_veteran_level{};
+    /// The hacks of the view this battle shows (set_battle_hacks).
+    oa::data::mod_profile::UiRules view_rules{};
     /// How often select_opening_monarch still looks for the monarch as the battle opens.
     uint8_t monarch_tries{};
     ui::console::UnitKeys keys{};
@@ -1399,7 +1473,9 @@ struct Setup {
         pools,
         present::view::render_zero_camera_block
     };
-    MatchWalk walk_state{env, scripts, info, selected, gods, script, features, types, animations};
+    MatchWalk walk_state{
+        env, scripts, info, selected, gods, script, features, types, animations, mod_rules
+    };
     // Transformed points, projected points and the assembly workspace.
     std::array<std::byte, 2400 + 1600 + 160> points{};
     std::array<std::vector<uint8_t>, OA_KINGDOMS_PLAYER_COUNT> los{};
@@ -1428,6 +1504,38 @@ struct Setup {
     std::vector<oa::data::mutators::ResolvedMutator> mutators;
     /// The mod recorded with a match save. Empty writes no account.
     std::optional<oa::data::saves::SavedMod> saved_mod;
+    /// The rules of the standard hacks this match plays by (play_by_profile), as Total
+    /// Annihilation's `Match::rules()` holds them. Every hack is off without a profile.
+    oa::data::match_rules::MatchRules mod_rules{};
+    /// The structures given lately and those that wait, while
+    /// sharing.structure-gift-rate-limit is on. A saved game does not keep them.
+    std::unique_ptr<oa::sim::structure_gifts::StructureGiftState> structure_gifts{};
+    TakeOrders takes{};
+    BaseOffer base_offer{};
+    /// Path search work every tick, for all seats together (limits.path-search-budget).
+    int32_t search_budget{sim::map::path_search_budget};
+    /// Most entries each builder's menu keeps (limits.build-list-entries).
+    uint32_t menu_entries{data::defs_canbuild::max_grants};
+
+    /// What the rules above keep beside the game's own records, which a save holds too.
+    oa::sim::rule_state::RuleState rule_state{};
+    /// The row, grid or ring of buildings being laid, and whether its key is held.
+    oa::ui::placement_tools::BuildTool build_tool{};
+    bool build_line_held{};
+    /// The move being drawn as a line.
+    DrawnMove drawn_move{};
+    /// Which factories repeat and which are paused (orders.factory-repeat).
+    oa::sim::factory_controls::FactoryControls factory_controls{};
+
+    /// Returns the rules above as the simulation reads them, in force for as long as the battle.
+    [[nodiscard]] oa::data::match_rules::MatchRulesView rules_view() const noexcept {
+        return {.match = &mod_rules};
+    }
+
+    /// A defeated host stays as a watcher (network.host-stays-as-watcher).
+    bool host_stays_watching{};
+    /// The host's lock on the game speed (console.game-speed-range's syncon).
+    std::optional<oa::sim::speed::Range> speed_lock{};
     /// The side this match plays. Null is the side the original game ships.
     const oa::data::limits::MapSide* map_side{};
     /// Brains seated for this match. Empty leaves the original computer player.
@@ -1472,10 +1580,20 @@ constexpr auto feature_smoke_base = smoke_base + Setup::model_count;
 constexpr oa_ref32 spray_base = feature_smoke_base + OA_KINGDOMS_FEATURE_ANIM_COUNT;
 
 /// The shot release call shares one reference space with flame emitters.
-constexpr oa_ref32 wave_base = sim::combat::ShotPool::capacity;
+///
+/// @param state the match, whose shot pool sets how many references each range holds
+/// @return the reference before the first wave emitter's
+inline oa_ref32 wave_base(const Setup& state) {
+    return static_cast<oa_ref32>(state.shots.limit());
+}
 
 /// The three attachment ranges keep their identity when the shot pool compacts.
-constexpr oa_ref32 hail_base = wave_base + sim::combat::ShotPool::capacity;
+///
+/// @param state the match
+/// @return the reference before the first hail spray's
+inline oa_ref32 hail_base(const Setup& state) {
+    return wave_base(state) + static_cast<oa_ref32>(state.shots.limit());
+}
 
 /// One map pixel. The two axes travel together so a call cannot exchange them.
 struct MapPixel {
@@ -1596,6 +1714,36 @@ netgame::lobby::RosterHooks match_roster(Setup& setup);
 /// Opens a seat for a player or a computer and names it, with the match's
 /// colour and unit limit for that seat.
 void name_seat(Setup& setup, uint8_t index, int8_t mode, int8_t side, const char* name);
+
+/// Tells whether a seat holds the units no player owns: its side has no monarch.
+///
+/// @param setup the match, with its sides loaded
+/// @param player one of its seats
+[[nodiscard]] bool wild_seat(const Setup& setup, const KingdomsPlayer& player);
+
+/// Takes a wild seat out of the contest: it watches, and no computer player runs it.
+///
+/// @param[in,out] setup the match
+/// @param seat the seat's index
+void mark_wild_seat(Setup& setup, uint8_t seat);
+
+/// Opens the seat of the units no player owns, when a unit type asks for some.
+///
+/// A network room has such a seat already, and so has a saved match that was
+/// played with them. Without an empty seat the match is played without them.
+///
+/// @param[in,out] setup the match, with its types and sides loaded
+/// @param room the network room, or null
+/// @param resumed the match goes on from a save
+void open_wild_seat(Setup& setup, const LanRoom* room, bool resumed);
+
+/// Places the units no player owns, once, on the machine that runs their seat.
+///
+/// Each stands where its type can move, away from the players. The match's
+/// random streams stay where they were.
+///
+/// @param[in,out] setup a match in play
+void place_wild_units(Setup& setup);
 
 /// Mission scripts and builders both submit orders to the active unit queue.
 /// Copy each packed point by value before passing its words to the queue.
@@ -1733,6 +1881,19 @@ bool read_marker(
     Setup& setup, const formats::ota::MapMarker& source, uint8_t seat, sim::map::CellPoint& point
 );
 
+/// Starts team-mates next to each other (setup.team-start-positions).
+/// @param context the match
+/// @param shuffled whether the room asks for random starts
+/// @param[in,out] seed state of the draws a shuffled order takes
+/// @param[out] starts each seat's start, -1 for a seat that takes none
+/// @return false without the hack, when the game's own order holds
+bool choose_starts(
+    void* context,
+    bool shuffled,
+    uint32_t& seed,
+    std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> starts
+);
+
 /// Tells the other players that this machine has loaded, and sends the roster.
 uint32_t send_roster(void* context);
 
@@ -1759,6 +1920,13 @@ KingdomsPlayer* unit_owner(void* context, const KingdomsUnit& unit);
 
 /// The definition of a unit's type.
 const KingdomsUnitDef* unit_definition(void* context, const KingdomsUnit& unit);
+
+/// What ui.unit-counters prints over a unit's health bar: its load, as the units it
+/// carries of the most it can.
+/// @param setup the match
+/// @param unit one of its units
+/// @return the line, empty for a unit that carries none
+[[nodiscard]] std::string unit_counter_line(Setup& setup, const KingdomsUnit& unit);
 
 /// The equipped spell's low byte selects a slot in both order paths.
 uint32_t chosen_spell(void* owner, const KingdomsUnit& unit);
@@ -2055,6 +2223,21 @@ void sleep_order(void* owner, sim::orders::KingdomsOrder& order, int32_t ticks);
 /// Replaces the object an order is bound to.
 void clear_order_goal(void* owner, sim::orders::KingdomsOrder& order, int32_t value);
 
+/// Finds the feature a unit can work that lies nearest to it between two corners of the map.
+///
+/// @param owner the match
+/// @param unit the unit, whose seat must see the feature
+/// @param from,to the corners; what lies off the map is passed over
+/// @param[out] found where the feature stands, written when there is one
+/// @return nonzero when there is one
+int32_t nearest_feature(
+    void* owner,
+    KingdomsUnit& unit,
+    const sim::map::CellPoint& from,
+    const sim::map::CellPoint& to,
+    sim::map::CellPoint& found
+);
+
 /// Construction uses the same scripts, terrain and occupancy as placement.
 void bind_build_completion(Setup& state, sim::orders::ConstructionHooks& calls);
 
@@ -2276,6 +2459,10 @@ goals::Condition& objective_at(Setup& state, oa_ref32 ref);
 /// Both local conversion requests report the original unit to the mission before placement.
 uint32_t convert_unit(void* owner, KingdomsUnit& unit, KingdomsPlayer& target, int32_t);
 
+/// Hands over the units whose wait is over: shared structures under
+/// sharing.structure-gift-rate-limit and a silent player's units.
+void hand_over_units(void* owner);
+
 /// Places the unit another machine gave to a seat here, from the record that machine sent.
 void receive_unit(
     void* owner, KingdomsUnit& unit, KingdomsPlayer& target, std::span<const uint8_t> bytes
@@ -2385,6 +2572,32 @@ uint8_t step_spray(Setup& state, oa_ref32 link);
 /// Destroys the spray with its drops.
 void release_spray(Setup& state, oa_ref32 link);
 
+/// Adds puffs to the smoke no unit owns, as falling hail and a shot's trail make them.
+/// @param[in,out] state the match
+/// @param count puffs asked for
+/// @param point place in the world, in 16.16 units
+/// @param period ticks each picture stays, or zero for the usual eight
+/// @param dark nonzero for dark smoke
+/// @param steam nonzero for steam
+void spawn_shared_smoke(
+    Setup& state,
+    uint32_t count,
+    const sim::map::CellPoint& point,
+    int32_t period,
+    uint8_t dark,
+    uint8_t steam
+);
+
+/// Draws every puff of one smoke ring, oldest first.
+/// @param[in,out] state the match
+/// @param chain the ring's links
+/// @param nodes its puffs, by one-based slot
+void draw_smoke_ring(
+    Setup& state,
+    const effects::ParticleChain& chain,
+    std::span<const effects::ParticleNode<effects::SmokePuff>> nodes
+);
+
 /// Steps the match's smoke and splashes and drops those that have ended.
 bool advance_smoke(Setup& state, effects::MatchEmitters& emitters);
 
@@ -2478,6 +2691,40 @@ sim::orders::CommandArea battle_radar_area(const ui::hud::RadarPanel& panel);
 /// Returns the game's radar hit result for the command picker.
 int32_t on_battle_radar(void*, const sim::orders::CursorObject& map, int32_t x, int32_t y);
 
+/// A line laid over the battlefield.
+struct OverlayLine {
+    sim::map::CellPoint from{}; ///< where it starts, 16.16 world units
+    sim::map::CellPoint to{};   ///< where it ends
+    uint32_t colour{};          ///< 0xAARRGGBB
+};
+
+/// A text laid over the battlefield, in the battle's font.
+struct OverlayLabel {
+    sim::map::CellPoint at{}; ///< the point it goes with, 16.16 world units
+    int32_t right{};          ///< pixels its left edge is right of the point; negative for left
+    int32_t down{};           ///< pixels its top is below the point; negative for above
+    std::string text{};       ///< the text
+};
+
+/// Draws lines and then texts over the battlefield as the marks of queued
+/// orders are drawn: a turned view draws them where it shows their points. A
+/// line with both ends out of view is left out, and so is a text whose point
+/// is out of view.
+///
+/// @param[in,out] active the match, whose frame is being drawn
+/// @param lines the lines
+/// @param labels the texts
+void draw_overlay(
+    Setup& active, std::span<const OverlayLine> lines, std::span<const OverlayLabel> labels
+);
+
+/// Measures a text in the battle's font.
+///
+/// @param[in,out] active the match
+/// @param text the text
+/// @return its width and height in pixels
+[[nodiscard]] std::array<int32_t, 2> overlay_text_size(Setup& active, const std::string& text);
+
 /// Tracks the pointer while the map owns the button and releases any camera focus.
 void pan_battle_radar(Setup& state);
 
@@ -2486,6 +2733,130 @@ void bind_radar_textures(Setup& setup, RadarRenderer& renderer);
 
 /// The desktop and saved game capture rebuild the same pair of radar layers.
 ui::hud::RadarLayout radar_layout(Setup& active);
+
+// Defined in runtime_megamap.cpp.
+
+/// The map as ui.megamap draws it from the ground, at the size the radar
+/// shows it: the full map, and the small one with the minimap redrawn.
+///
+/// @param setup the match
+/// @param radar the radar, its panel laid out
+/// @return the picture, or null where the game's own is shown
+const present::core::Picture* redrawn_map(Setup& setup, const ui::hud::Radar& radar);
+
+/// Draws ui.megamap's marks over the full map's units: shots in sight, and
+/// the selected units' radar rings; with Shift, their weapon ranges and orders.
+///
+/// @param context the match
+/// @param[in,out] target the full map's picture
+/// @param map where the map lies in it
+void draw_over_megamap(
+    void* context,
+    present::core::PictureSurface& target,
+    const oa::present::drawing::RadarProjection& map
+);
+
+/// Fills the battlefield with the map, or puts the map back in its corner.
+void show_full_map(Setup& setup, bool full);
+
+/// Opens the full map with a wheel turn toward the player, and closes it with
+/// one away, the map point under the pointer kept under it. Nothing without
+/// ui.megamap, or while the wheel zooms the battlefield.
+///
+/// @param setup the match
+/// @param notches the turn, above 0 away from the player
+/// @param x the pointer's column in the window
+/// @param y its row
+/// @param battlefield the pointer is on the battlefield
+/// @return true when the turn was the full map's
+bool megamap_wheel(Setup& setup, float notches, int32_t x, int32_t y, bool battlefield);
+
+// Defined in runtime_order_overlays.cpp.
+
+/// The services the marks of queued orders draw with, over the match's records.
+/// @param active the match
+/// @return the view and its hooks, good for the frame being drawn
+ui::hud::MarkView order_mark_view(Setup& active);
+
+// Defined in runtime_shared_views.cpp.
+
+/// Sends the other players what they may see of this one's view since the last
+/// frame, and keeps what they sent.
+/// @param state the match
+void exchange_views(Setup& state);
+
+/// Each player colour as marks over the battle draw it.
+/// @param state the match
+/// @return opaque colours, by the colour's number
+[[nodiscard]] std::array<uint32_t, OA_KINGDOMS_PLAYER_COUNT> player_mark_colours(Setup& state);
+
+/// Carries out a .sharemappos line (ui.camera-sharing), which is not sent.
+/// @param[in,out] state the match
+/// @param line the line typed
+/// @return true when it was one
+bool take_camera_line(Setup& state, std::string_view line);
+
+/// Carries out a .reject or .vote line (network.vote-reject), which is not sent.
+/// @param[in,out] state the match
+/// @param line the line typed
+/// @return true when it was one
+bool take_vote_line(Setup& state, std::string_view line);
+
+/// Where the players who share their camera look, on the radar.
+/// @param state the match
+/// @return a box for each, empty without ui.camera-sharing
+[[nodiscard]] std::vector<ui::hud::SharedCameraBox> shared_camera_boxes(Setup& state);
+
+/// One row of the resource panel (ui.resource-panel).
+struct ManaRow {
+    uint8_t seat{};
+    uint32_t colour{}; ///< the player's, opaque
+    std::string name{};
+    SharedMana mana{};
+};
+
+/// The players whose mana this one may see: those allied with them, and every
+/// player for someone who watches.
+/// @param state the match
+/// @return a row for each whose mana is known, empty without ui.resource-panel
+[[nodiscard]] std::vector<ManaRow> mana_rows(Setup& state);
+
+/// Tells whether a seat's chat or drawings are kept from view (ui.player-mute).
+/// @param state the match
+/// @param seat the sender
+/// @param what one of oa::ui::player_mutes' mute_ bits
+/// @return true when they are
+[[nodiscard]] bool seat_muted(const Setup& state, uint8_t seat, uint8_t what);
+
+// Defined in runtime_whiteboard.cpp.
+
+/// Takes what this player drew since the last call, for their allies.
+/// @param state the match
+/// @return the records, empty without ui.whiteboard or another player's machine
+[[nodiscard]] std::vector<uint8_t> take_whiteboard_batch(Setup& state);
+
+/// Adds what an ally drew.
+/// @param state the match
+/// @param seat the ally
+/// @param bytes the records
+void take_whiteboard_message(Setup& state, uint8_t seat, std::span<const uint8_t> bytes);
+
+/// Gives the whiteboard an event while its key is held, a stroke is under way
+/// or a marker's text is open. Nothing without ui.whiteboard.
+///
+/// @param state the match
+/// @param event the event, before the camera has it
+/// @return true when the event was the whiteboard's
+bool take_whiteboard_input(Setup& state, const MenuEvent& event);
+
+/// Tells whether the text of a marker is being written.
+/// @param state the match
+/// @return true while its text takes the keys
+[[nodiscard]] bool whiteboard_text_open(const Setup& state);
+
+/// Draws the whiteboard's marks over the battlefield. Nothing without ui.whiteboard.
+/// @param state the match, its frame being drawn
+void draw_whiteboard_marks(Setup& state);
 
 // Defined in match_turned.cpp.
 
@@ -2733,6 +3104,20 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
 /// @param line the text to show
 void announce_battle_line(void* owner, const char* line);
 
+/// Shows the battle as a seat sees it, with its panels and its radar.
+///
+/// @param[in,out] active the match
+/// @param seat the seat
+/// @return empty, or why the seat's panels could not be read
+std::string show_seat_view(Setup& active, uint8_t seat);
+
+/// Moves the view to the first living unit of a seat; it stays where it is
+/// when the seat has none.
+///
+/// @param[in,out] active the match
+/// @param seat the seat
+void centre_on_seat(Setup& active, uint8_t seat);
+
 /// The match's players, translations and message list for the leader board.
 /// A row names its seat's player as the seat number plus one.
 ui::ingame_menus::LeaderBoardHooks leader_board_hooks(Setup& setup);
@@ -2771,6 +3156,17 @@ records::SpeedHooks speed_hooks(Setup& state);
 /// @param shown whether this player has seen the new speed over the battle already
 void change_speed(Setup& state, int32_t speed, bool shown);
 
+/// The speeds console.game-speed-range and the host's lock allow.
+/// @param state the match
+/// @return the range, or nothing without the hack
+[[nodiscard]] std::optional<oa::sim::speed::Range> game_speed_range(const Setup& state);
+
+/// Locks or unlocks the game speed for a .syncon or .syncoff line of the host's.
+/// @param[in,out] state the match
+/// @param seat the player who typed the line
+/// @param line the chat line as shown, with the player's name in front
+void take_speed_lock_line(Setup& state, uint8_t seat, std::string_view line);
+
 /// Binds the installed computer profile to the same filters, seats and command table as play.
 void bind_profile(Setup& setup);
 
@@ -2792,6 +3188,93 @@ oa::data::save_bank::Bank& chapter_bank(void* owner, oa_ref32 ref);
 
 /// Binds how a resumed match reads its saved accounts.
 void bind_resume(Setup& state);
+
+/// Starts what the match's rules keep beside the game's own records. The unit
+/// slots must have been sized. A match that has started it is left as it is.
+///
+/// @param[in,out] state the match
+void start_rule_state(Setup& state);
+
+/// The two controls of a factory (orders.factory-repeat).
+enum class FactoryControl : uint8_t { repeat, pause };
+
+/// Presses Repeat or Pause for every factory the local player has selected.
+///
+/// @param[in,out] state the match
+/// @param control which one
+/// @return false when the hack is off, the match is watched or no factory is selected
+bool press_factory_control(Setup& state, FactoryControl control);
+
+/// Draws Repeat and Pause over the build pictures of a selected factory.
+///
+/// @param[in,out] state the match, which keeps where they are
+/// @param root the battle's panels
+/// @param[in,out] frame the picture the panels are drawn on
+void draw_factory_controls(
+    Setup& state, const formats::gui::Widget& root, present::surface::Frame& frame
+);
+
+/// Presses Repeat or Pause when a click falls on one.
+///
+/// @param[in,out] state the match
+/// @param event the pointer event, where the panels are laid out
+/// @return true when the event was theirs
+bool factory_control_pointer(Setup& state, const MenuEvent& event);
+
+/// Follows the keys the placement tools are held with, after each key of the battle.
+///
+/// @param[in,out] state the match
+/// @return true when the key belongs to a tool and does nothing else
+bool note_placement_keys(Setup& state);
+
+/// Moves a building being placed to the nearest place it is for (ui.click-snap): a building for
+/// a sacred stone goes to the stone.
+///
+/// @param[in,out] state the match, whose picked point moves
+void snap_building_site(Setup& state);
+
+/// Follows the pointer with the row, grid or ring being laid (ui.build-tools, ui.grid-build).
+///
+/// @param[in,out] state the match, with the pointer's place picked
+void follow_build_tool(Setup& state);
+
+/// Takes a click while the line key is held: it starts a row, gives the one drawn, or gives the
+/// ring round a unit.
+///
+/// @param[in,out] input the click's gesture, with the pointer's place picked
+/// @return false when no tool is used, and the click places one building
+bool click_build_tool(BattleGesture& input);
+
+/// Draws a building at each place of the row, grid or ring being laid.
+///
+/// @param[in,out] state the match
+/// @param draw draws the building being placed at the match's picked point
+/// @return false when none is being laid
+bool draw_build_tool(Setup& state, const std::function<void()>& draw);
+
+/// Draws or gives a move drawn as a line (ui.move-formations).
+///
+/// @param[in,out] input the pointer event's gesture, with its place picked
+/// @param event the pointer event
+/// @return true when the event was part of a drawn move
+bool draw_move(BattleGesture& input, const MenuEvent& event);
+
+/// Marks where each unit of a drawn move goes.
+///
+/// @param[in,out] state the match
+/// @param mark draws the mark of one place at the match's picked point
+void mark_drawn_move(Setup& state, const std::function<void(const sim::map::CellPoint&)>& mark);
+
+/// Draws a short word in the small capitals of the key labels.
+///
+/// @param[in,out] frame the picture
+/// @param x the word's left
+/// @param y its top, of 7 rows
+/// @param text the word
+/// @param ink the colour, in the frame's own pixels
+void draw_small_text(
+    present::surface::Frame& frame, int x, int y, std::string_view text, uint16_t ink
+);
 
 /// Who plays each of the ten seats, zero for a seat with no player.
 using SeatModes = std::array<int32_t, OA_KINGDOMS_PLAYER_COUNT>;
@@ -2964,6 +3447,17 @@ void pick_resting_cursor(Setup& state);
 
 // Defined in runtime_hotkeys.cpp.
 
+/// Puts a pointer on a scaled battle panel back onto the panel's own pixels.
+///
+/// The sheet is the window the panels were laid out for. A drawn pixel there
+/// is a panel: the side, the bar, a build picture, the small map, a tooltip
+/// or the news. The battlefield's empty pixels stay in screen pixels.
+///
+/// @param state the match
+/// @param[in,out] x the pointer's column
+/// @param[in,out] y its row
+void map_scaled_pointer(Setup& state, int32_t& x, int32_t& y);
+
 /// Adds a device event to the recording of a network game.
 void record_input(const Setup& state, const MenuEvent& event);
 
@@ -3014,7 +3508,13 @@ void report_sight(Setup& state, std::ostream& out);
 /// @param[in,out] state the match
 void open_unit_info(Setup& state);
 
-/// Opens the diplomacy dialog in a network battle; any other battle has none.
+/// Tells whether this battle has a diplomacy dialog: a network battle, and a
+/// skirmish with teams.alliance-menu-all-game-types.
+/// @param state the match
+/// @return true when it has
+[[nodiscard]] bool diplomacy_opens(Setup& state);
+
+/// Opens the diplomacy dialog of a battle that has one (diplomacy_opens).
 /// @param[in,out] state the match; nothing changes while a network box is open
 void open_diplomacy(Setup& state);
 
@@ -3168,6 +3668,13 @@ std::string check_saved_mod(
     oa::data::save_bank::Bank& bank, const std::optional<oa::data::saves::SavedMod>& playing
 );
 
+/// Gives a match the profile it plays by: the rules of its standard hacks, and the record its
+/// saves keep.
+///
+/// @param[in,out] setup the match, before its definitions load
+/// @param profile the profile, or null for 4.0BB's rules
+void play_by_profile(Setup& setup, const oa::data::mod_profile::ModProfile* profile);
+
 /// The record a save keeps of the mod this run plays.
 ///
 /// @param profile the mod's profile, or null
@@ -3265,7 +3772,7 @@ struct WaveContext {
 
     /// The wave emitter a reference names.
     WaveEmitter& emitter(oa_ref32 ref) const {
-        auto& wave = state.waves.at(ref - wave_base - 1);
+        auto& wave = state.waves.at(ref - wave_base(state) - 1);
         if (!wave.list.calls)
             records::not_implemented("missing wave emitter");
         return wave;
@@ -3276,18 +3783,21 @@ struct WaveContext {
         sim::combat::RingHooks actions{};
         actions.context = this;
         actions.create = [](void* owner, uint32_t limit) -> oa_ref32 {
+            const auto& state = static_cast<WaveContext*>(owner)->state;
             auto& waves = static_cast<WaveContext*>(owner)->state.waves;
             const auto free = std::find_if(waves.begin(), waves.end(), [](const auto& wave) {
                 return !wave.list.calls;
             });
-            if (free == waves.end() || limit >= free->nodes.size())
+            if (free == waves.end())
                 records::not_implemented("wave emitter capacity");
+            if (limit >= free->nodes.size())
+                free->nodes.resize(static_cast<std::size_t>(limit) + 1);
             free->list = {};
             free->list.calls = static_cast<oa_ref32>(ModelEmitter::wave);
             free->list.cap = limit;
             free->store = {free->nodes, 0, 1};
             free->nodes.front().next = free->nodes.front().previous = free->list.sentinel;
-            return wave_base + static_cast<oa_ref32>(free - waves.begin() + 1);
+            return wave_base(state) + static_cast<oa_ref32>(free - waves.begin() + 1);
         };
         actions.emit = [](void* owner,
                           oa_ref32 ref,
@@ -3453,6 +3963,8 @@ struct BattleGesture {
 
     /// Resolves cursor and command questions from the same tables as the unit walk.
     explicit BattleGesture(Setup& setup) : state(setup) {
+        desktop.rules = state.rules_view();
+        desktop.full_map = state.battle_map && state.battle_map->expanded;
         world.plain_command_byte = left_click_orders(state) ? 1 : 0;
         world.sight_words = state.sight_words.data();
         world.sight_word_count = static_cast<uint32_t>(state.sight_words.size());
@@ -3470,6 +3982,7 @@ struct BattleGesture {
         world.tables.nodes = state.nodes.data();
         world.tables.node_count = static_cast<uint32_t>(state.nodes.size());
         commands.context = &state;
+        commands.rules = state.rules_view();
         commands.selected_weapon = chosen_spell;
         commands.behavior_ground = melee_query;
         commands.behavior_stone = stone_query;
@@ -3792,6 +4305,7 @@ struct BattleGesture {
                 );
         };
         int32_t point[] = {game.mouse_x, game.mouse_y};
+        snap_building_site(state);
         orders::issue_command_at_point(game, tables, point, collected, picker);
         tables.command_rect = nullptr;
     }
@@ -3864,6 +4378,8 @@ struct LiveBattle {
     ui::screens_options::BattleVisuals visuals{}; ///< likewise (set_battle_visuals)
     /// Standard hacks of the view (set_battle_hacks).
     oa::data::mod_profile::UiRules hacks{};
+    /// The profile this battle plays by, kept while it runs. Null plays by 4.0BB's rules.
+    std::shared_ptr<const oa::data::mod_profile::ModProfile> played_profile{};
     PicturePace* pace{};     ///< the window's pace, absent without one
     GroundPicture* ground{}; ///< shell choice, including changes accepted during play
     /// The renderer that drew the previous frame; empty before the first.
@@ -3889,6 +4405,23 @@ struct LiveBattle {
     };
 
     std::optional<ViewerClock> viewer{};
+
+    /// Who steps a battle nobody plays, such as Brain Lab's. Its ticks are
+    /// theirs to spend, and so is the seat whose view shows.
+    struct Watcher {
+        void* context{}; ///< passed to `step`
+        /// Plays the ticks the frame owes, none while the battle is held, and
+        /// leaves the desktop drawn. Returns false when the clock stopped.
+        ///
+        /// `fixed` counts one normal tick a frame.
+        bool (*step)(void* context, LiveBattle& battle, bool fixed){};
+        /// What the match's brains are seated with; it outlives the battle.
+        const BrainLabSeating* brains{};
+        /// The part of the next tick gone by, from 0 to 1.
+        double fraction{};
+    };
+
+    std::optional<Watcher> watcher{};
     std::ostringstream report{};
     std::unique_ptr<Setup> state{};
     /// The map, players and rules of a skirmish that came from a save, for Restart.
@@ -3931,5 +4464,10 @@ std::string stopped_battle(const Setup& state);
 bool assign_declared_side(
     int8_t& side, std::string_view description, const KingdomsSide* sides, int32_t count
 );
+
+/// Puts the standard hacks that act while a battle is on in effect in its match.
+/// @param[in,out] setup the battle's match
+/// @param hacks the hacks, with the player's own changes
+void take_view_hacks(Setup& setup, const oa::data::mod_profile::UiRules& hacks) noexcept;
 
 } // namespace oa::kingdoms::app

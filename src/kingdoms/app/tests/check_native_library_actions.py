@@ -169,8 +169,7 @@ def check_packages(player, kingdoms, user, device, folders):
 
     select_tab(player, "brains", device)
     select_row(player, device, BRAIN)
-    expect("Brain Lab offered", LIBRARY + "action.open-in-brain-lab" in listed(client),
-           not kingdoms)
+    expect("Brain Lab offered", LIBRARY + "action.open-in-brain-lab" in listed(client), True)
     activate(player, "action.use-by-default", device)
     expect("default marked", "Default" in listed(client)[LIBRARY + "status"]["text"], True)
     back(player, device)

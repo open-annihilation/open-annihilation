@@ -3,10 +3,12 @@
 
 // oa-tool check of a map pack, run in-process. A stand-in game holds rock1.
 // A made-up mod holds isle_rock. One pack fits both, one redefines rock1, and
-// one redefines isle_rock. With --data the same check runs against the
-// installed game and a section that game already defines.
+// one redefines isle_rock. A Kingdoms pack is checked against a stand-in
+// Kingdoms, with and without its expansion. With --data the same check runs
+// against the installed game and a section that game already defines.
 
 #include "command.hpp"
+#include "v2_bytes.hpp"
 
 #include "oa/app/package_install/origin.hpp"
 #include "oa/base/sha256.hpp"
@@ -603,6 +605,210 @@ void fixture_cases() {
     OA_CHECK(contains(help.out, "--mod"));
 }
 
+/// A Kingdoms terrain file of 2 by 2 cells that places one feature on terrain picture 7.
+std::vector<uint8_t> kingdoms_tnt(std::string_view feature) {
+    constexpr uint32_t side = 2;
+    constexpr uint32_t cells = side * side;
+    const std::size_t heights = tnt::layout::kingdoms_header_bytes;
+    const std::size_t grid = heights + cells;
+    const std::size_t names = grid + std::size_t{cells} * sizeof(uint16_t);
+    const std::size_t textures = names + tnt::layout::feature_record_bytes;
+    const std::size_t columns = textures + sizeof(uint32_t);
+    const std::size_t rows = columns + 1;
+    std::vector<uint8_t> bytes(rows + 1);
+    put32(bytes, 0, static_cast<uint32_t>(tnt::Version::kingdoms));
+    put32(bytes, 4, side);
+    put32(bytes, 8, side);
+    put32(bytes, 16, static_cast<uint32_t>(heights));
+    put32(bytes, 20, static_cast<uint32_t>(grid));
+    put32(bytes, 24, static_cast<uint32_t>(names));
+    put32(bytes, 28, 1);
+    put32(bytes, 32, static_cast<uint32_t>(textures));
+    put32(bytes, 36, static_cast<uint32_t>(columns));
+    put32(bytes, 40, static_cast<uint32_t>(rows));
+    for (std::size_t index = 0; index < feature.size(); ++index)
+        bytes[names + tnt::layout::feature_name_offset + index] =
+            static_cast<uint8_t>(feature[index]);
+    put32(bytes, textures, 7);
+    return bytes;
+}
+
+/// Packs a Kingdoms map for two players that places one feature.
+///
+/// @param starts how many start positions the map names
+/// @param expansion the pack requires The Iron Plague
+fs::path write_kingdoms_pack(
+    const Scratch& scratch,
+    std::string_view file_name,
+    std::string_view feature,
+    int starts,
+    bool expansion
+) {
+    map_pack::Manifest manifest = manifest_of(pack_id, map_stem, "features/none.tdf", ">= 0.0.1");
+    manifest.requires_base.clear();
+    manifest.supported_games = {"kingdoms"};
+    if (expansion)
+        manifest.required_expansions = {"iron-plague"};
+    const std::string base = "maps/" + std::string(map_stem);
+    manifest.maps.front().files = {base + ".ota", base + ".tnt"};
+    std::string ota = "[GlobalHeader]{[Map Data]{[specials]{";
+    for (int start = 1; start <= starts; ++start)
+        ota += "[s" + std::to_string(start) + "]{specialwhat=StartPos" + std::to_string(start) +
+               ";XPos=1;ZPos=1;}";
+    ota += "}}}\n";
+    const fs::path path = scratch.path / file_name;
+    write_zip(
+        path,
+        {{"oamap.yaml", bytes_of(map_pack::write_manifest(manifest))},
+         {base + ".ota", bytes_of(ota)},
+         {base + ".tnt", kingdoms_tnt(feature)}}
+    );
+    return path;
+}
+
+/// Writes one archive of a Kingdoms install.
+void write_kingdoms_archive(const fs::path& path, std::vector<oa::hpi_test::V2File> files) {
+    write_bytes(path, oa::hpi_test::write_v2(files).bytes);
+}
+
+/// Checks one Kingdoms pack and returns the report.
+std::optional<json::Json>
+kingdoms_report(const fs::path& pack, const fs::path& game, bool accepted) {
+    const Captured checked = run({"check", pack.string(), "--game-dir", game.string(), "--json"});
+    expect_status(checked, accepted ? oa::tool::exit_done : oa::tool::exit_failed);
+    return parsed_object(checked);
+}
+
+/// Expects a report's first problem.
+void expect_problem(const std::optional<json::Json>& report, std::string_view sentence) {
+    const json::Json* problems = report ? member(*report, "problems") : nullptr;
+    OA_CHECK(problems != nullptr && !problems->elements().empty());
+    if (problems != nullptr && !problems->elements().empty()) {
+        const std::string found = text_of(&problems->elements().front());
+        if (!contains(found, sentence))
+            std::fprintf(stderr, "problem: %s\n", found.c_str());
+        OA_CHECK(contains(found, sentence));
+    }
+}
+
+/// Packs a Kingdoms campaign of one mission that places one feature.
+///
+/// @param mod the id of the mod the campaign needs; empty for none
+fs::path write_campaign_pack(
+    const Scratch& scratch,
+    std::string_view file_name,
+    std::string_view feature,
+    std::string_view mod
+) {
+    map_pack::Manifest manifest = manifest_of(pack_id, map_stem, "features/none.tdf", ">= 0.0.1");
+    manifest.requires_base.clear();
+    manifest.supported_games = {"kingdoms"};
+    manifest.maps.clear();
+    manifest.requires_mod.id = std::string(mod);
+    map_pack::Mission gate;
+    gate.stem = "Gate";
+    gate.title = "The Gate";
+    gate.side = "Taros";
+    gate.difficulty = map_pack::Difficulty::hard;
+    gate.files = {"missions/Gate.ota", "missions/Gate.tnt"};
+    map_pack::Campaign campaign;
+    campaign.title = "The Long Road";
+    campaign.missions = {gate};
+    manifest.campaign = campaign;
+    const fs::path path = scratch.path / file_name;
+    write_zip(
+        path,
+        {{"oamap.yaml", bytes_of(map_pack::write_manifest(manifest))},
+         {"missions/Gate.ota", bytes_of("[GlobalHeader]{[Map Data]{}}\n")},
+         {"missions/Gate.tnt", kingdoms_tnt(feature)}}
+    );
+    return path;
+}
+
+/// A campaign is checked as one and reported with its missions. One that does
+/// not fit the game alone is refused, unless it names the mod it is played with.
+void campaign_cases(const Scratch& scratch, const fs::path& game) {
+    const auto fits = [](const std::optional<json::Json>& report) {
+        const json::Json* campaign = report ? member(*report, "campaign") : nullptr;
+        const json::Json* compatible =
+            campaign != nullptr ? member(*campaign, "compatible") : nullptr;
+        const json::Json* row = compatible != nullptr ? member(*compatible, "kingdoms") : nullptr;
+        OA_CHECK(row != nullptr && member(*report, "maps") == nullptr);
+        return row != nullptr && row->boolean().value_or(false);
+    };
+    const auto report =
+        kingdoms_report(write_campaign_pack(scratch, "road.oamap", "rock1", {}), game, true);
+    OA_CHECK(fits(report));
+    const json::Json* campaign = report ? member(*report, "campaign") : nullptr;
+    const json::Json* missions = campaign != nullptr ? member(*campaign, "missions") : nullptr;
+    OA_CHECK(missions != nullptr && missions->elements().size() == 1);
+    if (missions != nullptr && missions->elements().size() == 1) {
+        const json::Json& gate = missions->elements().front();
+        OA_CHECK(text_of(member(gate, "title")) == "The Gate");
+        OA_CHECK(text_of(member(gate, "side")) == "Taros");
+        OA_CHECK(text_of(member(gate, "difficulty")) == "hard");
+    }
+    expect_problem(
+        kingdoms_report(write_campaign_pack(scratch, "lost.oamap", "rock9", {}), game, false),
+        "does not fit kingdoms"
+    );
+    OA_CHECK(!fits(kingdoms_report(
+        write_campaign_pack(scratch, "mod.oamap", "rock9", "road-units"), game, true
+    )));
+}
+
+/// Kingdoms packs against a stand-in Kingdoms whose expansion adds one feature.
+void kingdoms_cases() {
+    Scratch scratch;
+    const fs::path game = scratch.path / "kingdoms";
+    write_kingdoms_archive(
+        game / "data.hpi",
+        {{"features/base.tdf", bytes_of(section_of("rock1"))},
+         {"terrain/00000007.jpg", {1, 2, 3, 4}}}
+    );
+    const fs::path plain = write_kingdoms_pack(scratch, "plain.oamap", "rock1", 2, false);
+    const fs::path plague = write_kingdoms_pack(scratch, "plague.oamap", "rock2", 2, true);
+
+    // Without the expansion there is one row, and a pack that needs it is refused.
+    if (const auto report = kingdoms_report(plain, game, true))
+        expect_compatible(*report, {{"kingdoms", true}});
+    expect_problem(kingdoms_report(plague, game, false), "requires iron-plague");
+
+    write_kingdoms_archive(
+        game / "IPData.hpi", {{"features/plague.tdf", bytes_of(section_of("rock2"))}}
+    );
+    write_kingdoms_archive(game / "IPMissions.hpi", {{"missions/one.txt", {1}}});
+    if (const auto report = kingdoms_report(plain, game, true))
+        expect_compatible(*report, {{"kingdoms", true}, {"kingdoms+iron-plague", true}});
+    if (const auto report = kingdoms_report(plague, game, true))
+        expect_compatible(*report, {{"kingdoms", false}, {"kingdoms+iron-plague", true}});
+
+    // The same map without the requirement does not fit the plain game.
+    const fs::path unsaid = write_kingdoms_pack(scratch, "unsaid.oamap", "rock2", 2, false);
+    expect_problem(
+        kingdoms_report(unsaid, game, false),
+        "isle_of_ashes@archipelago does not fit kingdoms: Complete: 'rock2' is used in the TNT"
+    );
+    const fs::path crowded = write_kingdoms_pack(scratch, "crowded.oamap", "rock1", 1, false);
+    expect_problem(
+        kingdoms_report(crowded, game, false), "is for 2 players and has start positions for 1"
+    );
+
+    campaign_cases(scratch, game);
+
+    // Total Annihilation's folder is not the pack's game, and no mod is a target.
+    expect_problem(kingdoms_report(plain, write_game(scratch), false), "does not hold it");
+    const Captured modded = run(
+        {"check",
+         plain.string(),
+         "--game-dir",
+         game.string(),
+         "--mod",
+         write_mod(scratch, "example-mod", false).string()}
+    );
+    expect_status(modded, oa::tool::exit_failed);
+}
+
 /// A map that defines DragonsTeeth does not fit the installed base game.
 void installed_case() {
     const fs::path game = oa::test::require_game_directory("a map pack checked against the game");
@@ -647,9 +853,11 @@ void installed_case() {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (oa::test::game_data_requested(argc, argv))
+    if (oa::test::game_data_requested(argc, argv)) {
         installed_case();
-    else
+    } else {
         fixture_cases();
+        kingdoms_cases();
+    }
     return oa::test::check_exit_status();
 }

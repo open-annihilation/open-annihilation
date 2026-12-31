@@ -232,8 +232,7 @@ void paint(
     }
 }
 
-/// Scales a picture so its longer side is `side`, by nearest neighbour,
-/// then centres it on a black square of that side.
+/// Scales a picture so its longer side is `side`, by nearest neighbour.
 ///
 /// @param file the picture's bytes
 /// @param side the longer side of the result, in pixels
@@ -289,7 +288,7 @@ bool decode_png(std::span<const uint8_t> file, int32_t side, Thumbnail* thumbnai
             );
         }
     }
-    *thumbnail = in_square(std::move(decoded), side);
+    *thumbnail = std::move(decoded);
     return true;
 }
 
@@ -312,10 +311,20 @@ Outcome decode_one(
     } else if (host.read_file == nullptr || !host.read_file(host.context, request.file, &bytes)) {
         return Outcome::failed;
     }
-    return decode_png(bytes, side, thumbnail) ? Outcome::decoded : Outcome::failed;
+    if (!decode_png(bytes, side, thumbnail))
+        return Outcome::failed;
+    *thumbnail = in_square(std::move(*thumbnail), side);
+    return Outcome::decoded;
 }
 
 } // namespace
+
+std::optional<Thumbnail> decode_picture(std::span<const uint8_t> file, int32_t side) {
+    Thumbnail picture;
+    if (!decode_png(file, std::clamp(side, int32_t{1}, most_side), &picture))
+        return std::nullopt;
+    return picture;
+}
 
 PreviewCache::PreviewCache(std::size_t most_entries, int32_t side)
     : most_entries_(most_entries), side_(std::clamp(side, int32_t{1}, most_side)) {

@@ -50,6 +50,15 @@ void recorder_take_and_base_commands_parse() {
     OA_CHECK(
         line.command == RecorderCommand::stop_give && recorder_arguments_name(line, "bravo", 5)
     );
+    // A take names its player with the whole rest of the line, quoted or not.
+    line = parse_recorder_command("<Alpha> .take  \"Old  Bravo\" ");
+    OA_CHECK(recorder_arguments_as_name(line) == "Old  Bravo");
+    OA_CHECK(recorder_arguments_as_name(parse_recorder_command(".take old bravo")) == "old bravo");
+    OA_CHECK(recorder_arguments_as_name(parse_recorder_command(".take")).empty());
+    OA_CHECK(recorder_name_match("old  bravo", "Old  Bravo", 16) == RecorderNameMatch::whole);
+    OA_CHECK(recorder_name_match("OLD", "Old  Bravo", 16) == RecorderNameMatch::start);
+    OA_CHECK(recorder_name_match("Bravo", "Old  Bravo", 16) == RecorderNameMatch::none);
+    OA_CHECK(recorder_name_match("", "Bravo", 16) == RecorderNameMatch::none);
     OA_CHECK(parse_recorder_command(".TAKECMD").command == RecorderCommand::take_commander);
     OA_CHECK(parse_recorder_command(".take").command == RecorderCommand::take);
     OA_CHECK(!recorder_command_host_only(RecorderCommand::do_base));

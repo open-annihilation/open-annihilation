@@ -32,6 +32,8 @@ struct InstalledMutator {
     std::string registry{};                  ///< a catalogue origin's registry; empty otherwise
     std::string catalogue_id{};              ///< a catalogue origin's package key; empty otherwise
     int64_t release{};                       ///< a catalogue origin's release; 0 otherwise
+    /// The base games a catalogue origin's record names; empty when it names none.
+    std::vector<std::string> supported_games{};
 };
 
 /// What a Mutators folder holds, and the folders that could not be listed.

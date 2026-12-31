@@ -217,8 +217,8 @@ own default, Resume, wherever the frame is.
 Each button answers the letter it underlines, and no other. On the pages of
 Options the letters differ: Cancel is A on Sound and Visuals and C on
 Interface, where OK is K. The right mouse button presses a button as the
-left one does. The wheel does nothing in these menus, and the battle behind
-them keeps its view.
+left one does. The wheel moves the slider or list under the pointer, and the
+battle behind the menu keeps its view.
 
 Tab and Shift+Tab move through the game menu and the options it opens, and
 show the focus ring. The first item is already focused, with no ring, and
@@ -608,6 +608,23 @@ selection. That includes the list of saved games, a new campaign's lists
 and the map list. While you type a saved game's name, Left, Right, Home
 and End stay with the name, as they always have, and every letter goes to
 the name wherever the ring is.
+
+The mouse wheel works in the menus of both games. 3.1c's do not answer it.
+In Total Annihilation's menus, and on the panels over a paused battle:
+
+- Over a list with a scroll bar, or over that bar, each notch scrolls the
+  list three rows. The row you picked stays picked.
+- Over a slider each notch moves it one step. Turning the wheel away from
+  you raises a slider that lies across and moves an upright one up.
+- Over a list whose rows all fit, a grayed slider or anything else, nothing
+  scrolls. On Select Map and Any Mission such a turn picks the next map or
+  mission instead, except over Any Mission's list of campaigns.
+
+While a mouse button is held the wheel does nothing.
+
+![The map list in both games after seven notches of the mouse wheel over it: Total Annihilation 3.1c on the left still shows the list as it opened, from Metal Heck; Open Annihilation on the right shows it 21 rows further on, from Sail Away, with the same map's picture beside it.](images/controls/menu-wheel.png)
+
+*Seven notches of the wheel over the same list: 3.1c does not answer. In Open Annihilation the list has moved 21 rows, and Metal Heck is still the map selected.*
 
 In both games, click or tap the screen to skip a film, including the
 credits. You can also press Escape, Enter, Space, Tab, Backspace or any

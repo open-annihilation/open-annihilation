@@ -2095,6 +2095,32 @@ void kingdoms_discovery_stamps_and_key() {
     );
 }
 
+/// An archive without a signature mounts from a folder the plan names, and from no other.
+void kingdoms_unsigned_folder() {
+    TempDir dir;
+    const auto game = dir.path() / "game";
+    const auto mod = dir.path() / "mod";
+    fs::create_directories(game);
+    fs::create_directories(mod);
+    dir.write("game/Kingdoms.key", Bytes(kTestKey, kTestKey + sizeof kTestKey));
+    const oa::hpi_test::V2File own[] = {v2_file("units/own.fbi", "own", false, 1)};
+    const oa::hpi_test::V2File added[] = {v2_file("units/added.fbi", "added", false, 1)};
+    dir.write("game/own.hpi", oa::hpi_test::write_v2(own).bytes);
+    dir.write("mod/added.hpi", oa::hpi_test::write_v2(added).bytes);
+    for (const bool named : {false, true}) {
+        oa::AssetStore store(std::vector<fs::path>{mod, game});
+        auto plan = oa::kingdoms_discovery_plan();
+        if (named)
+            plan.unsigned_folders.push_back(mod);
+        (void)store.discover(plan);
+        check(
+            store.read_if_present("units/added.fbi").has_value() == named,
+            "only a named folder's archive mounts without a signature"
+        );
+        check(!store.read_if_present("units/own.fbi"), "the other folder is still checked");
+    }
+}
+
 void kingdoms_loose_startup_and_signed_listing() {
     TempDir dir;
     const auto root = dir.path() / "game";
@@ -2355,6 +2381,7 @@ int main(int argc, char** argv) {
         kingdoms_listing_folds_names_to_lower_case();
         hpi_v2_refuses_malformed();
         kingdoms_discovery_stamps_and_key();
+        kingdoms_unsigned_folder();
         kingdoms_loose_startup_and_signed_listing();
         kingdoms_mod_folder_layers_loose_files();
         kingdoms_one_lookup();

@@ -11,6 +11,7 @@
 #include <iostream>
 #include <source_location>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace gui = oa::ui::gui_layout;
@@ -404,6 +405,99 @@ void test_layout_scrolls() {
     expect(!slider->bar.active && layout.gadgets[3].common.active == 0, "rows that fit hide it");
 }
 
+/// Returns a wheel layout: a list of 20 rows at 0, 0 with its bar to the
+/// right, a value's bar across below them and a value's bar down beside it.
+gui::Layout wheel_layout() {
+    gui::Layout layout;
+    layout.gadgets.resize(5);
+    const auto place = [&layout](
+                           std::size_t index,
+                           gui::GadgetType type,
+                           uint8_t group,
+                           int16_t x,
+                           int16_t y,
+                           int16_t width,
+                           int16_t height
+                       ) {
+        auto& common = layout.gadgets[index].common;
+        common.type = type;
+        common.association = group;
+        common.x = x;
+        common.y = y;
+        common.width = width;
+        common.height = height;
+        common.active = 1;
+    };
+    place(0, gui::GadgetType::panel, 0, 0, 0, 400, 400);
+    place(1, gui::GadgetType::list_box, 1, 0, 0, 100, 102);
+    // As the game's own menus have it: nothing in the file marks a list of text.
+    layout.gadgets[1].common.attributes = 1;
+    layout.gadgets[1].fields = gui::ListBoxFields{};
+    place(2, gui::GadgetType::scroll_bar, 1, 100, 0, 16, 102);
+    layout.gadgets[2].fields = gui::ScrollBarFields{};
+    place(3, gui::GadgetType::scroll_bar, 2, 0, 150, 200, 16);
+    layout.gadgets[3].common.attributes = static_cast<int32_t>(gui::attribute::horizontal);
+    layout.gadgets[3].fields = gui::ScrollBarFields{};
+    place(4, gui::GadgetType::scroll_bar, 3, 300, 150, 16, 100);
+    gui::ScrollBarFields down;
+    down.range = 50;
+    layout.gadgets[4].fields = down;
+    return layout;
+}
+
+// The wheel over a list, its bar and values' bars, and where it does nothing.
+void test_wheel() {
+    const auto art = slider_gaf();
+    auto layout = wheel_layout();
+    auto scrolls = renderer::bind_layout_scrolls(layout, renderer::scroll_art(nullptr, art), 9);
+    renderer::fill_layout_list(scrolls, layout, 1, 20);
+    renderer::select_layout_list_row(scrolls, layout, 1, 1);
+    const auto& list = renderer::find_layout_list(scrolls, 1)->list;
+    const auto& list_bar = renderer::find_layout_bar(scrolls, 2)->bar;
+
+    auto turned = renderer::wheel_layout_scrolls(scrolls, layout, 50, 50, -1);
+    expect(turned.taken && turned.changed == -1, "a list answers the wheel itself");
+    expect(list.first == 3 && list.selection == 1, "three rows a notch, the selection kept");
+    expect(list_bar.knob > 0, "the list's bar follows");
+    turned = renderer::wheel_layout_scrolls(scrolls, layout, 108, 50, 1);
+    expect(turned.taken && list.first == 0 && list_bar.knob == 0, "its bar turns the list back");
+    turned = renderer::wheel_layout_scrolls(scrolls, layout, 108, 5, -100);
+    expect(turned.taken && list.first == list.last_first, "its arrow too, no further than the end");
+
+    auto& across = renderer::find_layout_bar(scrolls, 3)->bar;
+    turned = renderer::wheel_layout_scrolls(scrolls, layout, 100, 155, 2);
+    expect(turned.changed == 3 && across.knob == 2, "away from the player raises a bar across");
+    turned = renderer::wheel_layout_scrolls(scrolls, layout, 100, 155, -5);
+    expect(turned.changed == 3 && across.knob == 0, "and toward the player lowers it to its start");
+    turned = renderer::wheel_layout_scrolls(scrolls, layout, 100, 155, -1);
+    expect(turned.taken && turned.changed == -1, "a knob at its end moves nothing");
+    const auto& down = renderer::find_layout_bar(scrolls, 4)->bar;
+    turned = renderer::wheel_layout_scrolls(scrolls, layout, 305, 200, -4);
+    expect(turned.changed == 4 && down.knob == 4, "toward the player moves a bar down");
+
+    expect(!renderer::wheel_layout_scrolls(scrolls, layout, 350, 350, 1).taken, "nothing there");
+    across.grayed = true;
+    expect(!renderer::wheel_layout_scrolls(scrolls, layout, 100, 155, 1).taken, "a grayed bar");
+    across.grayed = false;
+    std::ignore = renderer::press_layout_scrolls(scrolls, layout, 100, 155);
+    expect(!renderer::wheel_layout_scrolls(scrolls, layout, 50, 50, 1).taken, "while one is held");
+    std::ignore = renderer::release_layout_scrolls(scrolls, layout, 100, 155);
+    // A gadget over the list, and a list without rows.
+    gui::Gadget cover = layout.gadgets[1];
+    cover.common.type = gui::GadgetType::button;
+    layout.gadgets.push_back(cover);
+    expect(!renderer::wheel_layout_scrolls(scrolls, layout, 50, 50, 1).taken, "under a button");
+    expect(!renderer::layout_list_at(scrolls, layout, 50, 50), "a button hides the list");
+    layout.gadgets.pop_back();
+    renderer::fill_layout_list(scrolls, layout, 1, 0);
+    expect(!renderer::wheel_layout_scrolls(scrolls, layout, 50, 50, 1).taken, "without rows");
+    // Two rows fit: the wheel has nothing to scroll, and the list is still there.
+    renderer::fill_layout_list(scrolls, layout, 1, 2);
+    expect(!renderer::wheel_layout_scrolls(scrolls, layout, 50, 50, 1).taken, "rows that fit");
+    expect(renderer::layout_list_at(scrolls, layout, 50, 50) == 1, "the list under the pointer");
+    expect(!renderer::layout_list_at(scrolls, layout, 350, 350), "no list there");
+}
+
 } // namespace
 
 int main() {
@@ -411,6 +505,7 @@ int main() {
     test_drawing();
     test_grayed();
     test_layout_scrolls();
+    test_wheel();
     if (failures != 0) {
         std::cerr << failures << " scroll bar drawing check(s) failed\n";
         return 1;

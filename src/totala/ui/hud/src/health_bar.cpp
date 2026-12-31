@@ -3,6 +3,8 @@
 
 #include "oa/ui/hud/health_bar.hpp"
 
+#include "oa/present/drawing/health_shade.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -16,14 +18,21 @@ bool viewpoint_owns(const World& world, const Unit& unit) noexcept {
 }
 
 /// Returns the UI colour slot of a five-colour bar's fill.
-int32_t five_colour_slot(uint32_t percent) noexcept {
-    if (percent >= 80)
+int32_t five_colour_slot(present::drawing::HealthShade shade) noexcept {
+    using present::drawing::HealthShade;
+    switch (shade) {
+    case HealthShade::high:
         return kHealthHighColor;
-    if (percent >= 60)
+    case HealthShade::good:
         return kHealthGoodColor;
-    if (percent >= 40)
+    case HealthShade::middle:
         return kHealthMidColor;
-    return percent >= 20 ? kHealthPoorColor : kHealthFailingColor;
+    case HealthShade::poor:
+        return kHealthPoorColor;
+    case HealthShade::failing:
+        break;
+    }
+    return kHealthFailingColor;
 }
 
 } // namespace
@@ -104,7 +113,9 @@ bool unit_health_bar(
     const auto third = def.max_damage / 3u;
     int32_t slot = kHealthLowColor;
     if (five_colours)
-        slot = five_colour_slot(static_cast<uint32_t>(health) * 100u / def.max_damage);
+        slot = five_colour_slot(
+            present::drawing::health_shade(static_cast<uint32_t>(health), def.max_damage)
+        );
     else if (health > static_cast<int32_t>(third * 2u))
         slot = kHealthHighColor;
     else if (health > static_cast<int32_t>(third))

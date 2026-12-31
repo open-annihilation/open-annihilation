@@ -348,6 +348,16 @@ void test_text() {
         OA_CHECK(install::origin_text(*parsed) == catalogue_text);
     }
 
+    // A mutator's record ends with the games its catalogue entry names.
+    install::Origin games = catalogue;
+    games.supported_games = {"kingdoms", "totala"};
+    const std::string games_text = catalogue_text + "supported-games: [kingdoms, totala]\n";
+    OA_CHECK(install::origin_text(games) == games_text);
+    const auto parsed_games = install::parse_origin(bytes_of(games_text));
+    OA_CHECK(parsed_games && parsed_games->supported_games == games.supported_games);
+    OA_CHECK(!install::parse_origin(bytes_of(catalogue_text + "supported-games: []\n")));
+    OA_CHECK(!install::parse_origin(bytes_of(catalogue_text + "supported-games: kingdoms\n")));
+
     install::Origin file = file_origin();
     file.sha256 = catalogue.sha256;
     const std::string file_text = expected_text(file, hash);

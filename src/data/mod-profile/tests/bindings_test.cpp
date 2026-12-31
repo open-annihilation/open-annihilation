@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The registry and the records agree: every parameter, hack, value and data
+// Each game's registry and the records agree: every parameter, hack, value and data
 // key of the registry is bound to exactly one record field; every field can
 // hold every value its parameter allows; every field starts at its
 // parameter's 3.1c baseline, so a default-constructed profile is 3.1c; and
@@ -11,9 +11,11 @@
 #include "oa/data/mod_profile/bindings.hpp"
 #include "oa/test/check.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <limits>
 #include <map>
+#include <span>
 #include <string>
 #include <type_traits>
 
@@ -80,6 +82,7 @@ bool fits(const ValueSpec& spec, ValueType type) {
 
 /// Checks each binding and counts how often each meaning is bound.
 struct Checker {
+    const registry::Registry& rules;
     std::map<std::string, int> bound{};
 
     /// Checks a field against its spec and its baseline.
@@ -93,7 +96,7 @@ struct Checker {
             OA_CHECK(!"field fits its parameter");
         }
         Field baseline{};
-        if (!assign_field(spec, registry::literal_value(spec.baseline), baseline) ||
+        if (!assign_field(spec, registry::literal_value(spec.baseline, rules), baseline) ||
             !(baseline == field)) {
             std::fprintf(stderr, "%s: the field does not start at its baseline\n", name.c_str());
             OA_CHECK(!"field starts at its baseline");
@@ -102,7 +105,7 @@ struct Checker {
 
     template <class Field>
     void value(std::string_view id, const Field& field) {
-        const auto* entry = registry::find_entry(id);
+        const auto* entry = registry::find_entry(id, rules);
         OA_CHECK(entry != nullptr);
         if (entry != nullptr)
             check(std::string{id}, entry->value, field);
@@ -115,7 +118,7 @@ struct Checker {
 
     template <class Field>
     void parameter(std::string_view id, std::string_view name, const Field& field) {
-        const auto* entry = registry::find_entry(id);
+        const auto* entry = registry::find_entry(id, rules);
         const int index = entry != nullptr ? registry::find_parameter(*entry, name) : -1;
         OA_CHECK(index >= 0);
         if (index >= 0)
@@ -132,12 +135,10 @@ struct Checker {
     }
 };
 
-void test_bindings() {
-    const ModProfile profile{};
-    Checker checker{};
-    visit_bindings(checker, profile);
+/// Every meaning of one game's registry was bound once, and nothing else was.
+void check_bound_once(const Checker& checker) {
     size_t expected = 0;
-    for (const auto& entry : registry::table().entries) {
+    for (const auto& entry : checker.rules.entries) {
         std::vector<std::string> names;
         switch (entry.kind) {
         case registry::EntryKind::identity:
@@ -170,6 +171,52 @@ void test_bindings() {
     OA_CHECK(checker.bound.size() == expected);
 }
 
+/// The rules of 4.0BB: a patrolling builder there repairs and helps, and clears nothing, and one
+/// whose site is blocked asks 30 times. The numbers of the hacks that are off are its own too.
+oa::data::match_rules::MatchRules kingdoms_rules() {
+    namespace rules = oa::data::match_rules;
+    rules::MatchRules base{};
+    auto& patrol = base.orders.con_patrol_guard_options;
+    patrol.patrol_hold_position = rules::OrdersConPatrolGuardOptionsPatrolHoldPosition::assist_only;
+    patrol.patrol_maneuver = rules::OrdersConPatrolGuardOptionsPatrolManeuver::assist_only;
+    patrol.patrol_roam = rules::OrdersConPatrolGuardOptionsPatrolRoam::assist_only;
+    base.orders.build_site_kickout.retry_limit = 30;
+    base.ai.income_multipliers.production = {1.0, 1.0, 1.0};
+    base.ai.builder_withhold_threshold.builders = 1500;
+    base.ai.attack_wave_size.units = 1;
+    base.ai.patrol_group_size.units = 1;
+    base.repair.rate.mode = rules::RepairRateMode::exact_remainder;
+    base.veterancy.model.damage_taken_per_level = 10;
+    base.veterancy.model.damage_dealt_per_level = 10;
+    base.veterancy.model.damage_taken_cap = 10;
+    base.veterancy.model.damage_dealt_cap = 10;
+    base.console.atm_amount.amount = 1e15;
+    return base;
+}
+
+void test_bindings() {
+    const ModProfile profile{};
+    Checker annihilation{registry::table()};
+    visit_bindings(annihilation, profile);
+    check_bound_once(annihilation);
+    // A Kingdoms profile that changes nothing holds 4.0BB's values.
+    ResolveOptions options{};
+    options.game = kingdoms_base_game_id;
+    const std::string text = base_game_profile_text(kingdoms_base_game_id);
+    const std::span<const uint8_t> bytes{
+        reinterpret_cast<const uint8_t*>(text.data()), text.size()
+    };
+    const ResolveResult plain = resolve_profile(bytes, "plain", options);
+    OA_CHECK(plain.resolution && plain.resolution->profile.kingdoms);
+    if (!plain.resolution || !plain.resolution->profile.kingdoms)
+        return;
+    Checker kingdoms{registry::registry_for(kingdoms_base_game_id)};
+    visit_kingdoms_bindings(kingdoms, plain.resolution->profile);
+    check_bound_once(kingdoms);
+    OA_CHECK(plain.resolution->profile.rules == kingdoms_rules());
+    OA_CHECK(plain.resolution->profile.ui == ModProfile{}.ui);
+}
+
 void test_script_extensions() {
     // Each script extension of the registry has its value in ScriptExtension.
     size_t count = 0;
@@ -188,26 +235,31 @@ void test_script_extensions() {
 /// @param spec the spec
 /// @param literal the literal
 /// @param where what the literal is, for a failure
-void check_literal(const ValueSpec& spec, uint16_t literal, const std::string& where) {
+/// @param table the registry that owns the literal
+void check_literal(
+    const ValueSpec& spec,
+    uint16_t literal,
+    const std::string& where,
+    const registry::Registry& table
+) {
     Value normal{};
     if (auto problem =
-            registry::check_value(spec, registry::literal_value(literal), where, normal)) {
+            registry::check_value(spec, registry::literal_value(literal, table), where, normal)) {
         std::fprintf(stderr, "%s: %s\n", problem->path.c_str(), problem->message.c_str());
         OA_CHECK(!"registry value passes its own check");
     }
 }
 
-void test_registry_consistency() {
-    const auto& table = registry::table();
+void test_registry_consistency(const registry::Registry& table) {
     for (const auto& entry : table.entries) {
         const std::string id{entry.id};
         if (entry.value.baseline != registry::no_literal)
-            check_literal(entry.value, entry.value.baseline, id + " baseline");
+            check_literal(entry.value, entry.value.baseline, id + " baseline", table);
         const auto parameters = registry::parameters_of(entry);
         for (const auto& parameter : parameters) {
             const std::string where = id + "." + std::string{parameter.name};
-            check_literal(parameter.value, parameter.value.baseline, where + " baseline");
-            check_literal(parameter.value, parameter.default_value, where + " default");
+            check_literal(parameter.value, parameter.value.baseline, where + " baseline", table);
+            check_literal(parameter.value, parameter.default_value, where + " default", table);
             OA_CHECK(
                 parameter.setting_source == registry::SettingSource::none ||
                 parameter.adjustable != registry::Adjustable::fixed
@@ -220,13 +272,14 @@ void test_registry_consistency() {
                 check_literal(
                     parameters[value.parameter].value,
                     value.literal,
-                    id + " preset " + std::string{preset.name}
+                    id + " preset " + std::string{preset.name},
+                    table
                 );
                 // The baseline preset holds exactly the baselines.
                 if (preset.name == "baseline")
                     OA_CHECK(values_equal(
-                        registry::literal_value(value.literal),
-                        registry::literal_value(parameters[value.parameter].value.baseline)
+                        registry::literal_value(value.literal, table),
+                        registry::literal_value(parameters[value.parameter].value.baseline, table)
                     ));
             }
         }
@@ -242,6 +295,7 @@ void test_registry_consistency() {
 int main() {
     test_bindings();
     test_script_extensions();
-    test_registry_consistency();
+    for (const auto& game : base_games)
+        test_registry_consistency(registry::registry_for(game.id));
     return oa::test::check_exit_status();
 }

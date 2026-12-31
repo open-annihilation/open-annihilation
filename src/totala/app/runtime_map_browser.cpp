@@ -21,7 +21,7 @@
 #include "map_packs.hpp"
 #include "oa_layer.hpp"
 
-#include "oa/app/brain_lab_setup.hpp"
+#include "oa/app/brain_lab/setup.hpp"
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/pictures.hpp"
 #include "oa/app/content/service.hpp"
@@ -29,6 +29,8 @@
 #include "oa/app/game_files/game_directory.hpp"
 #include "oa/app/package_install/origin.hpp"
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/formats/hpi.hpp"
@@ -1051,7 +1053,7 @@ struct Runtime::MapBrowserScreen final : LayerScreen {
         if (model_.opener == mb::Browser::Opener::battle_room)
             return mp::multiplayer_offer_map(map_name.c_str());
         if (model_.opener == mb::Browser::Opener::brain_lab) {
-            runtime_.choose_brain_lab_map(map_name);
+            runtime_.brain_lab().choose_map(map_name);
             return true;
         }
         Runtime& game = runtime_;

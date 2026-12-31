@@ -8,6 +8,8 @@
 
 #include "oa/kingdoms/netgame/launch.hpp"
 
+#include <algorithm>
+
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
@@ -98,7 +100,7 @@ bool open_panel(
         if (!runtime.lan) {
             runtime.lan = new_room(runtime, false);
             runtime.lan->set_loadout(
-                runtime.profile.get(), runtime.mutators, runtime.mutators_folder
+                runtime.played_profile.get(), runtime.mutators, runtime.mutators_folder
             );
         }
         if (const auto given = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS"))
@@ -163,6 +165,7 @@ void close_panel(Runtime& runtime) {
         runtime.sound->prepare_menu();
     if (runtime.in_setup || runtime.in_multiplayer || runtime.story) {
         runtime.story.reset();
+        close_campaign_packs(runtime);
         runtime.in_setup = false;
         runtime.playable_sides.clear();
         runtime.lan_background.reset();

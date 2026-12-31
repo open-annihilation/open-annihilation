@@ -10,6 +10,7 @@
 #include "oa/kingdoms/ui/gui/text_handler.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/kingdoms/ui/text/startup.hpp"
+#include "oa/ui/message_log.hpp"
 
 namespace oa::kingdoms::ui::hud {
 
@@ -67,6 +68,20 @@ struct MessageDrawHooks {
     int32_t (*font_slot)(void* context){};
 };
 
+/// Where Kingdoms draws its messages.
+struct MessageLog {
+    oa::ui::display_layout::Rect area{};    ///< the battlefield beside the panels
+    oa::ui::display_layout::Point corner{}; ///< the first row's logo
+    int32_t step{};                         ///< from one row to the next
+};
+
+/// Returns where Kingdoms draws its messages.
+///
+/// @param view_width width of the picture in pixels, its side panel included
+/// @param view_height height of the picture in pixels, its bottom bar included
+/// @return the battlefield, the first row's place and the step between rows
+[[nodiscard]] MessageLog kingdoms_message_log(int32_t view_width, int32_t view_height) noexcept;
+
 /// Draws recent messages from oldest to newest without changing the ring.
 ///
 /// @param game match with valid ring cursors and sender seats
@@ -74,13 +89,16 @@ struct MessageDrawHooks {
 /// @param show_all whether to include messages other than kind eight
 /// @param view_width width of the battle view in pixels
 /// @param hooks display lock, sender pictures and font selection
+/// @param place where a part of the log is drawn (ui.chat-layout), its corner given for the
+///     first row's logo; null draws the whole log where Kingdoms does
 /// @quirk Hidden entries still count towards the limit. Empty lines take no space.
 void ui_hud_draw_messages(
     const KingdomsGame& game,
     int32_t limit,
     bool show_all,
     int32_t view_width,
-    const MessageDrawHooks& hooks
+    const MessageDrawHooks& hooks,
+    const oa::ui::message_log::MessageLogPlace* place = nullptr
 );
 
 /// Language and console services. A missing call ends the program when needed.

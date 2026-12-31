@@ -75,6 +75,8 @@ hacks:
   network.lag-guard: 250
   network.commander-start-sync: true
   network.commander-start-state: true
+  network.identity-digest: true
+  network.version-reports: true
   network.packet-encryption: true
   network.preserve-remote-player-colour: true
   network.session-desc-clear: true
@@ -83,7 +85,9 @@ hacks:
   sharing.recorder-take-give: true
   sharing.take-election: 30
   recorder.ta-demo-recorder: true
+  recorder.outdated-recorder-notice: true
   recorder.ten-player-replay: allied-fake-player
+  ui.remote-health-sync: true
 )";
 
 void every_rule_maps() {
@@ -99,10 +103,13 @@ void every_rule_maps() {
     CHECK(rules.integrity_check == ng::IntegrityCheck::periodic_challenge);
     CHECK(rules.vote_reject && rules.vote_seconds == 45 && rules.timeout_vote_seconds == 80);
     CHECK(rules.lag_guard_ms == 250 && rules.commander_sync_tick == 90 && rules.commander_state);
+    CHECK(rules.identity_digest && rules.version_reports);
+    CHECK(rules.remote_health);
     CHECK(rules.packet_encryption && !rules.send_game_key_copy);
     CHECK(rules.take_settle_ticks == 30);
     CHECK(rules.keep_remote_colour && rules.clear_session_password && rules.host_stays_watching);
     CHECK(rules.recorder_session_commands);
+    CHECK(rules.outdated_recorder_notice);
     CHECK(rules.recorder_protocol == ng::recorder_protocol_current);
     CHECK(rules.ten_player_replay == ng::TenPlayerReplay::allied_fake_player);
     CHECK(rules.speed_min == 0 && rules.speed_max == 20 && rules.speed_lock);

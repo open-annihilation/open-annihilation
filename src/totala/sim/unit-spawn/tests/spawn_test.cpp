@@ -42,6 +42,7 @@ struct StartFixture : StartHost {
 struct RuledWorld {
     SpawnWorld world{unit_pool_size(3), 2};
     std::vector<int32_t> reuse_ticks = std::vector<int32_t>(OA_PLAYER_COUNT * 3);
+    std::vector<int32_t> place_queue = std::vector<int32_t>(place_queue_words(3));
     Fixture host;
 
     RuledWorld() {
@@ -156,6 +157,97 @@ void slot_reuse_waits_for_its_tick() {
         r.kill(1);
         CHECK(r.reuse_ticks[0] == 150);
         CHECK(r.create_unit(0) == 1);
+    }
+}
+
+// units.id-reuse-delay with round-robin: places never offered go first, then
+// the one free the longest, once it has waited.
+void places_are_taken_in_turn() {
+    const auto queued_world = [] {
+        auto r = std::make_unique<RuledWorld>();
+        r->world.tables.rules.place_queue = r->place_queue;
+        r->world.tables.rules.reuse_delay_ticks = 150;
+        return r;
+    };
+    {
+        const auto r = queued_world();
+        r->at(10);
+        CHECK(r->create_unit(0) == 1 && r->create_unit(0) == 2);
+        r->kill(2);
+        r->at(20);
+        r->kill(1);
+        // Free places wait while one was never used.
+        r->at(400);
+        CHECK(r->create_unit(0) == 3);
+        // The longest free goes first, whatever its number.
+        CHECK(r->create_unit(0) == 2);
+        CHECK(r->create_unit(0) == 1);
+        CHECK(r->create_unit(0) == 0);
+        // The delay is met at the tick it ends, and not before.
+        r->kill(3);
+        r->at(549);
+        CHECK(r->create_unit(0) == 0);
+        r->at(550);
+        CHECK(r->create_unit(0) == 3);
+        CHECK(std::all_of(r->place_queue.begin() + 1, r->place_queue.end(), [](int32_t word) {
+            return word == 0;
+        }));
+    }
+    {
+        // Another player's machine names the place, so it neither waits nor
+        // leaves the queue. A death there keeps the first death's turn, and
+        // the place is passed over while the unit lives.
+        const auto r = queued_world();
+        r->at(10);
+        CHECK(r->create_unit(0) == 1 && r->create_unit(0) == 2 && r->create_unit(0) == 3);
+        r->kill(1);
+        r->at(20);
+        r->kill(2);
+        CHECK(r->create_unit(0, 1) == 1);
+        r->at(100);
+        r->kill(1);
+        r->at(160);
+        CHECK(r->create_unit(0) == 1);
+        r->at(200);
+        CHECK(r->create_unit(0, 2) == 2);
+        CHECK(r->create_unit(0) == 0);
+        r->kill(2);
+        r->at(349);
+        CHECK(r->create_unit(0) == 0);
+        r->at(350);
+        CHECK(r->create_unit(0) == 2);
+    }
+    {
+        // A place a named creation has filled is not offered first, and one
+        // that waits without ever being offered keeps to the queue.
+        const auto r = queued_world();
+        r->at(10);
+        CHECK(r->create_unit(1, 4) == 4 && r->create_unit(1, 5) == 5);
+        r->kill(5);
+        CHECK(r->create_unit(1) == 6);
+        CHECK(r->create_unit(1) == 0);
+        r->at(160);
+        CHECK(r->create_unit(1) == 5);
+        // Another player's row is its own.
+        CHECK(r->create_unit(0) == 1);
+    }
+    {
+        // The queue is the owner's, whatever the capture cooldown holds.
+        const auto r = queued_world();
+        r->at(10);
+        CHECK(r->create_unit(1) == 4 && r->create_unit(1) == 5 && r->create_unit(1) == 6);
+        r->world.units[4].capture_cooldown = 0x200;
+        r->kill(4);
+        r->at(160);
+        CHECK(r->create_unit(1) == 4);
+    }
+    {
+        // At game tick 0 a death or a creation first clears every queue.
+        const auto r = queued_world();
+        r->at(0);
+        CHECK(r->create_unit(0) == 1 && r->create_unit(1) == 4 && r->create_unit(0) == 2);
+        r->kill(1);
+        CHECK(r->create_unit(0) == 1);
     }
 }
 
@@ -295,6 +387,7 @@ void start_player_set_up_without_commander() {
 int main() {
     start_player_set_up_without_commander();
     slot_reuse_waits_for_its_tick();
+    places_are_taken_in_turn();
     build_limit_leaves_out_other_types();
     created_under_the_sea_starts_submerged();
     facing_turns_the_footprint_and_heading();

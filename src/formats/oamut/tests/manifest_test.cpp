@@ -694,7 +694,7 @@ requires:
   engine: ">= 0.8.5"
   mutators: ["long-shadows >= 1"]
 conflicts-with: ["deep-water"]
-layers: ["files", "units", "weapons", "features", "sides", "tables", "menus", "maps", "hacks"]
+layers: ["files", "units", "weapons", "features", "sides", "tables", "menus", "maps", "hacks", "wild"]
 clashes: add
 )"} + sample_options() +
                              R"(strings:
@@ -727,8 +727,8 @@ legacy:
         return;
     OA_CHECK(packed.icon == "icons/steady.PNG");
     OA_CHECK(packed.description == "Hands stay steady.\nThe second line stays in the description.");
-    OA_CHECK(packed.layers.size() == 9);
-    OA_CHECK(packed.layers[0] == Layer::files && packed.layers[8] == Layer::hacks);
+    OA_CHECK(packed.layers.size() == 10);
+    OA_CHECK(packed.layers[0] == Layer::files && packed.layers[9] == Layer::wild);
     OA_CHECK(packed.clashes == ClashMode::add);
     OA_CHECK(mut::layer_name(Layer::hacks) == std::string_view{"hacks"});
     OA_CHECK(mut::parse_layer("sounds") == std::nullopt);
@@ -1226,11 +1226,11 @@ void test_refusals() {
         edited(
             "layers: [\"units\", \"weapons\"]",
             "layers: [\"units\", \"units\", \"units\", \"units\", \"units\", \"units\", \"units\", "
-            "\"units\", \"units\", \"units\"]"
+            "\"units\", \"units\", \"units\", \"units\"]"
         ),
         "layers",
         "[\"units\", \"units\", \"units\", \"units\", \"units\", \"units\", \"units\", \"units\", "
-        "\"units\", \"units\"]",
+        "\"units\", \"units\", \"units\"]",
         "must list"
     );
 

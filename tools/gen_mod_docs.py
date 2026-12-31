@@ -12,11 +12,12 @@ Markdown in step with it:
       A missing page is created as a skeleton: the title, the facts block, the headings Description, Configuration
       example and Details with a placeholder each for the prose, and the
       heading Full configuration schema with the schema block. The facts block
-      gives the hack's id, its area, scope, the machines that run it, its number of
+      gives the hack's id, the games that have it, its area, scope, the machines that run it, its number of
       parameters and whether the engine implements it or has retired it; the schema block gives
       how a profile switches it on, every parameter with its type, unit,
       allowed values, list length, 3.1c baseline, default, who may adjust it,
-      scope and the data key that overrides it, the presets, the constraints,
+      scope and the data key that overrides it, what Kingdoms gives other
+      parameters or values, the presets, the constraints,
       the data keys that need the hack on, and a YAML block with every
       parameter at its default. A hack that lists `actions` also gets a keys
       block: each action, the chords it has while that hack is on, and what
@@ -39,8 +40,8 @@ Markdown in step with it:
       links the standard and every other extension's page.
   docs/mods/README.md
       the standard hacks table: one row per hack, grouped by area, with its
-      title linking to its page, its id, one sentence on what it does, its
-      scope and its status. Areas and the hacks within each follow their
+      title linking to its page, its id, one sentence on what it does, the
+      games that have it, its scope and its status. Areas and the hacks within each follow their
       titles alphabetically, as Developer Mode lists them; a retired hack,
       which Developer Mode does not list, keeps its row with the status
       retired. Beside it, the
@@ -88,6 +89,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oamod_yaml  # noqa: E402
+from registry_games import BASE_VERSIONS, GAME_NAMES, entry_for, first_game, games_of  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "src/data/mod-profile/registry/hack-registry.yaml"
@@ -122,6 +124,8 @@ SENTENCES = {
         "missing enemy.",
     "ai.squad-assignment":
         "Idle AI units are grouped into squads and given standing orders by role.",
+    "ai.unit-limit-reuses-slots":
+        "Computer players at the unit limit build again when units die.",
     "ai.nearest-enemy-filter":
         "AI land attack groups ignore fully submerged enemies when they choose the nearest target.",
     "orders.selective-weapon-occupy":
@@ -142,12 +146,18 @@ SENTENCES = {
         "Each player chooses what patrolling and guarding builders do, for each standing move order.",
     "orders.ground-guards-aircraft":
         "Ground units can be told to guard an aircraft, and help it build and repair.",
+    "orders.guard-respects-stances":
+        "A guard answers an attack on the unit it guards by its own fire and move orders.",
+    "orders.guard-stale-attacker":
+        "Guards no longer chase an unrelated unit after an attacker dies.",
     "orders.factory-prequeue":
         "Factories take builds and move orders while they are still being built.",
     "orders.factory-repeat":
         "Factories can repeat the units they build, and pause production without losing the unit they have started.",
     "orders.patrol-reclaim-thresholds":
         "Each player sets how low metal and energy must run before patrolling builders reclaim.",
+    "orders.group-transport":
+        "Several selected transports share out Load and Unload clicks, one unit and one drop site each.",
     "air.no-repair-retreat-flag":
         "Aircraft with a chosen unit flag never break off to find a repair pad when damaged.",
     "air.guard-respects-hold-position":
@@ -156,6 +166,14 @@ SENTENCES = {
         "Gunships hover in range and strafe a point on the ground, and guarding gunships attack enemies in reach.",
     "air.off-map-targets":
         "Aircraft a little past the map's edge can be seen and hit.",
+    "transport.single-pickup-claim":
+        "An air transport gives up on a unit once another transport carries it.",
+    "transport.projected-capacity":
+        "Loads queued after unloads count the room the transport will have by then.",
+    "transport.hover-on-stop":
+        "A loaded air transport told to stop hovers instead of landing.",
+    "transport.unload-level":
+        "Unloaded units stand level instead of keeping their transport's tilt.",
     "weapons.retarget-out-of-range":
         "A weapon drops a target that leaves its range and acquires a new one.",
     "weapons.high-arc-ballistic":
@@ -166,6 +184,8 @@ SENTENCES = {
         "A weapon that is both vertical-launch and turreted fires as a vertical-launch weapon.",
     "weapons.stacked-aircraft-damage":
         "A blast hits aircraft stacked over one spot, not only one of them.",
+    "weapons.allied-pass-through":
+        "A player's shots fly through the units of allied players instead of exploding on them.",
     "weapons.circular-interceptor-coverage":
         "An interceptor covers a circle instead of a square, and the minimap shows all of it.",
     "weapons.projectile-pool":
@@ -181,6 +201,10 @@ SENTENCES = {
         "Builders repair several times as fast for the same energy.",
     "veterancy.model":
         "Veterancy levels come from per-type kill thresholds, with adjustable bonuses, caps and accuracy.",
+    "scripts.clear-statics":
+        "A new unit's script variables start at zero.",
+    "scripts.hardened-interpreter":
+        "A faulty unit script no longer ends the game; a malformed one disables its unit.",
     "economy.deterministic-wind":
         "Wind changes come from one generator seeded the same on every machine.",
     "economy.stats-exclude-shared-income":
@@ -193,6 +217,8 @@ SENTENCES = {
         "A unit under construction shows its owner nothing around it until it is finished.",
     "setup.team-start-positions":
         "Start positions are given out by team, with team-mates next to each other.",
+    "setup.unit-set":
+        "Chooses the standard or the Crusades Balance unit definitions for a Kingdoms mod.",
     "setup.enhanced-mode":
         "Records the Enhanced Mode revision and the features a match plays. Revision 1 is the set new games play when Enhanced Mode is on. Graphics settings remain independent.",
     "setup.map-scripted-units":
@@ -222,12 +248,18 @@ SENTENCES = {
         "Adds opt-in chat commands with which a player lets named players take their units when they go silent.",
     "sharing.take-election":
         "When two allies ask for a lost player's units at once, one of them gets them all.",
+    "sharing.take-current-health":
+        "Units taken over with `.take` arrive with the health they have now, not an older one.",
+    "sharing.keep-unit-states":
+        "Units given to another player keep their fire and move orders, on or off and cloak.",
     "sharing.even-auto-share":
         "Automatic sharing divides the surplus among all allies who need it instead of giving it to one.",
     "sharing.give-commands":
         "Adds chat commands that give an ally metal or energy by name, and share thresholds in percent.",
+    "sharing.percent-thresholds":
+        "Automatic sharing thresholds can be a percentage that follows storage as it grows.",
     "units.id-reuse-delay":
-        "A dead unit's slot is not reused until a delay has passed since its death.",
+        "A dead unit's slot is not reused until a delay has passed since its death, and may wait its turn too.",
     "units.ignore-null-death-record":
         "A unit death record for unit 0 is ignored.",
     "units.skip-empty-yardmap":
@@ -244,6 +276,8 @@ SENTENCES = {
         "An unfinished unit neither cloaks nor pays for its cloak.",
     "units.airborne-wrecks-fall":
         "The wreck of a unit that dies in the air falls to the ground.",
+    "pathing.tadr":
+        "Large groups get their routes sooner, spread out on the way and pass other groups side by side.",
     "units.lower-index-keeps-cell":
         "Two units claiming one map cell are settled the same way on every machine.",
     "console.ai-control-cheat-group":
@@ -270,6 +304,10 @@ SENTENCES = {
     "network.commander-start-state":
         "As a game begins each machine sends its commanders' whole state, and the others bring their copies "
         "to it.",
+    "network.version-reports":
+        "Players can ask every machine in the battle room which program and rules archive it runs.",
+    "network.identity-digest":
+        "Every five seconds the machines compare which units each player has, and log a difference.",
     "network.packet-encryption":
         "Players' packets are encrypted once the game runs, for each player who can read them.",
     "network.preserve-remote-player-colour":
@@ -282,6 +320,10 @@ SENTENCES = {
         "Adds opt-in recorder chat commands for pausing, starting, watching and choosing random maps.",
     "recorder.ta-demo-recorder":
         "The game recorder is present: it records games and carries recorder messages between players.",
+    "recorder.outdated-recorder-notice":
+        "A player whose recorder is outdated is named as such, not accused of cheating.",
+    "recorder.replay-starting-teams":
+        "In a replay, players who started on one team are shown as allies from the start.",
     "recorder.ten-player-replay":
         "A recording of a full ten-player game can be replayed and watched.",
     "ui.megamap":
@@ -290,6 +332,8 @@ SENTENCES = {
         "Allies draw lines, dots and text markers on the map for each other.",
     "ui.resource-panel":
         "Watchers see every player's resources and can switch their view to a player and follow it.",
+    "ui.remote-transport-animation":
+        "Shows other players' transports picking up and setting down their cargo.",
     "ui.camera-sharing":
         "Allies' camera positions show on the minimap, and watchers can follow a player's camera.",
     "ui.allied-unit-display":
@@ -321,6 +365,8 @@ SENTENCES = {
         "The health bar under a unit changes through five colours instead of three.",
     "ui.unit-counters":
         "Shows a unit's stockpiled shots and a transport's load above its health bar.",
+    "ui.reload-bars":
+        "Shows under a unit's health bar how far a slow weapon has reloaded.",
     "ui.self-destruct-countdown":
         "Shows the count a self-destructing unit has left as a number above it.",
     "ui.select-commander-at-start":
@@ -333,6 +379,8 @@ SENTENCES = {
         "Model corners that would be drawn at the darkest shade get a lighter one.",
     "ui.team-coloured-nanolathe":
         "Nanolathe streams and unfinished units take their owner's colour.",
+    "ui.remote-health-sync":
+        "Other players' units show repairs and building progress as they happen.",
     "ui.veterancy-label":
         "The info panel shows a unit's veterancy level as a number.",
     "ui.map-features-ignore-los":
@@ -347,6 +395,8 @@ SENTENCES = {
         "A set of small display fixes, each chosen by name.",
     "ui.endgame-stats":
         "End-of-game statistics list players who dropped or were removed.",
+    "ui.allied-build-queues":
+        "Outlines the buildings allies have queued while Shift is held.",
     "ui.audio":
         "Audio changes: 3D sound, music from numbered or found files, and limits on announcements.",
     "ui.display-modes":
@@ -596,12 +646,28 @@ def overridden_by(spec, entries):
     return "; ".join(out) or "-"
 
 
+def view(entry):
+    """An entry as the first game it is for has it, with its games, and with Kingdoms' own form
+    under kingdoms when that has other parameters, presets or a shorthand of its own."""
+    own = dict(entry_for(entry, first_game(entry)), games=games_of(entry))
+    if len(own["games"]) > 1:
+        other = entry_for(entry, "kingdoms")
+        if any(other.get(key) != own.get(key) for key in ("params", "presets", "shorthand", "constraints")):
+            own["kingdoms"] = other
+    return own
+
+
 def hacks(reg):
-    return {k: e for k, e in reg["entries"].items() if e.get("kind") == "hack"}
+    return {k: view(e) for k, e in reg["entries"].items() if e.get("kind") == "hack"}
 
 
 def limits(reg):
-    return {k: e for k, e in reg["entries"].items() if e.get("kind") == "limit"}
+    return {k: view(e) for k, e in reg["entries"].items() if e.get("kind") == "limit"}
+
+
+def games_text(e):
+    """The games an entry is for, by name."""
+    return " and ".join(GAME_NAMES[game] for game in games_of(e))
 
 
 def profile_name(eid, entry):
@@ -681,6 +747,7 @@ def facts(eid, e, reg):
         rows = [
             ("Limit id", code(eid)),
             ("Written as", f"{code(profile_name(eid, e))} under `limits`"),
+            ("Games", games_text(e)),
             ("Area", f"{limit_area_title(reg, area)} (`{area}`)"),
             ("Scope", SCOPES[e["scope"]]),
             ("Runs on", runs_on(e["ownership"])),
@@ -689,6 +756,7 @@ def facts(eid, e, reg):
     else:
         rows = [
             ("Hack id", code(eid)),
+            ("Games", games_text(e)),
             ("Area", f"{area_title(reg, area)} (`{area}`)"),
             ("Scope", SCOPES[e["scope"]]),
             ("Runs on", runs_on(e["ownership"])),
@@ -699,8 +767,45 @@ def facts(eid, e, reg):
     return "| Fact | Value |\n| --- | --- |\n" + "".join(f"| {k} | {v} |\n" for k, v in rows)
 
 
+def parameter_rows(params, entries, base):
+    """The parameter table, whose baselines are the version `base` plays."""
+    rows = [f"| Parameter | Type | Unit | Allowed | Length | Baseline ({base}) | Default | Adjustable | Scope "
+            "| Overridden by |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for p, s in params.items():
+        cells = [code(p), code(s["type"]), s.get("unit", "-").replace("|", "\\|"), allowed(s), length(s),
+                 code(yaml_value(s["baseline"])), code(yaml_value(s["default"])), code(s["adjustable"]),
+                 code(s["scope"]), overridden_by(s, entries)]
+        rows.append("| " + " | ".join(cells) + " |")
+    return rows
+
+
+def preset_rows(presets):
+    rows = ["| Preset | Values |", "| --- | --- |"]
+    for preset_name, values in presets.items():
+        text = ", ".join(f"{k}: {yaml_value(v)}" for k, v in values.items())
+        rows.append(f"| {code(preset_name)} | {code('{' + text + '}')} |")
+    return rows
+
+
+def kingdoms_schema(eid, e, entries):
+    """What a profile for Kingdoms writes, where that differs from the rest of the block."""
+    own = e.get("kingdoms")
+    if not own:
+        return []
+    params, presets = own["params"], own.get("presets") or {}
+    out = ["### In Kingdoms", "", "A profile whose base is `tak-30bb` has these parameters instead:", ""]
+    out += parameter_rows(params, entries, BASE_VERSIONS["kingdoms"]) + [""]
+    if presets:
+        out += preset_rows(presets) + [""]
+    if own.get("shorthand"):
+        out += [f"A bare value sets `{own['shorthand']}`.", ""]
+    return out
+
+
 def schema(eid, e, entries):
     params = e["params"]
+    base = BASE_VERSIONS[first_game(e)]
     name = profile_name(eid, e)
     if e.get("kind") == "limit":
         out = [
@@ -708,12 +813,12 @@ def schema(eid, e, entries):
             "The `limits.` prefix of the registry id is dropped there.",
             "",
         ]
-        absent = ("Off, the same as leaving it out: every parameter at its 3.1c baseline."
+        absent = (f"Off, the same as leaving it out: every parameter at its {base} baseline."
                   if "off" not in e else f"Off, the same as leaving it out. {e['off']}")
     else:
         out = [f"Hack id {code(eid)}, written under the profile's `hacks` block.", ""]
         absent = (f"Off, the same as leaving it out. {e['off']}" if "off" in e else
-                  "Off, the same as leaving it out: 3.1c behaviour.")
+                  f"Off, the same as leaving it out: {base} behaviour.")
     ways = [(f"{name}: true", "On, every parameter at its default." if params else "On.")]
     if e.get("retired"):
         ways = [(f"{name}: true", f"Retired: it changes nothing. {e['off']}")]
@@ -737,14 +842,7 @@ def schema(eid, e, entries):
     if not params:
         out += [f"This {'limit' if e.get('kind') == 'limit' else 'hack'} has no parameters.", ""]
     else:
-        out += ["| Parameter | Type | Unit | Allowed | Length | Baseline (3.1c) | Default | Adjustable | Scope "
-                "| Overridden by |",
-                "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
-        for p, s in params.items():
-            cells = [code(p), code(s["type"]), s.get("unit", "-").replace("|", "\\|"), allowed(s), length(s),
-                     code(yaml_value(s["baseline"])), code(yaml_value(s["default"])), code(s["adjustable"]),
-                     code(s["scope"]), overridden_by(s, entries)]
-            out.append("| " + " | ".join(cells) + " |")
+        out += parameter_rows(params, entries, base)
         out.append("")
         used = [a for a in ADJUSTABLE if any(s["adjustable"] == a for s in params.values())]
         out += ["Adjustable: " + "; ".join(f"`{a}`: {ADJUSTABLE[a]}" for a in used) + ".", ""]
@@ -766,6 +864,9 @@ def schema(eid, e, entries):
             if s.get("default-from"):
                 df = s["default-from"]
                 notes.append(f"When nothing sets `{p}`, it is {yaml_value(df['factor'])} times `{df['param']}`.")
+            if s.get("late"):
+                notes.append(f"`{p}` was added after the entry was released. A profile that leaves it at "
+                             f"{code(yaml_value(s['baseline']))} keeps the hashes it had.")
             if s.get("clamp-between"):
                 lo, hi = s["clamp-between"]
                 notes.append(f"A bound or match value of `{p}` is clamped between `{lo}` and `{hi}`.")
@@ -774,20 +875,21 @@ def schema(eid, e, entries):
 
     out += ["### Presets", ""]
     if presets:
-        out += ["| Preset | Values |", "| --- | --- |"]
-        for preset_name, values in presets.items():
-            text = ", ".join(f"{k}: {yaml_value(v)}" for k, v in values.items())
-            out.append(f"| {code(preset_name)} | {code('{' + text + '}')} |")
-        out.append("")
+        out += preset_rows(presets) + [""]
         if "baseline" in presets:
             word = "limit" if e.get("kind") == "limit" else "hack"
-            out += [f"`baseline` sets every parameter to its 3.1c value: the {word} is on and plays as 3.1c.", ""]
+            out += [f"`baseline` sets every parameter to its {base} value: the {word} is on and plays as {base}.",
+                    ""]
     else:
         out += [f"This {'limit' if e.get('kind') == 'limit' else 'hack'} has no presets.", ""]
 
     out += ["### Shorthand", ""]
     kind = "limit" if e.get("kind") == "limit" else "hack"
-    if sh and len(params) == 1:
+    if sh and len(params) > 1:
+        out += [f"A bare value sets `{sh}` and leaves the rest at their defaults: "
+                f"{code(name + ': ' + yaml_value(params[sh]['default']))} is "
+                f"{code(name + ': {' + sh + ': ' + yaml_value(params[sh]['default']) + '}')}.", ""]
+    elif sh:
         out += [f"The {kind} has one parameter, so a bare value sets `{sh}`: "
                 f"{code(name + ': ' + yaml_value(params[sh]['default']))} is "
                 f"{code(name + ': {' + sh + ': ' + yaml_value(params[sh]['default']) + '}')}.", ""]
@@ -808,6 +910,8 @@ def schema(eid, e, entries):
             ov = code(d["overrides"].rsplit(".", 1)[1]) if d.get("overrides") else "-"
             out.append(f"| {code(k)} | {d['file']} | {code(d.get('standard-key', '-'))} | {ov} |")
         out.append("")
+
+    out += kingdoms_schema(eid, e, entries)
 
     out += ["### Every parameter at its default", "", "```yaml", f"{profile_block(e)}:"]
     if params:
@@ -845,12 +949,12 @@ def table(reg, sentences):
         rows.setdefault(eid.split(".")[0], []).append((eid, e))
     out = []
     for area in sorted(rows, key=lambda a: title_order(area_title(reg, a))):
-        out += [f"### {area_title(reg, area)}", "", "| Hack | Id | What it does | Scope | Status |",
-                "| --- | --- | --- | --- | --- |"]
+        out += [f"### {area_title(reg, area)}", "", "| Hack | Id | What it does | Games | Scope | Status |",
+                "| --- | --- | --- | --- | --- | --- |"]
         for eid, e in sorted(rows[area], key=lambda item: title_order(item[1]["title"])):
             status = hack_status(e, "retired", "not yet implemented")
-            out.append(f"| [{e['title']}]({PAGES}/{eid}.md) | {code(eid)} | {sentences[eid]} | {e['scope']} "
-                       f"| {status} |")
+            out.append(f"| [{e['title']}]({PAGES}/{eid}.md) | {code(eid)} | {sentences[eid]} "
+                       f"| {games_text(e)} | {e['scope']} | {status} |")
         out.append("")
     return "\n".join(out)
 
@@ -863,11 +967,11 @@ def limits_table(reg, sentences, titles):
     out = []
     for area in sorted(rows, key=lambda a: title_order(limit_area_title(reg, a))):
         out += [f"### {limit_area_title(reg, area)}", "",
-                "| Limit | Id | Written as | What it does | Scope |",
-                "| --- | --- | --- | --- | --- |"]
+                "| Limit | Id | Written as | What it does | Games | Scope |",
+                "| --- | --- | --- | --- | --- | --- |"]
         for eid, e in sorted(rows[area], key=lambda item: title_order(titles[item[0]])):
             out.append(f"| [{titles[eid]}]({PAGES}/{eid}.md) | {code(eid)} | {code(profile_name(eid, e))} "
-                       f"| {sentences[eid]} | {e['scope']} |")
+                       f"| {sentences[eid]} | {games_text(e)} | {e['scope']} |")
         out.append("")
     return "\n".join(out)
 
@@ -1236,7 +1340,7 @@ def self_test():
         if needle not in retired_page:
             failures.append(f"the page of a retired hack lacks {needle!r}")
     retired_table = table({"area-titles": reg["area-titles"], "entries": {"ui.plain": gone}}, sentences)
-    if "| `ui.plain` | Draws. | view | retired |" not in retired_table:
+    if "| `ui.plain` | Draws. | Total Annihilation | view | retired |" not in retired_table:
         failures.append(f"the table's row of a retired hack is wrong: {retired_table}")
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -1371,11 +1475,11 @@ def self_test():
         if "(unit.owner.md)" in ext_page:
             failures.append("an extension page links itself under Related")
         for needle in ("# Mods", "### Units", "### Game Setup", "### Interface",
-                       "| [Plain](standard-hacks/ui.plain.md) | `ui.plain` | Draws. | view | not yet implemented |",
+                       "| [Plain](standard-hacks/ui.plain.md) | `ui.plain` | Draws. | Total Annihilation | view | not yet implemented |",
                        "| [Owner](script-extensions/unit.owner.md) | `unit.owner` | 41 | unit id | The owner. |",
                        "| [First](script-extensions/unit.first.md) | `unit.first` | 40 | — | 1. |",
                        "| [Example Limit](standard-hacks/limits.example.md) | `limits.example` | `example` | "
-                       "Counts. | sim |"):
+                       "Counts. | Total Annihilation | sim |"):
             if needle not in readme:
                 failures.append(f"the README lacks {needle!r}")
         if not readme.index("### Game Setup") < readme.index("### Interface") < readme.index("### Units"):

@@ -165,6 +165,40 @@ void recorder_record_lengths() {
     OA_CHECK(!is_recorder_record_type(0xf8));
 }
 
+// A remote health message, every field at its place in the 65 bytes, and the
+// records it refuses.
+void remote_health_record() {
+    start_case("remote_health_record");
+    const Bytes record = private_record({
+        0x05, 0x00, 0x41, 0x41, 0x0d, 0x02, 0x04, 0x03, 0x02, 0x01,       // header, 2 units, tick
+        0xe9, 0x03, 0x36, 0x00, 0xec, 0xff, 0xb8, 0x0b, 0x00, 0x80, 0x00, // unit 1001, type 54
+        0xea, 0x03, 0x37, 0x00, 0x14, 0x00, 0x64, 0x00, 0x00, 0x00, 0x01  // unit 1002, finished
+    });
+    OA_CHECK(is_remote_health(record.data(), record.size()));
+    RemoteHealthMessage message{};
+    OA_CHECK(decode_remote_health(record.data(), record.size(), &message) == WireError::ok);
+    OA_CHECK(message.tick == 0x01020304 && message.count == 2);
+    OA_CHECK(message.records[0].unit_index == 1001 && message.records[0].type_index == 54);
+    OA_CHECK(message.records[0].change == -20 && message.records[0].health == 3000);
+    OA_CHECK(message.records[0].build_remaining == 0x8000 && !message.records[0].finished);
+    OA_CHECK(message.records[1].change == 20 && message.records[1].finished);
+    Bytes again(private_record_bytes, 0xcc);
+    encode_remote_health(message, again.data());
+    OA_CHECK(again == record);
+    OA_CHECK(build_word(0.5F) == 0x8000 && build_word(1.0F) == 0xffff && build_word(0.0F) == 0);
+
+    OA_CHECK(decode_remote_health(record.data(), 64, &message) == WireError::truncated);
+    const auto refused = [&](std::size_t at, uint8_t value) {
+        Bytes bad = record;
+        bad[at] = value;
+        return decode_remote_health(bad.data(), bad.size(), &message) == WireError::bad_argument;
+    };
+    OA_CHECK(refused(3, 64)); // another length
+    OA_CHECK(refused(4, 12)); // another version
+    OA_CHECK(refused(5, 0));  // no unit
+    OA_CHECK(refused(5, 6));  // more units than fit
+}
+
 // A commander state, every field at its place in the 65 bytes, and the
 // records it refuses.
 void commander_state_record() {
@@ -209,6 +243,47 @@ void commander_state_record() {
     OA_CHECK(
         decode_private_message(record.data(), record.size(), &message) == WireError::length_mismatch
     );
+}
+
+// A unit identity digest: its bytes, and the fold over units (3, 7) and (4, 9)
+// worked out by hand from FNV-1a over 07 00 03 00 09 00 04 00.
+void identity_digest_record() {
+    start_case("identity_digest_record");
+    const Bytes record = private_record({
+        0x05,
+        0x00,
+        0x31,
+        0x41,
+        0x01,
+        0x02, // chat, NUL, sub-id, tag, version, slot
+        0x02,
+        0x00,
+        0x78,
+        0x56,
+        0x34,
+        0x12,
+        0x96,
+        0x00 // 2 units, the digest, tick 150
+    });
+    OA_CHECK(is_identity_digest(record.data(), record.size()));
+    OA_CHECK(!is_commander_state(record.data(), record.size()));
+    IdentityDigest digest{};
+    OA_CHECK(decode_identity_digest(record.data(), record.size(), &digest) == WireError::ok);
+    OA_CHECK(digest == (IdentityDigest{2, 2, 0x12345678u, 150}));
+    Bytes again(private_record_bytes, 0xcc);
+    encode_identity_digest(digest, again.data());
+    OA_CHECK(again == record);
+    OA_CHECK(decode_identity_digest(record.data(), 64, &digest) == WireError::truncated);
+    for (const auto& [at, value] : {std::pair{4, 2}, std::pair{5, 10}}) { // version, player slot
+        Bytes bad = record;
+        bad[static_cast<std::size_t>(at)] = static_cast<uint8_t>(value);
+        OA_CHECK(
+            decode_identity_digest(bad.data(), bad.size(), &digest) == WireError::bad_argument
+        );
+    }
+    const uint32_t fold =
+        identity_digest_fold(identity_digest_fold(identity_digest_empty, 3, 7), 4, 9);
+    OA_CHECK(fold == 0x4de30e14u);
 }
 
 // The host's options a recorder sent a joiner before any lock was set, and
@@ -460,6 +535,8 @@ int main() {
     malformed_private_records();
     recorder_record_lengths();
     commander_state_record();
+    identity_digest_record();
+    remote_health_record();
     captured_recorder_messages();
     recorder_host_commands_apply();
     recorder_base_files_read();

@@ -35,6 +35,8 @@ bool take_kingdoms_archives(oa::DiscoveryPlan& plan, const KingdomsArchiveMount&
         plan.excluded_archives.emplace_back(std::string(mount.demo_archive));
     if (mount.profile != nullptr)
         plan.installation_archives = mount.profile->layout.installation_archives;
+    if (!mount.mod_folder.empty())
+        plan.unsigned_folders.push_back(mount.mod_folder);
     if (mount.store == nullptr)
         return false;
     const auto discovered = mount.store->discover(plan, mount.removable);

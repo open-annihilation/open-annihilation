@@ -5,9 +5,12 @@
 // from the menu, entering the battle, releasing it and returning to the menu
 // under it.
 
+#include "runtime_brain_lab.hpp"
 #include "runtime_calls.hpp"
 
 #include "oa/kingdoms/app/hook_call.hpp"
+
+#include <tuple>
 
 namespace oa::kingdoms::app {
 
@@ -44,10 +47,13 @@ void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
 
 void drop_battle(Runtime& runtime) {
     end_recording(runtime);
+    // The lab reads the match, so it lets go of it first.
+    forget_brain_lab(runtime);
     runtime.battle.reset();
     if (!runtime.store)
         return;
-    if (runtime.store->pack_layer_mounted())
+    // A campaign's files stay while its book is open.
+    if (!runtime.story && runtime.store->pack_layer_mounted())
         std::ignore = runtime.store->unmount_pack_layer();
     if (runtime.store->mutator_layer_mounted())
         std::ignore = runtime.store->unmount_mutator_layer();
@@ -55,7 +61,7 @@ void drop_battle(Runtime& runtime) {
 
 void keep_battle_speed(Runtime& runtime) {
     constexpr uint32_t fastest = 20;
-    if (watched_place(*runtime.battle))
+    if (watched_place(*runtime.battle) || battle_has_watcher(*runtime.battle))
         return;
     const auto speed = static_cast<uint32_t>(battle_speed(*runtime.battle));
     if (speed != runtime.options.clamped_dword(
@@ -124,7 +130,10 @@ void return_to_war_room(Runtime& runtime) {
 bool return_from_battle(Runtime& runtime) {
     // Read the seats before release_battle drops the match that holds them.
     const auto scores = read_launch_scores(runtime);
+    const bool watched = runtime.battle && battle_has_watcher(*runtime.battle);
     release_battle(runtime);
+    if (watched)
+        return open_main_menu(runtime, false);
     if (runtime.in_room) {
         if (runtime.war_room_launch_active) {
             const auto end = end_launch(runtime, scores ? &*scores : nullptr);
@@ -141,13 +150,17 @@ bool return_from_battle(Runtime& runtime) {
         return true;
     }
     auto& story = *runtime.story;
+    std::string closing = campaign_closing(runtime);
     story.loading_picture.reset();
     story.journal.finish(story.victory.value_or(false));
     story.victory.reset();
     if (!show_chapter(runtime))
         return false;
     bind_adventure(runtime);
-    return true;
+    if (closing.empty() || !runtime.menu)
+        return true;
+    return compose_menu(runtime) &&
+           show_message(runtime, {"ok", std::move(closing), runtime.options.language()});
 }
 
 } // namespace runtime_calls

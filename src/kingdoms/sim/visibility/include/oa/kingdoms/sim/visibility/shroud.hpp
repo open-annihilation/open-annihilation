@@ -82,6 +82,10 @@ struct ShroudFrame {
     uint32_t picture{};
     int32_t origin_x{};
     int32_t origin_y{};
+    /// Sight cells drawn past each edge of the view, for a picture that shows
+    /// the view a little beside its place at the tick. The map's edge still
+    /// ends them.
+    int32_t beyond{};
 };
 
 #pragma pack(push, 1)
@@ -254,7 +258,8 @@ void draw_shroud(
     const map::MinimapDevice& minimap
 );
 
-/// Draws quads for the sight cells under the view.
+/// Draws quads for the sight cells under the view, and ShroudFrame::beyond
+/// cells past each of its edges.
 ///
 /// A corner whose sight bit is clear is unseen (shroud_unseen). A corner whose
 /// bit is set is visible when the per-seat map is off or the seat's byte is not
@@ -269,7 +274,7 @@ void draw_shroud(
 /// @param seat periodic seat
 /// @param grid sight words, pitched by half the tile count
 /// @param los seat bytes, pitched by the seat
-/// @param frame picture and screen origins
+/// @param frame picture, screen origins and the cells past the view
 /// @param device manager, lock, primitive, draw and unlock
 void draw_shroud_cells(
     const KingdomsGame& game,

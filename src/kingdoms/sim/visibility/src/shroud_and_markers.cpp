@@ -10,8 +10,10 @@
 #include "oa/base/geometry/camera.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/sim/projectiles_shared/map_edge.hpp"
 #include "oa/sim/sight.hpp"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
@@ -335,13 +337,45 @@ bool feature_in_sight(
     );
 }
 
+namespace {
+
+/// The point of the map nearest to an aircraft past its edge.
+///
+/// @param game map size
+/// @param unit unit to test
+/// @param margin farthest it may be from the map, in map cells
+/// @return the point, on the ground row the aircraft is over; no value for a unit
+///     that is not in the air, is wholly on the map or is farther away
+std::optional<MapPoint>
+nearest_on_map(const KingdomsGame& game, const KingdomsUnit& unit, int32_t margin) noexcept {
+    constexpr uint32_t layer = 3;
+    constexpr uint32_t in_the_air = 2;
+    constexpr int32_t cell_shift = 20;
+    if ((unit.flags & layer) != in_the_air || game.map_tiles_x <= 0 || game.map_tiles_y <= 0)
+        return std::nullopt;
+    const int32_t x = unit.pos_x >> cell_shift;
+    const int32_t z = unit.pos_z >> cell_shift;
+    const int32_t past = oa::sim::projectiles_shared::cells_past_edge(
+        x, z, 1, 1, game.map_tiles_x, game.map_tiles_y
+    );
+    if (past == 0 || past > margin)
+        return std::nullopt;
+    const auto edge = [](int32_t cell, int32_t count) {
+        return std::clamp(cell, 0, count - 1) << cell_shift;
+    };
+    return MapPoint{edge(x, game.map_tiles_x), 0, edge(z, game.map_tiles_y)};
+}
+
+} // namespace
+
 bool ui_hud_format_unit_number(
     const KingdomsGame& game,
     uint8_t viewer,
     const KingdomsUnit& unit,
     const KingdomsUnitDef& def,
     const KingdomsMatchSettings& settings,
-    const SightBuffers& buffers
+    const SightBuffers& buffers,
+    int32_t off_map_margin
 ) noexcept {
     constexpr uint8_t hidden = 4;
     constexpr uint32_t occupancy = 3;
@@ -351,6 +385,20 @@ bool ui_hud_format_unit_number(
         return false;
     if (viewer >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         not_implemented("unit sight viewer");
+    const auto seen = [&](const MapPoint& point) {
+        return local_seat_sees_point(
+            game.players[viewer],
+            point,
+            settings,
+            buffers.grid,
+            buffers.los[viewer],
+            game.periodic_seat
+        );
+    };
+    if (off_map_margin > 0) {
+        if (const auto nearest = nearest_on_map(game, unit, off_map_margin))
+            return seen(*nearest);
+    }
     return oa::sim::sight::corners_visible(
         {static_cast<uint32_t>(unit.pos_x) + static_cast<uint32_t>(def.extent_min_x),
          static_cast<uint32_t>(unit.pos_y) + static_cast<uint32_t>(def.extent_or_model),
@@ -359,16 +407,8 @@ bool ui_hud_format_unit_number(
         static_cast<uint32_t>(def.extent_width_y),
         static_cast<uint32_t>(def.extent_width_z),
         [&](const auto& p) {
-            const MapPoint point{
-                static_cast<int32_t>(p[0]), static_cast<int32_t>(p[1]), static_cast<int32_t>(p[2])
-            };
-            return local_seat_sees_point(
-                game.players[viewer],
-                point,
-                settings,
-                buffers.grid,
-                buffers.los[viewer],
-                game.periodic_seat
+            return seen(
+                {static_cast<int32_t>(p[0]), static_cast<int32_t>(p[1]), static_cast<int32_t>(p[2])}
             );
         }
     );
@@ -530,15 +570,25 @@ void draw_shroud_cells(
     if ((bottom_sum % shroud_cell_pixels) >= shroud_half_cell)
         row_end += 1;
 
-    int clamped_x = 0;
-    int clamped_y = 0;
+    const int32_t beyond = frame.beyond;
+    column -= beyond;
+    row -= beyond;
+    column_end += beyond;
+    row_end += beyond;
+    pixel_x += beyond * shroud_cell_pixels;
+    pixel_y += beyond * shroud_cell_pixels;
+
+    // The map's first cells reach half a cell further, to its edge. Cells drawn
+    // past the view can end on the first one without passing it.
+    int clamped_x = beyond > 0 && column == 0 ? 1 : 0;
+    int clamped_y = beyond > 0 && row == 0 ? 1 : 0;
     if (column < 0) {
-        pixel_x -= shroud_cell_pixels;
+        pixel_x += column * shroud_cell_pixels;
         column = 0;
         clamped_x = 1;
     }
     if (row < 0) {
-        pixel_y -= shroud_cell_pixels;
+        pixel_y += row * shroud_cell_pixels;
         row = 0;
         clamped_y = 1;
     }

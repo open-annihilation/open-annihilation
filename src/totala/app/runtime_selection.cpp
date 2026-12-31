@@ -3,6 +3,8 @@
 
 // Match left-click handling, selection, tracking and squads.
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "touch_state.hpp"
 #include "oa/data/defs/categories.hpp"
 #include "oa/present/world_renderer/world_camera.hpp"
@@ -83,8 +85,8 @@ void Runtime::handle_match_left_click(
     // the unit under the pointer in the unit inspector. A double-click also
     // keeps that unit in the middle.
     if (brain_lab_running()) {
-        if (hovered_match_unit_ != 0 && hovered_match_unit_ != brain_lab_inspected())
-            inspect_brain_lab_unit(hovered_match_unit_);
+        if (hovered_match_unit_ != 0 && hovered_match_unit_ != brain_lab().inspected())
+            brain_lab().inspect(hovered_match_unit_);
         if (clicks >= 2 && hovered_match_unit_ != 0)
             begin_match_tracking(hovered_match_unit_);
         return;
@@ -187,6 +189,10 @@ bool Runtime::issue_pointer_unit_orders(float x, float y, int32_t clicks, bool q
     const auto cursor = static_cast<input::OrderCursor>(pick_match_cursor());
     auto& world = match_->state();
     const auto command = input::pointer_command(world.game);
+    // Over a unit no selected transport can take, the click is spent: an
+    // armed MOVE stays armed and does not move them there.
+    if (no_transport_takes(command, target))
+        return true;
     switch (input::click_action(world, command, cursor)) {
     case input::ClickAction::none:
         return false;

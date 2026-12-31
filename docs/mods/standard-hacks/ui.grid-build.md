@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.grid-build` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -20,6 +21,10 @@ A whole grid of buildings can be laid in one drag, by holding Alt with the build
 ![The grid in the Full 3D view with the camera turned](images/ui.grid-build-full-3d.png)
 
 ![The same grid in 3.1c with a mod that has it](images/ui.grid-build-compare.png)
+
+![Kingdoms, the same clicks with X and Alt held. In 4.0BB the first click places one wall. In Open Annihilation two clicks lay a grid of walls, and the king builds them in turn.](images/ui.grid-build-kingdoms.gif)
+
+*In Kingdoms, the same two clicks with X and Alt held. Left: 4.0BB places one wall. Right: with the hack on, they lay a whole grid of walls, and the king builds them one after another.*
 
 ## Configuration example
 
@@ -41,9 +46,13 @@ With a building armed, hold the line key (`build.line`) and click where the grid
 
 [ui.build-tools](ui.build-tools.md) has to be on, since the grid is one of its line tool's shapes.
 
+### Kingdoms behaviour
+
+The grid is laid as above. A place that cannot be built on is left out.
+
 ### 3.1c behaviour
 
-3.1c places one building with each click.
+3.1c places one building with each click. Kingdoms 4.0BB does too.
 
 ### Network games
 
@@ -51,8 +60,8 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `grid_build_slots` in `src/totala/app/view_rules.cpp`, laid by `Runtime::lay_build_tool`. Each site is given as a queued build click.
-- Test: `app-view-rules` (`build_tool_layouts`).
+- `grid_build_slots` in `src/ui/placement-tools/src/placement_tools.cpp`, laid by `Runtime::lay_build_tool`. Each site is given as a queued build click.
+- Test: `ui-placement-tools` (`build_tool_layouts`).
 
 ## Full configuration schema
 

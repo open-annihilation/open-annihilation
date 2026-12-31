@@ -76,6 +76,9 @@ struct KingdomsFrame : oa::present::scene::Frame {
     /// The rows of ShadowPicture, a buffer for each shadow.
     std::deque<std::vector<uint8_t>> shadow_rows{};
     std::vector<oa::present::scene::FogTile> fog_tiles{}; ///< what `fog` shows
+    /// The sight cells of fog the walk submits past each edge of the view
+    /// (ShroudFrame::beyond), which `fog` keeps too. Set before each walk.
+    int32_t fog_beyond{};
     /// The points of `mesh_pieces`, a buffer for each mesh. A buffer keeps its
     /// place as the list grows.
     std::vector<std::vector<oa::present::scene::FixedPoint>> points{};

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The view's two standard hacks, off and on, in Kingdoms.
+"""The view's standard hacks, off and on, in Kingdoms.
 
 - start: a skirmish opens with nothing selected. With Select Commander at Start
   on, from a mod's profile and from the player's own changes alike, it opens
@@ -17,6 +17,22 @@
 - countdown: a unit that destroys itself counts down without a number. With
   Self-Destruct Countdown on the number stands over it, and the battle that is
   played is the same one, tick for tick.
+- megamap: Tab opens the full map, drawn from the map's ground with the hack on.
+  With Mouse wheel zoom off the wheel opens it too, and only with the hack on.
+- health: a tower being raised is badly hurt. Its bar has another colour with
+  Five-Colour Health Bars on.
+- whiteboard: with the backslash key held a drag draws a line, the middle
+  button a dot and a double-click a text. Off, the same input draws nothing.
+
+- chat: a typed line stands at the foot of the battlefield with Chat Layout on.
+- resources: an allied computer player's mana is listed with Resource Panel on.
+- mute: .mute is answered here with Player Mute on, and sent as chat without it.
+
+These leave the battle that is played the same one, tick for tick.
+
+- speed: .syncon 0 5 stops the minus key at normal speed with Game Speed Range on.
+- names: the room names its computer player after the player with AI Player Names.
+- starts: two teams of two, each at every second start with Team Start Positions.
 
 An override counts only while Developer Mode is on.
 """
@@ -29,7 +45,7 @@ import sys
 import tempfile
 import time
 
-from battle_steps import check, click, darien_steps, key, native_offline
+from battle_steps import check, click, darien_steps, key, native_offline, scrolled, typed
 import check_native_lan_captures as lan
 import kingdoms_lan
 from check_native_key_families import held
@@ -38,6 +54,13 @@ from check_native_skirmish import fixed_start
 
 INSTALLED = os.environ.get("OA_KINGDOMS_GAME_DIR", "")
 COUNTDOWN, SELECTION = "ui.self-destruct-countdown", "ui.select-commander-at-start"
+MEGAMAP, HEALTH, WHITEBOARD = "ui.megamap", "ui.health-bar-colours", "ui.whiteboard"
+CHAT, MUTE = "ui.chat-layout", "ui.player-mute"
+SPEED, NAMES = "console.game-speed-range", "setup.ai-player-name-format"
+STARTS = "setup.team-start-positions"
+RESOURCES = "ui.resource-panel"
+WHEEL = "open-annihilation.wheel-zoom"
+BARS = "VisualOptions\\DisplayDamageBars"
 DEVELOPER = "open-annihilation.kingdoms.developer-mode"
 OVERRIDES = "open-annihilation.hack-overrides.tak-30bb"
 SELECTED = "The battle opens with the monarch selected at tick "
@@ -51,6 +74,8 @@ packaging: {{revision: 1, date: 2026-12-27, packager: Open Annihilation}}
 hacks: {{{hack}: true}}
 """
 NETWORK_SECONDS = 5
+# Long enough for a tower to stand just over a quarter raised.
+HEALTH_FRAMES = 330
 # Where the picture may differ: the monarch and the number over it at 640x480.
 AROUND = (200, 120, 312, 260)
 
@@ -220,8 +245,156 @@ def countdown(command):
     print(f"countdown: no number off, one at {box} on, the same battle")
 
 
+def same_battle(name, steps, hack, off_facts=(), on_facts=(), command=(), preferences=None):
+    """Plays the steps off, by a profile and by an override; the battle must be the same one.
+
+    Gives the picture without the hack and the one with it.
+    """
+    chosen = dict(preferences or {})
+    runs = compare(name, {
+        "off": ((command, f"{name}, off", steps),
+                dict(preferences=chosen, ordered=off_facts, without=[
+                    fact for fact in on_facts if fact not in off_facts])),
+        "profile": ((command, f"{name}, profile", steps, hack),
+                    dict(preferences=chosen, ordered=on_facts)),
+        "override": ((command, f"{name}, override", steps),
+                     dict(preferences=dict(chosen, **overridden(hack)), ordered=on_facts)),
+    })
+    off, profile, override = (runs[key] for key in runs)
+    if profile[1] != override[1]:
+        sys.exit(f"{name}: a profile and an override gave different pictures")
+    if not off[2] or off[2] != profile[2] or off[2] != override[2]:
+        sys.exit(f"{name}: the battle was not the same with the hack")
+    return off[1], profile[1]
+
+
+def megamap(command):
+    """The full map, opened by Tab and by the wheel."""
+    full = "Full map on at tick "
+    opened = fixed_start() + [None, key(9, 43)] + [None] * 4
+    off, on = same_battle("megamap, Tab", opened, MEGAMAP, (full,), (full,), command)
+    box = differing("megamap", off, on)
+    if box is None:
+        sys.exit("megamap: the full map is the game's own with the hack on")
+    wheel = fixed_start() + [None, scrolled(300, 200, -1)] + [None] * 4
+    off, on = same_battle("megamap, wheel", wheel, MEGAMAP, (), (full,), command, {WHEEL: 0})
+    if differing("megamap", off, on) is None:
+        sys.exit("megamap: the wheel did not show the full map")
+    same_battle("megamap, wheel zoom", wheel, MEGAMAP, (), (), command, {WHEEL: 1})
+    print(f"megamap: the map redrawn in {box}, opened by Tab and the wheel, the same battle")
+
+
+def health(command):
+    """A tower being raised, its bar red without the hack and orange with it."""
+    steps = fixed_start() + [click(256, 185), None, None, click(224, 405), click(160, 185)]
+    off, on = same_battle("health", steps + [None] * HEALTH_FRAMES, HEALTH, command=command,
+                          preferences={BARS: 1})
+    box = differing("health", off, on)
+    if box is None:
+        sys.exit("health: the bars look the same with five colours")
+    if box[3] - box[1] > 6 or box[2] - box[0] > 48:
+        sys.exit(f"health: the picture differs at {box}, more than a bar")
+    print(f"health: another colour in {box}, the same battle")
+
+
+def whiteboard(command):
+    """Lines, a dot and a text drawn while the backslash key is held."""
+    down, up = key(92, 49)
+    drag = [{"kind": "pointer_move", "x": 180, "y": 120}, {"kind": "button_down"}]
+    path = [[{"kind": "pointer_move", "x": 180 + 12 * step, "y": 120 + 4 * step}]
+            for step in range(1, 11)]
+    middle = [{"kind": "pointer_move", "x": 200, "y": 260},
+              {"kind": "button_down", "button": "middle"},
+              {"kind": "button_up", "button": "middle"}]
+    write = click(330, 240)[:1] + [
+        {"kind": "button_down", "clicks": 1}, {"kind": "button_up", "clicks": 1},
+        {"kind": "button_down", "clicks": 2}, {"kind": "button_up", "clicks": 2}]
+    steps = fixed_start() + [
+        None, [down], drag, *path, [{"kind": "button_up"}], middle, write, [up], None,
+        typed("Attack here"), key(13, 40), None, None]
+    off, on = same_battle("whiteboard", steps, WHITEBOARD, (), ("Whiteboard text at tick ",),
+                          command)
+    box = differing("whiteboard", off, on)
+    if box is None:
+        sys.exit("whiteboard: nothing was drawn")
+    if box[0] > 180 or box[1] > 120 or box[2] < 340 or box[3] < 260:
+        sys.exit(f"whiteboard: the marks cover {box} alone")
+    print(f"whiteboard: nothing drawn off, marks in {box} on, the same battle")
+
+
+def line(text):
+    """The presses that type and send a line."""
+    return [None, key(13, 40), None, typed(text), key(13, 40), None, None]
+
+
+def chat(command):
+    """The line a player types, at the top left without the hack and lower with it."""
+    said = "Chat Player: hello there"
+    off, on = same_battle("chat", fixed_start() + line("hello there"), CHAT, (said,), (said,),
+                          command)
+    box = differing("chat", off, on)
+    if box is None:
+        sys.exit("chat: the line stands where the game puts it")
+    if box[1] > 60 or box[3] < 300:
+        sys.exit(f"chat: the pictures differ at {box} alone, not at both places of the line")
+    print(f"chat: the line moved within {box}, the same battle")
+
+
+def resources(command):
+    """Seats 0 and 1 against 2 and 3: the player's ally is listed, the enemies are not."""
+    team = [click(342, 70), click(342, 92)] + [click(342, 115), click(342, 137)] * 2
+    steps = [None, click(121, 298), click(130, 115), click(130, 137), *team, click(564, 137),
+             click(563, 432)] + [None] * 40
+    off, on = same_battle("resources", steps, RESOURCES, (), ("Resource panel lists seat 1 at",),
+                          command)
+    box = differing("resources", off, on)
+    if box is None:
+        sys.exit("resources: no panel was drawn")
+    if box[0] < 320 or box[3] > 240:
+        sys.exit(f"resources: the pictures differ at {box}, more than the panel's corner")
+    print(f"resources: the ally's mana listed in {box}, the same battle")
+
+
+def mute(command):
+    """The line is answered here with the hack, and is chat without it."""
+    same_battle("mute", fixed_start() + line(".mute"), MUTE, ("Chat Player: .mute",),
+                ("Mute line answered: ",), command)
+    print("mute: .mute sent as chat off, answered on, the same battle")
+
+
+def speed(command):
+    """The lock holds the minus key at normal speed."""
+    steps = fixed_start() + line(".syncon 0 5") + [key(45, 45)] * 2 + [None] * 2
+    locked, slower = "Speed locked at tick ", "Game speed 9 at tick "
+    played(command, "speed, off", steps, ordered=(slower,), without=(locked,))
+    played(command, "speed, on", steps, SPEED, ordered=(locked,), without=(slower,))
+    print("speed: the minus key slows the game off, and stops at the lock on")
+
+
+def names(command):
+    """The computer player's name in the report of the battle that starts."""
+    steps = fixed_start() + [None]
+    name = "Player 1: AI:Player 1,"
+    played(command, "names, off", steps, ordered=("Player 1: ",), without=(name,))
+    played(command, "names, on", steps, NAMES, ordered=(name,))
+    print("names: a name of the list off, AI:Player 1 on")
+
+
+def starts(command):
+    """Seats 0 and 1 against 2 and 3, on a map with four starts."""
+    team = [click(342, 70), click(342, 92)] + [click(342, 115), click(342, 137)] * 2
+    steps = [None, click(121, 298), click(130, 115), click(130, 137), *team, click(564, 137),
+             click(563, 432), None, None]
+    together = "Starts keep teams together: seat 0 at 1 seat 1 at 3 seat 2 at 2 seat 3 at 4"
+    played(command, "starts, off", steps, ordered=("Players: 4",), without=(together,))
+    played(command, "starts, on", steps, STARTS, ordered=("Players: 4", together))
+    print("starts: in seat order off, team by team on")
+
+
 SCENES = {"mission": mission, "load": load, "recording": recording,
-          "network": network, "countdown": countdown}
+          "network": network, "countdown": countdown, "megamap": megamap, "health": health,
+          "whiteboard": whiteboard, "chat": chat, "mute": mute, "speed": speed, "names": names,
+          "starts": starts, "resources": resources}
 
 
 def main():

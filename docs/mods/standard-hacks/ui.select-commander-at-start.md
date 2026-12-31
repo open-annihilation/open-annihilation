@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.select-commander-at-start` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -22,7 +23,9 @@ In a Total Annihilation skirmish, look at the panel below the minimap.
 | Off | Empty | Select your commander first. |
 | On | The commander's build menu | Give the order straight away. |
 
-![Kingdoms: a skirmish opens with an empty side panel when off, and with the monarch's orders and build menu when on](images/ui.select-commander-at-start-kingdoms.png)
+![Kingdoms: the first moments of a skirmish. With the hack off nothing is selected and the side panel shows the shield; with it on the monarch is selected, with its orders and its build pictures open.](images/ui.select-commander-at-start-kingdoms.png)
+
+*Kingdoms: a skirmish opens with the hack off, as 4.0BB opens it (left), and with the hack on (right).*
 
 ## Configuration example
 

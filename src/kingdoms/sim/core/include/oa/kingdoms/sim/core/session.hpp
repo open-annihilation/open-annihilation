@@ -333,8 +333,9 @@ void sim_apply_full_unit_state(
 /// one with a unit limit.
 ///
 /// A local seat whose placement word is 0 returns 0. The local seat itself
-/// is skipped. A seat the local seat is allied with is skipped. A seat whose
-/// unit limit is 0 is skipped. Any other seat returns 0. After the ten seats,
+/// is skipped. A seat the local seat is allied with is skipped. So is an
+/// occupied seat without units_live, which holds units no player owns. A seat
+/// whose unit limit is 0 is skipped. Any other seat returns 0. After the ten seats,
 /// the result is 1.
 ///
 /// @param game match whose local seat and player rows are read

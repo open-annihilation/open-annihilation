@@ -531,6 +531,13 @@ void check_leaves() {
     game.players[3].unit_limit = 4;
     game.players[0].allied[3] = 1;
     OA_CHECK(sim_local_has_no_enemy(game) == 1u);
+    // Units no player owns are nobody's to beat. A seat in the contest is.
+    game.players[5].occupied = 1;
+    game.players[5].unit_limit = 4;
+    OA_CHECK(sim_local_has_no_enemy(game) == 1u);
+    game.players[5].units_live = 1;
+    OA_CHECK(sim_local_has_no_enemy(game) == 0u);
+    game.players[5] = {};
     game.players[0].units_built = 0;
     OA_CHECK(sim_local_has_no_enemy(game) == 0u);
 

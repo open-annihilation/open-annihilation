@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `setup.team-start-positions` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Game Setup (`setup`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The host's machine. |
@@ -20,6 +21,10 @@ On a map that places units for the neutral player, computer players that are alo
 start after everyone else.
 
 ![Minimap of Acid Foursome at the start of a four-player network game with fixed positions, Alpha and Bravo on team 1 and Charlie and Delta on team 2; the map's positions run top left, bottom right, top right, bottom left. Off, slot order puts Bravo in the bottom right corner, far from Alpha; on, team 1 takes positions 1 and 3, the two top corners, and team 2 the bottom ones](images/setup.team-start-positions.png)
+
+![Kingdoms, the small map of Abnar's Terrace as a skirmish with fixed starts begins; blue and red are team 1, white and green team 2. Left, Kingdoms 4.0BB: blue starts bottom left and red top right, far apart. Right, Open Annihilation with the hack on: blue and red both start on the west side, white and green on the east](images/setup.team-start-positions-kingdoms.png)
+
+*Kingdoms, blue and red on team 1 and white and green on team 2, with random starts off. 4.0BB gives the starts out in seat order, which splits both teams; the hack puts each team on its own side of the map.*
 
 ## Configuration example
 
@@ -73,6 +78,13 @@ Only the host's machine works the positions out; the other machines receive thei
 start records, whose format is unchanged. The hack is part of the profile hash, so every machine
 agrees that it is on.
 
+### In Kingdoms
+
+The same rule places the players of a skirmish and of a network game. A map may have no more starts
+than it has players, so a player whose turn falls past the number of players takes the lowest start
+still free. Computer players are not moved to the end of the order. 4.0BB gives the starts out in
+seat order, or shuffled when the room asks for random starts.
+
 ### Interactions
 
 - [teams.team-number-alliances](teams.team-number-alliances.md): the team numbers it carries decide
@@ -84,16 +96,19 @@ agrees that it is on.
 ### Implementation notes
 
 - The rule itself is `team_rules::team_start_positions` in
-  `src/totala/ui/frontend-multiplayer/src/team_rules.cpp`
-  (`src/totala/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/team_rules.hpp`), which works
+  `src/ui/team-rules/src/team_rules.cpp`
+  (`src/ui/team-rules/include/oa/ui/team_rules.hpp`), which works
   over a plain view of the ten slots so that the battle room and the network match share it.
 - The host's start barrier, `barrier_step` in `src/totala/netgame/match/src/net_match.cpp`, calls it when
   `MatchRules::setup.team_start_positions.mode` is `team_adjacent`; `net_match_bind_rules` binds
   the rules and whether the map places neutral units (`src/totala/app/netgame/runtime_net.cpp`).
-- Tests: `ui-multiplayer-team-rules` (`test_start_positions`, `test_neutral_maps`) and
+- In Kingdoms `choose_starts` in `src/kingdoms/app/src/match_load.cpp` asks the same rule, for the
+  skirmish's placement (`src/kingdoms/sim/scenario/src/map_script.cpp`) and the host's start records
+  (`src/kingdoms/netgame/records/src/delivery.cpp`).
+- Tests: `ui-team-rules` (`test_start_positions`, `test_neutral_maps`) and
   `net-match-rules` (`start_positions_keep_team_mates_together`,
   `start_positions_put_computers_last_on_neutral_maps`).
-- Limits: the hack applies to network games only; a skirmish keeps 3.1c's start positions. The
+- Limits: in Total Annihilation the hack applies to network games only; a skirmish keeps 3.1c's start positions. The
   engine takes no start order from outside the game, so the teams and alliances in the battle room
   are the first source of the order.
 

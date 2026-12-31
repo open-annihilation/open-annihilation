@@ -185,6 +185,18 @@ Unit* cycle_idle_factory(
 /// @return the units left selected that the filter looked at
 uint32_t filter_box_selection(World& world, const ShortcutSets& sets, DragFilter filter) noexcept;
 
+/// Keeps a unit still being built selected only while nothing else is.
+///
+/// Of a selection of several of the local player's units, those still being
+/// built are deselected, whatever selected them. When every one of them is
+/// still being built, one stays: `chosen` if it is among them, else the
+/// first.
+///
+/// @param[in,out] world units and players
+/// @param chosen the unit a click has just chosen, 0 for none
+/// @return the units deselected
+uint32_t keep_unfinished_alone(World& world, uint16_t chosen) noexcept;
+
 /// The queue step a shift-click on a build button takes, given whether
 /// Ctrl is held: 100 with it under ui.selection-shortcuts, else the game's 5.
 ///

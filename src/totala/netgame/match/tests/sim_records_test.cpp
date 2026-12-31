@@ -433,6 +433,30 @@ void unit_transfer_records() {
     );
     CHECK(bytes[0] == 0x14 && bytes[7] == 1 && bytes[11] == 0xfb && bytes[14] == 0xff);
 }
+
+// The settings a unit keeps ride in the high half of the health, which a
+// machine that does not know them ignores.
+void unit_transfer_settings() {
+    using sim::unit_activation::UnitSettings;
+    constexpr uint32_t orders = 2u << OA_UNIT_FLAG_MOVE_ORDER_SHIFT |
+                                1u << OA_UNIT_FLAG_FIRE_ORDER_SHIFT | OA_UNIT_FLAG_CLOAK_RUNNING;
+    const UnitSettings settings{orders, OA_UNIT_STATE_ACTIVE};
+    CHECK(unit_settings_word(settings) == 0xa036);
+    CHECK(unit_settings_word({0, 0xff}) == 0xbfe0);
+    Unit unit{};
+    unit.health = -5;
+    auto record = unit_transfer_record(unit, 0x2001, &settings);
+    CHECK(static_cast<uint32_t>(record.health) == 0xa036fffbu);
+    CHECK(static_cast<int16_t>(record.health) == -5);
+    const auto read = transferred_settings(record);
+    CHECK(read && read->orders == orders && read->state_flags == OA_UNIT_STATE_ACTIVE);
+    // 3.1c's record, with either sign, holds none; nor does one with an order no player gives.
+    CHECK(!transferred_settings(unit_transfer_record(unit, 0x2001)));
+    unit.health = 5;
+    CHECK(!transferred_settings(unit_transfer_record(unit, 0x2001)));
+    const UnitSettings unused{OA_UNIT_FLAG_FIRE_ORDER_MASK, 0};
+    CHECK(!transferred_settings(unit_transfer_record(unit, 0x2001, &unused)));
+}
 } // namespace
 
 int main() {
@@ -441,6 +465,7 @@ int main() {
     feature_records();
     wide_feature_records();
     unit_transfer_records();
+    unit_transfer_settings();
     route_deltas();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);

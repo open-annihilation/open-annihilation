@@ -152,5 +152,31 @@ int main() {
         "open-annihilation: scripts/hellfire.COB (hellfire), Other: the script goes on to word "
         "61, past the code's 60 words; the script ends there, as in 3.1c"
     );
+    // A hardened script stops where it would reach outside its unit.
+    OA_CHECK(
+        line({program.get(), 1, {vm::ErrorCode::outside_unit, 0, 44, 0, 0, 0, 0, 0, 0}}) ==
+        "open-annihilation: scripts/hellfire.COB (hellfire), Other: the instruction at code word "
+        "44 reaches outside the unit; the script stops there"
+    );
+    OA_CHECK(
+        line({program.get(), 1, {vm::ErrorCode::instruction_limit, 0, 44, 0, 0, 0, 0, 0, 0}}) ==
+        "open-annihilation: scripts/hellfire.COB (hellfire), Other: the instruction at code word "
+        "44 jumps back for ever without waiting; the script stops there"
+    );
+    // The chat names the first types a match disabled, and counts the rest.
+    std::vector<oa::sim::unit_spawn::LoadedType> types(20);
+    OA_CHECK(oa::app::disabled_type_lines(types, {}).empty());
+    types[2].unit_name = "armflash";
+    types[2].script_path = "scripts/armflash.COB";
+    types[2].script_error = {oa::base::bytes::DecodeCode::malformed, 0, "bad"};
+    const std::vector<std::string_view> names{"", "Peewee", "Flash"};
+    OA_CHECK((
+        oa::app::disabled_type_lines(types, names) ==
+        std::vector<std::string>{"Flash (armflash) disabled:", "its script armflash.COB is invalid"}
+    ));
+    for (std::size_t type = 1; type <= 18; ++type)
+        types[type].script_error = types[2].script_error;
+    const auto lines = oa::app::disabled_type_lines(types, names);
+    OA_CHECK(lines.size() == 33 && lines.back() == "and 2 more unit types");
     return oa::test::check_exit_status();
 }

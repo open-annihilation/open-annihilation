@@ -162,6 +162,9 @@ struct Incoming {
     /// How many maps an oamap pack lists, for its install question. 0 for
     /// every other kind.
     uint32_t maps{};
+    /// How many missions an oamap pack's campaign has. 0 for a pack of maps
+    /// and for every other kind.
+    uint32_t missions{};
     /// A language pack's name in English, for its install question. Empty
     /// for every other kind.
     std::string english_name{};

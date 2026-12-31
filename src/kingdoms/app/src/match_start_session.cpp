@@ -79,6 +79,7 @@
 #include "oa/kingdoms/ui/hud/radar_setup.hpp"
 #include "oa/kingdoms/ui/hud/readout.hpp"
 #include "oa/kingdoms/ui/hud/selection.hpp"
+#include "oa/ui/player_mutes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -110,6 +111,42 @@ TickSample tick_sample(const Setup& state) {
         state.clock.generator,
         state.runtime_seed
     };
+}
+
+} // namespace
+
+namespace {
+
+/// Draws a small square round the place one unit of a drawn move goes to.
+void mark_move_place(
+    const KingdomsGame& game, const sim::map::CellPoint& place, const ui::hud::DragHooks& hooks
+) {
+    constexpr float half = 3.0F;
+    constexpr uint32_t ink = 0xffffffff;
+    constexpr uint32_t line_list = 2;
+    auto at = present::view::project_world_point(game, place);
+    if (hooks.screen && !hooks.screen(hooks.context, place, at))
+        return;
+    const auto left = static_cast<float>(at.x) - half;
+    const auto right = static_cast<float>(at.x) + half;
+    const auto top = static_cast<float>(at.y) - half;
+    const auto bottom = static_cast<float>(at.y) + half;
+    const std::array<std::array<float, 2>, 8> ends{{
+        {left, top},
+        {right, top},
+        {right, top},
+        {right, bottom},
+        {right, bottom},
+        {left, bottom},
+        {left, bottom},
+        {left, top},
+    }};
+    std::array<present::core::HandlerVertex, ends.size()> edges{};
+    for (std::size_t index = 0; index < ends.size(); ++index)
+        edges[index] = {ends[index][0], ends[index][1], 0, 1, ink, 0, 0, 0};
+    const auto device = hooks.acquire(hooks.context);
+    hooks.lines(hooks.context, device, line_list, edges);
+    hooks.release(hooks.context);
 }
 
 } // namespace
@@ -288,9 +325,20 @@ void bind_session(Setup& setup) {
             char line[OA_KINGDOMS_MESSAGE_TEXT_BYTES];
             base::text::copy_terminated(line, text);
             auto& state = match(owner);
+            constexpr uint8_t typed_chat = 8;
+            if (channel == typed_chat && seat_muted(state, seat, oa::ui::player_mutes::mute_chat)) {
+                *state.report << "Chat of seat " << +seat << " not shown\n";
+                return;
+            }
             const auto& pieces = state.pieces.hooks;
             pieces.post_text(pieces.context, line, channel, flags, seat);
             *state.report << "Chat " << line << '\n';
+            hear_take_command(state, seat, line);
+            if (state.room && seat != state.game.local_seat && seat == state.room->host_seat())
+                if (const auto said = text.find(": "); said != std::string_view::npos)
+                    state.base_offer.hear_host(text.substr(said + 2));
+            if (channel == typed_chat)
+                take_speed_lock_line(state, seat, line);
         };
     setup.session.hooks.team =
         [](void* owner, KingdomsPlayer& receiver, uint8_t sender, uint8_t value) {
@@ -333,6 +381,7 @@ void bind_session(Setup& setup) {
     script.convert_unit = convert_unit;
     setup.session.hooks.convert = receive_unit;
     script.sight_buffers = &setup.sight.buffers;
+    script.choose_starts = choose_starts;
     script.finish_starts = [](void* owner, int32_t event, int32_t routes) {
         auto& state = match(owner);
         (void)netgame::match_status::net_submit_match_report(
@@ -657,6 +706,7 @@ void bind_session(Setup& setup) {
     };
     bind_feature_events(setup);
     hooks.tick_map_features = tick_map_features;
+    hooks.hand_over_units = hand_over_units;
     bind_model_scene(setup);
     auto& visible = setup.battle.sight.effect_hooks;
     visible.context = &setup;
@@ -891,9 +941,17 @@ void bind_session(Setup& setup) {
         video::ClockHooks clock{.seconds = elapsed};
         if (active.sampled == active.snapshot_tick && active.picture && active.picture->drag_start)
             pick_selection_drag(active, video::video_scale_display_clock(active.display, clock));
-        ui::hud::ui_hud_draw_selected_model(
-            active.game, band, world, active.display, clock, placement_drawing(view)
-        );
+        const auto drawing = placement_drawing(view);
+        const auto draw = [&] {
+            ui::hud::ui_hud_draw_selected_model(
+                active.game, band, world, active.display, clock, drawing
+            );
+        };
+        if (!draw_build_tool(active, draw))
+            draw();
+        mark_drawn_move(active, [&](const sim::map::CellPoint& place) {
+            mark_move_place(active.game, place, drawing);
+        });
     };
     battle.shroud_picture = [](void* context) -> sim::visibility::ShroudPicture& {
         auto& picture = display_match(context).terrain.shroud.picture;
@@ -916,6 +974,8 @@ void bind_session(Setup& setup) {
             );
             return;
         }
+        if (link && link == active.battle.display.overlay)
+            return draw_smoke_ring(active, active.smoke, active.puffs);
         auto& wake = model_wake(active, link);
         auto& slot = wake.storage.slot;
         const auto& head = wake.nodes.at(slot.emitter.list.sentinel);
@@ -1004,6 +1064,7 @@ void bind_session(Setup& setup) {
         }
         active.software->bind_radar(view, *active.battle_map);
         active.software->radar_outline = shown_radar_outline(active);
+        active.software->shared_cameras = shared_camera_boxes(active);
         bind_order_marks(active);
         view.hooks.screen = nullptr;
         if (active.camera && active.camera->places_points())
@@ -1023,9 +1084,24 @@ void bind_session(Setup& setup) {
                              )
                            : 0;
             };
+        view.hooks.counters = nullptr;
+        if (active.view_hacks.unit_counters.enabled)
+            view.hooks.counters = [](void* context, const KingdomsUnit& unit) {
+                return unit_counter_line(display_match(context), unit);
+            };
+        view.hooks.over_orders = nullptr;
+        if (active.whiteboard.enabled || active.watched)
+            view.hooks.over_orders = [](void* context) {
+                auto& state = display_match(context);
+                if (state.whiteboard.enabled)
+                    draw_whiteboard_marks(state);
+                if (state.watched_drawing.draw != nullptr)
+                    state.watched_drawing.draw(state.watched_drawing.context, state);
+            };
         view.display.filler_texture = active.game.fx_black_texture;
         view.display.message_limit = active.hide_recorded_chat ? 0 : active.options.max_text_lines;
         view.display.show_all_messages = active.options.chat_level != 0;
+        view.display.chat_layout = active.view_hacks.chat_layout;
         view.display.bare = active.photo != nullptr;
         view.display.time = active.options.display_clock != 0;
         view.display.bars =
@@ -1033,8 +1109,9 @@ void bind_session(Setup& setup) {
         view.display.blood = active.visual.pixel_sampling != 0;
         view.display.blood_spots = true;
         view.display.spots_node = active.spray.splash;
+        view.display.overlay = active.smoke.count ? active.spray.smoke : 0;
         if (view.display.bars)
-            active.software->bind_health(view.display);
+            active.software->bind_health(view.display, active.five_health_colours);
         view.sight.settings = &active.rules;
         view.sight.device = active.terrain.shroud.device;
         view.sight.bytes = active.los.at(active.game.periodic_seat);
@@ -1074,6 +1151,8 @@ void bind_session(Setup& setup) {
         active.software->begin_picture(
             card, active.camera ? active.camera->card_aim() : std::nullopt
         );
+        view.sight.frame.beyond = active.software->world.fog_beyond =
+            fog_cells_beyond(*active.software, active.game.view_x, active.game.view_y);
         // The world fills the battlefield the enlarged panels leave. A zoomed
         // frame is the world's own buffer, and this leaves that clip alone.
         clip_enlarged_play(active);
@@ -1229,6 +1308,7 @@ void bind_session(Setup& setup) {
         // with its last step.
         if (state.counted_run && !state.play_past_end && waiting && result_opens(state.game))
             state.snapshot_tick = state.sampled + static_cast<std::size_t>(remaining);
+        place_wild_units(state);
     };
     hooks.mission_name = [](void* owner, oa_ref32 ref) -> const char* {
         auto& state = match(owner);

@@ -19,7 +19,7 @@ struct ShotRecords {
     ShotPool* pool{};
 
     /// The most shots the pool holds.
-    [[nodiscard]] int32_t capacity() const noexcept { return ShotPool::capacity; }
+    [[nodiscard]] int32_t capacity() const noexcept { return pool->limit(); }
 
     /// The shots in use, retired ones included.
     [[nodiscard]] int32_t count() const noexcept { return pool->count; }

@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.allied-unit-display` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -24,6 +25,10 @@ kills, what the unit is doing and its target. In 3.1c an allied unit is shown li
 ![The same scene with the bottom panel showing only "Construction Vehicle" and its health bar; the order, rates and target are blank.](images/ui.allied-unit-display-off.png)
 
 *The same hover with the hack off: as in 3.1c the allied vehicle is shown like an enemy's, with only its name and health bar: no order, no rates, no target.*
+
+![Kingdoms: the pointer on an ally's monarch in both games. The original's panel gives only its name, Lokken, and its bars; Open Annihilation's adds that it is conjuring a Cabal.](images/ui.allied-unit-display-kingdoms.png)
+
+*Kingdoms: the pointer on an ally's monarch in Kingdoms 4.0BB (left) and in Open Annihilation with the hack on (right).*
 
 ## Configuration example
 
@@ -60,6 +65,13 @@ game.
   hack shows allied units on the maps and the panel.
 - [ui.veterancy-label](ui.veterancy-label.md): how the kill line is labelled.
 
+### In Kingdoms
+
+In a network battle of 4.0BB allies already share their sight from the start, so their units show on
+the radar and the full map. With the hack the unit panel also shows the current order of a unit whose
+owner allies you, and the target of that order, in a skirmish with a computer ally too. For a unit played on another machine it shows what
+that machine has told this one.
+
 ### Implementation notes
 
 - Minimap: `RadarContactHost::allied_units_shown`
@@ -67,8 +79,11 @@ game.
   `src/totala/app/runtime_radar.cpp`; the full-screen map reads the rule in `src/totala/app/runtime_megamap.cpp`.
 - Unit panel: `UnitPanelHooks::allied_units_shown` (`src/totala/ui/hud/include/oa/ui/hud/unit_panel.hpp`,
   `src/totala/ui/hud/src/unit_panel.cpp`), set in `src/totala/app/runtime_hud.cpp`.
+- In Kingdoms `info_order_target` in `src/kingdoms/ui/hud/src/unit_card.cpp`
+  (`InfoHooks::allied_orders`).
 - It reads the profile's `ui.allied_unit_display`.
-- Tests: `world-radar` (`compose_allied_units`) and `ui-hud-unit-panel` (`test_allied_units`).
+- Tests: `world-radar` (`compose_allied_units`) `ui-hud-unit-panel` (`test_allied_units`)
+  and `kingdoms-ui-hud-03` (`check_allied_orders`).
 
 ## Full configuration schema
 

@@ -361,7 +361,7 @@ settings dialog, the Game files screen and the folder chooser.
 | B | Back (Escape). At the end of a battle B goes to the results first. B returns from a mission's results to the main menu and closes Share in a battle. Skirmish and multiplayer scores stay up |
 | Menu | Enter: the screen's default button; on the 640×480 menus, as A |
 | View | Information about the focused item, as F1. In the battle room it opens the focused player's card. On the skirmish setup, on the notch of a computer row's Player button, it shows that seat's card. On NEWGAME and Any Mission, on the campaign computer player's brain button, it shows that seat's card. On a Mutators button it shows the mutators' card |
-| Right stick ↑ and ↓ | The wheel: steps the map and mission lists |
+| Right stick ↑ and ↓ | The wheel: scrolls the list or moves the slider under the pointer; elsewhere on Select Map and Any Mission it steps the list |
 | A twice quickly on a list row | Starts the campaign, mission or map, as a double click does |
 | Y, in the Library and the map browser | Focuses the search. On the skirmish map list and the battle room host's map list it opens the map browser, as More maps… does, and on the Brain Lab setup as Choose map… does. On the skirmish setup, the campaign launch and the battle room it opens Mutators, read-only for a guest. On every other screen Y does nothing |
 | X, in the Library | The selected entry's first action, when it is GET, UPDATE, CANCEL or RETRY and can be pressed. On every other screen X does nothing |

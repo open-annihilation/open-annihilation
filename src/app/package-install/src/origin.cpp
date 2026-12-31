@@ -34,8 +34,8 @@ constexpr std::string_view origin_comment =
     "# Written by Open Annihilation when it installed this folder; not part of the package.";
 
 /// The keys, in the only order a record writes them. A file origin leaves
-/// out registry, catalogue-id and release.
-constexpr std::array<std::string_view, 7> origin_keys{
+/// out registry, catalogue-id, release and supported-games.
+constexpr std::array<std::string_view, 8> origin_keys{
     "oa-origin",
     "origin",
     "registry",
@@ -43,6 +43,7 @@ constexpr std::array<std::string_view, 7> origin_keys{
     "release",
     "sha256",
     "installed",
+    "supported-games",
 };
 
 /// Tells whether a value can be written as a plain YAML scalar.
@@ -222,6 +223,12 @@ std::string origin_text(const Origin& origin) {
     }
     append_line(text, "sha256", hash_text);
     append_line(text, "installed", scalar_text(origin.installed));
+    if (origin.kind == OriginKind::catalogue && !origin.supported_games.empty()) {
+        std::string games = "[";
+        for (const std::string& game : origin.supported_games)
+            games += (games.size() > 1 ? ", " : "") + scalar_text(game);
+        append_line(text, "supported-games", games + "]");
+    }
     return text;
 }
 
@@ -300,6 +307,14 @@ std::optional<Origin> parse_origin(std::span<const uint8_t> bytes, std::string* 
             if (!string_value(entry, origin.installed) || !real_utc_date(origin.installed))
                 return refused(problem, "the origin record's installed is not a UTC date");
             break;
+        case 7:
+            for (const oamod::Node& game : entry.children)
+                if (game.kind == oamod::NodeKind::string && !game.text.empty())
+                    origin.supported_games.push_back(game.text);
+            if (entry.kind != oamod::NodeKind::sequence || origin.supported_games.empty() ||
+                origin.supported_games.size() != entry.children.size())
+                return refused(problem, "the origin record's supported-games is not a list of ids");
+            break;
         default:
             break;
         }
@@ -309,7 +324,7 @@ std::optional<Origin> parse_origin(std::span<const uint8_t> bytes, std::string* 
     const bool catalogue = origin.kind == OriginKind::catalogue;
     if (catalogue && (!seen[2] || !seen[3] || !seen[4]))
         return refused(problem, "the origin record is missing a key");
-    if (!catalogue && (seen[2] || seen[3] || seen[4]))
+    if (!catalogue && (seen[2] || seen[3] || seen[4] || seen[7]))
         return refused(problem, "the origin record names a release for a file");
     return origin;
 }

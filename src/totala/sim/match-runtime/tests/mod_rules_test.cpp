@@ -12,6 +12,7 @@
 #include "oa/sim/unit_health.hpp"
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <span>
@@ -194,6 +195,41 @@ void aircraft_past_the_edge_are_hit() {
     std::cout << "aircraft past the edge are hit passed\n";
 }
 
+/// A shot flies through the unit of a player its owner is allied with only under the
+/// rule, on the ground, in the air and past the map's edge. The owner's side of the
+/// alliance decides, as it stands when the shot arrives.
+void shots_fly_through_allies() {
+    struct Place {
+        int32_t x;
+        int32_t y;
+        bool airborne;
+    };
+
+    for (const bool rule : {false, true}) {
+        Options options;
+        options.rules.weapons.allied_pass_through.enabled = rule;
+        options.rules.air.off_map_targets.enabled = true;
+        options.rules.air.off_map_targets.margin_cells = 4;
+        Fixture f(options);
+        auto& game = f.match->state().game;
+        auto& other = f.spawn(1, 128, 128);
+        for (const Place& place : {Place{128, 0, false}, Place{64, 60, true}, Place{-24, 60, true}})
+            for (const bool offered : {false, true}) {
+                if (place.airborne)
+                    fly_to(f, other, place.x, place.y, 128);
+                other.unit->health = 1000;
+                // Only the unit's owner offers the alliance, or only the shot's.
+                game.players[0].alliance[1] = offered ? 1 : 0;
+                game.players[1].alliance[0] = offered ? 0 : 1;
+                (void)shot_at(f, place.x, place.y + 5, 128);
+                fly_shots(f);
+                CHECK(other.unit->health == (rule && offered ? 1000 : 990));
+                game.projectile_count = 0;
+            }
+    }
+    std::cout << "shots fly through allies passed\n";
+}
+
 /// An aircraft past the edge shows while the nearest cell of the map does.
 void aircraft_past_the_edge_are_seen() {
     for (const int32_t margin : {0, 4}) {
@@ -339,6 +375,46 @@ void carried_units_explode_as_their_key_says() {
     std::cout << "carried units explode as their key says passed\n";
 }
 
+/// A threshold given as a percentage follows its player's storage from tick to
+/// tick, until a plain amount takes over; the percentages are saved and not
+/// digested. With the rule off a percentage is refused.
+void share_thresholds_follow_storage() {
+    Fixture plain;
+    CHECK(!plain.match->set_share_threshold_percent(0, true, 50));
+    CHECK(runtime::find_rule_state(plain.match->rule_state(), "share-percents") == nullptr);
+    Options options;
+    options.rules.sharing.percent_thresholds.enabled = true;
+    Fixture f(options);
+    auto& player = f.match->state().game.players[0];
+    player.metal_storage = 1000.0F;
+    player.energy_storage = 400.0F;
+    player.energy_share_threshold = 7.0F;
+    const auto digest = f.match->fold_rule_state(0);
+    CHECK(!f.match->share_threshold_percent(0, true));
+    CHECK(f.match->set_share_threshold_percent(0, true, 40));
+    CHECK(f.match->share_threshold_percent(0, true) == 40);
+    CHECK(player.metal_share_threshold == 400.0F && player.energy_share_threshold == 7.0F);
+    CHECK(!f.match->set_share_threshold_percent(0, true, 101));
+    CHECK(f.match->fold_rule_state(0) == digest);
+    player.metal_storage = 2000.0F;
+    f.match->tick();
+    CHECK(player.metal_share_threshold == player.metal_storage * (40.0F / 100.0F));
+    CHECK(player.metal_share_threshold != 400.0F && player.energy_share_threshold == 7.0F);
+    const auto* table = runtime::find_rule_state(f.match->rule_state(), "share-percents");
+    CHECK(table != nullptr && !table->digest);
+    const auto kept = table->bytes(table->context);
+    const std::vector<uint8_t> saved(kept.begin(), kept.end());
+    CHECK(f.match->set_share_threshold_percent(0, true, std::nullopt));
+    player.metal_share_threshold = 3.0F;
+    f.match->tick();
+    CHECK(player.metal_share_threshold == 3.0F);
+    CHECK(table->restore(table->context, saved));
+    CHECK(f.match->share_threshold_percent(0, true) == 40);
+    std::vector<uint8_t> damaged(saved);
+    damaged[1] = 102;
+    CHECK(!table->restore(table->context, damaged));
+}
+
 /// Every player starts at the rule's shares; one player's change is kept for
 /// that player, saved and not digested. With the rule off the shares are
 /// 3.1c's 20% and cannot be changed.
@@ -472,12 +548,14 @@ int main() {
         regeneration_in_hit_points_a_second();
         nanoframes_give_no_sight();
         aircraft_past_the_edge_are_hit();
+        shots_fly_through_allies();
         aircraft_past_the_edge_are_seen();
         a_blast_reaches_stacked_aircraft();
         the_shot_pool_takes_the_rules_size();
         surface_keys_hold_a_weapon();
         carried_units_explode_as_their_key_says();
         patrol_shares_are_each_players();
+        share_thresholds_follow_storage();
         ground_units_guard_aircraft();
         factories_take_orders_early();
         airborne_wrecks_fall();

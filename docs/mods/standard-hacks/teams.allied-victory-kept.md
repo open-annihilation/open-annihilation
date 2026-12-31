@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `teams.allied-victory-kept` |
+| Games | Total Annihilation |
 | Area | Teams (`teams`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The host's machine. |

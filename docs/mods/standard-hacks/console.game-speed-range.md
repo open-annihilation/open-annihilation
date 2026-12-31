@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `console.game-speed-range` |
+| Games | Total Annihilation |
 | Area | Console (`console`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -70,6 +71,10 @@ With `syncon` off, `.syncon` and `.syncoff` are ordinary chat lines.
 
 Speed runs from 1 to 20. A request for 0 or less becomes 1. There is no speed lock.
 
+### Kingdoms behaviour
+
+Speed runs from 0 to 20 in a skirmish or a chapter, and from 1 to 20 in a network game. There is no speed lock.
+
 ### Network games
 
 Every machine clamps the speeds it sets and the speeds it receives to its own range. All machines must agree on the range and on `syncon`; the hack is part of the profile hash.
@@ -78,6 +83,14 @@ The speed lock needs the game recorder's protocol (see Interactions) as well as 
 
 While the lock is on, a machine does not make a local speed change outside it at all, and ignores a received one outside it. When the lock takes effect during the game, each machine whose speed lies outside it sets the nearer end and sends that speed to every player, unless its player only watches.
 
+### In Kingdoms
+
+Kingdoms does not offer this hack yet. The rest of this part describes the unfinished work.
+
+The range holds the `+` and `-` keys, the options' slider and every speed change received, and with the default a network game can go down to speed 0 as well.
+
+The speed lock needs only `syncon`. The host's line goes out as chat, and each machine reads it from the host alone. A speed outside the lock is moved to its nearer end when it is set or received, rather than ignored. The lock holds during the battle; a line typed in the battle room is only chat.
+
 ### Interactions
 
 - [`recorder.ta-demo-recorder`](recorder.ta-demo-recorder.md) carries the `.syncon` and `.syncoff` speed lock in network games.
@@ -85,11 +98,12 @@ While the lock is on, a machine does not make a local speed change outside it at
 
 ### Implementation notes
 
-- The range is `oa::sim::speed::range_of` in `src/totala/sim/speed/include/oa/sim/speed.hpp` (module `src/totala/sim/speed`), which reads `MatchRules::console.game_speed_range` (`minimum`, `maximum`); `set_speed`, `raise_speed` and `lower_speed` in `src/totala/sim/speed/src/speed.cpp` clamp to it. `sim::speed::locked` narrows a range by a lock, and `sim::speed::read_lock_line` reads `.syncon` and `.syncoff` from a typed line.
+- The range is `oa::sim::speed::range_of` in `src/sim/speed-range/include/oa/sim/speed_range.hpp`, for both games, which reads `MatchRules::console.game_speed_range` (`minimum`, `maximum`); `set_speed`, `raise_speed` and `lower_speed` in `src/totala/sim/speed/src/speed.cpp` clamp to it. `sim::speed::locked` narrows a range by a lock, and `sim::speed::read_lock_line` reads `.syncon` and `.syncoff` from a typed line.
 - The application takes the range from `Runtime::game_speed_range` in `src/totala/app/runtime_hotkeys.cpp` for the keys, from `src/totala/app/runtime_match_menus.cpp` for the options slider and from `src/totala/app/netgame/runtime_demo.cpp` for replays. It narrows the range by the lock that `Runtime::lock_game_speed` sets and `Runtime::unlock_game_speed` lifts; the lock is cleared as each match starts and ends. `Runtime::read_speed_lock_line`, called from `Runtime::submit_chat_line` in `src/totala/app/runtime_console.cpp`, carries out a single-player game's `.syncon` and `.syncoff`.
 - For network play, `wire_rules_of` in `src/totala/app/netgame/wire_rules_binding.cpp` copies the range into `WireRules::speed_min` and `speed_max` and `syncon` into `WireRules::speed_lock`. `net_match_speed_range` in `src/totala/netgame/match/src/net_match.cpp` narrows the range by the recorder session's lock (`recorder_speed_range` in `src/totala/netgame/wire/recorder_session.cpp`), and `net_match_set_speed` and the received-speed path keep to it. The match reads the host's lines in `recorder_chat_line` and, through `speed_lock_applied`, sets a speed outside a new lock and calls `NetMatchHooks::speed_lock_changed`, which network play (`src/totala/app/netgame/runtime_net.cpp`) passes to `Runtime::lock_game_speed`. The battle room reads the lines in `recorder_chat_line` and the host's options in `recorder_lobby_record` (`src/totala/ui/frontend-multiplayer/src/battleroom.cpp`).
-- Tested by ctest `sim-speed` (`src/totala/sim/speed/tests/speed_test.cpp`: speed 0, a narrow range, crossing ends, the lock's range and reading its lines), `net-match` (`src/totala/netgame/match/tests/net_match_test.cpp`: each machine clamps a received speed to its own range; the host's `.syncon` narrows every machine's range and sets and sends a speed outside it, another player's is chat, `.syncoff` lifts it, and without `syncon` both are chat), `net-wire-rules` (`src/totala/netgame/tests/wire_rules_test.cpp`: `.syncon` and `.syncoff`, and the lock within the rules' range), `netgame-wire-rules` (`src/totala/app/netgame/tests/wire_rules_test.cpp`: the profile's range and `syncon` reach the wire rules), `ui-multiplayer-lobby` (`src/totala/ui/frontend-multiplayer/tests/lobby_test.cpp`: the battle room's lock, and no lock without `syncon`) and `data-mod-profile` (per-match `min` overrides and their bounds).
-- Not tested end to end: a single-player game's `.syncon` line through `Runtime::submit_chat_line`; its parts (`read_lock_line`, `locked`) are tested in `sim-speed`.
+- Tested by ctest `sim-speed` (`src/totala/sim/speed/tests/speed_test.cpp`: speed 0, a narrow range and crossing ends), `sim-speed-range` (the lock's range and reading its lines), `net-match` (`src/totala/netgame/match/tests/net_match_test.cpp`: each machine clamps a received speed to its own range; the host's `.syncon` narrows every machine's range and sets and sends a speed outside it, another player's is chat, `.syncoff` lifts it, and without `syncon` both are chat), `net-wire-rules` (`src/totala/netgame/tests/wire_rules_test.cpp`: `.syncon` and `.syncoff`, and the lock within the rules' range), `netgame-wire-rules` (`src/totala/app/netgame/tests/wire_rules_test.cpp`: the profile's range and `syncon` reach the wire rules), `ui-multiplayer-lobby` (`src/totala/ui/frontend-multiplayer/tests/lobby_test.cpp`: the battle room's lock, and no lock without `syncon`) and `data-mod-profile` (per-match `min` overrides and their bounds).
+- In Kingdoms `net_send_speed` in `src/kingdoms/netgame/records/src/transfer_records.cpp` holds every change to the range, and `take_speed_lock_line` in `src/kingdoms/app/src/runtime_console.cpp` reads the host's lines. Tests: `sim-speed-range`, `kingdoms-netgame-records-transfers` and `native-kingdoms-view-hacks-speed`, which locks the speed in a skirmish.
+- Not tested end to end: a single-player game's `.syncon` line through `Runtime::submit_chat_line`; its parts (`read_lock_line`, `locked`) are tested in `sim-speed-range`.
 
 ## Full configuration schema
 

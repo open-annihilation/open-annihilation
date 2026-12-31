@@ -169,6 +169,11 @@ struct RosterHooks {
     void* context{};
     /// Resolves a seat's setup slot. Required for host and start selection.
     const KingdomsPlayerInfo& (*player_info)(void*, oa_ref32){};
+    /// Works out each seat's start in place of the game's own order, -1 for none.
+    /// Returns false to keep that order.
+    bool (*choose_starts)(
+        void*, bool shuffled, uint32_t& seed, std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> starts
+    ){};
 };
 
 /// Assigns the host's starts once, resends unacknowledged rosters and announces loading.

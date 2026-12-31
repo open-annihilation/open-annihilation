@@ -629,6 +629,74 @@ int32_t tick_layout_scrolls(LayoutScrolls& scrolls, gui::Layout& layout, uint32_
     return id;
 }
 
+namespace {
+
+// What a point is on: the last shown gadget there, a bar's arrows counting as
+// the bar. 0, the panel itself, for none.
+std::size_t gadget_at(LayoutScrolls& scrolls, const gui::Layout& layout, int32_t x, int32_t y) {
+    std::size_t hit = 0;
+    for (std::size_t index = 1; index < layout.gadgets.size(); ++index) {
+        const auto& common = layout.gadgets[index].common;
+        if (common.active == 0)
+            continue;
+        const auto* entry = find_layout_bar(scrolls, index);
+        const bool under = entry != nullptr
+                               ? input::scroll_bar_part(entry->bar, x, y) != input::ScrollPart::none
+                               : x >= common.x && x < common.x + common.width && y >= common.y &&
+                                     y < common.y + common.height;
+        if (under)
+            hit = index;
+    }
+    return hit;
+}
+
+} // namespace
+
+std::optional<std::size_t>
+layout_list_at(LayoutScrolls& scrolls, const gui::Layout& layout, int32_t x, int32_t y) {
+    const auto hit = gadget_at(scrolls, layout, x, y);
+    return find_layout_list(scrolls, hit) != nullptr ? std::optional{hit} : std::nullopt;
+}
+
+ScrollInput wheel_layout_scrolls(
+    LayoutScrolls& scrolls, gui::Layout& layout, int32_t x, int32_t y, int32_t notches
+) {
+    if (scrolls.hold.bar != input::kNoScrollBar)
+        return {};
+    const auto hit = gadget_at(scrolls, layout, x, y);
+    auto* bar = find_layout_bar(scrolls, hit);
+    auto* list = find_layout_list(scrolls, hit);
+    if (bar == nullptr && list == nullptr)
+        return {};
+    if (list != nullptr)
+        bar = group_bar(scrolls, list->list.group);
+    else
+        for (auto& entry : scrolls.lists)
+            if (entry.list.group == bar->bar.group && entry.list.active) {
+                list = &entry;
+                break;
+            }
+    if (bar == nullptr || !input::scroll_takes_input(bar->bar) || bar->bar.range < 2)
+        return {};
+    if (list != nullptr) {
+        if (list->list.item_height <= 0 || list->list.count <= 0)
+            return {};
+        if (input::scroll_list_scroll(list->list, -notches * kWheelRows))
+            sync_layout_group(scrolls, layout, list->gadget);
+        return {true, -1};
+    }
+    const bool across = bar->bar.rect.width > bar->bar.rect.height;
+    const int32_t steps = across ? notches : -notches;
+    const auto knob = static_cast<int16_t>(
+        std::clamp<int32_t>(bar->bar.knob + steps, 0, static_cast<int32_t>(bar->bar.range) - 1)
+    );
+    if (knob == bar->bar.knob)
+        return {true, -1};
+    bar->bar.knob = knob;
+    store(*bar, layout);
+    return {true, static_cast<int32_t>(bar->gadget)};
+}
+
 void draw_layout_scrolls(
     Surface& surface,
     const GrayedPaint& paint,

@@ -4,6 +4,7 @@
 // Choosing the order script for a command.
 #pragma once
 
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
@@ -27,6 +28,8 @@ struct OrderChoiceView {
 /// program and names the call. The choice reads map cells from the view.
 struct OrderChoiceHooks {
     void* context{};
+    /// The match's rules (orders.*). Left unset, the orders run as in 4.0BB.
+    oa::data::match_rules::MatchRulesView rules{};
 
     /// Script index of an order name. Zero is a real index.
     uint8_t (*script_index)(void* context, const char* name){};

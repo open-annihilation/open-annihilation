@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `network.host-stays-as-watcher` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Network (`network`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The host's machine. |
@@ -23,6 +24,10 @@ In the original game, 3.1c ends the defeated host's game the same way as with
 the hack off:
 
 ![The original 3.1c game hosting the same game: DEFEAT over the map, then the DEFEAT score screen](images/network.host-stays-as-watcher-original.png)
+
+![Kingdoms, the host of a three-player battle destroys their own monarch. Left, hack off, 4.0BB's rule: the game asks "You have lost! Do you want to watch the game?", the host answers No and reads the statistics. Right, hack on: the host is told that they stay as a watcher, and after OK the battle goes on](images/network.host-stays-as-watcher-kingdoms.gif)
+
+*Kingdoms, a beaten host with two guests still playing. Without the hack the host is asked, as in 4.0BB, and may leave; here the answer is No. With it the host stays.*
 
 ## Configuration example
 
@@ -68,6 +73,17 @@ hash, so every machine must have the same setting.
 None with other hacks. It uses the same watch mode as a defeated player
 in a game that allows watching.
 
+### In Kingdoms
+
+4.0BB asks any defeated player, the host too, whether to watch the battle, and tells a player to stay
+only while their machine still runs computer players. With the hack the host is told to stay as
+well, in the same box with its one button:
+
+> You have been defeated. You stay in the game as a watcher so that it goes on for the other players.
+
+After OK the host sees the whole map and the battle goes on. A defeated guest is asked as before,
+and a host whose computer players still play reads the game's own notice.
+
 ### Implementation notes
 
 - The profile's `network.host_stays_as_watcher.enabled`
@@ -79,11 +95,13 @@ in a game that allows watching.
   `src/totala/sim/match-runtime/src/tick_missions.cpp` apply it, and send
   `WatchNotice::host_watching`.
 - `src/totala/app/runtime_sides.cpp` shows the message.
+- In Kingdoms `host_stays` in `src/kingdoms/app/src/match_watch.cpp` decides it.
 - Tests:
   - `defeated_host_stays_watching` in `match-commander-rule`
     (`src/totala/sim/match-runtime/tests/commander_rule_test.cpp`) covers the
     host with the rule, the host without it, and a guest with it.
   - `every_rule_maps` in `netgame-wire-rules` checks the binding.
+  - `native-kingdoms-watch-question-host` plays it in Kingdoms.
 
 ## Full configuration schema
 

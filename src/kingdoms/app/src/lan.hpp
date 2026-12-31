@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "prebuilt_base.hpp"
 #include "oa/data/mutators/choice.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/media/video/display.hpp"
@@ -144,6 +145,17 @@ struct LanChatLine {
 /// @param[in,out] host the host's setup block
 /// @param rules the rules
 void store_settings(KingdomsPlayerInfo& host, const KingdomsMatchSettings& rules);
+
+/// What a view message holds (LanRoom::ViewMessage).
+namespace view_kind {
+inline constexpr uint8_t whiteboard = 1; ///< a batch of whiteboard records
+inline constexpr uint8_t camera = 2;     ///< the camera's centre, two 16-bit map pixels
+/// A seat's mana: the seat, then its level, cap and income as 32-bit floats.
+inline constexpr uint8_t mana = 3;
+/// A vote on a player (network.vote-reject): what it asks, the player's id in 32
+/// bits and why the vote is open. The room takes it itself.
+inline constexpr uint8_t vote = 4;
+} // namespace view_kind
 
 /// Keeps one session from a connection screen search through loading.
 class LanRoom {
@@ -383,6 +395,13 @@ class LanRoom {
     /// Returns the highest unit limit the room offers: the unit limit in Settings, or the
     /// original game's highest while one of its players is seated.
     [[nodiscard]] int32_t unit_ceiling() const;
+    /// Returns the lowest unit limit the room offers: the original game's, or the least the
+    /// mod's profile allows.
+    [[nodiscard]] int32_t unit_floor() const;
+    /// Holds the room to the unit limits of the profile this machine plays, and starts a
+    /// host's room at the profile's own number. Called before the room opens.
+    /// @param profile the profile, which outlives the room; null for none
+    void limit_units(const oa::data::mod_profile::ModProfile* profile);
     /// Publishes the host's unit limit, held to what the room offers.
     /// @param units units per player
     /// @return empty on success or the reason the change failed
@@ -400,6 +419,47 @@ class LanRoom {
     /// @param seat the computer's row
     /// @param brain the picker names, empty for the built-in player
     void publish_brain(uint8_t seat, oa::netgame::PresenceBrain brain);
+
+    /// What one player shows another over the battle. It never changes the battle.
+    struct ViewMessage {
+        uint8_t seat{};               ///< the sender's seat
+        uint8_t kind{};               ///< what it holds, one of the values of view_kind
+        std::vector<uint8_t> bytes{}; ///< the content, as that kind writes it
+    };
+
+    /// Names the computer players this machine seats from a format
+    /// (setup.ai-player-name-format) in place of the installed names.
+    /// @param format the format, or empty for the installed names
+    void name_computers(std::string format);
+
+    /// Tells the other machines, before the battle, whether this one shows what
+    /// their players send for the view.
+    /// @param on a hack that shows it is on
+    void show_views(bool on);
+    /// Sends one player what this machine's player shows. Only a machine that said it
+    /// shows such messages is sent any.
+    /// @param kind what the bytes hold, one of the values of view_kind
+    /// @param bytes the content, below 1000 bytes
+    /// @param seat the player's seat
+    void send_view_message(uint8_t kind, std::span<const uint8_t> bytes, uint8_t seat);
+    /// Takes what the other players have shown since the last call.
+    /// @return the messages in the order they came
+    [[nodiscard]] std::vector<ViewMessage> take_view_messages();
+    /// Puts the removal of a player during the battle to a vote of every machine
+    /// (network.vote-reject). Every machine of the room must do the same.
+    /// @param asked_seconds how long a vote someone asked for stays open; 0 for no votes
+    /// @param silent_seconds how long a vote on a player who stopped answering stays open
+    void vote_on_removals(uint32_t asked_seconds, uint32_t silent_seconds);
+    /// @return true when removals are put to a vote
+    [[nodiscard]] bool votes_on_removals() const;
+    /// Asks every machine for a vote on a player, and votes yes.
+    /// @param seat the player's seat
+    /// @return false when there can be no vote on them now
+    bool propose_removal(uint8_t seat);
+    /// Votes for this machine's player on the vote that ends first.
+    /// @param yes true to remove the player
+    /// @return false when no vote is open
+    bool cast_vote(bool yes);
     /// Looks up a label supplied by another computer player's owner.
     /// @param seat the row on this machine
     /// @return the label, or null when the owner has sent none
@@ -415,6 +475,12 @@ class LanRoom {
     /// @param seat the player's row, from 0
     /// @return milliseconds; 0 for the players of this machine
     [[nodiscard]] int32_t round_trip(uint8_t seat) const;
+    /// @return whether the host offers every player a base, by what the host said in the room
+    [[nodiscard]] BaseOffer base_offer() const;
+    /// Tells how long nothing has arrived from a player's machine.
+    /// @param seat the player's row, from 0
+    /// @return milliseconds; 0 for a player of this machine, a computer player and an empty row
+    [[nodiscard]] uint32_t silent_ms(uint8_t seat) const;
     /// Tells whether the host closed a row: nobody can take it until it is opened again.
     /// @param seat the row, from 0
     [[nodiscard]] bool closed(uint8_t seat) const;

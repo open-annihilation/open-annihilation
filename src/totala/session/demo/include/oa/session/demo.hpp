@@ -68,6 +68,9 @@ struct DemoFrame {
 struct RecordedPlayer {
     PlayerSetupInfo info{};
     bool from_status{};
+    /// The team chosen in the battle room, from the 0x24 record of the same
+    /// datagram; OA_PLAYER_NO_TEAM without one.
+    uint8_t team{OA_PLAYER_NO_TEAM};
 };
 
 /// Reads one recorded player's lobby block, as playback binds it.
@@ -133,6 +136,9 @@ struct DemoPlayback {
     /// How a recording of ten players is watched (recorder.ten-player-replay);
     /// off refuses one, as the viewer then has no slot of its own.
     netgame::TenPlayerReplay ten_player_replay{};
+    /// Recorded players that started on one team are allies from the start
+    /// (recorder.replay-starting-teams).
+    bool starting_teams{};
     /// Cameras the file recorded, in file order. The game stream leaves these out.
     std::vector<RecordedCamera> cameras;
     /// Where the packets are read from, and the delivery's place in them.

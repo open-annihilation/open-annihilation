@@ -391,13 +391,18 @@ changed, the line says so and both cards' buttons are off.
 
 Nothing in Share, Paste or Import is in use until you save.
 
+![The key editor in Kingdoms, twice. On the left Patrol is given J and the layout is saved to a file as my-kingdoms-keys; on the right a layout copied as text is pasted, its one change, Patrol, is applied, and the changes are saved.](images/keys/kingdoms-keys.gif)
+
+*In Kingdoms: a new key for Patrol and the layout saved as a file (left), and someone's layout pasted as text (right).*
+
 Opening a `.oakeys` file from the system asks to install it, and lists
 any problem. The installer refuses a file that breaks the standard, and
 still installs one that only warns.
 
 ## Older keys
 
-tdraw, zdraw and cnc-ddraw each added keys of their own. Those
+Players of 3.1c used display patches that added keys of their own: some a
+megamap and building tools, others a window or a full screen. Those
 commands are in the game now. The chord a hack ships is on that hack's
 page, and it applies while the hack is on. The base layout's chord, with
 no hack, is in [the default keys](#the-default-keys).
@@ -409,17 +414,15 @@ are:
 
 - **A mod's Ctrl+F2 keys**, the three keys Open Annihilation kept for
   the mod: the click-snap hold, the line-build key and the rotate key.
-- **tdraw's Settings.ini**, the named keys in that file's Settings.
-- **cnc-ddraw's ddraw.ini**, its key lines.
+- **Settings.ini** of a megamap patch, the named keys in that file's Settings.
+- **ddraw.ini** of a window patch, its key lines.
 
 In Kingdoms, **Choose another file…** also takes a `Keys.tdf`, the game's own
 key file, and lists the keys in it that differ from yours. A line whose
 command is none of the list's is shown as not used.
 
 The values in the first three are Windows virtual-key numbers. The importer
-turns them into places. A zero means the key was off. zdraw is not a
-file the importer reads. Its megamap keys are the megamap commands,
-changed in the editor.
+turns them into places. A zero means the key was off.
 
 The first time a mod with the build tools, click snap, the build preview
 or the options dialog is played, those three stored keys are copied into
@@ -430,26 +433,26 @@ to no chord, or when your changes cannot be read.
 Number keys select groups is not part of that copy. It stays the switch
 at the head of Groups.
 
-| Tool | Key | Action | Where it is set now |
+| From | Key | Action | Where it is set now |
 | --- | --- | --- | --- |
-| tdraw, zdraw | Tab | `megamap.toggle` | The megamap hack's default, with Mouse wheel zoom on or off. The editor lists it in Megamap. Import reads tdraw's MegaMapKey and MegamapKey |
-| tdraw, zdraw | Wheel down, wheel up | `megamap.open-wheel`, `megamap.close-wheel` | The megamap hack's defaults. Wheel down opens it only while Mouse wheel zoom is off; wheel up over it closes it either way |
-| tdraw, zdraw | none | `megamap.jump` | Unbound. Set it in the editor |
-| tdraw | hold `\` | `whiteboard.draw` | The whiteboard hack's default, `@Backslash`. Import reads WhiteboardKey |
-| tdraw | Ctrl+`\` | `whiteboard.jump` | The whiteboard hack's default |
-| tdraw | the mouse gestures | `whiteboard.line`, `.dot`, `.text`, `.move`, `.wipe`, `.erase` | The whiteboard hack's defaults, on the mouse |
-| tdraw | hold X | `build.line` | The build-tools hack's default, `@KeyX`. Import reads BuildLinesRingsKey and KeyCode. The first start copies KeyCode |
-| tdraw | Page Up, Page Down, the wheel | `build.spacing-up`, `build.spacing-down` | The build-tools hack's defaults |
-| tdraw | hold Alt | `build.snap-override` | The click-snap, build-tools and move-formations hacks. Import reads ClickSnapOverrideKey, and the first start copies it |
-| tdraw, and the build-rotation hack | `/`, Shift+`/`, Alt+wheel | `build.rotate`, `build.rotate-wheel` | The build-preview and build-rotation hacks. Import reads RotateBuildKey, and the first start copies it |
-| tdraw | Ctrl+S, Ctrl+B, Ctrl+F, and the box holds | `select.armed-on-screen`, `select.idle-builders`, `select.idle-factories`, `select.box-combat`, `select.box-builders`, `select.box-factories` | The selection-shortcuts hack. Idle builders replaces Select builders while it is on |
-| tdraw | double-click on screen | `pointer.select-type-on-screen` | The selection-shortcuts hack. It stands in for Select type, and selects the selected types on screen while Double-click selects is On screen |
-| tdraw | Ctrl+F2, F11 | `game.options-dialog`, `game.chat-macro` | The options-dialog hack |
-| tdraw | F4, double-click a row | `game.resource-panel`, `watch.player-view`, `watch.lock-view` | The resource-panel hack. F4 is also the base **Kills board** while the hack is off |
-| tdraw, cnc-ddraw | Ctrl+F9, and PrintScreen with the hack | `game.screenshot` | Ctrl+F9 is the base. The display-modes hack adds PrintScreen. Import reads cnc-ddraw's keyscreenshot |
-| cnc-ddraw | the key in ddraw.ini, with Alt | `ui.full-screen` | Import reads keytogglefullscreen and adds Alt. The base chord is already `Alt+Enter` |
-| cnc-ddraw | the key in ddraw.ini, with Alt | none | keytogglemaximize has no command |
-| cnc-ddraw | the keys in ddraw.ini | `ui.release-pointer` | Unbound in the base. Import reads keyunlockcursor1 with Ctrl and keyunlockcursor2 with Alt, as its two chords |
+| A megamap patch | Tab | `megamap.toggle` | The megamap hack's default, with Mouse wheel zoom on or off. The editor lists it in Megamap. Import reads Settings.ini's MegaMapKey and MegamapKey |
+| A megamap patch | Wheel down, wheel up | `megamap.open-wheel`, `megamap.close-wheel` | The megamap hack's defaults. Wheel down opens it only while Mouse wheel zoom is off; wheel up over it closes it either way |
+| A megamap patch | none | `megamap.jump` | Unbound. Set it in the editor |
+| A megamap patch | hold `\` | `whiteboard.draw` | The whiteboard hack's default, `@Backslash`. Import reads WhiteboardKey |
+| A megamap patch | Ctrl+`\` | `whiteboard.jump` | The whiteboard hack's default |
+| A megamap patch | the mouse gestures | `whiteboard.line`, `.dot`, `.text`, `.move`, `.wipe`, `.erase` | The whiteboard hack's defaults, on the mouse |
+| A megamap patch | hold X | `build.line` | The build-tools hack's default, `@KeyX`. Import reads BuildLinesRingsKey and KeyCode. The first start copies KeyCode |
+| A megamap patch | Page Up, Page Down, the wheel | `build.spacing-up`, `build.spacing-down` | The build-tools hack's defaults |
+| A megamap patch | hold Alt | `build.snap-override` | The click-snap, build-tools and move-formations hacks. Import reads ClickSnapOverrideKey, and the first start copies it |
+| A megamap patch, and the build-rotation hack | `/`, Shift+`/`, Alt+wheel | `build.rotate`, `build.rotate-wheel` | The build-preview and build-rotation hacks. Import reads RotateBuildKey, and the first start copies it |
+| A megamap patch | Ctrl+S, Ctrl+B, Ctrl+F, and the box holds | `select.armed-on-screen`, `select.idle-builders`, `select.idle-factories`, `select.box-combat`, `select.box-builders`, `select.box-factories` | The selection-shortcuts hack. Idle builders replaces Select builders while it is on |
+| A megamap patch | double-click on screen | `pointer.select-type-on-screen` | The selection-shortcuts hack. It stands in for Select type, and selects the selected types on screen while Double-click selects is On screen |
+| A megamap patch | Ctrl+F2, F11 | `game.options-dialog`, `game.chat-macro` | The options-dialog hack |
+| A megamap patch | F4, double-click a row | `game.resource-panel`, `watch.player-view`, `watch.lock-view` | The resource-panel hack. F4 is also the base **Kills board** while the hack is off |
+| Either patch | Ctrl+F9, and PrintScreen with the hack | `game.screenshot` | Ctrl+F9 is the base. The display-modes hack adds PrintScreen. Import reads ddraw.ini's keyscreenshot |
+| A window patch | the key in ddraw.ini, with Alt | `ui.full-screen` | Import reads keytogglefullscreen and adds Alt. The base chord is already `Alt+Enter` |
+| A window patch | the key in ddraw.ini, with Alt | none | keytogglemaximize has no command |
+| A window patch | the keys in ddraw.ini | `ui.release-pointer` | Unbound in the base. Import reads keyunlockcursor1 with Ctrl and keyunlockcursor2 with Alt, as its two chords |
 | The old console remap | Insert, F10 | `game.repeat-command`, `debug.keys` | The base is `\` and F11. The key-remaps hack uses Insert, and F11 and F10 |
 | The allies menu on every game | Tab, Shift+Tab | `game.team-menu` | The base is Tab. The alliance-menu hack adds Shift+Tab and widens where it works |
 | 3.1c | the digit without Alt | Number keys select groups | The switch at the head of Groups. It is not imported |
@@ -903,7 +906,7 @@ These answer while a replay plays, and not while a live game is watched. Slower 
 
 ### Brain Lab
 
-These answer only while a [Brain Lab](brains/brain-lab.md) match plays. Pause stays the game's pause too (`Pause`, `game.pause`).
+These answer only while a [Brain Lab](brains/brain-lab.md) match plays, in both games. Pause stays the game's pause too (`Pause`, `game.pause`).
 
 | Command | Default keys | Action |
 | --- | --- | --- |

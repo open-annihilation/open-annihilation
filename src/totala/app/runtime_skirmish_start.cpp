@@ -229,7 +229,8 @@ bound_weapon_keys(const oa::data::mod_profile::DataKeyBindings& keys) {
         bound_key(keys.weapons_not_to_underwater),
         bound_key(keys.weapons_no_map_alert),
         bound_key(keys.weapons_not_over_land),
-        bound_key(keys.weapons_not_over_water)
+        bound_key(keys.weapons_not_over_water),
+        bound_key(keys.weapons_reload_bar)
     };
 }
 
@@ -1289,6 +1290,7 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
         if (const char* refused = oa::sim::match_runtime::Match::input_error(inputs))
             throw std::runtime_error(std::string("cannot start the match: ") + refused);
         match_ = std::make_unique<oa::sim::match_runtime::Match>(inputs, offline_services_);
+        disabled_types_untold_ = true;
         // A next-game unit limit an extension set belongs to the next new
         // game: a match at the run's limit, or a multiplayer game, which a
         // joined one ends though it plays at its host's limit. A match that

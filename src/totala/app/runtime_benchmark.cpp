@@ -18,6 +18,7 @@
 #include "engine_settings_state.hpp"
 #include "oa_layer.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "match_models.hpp"
 #include "stage_state.hpp"
@@ -1800,6 +1801,9 @@ std::string Runtime::start_headless_campaign_mission() {
     if (!found)
         throw std::runtime_error("no campaign is named '" + options_.campaign + "'");
     load_campaign_missions(selected_campaign_index_);
+    // The list scrolls to the chosen campaign, as it does under the player's keys.
+    select_frontend_list_row("Campaign", selected_campaign_index_);
+    write_stage_snapshot("campaigns");
     const auto mission = *options_.campaign_mission;
     if (mission >= campaign_mission_files_.size())
         throw std::runtime_error(
@@ -1851,6 +1855,14 @@ std::string Runtime::advance_headless_campaign(std::size_t run_tick) {
     finish_match_outcome();
     if (screen_ != Screen::campaign_end)
         throw std::runtime_error("the finished mission did not open the end screen: " + status_);
+    // An installed campaign's closing words wait for OK, as for a player.
+    namespace dialogs = oa::ui::frontend_dialogs;
+    if (dialogs::dialog_kind() == dialogs::DialogKind::message_box) {
+        write_stage_snapshot("closing");
+        auto context = screen_context();
+        if (!dialogs::dialog_click(&context, "OK"))
+            throw std::runtime_error("OK did not close the campaign's closing words");
+    }
     if (!step_end_screen_to_panel().panel) {
         if (screen_ == Screen::campaign_end)
             throw std::runtime_error("the end screen did not reach its panel");

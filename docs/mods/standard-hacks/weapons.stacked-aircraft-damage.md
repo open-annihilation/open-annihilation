@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `weapons.stacked-aircraft-damage` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Weapons (`weapons`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -17,6 +18,10 @@ Aircraft that hover over one another all take a blast's damage. In 3.1c each map
 the rest of a stack is never hurt by area damage.
 
 ![Diagram: three aircraft share a cell; off, a 50-damage blast hurts one of them; on, all three](images/weapons.stacked-aircraft-damage.png)
+
+![Kingdoms chart, measured in eight battles: Rocs hurt in the first five seconds, of 30 that take off over one another beside four Fire Wagons. Off: 2 to 5. On: 3 to 15](images/weapons.stacked-aircraft-damage-kingdoms.png)
+
+*Kingdoms, thirty Rocs taking off over one another beside four Fire Wagons, in eight battles each played with the hack off and on. Off, two to five of them are hurt; on, up to fifteen. Where the flames meet no crowded cell, both come out the same.*
 
 ## Configuration example
 
@@ -56,6 +61,12 @@ Distance, armour and edge effectiveness are as in 3.1c.
   `Match::list_stacked_aircraft` in `off_map_targets.cpp` and `strike_stacked_aircraft` in
   `blast_targets.hpp`.
 - Tests: `match-mod-rules`.
+
+### Kingdoms
+
+A Kingdoms map cell also holds one flyer. Up to seven that share a cell take turns in it by chance;
+a cell more of them share holds none, and a blast there hurts none in 4.0BB. With the hack on, a
+blast reaches up to `extra-per-cell` more flyers over each cell, in the order of their unit slots.
 
 ## Full configuration schema
 

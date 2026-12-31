@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `air.no-repair-retreat-flag` |
+| Games | Total Annihilation |
 | Area | Aircraft (`air`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |

@@ -133,6 +133,8 @@ struct UnitAssets {
     std::string movement_class;
     std::string sound_class;
     std::string damage_category;
+    /// WildCount: how many of the type a battle starts with that no player owns.
+    uint8_t wild_count{};
     std::string bad_primary{"none"};
     std::string bad_secondary{"none"};
     std::string bad_special{"none"};

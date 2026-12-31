@@ -5,6 +5,7 @@
 | --- | --- |
 | Limit id | `limits.model-composite` |
 | Written as | `model-composite` under `limits` |
+| Games | Total Annihilation |
 | Area | Limits (`limits`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |

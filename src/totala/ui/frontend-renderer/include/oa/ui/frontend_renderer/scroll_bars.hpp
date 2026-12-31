@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -337,6 +338,42 @@ ScrollInput release_layout_scrolls(
 /// @param tick Current 30 Hz tick.
 /// @return The gadget of the bar whose handler runs, or -1.
 int32_t tick_layout_scrolls(LayoutScrolls& scrolls, ui::gui_layout::Layout& layout, uint32_t tick);
+
+/// Finds the list a point is on, whether its rows fit or not.
+///
+/// @param scrolls The layout's bars and lists.
+/// @param layout The layout.
+/// @param x Pointer column in panel coordinates.
+/// @param y Pointer row in panel coordinates.
+/// @return The list's gadget, or none when nothing or another gadget is in front there.
+[[nodiscard]] std::optional<std::size_t>
+layout_list_at(LayoutScrolls& scrolls, const ui::gui_layout::Layout& layout, int32_t x, int32_t y);
+
+/// Rows a notch of the mouse wheel scrolls a list.
+inline constexpr int32_t kWheelRows = 3;
+
+/// Turns the mouse wheel over a layout's lists and bars, which 3.1c
+/// does not answer.
+///
+/// The last shown gadget under the pointer answers, so one drawn over a list
+/// keeps the wheel from it. Over a list whose bar is shown, or over
+/// that bar or its arrows, each notch scrolls the list kWheelRows rows, the
+/// selection kept. Over any other bar each notch steps the knob one
+/// position: turned away from the player, toward the end of a bar wider than
+/// high and toward the start of any other. A held bar keeps its hold and the
+/// wheel does nothing. Lists no rows were filled in (fill_layout_list) and
+/// grayed bars do not answer.
+///
+/// @param[in,out] scrolls The layout's bars and lists.
+/// @param[in,out] layout The layout; a moved bar's gadget takes its knob.
+/// @param x Pointer column in panel coordinates.
+/// @param y Pointer row in panel coordinates.
+/// @param notches Notches turned, positive away from the player.
+/// @return Whether a list or bar answers there, and whose handler runs: a
+///         value's bar whose knob moved, never a list's.
+ScrollInput wheel_layout_scrolls(
+    LayoutScrolls& scrolls, ui::gui_layout::Layout& layout, int32_t x, int32_t y, int32_t notches
+);
 
 /// Draws a layout's shown bars and their arrows, each as draw_scroll_bar does.
 ///

@@ -13,6 +13,7 @@
 #include "skirmish.hpp"
 
 #include "oa/app/brain_match.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/campaign_file.hpp"
 #include "oa/data/mission_bind.hpp"
@@ -50,9 +51,11 @@
 #include "oa/kingdoms/ui/console/commands.hpp"
 #include "oa/kingdoms/ui/console/dialog.hpp"
 #include "oa/kingdoms/ui/console/message_ring.hpp"
+#include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
 #include "oa/sim/ai_shared.hpp"
+#include "oa/ui/team_rules.hpp"
 
 #include <algorithm>
 #include <array>
@@ -338,7 +341,7 @@ std::string take_room(Setup& setup, const ui::screens_skirmish::Battle& room) {
         if (!seat.occupied)
             continue;
         if (seat.index != i || seat.player_info != i + 1 ||
-            seat.status != (i ? tick::seat_mode_remote : tick::seat_mode_local))
+            seat.status != (i || room.watched ? tick::seat_mode_remote : tick::seat_mode_local))
             return "Invalid skirmish seat.";
         ++assigned;
         const auto& data = room.info[i];
@@ -534,13 +537,65 @@ bool read_marker(
     return script.marker_point(script.context, setup.game, point, seat) != 0;
 }
 
+bool choose_starts(
+    void* context,
+    bool shuffled,
+    uint32_t& seed,
+    std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> starts
+) {
+    namespace rules = oa::ui::team_rules;
+    using Mode = oa::data::match_rules::SetupTeamStartPositionsMode;
+    auto& setup = match(context);
+    const auto& rule = setup.mod_rules.setup.team_start_positions;
+    if (!rule.enabled || rule.mode != Mode::team_adjacent)
+        return false;
+    rules::TeamSlots slots{};
+    static_assert(rules::slot_count == OA_KINGDOMS_PLAYER_COUNT);
+    for (std::size_t seat = 0; seat < slots.size(); ++seat) {
+        const auto& player = setup.game.players[seat];
+        auto& slot = slots[seat];
+        slot.in_use = player.occupied != 0;
+        if (!slot.in_use)
+            continue;
+        auto& info = *player_info(&setup, player.player_info);
+        slot.status = player.status;
+        slot.watcher = (info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0;
+        const auto mark = sim::core::phases::info_alliance_mark(info).mark;
+        slot.team = mark < ui::multiplayer::no_team ? static_cast<int8_t>(mark) : rules::no_team;
+        std::ranges::copy(std::span(player.allied).first(slots.size()), slot.alliance.begin());
+    }
+    const rules::ShuffleRandom shuffle{
+        &seed, [](void* state, uint32_t bound) -> uint32_t {
+            const auto draw = oa::base::rand15::rand15_step(static_cast<uint32_t*>(state));
+            return bound == 0 ? 0 : static_cast<uint32_t>(draw) % bound;
+        }
+    };
+    std::ranges::copy(rules::team_start_positions(slots, shuffled, false, shuffle), starts.begin());
+    // The map has a start for each player and may have no more.
+    const auto players = static_cast<int32_t>(std::ranges::count_if(slots, rules::counted));
+    for (auto& start : starts) {
+        if (start < players)
+            continue;
+        start = 0;
+        while (std::ranges::count(starts, start) > 1)
+            ++start;
+    }
+    *setup.report << "Starts keep teams together:";
+    for (std::size_t seat = 0; seat < starts.size(); ++seat)
+        if (starts[seat] >= 0)
+            *setup.report << " seat " << seat << " at " << starts[seat] + 1;
+    *setup.report << '\n';
+    return true;
+}
+
 uint32_t send_roster(void* context) {
     auto& setup = match(context);
     const records::RosterHooks hooks{
         .context = context,
         .player_info = [](void* owner, oa_ref32 ref) -> const KingdomsPlayerInfo& {
             return *player_info(owner, ref);
-        }
+        },
+        .choose_starts = choose_starts,
     };
     return records::net_send_loaded_and_roster(
         setup.delivery, setup.roster, setup.runtime_seed, hooks
@@ -566,7 +621,8 @@ void publish_types(Setup& setup) {
             );
     }
     setup.wave_pictures.reserve(pictures);
-    for (auto& wave : setup.waves) {
+    // Emitters past the original game's number take their nodes when a spell first needs one.
+    for (auto& wave : std::span{setup.waves}.first(sim::combat::ShotPool::capacity)) {
         if (wave.nodes.size() <= capacity) {
             wave.nodes.resize(capacity + 1);
             wave.store.nodes = wave.nodes;

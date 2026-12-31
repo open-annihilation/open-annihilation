@@ -151,6 +151,7 @@ int main() {
         {"anims/RIDGEFAB_gadget.gaf", mutators::PathRule::allowed},
         {"ANIMS\\ridgefab_GADGET.GAF", mutators::PathRule::allowed},
         {"Anims-German/ridgefab_gadget.gaf", mutators::PathRule::allowed},
+        {"anims/BuildPic/ridgefab.JPG", mutators::PathRule::allowed},
     };
     expect_all(allowed, ridge, false);
     // A download button is refused when the unit is unknown, the name is
@@ -162,7 +163,10 @@ int main() {
          {"anims/x/ridgefab_gadget.gaf", mutators::PathRule::interface_art},
          {"anims/ridgefab_gadget1.gaf", mutators::PathRule::interface_art},
          {"anims/ridgefab_gadget.gaf.bak", mutators::PathRule::interface_art},
-         {"anims/ridgefab_gadgets.gaf", mutators::PathRule::interface_art}},
+         {"anims/ridgefab_gadgets.gaf", mutators::PathRule::interface_art},
+         {"anims/buildpic/ridgejet.jpg", mutators::PathRule::interface_art},
+         {"anims/buildpic/.jpg", mutators::PathRule::interface_art},
+         {"anims/buildpic/ridgefab.gaf", mutators::PathRule::interface_art}},
         ridge,
         false
     );

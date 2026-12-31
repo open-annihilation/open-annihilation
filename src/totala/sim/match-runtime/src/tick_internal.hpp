@@ -443,6 +443,62 @@ class TickHost final : public sim::simulation_state::Host,
     /// @param function engine function whose exact COB name is started
     void script(sim::unit_spawn::Slot& s, ScriptFunction function);
 
+    /// Tells whether a guard may answer the attacker its guarded unit
+    /// remembers.
+    ///
+    /// Under orders.guard-stale-attacker only a live unit with a type counts.
+    /// One that is remembered but is neither is forgotten, and the guard order
+    /// no longer holds the notice of its attack. Without the rule, and with no
+    /// attacker remembered, nothing changes.
+    ///
+    /// @param[in,out] guarded the guarded unit
+    /// @param[in,out] order the guard order
+    /// @return false when the guard goes on to repair, assist or follow
+    bool guard_attacker_counts(
+        sim::simulation_state::Unit& guarded, sim::simulation_state::Order& order
+    );
+
+    /// How a guard answers the attacker of the unit it guards.
+    enum class GuardAnswer : uint8_t {
+        /// It attacks: an attack order went in ahead of the guard order.
+        attacks,
+        /// The attack was refused; the guard may still aim at the attacker.
+        refused,
+        /// It does not chase, and has aimed what its orders let it aim.
+        stays,
+    };
+
+    /// Answers the attacker of a guarded unit.
+    ///
+    /// 3.1c attacks it whatever the guard's standing orders are. Under
+    /// orders.guard-respects-stances a guard on Hold Fire stays, one on Hold
+    /// Position aims only the weapons that reach the attacker, and one on
+    /// Maneuver chases while it is within its leash of the guarded unit, with
+    /// the attack leashed to that unit, and only aims beyond it.
+    ///
+    /// @param s the guard
+    /// @param[in,out] record its guard order; an attack on Maneuver takes the
+    ///     notice of the attack off it
+    /// @param guarded the guarded unit
+    /// @param attacker the attacker
+    /// @return what the guard did
+    GuardAnswer answer_guard_attacker(
+        sim::unit_spawn::Slot& s,
+        Match::RuntimeOrder& record,
+        sim::simulation_state::Unit& guarded,
+        sim::simulation_state::Unit& attacker
+    );
+
+    /// Aims a guard's free weapons that reach an attacker at it, leaving a
+    /// weapon on a target it reaches and is not told to avoid.
+    ///
+    /// @param s the guard
+    /// @param record its guard order
+    /// @param attacker the attacker
+    void aim_reaching_weapons(
+        sim::unit_spawn::Slot& s, Match::RuntimeOrder& record, sim::simulation_state::Unit& attacker
+    );
+
     /// UnitDef.abilities of the unit, zero when it has no type.
     uint32_t unit_abilities(const oa::Unit& unit) const;
 
@@ -700,10 +756,13 @@ class TickHost final : public sim::simulation_state::Host,
     /// @param record Unit to move; one without a movement object is skipped.
     void movement_tick(oa::Unit& record) override;
 
-    /// Drops the path search job a navigator owns.
+    /// Drops the path search job a navigator owns before it takes a new goal.
     ///
-    /// @param navigation the navigator
-    void cancel_search(sim::ground_orders::Navigation& navigation) override;
+    /// @param unit the navigator's unit
+    /// @param next the navigator's new goal, or null
+    void cancel_search(
+        sim::ground_orders::UnitView& unit, const sim::ground_orders::Goal* next
+    ) override;
 
     /// Plays a unit's speech category through the application's command sound.
     ///

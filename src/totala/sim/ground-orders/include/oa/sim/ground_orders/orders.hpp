@@ -94,8 +94,11 @@ struct Host {
     data::match_rules::MatchRulesView rules{};
     /// Cancels the world search job a navigator owns; routing decisions stay in this component.
     ///
-    /// @param navigation navigator whose job is cancelled
-    virtual void cancel_search(Navigation& navigation) = 0;
+    /// Called before the navigator takes a new goal, with its old one still in place.
+    ///
+    /// @param unit unit whose navigator's job is cancelled
+    /// @param next the goal the navigator takes, or null
+    virtual void cancel_search(UnitView& unit, const Goal* next) = 0;
     /// Plays one of the unit's sound categories.
     ///
     /// @param unit sounding unit

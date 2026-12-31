@@ -194,6 +194,8 @@ enum class PresenceTag : uint8_t {
     computers = 0x41,       ///< computer players this machine runs, and their difficulty
     computer_edit = 0x42,   ///< a host's change to another machine's computer player
     computer_brains = 0x43, ///< brains this machine's computer players play
+    view_messages = 0x44,   ///< the newest form of view_message this machine reads
+    view_message = 0x45,    ///< a kind byte, then what one player shows another
     mutators = 0x50,        ///< the loadout's state and the mutators that fit
     mutator_part = 0x51,    ///< the host's loadout continued from a position
     mutator_modes = 0x52,   ///< one bit per mutator: set means Add, clear means Replace

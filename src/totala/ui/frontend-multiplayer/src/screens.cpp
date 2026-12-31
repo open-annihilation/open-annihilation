@@ -213,6 +213,7 @@ struct Ui {
     bool (*pack)(void* context, netgame::PresenceMapPack* out) = nullptr;
     /// The line this machine's recorder answers .report with.
     std::string program_line;
+    netgame::VersionArchive version_archive; ///< what the version reports name
     std::string message;
     /// The "Updating..." box stands over the game list. The search for games
     /// begins when the clock reaches updating_from_ms, and ends the box.
@@ -1166,6 +1167,7 @@ void bind_boundaries() {
     std::snprintf(
         lobby.recorder.program, sizeof lobby.recorder.program, "%s", state.program_line.c_str()
     );
+    lobby.recorder.archive = state.version_archive;
     lobby.launch_link = state.launch_link;
     lobby.side_names = state.side_names;
     lobby.rules = state.rules;
@@ -5145,6 +5147,12 @@ void multiplayer_bind_wire_rules(const netgame::WireRules& rules, const char* pr
         "%s",
         state.program_line.c_str()
     );
+}
+
+void multiplayer_bind_version_archive(const netgame::VersionArchive& archive) noexcept {
+    auto& state = ui();
+    state.version_archive = archive;
+    state.lobby.recorder.archive = archive;
 }
 
 void multiplayer_bind_player_timeout(int32_t seconds) noexcept {

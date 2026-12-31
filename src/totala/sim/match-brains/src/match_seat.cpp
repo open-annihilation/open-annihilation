@@ -225,14 +225,7 @@ SeatDebt seat_debt(const match_runtime::Match& match, uint8_t player) noexcept {
         return debt;
     const auto* brains = static_cast<const Brains*>(state.get());
     const Seat* seat = brains->seats[player].get();
-    if (seat == nullptr || !seat->sandbox.has_value())
-        return debt;
-    debt.instructions = seat->sandbox->bank_debt();
-    debt.time = seat->sandbox->bank_time_debt();
-    debt.resting = seat->sandbox->bank_resting();
-    debt.cut_turns = seat->cut_turns;
-    debt.rested_turns = seat->rested_turns;
-    return debt;
+    return seat != nullptr ? debt_of(*seat) : debt;
 }
 
 SeatOrders seat_orders(const match_runtime::Match& match, uint8_t player) noexcept {
@@ -246,16 +239,7 @@ SeatOrders seat_orders(const match_runtime::Match& match, uint8_t player) noexce
     const Seat* seat = brains->seats[player].get();
     if (seat == nullptr || seat->shadow)
         return orders;
-    const OrderTally& tally = seat->match_orders;
-    orders.given = tally.given;
-    orders.not_own = tally.not_own;
-    orders.dead = tally.dead;
-    orders.not_seen = tally.not_seen;
-    orders.not_buildable = tally.not_buildable;
-    orders.over_limit = tally.over_limit;
-    orders.by_engine = tally.by_engine;
-    orders.replay = tally.replay;
-    return orders;
+    return orders_of(*seat);
 }
 
 void note_call_instructions(Seat& seat) noexcept {

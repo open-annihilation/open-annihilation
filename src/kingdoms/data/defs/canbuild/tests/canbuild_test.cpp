@@ -226,6 +226,32 @@ void grant_limit() {
     OA_CHECK(table.entries.empty() && table.builders.empty());
 }
 
+/// A shorter menu keeps its first entries in the menu's order, and the next menu follows them.
+void shorter_menus() {
+    ScratchTree tree("oa-canbuild-shorter");
+    units::UnitTable defined;
+    add_unit(&defined, "", 0, false);
+    add_unit(&defined, "keep", 1, true);
+    add_unit(&defined, "yard", 2, true);
+    uint16_t id = 3;
+    for (const char* name : {"ant", "bee", "cat"})
+        add_unit(&defined, name, id++, false);
+    tree.write("canbuild/keep/ant.tdf", "[Menu]{Priority=3;}");
+    tree.write("canbuild/keep/bee.tdf", "[Menu]{Priority=1;}");
+    tree.write("canbuild/keep/cat.tdf", "[Menu]{Priority=2;}");
+    tree.write("canbuild/yard/ant.tdf", "[Menu]{Priority=1;}");
+    oa::AssetStore store(tree.root);
+    MenuTable table;
+    OA_CHECK(menus::load_installed(store, &defined, &table, nullptr, 2));
+    OA_CHECK(table.builders.size() == 2 && table.entries.size() == 3);
+    if (table.builders.size() != 2 || table.entries.size() != 3)
+        return;
+    OA_CHECK(table.builders[0].count == 2 && table.builders[1].count == 1);
+    OA_CHECK(table.builders[1].begin == 2);
+    OA_CHECK(table.entries[0].unitname == "bee" && table.entries[1].unitname == "cat");
+    OA_CHECK(table.entries[2].unitname == "ant");
+}
+
 void definition_effects() {
     ScratchTree tree("oa-canbuild-effects");
     units::UnitTable defined;
@@ -584,6 +610,7 @@ int main(int argc, char** argv) {
         damaged_grants_and_empty_definition();
         unreadable_grant();
         grant_limit();
+        shorter_menus();
         definition_effects();
         ambiguous_listing();
     }

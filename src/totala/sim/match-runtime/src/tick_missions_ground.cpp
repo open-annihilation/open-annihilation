@@ -3,6 +3,8 @@
 
 #include "ground_missions.hpp"
 
+#include <algorithm>
+
 namespace oa::sim::match_runtime {
 
 uint32_t TickHost::GroundMissions::reclaim() {
@@ -496,6 +498,13 @@ uint32_t TickHost::GroundMissions::pickup() {
         speak(ground::speech_failed, "Transport mission failed");
         return ground::mission_failed;
     }
+    // transport.projected-capacity: a transport already full refuses the
+    // pickup when it comes to it, in silence.
+    if (host.match.rules().transport.projected_capacity.enabled &&
+        link_parent(cargo->record) != s.unit_index &&
+        host.match.loaded_child_count(s.unit_index) >=
+            static_cast<uint8_t>(def().transport_capacity))
+        return ground::mission_failed;
     auto& attempts = record.extra.tolerance;
     switch (order.phase) {
     case 0:

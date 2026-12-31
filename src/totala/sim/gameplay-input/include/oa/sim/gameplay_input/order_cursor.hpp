@@ -86,6 +86,10 @@ struct OrderCursorHooks {
     /// A flyer over an air base shows the load cursor instead of the unload
     /// one (ui.interface-fixes pad-cursor, a view rule of this machine).
     bool pad_load_cursor{};
+    /// Whether a transport has room for a unit by the time it loads it
+    /// (transport.projected-capacity, for an order queued with Shift). Unset,
+    /// the room is what the cargo aboard leaves.
+    bool (*room_when_reached)(void* context, const Unit& transport, const Unit& cargo){};
 };
 
 /// Returns the armed order command (Game.pointer_command).
@@ -270,10 +274,12 @@ can_repair_unit(const World& world, const Unit& actor, const Unit& target) noexc
 /// @param world world both units live in
 /// @param actor transport
 /// @param target unit to load
+/// @param hooks a queued order's room_when_reached; the default counts the cargo aboard
 /// @return true with room left, cargo small enough, finished, above the sea, and either
 ///         an air transport or a cargo that may enter water
-[[nodiscard]] bool
-can_load_unit(const World& world, const Unit& actor, const Unit& target) noexcept;
+[[nodiscard]] bool can_load_unit(
+    const World& world, const Unit& actor, const Unit& target, const OrderCursorHooks& hooks = {}
+) noexcept;
 
 /// Returns the cursor one actor shows for a command over a target unit and map position.
 ///

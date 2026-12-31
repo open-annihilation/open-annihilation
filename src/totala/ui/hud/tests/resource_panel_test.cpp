@@ -155,6 +155,78 @@ void drawing() {
     CHECK(first != drawn.fills[0].color && (first ^ drawn.fills[0].color) == 0x20);
 }
 
+void enhanced_rows() {
+    hud_test::TestWorld w;
+    w.add_player(0, OA_PLAYER_STATUS_LOCAL);
+    auto& ally = w.add_player(1, OA_PLAYER_STATUS_COMPUTER);
+    auto& enemy = w.add_player(2, OA_PLAYER_STATUS_COMPUTER);
+    ally.metal = 250.0F;
+    ally.metal_storage = 1000.0F;
+    ally.energy = 12500.0F;
+    ally.energy_storage = 25000.0F;
+    ally.metal_produced = 1.5F;
+    ally.metal_requested = 4.0F;
+    ally.energy_produced = 42.0F;
+    ally.energy_requested = 60.0F;
+    // A computer is listed with the option, and only in a mutual alliance.
+    w.game().players[0].alliance[1] = 1;
+    w.game().players[0].alliance[2] = 1;
+    ally.alliance[0] = 1;
+    static_cast<void>(enemy);
+    CHECK(resource_panel_rows(*w.world, false, {}).count == 0);
+    const auto listed = resource_panel_rows(*w.world, false, {}, true);
+    CHECK(listed.count == 1 && listed.slots[0] == 1);
+    ResourcePanel panel{};
+    panel.x = 300;
+    panel.y = 50;
+    panel.style = ResourcePanelStyle::enhanced;
+    Drawn drawn;
+    draw_resource_panel(*w.world, panel, listed, drawn.sink());
+    const auto* name = drawn.find("Player 1");
+    CHECK(name != nullptr && name->color == kEnhancedPanelNameColor);
+    CHECK(drawn.find("250/1000") != nullptr && drawn.find("12.5K/25.0K") != nullptr);
+    CHECK(
+        drawn.find("+1.5") != nullptr && drawn.find("+1.5")->color == kEnhancedPanelProducedColor
+    );
+    CHECK(
+        drawn.find("-4.0") != nullptr && drawn.find("-4.0")->color == kEnhancedPanelRequestedColor
+    );
+    CHECK(drawn.find("+42") != nullptr && drawn.find("-60") != nullptr);
+    // The wider panel takes presses to its own edge.
+    CHECK(resource_panel_hit(panel, listed, 300 + kEnhancedPanelWidth - 1, 60).inside);
+    CHECK(!resource_panel_hit(panel, listed, 300 + kEnhancedPanelWidth, 60).inside);
+}
+
+void totals() {
+    hud_test::TestWorld w;
+    auto& first = w.add_player(0, 3);
+    auto& second = w.add_player(1, 3);
+    first.metal_produced_total = 500.0;
+    second.metal_produced_total = 2000.0;
+    first.energy_produced_total = 100.0;
+    second.energy_produced_total = 100.0;
+    std::array<ResourcePanelSeat, 2> seats{};
+    seats[1].slot = 1;
+    // A player who has left is ranked with the rest.
+    seats[0].gone = true;
+    const auto rows = resource_panel_seat_rows(*w.world, seats);
+    CHECK(rank_resource_total(*w.world, rows, ResourceTotal::metal)[0] == 1);
+    CHECK(rank_resource_total(*w.world, rows, ResourceTotal::energy)[0] == 0);
+    Drawn drawn;
+    draw_resource_totals(*w.world, 0, 0, rows, drawn.sink());
+    CHECK(drawn.texts[0].text == "Total metal produced" && drawn.texts[1].text == "Player 1");
+    const auto bar = [&](int32_t y) {
+        int32_t width = 0;
+        for (const auto& fill : drawn.fills)
+            if (fill.color == kResourcePanelMetalBarColor && fill.y == y)
+                width = fill.width;
+        return width;
+    };
+    CHECK(bar(kResourceTotalsLine + 2) == 4 * bar(2 * kResourceTotalsLine + 2) + 2);
+    CHECK(resource_totals_height(2) == 9 * kResourceTotalsLine);
+    CHECK(resource_totals_height(0) == 0);
+}
+
 void replay_seats() {
     hud_test::TestWorld w;
     // A replay seats its recorded players from slot 0 and its watcher after
@@ -393,6 +465,8 @@ int main() {
     rows();
     formats();
     drawing();
+    enhanced_rows();
+    totals();
     replay_seats();
     hits_and_switches();
     f4_cycle();

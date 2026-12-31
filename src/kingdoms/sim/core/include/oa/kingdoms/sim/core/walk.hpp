@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/core/unit.hpp"
@@ -104,6 +105,8 @@ struct WalkWorld {
     map::PlotAtHooks motion_plots{};
     map::MapWorld map_world{};
     map::FootprintHooks footprint{};
+    /// The match's rules. Left unset, units live as in 4.0BB.
+    oa::data::match_rules::MatchRulesView rules{};
 };
 
 /// Record stores in the match. A number may occur in several stores.
@@ -168,6 +171,9 @@ enum class RecordKind {
 ///   kind, the unit's `credit_state` byte. Called for an excluded unit.
 /// - `worker_target`: construction. Null means the worker has no target. The
 ///   target's definition supplies the build rate and the build cost.
+/// - `restore_health`: the healing hit of a unit that regenerates by hit points,
+///   in 1/65536 of a hit point. Called only while repair.heal-per-second is on.
+/// - `rules`: the match's standard hacks. Null plays by the game's own rules.
 ///
 /// `world` holds what the routines the walk calls directly need.
 struct WalkHooks {
@@ -210,6 +216,8 @@ struct WalkHooks {
     ) = nullptr;
     void (*announce_death)(void* context, KingdomsUnit& unit, uint8_t kind) = nullptr;
     KingdomsUnit* (*worker_target)(void* context, KingdomsUnit& unit) = nullptr;
+    void (*restore_health)(void* context, KingdomsUnit& unit, int32_t points) = nullptr;
+    const oa::data::match_rules::MatchRules* rules = nullptr;
     WalkWorld world{};
 };
 
@@ -225,6 +233,16 @@ struct WalkHooks {
 /// @param hooks veteran level and the veteran step
 /// @return the scale, unrounded
 [[nodiscard]] double unit_strength_scale(const KingdomsUnit& unit, const WalkHooks& hooks);
+
+/// Strength applied to a finished unit's working armor.
+///
+/// It is `unit_strength_scale` unless veterancy.model gives armor a step and a
+/// level limit of its own.
+///
+/// @param unit the unit being scaled
+/// @param hooks veteran level, the veteran step and the match's rules
+/// @return the scale, unrounded
+[[nodiscard]] double unit_armor_scale(const KingdomsUnit& unit, const WalkHooks& hooks);
 
 /// Counts live selected units, then clears the selection marks on every live unit.
 ///

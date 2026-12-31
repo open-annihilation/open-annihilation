@@ -83,6 +83,11 @@ struct ReplicationSim {
     /// record's build byte is what the seat reads. Restored after the call.
     bool full_record_reveal{};
 
+    /// A ground unit that a move reveals in an empty slot stands at the
+    /// move's first waypoint, not at the position the slot last held. The
+    /// match sets it under WireRules::commander_state.
+    bool place_at_first_waypoint{};
+
     /// Looks up the movement record of a unit (the side table behind Unit.movement).
     ///
     /// @param context ReplicationSim.context.
@@ -422,12 +427,23 @@ void movement_apply_delta(
 /// @param sim Receiver hooks, or null.
 /// @param sender_index Player slot of the sender.
 /// @param state The commander's state.
-/// @return True when it applied; false, changing nothing, for a state that names another player,
+/// @return True when it applied; false, changing nothing, for a state that names another
 ///         unit or type than the sender's first unit, a type that is no commander, a position off
 ///         the map or a carried commander.
 [[nodiscard]] bool replication_apply_commander_state(
     World* world, const ReplicationSim* sim, uint8_t sender_index, const CommanderState& state
 ) noexcept;
+
+/// Stands the commander a player's first create record put in its first slot as its owner has it:
+/// built, at full health and switched on when its type is once built.
+///
+/// @param world Receiving world.
+/// @param sim Receiver hooks, or null.
+/// @param sender_index Player slot of the sender.
+/// @return True when it stood one; false, changing nothing, when the player's first slot holds no
+///         live commander.
+[[nodiscard]] bool
+replication_stand_commander(World* world, const ReplicationSim* sim, uint8_t sender_index) noexcept;
 
 /// Tells whether a type is a commander: a side's own, or one that shows its player's name and hides
 /// its damage.

@@ -44,7 +44,7 @@ host and on every player on Open Annihilation:
 When the players do not share a mod, that is why, and the room says so first:
 
 ```text
-*** Wren plays TAUCP 2.3, but the host, Kestrel, plays Total Annihilation without a mod. Choose the same mod on both machines.
+*** Wren plays Example Mod 2.3, but the host, Kestrel, plays Total Annihilation without a mod. Choose the same mod on both machines.
 ```
 
 Each unit is named by its name in the game and its FBI UnitName. A line names

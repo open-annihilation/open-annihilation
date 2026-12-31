@@ -105,6 +105,21 @@ struct MapEntry {
     std::vector<std::pair<std::string, bool>> compatible;
 };
 
+/// One mission of a campaign, as the catalogue lists it.
+struct MissionEntry {
+    std::string title;      ///< the title a player sees, 1 to 64 bytes
+    std::string side;       ///< the side it is played as, 1 to 32 bytes
+    std::string difficulty; ///< `easy`, `medium` or `hard`; empty when it names none
+};
+
+/// The campaign a map pack holds in place of maps.
+struct CampaignEntry {
+    std::string title;                  ///< the title both games' campaign pages show
+    std::vector<MissionEntry> missions; ///< the missions in playing order, 1 to 64
+    /// Game and mod names it was published against, in the order written, each with whether it fits.
+    std::vector<std::pair<std::string, bool>> compatible;
+};
+
 /// One mutator a catalogue entry names, with any version range as written.
 struct MutatorRequirement {
     std::string id; ///< a mutator key, lower-case kebab-case of 1 to 64 bytes
@@ -199,7 +214,8 @@ struct Package {
     /// Base games an expansion extends, in the table's order. Empty for
     /// every other kind.
     std::vector<std::string> extends;
-    std::vector<MapEntry> maps; ///< a map pack's maps; empty for every other kind
+    std::vector<MapEntry> maps;            ///< a map pack's maps; empty for every other kind
+    std::optional<CampaignEntry> campaign; ///< a map pack's campaign, which has no maps beside it
     /// Prerequisites, in the order they apply. Empty for every other kind.
     std::vector<MutatorRequirement> requires_mutators;
     /// Mutators this one cannot run beside. Empty for every other kind.

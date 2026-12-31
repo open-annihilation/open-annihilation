@@ -5,6 +5,7 @@
 // issue an order at a point or store a sound category.
 #pragma once
 
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/sim/orders/build_queue.hpp"
 #include "oa/kingdoms/sim/orders/builder_tick.hpp"
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
@@ -46,6 +47,8 @@ struct CommandIssue {
 /// - `cell_open`: nonzero when a unit of `def` can stand on the cells. `cells` holds x in the low
 ///   half and z in the high half. `zero` names no unit that may already hold them. `mark` is 1,
 ///   which walks the cells. A nonzero `which` accepts a cell held by a unit that can move.
+/// - `clear_site`: sends the player's own units off the building's cells
+///   (orders.build-site-kickout).
 /// - `prepare_site`: snaps the goal to the cells the building stands on and to the ground height
 ///   there.
 /// - `place_unit`: places a unit as sim_place_unit does and returns its reference. Zero means
@@ -55,6 +58,8 @@ struct CommandIssue {
 /// - `report_blocked`: tells whether a seat with `count` units of the type may build another. Zero
 ///   refuses.
 /// - `clear_weapons`: marks a weapon slot ready. `code` is 3, all three slots.
+/// - `free_weapons`: lets a weapon slot choose its own targets. `code` is 3, all three slots. Asked
+///   for only under orders.weapons-free-while-busy.
 /// - `repair_allowed`: nonzero when the unit can repair the target.
 /// - `advance_build`: applies one build step. The amount is the worker time scaled by the worker
 ///   fraction, or the amount times -1/2. A nonzero return emits the two sparks.
@@ -89,6 +94,9 @@ struct SeatHooks {
         int32_t mark,
         int32_t which
     ){};
+    void (*clear_site)(
+        void* context, KingdomsUnit& unit, const KingdomsUnitDef& built, uint32_t cells
+    ){};
     void (*prepare_site)(void* context, const KingdomsUnitDef& def, map::CellPoint& goal){};
     uint32_t (*place_unit)(
         void* context,
@@ -107,6 +115,7 @@ struct SeatHooks {
     uint32_t (*blocked_count)(void* context, uint8_t seat, uint16_t type){};
     int32_t (*report_blocked)(void* context, uint8_t seat, uint16_t type, uint32_t count){};
     void (*clear_weapons)(void* context, KingdomsUnit& unit, int32_t code){};
+    void (*free_weapons)(void* context, KingdomsUnit& unit, int32_t code){};
     int32_t (*repair_allowed)(void* context, KingdomsUnit& unit, KingdomsUnit& target){};
     int32_t (*advance_build)(
         void* context, KingdomsUnit& unit, KingdomsUnit& subject, float amount
@@ -139,6 +148,8 @@ struct SeatEnv {
     movement::GoalHooks goal_hooks{};
     movement::GroundHooks ground_hooks{};
     movement::ClassMotionHooks class_hooks{};
+    /// The match's rules (orders.*). Left unset, the orders run as in 4.0BB.
+    oa::data::match_rules::MatchRulesView rules{};
 };
 
 /// Turns the unit toward the heading stored on the order.

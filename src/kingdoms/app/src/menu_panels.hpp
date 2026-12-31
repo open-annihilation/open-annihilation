@@ -12,6 +12,10 @@
 #include <string>
 #include <string_view>
 
+namespace oa::data::mod_profile {
+struct ModProfile;
+}
+
 namespace oa::kingdoms::app {
 
 struct Campaign;
@@ -38,11 +42,13 @@ class MenuPanels final : public menu::MenuSession {
     /// @param store mounted game files
     /// @param options session preferences shared with the battle and audio services
     /// @param services the run's, which hold the unit limit
+    /// @param profile the profile the run plays, or null
     /// @param sound session mixer when audio is available
     MenuPanels(
         const AssetStore& store,
         const platform::Options& options,
         const oa::ui::game_switch::GameServices& services,
+        const oa::data::mod_profile::ModProfile* profile,
         GameSound* sound = nullptr
     );
     /// Releases the last panel and its controls.

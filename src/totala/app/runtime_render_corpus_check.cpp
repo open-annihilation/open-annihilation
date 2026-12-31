@@ -510,7 +510,8 @@ int Runtime::check_render_corpus() {
                 match_camera_z_,
                 pixel_flags,
                 match_palette_,
-                line_colours
+                line_colours,
+                software_card ? corpus::kMaxChannelDiff : corpus::kMaxCardChannelDiff
             );
             const corpus::PinnedScene measured{
                 scene.name,

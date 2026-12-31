@@ -5,6 +5,7 @@
 | --- | --- |
 | Limit id | `limits.path-search-budget` |
 | Written as | `path-search-budget` under `limits` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Limits (`limits`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -23,6 +24,10 @@ owns the unit.
 In the same test 200 Peewees close on their goal almost as fast off as on.
 An army of 1,000 ordered at once does not: under 3.1c's budget it stalls
 on the way.
+
+![Kingdoms, 180 swordsmen ordered to one far point. In 4.0BB most of the block still stands in its ranks while the edges walk off. In Open Annihilation with 120,000 nodes the whole block breaks up and sets off sooner.](images/limits.path-search-budget-kingdoms.gif)
+
+*In Kingdoms, 180 swordsmen sent to one far point. Left: 4.0BB's 12,000 nodes a tick. Right: `path-search-budget: true`, which is 120,000 there: the ranks set off much sooner.*
 
 ## Configuration example
 
@@ -72,6 +77,13 @@ shorthand, so the binding may name the entry alone). That value is the
 budget above. The player's pathfinding setting then scales it in a local
 game, and does not scale it in a shared game or a replay.
 
+### Kingdoms
+
+Kingdoms shares one amount of search work out among all players' units, 12,000 a tick at most, less
+when a turn is cut into parts; a player with units has a larger share. `nodes` takes the place of
+the 12,000. An ordered army sets off sooner with more. The search runs on the machine that owns the
+unit.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -106,6 +118,20 @@ Adjustable: `install`: the player's settings may set it when the profile binds i
 ### Shorthand
 
 The limit has one parameter, so a bare value sets `nodes`: `path-search-budget: 66650` is `path-search-budget: {nodes: 66650}`.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `nodes` | `int` | nodes | `1` to `10000000` | - | `12000` | `120000` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{nodes: 12000}` |
+
+A bare value sets `nodes`.
 
 ### Every parameter at its default
 

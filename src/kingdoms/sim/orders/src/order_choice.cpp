@@ -331,6 +331,13 @@ pickup_chosen(const State& state, const KingdomsUnitDef& definition, int32_t mod
     return by_air(state, definition, "VTOL_FOLLOW", "FOLLOW_GROUND");
 }
 
+/// Tells whether a move or a click on a flyer moves a unit on the ground there instead of having it
+/// guard the flyer (orders.ground-guards-aircraft).
+[[nodiscard]] bool moves_to_flyer(const State& state, const KingdomsUnitDef& definition) {
+    return state.hooks.rules.rules().orders.ground_guards_aircraft.enabled && !flies(definition) &&
+           flies(definition_of(state, *state.target));
+}
+
 [[nodiscard]] uint8_t move_script(const State& state, const KingdomsUnitDef& definition) {
     return by_air(state, definition, "VTOL_MOVE", "MOVE_GROUND");
 }
@@ -436,7 +443,7 @@ reclaim_chosen(const State& state, const KingdomsUnitDef& definition, uint8_t& i
     if (pickup_chosen(state, definition, k_builder_pick, index))
         return index;
     if ((definition.capability_flags & OA_KINGDOMS_CAP_CAN_GUARD) != 0 && state.friendly &&
-        !state.marked)
+        !state.marked && !moves_to_flyer(state, definition))
         return follow_script(state, definition);
     return after_features(state, definition);
 }
@@ -454,7 +461,8 @@ reclaim_chosen(const State& state, const KingdomsUnitDef& definition, uint8_t& i
             return index;
         if (pickup_chosen(state, definition, k_builder_pick, index))
             return index;
-        if ((definition.capability_flags & OA_KINGDOMS_CAP_CAN_GUARD) != 0 && state.friendly)
+        if ((definition.capability_flags & OA_KINGDOMS_CAP_CAN_GUARD) != 0 && state.friendly &&
+            !moves_to_flyer(state, definition))
             return follow_script(state, definition);
     }
     return move_script(state, definition);

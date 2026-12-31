@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `weapons.vlaunch-before-turret` |
+| Games | Total Annihilation |
 | Area | Weapons (`weapons`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |

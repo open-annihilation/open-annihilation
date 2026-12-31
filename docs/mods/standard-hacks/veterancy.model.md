@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `veterancy.model` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Veterancy (`veterancy`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -15,9 +16,13 @@
 
 Sets how a unit's kills become veterancy levels and what each level does. With the hack on, levels come from kill thresholds that each unit type can set, and the bonuses to damage, armour, reload, aim lead, accuracy and capture time follow the parameters instead of 3.1c's fixed rules (a level per 5 kills, at most 5 levels).
 
-![An Arm Bulldog firing on a row of Core wind generators, one exploding; the bottom panel reads "Bulldog" and "23 kills - Vet2".](images/veterancy.model-esc-level.png)
+![An Arm Bulldog firing on a row of Core wind generators, one exploding; the bottom panel reads "Bulldog" and "23 kills - Vet2".](images/veterancy.model-own-thresholds.png)
 
 *In a mod that gives the Bulldog its own VeterancyThresholds (10 20 30 40 50 kills), its level comes from them: at 23 kills the panel reads "Vet2", where 3.1c's one level per five kills would give Vet4.*
+
+![Kingdoms: a Swordsman that has just destroyed an Abyss attacks a Caged Demon. Left, 4.0BB: the Caged Demon falls after 11.1 seconds. Right, on: after 9.5 seconds](images/veterancy.model-kingdoms.gif)
+
+*Kingdoms, a Swordsman that has gained more than ten levels by destroying an Abyss turns on a Caged Demon. 4.0BB counts ten levels, so the fight takes 11.1 seconds; with the hack on, up to 15 count, and it takes 9.5. Single blows vary, so no two fights last equally long.*
 
 ## Configuration example
 
@@ -83,6 +88,20 @@ The shooter's machine works out a hit: it scales the damage by the shooter's dam
 - The effects are applied in `src/totala/sim/unit-health/src/unit_health.cpp` (damage taken), `src/totala/sim/weapon-execution/src/weapon_launch.cpp` (damage dealt, accuracy spread and lead), `src/totala/sim/weapon-execution/src/weapon_execution.cpp` (`reload_ticks_after_shot`) and `src/totala/sim/match-runtime/src/tick_missions_build.cpp` (capture).
 - Tested by `unit-health-veterancy` (levels, caps, each parameter alone, counts past 32767, extended capture edges, the victim's thresholds), `match-veterancy-repair` (`veteran_shot_scales_by_both_types`), `weapon-launch` (`veterancy_rules_scale_shots`) and `data-mod-profile` (presets with parameters beside them, `none`, list validation).
 
+### Kingdoms
+
+In 4.0BB a unit's attack and its armour are each worth a tenth more for every veteran level, up to
+level 10. A level comes from the experience the unit type asks for, not from a count of kills, so
+only four parameters apply:
+
+- `damage-dealt-per-level` and `damage-taken-per-level` are the percent a level adds to the attack
+  and to the armour.
+- `damage-dealt-cap` and `damage-taken-cap` are the most levels that count for each. A unit goes on
+  gaining levels as long as one of the two still counts them, up to 15, the highest level a network
+  game's records can carry.
+
+A level a script or a mission gives a unit is kept as it is.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -133,6 +152,21 @@ These data keys are read only while the hack is on:
 | --- | --- | --- | --- |
 | `veterancy.thresholds` | unit | `VeterancyThresholds` | `default-thresholds` |
 | `veterancy.accuracy-rate` | unit | `VeterancyAccuracyBuffRate` | `accuracy-rate-default` |
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `damage-taken-per-level` | `int` | percent | `0` to `100` | - | `10` | `10` | `fixed` | `sim` | - |
+| `damage-dealt-per-level` | `int` | percent | `0` to `100` | - | `10` | `10` | `fixed` | `sim` | - |
+| `damage-taken-cap` | `int` | levels | `0` to `15` | - | `10` | `15` | `fixed` | `sim` | - |
+| `damage-dealt-cap` | `int-or-none` | levels | `0` to `15`; or `none` | - | `10` | `15` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{damage-taken-per-level: 10, damage-dealt-per-level: 10, damage-taken-cap: 10, damage-dealt-cap: 10}` |
 
 ### Every parameter at its default
 

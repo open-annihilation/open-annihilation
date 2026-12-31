@@ -5,6 +5,7 @@
 // sides and the monarchs are the calls this match supplies.
 #include "oa/kingdoms/app/brain_play.hpp"
 #include "oa/kingdoms/app/brain_publish.hpp"
+#include "brain_lab_seats.hpp"
 #include "brain_library.hpp"
 #include "classic_kingdoms.hpp"
 #include "package_checks.hpp"
@@ -31,6 +32,7 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -81,6 +83,8 @@ struct HeldSeat {
     uint64_t instructions{};
     oa::sim::brains::TurnCosts costs{};
     oa::sim::brains::ToolSeat tool{};
+    /// The code the seat plays, as it was read.
+    std::shared_ptr<const oa::app::InstalledBrain> package{};
 };
 
 } // namespace
@@ -127,6 +131,11 @@ struct BrainMatch {
     void (*section)(void* context, const char* name){};
     BrainSeating seating{BrainSeating::all};
     bool classic_calls{};
+    /// What Brain Lab hears, and the code its replay seats. Null elsewhere.
+    std::unique_ptr<const BrainLabSeating> lab{};
+    /// The match as its brains are told of it, which a reload tells again.
+    oa::data::brain_facts::GameFacts facts{};
+    std::filesystem::path packages_folder{};
     /// The bank a test gives every brain, in place of the default.
     std::optional<oa::data::script_host::Bank> bank{};
 };
@@ -457,54 +466,43 @@ std::string open_reason(const oa::data::script_host::ScriptError& error) {
     return "the brain was not seated";
 }
 
-std::string seat_package(
-    BrainMatch& match,
-    int player,
-    const std::filesystem::path& folder,
-    bool named_by_folder,
-    std::string_view asked_level,
-    std::span<const std::pair<std::string, std::string>> asked_options,
-    const oa::data::brain_facts::GameFacts& facts,
-    std::ostream& out
-) {
-    HeldSeat& held = match.seats[static_cast<std::size_t>(player)];
-    if (held.used)
-        return {};
-    std::string error;
-    const auto& own = shipped_classic_kingdoms();
-    const auto archive = oa::app::shipped_brain_archive(own.id);
-    std::optional<oa::app::InstalledBrain> installed =
-        !named_by_folder && folder == archive
-            ? oa::app::read_shipped_brain(own, archive, error)
-            : oa::app::read_brain_package(folder, package_policy, error);
-    if (!installed)
-        return error;
-    auto package = oa::app::package_for_seat(std::move(*installed), named_by_folder, own, archive);
-    installed = std::move(package.brain);
-    if (match.seating == BrainSeating::first_pass && !own.is_this_builds(*installed))
-        return {};
-    oa::app::log_shipped_brain(
-        static_cast<uint8_t>(player), own, package.swapped, package.archive_note
-    );
-    held.id = installed->manifest.id;
-    oa::app::ResolvedSeat resolved;
-    if (!oa::app::resolve_package_seat(
-            *installed, asked_level, asked_options, true, resolved, error
-        ))
-        return error;
-    resolved.difficulty = static_cast<int32_t>(resolved.manifest_difficulty);
+/// What a seat is opened with, besides its code.
+struct Opening {
+    bool classic_calls{};
+    /// What the code it replaces kept for it.
+    std::span<const uint8_t> saved{};
+    /// The seat it replaces, or null at a match's start.
+    const oa::sim::brains::ToolSeat* replaces{};
+};
 
+/// Opens a seat's code over the match.
+///
+/// @param[in,out] match the match; its seat's view is pointed at it
+/// @param player the seat
+/// @param installed the code
+/// @param resolved its level, options and networks
+/// @param opening what it is opened with
+/// @param[out] error why it was not seated
+/// @return the seat, or empty
+std::optional<oa::sim::brains::ToolSeat> open_tool(
+    BrainMatch& match,
+    uint8_t player,
+    const oa::app::InstalledBrain& installed,
+    const oa::app::ResolvedSeat& resolved,
+    const Opening& opening,
+    oa::data::script_host::ScriptError& error
+) {
+    HeldSeat& held = match.seats[player];
     std::vector<oa::sim::brains::PackageFile> files;
     std::vector<oa::sim::brains::OptionValue> options;
     std::vector<oa::sim::brains::NetworkFile> networks;
     oa::sim::brains::ToolSeatSpec spec;
-    spec.spec = oa::app::seat_spec(
-        static_cast<uint8_t>(player), *installed, resolved, files, options, networks
-    );
-    spec.spec.classic_calls = match.classic_calls;
+    spec.spec = oa::app::seat_spec(player, installed, resolved, files, options, networks);
+    spec.spec.classic_calls = opening.classic_calls;
+    spec.spec.saved = opening.saved;
     if (match.bank)
         spec.spec.bank = *match.bank;
-    held.view = {&match, static_cast<uint8_t>(player)};
+    held.view = {&match, player};
     spec.hooks = seat_readers(held.view);
     spec.hooks.resources = resources_of;
     spec.hooks.named_orders = true;
@@ -521,9 +519,7 @@ std::string seat_package(
     );
     BrainSeatExtras extras;
     if (match.bind_extras != nullptr)
-        match.bind_extras(
-            match.extras_context, static_cast<uint8_t>(player), spec.spec.full_awareness, extras
-        );
+        match.bind_extras(match.extras_context, player, spec.spec.full_awareness, extras);
     spec.hooks.library = extras.library;
     spec.setup_stream = extras.opening_stream;
     if (extras.draw != nullptr) {
@@ -540,18 +536,32 @@ std::string seat_package(
             owner.section(owner.extras_context, name);
         };
     }
-    spec.facts = facts;
+    spec.facts = match.facts;
     spec.hooks.types = match.definitions;
+    if (match.lab) {
+        spec.log = match.lab->watch.log;
+        spec.prints = match.lab->watch.prints;
+        spec.opening_tick = match.game != nullptr ? match.game->sim_tick : 0;
+    }
+    spec.replaces = opening.replaces;
+    return oa::sim::brains::ToolSeat::open(spec, error);
+}
 
-    oa::data::script_host::ScriptError open_error;
-    std::optional<oa::sim::brains::ToolSeat> opened =
-        oa::sim::brains::ToolSeat::open(spec, open_error);
-    if (!opened)
-        return open_reason(open_error);
-    held.tool = std::move(*opened);
+/// Notes the code a seat was opened with, and what opening it ran.
+///
+/// @param[in,out] held the seat, its code already open
+/// @param installed the code
+/// @param resolved its level and version
+void note_seated(
+    HeldSeat& held,
+    std::shared_ptr<const oa::app::InstalledBrain> installed,
+    const oa::app::ResolvedSeat& resolved
+) {
+    held.id = installed->manifest.id;
     held.name = installed->manifest.name;
     held.version = resolved.version;
     held.level = resolved.level;
+    held.package = std::move(installed);
     held.used = true;
     const oa::sim::brains::SeatOutcome& outcome = held.tool.outcome();
     if (outcome.load_ran)
@@ -560,6 +570,68 @@ std::string seat_package(
         held.instructions += outcome.fits_instructions;
     if (outcome.start_ran)
         held.instructions += outcome.start_instructions;
+}
+
+std::string seat_package(
+    BrainMatch& match,
+    int player,
+    const std::filesystem::path& folder,
+    bool named_by_folder,
+    std::string_view asked_level,
+    std::span<const std::pair<std::string, std::string>> asked_options,
+    std::ostream& out
+) {
+    HeldSeat& held = match.seats[static_cast<std::size_t>(player)];
+    if (held.used)
+        return {};
+    std::string error;
+    const auto& own = shipped_classic_kingdoms();
+    const auto archive = oa::app::shipped_brain_archive(own.id);
+    std::shared_ptr<const oa::app::InstalledBrain> code;
+    if (match.lab)
+        code = match.lab->packages[static_cast<std::size_t>(player)];
+    // Brain Lab gives a Workbench copy of Classic Kingdoms the calls it was
+    // written with, and its seat from the first pass, as Classic itself has.
+    const bool copied =
+        match.lab && named_by_folder && classic_kingdoms_copy(match.packages_folder, folder);
+    if (!code) {
+        std::optional<oa::app::InstalledBrain> installed =
+            !named_by_folder && folder == archive
+                ? oa::app::read_shipped_brain(own, archive, error)
+                : oa::app::read_brain_package(folder, package_policy, error);
+        if (!installed)
+            return error;
+        auto package =
+            oa::app::package_for_seat(std::move(*installed), named_by_folder, own, archive);
+        code = std::make_shared<const oa::app::InstalledBrain>(std::move(package.brain));
+        if (match.seating == BrainSeating::first_pass && !copied && !own.is_this_builds(*code))
+            return {};
+        oa::app::log_shipped_brain(
+            static_cast<uint8_t>(player), own, package.swapped, package.archive_note
+        );
+    } else if (match.seating == BrainSeating::first_pass && !copied && !own.is_this_builds(*code)) {
+        return {};
+    }
+    held.id = code->manifest.id;
+    held.name = code->manifest.name;
+    oa::app::ResolvedSeat resolved;
+    if (!oa::app::resolve_package_seat(*code, asked_level, asked_options, true, resolved, error))
+        return error;
+    resolved.difficulty = static_cast<int32_t>(resolved.manifest_difficulty);
+
+    oa::data::script_host::ScriptError open_error;
+    std::optional<oa::sim::brains::ToolSeat> opened = open_tool(
+        match,
+        static_cast<uint8_t>(player),
+        *code,
+        resolved,
+        {.classic_calls = match.classic_calls || copied},
+        open_error
+    );
+    if (!opened)
+        return open_reason(open_error);
+    held.tool = std::move(*opened);
+    note_seated(held, std::move(code), resolved);
     remember_side(match, player);
     // A match with a tick budget names its seats in the report at its end.
     if (match.ticks == 0)
@@ -577,7 +649,6 @@ std::string seat_one(
     std::string_view spec,
     std::string_view level,
     std::span<const std::pair<std::string, std::string>> options,
-    const oa::data::brain_facts::GameFacts& facts,
     const std::filesystem::path& packages_folder,
     std::ostream& out
 ) {
@@ -611,7 +682,7 @@ std::string seat_one(
             return "the brain is not installed";
         folder = found->folder;
     }
-    return seat_package(match, player, folder, named_by_folder, level, options, facts, out);
+    return seat_package(match, player, folder, named_by_folder, level, options, out);
 }
 
 void refuse_seat(
@@ -723,6 +794,9 @@ std::unique_ptr<BrainMatch, BrainMatchDelete> match_of(const BrainMatchSources& 
     match->bind_extras = sources.bind_extras;
     match->classic_calls = sources.classic_calls;
     match->extras_context = sources.extras_context;
+    match->packages_folder = sources.packages_folder;
+    if (sources.lab != nullptr)
+        match->lab = std::make_unique<const BrainLabSeating>(*sources.lab);
     if (sources.bank != nullptr)
         match->bank = *sources.bank;
     copy_match_view(*match, sources);
@@ -844,9 +918,9 @@ failed_brains(std::span<const oa::data::saves::ContentBrain> seats, BrainMatchSo
         if (!found || seat.player < 0 || seat.player >= OA_KINGDOMS_PLAYER_COUNT)
             continue;
         const auto trial = match_of(sources);
-        const auto facts = match_facts(*trial, sources);
+        trial->facts = match_facts(*trial, sources);
         std::ostringstream report;
-        if (!seat_package(*trial, seat.player, found->folder, false, seat.level, {}, facts, report)
+        if (!seat_package(*trial, seat.player, found->folder, false, seat.level, {}, report)
                  .empty())
             failed.push_back(seat.player);
     }
@@ -889,7 +963,7 @@ std::unique_ptr<BrainMatch, BrainMatchDelete> open_brain_match(
     const bool first_pass = sources.seating == BrainSeating::first_pass;
     auto match = opened ? std::move(opened) : match_of(sources);
     match->seating = sources.seating;
-    const auto facts = match_facts(*match, sources);
+    match->facts = match_facts(*match, sources);
 
     if (!sources.brain_match.empty()) {
         std::string parse_error;
@@ -906,9 +980,8 @@ std::unique_ptr<BrainMatch, BrainMatchDelete> open_brain_match(
         }
         for (int index = 0; index < 2; ++index) {
             const oa::app::BrainMatchSeat& asked = (*parsed)[static_cast<std::size_t>(index)];
-            const std::string reason = seat_one(
-                *match, index, asked.spec, asked.level, {}, facts, sources.packages_folder, out
-            );
+            const std::string reason =
+                seat_one(*match, index, asked.spec, asked.level, {}, sources.packages_folder, out);
             if (!reason.empty() && !first_pass) {
                 const std::string id = match->seats[static_cast<std::size_t>(index)].id.empty()
                                            ? oa::app::seat_name({}, asked.spec)
@@ -927,12 +1000,20 @@ std::unique_ptr<BrainMatch, BrainMatchDelete> open_brain_match(
         const auto& choice = index < sources.network.size() ? sources.network[index]
                                                             : sources.battle->brain_choices[index];
         const std::string reason = seat_one(
-            *match, index, spec, choice.level, choice.options, facts, sources.packages_folder, out
+            *match, index, spec, choice.level, choice.options, sources.packages_folder, out
         );
         if (!reason.empty() && !first_pass) {
-            const std::string id = match->seats[static_cast<std::size_t>(index)].id;
+            HeldSeat& held = match->seats[static_cast<std::size_t>(index)];
+            const std::string id = held.id;
             refuse_seat(out, index + 1, id, reason, error);
-            return nullptr;
+            if (sources.refused == nullptr)
+                return nullptr;
+            error.clear();
+            sources.refused->push_back({index, held.name.empty() ? id : held.name, reason});
+            held = {};
+            held.used = true;
+            held.builtin = true;
+            remember_side(*match, index);
         }
     }
     return match;
@@ -950,6 +1031,109 @@ BrainStop brain_match_stopped(const BrainMatch* match, uint8_t seat) {
         return {};
     const HeldSeat& held = match->seats[seat];
     return {held.stopped, held.stopped_tick, held.stop_reason, held.name};
+}
+
+BrainReading brain_match_reading(BrainMatch* match, uint8_t seat) {
+    if (match == nullptr || seat >= OA_KINGDOMS_PLAYER_COUNT)
+        return {};
+    HeldSeat& held = match->seats[seat];
+    if (!held.used || held.builtin)
+        return {};
+    return {
+        held.tool.sandbox(),
+        held.instructions,
+        held.tool.orders(),
+        held.tool.debt(),
+        held.name.empty() ? held.id : held.name
+    };
+}
+
+std::shared_ptr<const oa::app::InstalledBrain>
+brain_match_package(const BrainMatch* match, uint8_t seat) {
+    return match != nullptr && seat < OA_KINGDOMS_PLAYER_COUNT ? match->seats[seat].package
+                                                               : nullptr;
+}
+
+std::optional<oa::app::InstalledBrain>
+read_seat_brain(const std::filesystem::path& folder, std::string& error) {
+    return oa::app::read_brain_package(folder, package_policy, error);
+}
+
+bool classic_kingdoms_copy(
+    const std::filesystem::path& packages_folder, const std::filesystem::path& folder
+) {
+    namespace library = oa::data::brain_library;
+    const auto workbench = packages_folder / std::string(library::brains_folder_name) /
+                           std::string(library::workbench_folder_name);
+    return folder.parent_path().lexically_normal() == workbench.lexically_normal() &&
+           oa::platform::path_to_utf8(folder.filename()) == shipped_classic_kingdoms().id;
+}
+
+std::optional<std::vector<std::pair<std::string, std::vector<uint8_t>>>>
+classic_kingdoms_files(const std::filesystem::path& packages_folder, std::string_view id) {
+    const auto& own = shipped_classic_kingdoms();
+    if (id != own.id)
+        return std::nullopt;
+    const auto listing = seat_brains(packages_folder);
+    const auto* found = oa::data::brain_library::find(listing, id);
+    if (found == nullptr)
+        return std::nullopt;
+    std::string error;
+    const auto archive = oa::app::shipped_brain_archive(own.id);
+    auto installed = found->folder == archive
+                         ? oa::app::read_shipped_brain(own, archive, error)
+                         : oa::app::read_brain_package(found->folder, package_policy, error);
+    if (!installed)
+        return std::nullopt;
+    return oa::app::package_for_seat(std::move(*installed), false, own, archive).brain.files;
+}
+
+oa::sim::brains::ReloadOutcome brain_match_reseat(
+    BrainMatch* match,
+    uint8_t seat,
+    const oa::app::InstalledBrain& installed,
+    const oa::app::ResolvedSeat& resolved,
+    bool classic_calls
+) {
+    oa::sim::brains::ReloadOutcome result;
+    result.seated.result = oa::sim::brains::SeatResult::refused;
+    if (match == nullptr || seat >= OA_KINGDOMS_PLAYER_COUNT || !match->seats[seat].used ||
+        match->seats[seat].builtin)
+        return result;
+    HeldSeat& held = match->seats[seat];
+    std::vector<uint8_t> saved;
+    if (!held.stopped) {
+        oa::sim::brains::SaveHooks hooks;
+        hooks.context = &saved;
+        hooks.accept = [](void* context, std::span<const uint8_t> bytes) {
+            static_cast<std::vector<uint8_t>*>(context)->assign(bytes.begin(), bytes.end());
+        };
+        oa::data::script_host::ScriptError unsaved;
+        result.saved = held.tool.save(hooks, unsaved);
+        if (result.saved != oa::sim::brains::SaveOutcome::stored)
+            saved.clear();
+    }
+    result.saved_bytes = saved.size();
+    std::optional<oa::sim::brains::ToolSeat> opened = open_tool(
+        *match,
+        seat,
+        installed,
+        resolved,
+        {.classic_calls = classic_calls, .saved = saved, .replaces = &held.tool},
+        result.seated.error
+    );
+    held.tool = opened ? std::move(*opened) : oa::sim::brains::ToolSeat{};
+    held.stopped = !opened;
+    if (!opened) {
+        held.stopped_tick = match->game != nullptr ? match->game->sim_tick : 0;
+        held.stop_reason = open_reason(result.seated.error);
+        result.seated.result = oa::sim::brains::SeatResult::failed;
+        return result;
+    }
+    held.stop_reason.clear();
+    note_seated(held, std::make_shared<const oa::app::InstalledBrain>(installed), resolved);
+    result.seated = held.tool.outcome();
+    return result;
 }
 
 oa::sim::brains::TurnCosts brain_match_costs(const BrainMatch* match, uint8_t seat) {
@@ -978,8 +1162,12 @@ void brain_match_play(BrainMatch* match, uint8_t seat) {
         held.stopped_tick = tick;
         held.stop_reason = open_reason(error);
         held.tool = oa::sim::brains::ToolSeat{};
+        if (match->lab && match->lab->watch.stopped != nullptr)
+            match->lab->watch.stopped(match->lab->watch.context, seat, tick, error);
         return;
     }
+    if (turn == oa::sim::brains::ToolTurn::cut && match->lab && match->lab->watch.cut != nullptr)
+        match->lab->watch.cut(match->lab->watch.context, seat, tick, error);
     // A turn cut short counts what it ran, and the brain plays on.
     if (const oa::data::script_host::Sandbox* box = held.tool.sandbox()) {
         held.instructions += box->instructions_used();

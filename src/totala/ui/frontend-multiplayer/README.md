@@ -1,6 +1,6 @@
 # Multiplayer screens
 
-The multiplayer connect, lobby and battle room. Library `oa-ui-frontend-multiplayer`, headers `include/oa/ui/frontend_multiplayer/`, namespace `oa::ui::frontend_multiplayer`. The battle room's own screens are described beside the host in `src/totala/app/README.md`. This page is the mutator lines that room posts, and how a viewer's unit check counts TADR's replayer when that replayer starts the check again.
+The multiplayer connect, lobby and battle room. Library `oa-ui-frontend-multiplayer`, headers `include/oa/ui/frontend_multiplayer/`, namespace `oa::ui::frontend_multiplayer`. The battle room's own screens are described beside the host in `src/totala/app/README.md`. This page is the mutator lines that room posts, and how a viewer's unit check counts the demo recorder's replayer when that replayer starts the check again.
 
 ## Entry points
 
@@ -70,7 +70,7 @@ The helpers keep none. The caller passes the names and the rectangles and posts 
 
 ## Unit sync
 
-A viewer counts each unit-check record the host sends, and the count keeps going. TADR's replayer starts the check again. The viewer knows the replayer by the name of the session it joined, which begins `TADR `, and by a host without the engine's signature; joining keeps that name beside the battle room, not in the game name the player hosts under. The viewer then counts that pass as TADR does: a unit TADR already gave on its first pass, with the same limit, starts the count at two, and a unit it already gave on its second pass starts the count at the first pass's units plus two. Every other host, the original game's included, is counted as the original game counts. A greeting still makes the viewer report its units from the first one.
+A viewer counts each unit-check record the host sends, and the count keeps going. The demo recorder's replayer starts the check again. The viewer knows the replayer by the prefix it gives the name of its session, and by a host without the engine's signature; joining keeps that name beside the battle room, not in the game name the player hosts under. The viewer then counts that pass as the replayer does: a unit it already gave on its first pass, with the same limit, starts the count at two, and a unit it already gave on its second pass starts the count at the first pass's units plus two. Every other host, the original game's included, is counted as the original game counts. A greeting still makes the viewer report its units from the first one.
 
 ## Limitations
 

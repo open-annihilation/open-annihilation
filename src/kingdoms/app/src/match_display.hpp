@@ -22,6 +22,7 @@
 #include "oa/kingdoms/present/scene.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/hud/radar_blips.hpp"
+#include "oa/kingdoms/ui/hud/radar_frame.hpp"
 #include "oa/kingdoms/ui/hud/selection.hpp"
 #include "oa/kingdoms/ui/hud/readout.hpp"
 
@@ -265,6 +266,8 @@ struct MatchSoftware {
     /// The ground this frame shows, as the radar marks it; nothing while the
     /// view lies pixel on pixel, which the panel's camera box marks.
     std::optional<oa::present::drawing::RadarOutline> radar_outline{};
+    /// Other players' camera boxes on the radar (ui.camera-sharing).
+    std::vector<ui::hud::SharedCameraBox> shared_cameras{};
     ui::hud::HudDrag drag{};
     /// Match holding this device's two solid textures. It outlives the display.
     KingdomsGame* effect_owner{};
@@ -285,16 +288,26 @@ struct MatchSoftware {
         present::scene::LeafPicture leaf{};
     };
 
-    /// One five-row health plate for each of the 31 damage steps.
-    std::vector<uint16_t> health_samples{};
-    oa_ref32 health_texture{};
-    /// The same plates one by one, as a recorded frame names them.
-    std::vector<AnimationFrame> health_plates{};
-    float health_scale{};
+    /// The health plates in one set of colours.
+    struct HealthPlates {
+        /// One five-row health plate for each of the 31 damage steps.
+        std::vector<uint16_t> samples{};
+        oa_ref32 texture{};
+        /// The same plates one by one, as a recorded frame names them.
+        std::vector<AnimationFrame> plates{};
+        float scale{};
+    };
+
+    /// The plates in the game's three colours, and in the five of
+    /// ui.health-bar-colours. Each is made when it is first bound.
+    std::array<HealthPlates, 2> health{};
+    /// Which of the two is bound.
+    std::size_t health_bound{};
 
     /// Binds the match's health plates to the live desktop.
     /// @param[out] display frame texture and vertical scale
-    void bind_health(ui::hud::BattleFrameDisplay& display);
+    /// @param five_colours the plates of ui.health-bar-colours in place of the game's
+    void bind_health(ui::hud::BattleFrameDisplay& display, bool five_colours = false);
 
     /// The match on the display, whose camera the frame is recorded from. Set
     /// with the view.
@@ -639,6 +652,19 @@ void set_smooth_fraction(MatchSoftware& software, float fraction, bool stick = f
 /// @param[in,out] software the display; its fraction and the pacer's memory
 /// @param clock the match clock after this frame's step
 void note_smooth_fraction(MatchSoftware& software, const SmoothClock& clock);
+
+/// Returns the sight cells of fog a walk submits past each edge of the view, so
+/// that a picture between the tick before and this one has fog up to its edges.
+///
+/// The view moves back towards the corner of the tick before, and the fog is
+/// recorded once for the whole way.
+///
+/// @param software the display, before this tick's walk is copied
+/// @param view_x the map pixel under the view's left edge at this tick
+/// @param view_y the map pixel under its top edge
+/// @return the cells; 0 without Smooth motion and for a view at rest
+[[nodiscard]] int32_t
+fog_cells_beyond(const MatchSoftware& software, int32_t view_x, int32_t view_y) noexcept;
 
 /// Returns how far the shown corner is from the corner of the tick drawn.
 ///

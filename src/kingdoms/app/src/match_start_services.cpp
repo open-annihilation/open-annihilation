@@ -119,6 +119,7 @@ void bind_services(Setup& setup) {
             catalogue.context,
             active.rules.crusades_balance ? defs::UnitSet::crusades : defs::UnitSet::standard
         };
+        tables.menu_entries = active.menu_entries;
         // Sight reads the definition height before placement binds the script.
         if (!tables.delay_scripts) {
             tables.context.model_context = &active.scripts;
@@ -365,7 +366,9 @@ void bind_services(Setup& setup) {
     };
     setup.radar_load.pictures = [](void* owner, ui::hud::Radar& radar) {
         auto& state = match(owner);
-        ui::hud::render_size_radar_pictures(state.game, radar, state.radar_images.setup());
+        auto pictures = state.radar_images.setup();
+        pictures.redrawn = redrawn_map(state, radar);
+        ui::hud::render_size_radar_pictures(state.game, radar, pictures);
     };
     setup.radar_load.load = [](void* owner, std::string_view name) -> oa_ref32 {
         auto& active = match(owner);

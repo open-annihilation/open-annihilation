@@ -12,6 +12,7 @@
 #include "oa/kingdoms/netgame/records/delivery.hpp"
 #include "oa/kingdoms/sim/core/walk.hpp"
 #include "oa/kingdoms/sim/economy/pool.hpp"
+#include "oa/data/match_rules.hpp"
 
 #include <cstdint>
 #include <iosfwd>
@@ -126,6 +127,8 @@ struct CommandContext {
     hud::Desktop* desktop{};                       ///< live battle controls for this match
     std::span<KingdomsPlayerPool> pools{};
     sim::economy::pool::ShareHooks sharing{};
+    /// Rules of the match's mod, or null for the game's own (ATM and GiveMana read them).
+    const oa::data::match_rules::MatchRules* rules{};
     netgame::records::RecordSession* session{};
     std::span<netgame::records::GivenName> names{};
     int32_t plan_matches{1}; // Profiles can start with weights and limits before a plan.
@@ -187,6 +190,11 @@ class CommandDesktop {
 void net_handle_chat(
     CommandContext& state, const char* text, uint8_t channel, uint16_t extra, uint8_t sender
 );
+
+/// Posts a notice to the local player as the system sender.
+/// @param[in,out] state match, interface options and playback
+/// @param text terminated message
+void console_notice(CommandContext& state, const char* text);
 
 /// Empties the line without overwriting its text or references.
 /// @param[out] line command to clear

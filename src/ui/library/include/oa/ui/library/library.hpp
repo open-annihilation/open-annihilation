@@ -126,11 +126,17 @@ struct MapLine {
     /// The manifest's description; empty when the catalogue lists the map,
     /// which names none, and when the manifest leaves it unwritten.
     std::string description{};
+    bool mission{};            ///< a campaign's mission, which no map list offers
+    std::string side{};        ///< the side a mission is played as; empty for a map
+    std::string difficulty{};  ///< `Easy`, `Medium` or `Hard`; empty when a mission names none
     std::string stem{};        ///< the map's file name without its extension
     std::string preview_url{}; ///< the catalogue picture's address; empty for none
     /// The minimap, when the app has decoded it. Points stay valid until the
     /// next refresh, as a badge's do.
     std::optional<MapPicture> preview{};
+    /// The installed pack's picture of the map; empty when it has none, and
+    /// when the catalogue lists the map.
+    std::filesystem::path preview_file{};
 };
 
 /// One mod a mutator works with, as its manifest or its catalogue entry writes it.

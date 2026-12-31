@@ -362,6 +362,11 @@ int main() {
     const auto two = parse(std::string(window) + " " + window);
     OA_CHECK(two.ok() && two.value->roots.size() == 2);
 
+    // A length one too long takes the space after its text as well.
+    const auto long_name =
+        parse("0 2 0 0 10 10 2 1 0 0 3 0 0 0 0 1 0 0 1 0 5 Name 0 1 0 0 0 2 0 0 0");
+    OA_CHECK(long_name.ok() && long_name.value->roots[0].name.text == "Name ");
+
     const char* cut =
         "0 2 0 0 1 1 1 1 0 0 3 0 0 0 0 1 0 0 1 0 1 N 0 1 1 1 23 BYHouseTerrorConsole.gaf 0 0 1 0 0 "
         "2 0 0 0";

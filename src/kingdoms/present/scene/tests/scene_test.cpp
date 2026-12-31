@@ -612,14 +612,19 @@ void check_shroud() {
         game->view_x = west ? pick(20) : pick(cells * cell_pixels - 2 * view_width);
         const int32_t row = north ? pick(20) : pick(cells * cell_pixels - 2 * view_height);
         game->view_y = row - 0x40; // the walk counts its rows from 64 pixels above
+        // A walk for a view that moves draws cells past its edges too.
+        const int32_t beyond = round % 4 == 3 ? 1 + pick(2) : 0;
+        vis::ShroudFrame origin{};
+        origin.beyond = beyond;
         Walk walk;
+        walk.frame.fog_beyond = beyond;
         walk.frame.view.width = view_width;
         walk.frame.view.height = view_height;
         walk.frame.view.camera_x = game->view_x;
         walk.frame.view.camera_y = row;
         walk.frame.draws.resize(3);
         device.context = &walk;
-        vis::draw_shroud_cells(*game, settings, seat, seen.data(), watched.data(), {}, device);
+        vis::draw_shroud_cells(*game, settings, seat, seen.data(), watched.data(), origin, device);
         const auto& fog = walk.frame.fog;
         OA_CHECK(walk.frame.shroud.size() == walk.quads.size());
         if (walk.quads.empty()) {
@@ -630,8 +635,13 @@ void check_shroud() {
         OA_CHECK(fog.tiles.size() == static_cast<std::size_t>(fog.width * fog.height));
         wide_left += fog.wide_left;
         wide_top += fog.wide_top;
-        for (int32_t y = 0; y < view_height; y += 3)
-            for (int32_t x = 0; x < view_width; x += 3) {
+        // The map pixel past the view's last shows in part where a zoom ends in
+        // it. Before the map's first pixel there is no ground.
+        const int32_t reach = beyond * cell_pixels;
+        const int32_t first_x = -std::min(reach, game->view_x);
+        const int32_t first_y = -std::min(reach, row);
+        for (int32_t y = view_height + reach; y >= first_y; y -= 3)
+            for (int32_t x = view_width + reach; x >= first_x; x -= 3) {
                 const auto shown = std::ranges::find_if(walk.quads, [&](const Shown& quad) {
                     return quad.corners[0].x <= static_cast<float>(x) &&
                            static_cast<float>(x) < quad.corners[2].x &&

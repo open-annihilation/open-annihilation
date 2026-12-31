@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `setup.recorder-prebuilt-base` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Game Setup (`setup`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The host's machine, and every machine in the game. |
@@ -20,6 +21,10 @@ that player's second unit appeared. 3.1c has no prebuilt bases: players
 start with their commander only.
 
 ![The host's view of its own corner of Acid Foursome after both players typed .dobase: off, the commander and the solar plant it began stand alone and the lines are only chat; on, "Bravo just built a base" and "Alpha just built a base" show and fifteen Arm buildings stand around the solar plant](images/setup.recorder-prebuilt-base.png)
+
+![Kingdoms, Alpha's start after Alpha typed .base and both players typed .dobase. Left, Kingdoms 4.0BB: the lines are only chat and nothing is built. Right, Open Annihilation with the hack on: five of Alpha's buildings stand beside the monarch, and the mana store has grown to 6100](images/setup.recorder-prebuilt-base-kingdoms.png)
+
+*Kingdoms, the same start in 4.0BB, where the lines are only chat, and with the hack on. The two red towers were there before.*
 
 ## Configuration example
 
@@ -156,6 +161,28 @@ units differ, those numbers name other types.
 
 [The game recorder](recorder.ta-demo-recorder.md) carries the commands;
 without it there are none.
+
+### Kingdoms
+
+- The host says `.base` in the battle room or the battle, and every player is offered a base. A player
+  who joins the room afterwards takes the offer back, so the host says it again. `.baseoff` ends it for
+  good. Words after `.base` are not read: there are no base files.
+- As the battle begins each player reads that a base is offered. `.dobase` builds it, once.
+- A base has five finished buildings of the player's side. Each stands on the nearest free ground the
+  player can see, 5 to 24 map cells from the monarch. One without such ground is left out: a lodestone
+  needs a sacred stone nearby.
+
+| Side | Base |
+| --- | --- |
+| Aramon | 2 Lodestones, Barracks, 2 Watch Towers |
+| Taros | 2 Lodestones, Cabal, 2 Caged Demons |
+| Veruna | 2 Lodestones, Enclave, 2 Guard Towers |
+| Zhon | 2 Lodestones, Sacred Fire, 2 Death Totems |
+| Creon | 2 Mana Refineries, Smithy, 2 Gatling Crossbows |
+
+Each player's machine builds its own player's base (`src/kingdoms/app/src/prebuilt_base.cpp`), and the
+buildings reach the others as any new unit does. Buildings are found by their unit names, so a mod that
+lacks one leaves it out.
 
 ### Implementation notes
 

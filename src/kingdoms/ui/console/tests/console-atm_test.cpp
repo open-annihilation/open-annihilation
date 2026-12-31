@@ -92,9 +92,29 @@ void check_fill() {
     }
 }
 
+// Under console.atm-amount the command gives its amount, and no more than the room left.
+void check_amount() {
+    oa::data::match_rules::MatchRules rules{};
+    rules.console.atm_amount.enabled = true;
+    rules.console.atm_amount.amount = 1000;
+    auto storage = std::make_unique<KingdomsGame>();
+    CommandContext state{*storage};
+    std::array<KingdomsPlayerPool, 1> pools{};
+    pools[0].cap = 1500;
+    state.pools = pools;
+    state.rules = &rules;
+    state.game.players[0].float_object = 1;
+    CommandLine line{};
+    console_fill_local_pool(state, line);
+    OA_CHECK(pools[0].level == 1000 && pools[0].total == 1000);
+    console_fill_local_pool(state, line);
+    OA_CHECK(pools[0].level == 1500 && pools[0].total == 1500);
+}
+
 } // namespace
 
 int main() {
     check_fill();
+    check_amount();
     return oa::test::check_exit_status();
 }

@@ -3,11 +3,16 @@
 
 #include "oa/netgame/recorder_session.hpp"
 
+#include "oa/base/text.hpp"
+
+#include <algorithm>
 #include <climits>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <span>
 #include <string_view>
 
 namespace oa::netgame {
@@ -246,6 +251,76 @@ const char* recorder_base_read_text(RecorderBaseRead outcome) noexcept {
         break;
     }
     return "";
+}
+
+namespace {
+
+/// The private channel's request for the first kind of version report, for the
+/// archive's and for everything.
+constexpr uint8_t first_version_request = 3;
+constexpr uint8_t archive_version_request = 4;
+constexpr uint8_t whole_version_request = 7;
+/// Connection time between two reports of one kind.
+constexpr uint32_t version_report_ticks = 30;
+
+} // namespace
+
+bool version_report_line(
+    const RecorderSession& session,
+    std::string_view player,
+    uint8_t request,
+    char* out,
+    std::size_t capacity
+) noexcept {
+    if (out == nullptr || capacity == 0 || request < first_version_request ||
+        request > whole_version_request)
+        return false;
+    const auto& archive = session.archive;
+    const bool names_archive = archive.name[0] != '\0';
+    char line[160];
+    const int name_length = static_cast<int>(std::min<std::size_t>(player.size(), 32));
+    if (request == archive_version_request && names_archive)
+        std::snprintf(
+            line,
+            sizeof line,
+            "*** %.*s uses %s CRC=%X",
+            name_length,
+            player.data(),
+            archive.name,
+            archive.crc
+        );
+    else if (session.program[0] == '\0')
+        return false;
+    else if (request == whole_version_request && names_archive)
+        std::snprintf(
+            line,
+            sizeof line,
+            "%.*s: %s, %s %X",
+            name_length,
+            player.data(),
+            session.program,
+            archive.name,
+            archive.crc
+        );
+    else
+        std::snprintf(
+            line, sizeof line, "*** %.*s uses %s", name_length, player.data(), session.program
+        );
+    base::text::copy_terminated(
+        std::span<char>(out, capacity),
+        std::string_view(line, base::text::whole_characters(line, capacity - 1))
+    );
+    return true;
+}
+
+bool version_report_due(RecorderSession& session, uint8_t request, uint32_t now) noexcept {
+    if (request < first_version_request || request > whole_version_request)
+        return false;
+    auto& last = session.version_report_time[request - first_version_request];
+    if (last != 0 && now - (last - 1) < version_report_ticks)
+        return false;
+    last = now + 1;
+    return true;
 }
 
 } // namespace oa::netgame

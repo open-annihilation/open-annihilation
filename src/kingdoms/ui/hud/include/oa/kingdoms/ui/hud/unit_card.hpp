@@ -172,6 +172,8 @@ struct CardHooks {
     gui::ToolkitStore store{};
     gui::ToolkitHooks toolkit{};
     uint32_t game_mode{};
+    /// The line that names a veteran unit ends in its level.
+    bool level_shown{};
     /// Resolves the unit's definition reference.
     const KingdomsUnitDef* (*definition)(void*, oa_ref32){};
     /// Resolves a type index in the match's definition table.
@@ -268,6 +270,9 @@ struct InfoHooks {
     int32_t panels{};
     bool show_names{};
     bool show_details{};
+    /// Shows the order and target of a unit whose owner allies the viewer
+    /// too (ui.allied-unit-display).
+    bool allied_orders{};
     /// Resolves a carried unit, its carrier, or its next passenger.
     const KingdomsUnit* (*unit)(void*, oa_ref32){};
     /// Resolves the feature under the pointer from its table and index.

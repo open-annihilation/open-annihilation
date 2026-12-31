@@ -61,6 +61,14 @@ struct BuilderTickHooks {
 
     /// Movement resolves the unit's movement class, or null for no class.
     const MotionSiteLists* (*motion_site_lists)(void* context, const KingdomsUnit& unit){};
+
+    /// Fewest units of a class that leave as a wave, whatever the squad drew
+    /// (ai.attack-wave-size).
+    int32_t wave_size{};
+
+    /// Whether the seat has enough builders for its monarch to stop building
+    /// (ai.builder-withhold-threshold). Null means the monarch always builds.
+    bool (*monarch_rests)(void* context, uint8_t seat){};
 };
 
 /// Largest occupied rival's unit limit, with a minimum of ten.

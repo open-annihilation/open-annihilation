@@ -193,7 +193,7 @@ package is described by the
 
 ## Map packs
 
-A map pack (`oamap`) MUST name `maps`, a non-empty array. Each map is an
+A map pack (`oamap`) of maps MUST name `maps`, a non-empty array. Each map is an
 object:
 
 | Member | Required | Rule |
@@ -218,6 +218,14 @@ does not. Kingdoms rows are `kingdoms`, `kingdoms+iron-plague` and
 inside the package is described by the
 [OAMAP standard](../maps/oamap-standard.md).
 
+A map pack that holds a campaign has `campaign` in place of `maps`, never
+beside it: an object with the campaign's `title` (1 to 64 bytes), its
+`missions`, and optionally `compatible`, written as a map's is. `missions` is
+an array of 1 to 64 objects in playing order, each with a `title` (1 to 64
+bytes), the `side` it is played as (1 to 32 bytes) and optionally a
+`difficulty`: `easy`, `medium` or `hard`. An Open Annihilation from before
+campaigns skips the entry.
+
 ## Mutators
 
 A mutator (`oamut`) MUST name `version`, and that version MUST be a mutator
@@ -238,7 +246,7 @@ rules in this table, and ignored on every other kind.
 | `options` | no | At most 16 objects, below. An option of an unknown type is skipped. Other members of an object are ignored. |
 
 The layer names are `files`, `units`, `weapons`, `features`, `sides`,
-`tables`, `menus`, `maps` and `hacks`.
+`tables`, `menus`, `maps`, `hacks` and `wild`.
 
 An option names `id` (an option id), `label` (1 to 64 bytes) and `type`.
 An option id is a Lua name of 1 to 32 bytes, `[a-z][a-z0-9_]*`. Lua 5.4's

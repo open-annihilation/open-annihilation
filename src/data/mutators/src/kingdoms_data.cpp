@@ -157,6 +157,14 @@ const char* units_grant(const Collections& collections) noexcept {
     return nullptr;
 }
 
+const char* wild_grant(const Collections& collections) noexcept {
+    if (!KingdomsAccess::active(collections))
+        return "no mutator has begun";
+    if (!KingdomsAccess::grant(collections).wild)
+        return "this mutator does not declare the wild layer";
+    return nullptr;
+}
+
 const char* menus_grant(const Collections& collections, const Menus* menus) noexcept {
     if (!KingdomsAccess::active(collections))
         return "no mutator has begun";
@@ -289,6 +297,23 @@ const char* prepare_weapon(lua_State* state, Root& root, Piece& piece) {
     return nullptr;
 }
 
+/// Writes one key of a unit's own section, UNITINFO.
+const char*
+write_unit_key(Root& root, std::string_view unit, std::string_view key, std::string_view value) {
+    const std::size_t index = find_unit(*root.collections, unit);
+    if (index == k_none)
+        return missing_unit(*root.collections, unit);
+    rules::LoadedDocument& loaded = KingdomsAccess::documents(*root.collections).at(index);
+    tdf::Document* document = loaded.document.get();
+    tdf::Block* root_block = document == nullptr ? nullptr : tdf::editable_root(document);
+    tdf::Block* info =
+        root_block == nullptr ? nullptr : ensure_child(document, root_block, "UNITINFO");
+    if (info == nullptr)
+        return "the unit file has no unit section";
+    const std::string record = unit_label(loaded, unit);
+    return write_key(*root.collections, loaded, info, record, {}, key, value);
+}
+
 const char* prepare_category(lua_State* state, Root& root) {
     std::string_view unit;
     std::string_view category;
@@ -301,18 +326,24 @@ const char* prepare_category(lua_State* state, Root& root) {
     problem = units_grant(*root.collections);
     if (problem != nullptr)
         return problem;
-    const std::size_t index = find_unit(*root.collections, unit);
-    if (index == k_none)
-        return missing_unit(*root.collections, unit);
-    rules::LoadedDocument& loaded = KingdomsAccess::documents(*root.collections).at(index);
-    tdf::Document* document = loaded.document.get();
-    tdf::Block* root_block = document == nullptr ? nullptr : tdf::editable_root(document);
-    tdf::Block* info =
-        root_block == nullptr ? nullptr : ensure_child(document, root_block, "UNITINFO");
-    if (info == nullptr)
-        return "the unit file has no unit section";
-    const std::string record = unit_label(loaded, unit);
-    return write_key(*root.collections, loaded, info, record, {}, "DamageCategory", category);
+    return write_unit_key(root, unit, "DamageCategory", category);
+}
+
+const char* prepare_wild(lua_State* state, Root& root) {
+    std::string_view unit;
+    const char* problem = take_name(state, 2, unit, "a unit name is text");
+    if (problem != nullptr)
+        return problem;
+    constexpr const char* wrong_count = "a wild count is a whole number from 0 to 20";
+    if (lua_type(state, 3) != LUA_TNUMBER || lua_isinteger(state, 3) == 0)
+        return wrong_count;
+    const lua_Integer count = lua_tointeger(state, 3);
+    if (count < 0 || count > 20)
+        return wrong_count;
+    problem = wild_grant(*root.collections);
+    if (problem != nullptr)
+        return problem;
+    return write_unit_key(root, unit, "WildCount", std::to_string(count));
 }
 
 const char* prepare_menu(lua_State* state, Root& root) {
@@ -518,6 +549,7 @@ extern "C" {
 static int kingdoms_weapon(lua_State* state);
 static int kingdoms_category(lua_State* state);
 static int kingdoms_menu(lua_State* state);
+static int kingdoms_wild(lua_State* state);
 static int root_index(lua_State* state);
 static int root_newindex(lua_State* state);
 static int piece_index(lua_State* state);
@@ -585,6 +617,19 @@ static int kingdoms_menu(lua_State* state) {
     });
 }
 
+static int kingdoms_wild(lua_State* state) {
+    Root* root = box_at<Root>(state, 1, k_root_meta);
+    if (root == nullptr || root->collections == nullptr) {
+        lua_pushliteral(state, "expected the kingdoms collection");
+        return lua_error(state);
+    }
+    host::charge_work(state, host::table_walk_charge);
+    return call_prepared(state, *root->collections, [](lua_State* lua) {
+        Root* owner = box_at<Root>(lua, 1, k_root_meta);
+        return prepare_wild(lua, *owner);
+    });
+}
+
 static int root_index(lua_State* state) {
     if (box_at<Root>(state, 1, k_root_meta) == nullptr) {
         lua_pushliteral(state, "expected the kingdoms collection");
@@ -599,6 +644,8 @@ static int root_index(lua_State* state) {
         lua_pushcfunction(state, kingdoms_category);
     else if (std::strcmp(key, "menu") == 0)
         lua_pushcfunction(state, kingdoms_menu);
+    else if (std::strcmp(key, "wild") == 0)
+        lua_pushcfunction(state, kingdoms_wild);
     else
         return 0;
     // One result, the function just pushed. A failed type check returns none.

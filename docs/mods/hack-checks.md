@@ -33,6 +33,10 @@ without playing the scene again.
 ctest runs every scene as `native-hacks` where `OA_GAME_DIR` names an
 installation.
 
+For Kingdoms, `src/kingdoms/app/tests/check_native_view_hacks.py` plays each
+hack of the view off and on. ctest runs it as `native-kingdoms-view-hacks-`
+followed by the scene, where `OA_KINGDOMS_GAME_DIR` names an installation.
+
 ## What a pass means
 
 Both runs start from the same seed, so what differs between them is the

@@ -948,7 +948,7 @@ PathSearch& path_alloc_search_grid(
         search.band[index * 2 + 1] = 0;
         search.tail_pace[index] = 0;
     }
-    const int32_t cap = 12000;
+    const int32_t cap = path_search_budget;
     search.end_a = 0;
     search.limit_a = cap;
     search.share_numerator = cap;

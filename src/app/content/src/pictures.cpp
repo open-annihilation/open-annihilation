@@ -10,6 +10,7 @@
 #include "oa/base/threads.hpp"
 #include "oa/netgame/http/client.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/ui/map_previews/map_previews.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -404,6 +406,115 @@ bool PictureCache::waiting() const {
 
 uint64_t PictureCache::generation() const noexcept {
     return state_->generation.load();
+}
+
+library::PictureSource MapPreviews::source(const library::Inputs& inputs) {
+    inputs_ = &inputs;
+    // Every visible row asks every time, which keeps its previews from being let go.
+    library::PictureSource source;
+    source.context = this;
+    source.request = [](void* context, const library::Entry& entry, bool lead) {
+        static_cast<MapPreviews*>(context)->request(entry, lead);
+    };
+    return source;
+}
+
+void MapPreviews::request(const library::Entry& entry, bool lead) {
+    if (entry.id.kind != library::Kind::map_pack || inputs_ == nullptr)
+        return;
+    if (entry.listing != nullptr)
+        for (const auto& map : entry.listing->maps)
+            if (!map.preview_url.empty())
+                want({entry.id.registry, map.preview_url, {}}, lead);
+    if (entry.installed == nullptr)
+        return;
+    for (const auto& pack : inputs_->map_packs) {
+        if (pack.key != entry.installed->key)
+            continue;
+        for (const auto& map : pack.maps)
+            if (!map.preview_file.empty())
+                want({{}, platform::path_to_utf8(map.preview_file), map.preview_file}, lead);
+    }
+}
+
+void MapPreviews::want(Wanted wanted, bool lead) {
+    if (const auto kept = kept_.find(wanted.key); kept != kept_.end()) {
+        kept->second.asked = ++asked_;
+        return;
+    }
+    if (wanted.file.empty()) {
+        if (cache_.refused(wanted.registry, wanted.key))
+            return;
+        if (lead)
+            cache_.prefer(wanted.registry, wanted.key);
+        else
+            cache_.request(wanted.registry, wanted.key);
+    }
+    if (std::ranges::find(wanted_, wanted.key, &Wanted::key) == wanted_.end())
+        wanted_.push_back(std::move(wanted));
+}
+
+bool MapPreviews::decode(std::size_t most) {
+    bool more = false;
+    for (std::size_t at = 0, decoded = 0; at < wanted_.size() && decoded < most;) {
+        const Wanted& wanted = wanted_[at];
+        std::optional<std::vector<uint8_t>> bytes;
+        if (wanted.file.empty()) {
+            bytes = cache_.take_bytes(wanted.registry, wanted.key);
+            if (!bytes && cache_.asked(wanted.registry, wanted.key) &&
+                !cache_.refused(wanted.registry, wanted.key)) {
+                ++at;
+                continue;
+            }
+        } else {
+            std::error_code failed;
+            const auto size = std::filesystem::file_size(wanted.file, failed);
+            if (std::ifstream in(wanted.file, std::ios::binary);
+                in && !failed && size <= max_picture_bytes)
+                bytes.emplace(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        if (bytes || !wanted.file.empty()) {
+            ++decoded;
+            Kept kept;
+            kept.asked = ++asked_;
+            if (auto picture = bytes ? ui::map_previews::decode_picture(*bytes, map_preview_side)
+                                     : std::nullopt) {
+                kept.picture.width = static_cast<uint32_t>(picture->width);
+                kept.picture.height = static_cast<uint32_t>(picture->height);
+                kept.picture.rgba = std::move(picture->rgba);
+                more = true;
+            }
+            kept_.insert_or_assign(wanted.key, std::move(kept));
+            if (kept_.size() > most_map_previews)
+                kept_.erase(std::ranges::min_element(kept_, {}, [](const auto& each) {
+                    return each.second.asked;
+                }));
+        }
+        wanted_.erase(wanted_.begin() + static_cast<std::ptrdiff_t>(at));
+    }
+    return more;
+}
+
+const library::MapPicture* MapPreviews::find(const std::string& key) const {
+    const auto kept = kept_.find(key);
+    return kept == kept_.end() || kept->second.picture.rgba.empty() ? nullptr
+                                                                    : &kept->second.picture;
+}
+
+void MapPreviews::apply(library::Inputs& inputs) const {
+    const auto show = [&](library::MapLine& map, const std::string& key) {
+        const auto* picture = key.empty() ? nullptr : find(key);
+        if (picture == nullptr)
+            map.preview.reset();
+        else if (!map.preview)
+            map.preview = *picture;
+    };
+    for (auto& listing : inputs.listings)
+        for (auto& map : listing.maps)
+            show(map, map.preview_url);
+    for (auto& pack : inputs.map_packs)
+        for (auto& map : pack.maps)
+            show(map, platform::path_to_utf8(map.preview_file));
 }
 
 void PictureCache::fetch_waiting(

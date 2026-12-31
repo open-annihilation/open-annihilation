@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 cmake_minimum_required(VERSION 3.24)
-project(open_annihilation VERSION 0.9.14 LANGUAGES C CXX)
+project(open_annihilation VERSION 0.9.15 LANGUAGES C CXX)
 # The version's label. A build of a tree whose label is not empty is a
 # development build. The label is empty for a release, and for a build the
 # maintainer reviews as one; the commit after a release sets it back to "dev"
@@ -332,6 +332,8 @@ add_subdirectory(src/totala/sim/unit-spawn)
 add_subdirectory(src/sim/unit-slots-shared)
 add_subdirectory(src/totala/sim/ballistics)
 add_subdirectory(src/sim/build-site)
+add_subdirectory(src/sim/transport-groups)
+add_subdirectory(src/sim/structure-gifts)
 add_subdirectory(src/sim/ai-shared)
 add_subdirectory(src/totala/sim/combat-state)
 add_subdirectory(src/formats/tdf)
@@ -347,6 +349,7 @@ add_subdirectory(src/sim/particles-shared)
 add_subdirectory(src/sim/projectiles-shared)
 add_subdirectory(src/totala/sim/spatial-state)
 add_subdirectory(src/sim/sight)
+add_subdirectory(src/sim/speed-range)
 add_subdirectory(src/totala/sim/visibility-state)
 add_subdirectory(src/totala/sim/map-runtime)
 add_subdirectory(src/sim/feature-lists)
@@ -357,6 +360,9 @@ add_subdirectory(src/sim/air-flight-shared)
 add_subdirectory(src/totala/sim/unit-movement)
 add_subdirectory(src/sim/meteor)
 add_subdirectory(src/sim/occupy)
+add_subdirectory(src/sim/rule-state)
+add_subdirectory(src/sim/factory-controls)
+add_subdirectory(src/sim/site-clearing)
 add_subdirectory(src/totala/sim/world-environment)
 add_subdirectory(src/sim/movement-grid)
 add_subdirectory(src/totala/sim/ground-orders)
@@ -392,9 +398,15 @@ add_subdirectory(src/sim/trace)
 add_subdirectory(src/totala/sim/trace)
 add_subdirectory(src/totala/sim/state-hash)
 add_subdirectory(src/ui/label-table)
+add_subdirectory(src/ui/megamap)
+add_subdirectory(src/ui/message-log)
 add_subdirectory(src/ui/range-rings)
+add_subdirectory(src/ui/resource-figures)
 add_subdirectory(src/ui/order-marks)
+add_subdirectory(src/ui/placement-tools)
 add_subdirectory(src/ui/traffic-readout)
+add_subdirectory(src/ui/unit-counters)
+add_subdirectory(src/ui/whiteboard)
 add_subdirectory(src/totala/ui/hud)
 add_subdirectory(src/totala/ui/frontend)
 add_subdirectory(src/totala/ui/campaign)
@@ -412,6 +424,8 @@ add_subdirectory(src/ui/key-bindings)
 # The key editor: the list of every rebindable action.
 add_subdirectory(src/ui/key-editor)
 add_subdirectory(src/ui/photo-panel)
+add_subdirectory(src/ui/player-mutes)
+add_subdirectory(src/ui/team-rules)
 add_subdirectory(src/ui/game-files)
 # The in-engine game folder chooser's model.
 add_subdirectory(src/ui/folder-chooser)
@@ -519,20 +533,9 @@ add_subdirectory(src/app/brain-match)
 add_library(oa-app-world-shots src/totala/app/world_shots.cpp)
 add_library(oa::app::world_shots ALIAS oa-app-world-shots)
 target_link_libraries(oa-app-world-shots PUBLIC oa-app-headers PRIVATE oa-options)
-# A Brain Lab match: its setup and setup file, when it ends, and the lines a
-# headless one prints (brain_lab.hpp); the setup's window and its map's
-# preview (brain_lab_setup.hpp); a windowed one's streams
-# (brain_lab_streams.hpp), the unit inspector's rows (brain_lab_inspector.hpp),
-# the editor's files and buffers (brain_lab_editor.hpp) and the panels that
-# show them (brain_lab_panels.hpp), the editor's contents among them
-# (brain_lab_editor_view.cpp).
-add_library(oa-app-brain-lab src/totala/app/brain_lab.cpp src/totala/app/brain_lab_setup.cpp
-  src/totala/app/brain_lab_streams.cpp src/totala/app/brain_lab_inspector.cpp src/totala/app/brain_lab_panels.cpp
-  src/totala/app/brain_lab_editor.cpp src/totala/app/brain_lab_editor_view.cpp)
-add_library(oa::app::brain_lab ALIAS oa-app-brain-lab)
-target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
-  PRIVATE oa-ui-map-previews oa-formats-oabrain oa-formats-oascript oa-data-brain-library
-  oa-data-script-host oa-platform-shims oa-options)
+# A Brain Lab match's setup, streams, inspector, editor and panels, for both
+# games (src/app/brain-lab).
+add_subdirectory(src/app/brain-lab)
 # One reader of an installed brain's package and one resolver of its seat, for
 # both games (src/app/brain-package).
 add_subdirectory(src/app/brain-package)
@@ -570,11 +573,11 @@ target_link_libraries(oa-app-seat-chat PUBLIC oa-app-headers oa-sim-messages oa-
   PRIVATE oa-options)
 # A mod profile's display rules as the records and decisions of the modules
 # that carry them out (view_rules.hpp).
-add_library(oa-app-view-rules src/totala/app/view_rules.cpp src/totala/app/move_formation.cpp
-  src/totala/app/player_mutes.cpp)
+add_library(oa-app-view-rules src/totala/app/view_rules.cpp)
 add_library(oa::app::view_rules ALIAS oa-app-view-rules)
 target_link_libraries(oa-app-view-rules PUBLIC oa-app-headers oa-data-mod-profile oa-sim-match-runtime
-  oa-ui-frontend-state oa-present-world-renderer oa-ui-engine-settings
+  oa-ui-frontend-state oa-present-world-renderer oa-ui-engine-settings oa-ui-placement-tools
+  oa-ui-player-mutes
   PRIVATE oa-ui-frontend-multiplayer oa-ui-key-bindings oa-options)
 if(BUILD_TESTING)
   oa_add_module_test(app-view-rules src/totala/app/view_rules_test.cpp
@@ -616,6 +619,8 @@ add_subdirectory(src/app/battle-card)
 add_subdirectory(src/ui/oa-layer)
 # Photo mode's screen is one of that layer's.
 add_subdirectory(src/app/photo)
+# Brain Lab over a running game, for both games (src/app/brain-lab-desk).
+add_subdirectory(src/app/brain-lab-desk)
 # The command line's header names the shell switch handler. Added here, once
 # oa-app-shell-includes exists, and linked onto the option library above.
 add_subdirectory(src/totala/app/command-line)
@@ -1012,13 +1017,10 @@ if(BUILD_TESTING)
   oa_add_module_test(app-world-shots src/totala/app/world_shots_test.cpp
     PRIVATE oa-app-world-shots oa-test-support oa-options)
   set_tests_properties(app-world-shots PROPERTIES TIMEOUT 30)
-  # A Brain Lab setup's seats and file, the setup's window and its map's
-  # start positions, the tick its match ends on, the report's lines, a
-  # windowed match's streams, its panels' layout and the unit inspector's rows.
-  oa_add_module_test(app-brain-lab src/totala/app/brain_lab_test.cpp
-    src/totala/app/tests/brain_record_result_test.cpp
-    PRIVATE oa-app-brain-lab oa-sim-match-runtime oa-test-support oa-options)
-  set_tests_properties(app-brain-lab PROPERTIES TIMEOUT 30)
+  # An --order-log line of an order at a target and of a build.
+  oa_add_module_test(app-order-log-line src/totala/app/tests/order_log_line_test.cpp
+    PRIVATE oa-app-headers oa-sim-match-runtime oa-test-support oa-options)
+  set_tests_properties(app-order-log-line PROPERTIES TIMEOUT 30)
   # A turn's record lines are written after the turn, in the same bytes, and
   # a turn that would pass 1 GiB ends the file instead of growing without a bound.
   oa_add_module_test(app-brain-record-turn src/totala/app/tests/brain_record_turn_test.cpp
@@ -1295,13 +1297,8 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/runtime_mutators.cpp
   src/totala/app/runtime_brains.cpp
   src/totala/app/runtime_brain_lab.cpp
-  src/totala/app/runtime_brain_lab_drawing.cpp
-  src/totala/app/runtime_brain_lab_editor.cpp
+  src/totala/app/runtime_brain_lab_answers.cpp
   src/totala/app/runtime_brain_lab_inspector.cpp
-  src/totala/app/runtime_brain_lab_panels.cpp
-  src/totala/app/runtime_brain_lab_pause.cpp
-  src/totala/app/runtime_brain_lab_reload.cpp
-  src/totala/app/runtime_brain_lab_screen.cpp
   src/totala/app/runtime_brain_match.cpp
   src/totala/app/runtime_world_shots.cpp
   src/totala/app/runtime_brain_logs.cpp
@@ -1314,6 +1311,7 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/runtime_brain_seats.cpp
   src/totala/app/runtime_default_brain.cpp
   src/totala/app/runtime_pack_maps.cpp
+  src/totala/app/runtime_campaign_packs.cpp
   src/totala/app/pack_map_source.cpp
   src/totala/app/runtime_get_map.cpp
   src/totala/app/runtime_get_mutators.cpp
@@ -1362,6 +1360,7 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/runtime_enhanced_skirmish_button.cpp
   src/totala/app/runtime_engine_settings_app_menu.cpp
   src/totala/app/runtime_move_formation.cpp
+  src/totala/app/runtime_group_transport.cpp
   src/totala/app/runtime_view_rules.cpp src/totala/app/runtime_game_text.cpp src/totala/app/runtime_language.cpp
   src/totala/app/runtime_language_notice.cpp
   src/totala/app/runtime_first_run.cpp
@@ -1547,7 +1546,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-mutators-memory
   oa-app-brain-match
   oa-app-world-shots
-  oa-app-brain-lab
+  oa-app-brain-lab oa-app-brain-lab-desk
   oa-present-minimap-movie
   oa-app-brain-seats
   oa-app-build-menus
@@ -2281,6 +2280,12 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_default_brain.py"
           $<TARGET_FILE:oa-game>)
         set_tests_properties(native-games-default-brain PROPERTIES TIMEOUT 180
+          ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+        # Brain Lab in both games, from the Library to a reload in the running match.
+        add_test(NAME native-games-brain-lab COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_games_brain_lab.py"
+          $<TARGET_FILE:oa-game>)
+        set_tests_properties(native-games-brain-lab PROPERTIES TIMEOUT 900 PROCESSORS 2
           ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
         add_test(NAME native-games-library-actions COMMAND ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_library_actions.py"
@@ -6694,6 +6699,15 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --tool $<TARGET_FILE:oa-tool> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-campaign-advance PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # A made-up campaign of two missions, packed with oa-tool and
+        # installed, is won from its first mission to its closing words. Its
+        # save loads back, not without the pack, and the game's own campaign
+        # starts as before.
+        add_test(NAME native-campaign-pack COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_campaign_pack.py"
+          --native $<TARGET_FILE:oa-game> --tool $<TARGET_FILE:oa-tool> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-campaign-pack PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
       endif()
     else()
       message(STATUS "Native checks not added: OA_GAME_DIR names no installed game")
@@ -7158,6 +7172,7 @@ add_subdirectory(src/netgame/socket)
 add_subdirectory(src/netgame/match-records)
 add_subdirectory(src/netgame/room-loadout)
 add_subdirectory(src/netgame/recorder-commands)
+add_subdirectory(src/netgame/vote-reject)
 add_subdirectory(src/totala/netgame)
 # The fixture's library serves --check-map-pack-lists. Its tool and test are
 # built only with the tests (http-fixture/CMakeLists.txt).
@@ -7289,11 +7304,21 @@ if(BUILD_TESTING AND IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game A
     oa_add_kingdoms_native_check(native-kingdoms-script-faults ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_script_faults.py"
       $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+    oa_add_kingdoms_native_check(native-kingdoms-smoke-trail ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_smoke_trail.py"
+      $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
     oa_add_kingdoms_native_check(native-kingdoms-shore-walk ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_shore_walk.py"
       $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
     oa_add_kingdoms_native_check(native-kingdoms-command-orders ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_command_orders.py"
+      $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+    oa_add_kingdoms_native_check(native-kingdoms-full-map-box ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_full_map_box.py"
+      $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+    # The standard hacks that change what a unit does with its orders, each off and on.
+    oa_add_kingdoms_native_check(native-kingdoms-hack-battles ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_hack_battles.py"
       $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
     oa_add_kingdoms_native_check(native-kingdoms-followed-view ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_followed_view.py"

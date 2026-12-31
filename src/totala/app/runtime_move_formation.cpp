@@ -4,7 +4,7 @@
 // A move drawn as a line (ui.move-formations): with the snap override key
 // held, the button that would give the move draws, and each selected unit
 // goes to a place of its own along the line when the button comes up.
-#include "oa/app/move_formation.hpp"
+#include "oa/ui/placement_tools/move_formation.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -26,7 +27,7 @@ constexpr float draw_distance = 6.0F;
 constexpr double point_distance = 4.0;
 constexpr double fixed_one = 65536.0;
 
-move_formation::Place place_of(const oa::sim::ground_orders::Point& point) noexcept {
+oa::ui::move_formation::Place place_of(const oa::sim::ground_orders::Point& point) noexcept {
     return {static_cast<double>(point[0]) / fixed_one, static_cast<double>(point[2]) / fixed_one};
 }
 
@@ -118,15 +119,16 @@ bool Runtime::start_formation(uint8_t button, float x, float y) {
     return true;
 }
 
-std::vector<move_formation::Place> Runtime::formation_places(const FormationDraw& drawn) const {
-    return move_formation::spread_along(drawn.line, drawn.units.size());
+std::vector<oa::ui::move_formation::Place>
+Runtime::formation_places(const FormationDraw& drawn) const {
+    return oa::ui::move_formation::spread_along(drawn.line, drawn.units.size());
 }
 
 void Runtime::give_formation(const FormationDraw& drawn) {
     auto& world = match_->state();
     // Units lost while the line was drawn leave the others the whole line.
     FormationDraw living = drawn;
-    std::vector<move_formation::Place> standing;
+    std::vector<oa::ui::move_formation::Place> standing;
     std::erase_if(living.units, [&](uint16_t id) { return !match_->takes_move_order(id); });
     for (const auto id : living.units) {
         const auto& position = world.units[id].position;
@@ -136,7 +138,7 @@ void Runtime::give_formation(const FormationDraw& drawn) {
         );
     }
     const auto places = formation_places(living);
-    const auto shares = move_formation::share_places(standing, places);
+    const auto shares = oa::ui::move_formation::share_places(standing, places);
     for (std::size_t index = 0; index < shares.size(); ++index) {
         const auto& place = places[shares[index]];
         const auto x = static_cast<int32_t>(std::lround(place.x * fixed_one));

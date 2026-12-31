@@ -8,13 +8,15 @@ add_library(oa-netgame-match
   src/packet_layer.cpp
   src/session_lobby.cpp
   src/launch.cpp
+  src/building_frames.cpp
   src/net_match.cpp
-  src/vote_reject.cpp
+  src/remote_health.cpp
+  src/identity_audit.cpp
   src/integrity_check.cpp)
 add_library(oa::netgame::match ALIAS oa-netgame-match)
 target_include_directories(oa-netgame-match PUBLIC include)
 target_link_libraries(oa-netgame-match
-  PUBLIC oa-netgame oa-netgame-replication oa-ui-frontend-multiplayer oa-base-game-loop
+  PUBLIC oa-netgame oa-netgame-replication oa-ui-frontend-multiplayer oa-base-game-loop oa-base-threads
   PRIVATE oa-sim-visibility-state oa-sim-messages oa-sim-speed oa-data-languages oa-base-sha256
     oa-base-signing oa-base-text oa-platform-random oa-sim-unit-slots-shared)
 
@@ -22,7 +24,8 @@ target_link_libraries(oa-netgame-match
 add_library(oa-netgame-match-sim-records src/sim_records.cpp src/route_delta.cpp)
 add_library(oa::netgame::match_sim_records ALIAS oa-netgame-match-sim-records)
 target_include_directories(oa-netgame-match-sim-records PUBLIC include)
-target_link_libraries(oa-netgame-match-sim-records PUBLIC oa-netgame oa-sim-ground-orders oa-sim-feature-runtime oa-core-types)
+target_link_libraries(oa-netgame-match-sim-records PUBLIC oa-netgame oa-sim-ground-orders oa-sim-feature-runtime
+  oa-sim-unit-activation oa-core-types)
 
 add_library(oa-netgame-match-runtime src/match_binding.cpp)
 add_library(oa::netgame::match_runtime ALIAS oa-netgame-match-runtime)
@@ -35,6 +38,9 @@ if(BUILD_TESTING)
   target_link_libraries(oa-netgame-match-test PRIVATE oa-base-text oa-data-languages oa-netgame-match)
   add_test(NAME net-match COMMAND oa-netgame-match-test)
   set_tests_properties(net-match PROPERTIES TIMEOUT 120)
+  add_executable(oa-netgame-remote-health-test tests/remote_health_test.cpp)
+  target_link_libraries(oa-netgame-remote-health-test PRIVATE oa-netgame-match)
+  add_test(NAME net-remote-health COMMAND oa-netgame-remote-health-test)
   add_executable(oa-netgame-match-rules-test tests/net_match_rules_test.cpp)
   target_link_libraries(oa-netgame-match-rules-test PRIVATE oa-netgame-match)
   add_test(NAME net-match-rules COMMAND oa-netgame-match-rules-test)

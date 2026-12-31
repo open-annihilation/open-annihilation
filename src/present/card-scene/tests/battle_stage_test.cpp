@@ -5,7 +5,7 @@
 // frame and rules made here: sprites read through the palette of their own
 // use and set, a picture of 16-bit samples, a picture that fades by the
 // game's steps, and the fog of a game that darkens what is out of sight, in
-// its place among the draws.
+// its place among the draws and up to the battlefield's edges.
 
 #include "oa/present/card_scene/battle_stage.hpp"
 #include "oa/test/check.hpp"
@@ -242,6 +242,43 @@ void test_shroud() {
     OA_CHECK(fixture.at(48, 20) == ground);
 }
 
+/// Never seen ground is black up to the battlefield's last column and row,
+/// at a zoom that ends inside a map pixel and where the view has moved on
+/// from the camera the fog was built for.
+void test_shroud_edges() {
+    Fixture fixture;
+    std::vector<scene::FogTile> tiles(64);
+    for (scene::FogTile& tile : tiles)
+        tile.unmapped = scene::fog_mask_full;
+    fixture.frame.fog_start = 0;
+    scene::FogDraw& fog = fixture.frame.fog;
+    fog.width = 8;
+    fog.height = 8;
+    fog.offset_x = -scene::fog_tile_pixels;
+    fog.offset_z = -scene::fog_tile_pixels;
+    fog.tiles = tiles;
+    constexpr Colour black{};
+    constexpr float zoom = 2.7F;
+    // The view's size in whole map pixels, rounded: 59.3 by 47.4 of them show.
+    fixture.frame.view.clip = {0, 0, 59, 47};
+    for (const int32_t moved : {0, 20, -20}) {
+        // The map is wider than the view, and starts further up and left.
+        constexpr int32_t camera = 100;
+        fixture.frame.shown_map_width = 1000;
+        fixture.frame.shown_map_height = 1000;
+        fog.camera_x = fog.camera_y = camera;
+        auto inputs = fixture.inputs(fixture.frame, fixture.rules.profile);
+        inputs.sprites.view.zoom = zoom;
+        inputs.sprites.view.camera_x = camera + moved;
+        inputs.sprites.view.camera_y = camera + moved;
+        fixture.SceneCard::draw(inputs, ground);
+        for (int32_t x = 0; x < canvas_width; ++x)
+            OA_CHECK(fixture.at(x, 0) == black && fixture.at(x, canvas_height - 1) == black);
+        for (int32_t y = 0; y < canvas_height; ++y)
+            OA_CHECK(fixture.at(0, y) == black && fixture.at(canvas_width - 1, y) == black);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -249,5 +286,6 @@ int main() {
     test_packed_sprite();
     test_faded_sprite();
     test_shroud();
+    test_shroud_edges();
     return oa::test::check_exit_status();
 }

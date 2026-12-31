@@ -22,6 +22,7 @@
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/kingdoms/sim/orders/seat_orders.hpp"
 #include "oa/kingdoms/sim/orders/vtol_build.hpp"
+#include "oa/kingdoms/sim/orders/site_kickout.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 
 #include <bit>
@@ -128,6 +129,8 @@ int32_t construction_order(
     env.map_world = state.env.map;
     env.footprint = state.env.footprint;
     env.random_state = state.env.draw_state;
+    env.rules = state.rules_view();
+    env.factories = state.factory_controls.on() ? &state.factory_controls : nullptr;
     auto& calls = env.hooks;
     bind_build_completion(state, calls);
     calls.unit_at = state.pieces.hooks.unit_for_ref;
@@ -139,6 +142,9 @@ int32_t construction_order(
         sim::combat::sim_clear_weapon_busy(
             actor, static_cast<uint8_t>(slot), {owner, clear_target}
         );
+    };
+    calls.free_weapon = [](void* owner, KingdomsUnit& actor, uint32_t slot) {
+        sim::combat::sim_set_weapon_busy(actor, static_cast<uint8_t>(slot), {owner, clear_target});
     };
     calls.pool_of = [](void* owner, const KingdomsPlayer& seat) {
         return seat.float_object ? &match(owner).pools.at(seat.float_object - 1) : nullptr;
@@ -229,6 +235,46 @@ int32_t construction_order(
         orders::order_set_kind(piece, kind, match(owner).order_queue);
     };
     calls.can_help_build = state.pieces.choice.can_help_build;
+    calls.clear_site =
+        [](void* owner, KingdomsUnit& builder, const KingdomsUnitDef& built, uint32_t cells) {
+            auto& active = match(owner);
+            (void)orders::clear_build_site(
+                builder,
+                built,
+                cells,
+                {.map = &active.env.map,
+                 .footprint = &active.env.footprint,
+                 .context = owner,
+                 .definition_of = [](void* context, const KingdomsUnit& unit)
+                     -> const KingdomsUnitDef* { return unit_definition(context, unit); },
+                 .order_of = [](void* context,
+                                const KingdomsUnit& unit) -> const orders::KingdomsOrder* {
+                     return orders::order_from_slot(match(context).order_queue, unit.node_list);
+                 },
+                 .kind_named = [](void* context, const char* name) -> uint8_t {
+                     auto& queue = match(context).order_queue;
+                     return queue.hooks.kind_for_name(queue.hooks.context, name);
+                 },
+                 .give_move =
+                     [](void* context, KingdomsUnit& unit, uint8_t kind, const int32_t* point) {
+                         constexpr int32_t replace_orders = 0, as_a_plain_order = 0;
+                         orders::order_issue_built(
+                             kind,
+                             replace_orders,
+                             unit,
+                             nullptr,
+                             point,
+                             0,
+                             0,
+                             as_a_plain_order,
+                             0,
+                             nullptr,
+                             nullptr,
+                             match(context).order_queue
+                         );
+                     }}
+            );
+        };
     calls.can_build_mobile = [](void* owner, KingdomsUnit& actor, KingdomsUnit& target) -> int32_t {
         return match(owner).pieces.choice.can_help_build(owner, actor, target);
     };
@@ -324,6 +370,7 @@ int32_t construction_order(
         orders::SeatEnv flight{};
         flight.random_state = env.random_state;
         flight.queue = state.order_queue;
+        flight.rules = env.rules;
         flight.goal_hooks = point_links();
         flight.class_hooks = state.walk.world.motion;
         flight.ground_hooks = state.walk.world.ground;
@@ -346,6 +393,7 @@ int32_t construction_order(
         hooks.attach_goal = flight.queue.hooks.replace_goal;
         hooks.start_line = state.activity.start_script;
         hooks.cell_open = check_landing_cells;
+        hooks.clear_site = calls.clear_site;
         hooks.prepare_site = calls.snap_position;
         hooks.place_unit = [](void* owner,
                               uint8_t seat,
@@ -387,6 +435,11 @@ int32_t construction_order(
         };
         hooks.clear_weapons = [](void* owner, KingdomsUnit& actor, int32_t slot) {
             match(owner).walk.world.ground.clear_weapon_busy(owner, &actor, slot);
+        };
+        hooks.free_weapons = [](void* owner, KingdomsUnit& actor, int32_t slot) {
+            sim::combat::sim_set_weapon_busy(
+                actor, static_cast<uint8_t>(slot), {owner, clear_target}
+            );
         };
         hooks.advance_build = calls.advance_build;
         hooks.emit_spark = calls.emit_effect;
@@ -456,6 +509,9 @@ int32_t construction_order(
             (void)sim::script::calls::sim_query_nano_piece(
                 builder, a.calls.pieces(owner, builder), a.scripts
             );
+        };
+        factory.queue_again = [](void* owner, KingdomsUnit& builder, uint8_t kind, uint32_t type) {
+            orders::sim_adjust_piece_count(builder, kind, type, 1, match(owner).pieces);
         };
         return orders::audio_chatter_for_construction(
             unit, order, flags, env, state.order_queue, factory

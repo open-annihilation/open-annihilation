@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.team-coloured-nanolathe` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -18,6 +19,10 @@ Nanolathe streams and the green glow of unfinished units take the colour of the 
 ![A yellow and a blue player build side by side: green streams and frames when off, yellow and blue ones when on](images/ui.team-coloured-nanolathe.gif)
 
 ![The same in the Full 3D view with the camera turned](images/ui.team-coloured-nanolathe-full-3d.png)
+
+![Kingdoms: a monarch conjures a building, in both games. The sparkles are yellow in the original and the blue of the player's own colour in Open Annihilation.](images/ui.team-coloured-nanolathe-kingdoms.gif)
+
+*Kingdoms: a blue player's monarch conjures the same building in Kingdoms 4.0BB (left) and in Open Annihilation with the hack on (right).*
 
 ## Configuration example
 
@@ -50,11 +55,20 @@ All streams cycle through `0xa1` to `0xa7` and all unfinished units through `0xa
 
 This changes only what this machine shows. Players of one game may differ in it.
 
+### In Kingdoms
+
+Kingdoms' builders spray nothing; sparkles rise around a unit while it is built, in the colour of
+its side. With the hack they take the colour of the player who owns the unit, the one the radar
+shows, and keep their own brightness. There are no colours to set.
+
 ### Implementation notes
 
 - `EffectWorld::nano_colours` (`src/totala/sim/effect-particles`) colours the streams. The emitters and their random draws are the same with the hack on or off.
 - `team_pulse_colours` in `src/totala/present/model/src/model_draw.cpp` moves the pulse to a team's ramp.
-- Tests: `effect-particles` (`nano_stream_in_team_colours`) and `model-render-model-draw` (`test_build_effect_in_team_colours`).
+- In Kingdoms `tinted_sequence` in `src/kingdoms/present/effects/src/world_effects.cpp` makes the
+  coloured copy and `tinted_sparkle` in `src/kingdoms/app/src/runtime_match_render.cpp` draws with it.
+- Tests: `effect-particles` (`nano_stream_in_team_colours`), `model-render-model-draw`
+  (`test_build_effect_in_team_colours`) and `kingdoms-present-effects-04` (`tinted_sparkles`).
 
 ## Full configuration schema
 
@@ -101,6 +115,13 @@ This hack has no presets.
 ### Shorthand
 
 This hack takes no shorthand: write `true`, `false` or a parameter map.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
 ### Every parameter at its default
 

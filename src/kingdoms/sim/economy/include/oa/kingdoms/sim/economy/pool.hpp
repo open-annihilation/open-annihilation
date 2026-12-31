@@ -30,6 +30,9 @@ struct ShareHooks {
     void (*net_send_shared_resource)(
         void* context, uint8_t source, uint8_t destination, float amount, uint8_t kind
     ){};
+    /// Whether a gift counts as produced by the seat that gets it. Off under
+    /// economy.stats-exclude-shared-income.
+    bool gifts_count{true};
 };
 
 /// Clears the balance, counters, totals and all thirty samples.

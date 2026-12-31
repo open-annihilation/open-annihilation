@@ -5,6 +5,7 @@
 // happens when it cannot be.
 
 #include "match_turned.hpp"
+#include "flash_strength.hpp"
 #include "match_photo.hpp"
 #include "match_sea.hpp"
 #include "match_setup.hpp"
@@ -159,7 +160,7 @@ bool type_tagged(const void* context, uint32_t type, const char* tag) {
 }
 
 /// Applies Explosion flash to the frame about to be drawn. Full keeps the
-/// white mix the picture is baked with. Reduced mixes less white. Off draws
+/// white mix the picture is baked with. Reduced mixes half as much. Off draws
 /// no flash: a lit picture is not drawn as an ordinary sprite either.
 ///
 /// @param[in,out] frame the frame the match just walked
@@ -177,9 +178,18 @@ void lay_explosion_flash(
         });
         return;
     }
-    frame.flash_strength = chosen == oa::ui::engine_settings::ExplosionFlash::reduced
-                               ? scene::FlashStrength::reduced
-                               : scene::FlashStrength::white;
+    frame.flash_strength = flash_strength_of(chosen);
+}
+
+/// The Explosion flash this frame shows: the player's, or the profile's when it
+/// is lower (ui.explosion-flash).
+///
+/// @param state the match drawn, with its camera
+/// @return the level to draw
+[[nodiscard]] oa::ui::engine_settings::ExplosionFlash explosion_flash_shown(const Setup& state) {
+    return oa::ui::engine_settings::explosion_flash_drawn(
+        state.view_hacks, state.camera->explosion_flash()
+    );
 }
 
 /// Reads one slot's posed pieces and the rate each is turning, without writing the match.
@@ -308,7 +318,7 @@ oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string&
             zoom > state.shaders_refused_zoom &&
             oa::app::rows_need_live_picture({
                 state.camera->new_unit_shadows(),
-                state.camera->explosion_flash() != oa::ui::engine_settings::ExplosionFlash::full,
+                explosion_flash_shown(state) != oa::ui::engine_settings::ExplosionFlash::full,
                 state.camera->weapon_lighting() != 0,
                 state.camera->heat_distortion() != 0,
                 state.camera->smooth_fog(),
@@ -372,7 +382,7 @@ oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string&
     view.name = "kingdoms";
     view.pack_effects = true;
     view.types = &types;
-    lay_explosion_flash(software.world, state.camera->explosion_flash());
+    lay_explosion_flash(software.world, explosion_flash_shown(state));
     std::vector<uint32_t> selected;
     for (const auto& unit : state.slots)
         if ((unit.flags & sim::orders::k_order_selected) != 0)

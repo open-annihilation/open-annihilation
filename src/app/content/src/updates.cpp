@@ -232,6 +232,15 @@ const Entry* file_match(
     return chosen;
 }
 
+/// A digest in hexadecimal, as an origin record writes it.
+///
+/// @param digest the digest
+/// @return the text
+std::string hex_text(const base::sha256::Digest& digest) {
+    const auto hex = base::sha256::to_hex(digest);
+    return {hex.begin(), hex.end()};
+}
+
 /// Why an update cannot be installed, and the words that say so.
 struct Block {
     Blocked blocked{Blocked::none};
@@ -359,6 +368,8 @@ std::vector<InstalledPackage> list_installed(const fs::path& user_folder, std::s
             package.required_expansions = held.required_expansions;
             package.bundled_packages = held.bundled_packages;
             package.origin = install::read_origin(entry->path());
+            if (kind.name == "oamut" && package.origin)
+                package.supported_games = package.origin->supported_games;
             // Only kinds with a Library action can offer the kept copy.
             if (kind.name == "oamod" || kind.name == "oagfx") {
                 if (const auto backup = kind.read_backup(entry->path());
@@ -395,10 +406,43 @@ Match match_installed(const InstalledPackage& installed, const Snapshot& snapsho
             match.registry = entry->registry;
             match.key = entry->package->id;
             match.release = entry->package->release;
+            if (entry->package->kind == data::catalogue::Kind::oamut)
+                match.supported_games = entry->package->supported_games;
             return match;
         }
     }
     return {};
+}
+
+std::vector<std::string> catalogue_mutator_games(
+    const Snapshot* snapshot,
+    std::string_view registry,
+    std::string_view key,
+    std::string_view sha256
+) {
+    const bool by_file = registry.empty() && !sha256.empty();
+    // A snapshot's entries leave out the packages for other games; its catalogues do not.
+    if (snapshot != nullptr)
+        for (const RegistryView& view : snapshot->registries) {
+            if (!view.catalogue || (!by_file && view.registry.descriptor.id != registry))
+                continue;
+            for (const data::catalogue::Package& package : view.catalogue->packages)
+                if (package.kind == data::catalogue::Kind::oamut &&
+                    (by_file ? hex_text(package.sha256) == sha256 : package.id == key))
+                    return package.supported_games;
+        }
+    return {};
+}
+
+void name_mutator_games(InstalledPackage& package, const Snapshot& snapshot) {
+    if (package.kind != nullptr && package.kind->name == "oamut" &&
+        package.supported_games.empty() && package.origin)
+        package.supported_games = catalogue_mutator_games(
+            &snapshot,
+            package.origin->registry,
+            package.origin->catalogue_id,
+            package.origin->sha256 ? hex_text(*package.origin->sha256) : std::string()
+        );
 }
 
 bool adopt_match(const InstalledPackage& installed, const Match& match, std::string* error) {
@@ -423,6 +467,7 @@ bool adopt_match(const InstalledPackage& installed, const Match& match, std::str
     origin.release = match.release;
     origin.sha256 = installed.origin->sha256;
     origin.installed = install::utc_date_text(std::chrono::system_clock::now());
+    origin.supported_games = match.supported_games;
     return install::write_origin(
         *installed.kind, installed.folder.parent_path(), target, origin, error
     );

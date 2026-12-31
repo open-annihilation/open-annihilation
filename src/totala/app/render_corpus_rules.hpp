@@ -14,6 +14,8 @@
 //   - at most 0.5% of the battlefield's pixels on meshes more than 2 levels
 //     away, and none of those on a tile seam;
 //   - luminance SSIM of the battlefield and of the whole frame at least 0.985.
+// A graphics card's frame is allowed one level more wherever levels are
+// allowed (kMaxCardChannelDiff); all else is the same for it.
 // Today's frames are over the mesh and blend limits in places, and Full 3D draws
 // slanted lines a pixel wider. Each scene's plain counts of those are therefore pinned in the manifest as ceilings
 // (SceneCeilings): a count above its ceiling fails, whatever its cause.
@@ -39,6 +41,11 @@ namespace oa::app::render_corpus {
 /// Most levels a channel of a blended, mesh or line pixel may differ by before
 /// the pixel counts as over the limit. Opaque pixels may not differ at all.
 inline constexpr int kMaxChannelDiff = 2;
+/// The same for a frame a graphics card drew. SceneCeilings count the pixels
+/// over kMaxChannelDiff on SDL's software renderer. A card rounds what it mixes
+/// and shades differently, nearly always by one level, and that level alone
+/// would take pixels past the limit.
+inline constexpr int kMaxCardChannelDiff = kMaxChannelDiff + 1;
 /// Most of the battlefield's pixels that may be mesh pixels over
 /// kMaxChannelDiff (0.5%).
 inline constexpr double kMaxMeshBattlefieldShare = 0.005;
@@ -68,6 +75,9 @@ struct FrameArea {
 
 /// What differs between the Software and Full 3D frames of one scene.
 struct FrameComparison {
+    /// Most levels a channel may differ by before a pixel counts as over:
+    /// kMaxChannelDiff or, for a card's frame, kMaxCardChannelDiff.
+    int max_channel_diff{kMaxChannelDiff};
     std::size_t battlefield_pixels{};
     std::size_t opaque_pixels{};
     std::size_t opaque_mismatches{}; ///< opaque pixels that differ at all
@@ -75,18 +85,18 @@ struct FrameComparison {
     std::size_t seam_pixels{};     ///< opaque pixels on a tile seam
     std::size_t seam_mismatches{}; ///< of them, those that differ at all
     std::size_t blend_pixels{};
-    std::size_t blend_over{}; ///< blended pixels over kMaxChannelDiff
+    std::size_t blend_over{}; ///< blended pixels over max_channel_diff
     /// Of blend_over, the pixels whose Software colour is not the palette's
-    /// nearest to any colour within kMaxChannelDiff of the Full 3D one either.
+    /// nearest to any colour within max_channel_diff of the Full 3D one either.
     std::size_t blend_unmatched{};
     int blend_max_diff{};
-    /// Pixels over kMaxChannelDiff where either frame shows a line.
+    /// Pixels over max_channel_diff where either frame shows a line.
     std::size_t line_over{};
     /// Of line_over, the Software line's pixels with no like colour within
     /// kCoverRadius in the Full 3D frame.
     std::size_t line_uncovered{};
     std::size_t mesh_pixels{};
-    std::size_t mesh_over{};      ///< mesh pixels over kMaxChannelDiff
+    std::size_t mesh_over{};      ///< mesh pixels over max_channel_diff
     std::size_t mesh_seam_over{}; ///< of them, those on a tile seam
     /// Of mesh_over, the pixels with no like colour within kCoverRadius in the
     /// other frame. Reported only: no limit reads it.
@@ -197,6 +207,8 @@ struct PinnedScene {
 ///     is counted through
 /// @param line_colours the RGB colours of the frame's lines, by which a pixel
 ///     on or beside a line is told from a unit or a tree that hides the line
+/// @param max_channel_diff most levels a channel may differ by before a pixel
+///     counts as over: kMaxChannelDiff or kMaxCardChannelDiff
 /// @return per-category pixel counts, maximum differences and luminance SSIM
 [[nodiscard]] FrameComparison compare_corpus_frames(
     const oa::ui::frontend_renderer::Surface& software,
@@ -206,7 +218,8 @@ struct PinnedScene {
     int32_t camera_z,
     std::span<const uint8_t> pixel_flags,
     const oa::PaletteBytes& palette,
-    std::span<const std::array<uint8_t, 3>> line_colours
+    std::span<const std::array<uint8_t, 3>> line_colours,
+    int max_channel_diff
 );
 
 /// Holds a comparison to the limits and to its scene's ceilings.

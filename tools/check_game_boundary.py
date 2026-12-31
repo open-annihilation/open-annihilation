@@ -76,7 +76,7 @@ ALLOWED = {
         (202, "the one list of games a start chooses from, and what each needs to start"),
     # Facts of files, stores and lines that belong to one game.
     ("game-name", "src/formats/"):
-        (174, "readers of file formats, some of them one game's"),
+        (179, "readers of file formats, some of them one game's"),
     ("game-name", "src/data/content-bundles/"):
         (67, "the table of each game's files"),
     ("game-name", "src/app/game-files/"):
@@ -92,11 +92,11 @@ ALLOWED = {
     ("game-name", "src/data/limits/"):
         (1, "the limits of one game's mod file"),
     ("game-name", "src/data/mutators/"):
-        (38, "ctx.kingdoms, which scripts read one game's documents through"),
+        (43, "ctx.kingdoms, which scripts read one game's documents through"),
     ("game-name", "src/data/map-pack/"):
-        (18, "files only one game's maps have"),
+        (49, "files and campaigns only one game's maps have"),
     ("game-name", "src/data/map-fit/"):
-        (15, "the terrain versions each game reads, and one game's map sections"),
+        (29, "the terrain versions each game reads, and one game's map sections"),
     ("game-name", "src/data/languages/"):
         (4, "a language pack's kingdoms section"),
     ("game-name", "src/app/package-install/src/plan_oalang.cpp"):
@@ -105,6 +105,10 @@ ALLOWED = {
         (2, "how many words each game's profile lines hold"),
     ("game-name", "src/ui/key-bindings/src/legacy_import.cpp"):
         (2, "the [TotalA] section of an old key file"),
+    ("game-name", "src/data/input-actions/"):
+        (29, "the one list of commands says which game answers each"),
+    ("game-name", "src/ui/key-bindings/src/resolve.cpp"):
+        (1, "asks the command list which commands one game alone answers"),
     ("game-name", "src/sim/script-state/"):
         (4, "the layout of a script's state in one game's saves"),
     ("game-name", "src/netgame/transport/"):

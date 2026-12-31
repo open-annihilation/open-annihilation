@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.explosion-flash` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -32,6 +33,10 @@ choice.
 ![The same moment with bright, nearly white discs of light around the explosions.](images/ui.explosion-flash-off.png)
 
 *The same moment with the hack off: 3.1c's full flashes.*
+
+![Kingdoms: a mage's spell strikes a castle. With the hack off the ground round the blast lights up white; with it on, at reduced, the light is about half as strong.](images/ui.explosion-flash-kingdoms.gif)
+
+*Kingdoms in the Full 3D view: the same spell with the hack off, 4.0BB's full flash (left), and with the hack on at `reduced` (right).*
 
 ## Configuration example
 
@@ -64,6 +69,11 @@ hacks:
 - Only the drawing changes. The explosions, their records and their timing
   play out the same at every level, so nothing the game computes changes.
 
+Kingdoms brightens an explosion's picture by mixing white into it. There
+`reduced` mixes in half as much white and `off` draws no flash. The level
+holds where the player's Explosion flash setting does, which is wherever the
+graphics card draws the battlefield.
+
 ### Network games
 
 Each machine draws the flashes for its own view, at its own player's
@@ -74,11 +84,14 @@ neither waits for line of sight.
 
 ### Implementation notes
 
-- `explosion_flash_drawn` in [src/totala/app/view_rules.cpp](../../../src/totala/app/view_rules.cpp)
+- `explosion_flash_drawn` in [src/ui/engine-settings/src/engine_settings.cpp](../../../src/ui/engine-settings/src/engine_settings.cpp)
   takes the lower of `ModProfile::ui.explosion_flash` and the player's
   `EngineSettings::explosion_flash`; the renderer
   ([src/totala/app/runtime_match_render.cpp](../../../src/totala/app/runtime_match_render.cpp))
   reads it as it plans each frame, and never the match.
+- In Kingdoms `explosion_flash_shown` in
+  [src/kingdoms/app/src/match_turned.cpp](../../../src/kingdoms/app/src/match_turned.cpp)
+  gives the level for each frame.
 - The processor draws each flash through the light table
   (`blit_world_lit_hotspot`, [src/totala/app/world_draws.cpp](../../../src/totala/app/world_draws.cpp));
   the graphics card lights by the light table's share without snapping to

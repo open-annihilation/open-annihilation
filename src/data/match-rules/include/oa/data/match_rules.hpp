@@ -34,10 +34,9 @@
 
 namespace oa::data::match_rules {
 
-/// The base game these records describe: Total Annihilation. They are filled
-/// from that game's hack registry. Kingdoms has its own registry and does
-/// not fill these records; a Kingdoms profile leaves them at the defaults
-/// below, which are 3.1c's, until that registry names rules of its own.
+/// The base game whose baselines the fields below start at: Total
+/// Annihilation. A Kingdoms profile fills the same records, each hack that
+/// Kingdoms shares starting at Kingdoms' own baseline.
 inline constexpr std::string_view rules_base_id = "ta-3.1c";
 
 /// Text of at most Capacity bytes of UTF-8, held in place.
@@ -264,6 +263,9 @@ struct WeaponTypeRules {
     bool no_map_alert{};      ///< weapons.no-map-alert: no area blast or minimap alert
     bool not_over_land{};     ///< weapons.not-over-land: not fired from over dry ground
     bool not_over_water{};    ///< weapons.not-over-water: not fired from over water
+    /// weapons.reload-bar: the player's units show how far it has reloaded
+    /// (ui.reload-bars). It is only for show: no rule of the match reads it.
+    bool reload_bar{};
 
     /// Compares every field.
     bool operator==(const WeaponTypeRules&) const = default;

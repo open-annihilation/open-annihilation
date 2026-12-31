@@ -26,11 +26,14 @@
 #include "oa/sim/scenario/state.hpp"
 #include "oa/sim/scenario/outcome.hpp"
 #include "oa/sim/unit_activation.hpp"
+#include "oa/sim/unit_activation/unit_settings.hpp"
 #include "oa/sim/unit_health.hpp"
 #include "oa/sim/unit_health/paralysis.hpp"
 #include <functional>
 #include "oa/sim/ground_orders/ground_runtime.hpp"
+#include "oa/sim/ground_orders/group_searches.hpp"
 #include "oa/sim/ground_orders/navigator.hpp"
+#include "oa/sim/transport_groups.hpp"
 #include "oa/sim/air/driver.hpp"
 #include "oa/sim/ground_orders/search_worker.hpp"
 #include "oa/sim/detection.hpp"
@@ -42,8 +45,9 @@
 #include "oa/data/match_rules.hpp"
 #include "oa/sim/match_runtime/keyframe.hpp"
 #include "oa/sim/match_runtime/rule_state.hpp"
-#include "oa/sim/match_runtime/structure_gifts.hpp"
+#include "oa/sim/factory_controls.hpp"
 #include "oa/sim/effect_particles.hpp"
+#include "oa/sim/structure_gifts.hpp"
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/data/persist/save_orders.hpp"
 #include "oa/sim/weapon_execution/weapon_launch.hpp"
@@ -341,6 +345,10 @@ struct ShotEvent {
     uint8_t slot{};
 };
 
+using sim::unit_activation::standing_orders_valid;
+using sim::unit_activation::unit_settings_order_mask;
+using sim::unit_activation::UnitSettings;
+
 // What a multiplayer match shares with the other players. A match whose
 // multiplayer tick reaches a branch without its entry stops there, unless the
 // entry says what null does.
@@ -497,12 +505,45 @@ struct MultiplayerHooks {
     /// @param context The hooks' context.
     /// @param unit Unit slot, still live and still owned by its old owner.
     /// @param new_owner Player index 0..9 of the receiving player.
-    void (*unit_transferred)(void* context, uint16_t unit, uint8_t new_owner){};
+    /// @param settings The settings the unit keeps under sharing.keep-unit-states,
+    ///     or null when it keeps none.
+    void (*unit_transferred)(
+        void* context, uint16_t unit, uint8_t new_owner, const UnitSettings* settings
+    ){};
     /// Reports that the local player finished placing its commander
     /// (finish_commander_placement). Null reports nothing.
     ///
     /// @param context The hooks' context.
     void (*commander_placed)(void* context){};
+    /// Notes a damage or healing event on a live unit just before it applies,
+    /// whichever machine it began on. Null notes nothing.
+    ///
+    /// @param context The hooks' context.
+    /// @param unit Unit slot.
+    /// @param amount The event's amount.
+    /// @param kind The event's damage kind.
+    void (*health_changing)(void* context, uint16_t unit, uint16_t amount, uint8_t kind){};
+    /// Returns the health to show for a unit in place of its own, when its
+    /// machine has told a newer one. Null shows each unit's own.
+    ///
+    /// @param context The hooks' context.
+    /// @param unit Unit slot.
+    /// @return The health, or nothing to show the unit's own.
+    std::optional<int16_t> (*shown_health)(void* context, uint16_t unit){};
+    /// Returns the build progress to show for an unfinished unit in place of
+    /// its own. Null shows each unit's own.
+    ///
+    /// @param context The hooks' context.
+    /// @param unit Unit slot.
+    /// @return What remains, less than the unit's own; or nothing to show that.
+    std::optional<float> (*shown_build_remaining)(void* context, uint16_t unit){};
+    /// Tells whether a unit's damage smoke is left out, because the health
+    /// shown is above where units smoke. Null leaves none out.
+    ///
+    /// @param context The hooks' context.
+    /// @param unit Unit slot.
+    /// @return True to leave it out.
+    bool (*hides_damage_smoke)(void* context, uint16_t unit){};
 };
 
 /// Where the local player's placing of its commander stands
@@ -526,10 +567,15 @@ struct TransferredUnit {
     /// UnitWeapon.stockpile per weapon slot; a slot whose weapon is not
     /// enabled on the copy keeps its own.
     std::array<uint8_t, OA_UNIT_WEAPON_COUNT> stockpiles{};
+    /// The settings the unit's machine sent with it; without them, or with a
+    /// standing order no player can give, the copy starts without orders.
+    std::optional<UnitSettings> settings{};
 };
 
 /// No player's units are let through a site test (BuildSiteOptions::own_units_player).
 inline constexpr uint8_t no_site_units_player = 0xff;
+/// The rule-state table that holds the structure gifts of the last while and those that wait.
+inline constexpr const char* structure_gifts_table_name = "structure-gifts";
 
 /// How a building-site test treats the building's facing and units on the site.
 struct BuildSiteOptions {
@@ -1015,6 +1061,57 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         bool snapped_point = false
     );
 
+    /// Counts the cargo a transport will hold at the end of its orders
+    /// (transport.projected-capacity).
+    ///
+    /// Starts from the units aboard. A pickup whose unit is not aboard adds
+    /// one, up to the capacity. An unload that has not set its unit down, and
+    /// a landing on a pad, which takes the cargo over, each take one off.
+    ///
+    /// @param unit Transport's slot.
+    /// @return The count.
+    [[nodiscard]] uint32_t queued_cargo_count(uint16_t unit) const;
+
+    /// Describes a transport for a click shared out among several
+    /// (orders.group-transport).
+    ///
+    /// @param unit Transport's slot.
+    /// @param queued Whether the click is queued: the transport then stands
+    ///     at the end of its queue, and its room is what it will have there.
+    /// @return The transport, but for can_take, which the click decides.
+    [[nodiscard]] sim::transport_groups::Transport
+    describe_transport(uint16_t unit, bool queued) const;
+    /// Tells whether a transport has a pickup of a unit in its queue.
+    ///
+    /// @param transport Transport's slot.
+    /// @param cargo Unit's slot.
+    /// @return True with one.
+    [[nodiscard]] bool pickup_queued(uint16_t transport, uint16_t cargo) const;
+
+    /// Returns what this machine's player has shared out among the selected
+    /// transports (orders.group-transport).
+    ///
+    /// Not simulation state: it decides which ordinary order a click gives,
+    /// and is neither saved nor compared between machines.
+    ///
+    /// @return The clicks and pickups remembered.
+    [[nodiscard]] sim::transport_groups::Orders& transport_orders() noexcept {
+        return transport_orders_;
+    }
+
+    /// Tells whether a load queued now will find room
+    /// (transport.projected-capacity), or takes a queued one back.
+    ///
+    /// @param transport Transport's slot.
+    /// @param cargo Slot of the unit to load.
+    /// @param click Signed 16.16 point of the click.
+    /// @return True when queued_cargo_count is below the capacity, or when
+    ///     the click would remove a queued pickup of the unit
+    ///     (cancel_queued_order).
+    [[nodiscard]] bool queued_load_fits(
+        uint16_t transport, uint16_t cargo, const sim::ground_orders::Point& click
+    ) const;
+
     /// Issues an order, except that a queued order removes its match
     /// (cancel_queued_order) instead of being issued.
     ///
@@ -1331,9 +1428,41 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         sim::ground_orders::SearchBegin& begin,
         sim::ground_orders::MovementMap*& map
     );
+    /// Lists every unit with a movement object but one in occupancy_feed_, for
+    /// a search that moves its class map's projection.
+    ///
+    /// @param searching Slot of the unit left out.
+    /// @param map The class map the list is for.
+    void gather_occupancy(std::size_t searching, const sim::ground_orders::MovementMap& map);
+    /// Gives a unit's navigator the route a search found, and reports the
+    /// first failure of an order whose goal no way leads to.
+    ///
+    /// @param slot The searching unit.
+    /// @param route The route, empty when none was found.
+    void publish_search_route(
+        sim::unit_spawn::Slot& slot, std::span<const sim::ground_orders::RoutePoint> route
+    );
     /// Advances the path search one slice: starts a job for the next player
-    /// with a waiting unit, expands it and publishes a finished route.
+    /// with a waiting unit, expands it and publishes a finished route. With
+    /// pathing.tadr on, advance_group_searches takes its place.
     void advance_path_search();
+    /// Searches for the units that wait, up to a tick's bound
+    /// (pathing.tadr, group_searches.cpp). finish_group_searches delivers
+    /// the routes.
+    void advance_group_searches();
+    /// Delivers the routes advance_group_searches found, after the tick's
+    /// particles; nothing without pathing.tadr.
+    void finish_group_searches();
+    /// Tells the group searches that a unit's navigator takes a new goal;
+    /// nothing without pathing.tadr.
+    ///
+    /// @param unit The unit, its old goal still in place.
+    /// @param next Its new goal, or null.
+    void group_search_goal_changes(
+        sim::ground_orders::UnitView& unit, const sim::ground_orders::Goal* next
+    );
+    /// Returns how the group searches reach this match's units.
+    [[nodiscard]] sim::ground_orders::GroupSearchAccess group_search_access() noexcept;
 
     /// Returns the path search's worker, whose cell map the debug grid's
     /// search view draws.
@@ -1379,6 +1508,11 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @return the accumulated work counters
     const SpatialQueryCounters& spatial_query_counters() const noexcept {
         return spatial_query_counters_;
+    }
+
+    /// Returns pathing.tadr's searches, or null with the rule off.
+    [[nodiscard]] const sim::ground_orders::GroupSearches* group_searches() const noexcept {
+        return group_searches_.get();
     }
 
     /// Returns shot allocation counters excluded from saves and simulation digests.
@@ -1776,8 +1910,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param queue Whether the command was queued (shift held).
     /// @return The new order.
     sim::simulation_state::Order& issue_capture(uint16_t unit, uint16_t target, bool queue);
-    /// Gives a captured unit to the capturer's owner (transfer_unit with the
-    /// unit's own state).
+    /// Gives a captured unit to the capturer's owner, as transfer_unit does with
+    /// the unit's own state but never keeping its orders.
     ///
     /// Nothing happens when either unit is gone or the capturer has no
     /// owner.
@@ -1800,8 +1934,16 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// otherwise it takes the old unit's build progress, health, orientation
     /// and, for slots whose weapon is enabled on the copy, stockpiles, and
     /// the old unit dies as captured (lethal damage of the captured kind
-    /// with no attacker). The copy then takes the old unit's state flags. A
-    /// unit simulated elsewhere given to a player simulated elsewhere is
+    /// with no attacker). The copy then takes the old unit's state flags.
+    ///
+    /// Under sharing.keep-unit-states the copy also takes the old unit's
+    /// standing orders and cloak order: its own for a unit simulated here,
+    /// and those `carried` holds for one another machine handed over, whose
+    /// state flags it takes as well. Without them, or with a standing order
+    /// no player can give, it starts without orders as above. A captured
+    /// unit (capture_unit) never keeps them.
+    ///
+    /// A unit simulated elsewhere given to a player simulated elsewhere is
     /// left alone after its captured event. A hand-over that creates the
     /// copy here, or that leaves the copy to the receiver's machine, is
     /// reported to event_hooks.unit_given while the old unit is still live
@@ -1842,7 +1984,7 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @return what became of the structures; nothing without the rule or
     ///     without a structure in the gift
-    ShareGiftOutcome end_share_gift();
+    structure_gifts::ShareGiftOutcome end_share_gift();
 
     /// Gives the waiting structure gifts that are due (sharing.structure-gift-rate-limit),
     /// each structure checked as end_share_gift checks it. The match's tick runs it last.
@@ -3311,6 +3453,30 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///     share out of range
     bool set_patrol_reclaim_percent(uint8_t player, bool metal, int32_t percent) noexcept;
 
+    /// Returns the percentage of storage a player's sharing threshold follows
+    /// under sharing.percent-thresholds.
+    ///
+    /// @param player player slot
+    /// @param metal true for metal, false for energy
+    /// @return 0 to 100, or nothing while the threshold is a plain amount
+    [[nodiscard]] std::optional<int32_t>
+    share_threshold_percent(uint8_t player, bool metal) const noexcept;
+
+    /// Makes a player's sharing threshold follow a percentage of storage, or
+    /// a plain amount again.
+    ///
+    /// The threshold takes the percentage of the player's storage at once and
+    /// again after each tick. A plain amount leaves the threshold as it is.
+    ///
+    /// @param player player slot
+    /// @param metal true for metal, false for energy
+    /// @param percent 0 to 100, or nothing for a plain amount
+    /// @return false, changing nothing, while the rule is off or for a slot or
+    ///     percentage out of range
+    bool set_share_threshold_percent(
+        uint8_t player, bool metal, std::optional<int32_t> percent
+    ) noexcept;
+
     /// Tells whether a factory puts each unit it finishes back on its queue.
     ///
     /// @param unit unit slot
@@ -3532,6 +3698,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// order) launches the slot's weapon from the start at the target as the
     /// owner's did, Fire script and all. An interceptor homes on the other
     /// players' shot at the same point fired by the carried target unit.
+    /// With units.id-reuse-delay's round-robin the slot's own weapon picks the
+    /// constructor.
     ///
     /// @param shot The shared shot.
     void apply_shot(const ShotEvent& shot);
@@ -3798,6 +3966,7 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // The first broken invariant or refused input an operation met (fault()).
     // A query that meets one notes it too, which changes no match state.
     mutable MatchFault fault_;
+    sim::transport_groups::Orders transport_orders_; // transport_orders
     SpatialQueryCounters spatial_query_counters_{};
     struct EnhancedState;
     std::unique_ptr<EnhancedState> enhanced_{};
@@ -3949,6 +4118,11 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// the rule's own, and adds them to the rule state as
     /// "patrol-reclaim-shares", saved but not shared.
     void keep_patrol_reclaim_shares();
+    /// Adds sharing.percent-thresholds' percentages to the rule state as
+    /// "share-percents", saved but not shared.
+    void keep_share_threshold_percents();
+    /// Sets every threshold that follows a percentage from its player's storage.
+    void follow_share_threshold_percents() noexcept;
     /// Allocates orders.factory-repeat's mark for every unit slot and adds
     /// the bytes to the rule state as "factory-repeat", saved but not shared.
     /// Nothing is allocated while the hack is off.
@@ -3959,8 +4133,7 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param unit unit slot
     /// @return false otherwise, including a computer or mirrored owner
     [[nodiscard]] bool factory_controls_writable(uint16_t unit) const noexcept;
-    /// True when the unit slot's factory-control byte has the bit set.
-    [[nodiscard]] bool factory_control_bit_set(uint16_t unit, uint8_t bit) const noexcept;
+
     /// Returns the slot of the unit that fired a projectile.
     ///
     /// @param shot Projectile record.
@@ -4039,6 +4212,12 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param target Dead unit.
     void release_target_observers(sim::simulation_state::Unit& target);
+    /// Makes every unit that remembers a dead unit as its last attacker, the
+    /// dead unit itself among them, forget it (orders.guard-stale-attacker).
+    /// The attacker's owner stays remembered.
+    ///
+    /// @param dead Slot of the dead unit.
+    void forget_attacker(uint16_t dead);
     /// Makes one observing order lose its target: it is woken with the
     /// target-lost event, then no longer points at the target.
     ///
@@ -4092,6 +4271,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     WindState wind_;
     sim::world_environment::WindState environment_wind_{};
     sim::ground_orders::SearchScheduler search_;
+    /// pathing.tadr's searches; null with the rule off.
+    std::unique_ptr<sim::ground_orders::GroupSearches> group_searches_;
 
     // A movement class of the 32-entry class table: the limits
     // the cell classifier reads and the class's persistent map, whose
@@ -4236,6 +4417,36 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param order Order, or null.
     /// @return The record, or null when the match does not own the order.
     const RuntimeOrder* runtime_order(const sim::simulation_state::Order* order) const;
+
+    /// What a transport's queue will do to its cargo.
+    struct TransportQueue {
+        uint32_t at_end{};    ///< units aboard once it is done
+        bool loading{};       ///< has a pickup of a unit not aboard
+        bool unloading{};     ///< has an unload that has not set its unit down
+        uint32_t load_tick{}; ///< tick the first such pickup was given
+    };
+
+    /// Reads a transport's queue (queued_cargo_count).
+    ///
+    /// @param unit Transport's slot.
+    /// @return What it will do.
+    [[nodiscard]] TransportQueue transport_queue(uint16_t unit) const;
+    /// Finds the first order of a unit's primary queue a queued click takes
+    /// back. The parameters are cancel_queued_order's.
+    ///
+    /// @param unit Unit slot.
+    /// @param kind Mission kind.
+    /// @param target Target unit slot to match, 0 for any.
+    /// @param point Point the order's must lie near, or null for any.
+    /// @param snapped_point Whether a click snap moved the point.
+    /// @return The order, or null.
+    [[nodiscard]] sim::simulation_state::Order* find_queued_order(
+        uint16_t unit,
+        uint8_t kind,
+        uint16_t target,
+        const sim::ground_orders::Point* point,
+        bool snapped_point
+    ) const;
     /// Raises an event on every order that observes a unit.
     ///
     /// @param unit Observed unit.
@@ -4287,6 +4498,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// units.water-state-rules, units.build-rotation) once the pool and its
     /// tables exist, adding a rule-state table only for a delay above 0.
     void keep_unit_rules();
+    /// Allocates pathing.tadr's searches and adds what they keep between
+    /// ticks to the rule state as "group-search-turns" and
+    /// "group-search-routes"; with the rule off it allocates and adds nothing.
+    void keep_group_searches();
     /// Returns the yard a unit stands on: its type's, turned to its facing
     /// (unit_build_facing).
     ///
@@ -4315,7 +4530,15 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param batch the structures
     /// @return the structures handed over
-    uint16_t give_structure_batch(std::span<const StructureGift> batch);
+    uint16_t give_structure_batch(std::span<const structure_gifts::StructureGift> batch);
+    /// Hands a live unit to another player: transfer_unit and capture_unit.
+    ///
+    /// @param unit Unit slot.
+    /// @param new_owner Player index 0..9.
+    /// @param carried The state another player's machine handed over, or null.
+    /// @param keep_settings Whether the copy keeps the orders the unit was given.
+    void
+    hand_over(uint16_t unit, uint8_t new_owner, const TransferredUnit* carried, bool keep_settings);
 
     OfflineInputs input_;
     // The Enhanced Mode features the match plays, so that each check is one
@@ -4348,10 +4571,13 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // orders.factory-repeat: one byte per unit slot. Bit 1 repeats, bit 2
     // pauses, bit 4 is a paused factory that stayed activated with an empty
     // queue. Null while the hack is off, so a save and a digest add nothing.
-    std::unique_ptr<uint8_t[]> factory_controls_;
+    factory_controls::FactoryControls factory_controls_{};
     // orders.patrol-reclaim-thresholds: each player's metal and energy share
     // of storage, in percent.
     std::array<std::array<uint8_t, 2>, OA_PLAYER_COUNT> patrol_reclaim_shares_{};
+    // sharing.percent-thresholds: one more than the percentage of storage each
+    // player's metal and energy thresholds follow; 0 for a plain amount.
+    std::array<std::array<uint8_t, 2>, OA_PLAYER_COUNT> share_threshold_percents_{};
     RuleState rule_state_{};
     // orders.build-site-kickout's table (build_site_kickout_spots).
     std::unique_ptr<std::array<uint16_t, 4>[]> build_site_kickout_spots_;
@@ -4359,11 +4585,12 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // The shared wind generator of a mod's deterministic-wind rule, which
     // its rule-state table "wind-generator" keeps; null under 3.1c's wind.
     std::unique_ptr<sim::world_environment::WindGenerator> wind_generator_;
-    // The tick from which each place of each player's unit range may be
-    // taken again (units.id-reuse-delay; sim::unit_spawn::SpawnRules
-    // reuse_ticks); none without a delay.
-    std::unique_ptr<int32_t[]> slot_reuse_ticks_;
-    size_t slot_reuse_tick_count_{};
+    // What units.id-reuse-delay keeps of each place of each player's unit
+    // range: the tick from which it may be taken again, or with round-robin
+    // the queue it waits in (sim::unit_spawn::SpawnRules reuse_ticks and
+    // place_queue); none without the rule.
+    std::unique_ptr<int32_t[]> slot_reuse_words_;
+    size_t slot_reuse_word_count_{};
     // Radar, sonar and jammed bits per unit slot per player. Empty until the
     // first keep_player_contacts; nothing is allocated for a player no one
     // keeps after that, and the bytes are not saved or mixed into a digest.
@@ -4388,7 +4615,7 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     bool slotless_view_switched_{};
     // The structure gift state (sharing.structure-gift-rate-limit); null
     // while the rule is off.
-    std::unique_ptr<StructureGiftState> structure_gifts_;
+    std::unique_ptr<structure_gifts::StructureGiftState> structure_gifts_;
     SpeechHooks speech_hooks_{};
     // The shot apply_shot is placing, whose aim and target unit place_shot
     // reports to event_hooks.shot_placed in place of its own; place_shot

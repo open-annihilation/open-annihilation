@@ -105,8 +105,18 @@ struct WireRules {
     /// positions, which receivers take for the commander; 0 is off.
     uint16_t commander_sync_tick{};
     /// Each machine sends its players' commanders' whole state once the game
-    /// runs, and receivers bring their copies to it.
+    /// runs, and receivers bring their copies to it. Records of the running
+    /// game that come while this machine still loads wait for it to finish.
     bool commander_state{};
+    /// Each machine sends a digest of its player's units, which the others
+    /// compare with theirs and log when it differs.
+    bool identity_digest{};
+    /// Machines ask each other for their versions in the battle room, and a
+    /// request for the rules archive's is answered with its checksum.
+    bool version_reports{};
+    /// Each machine tells the others, on the private channel, how its units'
+    /// health changes by repair and how far their building is, and they show it.
+    bool remote_health{};
     /// A .take waits this many ticks for the other players' claims, and the
     /// earliest claim takes the units; 0 takes them at once.
     uint16_t take_settle_ticks{};
@@ -129,6 +139,9 @@ struct WireRules {
     uint8_t recorder_protocol{recorder_protocol_plain};
     /// A player whose recorder reports cheats is announced.
     bool recorder_cheat_notices{true};
+    /// A cheat mask's bit that only outdated recorders set names the recorder
+    /// as outdated, not the player as cheating.
+    bool outdated_recorder_notice{};
     TenPlayerReplay ten_player_replay{TenPlayerReplay::off};
     uint8_t speed_min{1};  ///< the lowest game speed a received speed record may set
     uint8_t speed_max{20}; ///< the highest game speed a received speed record may set

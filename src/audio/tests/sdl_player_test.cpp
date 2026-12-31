@@ -503,6 +503,8 @@ int main(int argc, char** argv) {
     write_tone(root / "sounds" / "short.wav", 100);
     for (int other = 0; other < 6; ++other)
         write_tone(root / "sounds" / ("other" + std::to_string(other) + ".wav"), 5000);
+    write_tone(root / "sounds" / "gap0.wav", 5000);
+    write_tone(root / "sounds" / "gap1.wav", 5000);
     // At 1000 Hz, 200,000 samples convert to 17.6 MB, past the cache's
     // 8 MiB, and 400,000 to 35.3 MB, past a stream's 32 MiB; an 11025 Hz
     // effect of a second converts to 88 KB.
@@ -609,6 +611,28 @@ int main(int argc, char** argv) {
         require(player.playing(), "the newest sounds play on");
         player.stop_all();
         require(player.effect_voices() == 0 && !player.playing(), "stop_all ends them all");
+
+        // With a repeat gap a sound that has just started does not start
+        // again, while another sound does. The gap is far longer than the
+        // test could stall, so the sounds are ones nothing above has played.
+        player.set_repeat_gap(60000);
+        require(player.play_resource("sounds/gap0.wav", error), "a sound starts with a gap");
+        const int32_t first = player.effect_voices();
+        require(first == 1, "a sound not started before is not held back");
+        require(
+            player.play_resource("SOUNDS/gap0.wav", error) && player.effect_voices() == first,
+            "a repeat within the gap takes no voice"
+        );
+        require(
+            player.play_resource("sounds/gap1.wav", error) && player.effect_voices() == first + 1,
+            "another sound starts within the gap"
+        );
+        player.set_repeat_gap(0);
+        require(
+            player.play_resource("sounds/gap0.wav", error) && player.effect_voices() == first + 2,
+            "without a gap a repeat starts"
+        );
+        player.stop_all();
 
         // A sound that converts to more than the cache holds is refused
         // before it is converted as an effect; as a loop (a mod's long hum)

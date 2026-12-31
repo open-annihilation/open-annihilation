@@ -40,13 +40,8 @@
 
 namespace oa::kingdoms::app {
 
-namespace {
+namespace match_calls {
 
-/// Puts a pointer on a scaled battle panel back onto the panel's own pixels.
-///
-/// The sheet is the window the panels were laid out for. A drawn pixel there
-/// is a panel: the side, the bar, a build picture, the small map, a tooltip
-/// or the news. The battlefield's empty pixels stay in screen pixels.
 void map_scaled_pointer(Setup& state, int32_t& x, int32_t& y) {
     if (state.panel_scale <= 1 || !state.software || !state.software->hud_sheet)
         return;
@@ -61,6 +56,10 @@ void map_scaled_pointer(Setup& state, int32_t& x, int32_t& y) {
         return sheet.pixels()[at] != 0;
     });
 }
+
+} // namespace match_calls
+
+namespace {
 
 /// What the battle has for Escape to take back.
 oa::ui::engine_settings::EscapeState escape_state(Setup& state) {
@@ -244,6 +243,13 @@ bool run_key_commands(Setup& state, std::string_view binding, BattleAction& chos
     const auto comma = binding.find(',');
     const auto head = binding.substr(0, comma);
     const auto action = head.substr(0, head.find_first_of(" \t"));
+    // Whoever watches a battle nobody plays gives no order, selects nothing
+    // and saves nothing.
+    if (state.watched && !same_name(binding, "F2Menu") && !same_name(action, "MapBookmarkStore") &&
+        !same_name(action, "MapBookmarkRetrieve") && !same_name(action, "IncreaseSpeed") &&
+        !same_name(action, "DecreaseSpeed") && !same_name(binding, "TogglePause") &&
+        !same_name(binding, "ClearChat") && !same_name(binding, "ToggleDamageBars"))
+        return true;
     const bool unit_key = same_name(action, "UnitCommand");
     const bool filter_key =
         same_name(action, "SelectUnits") || same_name(action, "SelectUnitsAdd") ||
@@ -290,6 +296,23 @@ bool run_key_commands(Setup& state, std::string_view binding, BattleAction& chos
     return true;
 }
 
+/// Lists the hacks with keys of their own that are on in a battle.
+std::vector<std::string> hacks_with_keys(const Setup& state) {
+    std::vector<std::string> on;
+    const auto add = [&](const char* id, bool enabled) {
+        if (enabled)
+            on.emplace_back(id);
+    };
+    const auto& view = state.view_rules;
+    add("orders.factory-repeat", state.mod_rules.orders.factory_repeat.enabled);
+    add("ui.build-tools", view.build_tools.enabled);
+    add("ui.click-snap", view.click_snap.enabled);
+    add("ui.megamap", view.megamap.enabled);
+    add("ui.move-formations", view.move_formations.enabled);
+    add("ui.whiteboard", view.whiteboard.enabled);
+    return on;
+}
+
 /// Finds what a key of the battle does: a key the player pressed through the
 /// layout, and one a touch or a pad button asked for by the installed table.
 KeyAnswer battle_key_answer(Setup& state, const MenuEvent& event) {
@@ -299,6 +322,7 @@ KeyAnswer battle_key_answer(Setup& state, const MenuEvent& event) {
     // A battle no camera was made for still plays by the installed table.
     if (!state.battle_keys.ready())
         state.battle_keys.use({}, {}, state.keys);
+    state.battle_keys.set_hacks(hacks_with_keys(state));
     auto input = chord_event(*state.walk_state.keyboard, event);
     input.kind = oa::ui::key_bindings::InputKind::key;
     input.down = down;
@@ -306,12 +330,65 @@ KeyAnswer battle_key_answer(Setup& state, const MenuEvent& event) {
     return state.battle_keys.take(input, key_contexts(state));
 }
 
+/// Selects this player's next idle builder and centres on it (ui.selection-shortcuts).
+/// @param[in,out] state the battle
+/// @param buildings buildings that build, not units that do
+void select_idle_builder(Setup& state, bool buildings) {
+    BattleGesture input(state);
+    ui::hud::IdleWalk cycle{};
+    cycle.buildings = buildings;
+    cycle.context = &state;
+    cycle.idle = [](void* owner, const KingdomsUnit& unit) {
+        const auto& active = match(owner);
+        const auto* order = sim::orders::order_from_slot(active.order_queue, unit.node_list);
+        if (order == nullptr)
+            return true;
+        const std::string_view name =
+            ui::console::sim_named_record_at(active.labels, order->kind).name;
+        return name == "Standby" || name == "VTOL_Standby";
+    };
+    auto& after = state.idle_after[buildings ? 1 : 0];
+    const auto* unit = ui::hud::select_next_idle(input.desktop, cycle, after);
+    if (unit == nullptr)
+        return;
+    after = unit->slot_index;
+    constexpr int32_t glide = 1;
+    present::view::render_center_view_on_point(
+        state.game, {unit->pos_x, unit->pos_y, unit->pos_z}, glide, state.view_radar
+    );
+    *state.report << "Idle " << (buildings ? "building" : "builder") << " slot " << unit->slot_index
+                  << " at tick " << state.game.sim_tick << ".\n";
+}
+
+/// Takes Ctrl+B and Ctrl+F for the idle cycles of ui.selection-shortcuts. With Shift or
+/// Alt they stay the game's, as they do without the hack.
+/// @param[in,out] state the battle
+/// @param event the key
+/// @return whether the key was one of them
+bool take_idle_key(Setup& state, const MenuEvent& event) {
+    constexpr int32_t shift_key = 0x198, control_key = 0x199;
+    const bool builders = event.key == 'b' || event.key == 'B';
+    const bool buildings = event.key == 'f' || event.key == 'F';
+    if (!state.view_hacks.selection_shortcuts.enabled || (!builders && !buildings) ||
+        event.kind != MenuEvent::Kind::key || event.table_key || event.repeat)
+        return false;
+    auto& keys = *state.walk_state.keyboard;
+    if (!keys.held(control_key) || keys.held(shift_key) || keys.alt_down())
+        return false;
+    select_idle_builder(state, buildings);
+    return true;
+}
+
 /// Takes one key's press, repeat or release in the battle.
 /// @param[in,out] state the battle
 /// @param event the key
 /// @param[out] chosen the screen the key's commands ask the application for
 void take_battle_key(Setup& state, const MenuEvent& event, BattleAction& chosen) {
+    if (take_idle_key(state, event))
+        return;
     const auto answer = battle_key_answer(state, event);
+    if (note_placement_keys(state))
+        return;
     if (!answer.text.empty() && run_key_commands(state, answer.text, chosen))
         return;
     // A pan has no command of the table's: its press moves the view at once, before the
@@ -392,6 +469,9 @@ bool take_pointer_action(Setup& state, const MenuEvent& event, BattleAction& cho
     input.down = event.kind != Kind::release;
     input.clicks = std::max<uint8_t>(event.clicks, event.double_click ? 2 : 1);
     const auto answer = state.battle_keys.take_pointer(input, key_contexts(state));
+    // The wheel sets the spacing of a row being laid.
+    if (note_placement_keys(state))
+        return true;
     if (!answer.taken)
         return false;
     if (!answer.text.empty())
@@ -436,7 +516,7 @@ namespace match_calls {
 
 void select_opening_monarch(Setup& state) {
     // Someone who watches a recording has a seat of their own, and no units.
-    if (state.monarch_tries == 0 || state.recorded)
+    if (state.monarch_tries == 0 || state.recorded || state.watched)
         return;
     // The second try waits for the first tick, in which a mission's opening script makes
     // its units selectable.
@@ -466,13 +546,19 @@ oa::ui::key_bindings::Contexts key_contexts(const Setup& state) {
     oa::ui::key_bindings::Contexts open;
     // The orders and the selection answer while the battle is paused too.
     open.active = context_bit("global") | context_bit("match") |
-                  context_bit(state.recorded ? "watch" : "play");
+                  context_bit(state.recorded || state.watched ? "watch" : "play");
     open.text_entry = console_line_open(state);
     if (open.text_entry)
         open.active |= context_bit("chat");
     open.conditions = condition_bit(state.room ? "multiplayer" : "single-player");
+    if (state.watched)
+        open.conditions |= condition_bit("brain-lab");
     if (state.panel_selection.count)
         open.conditions |= condition_bit("selection");
+    // A tool of the placement hacks has keys only while a building is being placed.
+    constexpr uint8_t placement = 14;
+    if (state.view_rules.build_tools.enabled && state.game.order_mode == placement)
+        open.active |= context_bit("placing");
     if (state.commands.state.developer)
         open.conditions |= condition_bit("developer");
     return open;
@@ -644,6 +730,11 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         state.console_line.menu->handle(event);
         return;
     }
+    // The whiteboard's keys are there only once the battle's keys know it is on.
+    if (state.whiteboard.enabled)
+        state.battle_keys.set_hacks(hacks_with_keys(state));
+    if (!console_line_open(state) && take_whiteboard_input(state, event))
+        return;
     // A letter reaches the line as text, so its key is not the camera's either.
     const bool typing = console_line_open(state) && event.kind == MenuEvent::Kind::key;
     if (state.unit_info && !typing && take_unit_info_input(state, event))
@@ -793,6 +884,28 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         return;
     }
     state.active_cursor = state.cursors[Setup::normal_cursor];
+    if (state.watched) {
+        const bool on_radar =
+            static_cast<uint8_t>(sim::orders::command_rect_contains(
+                battle_radar_area(state.battle_map->blink.panel), placed.x, placed.y
+            )) != 0;
+        if (!inside && !on_radar)
+            return;
+        {
+            const MapPointer mapped(state);
+            pick_field_cursor(state, input);
+        }
+        state.active_cursor = state.cursors[Setup::normal_cursor];
+        if (game.mouse_msg != left_down)
+            return;
+        if (on_radar) {
+            game.command_flags |= radar_drag;
+            pan_battle_radar(state);
+        } else {
+            state.watched_press = game.hover_unit;
+        }
+        return;
+    }
     if (!(game.command_flags & captured)) {
         if (state.build_buttons && game.order_mode != placement &&
             state.panel_selection.count == 1 &&
@@ -828,6 +941,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
                 return;
             }
         }
+        if (factory_control_pointer(state, placed))
+            return;
         // The panel's buttons and lamps answer either mouse button.
         if (state.battle_controls && state.panel_selection.count && (!placed.middle || !idle) &&
             battle_unit_input(input, &placed))
@@ -841,6 +956,9 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         return;
     const MapPointer mapped(state);
     pick_field_cursor(state, input);
+    follow_build_tool(state);
+    if (draw_move(input, placed))
+        return;
     const video::ClockHooks clock{.seconds = elapsed};
     constexpr uint32_t build_pressed = 0x200, active = 4, over_radar = 1;
     if (roles.jumps && event.kind == Kind::press && (game.command_flags & over_radar)) {
@@ -871,6 +989,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     }
     if (game.mouse_msg == left_down && (game.command_flags & active)) {
         game.command_flags &= ~build_pressed;
+        if (click_build_tool(input))
+            return;
         constexpr uint32_t accepted_site = 0x80;
         const bool accepted = game.command_flags & accepted_site;
         if (ui::hud::sim_confirm_build(

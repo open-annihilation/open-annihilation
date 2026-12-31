@@ -24,7 +24,11 @@ the system allows it, so another game on the machine cannot enter the room:
   that kind, and neither match runs;
 - the host's mutator reaches a guest that has the package installed but was
   not told to play it, and the guest's match plays it;
-- a guest without that package is refused in the battle room, naming it.
+- a guest without that package is refused in the battle room, naming it;
+- units that a mutator sets loose have a seat in the room, and both players come
+  back to the room after a battle with them;
+- a host who switches that mutator on, off and on again with the guest already in
+  the room gives the units their seat, takes it back and gives it again.
 """
 
 import os
@@ -38,6 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 from check_native_mod_unit import changed_unit_mod, extract
 import kingdoms_lan
+from check_native_pickers import FIRST_OFF, FIRST_ON, MUTATORS_BUTTON, USE_MUTATORS
 from check_native_library_actions import (
     LIBRARY, hits, listed, open_library, player_session, select_row, select_tab,
 )
@@ -64,6 +69,13 @@ tags: ["gameplay"]
 works-with: ["*"]
 layers: ["units", "menus"]
 """
+
+LOOSE_SCRIPT = """function mutate(ctx)
+  return { units = function(units, ctx) ctx.kingdoms:wild("MONBOAR", 3) end }
+end
+"""
+
+LOOSE_TICKS = "60"  # past the tick the units appear on
 
 DIGEST = re.compile(r"^Kingdoms agreed unit data ([0-9a-f]{64})$", re.MULTILINE)
 AGREED = re.compile(r"^Kingdoms agreed units (\d+) checksum", re.MULTILINE)
@@ -135,11 +147,12 @@ def added_unit_mod(tool, game_dir, root, name):
     return root / "mod"
 
 
-def install_mutator(user):
-    package = user / "Mutators" / "keep-range"
+def install_mutator(user, name="keep-range", script=SCRIPT, layers='"units", "menus"'):
+    package = user / "Mutators" / name
     package.mkdir(parents=True)
-    (package / "oamut.yaml").write_text(MANIFEST, encoding="utf-8")
-    (package / "mutator.lua").write_text(SCRIPT, encoding="utf-8")
+    manifest = MANIFEST.replace("keep-range", name).replace('"units", "menus"', layers)
+    (package / "oamut.yaml").write_text(manifest, encoding="utf-8")
+    (package / "mutator.lua").write_text(script, encoding="utf-8")
 
 
 def play(game, folder, host_extra=(), join_extra=(), prepare=None):
@@ -162,6 +175,36 @@ def play(game, folder, host_extra=(), join_extra=(), prepare=None):
         for process in reversed(games):
             process.wait(timeout=300)
         return [kingdoms_lan.text_of(path) for path in logs]
+
+
+def back_from_loose_units(game, folder, switches=()):
+    """Both players return to the room after a battle with units no player owns.
+
+    switches holds the picker's switches the host presses in the room, in turn; with
+    none, the host starts with the mutator on.
+    """
+    # The room settles with the guest again after each change.
+    presses = [step for switch in switches
+               for step in (MUTATORS_BUTTON, [], switch, [], USE_MUTATORS, *[[]] * 60)]
+    users = folder / "users"
+    for role in ("host", "join"):
+        install_mutator(users / role, "loose-boars", LOOSE_SCRIPT, '"units", "wild"')
+    # A game that cannot draw the room again ends with a failed status, which play refuses.
+    logs, _ = kingdoms_lan.play(
+        [game, "--game", "kingdoms", "--skip-intro", "--mute", "--headless-check"], folder,
+        lambda _folder, role: ["--user-folder", str(users / role), "--seed", "7",
+                               "--match-ticks", LOOSE_TICKS,
+                               *(["--mutator", "loose-boars"] if role == "host" and not switches else [])],
+        room=(presses, None), past_end=True)
+    require(logs[0].count("Kingdoms wild units seat ") == (switches.count(FIRST_ON) or 1),
+            "loose: the host did not give the units a seat each time", logs)
+    require("Wild units: 3 placed" in logs[0], "loose: the host placed no units", logs)
+    for text in logs:
+        _, _, after = text.partition(f"Ticks run: {LOOSE_TICKS} of {LOOSE_TICKS}.")
+        require(len(re.findall(r"^FINAL slot \d+ MONBOAR ", text, re.MULTILINE)) == 3,
+                "loose: a match has not the three units", logs)
+        require("Multiplayer screen battlemenumulti" in after,
+                "loose: a player did not come back to the room", logs)
 
 
 def watch(game, folder, recording, *extra):
@@ -334,6 +377,10 @@ def main():
         require(MISSING in logs[1], "missing: the guest did not name the mutator", logs)
         require(all(ran not in text for text in logs), "missing: a match ran", logs)
         print("kingdoms room refused", "missing mutator")
+
+        back_from_loose_units(game, root / "loose")
+        back_from_loose_units(game, root / "switched", (FIRST_ON, FIRST_OFF, FIRST_ON))
+        print("kingdoms room after a battle with", "units no player owns")
 
 
 if __name__ == "__main__":

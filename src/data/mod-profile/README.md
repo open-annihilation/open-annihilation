@@ -28,8 +28,11 @@ overrides, cross-game refusals and the exact sim input. Kingdoms includes
 `base` in that input. Its absence identifies Total Annihilation and keeps
 existing hashes unchanged.
 
-`registry/hack-registry.yaml` is Total Annihilation's registry, and the
-source of truth for that game: every meaning a profile can name, each
+`registry/hack-registry.yaml` is the registry of both games, and the
+source of truth for them. An entry's `games` lists those it is for, Total
+Annihilation alone when it is left out, and a game is listed only once it
+carries the entry out. Its `kingdoms` block holds what differs there, laid
+over the rest field by field. The file holds every meaning a profile can name, each
 parameter's type and bounds, its 3.1c baseline, its
 default once the entry is on, who may adjust it (`fixed`, `install`,
 `match`), whether it is part of the network-play hash (`sim` or `view`), the
@@ -124,7 +127,9 @@ who made the mod and who packaged it, when and in which revision.
 weapon types and `limits.sides` at its baseline of five sides are left out
 of the canonical form, so a profile that writes either at that baseline
 keeps both hashes of a profile that never wrote it. `--print-profile` still
-prints the effective profile, which holds both limits. `media.boneyards-entry`
+prints the effective profile, which holds both limits. A Kingdoms profile
+leaves out `limits.path-search-budget` at its baseline of 12000 nodes the
+same way. `media.boneyards-entry`
 (how the main menu shows the way into the Boneyards, and where its ENTER
 plate stands in button mode) is left out the same way at mode `auto`, x
 497 and y 8, and is view scope, so it never reaches the sim hash. Its x and
@@ -168,7 +173,7 @@ overrides as (`overrides_text`, one JSON object of each hack's id to
 `base_game_profile_text`, the profile that changes nothing, which a game
 without a mod resolves to lay its overrides over 3.1c. The settings keep
 that game's overrides under `base_game_id`, `ta-3.1c`. Kingdoms is
-`kingdoms_base_game_id`, `tak-30bb`, with its own hack registry
+`kingdoms_base_game_id`, `tak-30bb`, with its own entries of the registry
 and its own no-mod settings key,
 `open-annihilation.hack-overrides.tak-30bb`. `ResolveOptions::game` selects
 the game. A profile that names the other base is refused, and the message

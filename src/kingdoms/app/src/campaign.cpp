@@ -4,6 +4,7 @@
 #include "campaign.hpp"
 
 #include "oa/data/campaign_file.hpp"
+#include "oa/data/map_pack/campaign.hpp"
 #include "oa/data/mission_table.hpp"
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
@@ -393,8 +394,10 @@ std::optional<ChapterLocation> Campaign::find_chapter(
             continue;
         for (int32_t index = 0; index < entry.table.count; ++index) {
             const auto& chapter = entry.table.missions[index];
+            // An installed campaign's missions are mounted only while its book is open.
             if (same_name(title, chapter.name) &&
-                store.file_size(std::string("missions/") + chapter.file))
+                (!oa::data::map_pack::campaign_table_id(file).empty() ||
+                 store.file_size(std::string("missions/") + chapter.file)))
                 return ChapterLocation{static_cast<int32_t>(row), static_cast<uint32_t>(index) + 1};
         }
     }

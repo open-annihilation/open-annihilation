@@ -136,6 +136,8 @@ struct SightHooks;
 /// @param def model bounds and extents of this unit
 /// @param settings selects per-seat coverage or the shared word grid
 /// @param buffers live sight maps
+/// @param off_map_margin map cells past the edge within which an aircraft is seen
+///        as the nearest point on the map is; 0 for none (air.off-map-targets)
 /// @return true for the viewer's own unit or a visible corner of an active unit
 [[nodiscard]] bool ui_hud_format_unit_number(
     const KingdomsGame& game,
@@ -143,7 +145,8 @@ struct SightHooks;
     const KingdomsUnit& unit,
     const KingdomsUnitDef& def,
     const KingdomsMatchSettings& settings,
-    const SightBuffers& buffers
+    const SightBuffers& buffers,
+    int32_t off_map_margin = 0
 ) noexcept;
 
 /// Drops every pending sight record by setting the count to 0.

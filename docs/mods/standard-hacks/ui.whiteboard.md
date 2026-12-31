@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.whiteboard` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -13,7 +14,7 @@
 
 ## Description
 
-Allies can draw lines, dots and text markers on the battlefield to plan together. Markers another player places are echoed to the chat, and a key moves the view to the newest one. 3.1c has no whiteboard.
+Allies can draw lines, dots and text markers on the battlefield to plan together. Markers another player places are echoed to the chat, and a key moves the view to the newest one. Neither game has a whiteboard of its own.
 
 ![Battlefield with an Arm base on the left and a Core outpost on the right; a thin blue line with an arrowhead points from the base to the outpost, blue markers read "Rally" and "Attack here!", and a blue dot sits near the bottom.](images/ui.whiteboard-plan.png)
 
@@ -22,6 +23,10 @@ Allies can draw lines, dots and text markers on the battlefield to plan together
 ![Close-up of a blue whiteboard marker labelled "Attack here!" and the tip of a blue arrow among red Core buildings and kbots.](images/ui.whiteboard-marker.png)
 
 *Close-up of a whiteboard marker: the blue "Attack here!" marker and the arrow's head among the Core outpost's laser tower, radar and kbots.*
+
+![Kingdoms: the same keys and drags in both games. In the original nothing is drawn; in Open Annihilation a line, a dot and a labelled marker appear on the battlefield.](images/ui.whiteboard-kingdoms.gif)
+
+*Kingdoms: the same keys and mouse in Kingdoms 4.0BB (left), which draws nothing, and in Open Annihilation with the hack on (right).*
 
 ## Configuration example
 
@@ -65,9 +70,11 @@ Records go out in batches. A batch starts with a byte counting its records. A ma
 
 **Receiving.** A received batch applies each record it holds whole; a batch cut short applies only the whole records. A received marker becomes the newest received marker, the one Ctrl+`\` goes to. It is also echoed to the chat as `*<player>: <text>`, or `*<player> added a new marker` for a dot. The player is the one with the marker's colour; when no player has that colour, nothing is echoed.
 
-**3.1c behaviour.** There is no whiteboard, and the backslash key is a repeat key. [console.key-remaps](console.key-remaps.md) frees the key for the whiteboard.
+**3.1c behaviour.** There is no whiteboard, and the backslash key is a repeat key. [console.key-remaps](console.key-remaps.md) frees the key for the whiteboard. In Kingdoms the key runs the last debug command again, and does not while the whiteboard is on.
 
-**Network play.** The marks are view state, not simulation, and are not part of the network hash. They travel only between machines that present the recorder ([recorder.ta-demo-recorder](recorder.ta-demo-recorder.md)).
+**In Kingdoms** the same input draws the same marks, over your units and under the panels, in your own colour. Nobody draws while watching a recording. The marks go to each ally whose machine has the hack on, and only to them, in a record of their own that no original Kingdoms machine is ever sent. A recording does not keep them.
+
+**Network play in Total Annihilation.** The marks are view state, not simulation, and are not part of the network hash. They travel only between machines that present the recorder ([recorder.ta-demo-recorder](recorder.ta-demo-recorder.md)).
 
 - **Sending.** Each frame, every batch drawn since the last frame goes out as the recorder's message of kind 0: the bytes `fb`, the batch's length, `00`, then the batch itself, count byte first. A batch travels alone in a frame of its own, once to each other player still in the game whose machine runs recorder protocol 2 or later. A player that presents no recorder, or an older one, is sent nothing.
 - **Receiving.** A machine shows a player's batch only while that player allies its player: the player's last alliance change toward it, or the alliances the battle room set, made them allies, or, with [sharing.recorder-take-give](sharing.recorder-take-give.md), the player typed `.give` naming its player. It drops every other batch, and any batch longer than 100 bytes. A machine whose profile leaves the whiteboard off shows no batch.
@@ -76,12 +83,14 @@ Records go out in batches. A batch starts with a byte counting its records. A ma
 ### Implementation notes
 
 - The profile record is `ModProfile::ui.whiteboard.enabled`.
-- `src/totala/ui/hud/include/oa/ui/hud/whiteboard.hpp` and `src/totala/ui/hud/src/whiteboard.cpp` hold the marks, make the records and batches, and apply received batches.
+- `src/ui/whiteboard` (`oa/ui/whiteboard.hpp`), which both games use, holds the marks, takes the strokes, makes the records and batches, and applies received batches. `src/totala/ui/hud/src/whiteboard.cpp` finds the player a marker's colour names.
+- In Kingdoms `src/kingdoms/app/src/runtime_whiteboard.cpp` takes the input and passes the batches on, `src/kingdoms/ui/hud/src/whiteboard.cpp` draws, and `LanRoom::send_view_message` carries a batch.
 - `src/totala/app/runtime_whiteboard.cpp` takes the pointer, keys and text, and draws the marks. It also makes and applies batches through `Runtime::take_whiteboard_batch` and `Runtime::receive_whiteboard_batch`.
 - `NetworkPlay::net_frame` (`src/totala/app/netgame/runtime_net.cpp`) sends each frame's batches with `net_match_send_whiteboard`, and the match's `whiteboard_marks` hook hands it the batches to show (`src/totala/netgame/match/include/oa/netgame/match/net_match.hpp`). The match decides which batches are shown, in `handle_recorder_record` (`src/totala/netgame/match/src/net_match.cpp`).
 - Tests:
   - `native-typed-lines` types, edits and pastes a marker's text, with the editing keys given to the camera by a layout.
-  - `ui-hud-whiteboard` covers the records, batches, receiving and echo, erase squares and marker hits.
+  - `ui-whiteboard` covers the records, batches, receiving, erase squares, marker hits and strokes, and `ui-hud-whiteboard` the echo.
+  - `kingdoms-ui-hud-whiteboard` covers where the marks are drawn in Kingdoms, and `native-kingdoms-view-hacks-whiteboard` draws a line, a dot and a text there, off and on, with the same battle played.
   - `whiteboard_marks_reach_allies` in `src/totala/netgame/match/tests/net_match_test.cpp` (ctest `net-match`) covers the message bytes, its frame of its own, who it goes to, and which batches are shown.
   - `native-net-loopback-whiteboard` plays a network game between two engines in one process under a profile with the recorder and this hack on: a line and a marker the host draws reach the joiner while the host allies it, with the marker echoed to its log, and stay away once the alliance is broken.
 - **Known limits:**

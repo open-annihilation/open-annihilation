@@ -97,10 +97,15 @@ void show_player(
     char sequence[sequence_bytes]{};
     std::snprintf(sequence, sizeof sequence, "%steam", game.sides[info.side].nameprefix);
     auto* logo = gui::window_named(records, group, logo_name, static_class);
-    const auto picture = need(hooks.frame_id, "frame id")(
-        hooks.context, "teamlogos.gaf", sequence, info.colour + logo_frame_base, logo_flags
-    );
-    gui::toolkit_ops::window_set_state_image(logo, logo_state, picture, access);
+    const bool pictured = !sim::core::phases::unowned_seat(game.sides[info.side], info);
+    if (logo)
+        logo->enabled = pictured;
+    if (pictured) {
+        const auto picture = need(hooks.frame_id, "frame id")(
+            hooks.context, "teamlogos.gaf", sequence, info.colour + logo_frame_base, logo_flags
+        );
+        gui::toolkit_ops::window_set_state_image(logo, logo_state, picture, access);
+    }
     auto* name = need(gui::window_named(records, group, "PlayerName", static_class), "PlayerName");
     need(screen.set_caption, "set caption")(screen.context, *name, p.name, name_style);
 }

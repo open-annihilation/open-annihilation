@@ -53,8 +53,7 @@ The remaining unbound calls have these conditions in a running match.
   when placement has left the model missing. The `motion`, `stats`, `builder`,
   `traffic` and `path` displays require inactive diagnostic flags.
 - Software spells supply no hardware effect destination for `copy_effect`,
-  `step_grid` or `destroy_effect`. A custom spell with SmokeTrail can reach
-  `emit_smoke`. The installed spells do not request it.
+  `step_grid` or `destroy_effect`.
 - A passenger's recursive removal normally unlinks it. The direct calls
   `detach_carried` and `reparent` require the same passenger still at the head
   of the carrier's chain after removal.

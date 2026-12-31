@@ -100,7 +100,9 @@ class SeatChat {
     /// The head is split off. A broadcast reaches every local computer seat
     /// with mode everyone. A line addressed to a local computer seat reaches
     /// that seat, with the mode the head's target names. A line addressed to
-    /// the human reaches no seat. Commands are skipped. The words have no head.
+    /// the human reaches no seat, but for a line to everyone while machines
+    /// are shared (Game.shared_machines): it comes once for the whole machine
+    /// and is heard as a broadcast. Commands are skipped. The words have no head.
     ///
     /// @param world the match's players
     /// @param from slot of the sender

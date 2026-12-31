@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `sharing.take-requires-live-commander` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Sharing (`sharing`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -17,6 +18,10 @@ A `.take` or `.takecmd` chat line is held back while another player's commander 
 not yet removed, and the player is told why. In 3.1c the line always goes out.
 
 ![Diagram: Bravo's commander is destroyed and not yet removed when Alpha types .take; off, the line goes to every player and each recorder reads it as a take claim; on, it goes to no one and Alpha sees "Cannot take Bravo: their commander has been destroyed."](images/sharing.take-requires-live-commander.png)
+
+![Kingdoms, Charlie's monarch has just been destroyed when Alpha types .take for the silent Bravo. Left, hack off: Alpha takes Bravo's tower at once. Right, hack on: Alpha reads "Cannot take charlie: their monarch has been destroyed." and the tower stays Bravo's](images/sharing.take-requires-live-commander-kingdoms.png)
+
+*Kingdoms, `.take` typed as an ally's monarch falls. Both sides are Open Annihilation with [Take and Give Commands](sharing.recorder-take-give.md) on, since 4.0BB has no such command.*
 
 ## Configuration example
 
@@ -50,6 +55,11 @@ so every machine agrees that it is on.
 ### Interactions
 
 - [sharing.recorder-take-give](sharing.recorder-take-give.md): the commands this hack holds back.
+
+### Kingdoms
+
+Every player's monarch counts, in every kind of network battle. The refusal reads "Cannot take *name*:
+their monarch has been destroyed."
 
 ### Implementation notes
 

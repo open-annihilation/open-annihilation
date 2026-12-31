@@ -84,6 +84,16 @@ void describe_library_listing(
     std::string_view base_game
 );
 
+/// Gives each listed map its preview's address, resolved against the host that
+/// served the catalogue. A map with no preview keeps none.
+///
+/// @param[in,out] listing the listing describe_library_listing filled
+/// @param package the catalogue entry
+/// @param snapshot the catalogues it comes from
+void address_map_previews(
+    ui::library::Listing& listing, const data::catalogue::Package& package, const Snapshot& snapshot
+);
+
 /// Adds the updates found for the installed packages.
 ///
 /// @param[in,out] inputs the Library's lists

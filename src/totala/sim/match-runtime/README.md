@@ -227,7 +227,8 @@ again each time it arrives, and the repair never starts; this departs from
 check it.
 
 The unit rules (`unit_rules.cpp`) keep such a table for the slot reuse delay
-(units.id-reuse-delay), handing its ticks to unit creation. A building's
+(units.id-reuse-delay), handing its ticks, or with round-robin the queues its
+places wait in, to unit creation. A building's
 facing (units.build-rotation) needs none: it lives in the unit's heading, as
 it does on the wire and in saves, and `Match::unit_build_facing` reads it
 back. The match turns each rotatable type's yard once, and its occupancy,
@@ -241,7 +242,7 @@ such rule: the share panel's gifts go through `Match::begin_share_gift`,
 when too many went across within the window, and the tick hands over the
 batches that are due last (`give_due_structure_gifts`). Its window and
 waiting batches are the table `structure-gifts`
-(`oa/sim/match_runtime/structure_gifts.hpp`); `match-structure-gifts` checks
+(`oa/sim/structure_gifts.hpp`); `match-structure-gifts` checks
 them.
 
 ## Seat hooks

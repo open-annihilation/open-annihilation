@@ -16,6 +16,7 @@ oa_add_module_library(oa-kingdoms-sim-core
   src/cache.cpp
   PUBLIC
     oa::base::game_math
+    oa::data::match_rules
     oa::kingdoms::core::game
     oa::kingdoms::core::net
     oa::kingdoms::core::unit

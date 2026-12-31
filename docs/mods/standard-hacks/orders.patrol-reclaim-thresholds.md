@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `orders.patrol-reclaim-thresholds` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Orders (`orders`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -14,9 +15,13 @@
 ## Description
 
 Builders on patrol reclaim wrecks and rocks when a resource runs low. In 3.1c low means under 20% of storage.
-With this hack a mod chooses the shares, and each player can change their own during a game.
+With this hack a mod chooses the shares, and each player can change their own during a game. In Kingdoms the share is of the mana pool, and the profile sets it.
 
 ![Diagram: off, builders on patrol reclaim below 20% of storage; on, below the shares a player has set](images/orders.patrol-reclaim-thresholds.png)
+
+![Kingdoms, a Mage Builder on patrol beside a damaged cage and two rocks. In 4.0BB it repairs the cage. In Open Annihilation, told to save mana, it leaves the cage and clears the rocks.](images/orders.patrol-reclaim-thresholds-kingdoms.gif)
+
+*In Kingdoms, a Mage Builder on patrol beside a damaged cage and two rocks. Left: 4.0BB's builder repairs the cage, which spends mana. Right: with `mana-percent: 100` and the patrol options on, it leaves the cage and clears the rocks.*
 
 ## Configuration example
 
@@ -49,6 +54,13 @@ A patrolling builder, on the ground or in the air:
 
 [orders.con-patrol-guard-options](orders.con-patrol-guard-options.md) still decides whether it does either.
 
+### Kingdoms behaviour
+
+Kingdoms has one parameter, `mana-percent`, a share of the player's mana pool. While mana is below it, a
+patrolling builder on foot does not repair or help, which would spend mana. It clears features instead when
+[orders.con-patrol-guard-options](orders.con-patrol-guard-options.md) lets it. In 4.0BB a patrolling builder repairs and helps
+however little mana there is. The commands below are Total Annihilation's.
+
 ### Commands
 
 | Command | Does |
@@ -70,7 +82,8 @@ match-state digest leaves them out, since machines differ.
   (`src/totala/sim/match-runtime/src/tick_missions_ground.cpp`) and the aircraft's patrol
   (`tick_missions_vtol_build.cpp`). The shares are the rule-state table `patrol-reclaim-shares`.
 - The commands are in `src/totala/ui/console/src/commands.cpp`.
-- Tests: `match-mod-rules` and `ui-console`.
+- Kingdoms: `mana_low` in `src/kingdoms/sim/orders/src/ground_orders.cpp`.
+- Tests: `match-mod-rules` and `ui-console`; `kingdoms-sim-orders-ground-orders` (`check_patrol_work`). `native-kingdoms-hack-battles` plays it in Kingdoms, off and on.
 
 ## Full configuration schema
 
@@ -99,6 +112,14 @@ This hack has no presets.
 ### Shorthand
 
 This hack takes no shorthand: write `true`, `false` or a parameter map.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `mana-percent` | `int` | percent | `0` to `100` | - | `0` | `20` | `fixed` | `sim` | - |
 
 ### Every parameter at its default
 

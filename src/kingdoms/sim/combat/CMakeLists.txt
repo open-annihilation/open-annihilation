@@ -20,6 +20,7 @@ oa_add_module_library(oa-kingdoms-sim-combat src/announcements.cpp src/shots.cpp
     oa::kingdoms::data::defs_units
     oa::base::geometry
     oa::base::game_math
+    oa::data::match_rules
   PRIVATE
     oa::sim::projectiles_shared
     oa::sim::unit_events

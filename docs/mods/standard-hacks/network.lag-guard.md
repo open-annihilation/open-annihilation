@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `network.lag-guard` |
+| Games | Total Annihilation |
 | Area | Network (`network`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Each machine, for its own view. |

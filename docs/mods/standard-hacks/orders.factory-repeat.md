@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `orders.factory-repeat` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Orders (`orders`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -23,6 +24,10 @@ The page of a selected factory shows Repeat and Pause side by side in the Cloak 
 
 A mod can bring its own buttons. A page with gadgets whose names end in `REPEAT` and `PAUSE` keeps their places, and hides Cloak only when they cover it. Their pictures come from the page's own GAF or from the side's `anims/ARMGEN.GAF` or `anims/CORGEN.GAF`, under names such as `ARMREPEAT`: off, on and mixed, each followed by the same held down. Art with fewer pictures has one a state. Without art, the buttons are made from the side's Cloak button: its blank face, its lamp and the game's lettering.
 
+![Kingdoms, a barracks asked for one swordsman. In 4.0BB it trains one and stops. In Open Annihilation, with Repeat lit, it trains one after another.](images/orders.factory-repeat-kingdoms.gif)
+
+*In Kingdoms, a barracks asked for one swordsman. Left: 4.0BB trains one and stops. Right: with Repeat lit, it goes on training them.*
+
 ## Configuration example
 
 ```yaml
@@ -34,15 +39,19 @@ hacks:
 
 ### Behaviour
 
-Repeat. When a repeating factory finishes a unit, one more of that unit goes to the back of its build queue, ahead of the move and patrol orders the factory gives its units. The last build entry takes the extra when it is the same unit. Otherwise a new entry of one is inserted after the last build entry. A queue of one entry keeps its count: the extra is added before the completion takes one away. Order, amounts, later edits and rally orders stay. Turning Repeat off lets the queue run out.
+Repeat. When a repeating factory finishes a unit, one more of that unit goes to the back of its build queue, ahead of the move and patrol orders the factory gives its units. The last build entry takes the extra when it is the same unit. Otherwise a new entry of one is inserted after the last build entry. A queue of one entry keeps its count: the extra is added before the completion takes one away. Order, amounts, later edits and rally orders stay. A unit the player queues later goes ahead of the repeated one when its entry was newly inserted. Turning Repeat off lets the queue run out.
 
 Pause. The factory starts no new unit and does no work on the one it is building. The unfinished unit neither decays nor is refunded. Builders who help still finish it, and it then leaves as usual. A paused factory with an empty queue stays open until Pause is off. Turning Pause off goes on with the same unit at once.
 
 A dead factory, one that is captured or given away, and a new battle all start with both off. A computer player never has either flag set. A watcher and a replay's viewer cannot press the buttons.
 
+### Kingdoms behaviour
+
+Every building that makes units has the pair, such as a barracks or a keep. REPEAT and PAUSE are two small boxes above the first picture of its build menu; the word is bright while the control is on, and half bright when only some of the selected buildings have it on. Repeat and Pause work as above, with one difference: a paused building whose queue is empty closes, as any idle one does. It holds production all the same, and starts nothing until Pause is off. A saved battle keeps both.
+
 ### 3.1c behaviour
 
-A factory builds each queued unit once and then stops. Nothing holds production, and an empty queue closes the factory.
+A factory builds each queued unit once and then stops. Nothing holds production, and an empty queue closes the factory. The same holds in Kingdoms 4.0BB.
 
 ### Network games
 
@@ -54,7 +63,8 @@ All machines must use the same setting; it is part of the profile hash. The two 
 - `repeat_finished_build` runs when a build completes, before the queue count falls. `set_factory_paused` holds the build and wakes it again when pause ends.
 - The Orders page calls `present_factory_controls` and `press_factory_control`. The actions `order.factory-repeat` and `order.factory-pause` are unbound.
 - `factory_button_art` makes the buttons' pictures from the Cloak button, and `factory_button_sequence` picks a mod's own before them.
-- Tests: `match-missions-orders` (`factory_repeat_and_pause`), `ui-hud-order-panel`, `app-factory-button-art`, `app-gui-actions`, and `netgame-match-runtime`. `tools/check_native_hacks.py orders.factory-repeat` plays it in the running game.
+- Both games keep the flags with `FactoryControls` (`src/sim/factory-controls`). Kingdoms: the factory order in `src/kingdoms/sim/orders/src/construction_orders.cpp` asks them, and `src/kingdoms/app/src/runtime_factory_controls.cpp` draws and presses the pair.
+- Tests: `sim-factory-controls`, `kingdoms-app-order-hacks`, `match-missions-orders` (`factory_repeat_and_pause`), `ui-hud-order-panel`, `app-factory-button-art`, `app-gui-actions`, and `netgame-match-runtime`. `tools/check_native_hacks.py orders.factory-repeat` plays it in the running game.
 
 ## Full configuration schema
 

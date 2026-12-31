@@ -60,12 +60,14 @@ struct UnitSlider {
 /// @param[in,out] root the room's panel, its groups still nested
 /// @param rules the match settings
 /// @param unit_ceiling the highest unit limit the room offers, or zero for the original room's
+/// @param unit_floor the lowest unit limit the room offers
 /// @param network whether the room is a network room, whose maps can have scripts
 /// @return where the caller puts the unit limit's slider
 [[nodiscard]] UnitSlider show_rules(
     formats::gui::Widget& root,
     const KingdomsMatchSettings& rules,
     int32_t unit_ceiling,
+    int32_t unit_floor,
     bool network
 );
 

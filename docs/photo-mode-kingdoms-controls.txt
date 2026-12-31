@@ -48,19 +48,19 @@ watch.next-player-view	key commands	unchanged: the replay viewer is a separate p
 watch.previous-player-view	key commands	unchanged: the replay viewer is a separate piece of work
 watch.whole-view	key commands	unchanged: the replay viewer is a separate piece of work
 watch.camera-mode	key commands	unchanged: the replay viewer is a separate piece of work
-watch.lab-pause	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-step	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-run-to	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-panels	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-next-seat	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-previous-seat	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-whole-map	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-drawing	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-editor	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-reload	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-fold	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-unfold	key commands	unchanged: Kingdoms has no Brain Lab
-watch.lab-unfold-all	key commands	unchanged: Kingdoms has no Brain Lab
+watch.lab-pause	key commands	answered: in a Brain Lab battle only
+watch.lab-step	key commands	answered: in a Brain Lab battle only
+watch.lab-run-to	key commands	answered: in a Brain Lab battle only
+watch.lab-panels	key commands	answered: in a Brain Lab battle only
+watch.lab-next-seat	key commands	answered: in a Brain Lab battle only
+watch.lab-previous-seat	key commands	answered: in a Brain Lab battle only
+watch.lab-whole-map	key commands	answered: in a Brain Lab battle only
+watch.lab-drawing	key commands	answered: in a Brain Lab battle only
+watch.lab-editor	key commands	answered: in a Brain Lab battle only
+watch.lab-reload	key commands	answered: in a Brain Lab battle only
+watch.lab-fold	key commands	answered: in a Brain Lab battle only
+watch.lab-unfold	key commands	answered: in a Brain Lab battle only
+watch.lab-unfold-all	key commands	answered: in a Brain Lab battle only
 ui.hud-focus	key commands	unchanged: Kingdoms still does not list or answer it
 photo_mode	touch: MENU sheet	a phone and a tablet MENU open the same sheet, and Photo mode is on it
 (screen)	box: Quit, in photo mode	left out: quitting asks the battle's own question

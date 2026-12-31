@@ -152,8 +152,11 @@ void TickHost::settle_on_ground(oa::Unit& record) {
     (void)g.fit_height(match.terrain_, object->model().model(), clock);
 }
 
-void TickHost::cancel_search(sim::ground_orders::Navigation& navigation) {
-    match.search_.controller.cancel(navigation);
+void TickHost::cancel_search(
+    sim::ground_orders::UnitView& unit, const sim::ground_orders::Goal* next
+) {
+    match.search_.controller.cancel(unit.navigation);
+    match.group_search_goal_changes(unit, next);
 }
 
 void TickHost::play_sound(sim::simulation_state::Unit& u, uint32_t category) {

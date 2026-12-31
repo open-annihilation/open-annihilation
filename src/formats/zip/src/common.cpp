@@ -142,8 +142,8 @@ const Entry* find_entry(const CentralDirectory& directory, std::string_view name
     return found == directory.entries.end() ? nullptr : &*found;
 }
 
-uint32_t crc32_of(std::span<const uint8_t> bytes) noexcept {
-    uLong crc = crc32(0L, Z_NULL, 0);
+uint32_t crc32_of(std::span<const uint8_t> bytes, uint32_t before) noexcept {
+    uLong crc = before;
     while (!bytes.empty()) {
         const size_t piece = std::min(bytes.size(), crc_piece_bytes);
         crc = crc32(crc, bytes.data(), static_cast<uInt>(piece));

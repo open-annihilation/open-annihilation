@@ -19,6 +19,7 @@
 #include "oa/sim/weapon_execution/weapon_launch.hpp"
 #include "oa/base/text.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
@@ -47,6 +48,7 @@ struct Recorded {
     // shot was already retired; transferred: the unit was still live and
     // owned by its old owner.
     bool state_at_call{};
+    std::optional<sim::match_runtime::UnitSettings> settings{}; // transferred
 };
 
 // Installs every multiplayer entry, recording the ones a test reads.
@@ -115,13 +117,23 @@ struct Recorder {
         hooks.unit_finished = [](void* context, uint16_t unit, uint16_t builder) {
             of(context).calls.push_back({"finished", unit, builder});
         };
-        hooks.unit_transferred = [](void* context, uint16_t unit, uint8_t new_owner) {
+        hooks.unit_transferred = [](void* context,
+                                    uint16_t unit,
+                                    uint8_t new_owner,
+                                    const sim::match_runtime::UnitSettings* settings) {
             auto& recorder = of(context);
             const auto& record = recorder.match->state().units[unit];
             const bool live = (record.flags & OA_UNIT_FLAG_LIVE) != 0 &&
                               (record.flags & OA_UNIT_FLAG_DEATH_PENDING) == 0;
             recorder.calls.push_back(
-                {"transferred", unit, new_owner, record.owner_index, 0, {}, live}
+                {"transferred",
+                 unit,
+                 new_owner,
+                 record.owner_index,
+                 0,
+                 {},
+                 live,
+                 settings != nullptr ? std::optional{*settings} : std::nullopt}
             );
         };
     }
@@ -408,7 +420,7 @@ struct Fixture {
     Scenario scenario;
     std::unique_ptr<sim::match_runtime::Match> match;
 
-    Fixture() {
+    explicit Fixture(const data::match_rules::MatchRules& rules = {}) {
         map.attribute_width = map.attribute_height = map_cells;
         map.attributes.resize(map_cells * map_cells);
         masks[0].width = masks[0].height = 1;
@@ -550,6 +562,7 @@ struct Fixture {
         };
         input.feature_defs = features;
         input.feature_plots = feature_plots;
+        input.rules = rules;
         match = std::make_unique<sim::match_runtime::Match>(input, services);
         match->configure_strategic_environment({0, 0.5F, 0});
         for (uint8_t p = 0; p < 2; ++p) {
@@ -924,6 +937,92 @@ void gift_to_another_machine() {
     std::cout << "gift to another machine passed\n";
 }
 
+// Under sharing.keep-unit-states a gift keeps the unit's orders and switches; a capture does
+// not, nor does a gift whose machine sent no settings or orders no player can give.
+void gift_keeps_settings() {
+    using sim::match_runtime::unit_settings_order_mask;
+    constexpr uint32_t hold = 0;
+    constexpr uint32_t orders = 2u << OA_UNIT_FLAG_MOVE_ORDER_SHIFT |
+                                1u << OA_UNIT_FLAG_FIRE_ORDER_SHIFT | OA_UNIT_FLAG_CLOAK_RUNNING;
+    constexpr uint32_t unused_order = OA_UNIT_FLAG_MOVE_ORDER_MASK;
+    enum class Way : uint8_t { given, captured, handed_over };
+
+    struct Case {
+        bool rule;
+        Way way;
+        uint32_t orders;
+        uint32_t kept;
+    };
+
+    for (const Case& c : {
+             Case{false, Way::given, orders, hold},
+             Case{true, Way::given, orders, orders},
+             Case{true, Way::given, unused_order, hold},
+             Case{true, Way::captured, orders, hold},
+             Case{false, Way::handed_over, orders, hold},
+             Case{true, Way::handed_over, orders, orders},
+             Case{true, Way::handed_over, unused_order, hold},
+         }) {
+        data::match_rules::MatchRules rules;
+        rules.sharing.keep_unit_states.enabled = c.rule;
+        Fixture f(rules);
+        Recorder recorder;
+        recorder.install(*f.match);
+        set_run_flag(*f.match, true);
+        auto& unit = f.spawn(1, tank_type, 100, 100);
+        auto& capturer = f.spawn(0, tank_type, 150, 150);
+        recorder.calls.clear();
+        if (c.way == Way::handed_over) {
+            f.match->simulation().players[1].status = OA_PLAYER_STATUS_MIRRORED;
+            sim::match_runtime::TransferredUnit carried;
+            carried.health = 50;
+            carried.settings = {c.orders, OA_UNIT_STATE_ACTIVE};
+            f.match->transfer_unit(unit.unit_index, 0, &carried);
+        } else {
+            unit.record.flags = (unit.record.flags & ~unit_settings_order_mask) | c.orders;
+            unit.record.state_flags = OA_UNIT_STATE_ACTIVE;
+            if (c.way == Way::captured)
+                f.match->capture_unit(unit, capturer);
+            else
+                f.match->transfer_unit(unit.unit_index, 0);
+        }
+        const auto created = recorder.take("created");
+        CHECK(created.size() == 1);
+        const auto& copy = f.match->state().units[created[0].first];
+        CHECK((copy.flags & unit_settings_order_mask) == c.kept);
+        const bool active = c.way != Way::handed_over || c.kept != hold;
+        CHECK((copy.state_flags & OA_UNIT_STATE_ACTIVE) == (active ? OA_UNIT_STATE_ACTIVE : 0u));
+    }
+
+    // To another machine: the settings go with the unit, except on a capture.
+    for (const bool captured : {false, true}) {
+        data::match_rules::MatchRules rules;
+        rules.sharing.keep_unit_states.enabled = true;
+        Fixture f(rules);
+        Recorder recorder;
+        recorder.install(*f.match);
+        set_run_flag(*f.match, true);
+        auto& unit = f.spawn(0, tank_type, 100, 100);
+        auto& capturer = f.spawn(1, tank_type, 150, 150);
+        unit.record.flags = (unit.record.flags & ~unit_settings_order_mask) | orders;
+        unit.record.state_flags = OA_UNIT_STATE_ACTIVE;
+        f.match->simulation().players[1].status = OA_PLAYER_STATUS_MIRRORED;
+        recorder.calls.clear();
+        if (captured)
+            f.match->capture_unit(unit, capturer);
+        else
+            f.match->transfer_unit(unit.unit_index, 1);
+        const auto handed = recorder.take("transferred");
+        CHECK(handed.size() == 1 && handed[0].settings.has_value() == !captured);
+        if (!captured)
+            CHECK(
+                handed[0].settings->orders == orders &&
+                handed[0].settings->state_flags == OA_UNIT_STATE_ACTIVE
+            );
+    }
+    std::cout << "gift keeps settings passed\n";
+}
+
 void gift_to_this_machine() {
     Fixture f;
     Recorder recorder;
@@ -1102,6 +1201,7 @@ int main() {
         resurrection_is_shared();
         gift_to_another_machine();
         gift_to_this_machine();
+        gift_keeps_settings();
         game_ended_from_elsewhere();
         wide_weapon_shot_keeps_its_id();
     } catch (const std::exception& error) {

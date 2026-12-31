@@ -23,6 +23,9 @@
 namespace oa::kingdoms::app {
 
 namespace {
+
+/// The backslash key as the installed table numbers it.
+constexpr int32_t whiteboard_key = 0x5c;
 namespace input = oa::ui::key_bindings;
 using input::ControlKey;
 using input::VirtualKey;
@@ -68,6 +71,8 @@ constexpr CommandAction command_actions[] = {
     {"UnitCommand SecondaryWeapon", "order.second-weapon"},
     // It readies a unit's third weapon, as the D-gun's key arms the commander's.
     {"UnitCommand SpecialWeapon", "order.dgun"},
+    {"UnitCommand FactoryRepeat", "order.factory-repeat"},
+    {"UnitCommand FactoryPause", "order.factory-pause"},
     {"SelfDestruct", "order.self-destruct"},
     {"TogglePause", "game.pause"},
     {"F2Menu", "game.menu"},
@@ -512,8 +517,12 @@ input::ActionUse action_use(std::span<const TableRow> rows, std::string_view act
     // and the shared camera read the rest.
     static constexpr std::string_view shared[] = {
         "build.add",
+        "build.line",
         "build.queue-modifier",
         "build.remove",
+        "build.snap-override",
+        "build.spacing-down",
+        "build.spacing-up",
         "camera.pan-down",
         "camera.pan-left",
         "camera.pan-right",
@@ -543,6 +552,9 @@ input::ActionUse action_use(std::span<const TableRow> rows, std::string_view act
                                 action == "pointer.hold-left" || action == "pointer.let-go";
     if (pointer_helper)
         return ActionUse::bound;
+    // They exist only while ui.whiteboard is on, and it reads them itself.
+    if (action.starts_with("whiteboard."))
+        return ActionUse::bound;
     // No window of this game answers Yes, No or Information.
     const bool screen = action.starts_with("ui.screen-") && action != "ui.screen-yes" &&
                         action != "ui.screen-no" && action != "ui.screen-info";
@@ -559,7 +571,8 @@ void BattleKeys::use(
     input::PointerScheme scheme,
     const input::KeyboardMap& keyboard
 ) {
-    rows_ = table_rows(table);
+    installed_rows_ = table_rows(table);
+    take_rows();
     resolver_.set_layouts(std::move(loaded));
     input::ResolverFacts facts;
     facts.keyboard = &keyboard;
@@ -574,6 +587,12 @@ void BattleKeys::use(
     layout_held_.clear();
     mark_kept();
     finish_access();
+}
+
+void BattleKeys::take_rows() {
+    rows_ = installed_rows_;
+    if (std::ranges::find(hacks_, "ui.whiteboard") != hacks_.end())
+        std::erase_if(rows_, [](const TableRow& row) { return row.code == whiteboard_key; });
 }
 
 bool BattleKeys::ready() const noexcept {
@@ -603,11 +622,16 @@ uint8_t BattleKeys::primary_modifier() const noexcept {
 
 bool BattleKeys::role_held(std::string_view action, const BattleKeyboard& keyboard) const {
     const bool force = action == "order.force-modifier";
-    if (force ? keyboard.touch_control() : keyboard.touch_shift())
+    const bool snap = action == "build.snap-override"; // no button of the touch screen holds it
+    if (!snap && (force ? keyboard.touch_control() : keyboard.touch_shift()))
         return true;
     const uint8_t held = keyboard.modifiers();
-    if (!ready())
-        return (held & (force ? input::Modifier::ctrl : input::Modifier::shift)) != 0;
+    if (!ready()) {
+        const auto installed = snap    ? input::Modifier::alt
+                               : force ? input::Modifier::ctrl
+                                       : input::Modifier::shift;
+        return (held & installed) != 0;
+    }
     const auto& dispatcher = resolver_.dispatcher();
     return dispatcher.role_active(
         action,
@@ -815,6 +839,7 @@ void BattleKeys::mark_kept() {
 void BattleKeys::watch_rows(input::ResolverFacts& facts) {
     facts.game_context = this;
     facts.pointer_keys = access_.pointer_keys;
+    facts.hacks_on = hacks_;
     facts.game_keys = [](void* context, input::Layout& layout, input::ModData& menus) {
         auto keys = game_keys(static_cast<BattleKeys*>(context)->rows_);
         layout = std::move(keys.table);
@@ -836,6 +861,17 @@ void BattleKeys::resolve_current() {
     // resolve as if the map had changed.
     (void)resolver_.update(facts);
     mark_kept();
+}
+
+void BattleKeys::set_hacks(std::vector<std::string> hacks) {
+    if (hacks == hacks_)
+        return;
+    hacks_ = std::move(hacks);
+    if (!ready())
+        return;
+    take_rows();
+    ++generation_;
+    resolve_current();
 }
 
 void BattleKeys::apply_access(const KeyAccess& access) {

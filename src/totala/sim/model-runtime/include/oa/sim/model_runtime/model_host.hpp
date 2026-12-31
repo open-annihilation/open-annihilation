@@ -18,7 +18,9 @@ class ModelHost : public oa::sim::script_vm::Host {
     /// Binds the host to a model instance.
     ///
     /// @param instance instance whose pieces the script reads and writes; must outlive the host
-    explicit ModelHost(Instance& instance) : instance_(instance) {}
+    explicit ModelHost(Instance& instance) : instance_(instance) {
+        model_pieces_ = static_cast<uint32_t>(instance.pieces().size());
+    }
 
     /// Returns the bound model instance.
     [[nodiscard]] Instance& model_instance() noexcept { return instance_; }

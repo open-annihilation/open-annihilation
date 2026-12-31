@@ -139,11 +139,36 @@ void check_levels() {
         apply(item);
 }
 
+/// The hack's levels go past the match's limit, and an override keeps to it.
+void check_model() {
+    using oa::kingdoms::sim::health::veteran_level;
+    KingdomsUnit unit{};
+    KingdomsUnitDef definition{};
+    unit.experience = 1200;
+    definition.experience = 100;
+    oa::data::match_rules::VeterancyModel model{};
+    OA_CHECK(veteran_level(unit, definition, 10, model) == 10);
+    model.enabled = true;
+    model.damage_taken_cap = 5;
+    model.damage_dealt_cap = std::nullopt;
+    OA_CHECK(veteran_level(unit, definition, 10, model) == 12);
+    unit.experience = 9900;
+    OA_CHECK(
+        veteran_level(unit, definition, 10, model) ==
+        oa::kingdoms::sim::health::highest_veteran_level
+    );
+    model.damage_dealt_cap = 7;
+    OA_CHECK(veteran_level(unit, definition, 10, model) == 7);
+    unit.level_override = 2.0f;
+    OA_CHECK(veteran_level(unit, definition, 10, model) == 10);
+}
+
 } // namespace
 
 int main() {
     check_experience();
     check_levels();
+    check_model();
     oa::test::expect_not_implemented("pending", [] {
         oa::kingdoms::sim::health::not_implemented("pending");
     });

@@ -84,10 +84,11 @@ void Runtime::draw_live_unit_overlays() {
         }
         const PanelText labels(*this);
         const int raised = draw_unit_counters(unit, x, y);
+        const int lowered = draw_reload_bar(unit, x, y, size);
         if (oa::ui::hud::draws_squad_digit(world, unit))
             draw_match_label(
                 x - label_left,
-                y + size.half_height + squad_gap,
+                y + size.half_height + squad_gap + lowered,
                 std::string(1, oa::ui::hud::squad_digit(unit)),
                 squad_digit_colour()
             );

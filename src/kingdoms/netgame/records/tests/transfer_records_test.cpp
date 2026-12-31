@@ -1441,6 +1441,28 @@ void send() {
             OA_CHECK(std::ranges::equal(fake.record, sent.record));
     }
 }
+
+/// A range in the hooks replaces 0 through 20 and a network game's lowest of 1.
+void ranged_speeds() {
+    sim::core::commands::GameSpeed speed{};
+    SpeedHooks hooks{};
+    hooks.mission_kind = [](void*) { return int32_t{3}; };
+    hooks.lookup_text = [](void*, const char* key) { return key; };
+    hooks.post_text = [](void*, const char*, uint32_t, uint32_t, uint8_t) {};
+    KingdomsGame game{};
+    RecordSession session{game};
+    const auto set = [&](int32_t from, int32_t value) {
+        speed.target = from;
+        net_send_speed(session, speed, value, false, hooks);
+        return speed.target;
+    };
+    OA_CHECK(set(10, 0) == 1);
+    OA_CHECK(set(10, 25) == 20);
+    hooks.range = oa::sim::speed::Range{0, 12};
+    OA_CHECK(set(10, 0) == 0);
+    OA_CHECK(set(10, 25) == 12);
+}
+
 } // namespace speed_checks
 
 /// Run the local control, colour, pause, speed and rejection cases.
@@ -1450,6 +1472,7 @@ void test_seats() {
     seat_checks::select_seat();
     seat_checks::pause();
     speed_checks::send();
+    speed_checks::ranged_speeds();
     seat_checks::reject();
 }
 

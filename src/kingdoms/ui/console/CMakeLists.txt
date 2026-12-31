@@ -8,7 +8,7 @@ oa_add_module_library(oa-kingdoms-ui-console src/labels.cpp src/dialog.cpp
   PUBLIC oa::kingdoms::core::game oa::kingdoms::core::ui oa::kingdoms::ui::gui
     oa::kingdoms::core::net oa::kingdoms::ui::frontend oa::kingdoms::sim::orders oa::ui::services
     oa::kingdoms::ui::hud oa::kingdoms::audio::sound oa-kingdoms-netgame-records
-    oa-kingdoms-sim-economy oa::kingdoms::data::languages
+    oa-kingdoms-sim-economy oa::kingdoms::data::languages oa::data::match_rules
   PRIVATE oa-options oa::ui::label_table oa-base-text oa-base-game-math oa-kingdoms-data-defs-misc
     oa-formats-hpi oa::data::mission_bind oa-netgame-transport)
 

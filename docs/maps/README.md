@@ -4,7 +4,8 @@ A map pack adds maps to a game. It is one `.oamap` file: a manifest,
 `oamap.yaml`, and the maps' own files, their features, the animations and
 models those features use, and previews for the map browser. A pack only
 adds. It does not carry units, weapons, sounds or textures, and playing one
-of its maps loads that map's files alone.
+of its maps loads that map's files alone. A pack may hold a campaign in
+place of maps ([Campaigns](#campaigns)).
 
 A Kingdoms pack is the same kind of file. It may also carry a map's
 scenario, its description, a per-map override, and terrain pictures the
@@ -39,6 +40,7 @@ MAP in the battle room.
 - [The map lists and More maps…](#the-map-lists-and-more-maps)
 - [The map browser](#the-map-browser)
 - [GET MAP in the battle room](#get-map-in-the-battle-room)
+- [Campaigns](#campaigns)
 - [What 3.1c players see](#what-31c-players-see)
 
 ## Installing a map pack
@@ -151,7 +153,7 @@ another map, when the match ends, and on the main menu.
 ## A mod's settings for a pack's map
 
 Some mods ship their own OTA for a map the game does not include, without
-the map's terrain: Total Mayhem carries its settings, such as the computer
+the map's terrain: it carries the mod's settings, such as the computer
 player's profile, for the developer's downloadable maps. Played over the game
 alone, such an OTA has nothing to play on, so the lists leave it out, as
 they leave out any map whose terrain no file holds. The log names those
@@ -335,6 +337,36 @@ sees no GET MAP; get the pack from the Library, the map browser or a
 file instead. The host's player card says whether you have its pack:
 "✓ installed", "another release here" or "not installed"
 ([network games](../../README.md#network-games-from-the-command-line)).
+
+## Campaigns
+
+A pack may hold a campaign: missions played in order, each with its map, its
+briefing and, where its author made them, a script, voices, sounds and films.
+It comes and installs like any other pack: the Library lists it on the Maps
+tab with its missions, the side each is played as and its difficulty.
+
+**Playing it.** In Total Annihilation an installed campaign is in the list of
+the New Campaign screen, under the side it is played as. In Kingdoms it is in
+the campaign list of the book of Play the Adventure, beside the Book of Darien
+and The Iron Plague, and its picture is on the book's page. Both show the
+title its author gave it. Winning the last mission shows the campaign's
+closing words, when it has any.
+
+![The New Campaign screen of Total Annihilation 3.1c on the left lists the game's own campaigns; Open Annihilation's on the right lists The Hollow Gate from a map pack too, and opens its briefing and its first mission](../images/maps/campaign-pack.gif)
+
+![The campaign book of Kingdoms 4.0BB on the left lists the Book of Darien and The Iron Plague; Open Annihilation's on the right lists The Broken Gate from a map pack too, and opens its page, its briefing and its first mission](../images/maps/campaign-pack-kingdoms.gif)
+
+*Both campaigns were made for the pictures.*
+
+**What it needs.** A campaign may need an expansion, or a mod that has its
+units. It is listed all the same. Opening it without them says which one to
+turn on in the Library, and opening one whose files do not fit the game being
+played says why.
+
+**Progress and saves.** Each campaign has its own. How far you are in one
+changes nothing in another or in the game's own story. A game saved in a
+campaign's mission needs that campaign installed to be loaded. Removing a
+campaign removes neither: install it again and you are where you were.
 
 ## What 3.1c players see
 

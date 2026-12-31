@@ -36,6 +36,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace oa;
@@ -1203,6 +1204,8 @@ struct SeatedMachine {
     std::vector<std::string> seen_chat;
     // What the speed_lock_changed hook heard: locked, slowest, fastest.
     std::vector<std::array<int32_t, 3>> speed_locks;
+    // What the identity_differs hook heard: player slot, own live, received live, lasting.
+    std::vector<std::array<int32_t, 4>> identity_differences;
     // Whiteboard batches the whiteboard_marks hook showed, by sender slot.
     std::vector<std::pair<uint8_t, std::vector<uint8_t>>> marks;
 
@@ -1258,6 +1261,12 @@ struct SeatedMachine {
                 slot, std::vector<uint8_t>(batch, batch + size)
             );
         };
+        hooks.identity_differs =
+            [](void* c, const IdentityDigest& own, const IdentityDigest& received, bool lasting) {
+                static_cast<SeatedMachine*>(c)->identity_differences.push_back(
+                    {received.player_slot, own.live, received.live, lasting ? 1 : 0}
+                );
+            };
         hooks.end_local_game = [](void* c) { ++static_cast<SeatedMachine*>(c)->ended; };
         hooks.local_player_won = [](void* c) { return static_cast<SeatedMachine*>(c)->won; };
         hooks.credit = [](void* c, World*, uint8_t to, bool, float amount) {
@@ -1512,6 +1521,94 @@ void seat_chat_reaches_seats() {
     CHECK(receiver.chats.empty());
     CHECK(receiver.seat_lines.empty());
     CHECK(receiver.match->private_records >= 1);
+}
+
+// A machine whose computer player has a lower slot than its person: a line to
+// everyone reaches the person, once, whatever the machines read chat in. A
+// line for the allies or for the computer alone stays with whom it names, and
+// other broadcasts keep the first slot's address.
+void chat_reaches_a_person_seated_after_a_computer() {
+    start_case("chat_reaches_a_person_seated_after_a_computer");
+    constexpr uint32_t kSender = 7, kComputer = 10, kHuman = 11, kOther = 12;
+    const Seat sender_view[4] = {
+        {kSender, OA_PLAYER_STATUS_LOCAL, 2},
+        {kComputer, OA_PLAYER_STATUS_MIRRORED, 1},
+        {kHuman, OA_PLAYER_STATUS_MIRRORED, 1},
+        {kOther, OA_PLAYER_STATUS_MIRRORED, 3}
+    };
+    const Seat receiver_view[4] = {
+        {kSender, OA_PLAYER_STATUS_MIRRORED, 2},
+        {kComputer, OA_PLAYER_STATUS_COMPUTER, 1},
+        {kHuman, OA_PLAYER_STATUS_LOCAL, 1},
+        {kOther, OA_PLAYER_STATUS_MIRRORED, 3}
+    };
+    WireRules rules{};
+    rules.private_channel = PrivateChannel::sub_id_dispatch;
+    SeatedMachine sender(sender_view, 0, rules);
+    SeatedMachine receiver(receiver_view, 2, rules);
+    join(sender, receiver);
+    sender.world->player_info[0].state = OA_PLAYER_STATUS_LOCAL;
+    sender.world->player_info[1].state = OA_PLAYER_STATUS_COMPUTER;
+    sender.world->player_info[2].state = OA_PLAYER_STATUS_LOCAL;
+    sender.world->player_info[3].state = OA_PLAYER_STATUS_LOCAL;
+    auto& game = sender.world->game;
+    ui::frontend_multiplayer::note_shared_machines(game);
+    CHECK(game.shared_machines == 1);
+
+    const auto say = [&](uint8_t mode, const char* text) {
+        receiver.chats.clear();
+        receiver.seat_lines.clear();
+        game.chat_mode = mode;
+        net_match_say(sender.match.get(), text);
+        packet_layer_flush(sender.connection.packets, 0, true);
+        (void)net_match_pump(receiver.match.get());
+    };
+    using Lines = std::vector<std::string>;
+    say(OA_CHAT_MODE_EVERYONE, "<Ann> hello");
+    CHECK((receiver.chats == Lines{"<Ann> hello"}));
+    say(OA_CHAT_MODE_ALLIES, "+SetShareMetal 5");
+    CHECK((receiver.chats == Lines{"+SetShareMetal 5"}));
+
+    // The two allies each get their own copy; the person is shown theirs.
+    sender.player(0).alliance[1] = sender.player(0).alliance[2] = 1;
+    say(OA_CHAT_MODE_ALLIES, "<Ann->Allies> north");
+    CHECK((receiver.chats == Lines{"<Ann->Allies> north"}));
+    CHECK(receiver.seat_lines.size() == 2);
+    // The computer alone is allied: its person is told nothing.
+    sender.player(0).alliance[2] = 0;
+    say(OA_CHAT_MODE_ALLIES, "<Ann->Allies> south");
+    CHECK(receiver.chats.empty() && receiver.seat_lines.size() == 1);
+
+    // Machines that read chat in different forms get a copy each.
+    sender.match->unicode_chat = receiver.match->unicode_chat = true;
+    PlayerInfoRecord block{};
+    announce_unicode_chat(block, true);
+    for (const uint8_t slot : {uint8_t{1}, uint8_t{2}}) {
+        block.info_tail
+            [offsetof(ui::frontend_multiplayer::PlayerSetupInfo, state) - player_info_tail_offset] =
+            sender.world->player_info[slot].state;
+        auto* bytes = reinterpret_cast<uint8_t*>(&sender.world->player_info[slot]);
+        std::memcpy(bytes + player_info_tail_offset, block.info_tail, sizeof block.info_tail);
+    }
+    say(OA_CHAT_MODE_EVERYONE, "<Ann> caf\xc3\xa9");
+    CHECK(receiver.chats.size() == 1);
+
+    // Anything but a chat line keeps its address.
+    const auto to_of = [&](const uint8_t* record, std::size_t size) {
+        sender.forget_sent();
+        CHECK(net_match_send(sender.match.get(), kSender, broadcast_destination_id, record, size));
+        packet_layer_flush(sender.connection.packets, 0, true);
+        std::vector<uint32_t> to;
+        for (const auto& sent : sender.sent(static_cast<RecordType>(record[0])))
+            to.push_back(sent.to);
+        std::ranges::sort(to);
+        return to;
+    };
+    uint8_t message[private_record_bytes]{};
+    message[0] = static_cast<uint8_t>(RecordType::chat);
+    CHECK((to_of(message, sizeof message) == std::vector<uint32_t>{kComputer, kOther}));
+    const uint8_t probe = static_cast<uint8_t>(RecordType::probe);
+    CHECK((to_of(&probe, 1) == std::vector<uint32_t>{kComputer, kOther}));
 }
 
 // A computer seat sends from its own player id, routed by its own alliance
@@ -3909,6 +4006,22 @@ void integrity_report_request_is_answered() {
             std::string(reinterpret_cast<const char*>(lines[0].bytes.data()) + 1) ==
             "*** Bravo uses Program 1.0"
         );
+
+    // Under the version reports' rule each kind is answered at most once a
+    // second, and the archive's with its checksum.
+    b.match->rules.version_reports = true;
+    oa::base::text::copy_terminated(b.match->recorder.archive.name, "Mod.gp3");
+    b.match->recorder.archive.crc = 0x1234abcd;
+    b.chats.clear();
+    for (const uint8_t kind : {4, 4, 7}) {
+        request[5] = kind;
+        deliver_bytes(a, b, kA, request);
+    }
+    CHECK((
+        b.chats == std::vector<std::string>{
+                       "*** Bravo uses Mod.gp3 CRC=1234ABCD", "Bravo: Program 1.0, Mod.gp3 1234ABCD"
+                   }
+    ));
 }
 
 // The vote tally: a manual vote needs two thirds of the players, a timeout
@@ -4780,10 +4893,14 @@ void commander_start_state_places_the_commander() {
         state.warped = true;
         CHECK(deliver_state(state));
         CHECK(copy.position.x == 50 << 16 && copy.health == 2000);
+        // The sender names its own slot on its own machine, which may be another here.
+        auto elsewhere = state;
+        elsewhere.player_slot = 1;
+        CHECK(deliver_state(elsewhere));
         // Another player's commander, another unit, another type, a place off
         // the map, and a game past its first moments.
         auto wrong = state;
-        wrong.player_slot = 1;
+        wrong.unit_index = 1 + commander_block;
         CHECK(!deliver_state(wrong));
         wrong = state;
         wrong.unit_index = 2;
@@ -4797,6 +4914,60 @@ void commander_start_state_places_the_commander() {
         b.world->game.tick = commander_block;
         CHECK(!deliver_state(state));
         // A wrong record is never shown as chat.
+        CHECK(b.chats.empty());
+    }
+}
+
+// A machine tells the player who sees its nanoframe how far it is built, and
+// that player's machine shows it; without the rule neither does.
+void remote_health_reaches_the_viewer() {
+    start_case("remote_health_reaches_the_viewer");
+    constexpr uint32_t kA = 7, kB = 9;
+    constexpr uint16_t told_unit = 5; // not the one whose full record goes out at tick 1
+    const Seat a_view[4] = {{kA, OA_PLAYER_STATUS_LOCAL, 1}, {kB, OA_PLAYER_STATUS_MIRRORED, 2}};
+    const Seat b_view[4] = {{kA, OA_PLAYER_STATUS_MIRRORED, 1}, {kB, OA_PLAYER_STATUS_LOCAL, 2}};
+    const RemoteHealth::Host everything_seen{nullptr, [](void*, uint8_t, uint16_t) {
+                                                 return true;
+                                             }};
+    for (const bool rule : {true, false}) {
+        WireRules rules{};
+        rules.private_channel = PrivateChannel::sub_id_dispatch;
+        rules.remote_health = rule;
+        constexpr uint32_t unit_slots = commander_block * OA_PLAYER_COUNT + 1;
+        SeatedMachine a(a_view, 0, rules, unit_slots);
+        SeatedMachine b(b_view, 1, rules, unit_slots);
+        join(a, b);
+        for (auto* machine : {&a, &b}) {
+            seat_commanders(*machine);
+            machine->info(0).state = 1;
+            machine->info(1).state = 1;
+            machine->world->unit_defs[1].max_damage = 4000;
+            machine->match->remote_health.start(*machine->world, everything_seen);
+            stand_commander(machine->world->units[told_unit], 900, 700);
+            machine->world->units[told_unit].def =
+                world_unit_def_ref(machine->world, &machine->world->unit_defs[1]);
+        }
+        b.world->game.viewpoint_player = 1;
+        a.world->units[told_unit].build_remaining = 0.25F;
+        auto& copy = b.world->units[told_unit];
+        copy.build_remaining = 0.75F;
+        copy.health = 1000;
+        a.world->game.tick = 1;
+        net_match_send_player_state(a.match.get(), &a.player(0));
+        CHECK(a.match->remote_health_sent == (rule ? 1u : 0u));
+        packet_layer_flush(a.connection.packets, 0, true);
+        for (b.world->game.tick = 1; b.world->game.tick < 10; ++b.world->game.tick)
+            (void)net_match_pump(b.match.get());
+        CHECK(b.match->remote_health_applied == (rule ? 1u : 0u));
+        const auto health = b.match->remote_health.shown_health(*b.world, told_unit, 1);
+        const auto remaining = b.match->remote_health.shown_build_remaining(*b.world, told_unit, 1);
+        CHECK(health.has_value() == rule && remaining.has_value() == rule);
+        if (rule) {
+            CHECK(health && *health == 3000);
+            CHECK(remaining && *remaining > 0.249F && *remaining < 0.251F);
+        }
+        // Only what is shown changes, and nothing is shown as chat.
+        CHECK(copy.health == 1000 && copy.build_remaining == 0.75F);
         CHECK(b.chats.empty());
     }
 }
@@ -4864,6 +5035,21 @@ void recorder_session_commands_in_the_match() {
     deliver_bytes(a, b, kA, cheats);
     CHECK(b.match->recorder.cheat_mask[0] == 1);
     CHECK(!b.notices.empty() && b.notices.back() == "Alpha has cheats enabled");
+    // The bit only outdated recorders set, alone and with another; and the
+    // same mask without the rule.
+    const std::tuple<bool, uint8_t, const char*> masks[] = {
+        {true, 0x02, "Alpha has an outdated recorder and needs to update it"},
+        {true, 0x06, "Alpha has cheats enabled and an outdated recorder"},
+        {false, 0x02, "Alpha has cheats enabled"},
+    };
+    for (const auto& [rule, mask, line] : masks) {
+        b.match->rules.outdated_recorder_notice = rule;
+        b.match->recorder.cheat_mask[0] = 0;
+        Bytes record = cheats;
+        record[3] = mask;
+        deliver_bytes(a, b, kA, record);
+        CHECK(b.notices.back() == line);
+    }
 }
 
 // What the replication hooks of a seated machine were asked to do.
@@ -4913,6 +5099,193 @@ void give_unit_blocks(SeatedMachine& m) {
         m.player(player).first_unit = oa_unit_ref_from_slot(1u + 10u * player);
         m.player(player).last_unit = oa_unit_ref_from_slot(10u + 10u * player);
     }
+}
+
+// What an owner's first records make of its commander on a machine that still
+// loads: they wait, in order, for the game to start; the first create stands
+// the commander finished, a later one does not; and a move that fills an
+// empty slot puts the unit where the move starts. Without the rule the
+// records are refused and nothing stands anywhere new.
+void early_records_wait_for_the_game() {
+    start_case("early_records_wait_for_the_game");
+    constexpr uint32_t kA = 7, kB = 9;
+    const Seat a_view[4] = {{kA, OA_PLAYER_STATUS_LOCAL, 1}, {kB, OA_PLAYER_STATUS_MIRRORED, 2}};
+    const Seat b_view[4] = {{kA, OA_PLAYER_STATUS_MIRRORED, 1}, {kB, OA_PLAYER_STATUS_LOCAL, 2}};
+    constexpr uint32_t unit_slots = commander_block * OA_PLAYER_COUNT + 1;
+    UnitCreatedRecord create{};
+    create.unit_def_index = 1;
+    create.unit_index = 1;
+    const auto send_create = [&](SeatedMachine& a, SeatedMachine& b) {
+        deliver(a, b, kA, broadcast_destination_id, create);
+    };
+    for (const bool rule : {true, false}) {
+        WireRules rules{};
+        rules.private_channel = PrivateChannel::sub_id_dispatch;
+        rules.commander_state = rule;
+        SeatedMachine a(a_view, 0, rules, unit_slots);
+        SeatedMachine b(b_view, 1, rules, unit_slots);
+        join(a, b);
+        seat_commanders(a);
+        seat_commanders(b);
+        b.world->unit_defs[1].max_damage = 3000;
+        b.world->unit_defs[1].flags |= OA_UNIT_DEF_FLAG_ACTIVATE_WHEN_BUILT;
+        ReplicationLog log;
+        log_replication(b, log);
+        auto& copy = b.world->units[1];
+        copy.build_remaining = 1.0F;
+        b.match->phase = NetPhase::loading;
+
+        send_create(a, b);
+        CommanderState state{};
+        state.unit_index = 1;
+        state.type_index = 1;
+        state.health = 2500;
+        state.position[0] = 50 << 16;
+        state.position[2] = 60 << 16;
+        Bytes record(private_record_bytes);
+        encode_commander_state(state, record.data());
+        deliver_bytes(a, b, kA, record);
+        CHECK(log.creates.empty() && b.match->commander_states_applied == 0);
+        CHECK(b.match->early_records_kept == (rule ? 2u : 0u));
+        CHECK(b.match->records_refused == (rule ? 0u : 1u));
+
+        net_match_enter_game(b.match.get());
+        (void)net_match_pump(b.match.get());
+        CHECK(log.creates.size() == (rule ? 1u : 0u) && b.match->early_records.empty());
+        if (!rule) {
+            send_create(a, b);
+            CHECK(log.creates.size() == 1 && copy.build_remaining == 1.0F && log.flags.empty());
+            continue;
+        }
+        CHECK(b.match->commander_states_applied == 1);
+        CHECK(copy.build_remaining == 0.0F && copy.health == 2500);
+        CHECK(copy.position.x == 50 << 16 && copy.position.z == 60 << 16);
+        CHECK(!log.flags.empty() && log.flags[0] == std::make_pair(uint16_t{1}, uint8_t{1}));
+
+        // A commander built later in the game starts from nothing.
+        copy.type_index = 0;
+        copy.build_remaining = 1.0F;
+        send_create(a, b);
+        CHECK(log.creates.size() == 2 && copy.build_remaining == 1.0F);
+    }
+
+    // The limits of what waits: one record's size, and all of them.
+    WireRules rules{};
+    rules.commander_state = true;
+    SeatedMachine a(a_view, 0, rules, unit_slots);
+    SeatedMachine b(b_view, 1, rules, unit_slots);
+    join(a, b);
+    b.match->phase = NetPhase::loading;
+    b.match->early_record_bytes = early_records_max_bytes;
+    send_create(a, b);
+    CHECK(b.match->early_records.empty() && b.match->records_refused == 1);
+}
+
+// A move that fills an empty slot stands a ground unit at its first
+// waypoint; without the rule the unit stays where the slot last was.
+void a_revealed_unit_stands_at_its_first_waypoint() {
+    start_case("a_revealed_unit_stands_at_its_first_waypoint");
+    constexpr uint32_t kA = 7, kB = 9;
+    const Seat a_view[4] = {{kA, OA_PLAYER_STATUS_LOCAL, 1}, {kB, OA_PLAYER_STATUS_MIRRORED, 2}};
+    const Seat b_view[4] = {{kA, OA_PLAYER_STATUS_MIRRORED, 1}, {kB, OA_PLAYER_STATUS_LOCAL, 2}};
+    for (const bool rule : {true, false}) {
+        WireRules rules{};
+        rules.private_channel = PrivateChannel::sub_id_dispatch;
+        rules.commander_state = rule;
+        constexpr uint32_t unit_slots = commander_block * OA_PLAYER_COUNT + 1;
+        SeatedMachine a(a_view, 0, rules, unit_slots);
+        SeatedMachine b(b_view, 1, rules, unit_slots);
+        join(a, b);
+        seat_commanders(a);
+        seat_commanders(b);
+        b.world->unit_defs[1].bm_code = unit_def_bm_code_mobile;
+        ReplicationLog log;
+        log_replication(b, log);
+        uint8_t storage[unit_state_writer_words * bit_stream_word_bytes];
+        BitWriter writer;
+        bit_writer_init(&writer, storage, unit_state_writer_words);
+        uint16_t length = 0;
+        CHECK(
+            unit_state_write_start_position(&writer, 3, {1, 900, 700, 900, 700}, 10, &length) ==
+            WireError::ok
+        );
+        deliver_bytes(a, b, kA, Bytes(storage, storage + length));
+        CHECK(log.creates.size() == 1);
+        if (log.creates.empty())
+            continue;
+        CHECK(log.creates[0].position[0] == (rule ? 900 << 16 : 0));
+        CHECK(log.creates[0].position[2] == (rule ? 700 << 16 : 0));
+    }
+}
+
+// Every 150 ticks each machine digests every player's units; each player's
+// own machine sends its digest a slot's turn later, and the others report a
+// difference once, and once more when it lasts. Nothing is shown or changed.
+void identity_digests_are_compared() {
+    start_case("identity_digests_are_compared");
+    constexpr uint32_t kA = 7, kB = 9;
+    const Seat a_view[4] = {{kA, OA_PLAYER_STATUS_LOCAL, 1}, {kB, OA_PLAYER_STATUS_MIRRORED, 2}};
+    // Each machine seats its own player first, so the two order the players differently.
+    const Seat b_view[4] = {{kB, OA_PLAYER_STATUS_LOCAL, 2}, {kA, OA_PLAYER_STATUS_MIRRORED, 1}};
+    WireRules rules{};
+    rules.private_channel = PrivateChannel::sub_id_dispatch;
+    rules.identity_digest = true;
+    SeatedMachine a(a_view, 0, rules, 21);
+    SeatedMachine b(b_view, 0, rules, 21);
+    join(a, b);
+    give_unit_blocks(a);
+    give_unit_blocks(b);
+    // The unit numbers are the same on both.
+    std::swap(b.player(0).first_unit, b.player(1).first_unit);
+    std::swap(b.player(0).last_unit, b.player(1).last_unit);
+    for (auto* m : {&a, &b}) {
+        m->world->units[1].type_index = 1;
+        m->world->units[11].type_index = 2;
+        m->world->units[12].type_index = 1;
+    }
+    const auto play = [&](uint32_t first, uint32_t last) {
+        for (uint32_t tick = first; tick <= last; ++tick)
+            for (auto* m : {&a, &b}) {
+                m->world->game.tick = tick;
+                (void)net_match_pump(m->match.get());
+                net_match_rules_tick(m->match.get());
+                packet_layer_flush(m->connection.packets, 0, true);
+            }
+    };
+    play(1, 170);
+    CHECK(a.match->identity.sent == 1 && b.match->identity.sent == 1);
+    CHECK(a.match->identity.received == 1 && b.match->identity.received == 1);
+    CHECK(a.match->identity.disagreements == 0 && b.match->identity.disagreements == 0);
+
+    // b lacks one of a's units: reported at once and at the third time only.
+    a.world->units[2].type_index = 2;
+    play(171, 5 * identity_audit_period_ticks + 20);
+    CHECK(b.match->identity.disagreements == 4 && a.match->identity.disagreements == 0);
+    const std::vector<std::array<int32_t, 4>> reported{{1, 1, 2, 0}, {1, 1, 2, 1}};
+    CHECK(b.identity_differences == reported && a.identity_differences.empty());
+    // An agreement starts the count again.
+    b.world->units[2].type_index = 2;
+    play(5 * identity_audit_period_ticks + 21, 6 * identity_audit_period_ticks + 20);
+    CHECK(b.match->identity.differing[1] == 0 && b.identity_differences.size() == 2);
+    CHECK(b.chats.empty() && b.notices.empty());
+
+    // A digest of a tick not kept says nothing.
+    const auto received = b.match->identity.received;
+    const auto digest = identity_digest_of(a.world, 0, identity_audit_period_ticks);
+    Bytes record(private_record_bytes);
+    encode_identity_digest(digest, record.data());
+    deliver_bytes(a, b, kA, record);
+    CHECK(b.match->identity.received == received);
+
+    // Without the rule nothing is digested, sent or read.
+    rules.identity_digest = false;
+    SeatedMachine plain(a_view, 0, rules, 21);
+    give_unit_blocks(plain);
+    for (uint32_t tick = 1; tick <= 160; ++tick) {
+        plain.world->game.tick = tick;
+        net_match_rules_tick(plain.match.get());
+    }
+    CHECK(plain.match->identity.sent == 0 && plain.sent(RecordType::chat).empty());
 }
 
 bool chat_shown(const SeatedMachine& m, const std::string& line) {
@@ -5023,11 +5396,49 @@ void the_earliest_claim_takes_a_silent_players_units() {
     deliver(a, b, kA, broadcast_destination_id, line);
     CHECK(!b.match->take_elections[2].open);
 
-    // Nobody to take from: the line goes out as chat, as without the rule.
+    // A start of the name will do. A line that names nobody to take from is
+    // answered here and goes to no one.
+    const auto refused = [&](const char* line, const char* answer) {
+        a.chats.clear();
+        a.forget_sent();
+        net_match_say(a.match.get(), line);
+        CHECK(a.chats == std::vector<std::string>{answer});
+        CHECK(a.sent(RecordType::chat).empty() && !a.match->take_elections[2].open);
+    };
     reset();
+    refused("<Alpha> .take Dave", "No player is called 'Dave'.");
+    refused("<Alpha> .take alpha", "Cannot take your own units.");
+    refused("<Alpha> .take bravo", "Cannot take Bravo's units: not your ally");
+    a.match->take.granted[1] = true;
+    a.player(1).last_update_time = net_connection_time(&a.connection);
+    refused("<Alpha> .take bravo", "Cannot take Bravo's units: still connected");
+    // Silent or not, a player the others vote out for its silence is gone;
+    // with two to choose from, a bare .take asks which.
+    a.match->rules.vote_reject = true;
+    a.match->votes.votes[0].target_id = kB;
+    a.match->votes.votes[0].flag = vote_flag_timeout;
+    refused("<Alpha> .take", "Type .take and a name: Bravo, Carol");
+    a.match->votes = {};
+    a.match->rules.vote_reject = false;
+    a.match->take.granted[1] = false;
     a.match->take.granted[2] = false;
-    net_match_say(a.match.get(), "<Alpha> .take");
-    CHECK(a.sent(RecordType::chat).size() == 1 && a.sent(RecordType::chat)[0].bytes[1] == '<');
+    refused("<Alpha> .take", "No player's units can be taken now.");
+    // An alliance alone shares the units.
+    a.player(0).allied_by[2] = 1;
+    net_match_say(a.match.get(), "<Alpha> .take \"CAR\"");
+    CHECK(chat_shown(a, "Claiming Carol's units...") && a.match->take_elections[2].open);
+
+    // Heard from again: the claim is withdrawn, and the other machine drops it.
+    pass_on(a, b);
+    CHECK(b.match->take_elections[2].claims[0].has_value());
+    a.player(2).last_update_time = net_connection_time(&a.connection);
+    a.world->game.tick = 1001;
+    (void)net_match_pump(a.match.get());
+    CHECK(chat_shown(a, "Cannot take Carol's units: still connected"));
+    const auto withdrawn = a.sent(RecordType::chat);
+    CHECK(!withdrawn.empty() && withdrawn.back().bytes[5] == take_op_withdraw);
+    pass_on(a, b);
+    CHECK(!b.match->take_elections[2].claims[0].has_value());
 }
 
 // sharing.recorder-take-give: .give lets a named player take the giver's
@@ -5216,6 +5627,103 @@ void recorder_take_hands_a_silent_players_units_over() {
     oa::base::text::copy_padded(c.player(0).name, "Alpha", sizeof c.player(0).name);
     deliver(b, c, kB, broadcast_destination_id, line);
     CHECK(!c.match->take.granted[1] && c.chats.size() == 1);
+}
+
+// sharing.take-current-health: a take hands each unit over with the better of the health this
+// machine shows and the one the damage seen leaves, whether it heard of the damage or dealt it,
+// and takes a unit reported finished; a unit with no health left stays behind.
+void a_take_hands_units_over_with_their_current_health() {
+    start_case("a_take_hands_units_over_with_their_current_health");
+    CHECK(taken_unit_health(305, 1334, 0) == 1334);
+    CHECK(taken_unit_health(0, 1334, 100) == 1234);
+    CHECK(taken_unit_health(1300, 1334, 900) == 1300);
+    CHECK(taken_unit_health(-5, 100, 200) == 0);
+    CHECK(taken_unit_health(5000, 1334, 0) == 1334);
+    CHECK(taken_unit_health(0, 65000, 0) == 32767);
+
+    constexpr uint32_t kA = 7, kB = 9;
+    constexpr uint32_t kSlots = 10 * OA_PLAYER_COUNT + 1;
+    constexpr uint8_t weapon_kind = 1, paralyzer_kind = 2, healing_kind = 10;
+    const Seat a_view[4] = {{kA, OA_PLAYER_STATUS_LOCAL, 1}, {kB, OA_PLAYER_STATUS_MIRRORED, 2}};
+    const Seat b_view[4] = {{kA, OA_PLAYER_STATUS_MIRRORED, 1}, {kB, OA_PLAYER_STATUS_LOCAL, 2}};
+    for (const bool rule : {false, true}) {
+        SeatedMachine a(a_view, 0, recorder_rules(), kSlots);
+        SeatedMachine b(b_view, 1, recorder_rules(), kSlots);
+        join(a, b);
+        oa::data::match_rules::MatchRules rules{};
+        rules.sharing.recorder_take_give.enabled = true;
+        rules.sharing.recorder_take_give.available = true;
+        rules.sharing.take_current_health.enabled = rule;
+        for (auto* m : {&a, &b}) {
+            give_unit_blocks(*m);
+            m->world->unit_defs[1].max_damage = 1000;
+            m->match->recorder.peer_protocol[0] = recorder_protocol_current;
+            m->match->recorder.peer_protocol[1] = recorder_protocol_current;
+            net_match_bind_rules(m->match.get(), &rules, false);
+        }
+        ReplicationLog log;
+        log_replication(a, log);
+        const auto create = [&](uint16_t unit) {
+            UnitCreatedRecord created{};
+            created.unit_def_index = 1;
+            created.unit_index = unit;
+            deliver(b, a, kB, broadcast_destination_id, created);
+            a.world->units[unit].type_index = 1;
+            a.world->units[unit].def = world_unit_def_ref(a.world, &a.world->unit_defs[1]);
+            a.world->units[unit].health = 0;
+        };
+        const auto hit = [](uint16_t unit, uint16_t amount, uint8_t kind) {
+            UnitDamageRecord record{};
+            record.target_unit_index = unit;
+            record.amount = amount;
+            record.kind = kind;
+            return record;
+        };
+        FullUnitRecord finished{};
+        finished.unit_def_index = 1;
+        finished.health = 900;
+        // 12: damage heard, damage dealt here, a paralyzer's hit and healing.
+        create(12);
+        net_match_note_full_record(a.match.get(), 12, finished);
+        deliver(b, a, kB, broadcast_destination_id, hit(12, 300, weapon_kind));
+        deliver(b, a, kB, broadcast_destination_id, hit(12, 500, paralyzer_kind));
+        deliver(b, a, kB, broadcast_destination_id, hit(12, 50, healing_kind));
+        const auto dealt = hit(12, 100, weapon_kind);
+        uint8_t bytes[16];
+        std::size_t written = 0;
+        CHECK(encode_record(dealt, bytes, sizeof bytes, &written) == WireError::ok);
+        CHECK(net_match_send(a.match.get(), kA, broadcast_destination_id, bytes, written));
+        // 13: reported finished, with no full record since.
+        create(13);
+        BuilderLinkRecord done{};
+        done.subject_unit_index = 13;
+        deliver(b, a, kB, broadcast_destination_id, done);
+        // 14: nothing left. 15: dead.
+        create(14);
+        net_match_note_full_record(a.match.get(), 14, finished);
+        deliver(b, a, kB, broadcast_destination_id, hit(14, 1000, weapon_kind));
+        create(15);
+        net_match_note_full_record(a.match.get(), 15, finished);
+        UnitKilledRecord killed{};
+        killed.unit_index = 15;
+        if (rule)
+            deliver(b, a, kB, broadcast_destination_id, killed);
+
+        log.transfers.clear();
+        a.match->take.granted[1] = true;
+        a.player(0).unit_count = 4;
+        a.player(1).last_update_time = oa::base::game_loop::scaled_clock_turn - 1000;
+        net_match_say(a.match.get(), "<Alpha> .take");
+        CHECK(a.match->take.state == RecorderTakeState::taking);
+        for (int pump = 0; pump < 10 && a.match->take.state == RecorderTakeState::taking; ++pump)
+            (void)net_match_pump(a.match.get());
+        std::vector<std::pair<uint16_t, int32_t>> taken;
+        for (const auto& transfer : log.transfers)
+            taken.emplace_back(transfer.unit_index, transfer.health);
+        const std::vector<std::pair<uint16_t, int32_t>> plain{{12, 900}, {14, 900}, {15, 900}};
+        const std::vector<std::pair<uint16_t, int32_t>> current{{12, 650}, {13, 1000}};
+        CHECK(taken == (rule ? current : plain));
+    }
 }
 
 // setup.recorder-prebuilt-base: the second unit a player creates marks its
@@ -5931,6 +6439,7 @@ int main() {
     channel_reclaimed_from_a_departed_player();
     chat_follows_the_chat_mode();
     seat_chat_reaches_seats();
+    chat_reaches_a_person_seated_after_a_computer();
     seats_say_from_their_own_id();
     automatic_sharing_follows_the_thresholds();
     automatic_sharing_picks_the_last_poorer_player();
@@ -5973,8 +6482,13 @@ int main() {
     hosts_speed_lock_narrows_the_range();
     commander_start_sync_places_the_commander();
     commander_start_state_places_the_commander();
+    early_records_wait_for_the_game();
+    a_revealed_unit_stands_at_its_first_waypoint();
+    identity_digests_are_compared();
+    remote_health_reaches_the_viewer();
     recorder_session_commands_in_the_match();
     recorder_take_hands_a_silent_players_units_over();
+    a_take_hands_units_over_with_their_current_health();
     the_earliest_claim_takes_a_silent_players_units();
     recorder_dobase_builds_the_offered_base();
     commander_warp_follows_its_rule();

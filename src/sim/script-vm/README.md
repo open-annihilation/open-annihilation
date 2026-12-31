@@ -94,13 +94,12 @@ past its last word: 3.1c's next fetch reads the COB's entry-point table,
 which follows the code in the file it loaded and holds no instruction. Past
 that table 3.1c reads whatever lies there; here the script ends all the same. Neither is an error: the tick goes on with the
 other contexts and the pieces' motion. Mods' scripts reach both, though the
-game's own reach neither. In a metal maker of TA Frenzy, CRAP, GMTA and
-TAUCP, SweetSpot and Killed hold a POP whose word reads as SLEEP, and its
-operand is then the next instruction. Killed of CMGEO (Absolute
-Annihilation, SEAL, TA: Twilight, CRAP, TAUCP) holds a stray word after it
-chooses its corpse, and the SmokeUnit of some XTA and CCRA units jumps into
-an instruction's operand. Twenty-six Killed scripts, TA: Twilight's CORCRW
-and AATA's resource buildings among them, jump to the end of the code.
+game's own reach neither. In some mods' metal makers SweetSpot and Killed
+hold a POP whose word reads as SLEEP, and its operand is then the next
+instruction. The Killed of one geothermal plant found in several mods holds a
+stray word after it chooses its corpse, and the SmokeUnit of some units jumps
+into an instruction's operand. Twenty-six Killed scripts, those of resource
+buildings among them, jump to the end of the code.
 
 A piece instruction with a bad operand runs on, as in the game
 (`ScriptFault`). 3.1c checks neither the piece, the axis nor the stack of its
@@ -111,8 +110,8 @@ the stack, the context's return callback (zero for a script started without
 one), and lowers the stack pointer past the bottom. Here an instruction whose
 piece or axis lies outside the script is skipped, taking the values it would
 have taken that the stack holds, and a value the stack lacks reads 0 and
-leaves the stack empty; the script goes on either way. TAUIP's Hellfire, for
-one, moves a piece in Create with no value pushed. Each such instruction, and
+leaves the stack empty; the script goes on either way. One mod's unit, for
+example, moves a piece in Create with no value pushed. Each such instruction, and
 each word where a script ended, is noted the first time a VM meets it
 (`Vm::script_faults`), for the match to log once per unit type and script;
 meeting it again costs what a sound instruction does.

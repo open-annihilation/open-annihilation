@@ -252,6 +252,23 @@ footprint pose, including both sides of exact corner crossings. This optional
 ray uses at most 128 probes per request within the existing per-tick extraction
 budget.
 
+## Group searches
+
+`group_searches.cpp` serves every waiting unit of a tick, up to a bound, in
+place of `scan_player_jobs` (`pathing.tadr`). `choose` lists the units,
+picks up to `group_search_limit` of them and brings their class maps up to
+date; `search` finds the routes; `finish` hands them over. `search` writes
+only what `GroupSearches` and the `SearchWorker` own, so it gives the same
+routes on any thread while the match holds still. The searches are not
+split between threads: each pays for the routes booked before it.
+
+The search itself is `SearchWorker`'s, with the four `SearchAdditions` that
+`scan_player_jobs` leaves unset: the cells round the unit read as if it were
+not there (`OwnGround`), the charge for the player's booked routes
+(`crowd_routes.cpp`), a bound on the open cells, and the straightening of
+the found route (`straight_route.cpp`). `search-groups` checks each of them
+and the routes of groups of 1, 12, 100 and 250 units.
+
 ## Verification
 
 The native test exercises handler→goal→initial route→steering→arrival, plus

@@ -547,51 +547,17 @@ void Runtime::lay_build_tool() {
             tool.layout.slots.clear();
             return;
         }
-        // Around the unit's footprint, widened by the spacing on every side;
-        // a building turned east or west lies across (units.build-rotation).
+        // A building turned east or west lies across (units.build-rotation).
         int32_t width = def->footprint_x;
         int32_t depth = def->footprint_z;
         if ((match_->unit_build_facing(*unit) & 1U) != 0)
             std::swap(width, depth);
-        tool.layout.slots = view_rules::ring_build_slots(
-            (unit->cell_x - tool.spacing) * 16,
-            (unit->cell_z - tool.spacing) * 16,
-            width + 2 * tool.spacing,
-            depth + 2 * tool.spacing,
-            tool.footprint_x,
-            tool.footprint_z,
-            view_settings_.full_rings
+        oa::ui::placement_tools::lay_ring(
+            tool, unit->cell_x, unit->cell_z, width, depth, view_settings_.full_rings
         );
         return;
     }
-    if (!tool.drawing_line)
-        return;
-    tool.grid = laying_grid();
-    if (tool.grid) {
-        // A grid of too many buildings shows none.
-        auto grid = view_rules::grid_build_slots(
-            tool.start_x,
-            tool.start_z,
-            tool.end_x,
-            tool.end_z,
-            tool.footprint_x,
-            tool.footprint_z,
-            tool.spacing
-        );
-        tool.layout.slots = grid ? std::move(*grid) : std::vector<view_rules::BuildSlot>{};
-        return;
-    }
-    // A line of more than the steps allowed keeps the one laid before.
-    if (auto line = view_rules::line_build_slots(
-            tool.start_x,
-            tool.start_z,
-            tool.end_x,
-            tool.end_z,
-            tool.footprint_x,
-            tool.footprint_z,
-            tool.spacing
-        ))
-        tool.layout = std::move(*line);
+    oa::ui::placement_tools::lay_row(tool, laying_grid());
 }
 
 void Runtime::give_build_tool_orders() {
@@ -706,7 +672,7 @@ bool Runtime::handle_build_tool_key(const SDL_Event& event) {
             return false;
         const int step = (up ? 1 : 0) - (down ? 1 : 0);
         if (step != 0) {
-            tool.spacing = std::clamp(tool.spacing + step, 0, view_rules::build_tool_spacing_limit);
+            oa::ui::placement_tools::change_spacing(tool, step);
             lay_build_tool();
         }
         return true;
@@ -743,7 +709,7 @@ bool Runtime::handle_build_tool_key(std::span<const oa::ui::key_bindings::Action
             return false;
         const int step = action_down(events, "build.spacing-up") ? 1 : -1;
         auto& tool = build_tool_;
-        tool.spacing = std::clamp(tool.spacing + step, 0, view_rules::build_tool_spacing_limit);
+        oa::ui::placement_tools::change_spacing(tool, step);
         lay_build_tool();
         return true;
     }

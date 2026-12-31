@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `setup.ai-player-name-format` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Game Setup (`setup`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -25,6 +26,10 @@ it `AI:Steve`; the original game as patched by a mod that seats several names
 them by slot, as the hack does:
 
 ![The original game's battle room: 3.1c with one computer player, AI:Steve; the original game patched by a mod, with three, AI:Steve 1 to AI:Steve 3](images/setup.ai-player-name-format-original.png)
+
+![Kingdoms, the skirmish room with three computer players added. Left, Kingdoms 4.0BB: AI Brian, AI Jarret and AI Brian again. Right, Open Annihilation with the hack on: AI:Player 1, AI:Player 2 and AI:Player 3](images/setup.ai-player-name-format-kingdoms.png)
+
+*Kingdoms, three computer players added by the player called Player. 4.0BB draws the names from a list of its own, here one of them twice; the hack names each after the player and its row.*
 
 ## Configuration example
 
@@ -69,6 +74,12 @@ The machine that seats the computer player names it; the name travels to the
 other machines as the player's session name. The format is part of the
 profile hash, so every machine uses the same one.
 
+### In Kingdoms
+
+4.0BB names each computer player from a shuffled list of its own. With the
+hack on they are named from `format` instead, in the skirmish room as in a
+network room. The slot is the seat's row, from 0.
+
 ### Interactions
 
 [setup.multiple-local-ai](setup.multiple-local-ai.md) lets one machine seat
@@ -79,8 +90,10 @@ several computer players, which is when the slot number matters.
 - `lobby_add_computer` in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp`
   reads `setup.ai_player_name_format` and calls
   `team_rules::format_computer_name` in
-  `src/totala/ui/frontend-multiplayer/src/team_rules.cpp`.
-- Tests: `ui-multiplayer-team-rules` (`test_computer_names`) checks the
+  `src/ui/team-rules/src/team_rules.cpp`.
+- In Kingdoms `formatted_computer_name` in
+  `src/kingdoms/ui/screens/skirmish/src/seating.cpp` calls it for both rooms.
+- Tests: `ui-team-rules` (`test_computer_names`) checks the
   formatting and the cut; `ui-multiplayer-lobby-rules` (`test_computer_names`)
   checks the names seated in the battle room, with the hack off and on;
   `data-mod-profile` checks the shorthand.

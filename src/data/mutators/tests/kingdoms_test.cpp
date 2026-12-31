@@ -251,6 +251,93 @@ void expect_refusal(
     std::string_view layers,
     std::string_view script,
     std::string_view sentence
+);
+
+/// A mutator that declares the layer asks for units no player owns, and another is refused.
+void expect_wild_units(const Scratch& scratch) {
+    const auto script = [](const char* count) {
+        return "function mutate(ctx)\n"
+               "  return { units = function(units, ctx)\n"
+               "    ctx.kingdoms:wild(\"wall\", " +
+               std::string(count) +
+               ")\n"
+               "  end }\n"
+               "end\n";
+    };
+    write_package(scratch.root / "wilds", "wilds", "\"units\", \"wild\"", script("3"));
+    oa::AssetStore store(scratch.root / "game");
+    const mutators::PipelineResult result =
+        mutators::run_pipeline(store, input_for(load_package(scratch.root / "wilds")));
+    report_failure(result);
+    OA_CHECK(result.playable());
+    units::UnitTable table;
+    OA_CHECK(units::load_installed(store, units::UnitSet::standard, &table, nullptr, nullptr));
+    const units::LoadedUnit* wall = units::find_by_unitname(&table, "Wall");
+    const units::LoadedUnit* keep = units::find_by_unitname(&table, "Keep");
+    OA_CHECK(wall != nullptr && wall->assets.wild_count == 3);
+    OA_CHECK(keep != nullptr && keep->assets.wild_count == 0);
+    if (store.mutator_layer_mounted())
+        store.unmount_mutator_layer();
+    expect_refusal(
+        scratch, "wilds-no-layer", "\"units\"", script("3"), "does not declare the wild layer"
+    );
+    expect_refusal(
+        scratch,
+        "wilds-count",
+        "\"units\", \"wild\"",
+        script("21"),
+        "a wild count is a whole number from 0 to 20"
+    );
+}
+
+/// A copy of a unit under another side's prefix is loaded, offered and drawn as a unit of its own.
+void expect_borrowed_unit(const Scratch& scratch) {
+    const fs::path game = scratch.root / "borrowed";
+    write_text(game / "units" / "reekeep.fbi", unit_file("unitname=REEKEEP;\nbuilder=1;\n"));
+    write_text(
+        game / "units" / "saxguard.fbi",
+        unit_file("unitname=SAXGUARD;\nobjectname=SAXGUARD;\nbmcode=1;\nside=SAX;\n")
+    );
+    write_text(game / "scripts" / "saxguard.cob", "script");
+    write_text(game / "anims" / "buildpic" / "saxguard.jpg", "picture");
+    write_package(
+        scratch.root / "borrow",
+        "borrow",
+        "\"units\", \"menus\"",
+        "function mutate(ctx)\n"
+        "  return { units = function(units, ctx)\n"
+        "    units:clone(\"SAXGUARD\", \"REEGUARD\", { side = \"REE\" })\n"
+        "    ctx.kingdoms:menu(\"REEKEEP\", \"REEGUARD\", 1)\n"
+        "  end }\n"
+        "end\n"
+    );
+    oa::AssetStore store(game);
+    const mutators::PipelineResult result =
+        mutators::run_pipeline(store, input_for(load_package(scratch.root / "borrow")));
+    report_failure(result);
+    OA_CHECK(result.playable());
+    if (!result.playable())
+        return;
+    OA_CHECK(text_of(store.read("scripts/reeguard.cob")) == "script");
+    OA_CHECK(text_of(store.read("anims/buildpic/reeguard.jpg")) == "picture");
+
+    units::UnitTable table;
+    OA_CHECK(units::load_installed(store, units::UnitSet::standard, &table, nullptr, nullptr));
+    const units::LoadedUnit* guard = units::find_by_unitname(&table, "REEGUARD");
+    OA_CHECK(guard != nullptr && guard->assets.object_name == "SAXGUARD");
+    menus::MenuTable built;
+    OA_CHECK(menus::load_installed(store, &table, &built));
+    const menus::BuilderMenu* menu = menus::find_menu(&built, "REEKEEP");
+    OA_CHECK(menu != nullptr && menu->count == 1);
+    store.unmount_mutator_layer();
+}
+
+void expect_refusal(
+    const Scratch& scratch,
+    std::string_view id,
+    std::string_view layers,
+    std::string_view script,
+    std::string_view sentence
 ) {
     write_package(scratch.root / id, id, layers, script);
     oa::AssetStore store(scratch.root / "game");
@@ -616,6 +703,8 @@ void expect_shared_start(const Scratch& scratch) {
 int main() {
     Scratch scratch("kg-k11-10");
     expect_changed_match(scratch);
+    expect_borrowed_unit(scratch);
+    expect_wild_units(scratch);
     expect_shared_start(scratch);
     expect_kingdoms_hook(scratch);
     expect_names_and_stem(scratch);

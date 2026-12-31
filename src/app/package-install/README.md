@@ -197,10 +197,12 @@ and refuses with every problem named:
   hook builds the store from the base game, the expansions that are on and
   those the pack needs. No hooks, which only a test gives, skips the check.
   The kind does not build that store itself. A clash with a mod is not a
-  reason to refuse.
+  reason to refuse. A campaign is not compared here: it may need a mod that
+  is chosen later, so its fit is asked when the player opens it.
 
 A file the player opened asks "Install the map pack {name} {version}
-({n} maps)?" before a new folder is made, and asks to update, reinstall or
+({n} maps)?", or "Install the campaign {name} {version} ({n} missions)?",
+before a new folder is made, and asks to update, reinstall or
 replace as a mod does. Nothing is installed alongside. A catalogue package
 whose target's origin record names the same registry replaces that folder
 with no question and keeps one `.backup`. The same id from another registry
@@ -633,7 +635,9 @@ installed: 2026-11-02
 ```
 
 A file the player opened is `origin: file` and omits `registry`,
-`catalogue-id` and `release`; it still holds the file's SHA-256. When the
+`catalogue-id` and `release`; it still holds the file's SHA-256. A mutator
+whose catalogue entry names games ends with `supported-games: [kingdoms]`,
+so that no other game offers it. When the
 origin brings a SHA-256 and the package file's differs, the install stops
 as damaged and the target is left as it was. A package's own
 `.oa-origin.yaml` at its top is left out, as its `.backup` is.

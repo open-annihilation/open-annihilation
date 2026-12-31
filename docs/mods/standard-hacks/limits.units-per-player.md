@@ -5,6 +5,7 @@
 | --- | --- |
 | Limit id | `limits.units-per-player` |
 | Written as | `units-per-player` under `limits` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Limits (`limits`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The host's machine, and every machine in the game. |
@@ -36,6 +37,15 @@ limits:
 `true` uses every default, including a fallback of 1,500.
 `{preset: baseline}` plays 3.1c's 250, from 20 to 500, with a fallback of
 101. There is no shorthand.
+
+Kingdoms has its own numbers. A battle there starts at 150 units per player,
+and each parameter takes 20 to 500; a profile that asks for more is refused. A
+bare number sets `default`:
+
+```yaml
+limits:
+  units-per-player: {default: 100, min: 60, max: 200}
+```
 
 ## Details
 
@@ -88,6 +98,26 @@ Open Annihilation's own unit-limit setting offers up to 1,500 units per
 player, or `max` when `max` is higher. `min` and `max` are fixed: only the
 profile sets them.
 
+### Kingdoms
+
+- **Battle rooms.** In Play the Machine and in a network room the Units slider
+  runs from `min` to `max` and starts at `default`. The unit limit in Settings
+  still lowers the slider's far end, but never below `min`.
+- **Command line and War Room.** A battle started by its map's name plays
+  `default`. The War Room's own number is held between `min` and `max`.
+- **Missions.** A mission keeps the number in its own file.
+- **Without the limit.** The player's own unit limit in Settings, up to 1,500,
+  is the slider's far end. `true`, `{preset: baseline}` and the three numbers
+  20, 150 and 500 written out do the same: they have the same sim hash as a
+  profile that leaves the limit out.
+- `limits-screen-fallback` is not a parameter there, and a mutator cannot
+  change the limit.
+
+### Tests
+
+`native-kingdoms-profile-units`, `kingdoms-app-launch-rules` and
+`kingdoms-ui-screens-skirmish-room-data` play and check Kingdoms' limits.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -133,6 +163,22 @@ After resolution the values must keep:
 
 - `min <= default`
 - `default <= max`
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `default` | `int` | units | `20` to `500` | - | `150` | `150` | `match` | `sim` | - |
+| `min` | `int` | units | `20` to `500` | - | `20` | `20` | `fixed` | `sim` | - |
+| `max` | `int` | units | `20` to `500` | - | `500` | `500` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{default: 150, min: 20, max: 500}` |
+
+A bare value sets `default`.
 
 ### Every parameter at its default
 

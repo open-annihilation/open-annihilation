@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `intel.allied-jammers-ignored` |
+| Games | Total Annihilation |
 | Area | Vision and Radar (`intel`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Each machine, for its own view. |

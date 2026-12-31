@@ -28,6 +28,8 @@
 #   setting     the INI (Section/Key) or registry value the game reads, for settings bindings
 #   setting-transform  how a bound raw value becomes the parameter (see setting-transforms)
 #   clamp-between  [lo, hi] parameters a bound or match value is clamped into
+#   late        true: added after its entry was released. The canonical form leaves it out at its baseline, which is
+#               its default too, so a profile that never wrote it keeps both hashes. It may stand beside a shorthand
 #   per-unit, per-weapon  the data-key meaning that overrides the parameter for one unit or weapon
 #
 # Entry fields: scope (sim | view) decides whether the entry's presence is hashed; ownership says which
@@ -53,9 +55,13 @@
 # Defaults: turning an entry on with no parameters gives the variant most mods use; a mod whose values
 # differ writes them in its own profile.
 #
-# Kingdoms has a registry of its own (src/data/mod-profile/src/registry.cpp). It takes
-# ui.self-destruct-countdown and ui.select-commander-at-start from here, so both games offer them with one
-# title and one scope.
+# Games: games lists the games an entry is for, totala and kingdoms; without it, totala alone. An entry is
+# given to Kingdoms once Kingdoms carries it out, so implemented means the same for both. The entry's own
+# fields describe the first game it names. Where Kingdoms differs, a kingdoms mapping is laid over them for
+# that game: a field written there replaces the entry's, value and each of params are laid over field by
+# field, and null leaves a field or a parameter out. Both games keep a hack in one record, so a parameter
+# they share has one type and one list of values. For Kingdoms, read 4.0BB where this file says 3.1c.
+# tools/registry_games.py holds these rules.
 
 registry: 1
 catalogue: 1
@@ -76,11 +82,14 @@ area-titles:
   intel: Vision and Radar
   network: Network
   orders: Orders
+  pathing: Pathfinding
   recorder: Recorder
   repair: Repair
+  scripts: Unit Scripts
   setup: Game Setup
   sharing: Sharing
   teams: Teams
+  transport: Transports
   ui: Interface
   units: Units
   veterancy: Veterancy
@@ -147,6 +156,9 @@ entries:
     scope: sim
     key: installation-archives
     value: {type: list<string>, length: [0, 16], max-length: 64, distinct: true, pattern: '^(?!\.\.?$)[^/\\:]+$', baseline: [], scope: sim}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "Archives mounted with the installation. A name here is not also mounted with its group. An empty list mounts nothing and stays out of the sim hash."
   layout.directories.gamedata:
     kind: layout
     area: paths
@@ -195,6 +207,27 @@ entries:
     scope: sim
     key: directories.units
     value: {type: string, max-length: 32, pattern: '^(?!\.\.?$)[^/\\:]*$', baseline: units, scope: sim}
+    games: [totala, kingdoms]
+    kingdoms:
+      value: {pattern: '^(?!\.\.?$)[^/\\:]+$'}
+  layout.directories.unitscb:
+    kind: layout
+    area: paths
+    games: [kingdoms]
+    summary: "Crusades Balance unit definition directory renamed."
+    ownership: all-machines
+    scope: sim
+    key: directories.unitscb
+    value: {type: string, max-length: 32, pattern: '^(?!\.\.?$)[^/\\:]+$', baseline: unitscb, scope: sim}
+  layout.directories.canbuild:
+    kind: layout
+    area: paths
+    games: [kingdoms]
+    summary: "Build menu directory renamed."
+    ownership: all-machines
+    scope: sim
+    key: directories.canbuild
+    value: {type: string, max-length: 32, pattern: '^(?!\.\.?$)[^/\\:]+$', baseline: canbuild, scope: sim}
   layout.directories.ai:
     kind: layout
     area: paths
@@ -236,6 +269,18 @@ entries:
     constraints: [min <= default, default <= max]
     presets:
       baseline: {default: 250, min: 20, max: 500, limits-screen-fallback: 101}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The units a player may have: the number a battle starts with, and the least and most a player or a mod may choose."
+      mutator: null
+      shorthand: default
+      params:
+        default: {min: 20, max: 500, baseline: 150, default: 150, setting: {registry: FavoriteUnitsPerPlayer}}
+        min: {min: 20, max: 500, baseline: 20, default: 20}
+        max: {min: 20, max: 500, baseline: 500, default: 500}
+        limits-screen-fallback: null
+      presets:
+        baseline: {default: 150, min: 20, max: 500}
   limits.unit-types:
     kind: limit
     area: limits
@@ -269,6 +314,13 @@ entries:
       nodes: {type: int, min: 1, max: 10000000, unit: nodes, baseline: 1333, default: 66650, adjustable: install, scope: sim, setting: {ini: Preferences/AISearchMapEntries}}
     presets:
       baseline: {nodes: 1333}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "Path search work every tick, shared by all players' units."
+      params:
+        nodes: {baseline: 12000, default: 120000, adjustable: fixed, setting: null}
+      presets:
+        baseline: {nodes: 12000}
   limits.model-composite:
     kind: limit
     area: limits
@@ -292,6 +344,15 @@ entries:
       overflow: {type: enum, values: [truncate, dynamic], baseline: truncate, default: truncate, adjustable: fixed, scope: sim}
     presets:
       baseline: {copy: 30, overflow: truncate}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The entries each builder's menu holds."
+      shorthand: count
+      params:
+        copy: null
+        overflow: null
+        count: {type: int, min: 1, max: 32, unit: entries, baseline: 32, default: 32, adjustable: fixed, scope: sim}
+      presets: null
   limits.category-mask-types:
     kind: limit
     area: limits
@@ -336,6 +397,7 @@ entries:
       cells: {type: int, min: 1280, max: 2040, unit: attribute cells, baseline: 1280, default: 2040, adjustable: fixed, scope: sim}
     presets:
       baseline: {cells: 1280}
+    games: [totala, kingdoms]
 
   # ---- script extensions (profile block script-extensions)
   unit.kills-x100:
@@ -458,6 +520,17 @@ entries:
     file: weapon
     standard-key: notoverwater
     value: {type: int, min: 0, max: 2147483647, absent: 0}
+  weapons.reload-bar:
+    kind: data-key
+    area: weapons
+    visual: true
+    summary: "Weapon TDF key reloadbar=1: the player's own units show how far the weapon has reloaded, in a bar under the health bar."
+    ownership: local-view
+    scope: view
+    file: weapon
+    standard-key: reloadbar
+    value: {type: int, min: 0, max: 2147483647, absent: 0}
+    requires: ui.reload-bars
   intel.nanoframe-sight:
     kind: data-key
     area: intel
@@ -486,6 +559,36 @@ entries:
     file: unit
     standard-key: TransportedSelfDestructAs
     value: {type: string, absent: ""}
+  units.max-mana:
+    kind: data-key
+    area: units
+    games: [kingdoms]
+    summary: "FBI key MaxMana: the mana a unit of this type can hold."
+    ownership: all-machines
+    scope: sim
+    file: unit
+    standard-key: MaxMana
+    value: {type: decimal}
+  units.mana-recharge-rate:
+    kind: data-key
+    area: units
+    games: [kingdoms]
+    summary: "FBI key ManaRechargeRate: how fast a unit of this type gets its own mana back."
+    ownership: all-machines
+    scope: sim
+    file: unit
+    standard-key: ManaRechargeRate
+    value: {type: decimal}
+  weapons.mana-per-shot:
+    kind: data-key
+    area: weapons
+    games: [kingdoms]
+    summary: "FBI key ManaPerShot of a weapon's section: the mana one shot takes from the unit."
+    ownership: all-machines
+    scope: sim
+    file: weapon
+    standard-key: ManaPerShot
+    value: {type: decimal}
   veterancy.thresholds:
     kind: data-key
     area: veterancy
@@ -577,6 +680,14 @@ entries:
       reclaim: {type: list<decimal>, min: 0, max: 100, length: 3, unit: x income, baseline: [0.5, 0.7, 1.0], default: [0.5, 1.0, 4.0], adjustable: fixed, scope: sim}
     presets:
       baseline: {production: [0.5, 0.7, 1.0], reclaim: [0.5, 0.7, 1.0]}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "What the computer player's mana income is multiplied by."
+      params:
+        production: {baseline: [1.0, 1.0, 1.0], default: [2.0, 2.0, 2.0]}
+        reclaim: null
+      presets:
+        baseline: {production: [1.0, 1.0, 1.0]}
   ai.difficulty-names:
     kind: hack
     title: Difficulty Names
@@ -625,6 +736,13 @@ entries:
       builders: {type: int, min: 0, max: 1500, unit: builders, baseline: 5, default: 10, adjustable: fixed, scope: sim}
     presets:
       baseline: {builders: 5}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The computer player's monarch stops building once the player owns this many builders."
+      params:
+        builders: {baseline: 1500, default: 10}
+      presets:
+        baseline: {builders: 1500}
   ai.commander-keeps-orders-when-damaged:
     kind: hack
     title: Commander Keeps Orders When Hit
@@ -634,6 +752,9 @@ entries:
     ownership: owner-only
     scope: sim
     params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The computer player's monarch goes on with its orders when it is hit, instead of dropping them to heal or fall back."
   ai.attack-wave-size:
     kind: hack
     title: Attack Wave Size
@@ -647,6 +768,13 @@ entries:
       units: {type: int, min: 1, max: 1500, unit: units, baseline: 6, default: 10, adjustable: fixed, scope: sim}
     presets:
       baseline: {units: 6}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The computer player's attack waves hold at least this many units of a class, whatever number it drew."
+      params:
+        units: {baseline: 1, default: 10}
+      presets:
+        baseline: {units: 1}
   ai.patrol-group-size:
     kind: hack
     title: Patrol Group Size
@@ -660,6 +788,13 @@ entries:
       units: {type: int, min: 1, max: 1500, unit: units, baseline: 5, default: 15, adjustable: fixed, scope: sim}
     presets:
       baseline: {units: 5}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The computer player's flyers set off across the map only once there are this many of them."
+      params:
+        units: {baseline: 1, default: 5}
+      presets:
+        baseline: {units: 1}
   ai.patrol-null-enemy-skip:
     kind: hack
     title: Patrol Edge Fallback
@@ -682,6 +817,16 @@ entries:
       rules: {type: enum, values: [base, role-squads], baseline: base, default: role-squads, adjustable: fixed, scope: sim}
     presets:
       baseline: {rules: base}
+  ai.unit-limit-reuses-slots:
+    kind: hack
+    title: Computer Players Reuse Slots
+    implemented: true
+    area: ai
+    summary: "A player at the unit limit builds again as units die, whichever player it is and whatever order the places are given in."
+    ownership: owner-only
+    scope: sim
+    off: "Every player's new units take the places of dead ones either way."
+    params: {}
   ai.nearest-enemy-filter:
     kind: hack
     title: Ignore Submerged Targets
@@ -721,6 +866,9 @@ entries:
       states: {type: set<enum>, values: [nanolathe, help-build, capture, reclaim-unit, repair], baseline: [], default: [nanolathe], adjustable: fixed, scope: sim}
     presets:
       baseline: {states: []}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "A builder's weapons go on choosing their own targets while it builds, helps to build or repairs, instead of being held."
   orders.repairing-state-target-activity:
     kind: hack
     title: Repair Finish Check
@@ -762,6 +910,13 @@ entries:
       retry-limit: {type: int, min: 1, max: 1000, unit: attempts, baseline: 10, default: 20, adjustable: fixed, scope: sim}
     presets:
       baseline: {place-over-own-units: false, kickout: false, retry-limit: 10}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The local player may place buildings over their own units; a builder whose site is blocked orders the player's idle units off it; it waits up to 60 times instead of 30."
+      params:
+        retry-limit: {max: 900, baseline: 30, default: 60}
+      presets:
+        baseline: {place-over-own-units: false, kickout: false, retry-limit: 30}
   orders.con-patrol-guard-options:
     kind: hack
     title: Builder Patrol and Guard Options
@@ -780,12 +935,46 @@ entries:
       guard-hook: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {patrol-hold-position: both, patrol-maneuver: both, patrol-roam: both, guard-hold-position: base, guard-maneuver: base, guard-roam: base, guard-hook: false}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "What a patrolling builder looks for under each standing move order: features to clear, units to repair and help, or both. In 4.0BB it repairs and helps, and clears nothing."
+      params:
+        patrol-hold-position: {baseline: assist-only, default: both}
+        patrol-maneuver: {baseline: assist-only, default: both}
+        patrol-roam: {baseline: assist-only, default: both}
+        guard-hold-position: null
+        guard-maneuver: null
+        guard-roam: null
+        guard-hook: null
+      presets:
+        baseline: {patrol-hold-position: assist-only, patrol-maneuver: assist-only, patrol-roam: assist-only}
   orders.ground-guards-aircraft:
     kind: hack
     title: Ground Units Guard Aircraft
     implemented: true
     area: orders
     summary: "The Guard command lets a ground unit guard an aircraft, following it and helping with what it builds or repairs (3.1c drops the order); a Move command or a right click on an aircraft moves there instead of guarding it."
+    ownership: all-machines
+    scope: sim
+    params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The Guard command lets a unit on the ground guard a flyer, following it and helping with what it builds or repairs (4.0BB refuses the order); a Move command or a click on a flyer moves there instead of guarding it."
+  orders.guard-respects-stances:
+    kind: hack
+    title: Guards Obey Standing Orders
+    implemented: true
+    area: orders
+    summary: "A unit that guards another answers the attacker of the unit it guards by its own standing orders: on Hold Fire not at all, on Hold Position by aiming only the weapons that reach, on Maneuver by a chase leashed to the guarded unit, on Roam as 3.1c does."
+    ownership: owner-only
+    scope: sim
+    params: {}
+  orders.guard-stale-attacker:
+    kind: hack
+    title: Guards Forget Dead Attackers
+    implemented: true
+    area: orders
+    summary: "When a unit dies, every unit that remembers it as its last attacker forgets it, and a guard answers only an attacker that is alive, so it no longer goes after an unrelated unit built in the dead attacker's place."
     ownership: all-machines
     scope: sim
     params: {}
@@ -798,6 +987,9 @@ entries:
     ownership: all-machines
     scope: sim
     params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "A click selects the player's own unit-building structure while it is still being built, and it takes builds and move orders, which it carries out once it is finished (4.0BB: an unfinished unit cannot be selected)."
   orders.factory-repeat:
     kind: hack
     title: Factory Repeat
@@ -810,6 +1002,9 @@ entries:
     actions:
       - order.factory-repeat
       - order.factory-pause
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "A building that makes units can repeat them, putting each finished unit back on its queue ahead of its rally orders, and pause, holding the unit it has started (4.0BB builds the queue once and does not hold a building)."
   orders.patrol-reclaim-thresholds:
     kind: hack
     title: Patrol Reclaim Thresholds
@@ -821,6 +1016,31 @@ entries:
     params:
       metal-percent: {type: int, min: 0, max: 100, unit: percent, baseline: 20, default: 20, adjustable: fixed, scope: sim}
       energy-percent: {type: int, min: 0, max: 100, unit: percent, baseline: 20, default: 20, adjustable: fixed, scope: sim}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The share of the mana pool below which a patrolling builder saves mana: it stops repairing, and clears features when Builder Patrol and Guard Options lets it."
+      params:
+        metal-percent: null
+        energy-percent: null
+        mana-percent: {type: int, min: 0, max: 100, unit: percent, baseline: 0, default: 20, adjustable: fixed, scope: sim}
+  pathing.tadr:
+    kind: hack
+    title: TADR Pathing
+    implemented: true
+    area: pathing
+    summary: "Ground path searches are served for up to 64 waiting units a tick in place of the shared node budget; a search pays for the routes the player's other units have booked, most of all against them, reads its own standing unit as absent, and its route is straightened before its first 20 corners are kept."
+    ownership: owner-only
+    scope: sim
+    params: {}
+  orders.group-transport:
+    kind: hack
+    title: Group Transport Orders
+    implemented: true
+    area: orders
+    summary: "With two or more transports selected, each Load click goes to the nearest transport with room and no unit yet, and each Unload click to one loaded transport in the order they picked up, instead of every click going to all of them."
+    ownership: owner-only
+    scope: sim
+    params: {}
   air.no-repair-retreat-flag:
     kind: hack
     title: No Repair Retreat
@@ -843,6 +1063,9 @@ entries:
     ownership: owner-only
     scope: sim
     params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "A flyer on Hold Position that guards a unit stays with it, instead of going after enemies that come near."
   air.gunships-hover-to-strafe:
     kind: hack
     title: Gunships Hover to Strafe
@@ -869,6 +1092,45 @@ entries:
       margin-cells: {type: int, min: 0, max: 256, unit: map cells, baseline: 0, default: 32, adjustable: fixed, scope: sim}
     presets:
       baseline: {margin-cells: 0}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "Aircraft up to this many map cells past the map's edge are seen as the nearest cell on the map is, and shots and blasts that reach them hurt them."
+  transport.single-pickup-claim:
+    kind: hack
+    title: Single Pickup Claim
+    implemented: true
+    area: transport
+    summary: "An air transport gives up loading a unit once another transport carries it, and the other transports on their way to it are told at once; in 3.1c it can hang over the unit or take it from the first transport."
+    ownership: owner-only
+    scope: sim
+    params: {}
+  transport.projected-capacity:
+    kind: hack
+    title: Projected Transport Capacity
+    implemented: true
+    area: transport
+    summary: "A Load queued with Shift counts the cargo the transport will hold at the end of its queue instead of what it holds now, and a ground transport already full refuses a pickup when it reaches it."
+    ownership: owner-only
+    scope: sim
+    params: {}
+  transport.hover-on-stop:
+    kind: hack
+    title: Loaded Transports Hover on Stop
+    implemented: true
+    area: transport
+    summary: "Stop no longer lands an air transport that carries a unit; it hovers where it is."
+    ownership: owner-only
+    scope: sim
+    params: {}
+  transport.unload-level:
+    kind: hack
+    title: Level Unloading
+    implemented: true
+    area: transport
+    summary: "A unit set down on the ground or the sea drops the pitch and roll it had from its transport; in 3.1c an upright or floating unit keeps the tilt."
+    ownership: all-machines
+    scope: sim
+    params: {}
   weapons.retarget-out-of-range:
     kind: hack
     title: Retarget Out of Range
@@ -878,6 +1140,9 @@ entries:
     ownership: owner-only
     scope: sim
     params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "A weapon whose target has moved out of range looks for one it can reach, instead of keeping the first."
   weapons.high-arc-ballistic:
     kind: hack
     title: High-Arc Ballistics
@@ -922,12 +1187,24 @@ entries:
       extra-per-cell: {type: int, min: 0, max: 64, unit: aircraft, baseline: 0, default: 6, adjustable: fixed, scope: sim}
     presets:
       baseline: {extra-per-cell: 0}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "A blast also reaches this many more aircraft over each map cell than the one the map keeps there, and never hits one unit twice."
   weapons.circular-interceptor-coverage:
     kind: hack
     title: Circular Interceptor Coverage
     implemented: true
     area: weapons
     summary: "An interceptor covers a circle of its coverage radius (3.1c: a square of that half-width), and the minimap's ring is drawn at the whole radius (3.1c: 512 less)."
+    ownership: all-machines
+    scope: sim
+    params: {}
+  weapons.allied-pass-through:
+    kind: hack
+    title: Shots Pass Through Allies
+    implemented: true
+    area: weapons
+    summary: "A shot flies through the units of every player its owner is allied with at that moment, as it does through its owner's own units, instead of exploding on them. A blast still hurts them."
     ownership: all-machines
     scope: sim
     params: {}
@@ -944,6 +1221,13 @@ entries:
       explosions: {type: int, min: 300, max: 3000, unit: explosions, baseline: 300, default: 3000, adjustable: fixed, scope: sim}
     presets:
       baseline: {shots: 300, explosions: 300}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "Shots that may be in flight at once, all players together: 300 in 4.0BB, up to 32,767. A weapon that finds no room does not fire."
+      params:
+        explosions: null
+      presets:
+        baseline: {shots: 300}
   repair.rate:
     kind: hack
     title: Repair Rate
@@ -957,6 +1241,13 @@ entries:
       mode: {type: enum, values: [clamp-max-1, clamp-min-1, exact-remainder], baseline: clamp-max-1, default: exact-remainder, adjustable: fixed, scope: sim}
     presets:
       baseline: {mode: clamp-max-1}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The least or the most health one repair step gives back; without it a step gives back its exact part of the unit's health, fractions carried."
+      params:
+        mode: {baseline: exact-remainder, default: clamp-min-1}
+      presets:
+        baseline: {mode: exact-remainder}
   repair.healtime-self-heal:
     kind: hack
     title: Self-Repair by Heal Time
@@ -971,6 +1262,13 @@ entries:
       work-multiplier: {type: int, min: 1, max: 64, unit: x work, baseline: 1, default: 4, adjustable: fixed, scope: sim}
     presets:
       baseline: {skip-under-construction: false, cadence: every-8-ticks, work-multiplier: 1}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "Self-repair uses HealTime's low bits as the tick mask and 4× the work of each step."
+      params:
+        skip-under-construction: null
+      presets:
+        baseline: {cadence: every-8-ticks, work-multiplier: 1}
   repair.heal-per-second:
     kind: hack
     title: Self-Repair by Hit Points
@@ -981,6 +1279,9 @@ entries:
     scope: sim
     params:
       scaled-by-armour: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "HealTime is the health a unit gets back each second, for no mana, with the fraction carried from tick to tick; units under construction do not mend."
   repair.speed:
     kind: hack
     title: Repair Speed
@@ -994,6 +1295,9 @@ entries:
       multiplier: {type: int, min: 1, max: 64, unit: x heal, baseline: 1, default: 3, adjustable: fixed, scope: sim}
     presets:
       baseline: {multiplier: 1}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "A builder's repair step heals this many times as much for the same mana; units that mend themselves keep their own pace."
   veterancy.model:
     kind: hack
     title: Veterancy Model
@@ -1016,6 +1320,42 @@ entries:
       capture-level: {type: enum, values: [kills-div-5, extended], baseline: kills-div-5, default: extended, adjustable: fixed, scope: sim}
     presets:
       baseline: {level-source: kills-div-5, default-thresholds: [5, 10, 15, 20, 25], damage-taken-per-level: 4, damage-dealt-per-level: 6, reload-per-level: 6, damage-taken-cap: 5, damage-dealt-cap: 5, reload-cap: 5, lead-after: kills-gt-5, accuracy-rate-default: 12, capture-level: kills-div-5}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "How much each veteran level adds to a unit's attack and armour, and how many levels count."
+      params:
+        level-source: null
+        default-thresholds: null
+        damage-taken-per-level: {min: 0, max: 100, baseline: 10, default: 10}
+        damage-dealt-per-level: {baseline: 10, default: 10}
+        reload-per-level: null
+        damage-taken-cap: {min: 0, max: 15, baseline: 10, default: 15}
+        damage-dealt-cap: {min: 0, max: 15, baseline: 10, default: 15}
+        reload-cap: null
+        lead-after: null
+        accuracy-rate-default: null
+        capture-level: null
+      presets:
+        baseline: {damage-taken-per-level: 10, damage-dealt-per-level: 10, damage-taken-cap: 10, damage-dealt-cap: 10}
+  scripts.clear-statics:
+    kind: hack
+    title: Script Variables Start at Zero
+    implemented: true
+    area: scripts
+    summary: "A new unit's script variables start at zero."
+    ownership: all-machines
+    scope: sim
+    off: "A new unit's script variables start at zero either way."
+    params: {}
+  scripts.hardened-interpreter:
+    kind: hack
+    title: Hardened Unit Scripts
+    implemented: true
+    area: scripts
+    summary: "A unit script that would reach outside its unit, never waits or divides by zero no longer ends the game: the thread stops, or the division gives 1000. A unit type whose script file is missing or malformed cannot be built, and the chat names it."
+    ownership: all-machines
+    scope: sim
+    params: {}
   economy.deterministic-wind:
     kind: hack
     title: Deterministic Wind
@@ -1038,6 +1378,9 @@ entries:
     ownership: owner-only
     scope: sim
     params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "Mana received from an ally is left out of the mana a player is said to have produced (statistics only; the mana itself is unchanged)."
   intel.allied-los-sharing:
     kind: hack
     title: Allied Line of Sight
@@ -1071,7 +1414,10 @@ entries:
     title: Team Start Positions
     implemented: true
     area: setup
+    games: [totala, kingdoms]
     summary: "Start positions come from, in order: external-lobby shared memory TADemo-StartPositions, team numbers/alliances (team-mates adjacent, solitary local AIs last), sequential; an AI is moved to the last position on neutral-spawn maps."
+    kingdoms:
+      summary: "Team-mates start at every n-th start position, n being the number of teams (4.0BB: in seat order, or shuffled)."
     ownership: host
     scope: sim
     shorthand: mode
@@ -1079,6 +1425,18 @@ entries:
       mode: {type: enum, values: [base, team-adjacent], baseline: base, default: team-adjacent, adjustable: fixed, scope: sim}
     presets:
       baseline: {mode: base}
+  setup.unit-set:
+    kind: hack
+    title: Unit Set
+    implemented: false
+    area: setup
+    games: [kingdoms]
+    summary: "Selects standard or Crusades Balance unit definitions."
+    ownership: all-machines
+    scope: sim
+    shorthand: set
+    params:
+      set: {type: enum, values: [standard, crusades], baseline: standard, default: crusades, adjustable: match, scope: sim}
   setup.enhanced-mode:
     kind: hack
     title: Enhanced Mode
@@ -1138,7 +1496,10 @@ entries:
     title: AI Player Names
     implemented: true
     area: setup
+    games: [totala, kingdoms]
     summary: "AI player names become \"AI:<local player name> <slot>\" (truncated to 16 characters) instead of \"AI:<name>\"."
+    kingdoms:
+      summary: "Computer players are named after the player who seats them and their seat, such as \"AI:Steve 3\", cut to 16 characters (4.0BB: names from a list)."
     ownership: owner-only
     scope: sim
     shorthand: format
@@ -1170,6 +1531,9 @@ entries:
       available: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {available: false}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "Opt-in .base (the host offers every player a base), .dobase (builds five finished buildings of the player's side around the monarch) and .baseoff."
   teams.team-number-alliances:
     kind: hack
     title: Team Number Alliances
@@ -1195,7 +1559,10 @@ entries:
     title: Alliance Menu Everywhere
     implemented: true
     area: teams
+    games: [totala, kingdoms]
     summary: "Tab opens the ALLIES/SHARE/CONTROL menu in every game type and ALLIES is never disabled, so players can ally or unally AIs outside multiplayer."
+    kingdoms:
+      summary: "Diplomacy opens in a skirmish too, where units, mana and sight can be shared with allied computer players (4.0BB: in network battles alone)."
     ownership: owner-only
     scope: sim
     params: {}
@@ -1213,6 +1580,9 @@ entries:
       window-ticks: {type: int, min: 1, max: 30000, unit: ticks, baseline: 900, default: 900, adjustable: fixed, scope: sim}
       immediate-max: {type: int, min: 0, max: 1500, unit: structures, baseline: 10, default: 10, adjustable: fixed, scope: sim}
       defer-ticks: {type: int, min: 1, max: 30000, unit: ticks, baseline: 900, default: 900, adjustable: fixed, scope: sim}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "Structures shared from the alliance menu are batched; if structures shared in the last window plus the batch exceed the limit, the batch waits."
   sharing.take-requires-live-commander:
     kind: hack
     title: Take Waits for Commander Deaths
@@ -1222,6 +1592,9 @@ entries:
     ownership: owner-only
     scope: sim
     params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: ".take and .takecmd are refused while another player's monarch is in the world with no health left."
   sharing.recorder-take-give:
     kind: hack
     title: Take and Give Commands
@@ -1234,6 +1607,9 @@ entries:
       available: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {available: false}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "Opt-in chat commands: .give <names> lets players take your units, .stopgive withdraws it; .take and .takecmd hand you the units of an ally who has been silent for 30 seconds or more."
   sharing.take-election:
     kind: hack
     title: Take-Over Election
@@ -1245,6 +1621,28 @@ entries:
     shorthand: settle-ticks
     params:
       settle-ticks: {type: int, min: 1, max: 300, unit: ticks, baseline: 45, default: 45, adjustable: fixed, scope: sim}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "A typed .take waits; when the time is up, the first seat among those who asked takes the units, and the others are told who does. Needs sharing.recorder-take-give."
+  sharing.take-current-health:
+    kind: hack
+    title: Take Keeps Current Health
+    implemented: true
+    area: sharing
+    requires: sharing.recorder-take-give
+    summary: "A unit taken over from a silent player arrives with the health it has now, worked out from what this machine shows and the damage it has seen, not with the health of the player's last full report of it; a unit reported finished since then is taken too."
+    ownership: all-machines
+    scope: sim
+    params: {}
+  sharing.keep-unit-states:
+    kind: hack
+    title: Shared Units Keep Their Settings
+    implemented: true
+    area: sharing
+    summary: "A unit given to another player keeps its fire and move orders, whether it is switched on and whether it is cloaked; a captured unit still loses its orders."
+    ownership: all-machines
+    scope: sim
+    params: {}
   sharing.even-auto-share:
     kind: hack
     title: Even Automatic Sharing
@@ -1263,19 +1661,32 @@ entries:
     ownership: owner-only
     scope: sim
     params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The chat command +givemana <player> <amount> also takes an ally by name or by the start of a name, and says what was given or why nothing was."
+  sharing.percent-thresholds:
+    kind: hack
+    title: Share Thresholds in Percent
+    implemented: true
+    area: sharing
+    summary: "+setsharemetal and +setshareenergy take a percentage of storage and keep to it as the storage grows, and the share dialog's threshold sliders run from 0% to 100%."
+    ownership: owner-only
+    scope: sim
+    params: {}
   units.id-reuse-delay:
     kind: hack
     title: Unit Slot Reuse Delay
     implemented: true
     area: units
-    summary: "A dead unit's slot is not reused by local allocation until the delay in ticks has passed since its death."
+    summary: "A dead unit's slot is not reused by local allocation until the delay in ticks has passed since its death. With round-robin, places never used go first, then the one free longest."
     ownership: owner-only
     scope: sim
     shorthand: ticks
     params:
       ticks: {type: int, min: 0, max: 30000, unit: ticks, baseline: 0, default: 150, adjustable: fixed, scope: sim}
+      round-robin: {type: bool, baseline: false, default: false, adjustable: fixed, scope: sim, late: true}
     presets:
-      baseline: {ticks: 0}
+      baseline: {ticks: 0, round-robin: false}
   units.ignore-null-death-record:
     kind: hack
     title: Ignore Unit 0 Deaths
@@ -1355,6 +1766,9 @@ entries:
     ownership: all-machines
     scope: sim
     params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The remains of a unit that dies above dry ground fall to it, instead of staying in the air where the unit died."
   units.lower-index-keeps-cell:
     kind: hack
     title: Lower Unit Keeps Its Cell
@@ -1396,6 +1810,13 @@ entries:
       amount: {type: decimal, min: 0, max: 1000000000000000.0, unit: metal and energy, baseline: 1000, default: 4294967296000, adjustable: fixed, scope: sim}
     presets:
       baseline: {amount: 1000}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "+ATM gives a set amount of mana instead of filling the store."
+      params:
+        amount: {unit: mana, baseline: 1000000000000000.0, default: 1000}
+      presets:
+        baseline: {amount: 1000000000000000.0}
   console.key-remaps:
     kind: hack
     title: Key Remaps
@@ -1455,7 +1876,10 @@ entries:
     title: Vote to Remove Players
     implemented: true
     area: network
+    games: [totala, kingdoms]
     summary: "The host's single reject/timeout dialog becomes a vote: a timed-out player, or one someone asks to reject, is removed on a majority of yes votes (teammate consent where applicable)."
+    kingdoms:
+      summary: "A player who stops answering, or one someone asks to remove, is put to a vote of every person in the battle (4.0BB: the others' machines count down and remove a player who stopped answering)."
     ownership: all-machines + host
     scope: sim
     params:
@@ -1496,6 +1920,24 @@ entries:
     ownership: all-machines
     scope: sim
     params: {}
+  network.version-reports:
+    kind: hack
+    title: Version Reports
+    implemented: true
+    area: network
+    summary: "Report requests 3 to 7 of the chat extension channel (sub-id 0x2b) are answered in the battle room and in the game, each kind at most once a second; the archive's request names the revision archive with its CRC-32. The room commands .tdreport, .gp3report, .tpreport, .exereport and .crcreport say this machine's line and ask the others for theirs. Needs network.chat-extension-channel."
+    ownership: local-view
+    scope: view
+    params: {}
+  network.identity-digest:
+    kind: hack
+    title: Unit Identity Digest
+    implemented: true
+    area: network
+    summary: "Every 150 ticks each machine digests which units every player has, and broadcasts its own human player's digest on the chat extension channel (sub-id 0x31); receivers compare it with theirs of the same tick and log a difference. Needs network.chat-extension-channel."
+    ownership: all-machines
+    scope: sim
+    params: {}
   network.packet-encryption:
     kind: hack
     title: Packet Encryption
@@ -1529,7 +1971,10 @@ entries:
     title: Host Stays as Watcher
     implemented: true
     area: network
+    games: [totala, kingdoms]
     summary: "A defeated host is kept in watch mode (with a message) instead of the exit prompt, so the session survives the host's defeat."
+    kingdoms:
+      summary: "A defeated host is told that they stay as a watcher, so that the battle goes on for the others (4.0BB: asked whether to watch, and told to stay only while their machine runs computer players)."
     ownership: host
     scope: sim
     params: {}
@@ -1561,6 +2006,24 @@ entries:
       compress-files: {type: bool, baseline: true, default: true, adjustable: fixed, scope: view}
       cheat-notices: {type: bool, baseline: true, default: true, adjustable: fixed, scope: view}
       weapon-id-patch: {type: bool, baseline: false, default: false, adjustable: install, scope: sim, setting: {ini: Preferences/MultiGameWeapon}}
+  recorder.outdated-recorder-notice:
+    kind: hack
+    title: Outdated Recorder Notice
+    implemented: true
+    area: recorder
+    summary: "A peer's cheat mask with bit 0x02, which only outdated recorders set, is announced as an outdated recorder; the other bits still read as cheats. Needs recorder.ta-demo-recorder."
+    ownership: local-view
+    scope: view
+    params: {}
+  recorder.replay-starting-teams:
+    kind: hack
+    title: Replay Starting Teams
+    implemented: true
+    area: recorder
+    summary: "Players of a recording whose starting teams (0x24 in their status datagrams, 0 to 4) are equal are allied both ways as the replay starts, all ten players included."
+    ownership: local-view
+    scope: view
+    params: {}
   recorder.ten-player-replay:
     kind: hack
     title: Ten-Player Replay
@@ -1581,13 +2044,22 @@ entries:
     title: Megamap
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
     summary: "Full-screen strategic map (megamap) with category icons, sensor rings and megamap picking, optionally re-rendering the built-in minimap."
+    kingdoms:
+      summary: "The full map drawn from the map's ground, with radar rings, orders and shots over its units, opened by the mouse wheel; optionally the same picture in the small map."
+      params:
+        ring-minimums: null
+        icon-categories: null
+        dot-colours: null
+        under-attack-flash: null
     ownership: local-view
     scope: view
     params:
       enhanced-minimap: {type: bool, baseline: false, default: true, adjustable: fixed, scope: view}
       dither: {type: bool, baseline: false, default: false, adjustable: fixed, scope: view}
+      dither-diffusion: {type: bool, baseline: false, default: false, adjustable: fixed, scope: view, late: true}
       feature-blobs: {type: bool, baseline: false, default: true, adjustable: fixed, scope: view}
       ring-minimums: {type: list<int>, min: 0, max: 65535, length: 5, unit: pixels, baseline: [0, 0, 0, 0, 512], default: [128, 128, 64, 64, 512], adjustable: fixed, scope: view}
       icon-categories: {type: int, min: 0, max: 128, unit: categories, baseline: 0, default: 9, adjustable: fixed, scope: view}
@@ -1604,8 +2076,11 @@ entries:
     title: Whiteboard
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
     summary: "Allied whiteboard: lines, dots, text markers, erase, jump to newest marker; carried by the recorder protocol; received text markers echoed to chat."
+    kingdoms:
+      summary: "Allied whiteboard: lines, dots, text markers, erase, jump to newest marker; sent to allies whose machines show it; received markers echoed to chat."
     ownership: local-view
     scope: view
     params: {}
@@ -1624,21 +2099,59 @@ entries:
     implemented: true
     area: ui
     visual: true
-    summary: "Allied/spectator resource panel, clock/wind/tidal line, and spectator view switching and camera lock-on (watchers and replays only)."
+    summary: "Allied/spectator resource panel, clock/wind/tidal line, and spectator view switching and camera lock-on (watchers and replays only), optionally with requested rates and storage, allied computer players, and a replay's totals."
     ownership: local-view
     scope: view
-    params: {}
+    params:
+      style: {type: enum, values: [classic, enhanced], baseline: classic, default: classic, adjustable: install, scope: view, late: true}
+      allied-computers: {type: bool, baseline: false, default: false, adjustable: fixed, scope: view, late: true}
+      replay-totals: {type: bool, baseline: false, default: false, adjustable: install, scope: view, late: true}
+    presets:
+      baseline: {style: classic, allied-computers: false, replay-totals: false}
     actions:
       - game.resource-panel
       - watch.player-view
       - watch.lock-view
+  ui.allied-build-queues:
+    kind: hack
+    title: Allied Build Queues
+    implemented: true
+    area: ui
+    visual: true
+    summary: "While the order-queue modifier is held with a builder in view, the buildings allied players have queued are outlined in purple."
+    ownership: local-view
+    scope: view
+    params: {}
+  ui.remote-health-sync:
+    kind: hack
+    title: Remote Health Display
+    implemented: true
+    area: ui
+    visual: true
+    summary: "Each machine tells the players who see its units how their health changes by repair and how far their building is, on the chat extension channel (sub-id 0x41); receivers show it and leave the match as it is."
+    ownership: local-view
+    scope: view
+    params: {}
+  ui.remote-transport-animation:
+    kind: hack
+    title: Remote Transport Animation
+    implemented: false
+    area: ui
+    visual: true
+    summary: "Transports that other machines run show their pickup and drop animations, with the cargo riding the arm, and cargo they set down stands in its place at once."
+    ownership: local-view
+    scope: view
+    params: {}
   ui.camera-sharing:
     kind: hack
     title: Camera Sharing
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
     summary: Ally camera rectangles on the minimap (.sharemappos) and spectator lock-on (.lockon).
+    kingdoms:
+      summary: "Your minimap shows a frame where each ally who shares the camera looks; .sharemappos stops or resumes your own (4.0BB: nothing is shared)."
     ownership: local-view
     scope: view
     params: {}
@@ -1647,8 +2160,11 @@ entries:
     title: Allied Unit Display
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
     summary: "Minimap draws units of players who ally the viewer; the info panel shows order target, health (including allied commanders) and kills for allied units."
+    kingdoms:
+      summary: "The unit panel shows the order and the target of a unit whose owner allies you, as it does of your own (4.0BB: of your own alone)."
     ownership: local-view
     scope: view
     params: {}
@@ -1657,12 +2173,17 @@ entries:
     title: Selection Shortcuts
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
-    summary: "Double-click selects same type on screen, CTRL+S/B/F variants, W/B/Y drag filters, CTRL ±100 queue step, and optionally a same-type selection that works past type index 512."
+    summary: "Double-click selects same type on screen, CTRL+S/B/F variants, W/B/Y drag filters, CTRL ±100 queue step, and optionally a same-type selection that works past type index 512 and an unfinished factory that stays selected only on its own."
+    kingdoms:
+      summary: "Ctrl+B and Ctrl+F select the next idle builder and the next idle building that builds, and centre on it (4.0BB: they do what its key table says)."
+      params: {same-type-bitset-fix: null, unfinished-alone: null}
     ownership: local-view
     scope: view
     params:
       same-type-bitset-fix: {type: bool, baseline: false, default: true, adjustable: fixed, scope: view}
+      unfinished-alone: {type: bool, baseline: false, default: false, adjustable: fixed, scope: view, late: true}
     actions:
       - pointer.select-type-on-screen
       - build.hundred-modifier
@@ -1687,6 +2208,13 @@ entries:
       - build.spacing-up
       - build.spacing-down
       - build.snap-override
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "With the line key held, two clicks lay a row of buildings and one click a ring of them round a unit (4.0BB places one building with each click)."
+      actions:
+        - build.line
+        - build.spacing-up
+        - build.spacing-down
   ui.grid-build:
     kind: hack
     title: Grid Build
@@ -1700,6 +2228,9 @@ entries:
     actions:
       - build.line
       - build.snap-override
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "With the build tools' line key held, Alt lays a grid of at most 999 buildings between the first click and the pointer, row by row and back; the click that gives it ends the tool."
   ui.move-formations:
     kind: hack
     title: Drawn Move Formations
@@ -1712,12 +2243,18 @@ entries:
     params: {}
     actions:
       - build.snap-override
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "With two or more movable units selected, Alt and a drag of the button that gives a move draws a line; the units spread evenly along it when the button comes up."
   ui.player-mute:
     kind: hack
     title: Player Mute
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     summary: "The chat lines .mute and .unmute hide a player's chat, pings or whiteboard drawings on this machine; they are not sent."
+    kingdoms:
+      summary: "The typed lines .mute and .unmute hide a player's chat or whiteboard drawings on this machine; they are not sent (4.0BB: no such lines)."
     ownership: local-view
     scope: view
     params: {}
@@ -1750,6 +2287,15 @@ entries:
       baseline: {mex-default: 0, mex-max: 0, wreck-default: 0, wreck-max: 0}
     actions:
       - build.snap-override
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "A building that needs a sacred stone, such as a lodestone, moves to the nearest free one within the radius; Alt places it at the pointer."
+      params:
+        wreck-default: null
+        wreck-max: null
+      constraints: [mex-default <= mex-max]
+      presets:
+        baseline: {mex-default: 0, mex-max: 0}
   ui.build-preview:
     kind: hack
     title: Build Preview
@@ -1812,13 +2358,19 @@ entries:
     ownership: local-view
     scope: view
     params: {}
+    games: [totala, kingdoms]
+    kingdoms:
+      summary: "The unit panel ends the name of a veteran unit with \"Vet<L>\", its level from 1 to 10 (4.0BB: a medal in three steps)."
   ui.health-bar-colours:
     kind: hack
     title: Five-Colour Health Bars
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
     summary: "The health bar under a unit has five colours, changing at 80, 60, 40 and 20 percent of full health (3.1c: three, at two thirds and one third)."
+    kingdoms:
+      summary: "The health bar over a unit has five colours, changing at 80, 60, 40 and 20 percent of full health (4.0BB: three colours, changing at one third and two thirds)."
     ownership: local-view
     scope: view
     params: {}
@@ -1827,8 +2379,12 @@ entries:
     title: Unit Counters
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
     summary: "With health bars shown, the player's own units show their stockpile as \"<ready> +<queued>\" and their load as \"<carried>/<capacity>\" above the bar, and the squad number's colour can be set."
+    kingdoms:
+      summary: "With health bars shown, a transport of the player's shows the units it carries as \"<carried>/<capacity>\" above its bar (4.0BB: nothing)."
+      params: {stockpile: null, stockpile-colour: null, transport-colour: null, group-colour: null}
     ownership: local-view
     scope: view
     params:
@@ -1837,13 +2393,26 @@ entries:
       stockpile-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
       transport-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
       group-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
+  ui.reload-bars:
+    kind: hack
+    title: Reload Bars
+    implemented: true
+    area: ui
+    visual: true
+    summary: "A bar under the health bar of the player's own units shows how far a weapon marked by the weapons.reload-bar data key has reloaded; of several marked weapons, the one that takes longest."
+    ownership: local-view
+    scope: view
+    params: {}
   ui.self-destruct-countdown:
     kind: hack
     title: Self-Destruct Countdown
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
-    summary: "A unit with a self-destruct order shows the count it has left as a number above its health bar (3.1c: no number; its owner hears the count). Kingdoms has this hack too."
+    summary: "A unit with a self-destruct order shows the count it has left as a number above its health bar (3.1c: no number; its owner hears the count)."
+    kingdoms:
+      summary: "A unit with a self-destruct order shows the count it has left as a number above its health bar (4.0BB: no number)."
     ownership: local-view
     scope: view
     params: {}
@@ -1852,8 +2421,11 @@ entries:
     title: Select Commander at Start
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
-    summary: "A new battle opens with the player's commander selected (3.1c: nothing selected). In Kingdoms, which has this hack too, it is the monarch. A loaded game keeps the selection it was saved with."
+    summary: "A new battle opens with the player's commander selected (3.1c: nothing selected). A loaded game keeps the selection it was saved with."
+    kingdoms:
+      summary: "A new battle opens with the player's monarch selected (4.0BB: nothing selected). A loaded game keeps the selection it was saved with."
     ownership: local-view
     scope: view
     params: {}
@@ -1872,8 +2444,11 @@ entries:
     title: Chat Layout
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
     summary: "The message log starts at the chosen place of the battlefield, moved by an offset, shows at most a number of rows and may grow upwards; game messages may stay at the top left while the players' chat moves (3.1c: every line from the top left down)."
+    kingdoms:
+      summary: "The messages start at the chosen place of the battlefield, moved by an offset, show at most a number of rows and may grow upwards; the game's messages may stay at the top left while the players' chat moves (4.0BB: every line from the top left down)."
     ownership: local-view
     scope: view
     params:
@@ -1903,8 +2478,12 @@ entries:
     title: Team-Coloured Nanolathe
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
     summary: "Nanolathe streams and unfinished units take their owner's colour: a list of stream colours and a 16-step frame ramp for each of the ten player colours."
+    kingdoms:
+      summary: "The sparkles around a unit being built take its owner's colour (4.0BB: the colour of its side)."
+      params: {stream-1: null, stream-2: null, stream-3: null, stream-4: null, stream-5: null, stream-6: null, stream-7: null, stream-8: null, stream-9: null, stream-10: null, frame-1: null, frame-2: null, frame-3: null, frame-4: null, frame-5: null, frame-6: null, frame-7: null, frame-8: null, frame-9: null, frame-10: null}
     ownership: local-view
     scope: view
     params:
@@ -1976,8 +2555,11 @@ entries:
     title: Explosion Flash
     implemented: true
     area: ui
+    games: [totala, kingdoms]
     visual: true
     summary: "The level the mod designs explosion flashes at: full (3.1c), reduced (half the light-table row) or off. The flash is drawn at the lower of this level and the player's Explosion flash setting."
+    kingdoms:
+      summary: "The level the mod designs explosion flashes at: full (4.0BB), reduced (less white) or off. The flash is drawn at the lower of this level and the player's Explosion flash setting."
     ownership: local-view
     scope: view
     shorthand: level
@@ -2015,14 +2597,15 @@ entries:
     implemented: true
     area: ui
     visual: true
-    summary: "Audio: 3D sound buffers, CD pause on menu and end, music from numbered MP3 files or a scanned folder, Victory announcement at most every 300 ticks, sound-mode and mixing-buffer defaults, Mission Complete sound."
+    summary: "Audio: 3D sound buffers, CD pause on menu and end, music from numbered MP3 files or a scanned folder of MP3 or of MP3 and Ogg files, optionally no sound started again within a gap of its last start, Victory announcement at most every 300 ticks, sound-mode and mixing-buffer defaults, Mission Complete sound."
     ownership: local-view
     scope: view
     shorthand: music
     params:
-      music: {type: enum, values: [cd, numbered-mp3, folder-scan], baseline: cd, default: numbered-mp3, adjustable: install, scope: view}
+      music: {type: enum, values: [cd, numbered-mp3, folder-scan, folder-scan-ogg], baseline: cd, default: numbered-mp3, adjustable: install, scope: view}
+      repeat-gap: {type: int, min: 0, max: 1000, unit: milliseconds, baseline: 0, default: 0, adjustable: fixed, scope: view, late: true}
     presets:
-      baseline: {music: cd}
+      baseline: {music: cd, repeat-gap: 0}
   ui.display-modes:
     kind: hack
     title: Display Modes

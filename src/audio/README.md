@@ -116,7 +116,8 @@ A mod's profile may lay the disc out otherwise (ui.audio):
 missing number, as disc tracks 1 and on (track 1 still data, and no disc at
 all without `1.mp3`; `01.mp3` is not track 1); `music_disc_scan_folder`
 takes every MP3 file of the folder, sorted by name without case, as tracks
-2 and on, whatever the names say (`10.mp3` before `2.mp3`).
+2 and on, whatever the names say (`10.mp3` before `2.mp3`), and the Ogg
+Vorbis files among them when asked for both formats.
 `audio-music-session` checks both, and `audio-music-session-mod-install`
 the numbered files of the game folder `OA_MOD_GAME_DIR` names.
 An unknown 16-track data disc gets the game's default kinds: tracks 1-7 battle,

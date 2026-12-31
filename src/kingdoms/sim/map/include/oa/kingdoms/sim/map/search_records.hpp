@@ -14,6 +14,9 @@ namespace oa::kingdoms::sim::map {
 /// Seats a search keeps a unit cursor, a share and a stamp for.
 inline constexpr int32_t search_seat_count = 10;
 
+/// Path search work every tick, shared by all seats, in the original game.
+inline constexpr int32_t path_search_budget = 12000;
+
 #pragma pack(push, 1)
 
 /// One cell of a search grid.

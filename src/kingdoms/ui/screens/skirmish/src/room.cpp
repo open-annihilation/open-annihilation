@@ -51,7 +51,6 @@ constexpr uint8_t no_colour = 255;
 constexpr uint8_t ready = 0x20;
 constexpr int32_t unchecked = 3;
 constexpr int32_t checked = 4;
-constexpr int32_t initial_limit = 150;
 constexpr int32_t initial_opponent = 1;
 constexpr uint32_t skirmish = 2;
 constexpr int32_t timeout_seconds = 60;
@@ -284,6 +283,11 @@ struct Room::State {
 
     void add_seat(uint8_t slot, int8_t side) {
         const auto* name = names.next();
+        std::string formatted{};
+        if (const auto& format = battle.computer_name_format; slot && !format.empty()) {
+            formatted = formatted_computer_name(format, game.players[game.local_seat].name, slot);
+            name = formatted.c_str();
+        }
         lobby::net_init_named_seat(
             game, slot, slot ? computer : human, side, name, nullptr, roster()
         );
@@ -326,7 +330,8 @@ struct Room::State {
     };
 
     void paint_rules() {
-        const auto units = show_rules(*panel.root, rules, battle.unit_ceiling, network);
+        const auto units =
+            show_rules(*panel.root, rules, battle.unit_ceiling, battle.unit_floor, network);
         slider.range(units.range);
         slider.position(units.position);
     }
@@ -363,11 +368,13 @@ struct Room::State {
                 settings.enemy_side = initial_opponent;
             if (!battle.played_row)
                 settings.option_high = 0;
-            settings.unit_modulus =
-                frontend::room_units(settings.favorite_units, battle.unit_ceiling);
+            settings.unit_modulus = frontend::room_units(
+                settings.favorite_units, battle.unit_ceiling, battle.unit_floor
+            );
         } else {
             settings.monarch_death = OA_KINGDOMS_MONARCH_DEATH_ON;
-            settings.unit_modulus = frontend::room_units(initial_limit, battle.unit_ceiling);
+            settings.unit_modulus =
+                frontend::room_units(battle.unit_start, battle.unit_ceiling, battle.unit_floor);
             settings.favorite_units = settings.unit_modulus;
             settings.los_on = 1;
             settings.mapping_on = 1;
@@ -527,6 +534,7 @@ struct Room::State {
         case slow:
         case balance:
             (void)change_rule(rules, option_names[index], on);
+            rules.unit_modulus = std::max(rules.unit_modulus, battle.unit_floor);
             if (index != balance)
                 break;
             if (on)
@@ -535,8 +543,9 @@ struct Room::State {
                 seat_info(0).flags_hi &= static_cast<uint8_t>(~OA_KINGDOMS_INFO_HI_CRUSADES);
             break;
         case limit:
-            rules.unit_modulus =
-                frontend::room_units(value + OA_KINGDOMS_UNIT_MODULUS_MIN, battle.unit_ceiling);
+            rules.unit_modulus = frontend::room_units(
+                value + battle.unit_floor, battle.unit_ceiling, battle.unit_floor
+            );
             break;
         default:
             return Action::none;

@@ -6,7 +6,8 @@ project(oa_sim_script_vm LANGUAGES CXX)
 
 include(CTest)
 
-oa_add_module_library(oa-sim-script-vm src/script_vm.cpp
+oa_add_module_library(oa-sim-script-vm
+  src/hardened_program.cpp src/hardened_vm.cpp src/script_vm.cpp
   PUBLIC oa-sim-script-state
   PRIVATE oa-base-game-math)
 if(TARGET oa-options)
@@ -15,6 +16,7 @@ endif()
 
 if(BUILD_TESTING)
   oa_add_module_test(script-vm tests/script_vm_test.cpp PRIVATE oa-sim-script-vm)
+  oa_add_module_test(script-vm-hardened tests/hardened_test.cpp PRIVATE oa-sim-script-vm)
   oa_add_module_test(script-vm-tick-context tests/tick_context_test.cpp PRIVATE oa-sim-script-vm)
 
   add_executable(oa-script-vm-record-shape tests/record_shape_test.cpp)

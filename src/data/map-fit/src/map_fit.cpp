@@ -6,7 +6,10 @@
 
 #include "oa/data/map_fit/map_fit.hpp"
 
+#include "oa/data/map_pack/campaign.hpp"
 #include "oa/data/map_pack/map_name.hpp"
+#include "oa/formats/ota.hpp"
+#include "oa/formats/tnt.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -119,6 +122,17 @@ struct DefinedSection {
 struct MapDefinitions {
     std::vector<formats::tdf::OwnedDocument> documents{};
     std::map<std::string, DefinedSection> defined{};
+};
+
+/// Where MapUses says a scenario's unit was written.
+constexpr std::string_view scenario_units = "the scenario";
+
+/// Where one map's own three files are shown.
+struct MapPlace {
+    std::string ota{}; ///< the map's OTA
+    std::string tnt{}; ///< the map's TNT
+    std::string crt{}; ///< the map's scenario, whether or not it has one
+    bool mission{};    ///< a campaign's mission, whose unknown units are left out
 };
 
 /// Reads one game TDF, or records it as unreadable.
@@ -326,8 +340,7 @@ struct PendingFeature {
 /// @param store the game
 /// @param game the game's names
 /// @param files the map's files
-/// @param map the map
-/// @param id the pack id
+/// @param place where the map's own files are shown
 /// @param layout the data layout
 /// @param versions the terrain versions the pack's game accepts
 /// @param defined the map's own sections
@@ -336,15 +349,14 @@ void check_complete(
     const oa::AssetStore& store,
     const GameNames& game,
     const MapFiles& files,
-    const map_pack::MapEntry& map,
-    std::string_view id,
+    const MapPlace& place,
     const defs::DataLayout& layout,
     TerrainVersions versions,
     const MapDefinitions& defined,
     std::vector<Failure>& failures
 ) {
-    const auto ota_path = "maps/" + map_pack::pack_map_name(map.stem, id) + ".ota";
-    const auto tnt_path = "maps/" + map_pack::pack_map_name(map.stem, id) + ".tnt";
+    const std::string& ota_path = place.ota;
+    const std::string& tnt_path = place.tnt;
     const auto ota_bytes = files.read(ota_path);
     const auto tnt_bytes = files.read(tnt_path);
     if (!ota_bytes)
@@ -358,7 +370,7 @@ void check_complete(
     std::string error;
     const std::span<const uint8_t> ota_span(ota_bytes->data(), ota_bytes->size());
     const std::span<const uint8_t> tnt_span(tnt_bytes->data(), tnt_bytes->size());
-    const auto crt_path = "maps/" + map.stem + ".crt";
+    const std::string& crt_path = place.crt;
     std::optional<std::vector<uint8_t>> crt_bytes;
     if (versions == TerrainVersions::kingdoms)
         crt_bytes = files.read(crt_path);
@@ -457,6 +469,9 @@ void check_complete(
             continue;
         const auto where =
             index < uses.units_from.size() ? uses.units_from[index] : std::string("a schema");
+        // A mission starts without the units the game does not know.
+        if (place.mission && where != scenario_units)
+            continue;
         failures.push_back(
             {Rule::complete, unit, "is placed in " + where + " and is not in the game"}
         );
@@ -600,7 +615,9 @@ Fit check_map(
         check_isolated(store, map, id, files, failures);
         check_adds_only(store, files, failures);
         const auto defined = read_map_features(game, files, failures);
-        check_complete(store, game, files, map, id, layout, versions, defined, failures);
+        const auto name = "maps/" + map_pack::pack_map_name(map.stem, id);
+        const MapPlace place{name + ".ota", name + ".tnt", "maps/" + map.stem + ".crt"};
+        check_complete(store, game, files, place, layout, versions, defined, failures);
         sort_unique(failures);
         return Fit{std::move(failures)};
     } catch (const std::exception& error) {
@@ -614,6 +631,78 @@ Fit check_map(
         );
         return fit;
     }
+}
+
+Fit check_kingdoms_battle(
+    const MapFiles& files, const map_pack::MapEntry& map, std::string_view id, uint32_t most_side
+) {
+    const auto name = "maps/" + map_pack::pack_map_name(map.stem, id);
+    const auto ota_bytes = files.read(name + ".ota");
+    const auto tnt_bytes = files.read(name + ".tnt");
+    Fit fit;
+    if (!ota_bytes || !tnt_bytes)
+        return fit;
+    const auto described = formats::ota::parse(text_of(*ota_bytes));
+    const auto terrain = formats::tnt::parse(*tnt_bytes, formats::tnt::Accepted::kingdoms);
+    if (!described.ok() || !terrain.ok() || !terrain.map->kingdoms)
+        return fit;
+    const auto& cells = *terrain.map->kingdoms;
+    if (cells.width > most_side || cells.height > most_side) {
+        fit.failures.push_back(
+            {Rule::complete,
+             name + ".tnt",
+             "is " + std::to_string(cells.width) + "x" + std::to_string(cells.height) +
+                 " cells, and the game plays at most " + std::to_string(most_side) + " a side"}
+        );
+    }
+    const uint32_t starts = described.metadata->kingdoms_map
+                                ? formats::ota::kingdoms_start_positions(
+                                      *described.metadata->kingdoms_map, cells.width, cells.height
+                                  )
+                                : 0;
+    if (static_cast<int64_t>(starts) < map.players) {
+        fit.failures.push_back(
+            {Rule::complete,
+             name + ".ota",
+             "is for " + std::to_string(map.players) + " players and has start positions for " +
+                 std::to_string(starts)}
+        );
+    }
+    sort_unique(fit.failures);
+    return fit;
+}
+
+Fit check_campaign(
+    const oa::AssetStore& store,
+    const GameNames& game,
+    const MapFiles& files,
+    const map_pack::Manifest& manifest,
+    const defs::DataLayout& layout
+) {
+    Fit fit;
+    if (!manifest.campaign)
+        return fit;
+    const TerrainVersions versions = versions_for(manifest.supported_games);
+    const bool kingdoms = versions == TerrainVersions::kingdoms;
+    try {
+        check_adds_only(store, files, fit.failures);
+        const auto defined = read_map_features(game, files, fit.failures);
+        for (const map_pack::Mission& mission : manifest.campaign->missions) {
+            const auto name = std::string(map_pack::mission_folder(kingdoms)) + "/" +
+                              map_pack::pack_map_name(mission.stem, manifest.id);
+            const MapPlace place{name + ".ota", name + ".tnt", name + ".crt", true};
+            check_complete(store, game, files, place, layout, versions, defined, fit.failures);
+        }
+    } catch (const std::exception& error) {
+        const char* what = error.what();
+        fit.failures.push_back(
+            {Rule::complete,
+             manifest.id,
+             std::string("could not be read: ") + (what == nullptr ? "" : what)}
+        );
+    }
+    sort_unique(fit.failures);
+    return fit;
 }
 
 } // namespace oa::data::map_fit

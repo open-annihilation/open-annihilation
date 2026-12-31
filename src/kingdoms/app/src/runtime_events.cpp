@@ -5,15 +5,18 @@
 // the setup; the events of a run without a window; the input a recording
 // plays back; and the game hooks' receive_input.
 
+#include "runtime_brain_lab.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
 #include "match_setup.hpp"
 #include "window.hpp"
 
 #include "oa/app/shell/away.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/kingdoms/core/game.h"
 
 #include "oa/app/shell/game_window.hpp"
+#include "oa/data/map_pack/campaign.hpp"
 #include "oa/kingdoms/app/hook_call.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
@@ -204,6 +207,7 @@ bool right_presses(Runtime& runtime, const MenuEvent& event) {
 
 bool open_story(Runtime& runtime, const menu::Selection& selection) {
     runtime.game = std::make_unique<KingdomsGame>();
+    open_campaign_packs(runtime);
     runtime.story = std::make_unique<Campaign>(*runtime.store, *runtime.game);
     runtime.story->moves = runtime.script.moves;
     auto& options = runtime.options;
@@ -213,15 +217,22 @@ bool open_story(Runtime& runtime, const menu::Selection& selection) {
         // The run keeps the language it started in, which the file does not name.
         options.set_text("InterfaceOptions", "Language", ui::language::active_word());
     }
+    // A campaign that can no longer be played is not opened by itself.
+    auto favorite = options.text("GameOptions", "FavoriteCampaign").value_or("");
+    if (!oa::data::map_pack::campaign_table_id(favorite).empty() &&
+        !show_campaign_pack(runtime, favorite).empty())
+        favorite.clear();
     const campaign::BookOptions settings{
         options.language(),
         options.flag("", "PretendNoExpansion", false),
         options.flag("GameOptions", "CrusadesBalance", false),
         options.text("GameOptions", "FavoriteUser").value_or(""),
-        options.text("GameOptions", "FavoriteCampaign").value_or(""),
+        favorite,
         &runtime.progress,
         campaign_players_folder(runtime),
-        control_text_width(runtime)
+        control_text_width(runtime),
+        [&runtime](std::string_view book) { return campaign_pack_title(runtime, book); },
+        [&runtime](std::string_view book) { return show_campaign_pack(runtime, book); }
     };
     // A launch that isolates its players reads none of the installed game's.
     const auto& installed = runtime.profiles.empty() ? runtime.folder : runtime.profiles;
@@ -229,6 +240,7 @@ bool open_story(Runtime& runtime, const menu::Selection& selection) {
         !error.empty()) {
         runtime.story.reset();
         runtime.game.reset();
+        close_campaign_packs(runtime);
         return open_choice(runtime, selection);
     }
     // The chapter list is already recorded. The intro plays once, then the chooser.
@@ -364,7 +376,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (runtime.story && !runtime.showing_battle &&
             runtime.story->journal.screen == campaign::Screen::choice)
             return type_campaign_name(runtime, event.text);
-        if (!runtime.showing_battle || !runtime.battle || !battle_console_open(*runtime.battle))
+        if (!runtime.showing_battle || !runtime.battle || !battle_takes_text(*runtime.battle))
             return take_war_room_input(runtime, event);
     }
     if (const auto taken = take_pad_menu(runtime, event))
@@ -421,6 +433,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (runtime.story && runtime.match->result_closed()) {
             const bool menu = runtime.match->finished();
             const bool replay = runtime.match->replaying_chapter();
+            // The main menu drops the campaign that holds the words.
+            std::string closing = menu ? campaign_closing(runtime) : std::string();
             runtime.match.reset();
             drop_battle(runtime);
             runtime.frozen.reset();
@@ -431,7 +445,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 if (!open_main_menu(runtime, false))
                     return false;
                 log_screen(runtime);
-                return true;
+                return closing.empty() ||
+                       (compose_menu(runtime) &&
+                        show_message(
+                            runtime, {"ok", std::move(closing), runtime.options.language()}
+                        ));
             }
             runtime.story->victory.reset();
             runtime.story->loading_picture.reset();
@@ -518,10 +536,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             battle_key_presses(*runtime.battle, event, "game.back") &&
             battle_escape_step(*runtime.battle, oa_screens.escape_opens_menu()) ==
                 oa::ui::engine_settings::EscapeStep::open_menu;
-        const bool asks_menu = key && runtime.battle &&
-                               (battle_key_presses(*runtime.battle, event, "game.menu") ||
-                                (event.key == menu_keys::f1 && !event.table_key &&
-                                 battle_key_presses(*runtime.battle, event, "game.menu", true)));
+        // With no battle left to play, no layout is in force, and the installed key asks.
+        const bool asks_menu =
+            key &&
+            (runtime.battle ? battle_key_presses(*runtime.battle, event, "game.menu") ||
+                                  (event.key == menu_keys::f1 && !event.table_key &&
+                                   battle_key_presses(*runtime.battle, event, "game.menu", true))
+                            : event.key == menu_keys::f1);
         const bool menu_key = start || escape_menu || asks_menu;
         // The battle menu key while a recording is open draws the playback menu.
         if (runtime.watch && menu_key && !held)
@@ -558,6 +579,15 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             const auto action = battle_input(*runtime.battle, routed, runtime.pending);
             if (action == BattleAction::information) {
                 open_battle_information(runtime);
+                return true;
+            }
+            if ((action == BattleAction::save || action == BattleAction::load) &&
+                brain_lab_running(runtime)) {
+                oa_screens.notice_now(
+                    "brain-lab-no-save",
+                    std::string(oa::data::languages::interface_text("Brain Lab")),
+                    std::string(oa::data::languages::interface_text(brain_lab_no_saves))
+                );
                 return true;
             }
             if (action == BattleAction::save || action == BattleAction::load) {
@@ -1232,7 +1262,7 @@ bool receive_input(void* context) {
     // A covered field cannot ask for the keyboard.
     if (runtime.window) {
         const bool console_line =
-            runtime.showing_battle && runtime.battle && battle_console_open(*runtime.battle);
+            runtime.showing_battle && runtime.battle && battle_takes_text(*runtime.battle);
         const bool online = runtime.in_war_room && runtime.opponents && !runtime.match &&
                             runtime.opponents->takes_text();
         const bool field =
@@ -1303,6 +1333,8 @@ bool receive_input(void* context) {
     bool changed = !had_dialog && (runtime.match ? runtime.match->advance(runtime.frames_drawn)
                                                  : runtime.oa_screens->update());
     changed = take_online_entry(runtime) || toured || changed;
+    if (!had_dialog && !runtime.match)
+        advance_brain_lab(runtime);
     // A language pack arrives with no event of the player's.
     take_tour_answer(runtime);
     if (!runtime.match && runtime.searching && runtime.opponents) {

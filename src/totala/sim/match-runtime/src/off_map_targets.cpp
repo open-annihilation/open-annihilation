@@ -6,7 +6,9 @@
 // over a cell.
 
 #include "oa/core/weapon_def.h"
+#include "oa/sim/weapon_execution/projectile_contact.hpp"
 #include "blast_targets.hpp"
+#include "oa/sim/projectiles_shared/map_edge.hpp"
 #include "tick_internal.hpp"
 
 #include <algorithm>
@@ -23,19 +25,6 @@ constexpr int32_t sight_cell_shift = 5;
 // fired, while fewer than this many shots are in flight.
 constexpr uint32_t off_map_shot_ticks = 451;
 constexpr int32_t off_map_shot_count = 270;
-
-/// Returns how far a run of cells lies past one side of the map.
-///
-/// @param first the run's first cell
-/// @param last the run's last cell
-/// @param count cells on the map
-/// @return cells between the run and the map's nearest edge cell; 0 for a run
-///     that touches the map
-int32_t cells_past(int32_t first, int32_t last, int32_t count) noexcept {
-    if (last < 0)
-        return -last;
-    return std::max(first - (count - 1), 0);
-}
 } // namespace
 
 bool Match::off_the_map(const oa::Unit& unit) const noexcept {
@@ -47,17 +36,15 @@ bool Match::off_the_map(const oa::Unit& unit) const noexcept {
 }
 
 bool Match::within_off_map_margin(const oa::Unit& unit) const noexcept {
-    const auto past_x = cells_past(
+    const auto past = sim::projectiles_shared::cells_past_edge(
         unit.cell_x,
-        unit.cell_x + unit.footprint_x - 1,
-        static_cast<int32_t>(spatial_.terrain_width)
-    );
-    const auto past_z = cells_past(
         unit.cell_z,
-        unit.cell_z + unit.footprint_z - 1,
+        unit.footprint_x,
+        unit.footprint_z,
+        static_cast<int32_t>(spatial_.terrain_width),
         static_cast<int32_t>(spatial_.terrain_height)
     );
-    return std::max(past_x, past_z) <= rules().air.off_map_targets.margin_cells;
+    return past <= rules().air.off_map_targets.margin_cells;
 }
 
 std::optional<std::array<uint32_t, 3>>
@@ -91,9 +78,13 @@ bool Match::strike_off_map_aircraft(oa::Projectile& shot, bool over_map) {
     const auto cell_x = shot.position.x >> fixed_to_cell_shift;
     const auto cell_z = shot.position.z >> fixed_to_cell_shift;
     if (!over_map) {
-        const auto past = std::max(
-            cells_past(cell_x, cell_x, static_cast<int32_t>(spatial_.terrain_width)),
-            cells_past(cell_z, cell_z, static_cast<int32_t>(spatial_.terrain_height))
+        const auto past = sim::projectiles_shared::cells_past_edge(
+            cell_x,
+            cell_z,
+            1,
+            1,
+            static_cast<int32_t>(spatial_.terrain_width),
+            static_cast<int32_t>(spatial_.terrain_height)
         );
         if (past > rules().air.off_map_targets.margin_cells ||
             world.game.projectile_count >= off_map_shot_count ||
@@ -104,7 +95,9 @@ bool Match::strike_off_map_aircraft(oa::Projectile& shot, bool over_map) {
     sim::unit_spawn::Slot* struck = nullptr;
     visit_off_map_aircraft([&](sim::unit_spawn::Slot& slot) {
         const auto& unit = slot.record;
-        if (unit.owner_index == shot.owner_index)
+        if (sim::weapon_execution::passes_through(
+                world, shot, unit.owner_index, rules().weapons.allied_pass_through.enabled
+            ))
             return true;
         in_reach = true;
         const auto* def = oa::world_unit_def_of(&world, &unit);

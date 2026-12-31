@@ -235,6 +235,8 @@ struct KingdomsLimits {
     uint16_t minimum{least_units};
     uint16_t maximum{most_units};
     uint16_t build_list_entries{menu_capacity};
+    /// Path search work every tick, shared by all seats (nodes).
+    int32_t path_search_budget{12000};
     /// The same side record Total Annihilation raises. No profile plays
     /// base_map_side.
     MapSide map_side{};

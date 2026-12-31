@@ -11,7 +11,7 @@
 #include "oa/netgame/match/net_match.hpp"
 #include "oa/netgame/match/packet_layer.hpp"
 #include "oa/netgame/network.hpp"
-#include "oa/ui/frontend_multiplayer/team_rules.hpp"
+#include "oa/ui/team_rules.hpp"
 
 #include <algorithm>
 #include <array>
@@ -25,7 +25,7 @@
 using namespace oa;
 using namespace oa::netgame;
 using namespace oa::netgame::match;
-namespace tr = oa::ui::frontend_multiplayer::team_rules;
+namespace tr = oa::ui::team_rules;
 
 namespace {
 

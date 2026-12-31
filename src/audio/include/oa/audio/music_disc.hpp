@@ -52,16 +52,25 @@ struct MusicDisc {
 /// @return the disc's track files, count and identity
 [[nodiscard]] MusicDisc music_disc_scan_numbered(const std::filesystem::path& directory);
 
-/// Builds the disc of a folder's MP3 files, whatever their names: sorted by
-/// name without case, the first is disc track 2, the next track 3 and so
+/// The formats a folder's disc takes its tracks from.
+enum class MusicFolderFormats : uint8_t {
+    mp3,         ///< MP3 files only
+    mp3_and_ogg, ///< MP3 and Ogg Vorbis files, sorted together
+};
+
+/// Builds the disc of a folder's music files, whatever their names: sorted
+/// by name without case, the first is disc track 2, the next track 3 and so
 /// on, after the data track.
 ///
 /// Names are not read as numbers, so 10.mp3 comes before 2.mp3. Files past
 /// music_disc_max_tracks are left out.
 ///
 /// @param directory music directory to scan
+/// @param formats the files that are tracks; others are left out
 /// @return the disc's track files, count and identity
-[[nodiscard]] MusicDisc music_disc_scan_folder(const std::filesystem::path& directory);
+[[nodiscard]] MusicDisc music_disc_scan_folder(
+    const std::filesystem::path& directory, MusicFolderFormats formats = MusicFolderFormats::mp3
+);
 
 /// Reports whether the disc has at least one playable track.
 ///

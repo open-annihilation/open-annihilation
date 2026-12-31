@@ -125,7 +125,7 @@ std::optional<MatchDigest> digest_match(const TickSample& sample) {
             made.players =
                 fold(made.players, sample.pools[pool - 1], offsetof(KingdomsPlayerPool, samples));
     }
-    const auto count = std::min(sample.shots.count, sim::combat::ShotPool::capacity);
+    const auto count = std::min(sample.shots.count, sample.shots.limit());
     for (int32_t slot = 0; slot < count; ++slot) {
         const auto& shot = sample.shots.shots[slot];
         made.shots = fold(made.shots, shot_image(shot));

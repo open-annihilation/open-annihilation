@@ -874,6 +874,41 @@ void check_remains() {
     OA_CHECK(used == choices.size());
 }
 
+/// Under units.airborne-wrecks-fall a wreck at rest above dry ground starts down.
+void check_falling_wreck() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->map_tiles_x = game->map_tiles_y = 4;
+    std::array<map::MapPlot, 16> plots{};
+    std::array<KingdomsFeature, 1> defs{};
+    defs[0].footprint_x = defs[0].footprint_z = 1;
+    KingdomsUnitDef kind{};
+    KingdomsUnit unit{};
+    unit.cell[0] = unit.cell[1] = 1;
+    unit.pos_x = unit.pos_z = 24 << 16;
+    const auto speed = [&](int32_t height, bool rule) {
+        for (auto& plot : plots) {
+            plot.feature = map::feature_none;
+            plot.height = 10;
+        }
+        game->feature_extra = 0;
+        game->feature_index = game->feature_slot = -1;
+        FeatureAnimation slot{};
+        slot.next = slot.prev = -1;
+        unit.pos_y = height << 16;
+        FeatureObjects objects{*game, plots, defs, {&slot, 1}};
+        objects.airborne_wrecks_fall = rule;
+        objects.hooks.stamp = [](void*, uint32_t, uint32_t) {};
+        objects.hooks.create_model = [](void*, oa_ref32, oa_ref32) { return oa_ref32{1}; };
+        objects.hooks.bind_bounds = [](void*, oa_ref32, const FeatureBounds&) {};
+        sim_place_unit_remains(objects, unit, kind, 1, 0, 0, 0);
+        OA_CHECK(plots[5].feature == 0);
+        return slot.velocity_y;
+    };
+    OA_CHECK(speed(80, false) == 0);
+    OA_CHECK(speed(80, true) == -1);
+    OA_CHECK(speed(10, true) == 0);
+}
+
 } // namespace
 
 int main() {
@@ -882,6 +917,7 @@ int main() {
     check_take();
     check_remove();
     check_remains();
+    check_falling_wreck();
     check_place();
     return oa::test::check_exit_status();
 }

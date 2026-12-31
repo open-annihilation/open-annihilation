@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `network.chat-extension-channel` |
+| Games | Total Annihilation |
 | Area | Network (`network`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -52,6 +53,7 @@ A reply in two parts travels as two such records back to back.
 With the hack on, a received chat record whose second byte is zero goes to the private channel and is never shown as chat, in the battle room or in the game. It is decoded and then:
 
 - `framing: sub-id-dispatch` hands integrity-check messages and votes to their handlers;
+- it also takes the messages of [ui.allied-build-queues](ui.allied-build-queues.md), which have a layout of their own;
 - `framing: integrity-only` hands on only integrity-check messages whose operation is 1 to 7, `0x20` or `0x21`;
 - anything else, a record shorter than 65 bytes, or one whose length word is not `0x0041` is dropped unseen.
 

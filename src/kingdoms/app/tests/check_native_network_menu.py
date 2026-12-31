@@ -366,6 +366,9 @@ def replay(command, path, steady):
     """Play this machine's recording to its last update and compare it with the live battle."""
     folder = path.parent
     scene, name = folder.parent.name, folder.name
+    # A battle played with a mod is watched with it too.
+    if (folder.parent / "mod").is_dir():
+        command = [*command, "--mod-dir", str(folder.parent / "mod")]
     ticks = recorded_ticks(command, folder.parent, name)
     result = watched([*command, "--trace-digest", str(folder / "watch.trace")], folder.parent, name, ticks)
     label = f"{scene}/{name}"

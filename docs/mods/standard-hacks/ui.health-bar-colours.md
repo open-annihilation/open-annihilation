@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.health-bar-colours` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -13,9 +14,13 @@
 
 ## Description
 
-The health bar under a unit goes through five colours as the unit is damaged, where 3.1c has three. It shows sooner how badly a unit is hurt.
+The health bar under a unit goes through five colours as the unit is damaged, where 3.1c and Kingdoms have three. It shows sooner how badly a unit is hurt.
 
 ![Health bars at 90, 70, 50, 30 and 12% health, enlarged: three colours when off, five when on, and the same five in 3.1c with a mod that has them](images/ui.health-bar-colours.png)
+
+![Kingdoms: five archers, from nearly full health on the left to a sliver on the right, in both games. The original's bars are green, green, yellow, yellow and red; Open Annihilation's are green, yellow-green, yellow, orange and red.](images/ui.health-bar-colours-kingdoms.png)
+
+*Kingdoms: the same five damaged archers in Kingdoms 4.0BB (left) and in Open Annihilation with the hack on (right).*
 
 ## Configuration example
 
@@ -40,9 +45,15 @@ The fill's colour follows the unit's health as a whole percentage of its full he
 
 The slots are looked up in the frontend palette, so a mod that changes that palette changes the bars. The bar's size and place are as in 3.1c, and the panel's damage bar is not changed.
 
+In Kingdoms the bar over a unit changes at the same percentages: green, yellow-green, yellow, orange and red. The colours are fixed, as Kingdoms' own three are.
+
 ### 3.1c behaviour
 
 Slot 10 above two thirds of full health, 14 above one third and 12 otherwise.
+
+### Kingdoms behaviour
+
+Green above two thirds of full health, yellow above one third and red below.
 
 ### Network games
 
@@ -50,8 +61,9 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 ### Implementation notes
 
-- `unit_health_bar` in `src/totala/ui/hud/src/health_bar.cpp` picks the colour.
-- Test: `ui-hud-health-bar` (`five_colours`).
+- `health_shade` in `src/present/drawing/include/oa/present/drawing/health_shade.hpp` picks one of the five shades, for both games.
+- `unit_health_bar` in `src/totala/ui/hud/src/health_bar.cpp` gives each shade its colour in Total Annihilation, and `plate_ink` in `src/kingdoms/app/src/match_display.cpp` in Kingdoms.
+- Tests: `present-drawing` covers the shades, `ui-hud-health-bar` (`five_colours`) the bar in Total Annihilation, and `native-kingdoms-view-hacks-health` a tower being raised in Kingdoms, off and on, with the same battle played.
 
 ## Full configuration schema
 

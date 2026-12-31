@@ -611,6 +611,23 @@ class Failure : public std::runtime_error {
 /// @throws Failure when the map cannot be read or is not a Kingdoms map
 [[nodiscard]] int run_tnt_describe(std::span<const std::string> arguments, Output& output);
 
+// The Kingdoms mod folder, defined in kingdoms_mod.cpp.
+
+/// Readies a folder of community files as a Kingdoms mod.
+///
+/// The folder gets an empty Kingdoms.key, which turns the signature check
+/// off for it. The sides of each `--side` file go to the end of the side
+/// list, numbered on from its last side, and each `--ai` file to the end of
+/// the computer players' default profile. The mod's own loose copy of either
+/// list is the one added to; without one it is the game's.
+///
+/// @param arguments the mod's folder, `--game-dir`, and any `--side` and `--ai` files
+/// @param[in,out] output receives a line for the key, for each side and for the profile
+/// @return exit_done, or exit_usage when the arguments are not a folder and a game
+/// @throws Failure when a file cannot be read or written, a side is in the list already, the
+///         list would pass the sixteen sides the game reads, or a side's first unit is missing
+[[nodiscard]] int run_kingdoms_mod(std::span<const std::string> arguments, Output& output);
+
 /// Returns the tool's commands, in the order help lists them.
 ///
 /// @return the command table

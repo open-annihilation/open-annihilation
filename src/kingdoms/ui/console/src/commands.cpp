@@ -6,6 +6,7 @@
 #include "command_lookup.hpp"
 #include "oa/kingdoms/ui/frontend/reject.hpp"
 #include "oa/ui/services/commands.hpp"
+#include "oa/ui/services/gift_command.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/text.hpp"
 #include "oa/platform/files.hpp"
@@ -24,6 +25,7 @@ constexpr uint32_t text_size = sizeof(TokenRecord::text);
 constexpr int32_t one_argument = 2;
 constexpr int32_t two_arguments = 3;
 constexpr uint8_t computer = 2;
+constexpr uint8_t remote_seat = 3;
 constexpr uint8_t last_playable = 3;
 constexpr uint8_t chat_channel = 2;
 constexpr uint8_t system_sender = 10;
@@ -43,11 +45,6 @@ KingdomsPlayer* player(KingdomsGame& game, int32_t index) {
                    p.index != OA_KINGDOMS_PLAYER_COUNT
                ? &p
                : nullptr;
-}
-
-/// Posts a local console notice as the system sender.
-void notice(CommandContext& state, const char* text) {
-    net_handle_chat(state, text, chat_channel, 0, system_sender);
 }
 
 /// Stores 1 when the byte is 0 and 0 otherwise.
@@ -74,7 +71,7 @@ void set_switch(uint8_t& flag, const CommandLine& line, CommandContext& state) {
     else if (compare(value, "On") == 0)
         flag = 1;
     else
-        notice(state, "Unknown argument.  Try \"on\" or \"off\"");
+        console_notice(state, "Unknown argument.  Try \"on\" or \"off\"");
 }
 
 /// Converts the contour to 8 fractional bits, keeping the low word of the truncated result.
@@ -92,6 +89,10 @@ void set_fraction(float& target, const CommandLine& line) {
     }
 }
 } // namespace
+
+void console_notice(CommandContext& state, const char* text) {
+    net_handle_chat(state, text, chat_channel, 0, system_sender);
+}
 
 void net_handle_chat(
     CommandContext& state, const char* text, uint8_t channel, uint16_t extra, uint8_t sender
@@ -384,7 +385,10 @@ void console_fill_local_pool(CommandContext& state, const CommandLine&) {
     if (ref == 0 || ref > state.pools.size())
         return;
     auto& pool = state.pools[ref - 1];
-    const float gap = pool.cap - pool.level;
+    float gap = pool.cap - pool.level;
+    // Under console.atm-amount the command gives a set amount, up to the cap.
+    if (state.rules != nullptr && state.rules->console.atm_amount.enabled)
+        gap = std::min(gap, static_cast<float>(state.rules->console.atm_amount.amount));
     pool.level = gap + pool.level;
     pool.total += static_cast<double>(gap);
 }
@@ -649,7 +653,74 @@ void console_send_error(CommandContext& state, const CommandLine& line) {
     );
 }
 
+namespace {
+
+/// Gives mana to an ally named by slot or by name under sharing.give-commands, and says
+/// what happened.
+///
+/// The player's name may hold spaces: it is every token before the amount. A remote ally's
+/// free room is not known here; what does not fit comes back from its machine.
+void give_named_mana(CommandContext& state, const CommandLine& line) {
+    constexpr std::size_t text_bytes = 160;
+    char text[text_bytes];
+    const auto say = [&](const char* format, const auto&... values) {
+        std::snprintf(text, sizeof text, format, values...);
+        console_notice(state, text);
+    };
+    const int32_t last = line.tokens.count - 1;
+    if (last < one_argument)
+        return console_notice(state, "Usage: +givemana <player> <amount>");
+    uint32_t amount = 0;
+    if (!services::read_gift_amount(console_get_token(line, last, ""), amount))
+        return console_notice(state, "The amount must be a whole number of at least 1.");
+    char wanted[services::gift_name_bytes];
+    services::join_gift_name(
+        [&](int32_t at) { return console_get_token(line, at, ""); }, 1, last, wanted
+    );
+    auto& game = state.game;
+    bool several = false;
+    const uint8_t to = services::find_gift_player(
+        wanted,
+        OA_KINGDOMS_PLAYER_COUNT,
+        [&](uint8_t seat) -> const char* {
+            const auto* named = player(game, seat);
+            return named != nullptr ? named->name : nullptr;
+        },
+        several
+    );
+    if (several)
+        return say("More than one player's name begins with \"%s\".", wanted);
+    if (to >= OA_KINGDOMS_PLAYER_COUNT)
+        return say("No player matches \"%s\".", wanted);
+    const auto& self = game.players[game.local_seat];
+    const auto& ally = game.players[to];
+    if (&ally == &self)
+        return console_notice(state, "You cannot give mana to yourself.");
+    if (self.allied[to] == 0 || ally.allied[self.index] == 0)
+        return console_notice(state, "You can only give to allies.");
+    if (state.pools.size() < OA_KINGDOMS_PLAYER_COUNT)
+        not_implemented("seat pools");
+    const auto pools = state.pools.first<OA_KINGDOMS_PLAYER_COUNT>();
+    const auto& stored = pools[self.float_object - 1];
+    if (stored.level < 1.0F)
+        return console_notice(state, "You have no mana to give.");
+    float given = std::min(static_cast<float>(amount), stored.level);
+    if (ally.status != remote_seat) {
+        const auto& store = pools[ally.float_object - 1];
+        const float room = store.cap - store.level;
+        if (room < 1.0F)
+            return say("%s has no room for more mana.", ally.name);
+        given = std::min(given, room);
+    }
+    sim::economy::pool::sim_transfer_seat_resource(self, ally, given, pools, state.sharing);
+    say("Gave %.0f mana to %s.", static_cast<double>(given), ally.name);
+}
+
+} // namespace
+
 void console_give_mana(CommandContext& state, const CommandLine& line) {
+    if (state.rules != nullptr && state.rules->sharing.give_commands.enabled)
+        return give_named_mana(state, line);
     if (line.tokens.count != two_arguments)
         return;
     const auto& source = state.game.players[state.game.local_seat];
@@ -678,7 +749,7 @@ void console_toggle_compression(CommandContext& state, const CommandLine&) {
     const auto& h = state.hooks;
     const bool off = !need(h.stored_only, "session compression")(h.context, state.game);
     need(h.set_stored_only, "set session compression")(h.context, state.game, off);
-    notice(
+    console_notice(
         state,
         off ? "Ok.  Outgoing packet compression turned OFF"
             : "Ok.  Outgoing packet compression turned ON"

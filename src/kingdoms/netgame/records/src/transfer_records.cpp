@@ -216,11 +216,12 @@ void net_send_speed(
             not_implemented(name);
         return hook;
     };
-    value = std::clamp(value, slowest, fastest);
+    const auto range = hooks.range.value_or(oa::sim::speed::Range{slowest, fastest});
+    value = std::max(std::min(value, range.fastest), range.slowest);
     if (send && required(hooks.online_speed_fixed, "core_launched_from_boneyards")(hooks.context))
         return;
     if (required(hooks.mission_kind, "sim_mission_first_dword")(hooks.context) == network_game &&
-        value < network_slowest)
+        !hooks.range && value < network_slowest)
         value = network_slowest;
     if (value == speed.target)
         return;

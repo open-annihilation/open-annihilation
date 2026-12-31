@@ -121,6 +121,12 @@ struct MutatorListSources {
     std::string_view base_name{};
     /// The catalogues. Null lists the installed folder and no catalogue row.
     const oa::app::content::Snapshot* snapshot{};
+    /// The game being played, as `supportedGames` names it. A mutator listed
+    /// for other games only is left out. Empty leaves none out.
+    std::string_view game{};
+    /// The catalogues an installed mutator's games are read from when its own
+    /// record names none. Null reads `snapshot`.
+    const oa::app::content::Snapshot* games{};
     /// The download queue, as its view was copied. Null is an empty queue.
     const std::vector<oa::app::content::DownloadView>* downloads{};
     PackageReaders readers{}; ///< the engine's readers
@@ -132,7 +138,8 @@ struct MutatorListBuilt {
     oa::data::mutator_library::Listing installed{}; ///< the one listing of the folder
 };
 
-/// Builds the mutators the picker can show: every installed mutator, then
+/// Builds the mutators the picker can show: every installed mutator, but one
+/// that its record or its catalogue lists for other games only, then
 /// every catalogue entry not installed, each with its options, its
 /// prerequisites, why it cannot be switched on, its download and its
 /// picture. The picker fills the setup, the set, the mod's name and the

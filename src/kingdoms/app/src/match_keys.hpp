@@ -460,6 +460,15 @@ class BattleKeys {
     /// @return the steps, in the order they happened
     [[nodiscard]] std::vector<oa::ui::key_bindings::PointerStep> drain_pointer();
 
+    /// Names the hacks that are on. While one is on, its keys go before the game's own.
+    ///
+    /// The bindings are resolved again when the hacks change. While ui.whiteboard
+    /// is on, the installed table's row on the backslash key, which runs the last
+    /// debug command again, is left out.
+    ///
+    /// @param hacks the hacks' ids
+    void set_hacks(std::vector<std::string> hacks);
+
     /// The action events the last `take` or `advance` published.
     ///
     /// A command that is waiting for a hold is left out until the hold finishes.
@@ -477,6 +486,9 @@ class BattleKeys {
     /// @param defaults read the engine's defaults, and not the other steps
     /// @return the answer, not taken when no such action fired
     [[nodiscard]] KeyAnswer fired(const oa::ui::key_bindings::Fed& fed, bool defaults) const;
+
+    /// Fills the rows from the installed ones, without those a hack takes over.
+    void take_rows();
 
     /// Resolves the bindings again, including whether pointer keys are on.
     void resolve_current();
@@ -563,7 +575,10 @@ class BattleKeys {
     void toggle_hud_focus();
 
     oa::ui::key_bindings::KeyResolver resolver_{};
-    std::vector<TableRow> rows_{};
+    /// The hacks that are on, as `set_hacks` was told.
+    std::vector<std::string> hacks_{};
+    std::vector<TableRow> installed_rows_{}; ///< the installed table's rows
+    std::vector<TableRow> rows_{};           ///< those rows, less the ones a hack takes over
     uint64_t generation_{};
     uint64_t now_ms_{};
     /// Positions of held keys whose press the player's layout took.

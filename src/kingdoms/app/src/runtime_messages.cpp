@@ -10,6 +10,7 @@
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/present/core/picture_records.hpp"
 #include "oa/kingdoms/present/core/picture_tiles.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/ui/hud/messages.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/present/scene/picture_use.hpp"
@@ -48,6 +49,9 @@ void bind_messages(Setup& setup) {
     };
     messages.logo = [](void* context, const KingdomsPlayer& player, int32_t x, int32_t y) {
         auto& state = display_match(context);
+        const auto& info = *player_info(&state, player.player_info);
+        if (sim::core::phases::unowned_seat(state.game.sides[info.side], info))
+            return;
         ui::hud::LogoHooks logo{};
         logo.context = context;
         logo.info = [](void* source, oa_ref32 link) -> const KingdomsPlayerInfo& {

@@ -22,7 +22,7 @@
 #include "oa/netgame/unicode_chat.hpp"
 #include "oa/ui/frontend_multiplayer/dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/get_map.hpp"
-#include "oa/ui/frontend_multiplayer/team_rules.hpp"
+#include "oa/ui/team_rules.hpp"
 #include "oa/sim/messages.hpp"
 #include "oa/sim/mission_units/map_units.hpp"
 #include "oa/base/text.hpp"
@@ -1941,6 +1941,62 @@ void presence_send_due(Lobby& lobby, int32_t only_slot) noexcept {
     }
 }
 
+namespace {
+
+/// Says this machine's version report line to everyone and shows it (network.version-reports).
+///
+/// @param[in,out] lobby Lobby state.
+/// @param request The report request, 3 to 7.
+/// @return False with nothing to say.
+bool say_version_report(Lobby& lobby, uint8_t request) noexcept {
+    const auto& me = local_player(lobby);
+    char line[kChatLineChars + 1];
+    if (!netgame::version_report_line(
+            lobby.recorder, text_view(me.name, sizeof(me.name)), request, line, sizeof line
+        ))
+        return false;
+    recorder_say(lobby, line);
+    return true;
+}
+
+/// Carries out a version report command typed here: says this machine's line and asks every other
+/// machine for its own.
+///
+/// @param[in,out] lobby Lobby state.
+/// @param request The report request, 3 to 7.
+void ask_version_reports(Lobby& lobby, uint8_t request) noexcept {
+    (void)say_version_report(lobby, request);
+    netgame::PrivateMessage message{};
+    message.sub_id = netgame::private_sub_integrity;
+    message.op = request;
+    uint8_t wire[netgame::private_record_bytes];
+    std::size_t written = 0;
+    if (netgame::encode_private_message(message, wire, sizeof wire, &written) !=
+        netgame::WireError::ok)
+        return;
+    send(lobby, local_player(lobby).player_id, kBroadcastId, wire, written);
+    flush(lobby);
+}
+
+/// Answers another player's version report request in the battle room.
+///
+/// @param[in,out] lobby Lobby state.
+/// @param record The private chat record.
+/// @param size Its length.
+void answer_version_request(Lobby& lobby, const uint8_t* record, std::size_t size) noexcept {
+    netgame::PrivateMessage message{};
+    if (lobby.wire_rules.version_reports &&
+        netgame::decode_private_message(record, size, &message) == netgame::WireError::ok &&
+        netgame::private_message_accepted(lobby.wire_rules.private_channel, message) &&
+        message.sub_id == netgame::private_sub_integrity &&
+        message.op >= netgame::integrity_op_first_report &&
+        message.op <= netgame::integrity_op_last_report &&
+        netgame::version_report_due(lobby.recorder, message.op, now(lobby)))
+        (void)say_version_report(lobby, message.op);
+}
+
+} // namespace
+
 bool recorder_chat_line(Lobby& lobby, int32_t sender_slot, const char* text) noexcept {
     const auto& rules = lobby.wire_rules;
     if (rules.recorder_protocol == netgame::recorder_protocol_plain || sender_slot < 0 ||
@@ -1959,6 +2015,12 @@ bool recorder_chat_line(Lobby& lobby, int32_t sender_slot, const char* text) noe
     char answer[kChatLineBytes];
     answer[0] = '\0';
     switch (line.command) {
+    case netgame::RecorderCommand::integrity_report:
+        if (!rules.version_reports)
+            return false;
+        if (from_here)
+            ask_version_reports(lobby, line.integrity_op);
+        break;
     case netgame::RecorderCommand::report:
     case netgame::RecorderCommand::report_mod:
         if (session.program[0] != '\0') {
@@ -2328,7 +2390,9 @@ void lobby_reset(Lobby& lobby, Game& game) noexcept {
     // The recorder's session starts again; the line it answers with stays.
     char program[sizeof lobby.recorder.program];
     std::memcpy(program, lobby.recorder.program, sizeof program);
+    const auto archive = lobby.recorder.archive;
     lobby.recorder = netgame::RecorderSession{};
+    lobby.recorder.archive = archive;
     std::memcpy(lobby.recorder.program, program, sizeof program);
 }
 
@@ -5131,10 +5195,13 @@ bool lobby_apply_event(Lobby& lobby, const LobbyEvent& event) noexcept {
     const auto type = static_cast<netgame::RecordType>(event.data[0]);
     switch (type) {
     case netgame::RecordType::chat: {
-        // Private messages are for the match; the battle room shows none.
+        // Private messages are for the match, but for the version requests;
+        // the battle room shows none.
         if (lobby.wire_rules.private_channel != netgame::PrivateChannel::none &&
-            netgame::is_private_chat(event.data, event.size))
+            netgame::is_private_chat(event.data, event.size)) {
+            answer_version_request(lobby, event.data, event.size);
             return false;
+        }
         netgame::ChatRecord record{};
         if (netgame::decode_record(event.data, event.size, &record) != netgame::WireError::ok)
             return false;

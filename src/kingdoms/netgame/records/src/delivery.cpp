@@ -270,6 +270,14 @@ void assign_starts(
 ) {
     const bool shuffle = (roster_setup(game.players[game.local_seat], hooks).flags &
                           OA_KINGDOMS_INFO_RANDOM_START) != 0;
+    std::array<int32_t, OA_KINGDOMS_PLAYER_COUNT> chosen{};
+    if (hooks.choose_starts && hooks.choose_starts(hooks.context, shuffle, seed, chosen)) {
+        for (uint8_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i)
+            roster.starts[i] =
+                takes_start(game.players[i], hooks) ? static_cast<uint32_t>(chosen[i]) : no_start;
+        roster.assigned = 1;
+        return;
+    }
     uint32_t order[OA_KINGDOMS_PLAYER_COUNT]{};
     if (shuffle) {
         uint32_t count = 0;

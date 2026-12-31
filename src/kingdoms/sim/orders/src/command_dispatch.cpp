@@ -73,6 +73,16 @@ bool can_select(const KingdomsUnit& unit, const KingdomsGame& game, const IssueT
     return (carrier.flags & OA_KINGDOMS_UNIT_AIRBASE) != 0;
 }
 
+/// Under orders.factory-prequeue a click also selects a factory that is still being built.
+bool early_factory(const KingdomsUnit& unit, const DispatchEnv& env) {
+    if (!env.commands.rules.rules().orders.factory_prequeue.enabled)
+        return false;
+    const std::span definitions(env.world.tables.definitions, env.world.tables.definition_count);
+    return seat_selection::unfinished_factory(
+        unit, entry(definitions, unit.def, "unit definition")
+    );
+}
+
 /// The shared selection walks update only a unit's flag word.
 struct SelectionFlags {
     static uint32_t flags(const KingdomsUnit& unit) noexcept { return unit.flags; }
@@ -259,7 +269,9 @@ sim_best_order_command(uint32_t command, int32_t skip_hover, UnitList selected, 
         return best;
     }
     if (static_cast<uint8_t>(command) != plain_order || target == nullptr ||
-        target->seat_byte != game.local_seat || !can_select(*target, game, env.world.tables))
+        target->seat_byte != game.local_seat)
+        return refused;
+    if (!can_select(*target, game, env.world.tables) && !early_factory(*target, env))
         return refused;
     return toggle_unit;
 }

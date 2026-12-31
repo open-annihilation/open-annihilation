@@ -124,6 +124,26 @@ void the_camera_stands_halfway() {
     OA_CHECK(view.phase_y == 0xC000);
 }
 
+/// The fog is walked as many cells past the view as the picture can show on the
+/// way from the tick before. A view at rest, one that jumped and a picture with
+/// Smooth motion off need none.
+void the_fog_reaches_as_far_as_the_view_moves_back() {
+    Picture picture;
+    OA_CHECK(app::fog_cells_beyond(picture.software, 100, 100) == 0);
+    show(picture, 1);
+    OA_CHECK(app::fog_cells_beyond(picture.software, 0, 0) == 0);
+    OA_CHECK(app::fog_cells_beyond(picture.software, 1, 0) == 1);
+    OA_CHECK(app::fog_cells_beyond(picture.software, 0, -32) == 1);
+    OA_CHECK(app::fog_cells_beyond(picture.software, 33, 2) == 2);
+    OA_CHECK(app::fog_cells_beyond(picture.software, 65, 0) == 0);
+    // Walked again within the tick, the view still comes from the corner before.
+    picture.software.world.view.camera_x = 40;
+    show(picture, 2);
+    OA_CHECK(app::fog_cells_beyond(picture.software, 40, 0) == 2);
+    picture.software.smooth = false;
+    OA_CHECK(app::fog_cells_beyond(picture.software, 40, 0) == 0);
+}
+
 /// Sixty-four map pixels still blends. Sixty-five, or a jump on one axis of a
 /// shorter step, shows the place the walk recorded.
 void a_jump_shows_the_landing_place() {
@@ -559,6 +579,7 @@ void the_fraction_stays_on_the_tick_when_the_picture_is_held() {
 int main() {
     a_picture_between_two_ticks_stands_halfway();
     the_camera_stands_halfway();
+    the_fog_reaches_as_far_as_the_view_moves_back();
     a_jump_shows_the_landing_place();
     a_unit_that_did_not_continue_stays_on_the_tick();
     scenery_stays_where_the_walk_put_it();

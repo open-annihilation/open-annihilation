@@ -10,6 +10,7 @@
 #include "oa/kingdoms/ui/hud/radar_frame.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/geometry.hpp"
+#include "oa/present/drawing/health_shade.hpp"
 
 #include <algorithm>
 #include <array>
@@ -60,10 +61,12 @@ MatchSoftware::MatchSoftware(
 }
 
 MatchSoftware::~MatchSoftware() {
-    if (health_texture)
-        backend.release_surface(health_texture);
-    for (auto& plate : health_plates)
-        backend.release_surface(plate.binding.handle);
+    for (auto& made : health) {
+        if (made.texture)
+            backend.release_surface(made.texture);
+        for (auto& plate : made.plates)
+            backend.release_surface(plate.binding.handle);
+    }
     if (effect_owner) {
         auto black = effect_owner->fx_black_texture;
         auto white = effect_owner->fx_white_texture;
@@ -103,8 +106,31 @@ void MatchSoftware::load_effect_textures(KingdomsGame& match) {
     leave();
 }
 
-void MatchSoftware::bind_health(ui::hud::BattleFrameDisplay& target) {
-    if (!health_texture) {
+namespace {
+
+/// Picks the colour of a health plate's bar.
+/// @param step the bar's length, 1 to steps
+/// @param steps its length at full health
+/// @param five_colours the five colours of ui.health-bar-colours in place of the game's three
+/// @return the opaque 15-bit colour
+uint16_t plate_ink(int32_t step, int32_t steps, bool five_colours) noexcept {
+    constexpr uint16_t red = 0xfc00, orange = 0xfe00, yellow = 0xffe0, lime = 0xcfe0,
+                       green = 0x83e0;
+    if (!five_colours)
+        return step < steps / 3 ? red : step < steps / 3 * 2 ? yellow : green;
+    constexpr std::array<uint16_t, 5> shades{red, orange, yellow, lime, green};
+    const auto shade = oa::present::drawing::health_shade(
+        static_cast<uint32_t>(step), static_cast<uint32_t>(steps)
+    );
+    return shades[static_cast<std::size_t>(shade)];
+}
+
+} // namespace
+
+void MatchSoftware::bind_health(ui::hud::BattleFrameDisplay& target, bool five_colours) {
+    health_bound = five_colours ? 1 : 0;
+    auto& made = health[health_bound];
+    if (!made.texture) {
         constexpr int32_t steps = 30;
         constexpr int32_t rows = 5;
         constexpr int32_t columns = steps + 2;
@@ -118,28 +144,26 @@ void MatchSoftware::bind_health(ui::hud::BattleFrameDisplay& target) {
             width *= 2;
         while (stride_rows < height)
             stride_rows *= 2;
-        health_scale = static_cast<float>(rows) / static_cast<float>(stride_rows);
+        made.scale = static_cast<float>(rows) / static_cast<float>(stride_rows);
         constexpr uint16_t black = 0x8000;
-        constexpr uint16_t red = 0xfc00, yellow = 0xffe0, green = 0x83e0;
-        health_samples.assign(static_cast<size_t>(width) * stride_rows, black);
+        made.samples.assign(static_cast<size_t>(width) * stride_rows, black);
         for (int32_t step = 1; step <= steps; ++step) {
-            const auto ink = step < 10 ? red : step < 20 ? yellow : green;
+            const auto ink = plate_ink(step, steps, five_colours);
             for (int32_t y = 1; y < rows - 1; ++y)
-                std::fill_n(health_samples.data() + (step * rows + y) * width + 1, step, ink);
+                std::fill_n(made.samples.data() + (step * rows + y) * width + 1, step, ink);
         }
         constexpr int32_t rgb555 = 2;
         const auto device = acquire();
-        health_texture =
-            draw.bind_surface(this, device, rgb555, width, stride_rows, health_samples, 0);
+        made.texture = draw.bind_surface(this, device, rgb555, width, stride_rows, made.samples, 0);
         const auto& pixels = backend.hooks.pixels;
         constexpr int16_t middle = columns / 2;
         constexpr int16_t above = 2;
         constexpr uint8_t keyed = 5;
-        health_plates.resize(steps + 1);
-        for (std::size_t step = 0; step < health_plates.size(); ++step) {
-            auto& plate = health_plates[step];
+        made.plates.resize(steps + 1);
+        for (std::size_t step = 0; step < made.plates.size(); ++step) {
+            auto& plate = made.plates[step];
             for (std::size_t y = step * rows; y < (step + 1) * rows; ++y) {
-                const auto* row = health_samples.data() + y * static_cast<std::size_t>(width);
+                const auto* row = made.samples.data() + y * static_cast<std::size_t>(width);
                 plate.samples.insert(plate.samples.end(), row, row + columns);
             }
             auto& binding = plate.binding;
@@ -169,8 +193,8 @@ void MatchSoftware::bind_health(ui::hud::BattleFrameDisplay& target) {
         }
         leave();
     }
-    target.bar_texture = health_texture;
-    target.bar_scale = health_scale;
+    target.bar_texture = made.texture;
+    target.bar_scale = made.scale;
 }
 
 void MatchSoftware::upload_animation(const formats::gaf::Sequence& sequence, bool argb4444) {
@@ -553,6 +577,7 @@ void MatchSoftware::bind_radar(ui::hud::BattleView& view, const ui::hud::Radar& 
         };
         render.tile = active.radar_tile;
         render.outline = active.radar_outline ? &*active.radar_outline : nullptr;
+        render.shared = active.shared_cameras;
         ui::hud::ui_hud_draw_rect_frame(current, render);
     };
 }
@@ -680,9 +705,9 @@ void MatchSoftware::bind_view(
             return;
         }
         // A unit's rectangle is its health plate, whose row tells the step.
-        const auto step =
-            static_cast<std::size_t>(std::lround(corners.front().v / active.health_scale));
-        const auto& plate = active.health_plates.at(step);
+        const auto& bound = active.health[active.health_bound];
+        const auto step = static_cast<std::size_t>(std::lround(corners.front().v / bound.scale));
+        const auto& plate = bound.plates.at(step);
         present::scene::record_plate(
             active.world,
             plate.leaf,

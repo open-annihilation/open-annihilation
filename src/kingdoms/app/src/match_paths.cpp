@@ -34,6 +34,7 @@
 #include "oa/kingdoms/sim/orders/seat_grids.hpp"
 #include "oa/kingdoms/sim/orders/squad_slots.hpp"
 #include "oa/kingdoms/sim/orders/vtol_build.hpp"
+#include "oa/kingdoms/sim/orders/site_kickout.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 #include "oa/kingdoms/sim/script/machine.hpp"
 
@@ -509,6 +510,12 @@ void bind_footprint(Setup& setup) {
                          int32_t allow_moving) {
         auto& state = match(owner);
         const auto& yard = state.types.units.at(def.id).assets.yard;
+        // The player may place a building over their own units, which its builder sends away.
+        const auto& kickout = state.mod_rules.orders.build_site_kickout;
+        if (kickout.enabled && kickout.place_over_own_units &&
+            seat.index == state.game.local_seat &&
+            sim::orders::only_own_movers(seat.index, def, cell, state.env.map))
+            allow_moving = 1;
         return static_cast<uint32_t>(sim::map::map_test_yard_cells(
             def,
             yard.data(),
@@ -581,6 +588,7 @@ void bind_seat_search(Setup& active) {
     // A seat's shared budget grows once it holds twenty active paths.
     caller.path_count_limit = 20;
     caller.visit_modulus = active.rules.unit_modulus;
+    active.search.share_numerator = active.search_budget;
     caller.walks = active.seat_walks;
     caller.held_hooks.context = &active;
     caller.held_hooks.held_call = search_goal_distance;

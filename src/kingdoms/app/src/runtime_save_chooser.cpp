@@ -154,7 +154,7 @@ bool ask_about_save(Runtime& runtime, const std::filesystem::path& path) {
     std::filesystem::path folder;
     if (gap.needed) {
         gap.focus = library::shown_bundle_names(gap.focus_ids);
-    } else if (mod && played_mod_of(runtime.profile.get()) != mod) {
+    } else if (mod && played_mod_of(runtime.latest_profile.get()) != mod) {
         if (!now.command_line)
             folder = matching_mod(runtime, *mod);
         if (!saved.present)
@@ -191,7 +191,7 @@ bool ask_about_save(Runtime& runtime, const std::filesystem::path& path) {
     std::vector<int32_t> failed;
     if (!saved.brains.empty() && runtime.battle && runtime.battle->state) {
         auto sources = brain_sources(*runtime.battle->state);
-        sources.profile = runtime.profile.get();
+        sources.profile = runtime.latest_profile.get();
         sources.expansions = now.expansions;
         sources.map_name = map_stem(saved_map_name(*bank));
         sources.packages_folder = packages_folder(runtime);

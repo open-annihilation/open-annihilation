@@ -34,6 +34,9 @@ all (`ParseLimits::max_total_name_bytes`, 64 KiB). The sixth header word
 counts sound pairs. Total Annihilation requires zero. Kingdoms reads that
 many eight-byte pairs at the start of the name pool, keeping the first
 word and resolving the second as a file offset to text after the pairs.
+Some Kingdoms add-ons ship scripts whose last string has no terminating zero.
+Under Kingdoms' rules that string ends with the file. Total Annihilation's
+rules refuse such a file.
 The format component does not depend on `script-vm`: the parsed `code` and
 `entry_points` are the inputs for the integration layer to construct
 `oa::sim::script_vm::Program`, while names, piece order, strings and header

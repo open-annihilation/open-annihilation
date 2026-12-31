@@ -15,6 +15,7 @@
 #include "recording_keyframes.hpp"
 #include "package_checks.hpp"
 #include "pad_menus.hpp"
+#include "runtime_brain_lab.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_map_browser.hpp"
 #include "runtime_map_picture.hpp"
@@ -1102,6 +1103,7 @@ struct OaScreens::Parts {
     std::atomic<bool> pause_pictures{};
     std::atomic<bool> reading_pictures{};
     std::unique_ptr<content::PictureCache> pictures{};
+    std::optional<content::MapPreviews> map_previews{}; ///< the Library's, once pictures are kept
     uint64_t pictures_seen{};
     bool queue_installed_pictures{};
     LibraryOffers offers{};
@@ -1338,6 +1340,7 @@ struct OaScreens::Parts {
     void toggle_overlay();
     bool take_overlay_key();
     bool take_overlay_pointer(const MenuEvent& event);
+    bool take_lab_key(const MenuEvent& event);
     [[nodiscard]] bool covers_frame() const;
 
     // -- The Library
@@ -3160,6 +3163,30 @@ bool OaScreens::Parts::take_overlay_key() {
     return true;
 }
 
+/// Gives a key or typed text to Brain Lab's panels, and then to the lab's
+/// own actions. What neither takes goes to the battle.
+///
+/// @param event the event
+/// @return true when the battle does not see it
+bool OaScreens::Parts::take_lab_key(const MenuEvent& event) {
+    if (!runtime_calls::brain_lab_running(runtime) || !battle_played() || game_menu_shown())
+        return false;
+    if (layer->take_input(input_of(event)))
+        return true;
+    if (event.kind != MenuEvent::Kind::key)
+        return false;
+    bool taken = false;
+    // The list is copied: an action may open a screen, which reads the keys again.
+    const std::vector<keys::ActionEvent> fired(
+        screen_keys.events().begin(), screen_keys.events().end()
+    );
+    for (const auto& action : fired)
+        if (action.action.starts_with("watch.lab-") &&
+            (action.phase == keys::Phase::pressed || action.phase == keys::Phase::repeated))
+            taken = runtime_calls::take_brain_lab_action(runtime, action.action) || taken;
+    return taken;
+}
+
 /// Gives the pointer to the keys overlay. A press the battle took stays the
 /// battle's until it is let go, wherever the pointer is then.
 ///
@@ -3175,8 +3202,10 @@ bool OaScreens::Parts::take_overlay_pointer(const MenuEvent& event) {
     if (release)
         field_pressed = false;
     // Under the battle's menu the pointer reaches the layer with the menu's button.
-    const bool given = (overlay_shown() || (viewer_screen && battle_played())) && !of_field &&
-                       (wheel || !game_menu_shown());
+    const bool given =
+        (overlay_shown() ||
+         ((viewer_screen || runtime_calls::brain_lab_running(runtime)) && battle_played())) &&
+        !of_field && (wheel || !game_menu_shown());
     if (given && layer->take_input(input_of(event)))
         return true;
     field_pressed = field_pressed || (press && in_match());
@@ -3232,7 +3261,7 @@ void OaScreens::Parts::host_library() {
             parts.pictures->request_installed(model.inputs);
             parts.queue_installed_pictures = false;
         }
-        parts.pictures->request_visible(model, list);
+        parts.pictures->request_visible(model, list, parts.map_previews->source(model.inputs));
     };
     library_host.perform =
         [](void* context, oa_layer::LibraryHost&, const library::ScreenResult* result) {
@@ -3405,6 +3434,9 @@ picker::Inputs OaScreens::Parts::mutator_inputs() {
     sources.played = listed_mod(runtime);
     sources.base_game = oa::data::mod_profile::kingdoms_base_game_id;
     sources.base_name = oa::platform::kingdoms().profile_name;
+    const auto catalogues = offers.running() ? offers.session().service().snapshot() : nullptr;
+    sources.game = oa::platform::kingdoms().id;
+    sources.games = catalogues.get();
     auto built = oa_layer::build_mutator_inputs(hold, sources);
     const auto mod = check_mod();
     for (auto& row : built.inputs.mutators)
@@ -3460,7 +3492,7 @@ void OaScreens::Parts::read_library() {
             oa::data::key_library::list_installed(keys_folder(runtime)), keys::builtin_layout_id
         )
     );
-    inputs.brain_lab_offered = false;
+    inputs.brain_lab_offered = true;
     inputs.default_brain = content::preferred_brain(preferences);
     const auto& language = oa::data::languages::interface_language();
     inputs.language.tag = language.tag;
@@ -3488,6 +3520,7 @@ void OaScreens::Parts::read_library() {
     if (pictures) {
         pictures_seen = pictures->generation();
         pictures->apply(inputs);
+        map_previews->apply(inputs);
         queue_installed_pictures = true;
     }
     library::refresh_screen(library_host.model, library_host.state, std::move(inputs));
@@ -3562,6 +3595,16 @@ LayerAnswer OaScreens::Parts::perform(const library::ScreenResult& result) {
         if (entry && entry->id.kind == library::Kind::brain &&
             (entry->installed || library::is_built_in_brain(entry->id)))
             keep_brain(library::is_built_in_brain(entry->id) ? std::string_view{} : entry->id.key);
+        return LayerAnswer::redraw;
+    }
+    if (result.action == library::Action::open_brain_lab) {
+        // The lab's setup opens over the Library, and its Start closes both.
+        if (entry)
+            (void)runtime_calls::open_brain_lab(
+                runtime,
+                library::is_built_in_brain(entry->id) ? std::string_view{}
+                                                      : std::string_view(entry->id.key)
+            );
         return LayerAnswer::redraw;
     }
     if (result.action == library::Action::use_now) {
@@ -3968,7 +4011,9 @@ bool OaScreens::Parts::take_in(const install::PackageKind& kind) {
         auto* lan = runtime.in_room ? runtime.lan.get() : nullptr;
         if (lan && !runtime.mutators.empty() && !runtime.war_room_launch_active &&
             lan->info(lan->game().local_seat).host) {
-            lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
+            lan->set_loadout(
+                runtime.played_profile.get(), runtime.mutators, runtime.mutators_folder
+            );
             if (auto problem = lan->resend_loadout(); !problem.empty())
                 (void)connection_error(runtime, std::move(problem));
         }
@@ -4053,6 +4098,7 @@ void OaScreens::Parts::start_offers() {
     if (!folder.empty())
         folder /= content::pictures_folder_name;
     pictures = std::make_unique<content::PictureCache>(folder, &pause_pictures);
+    map_previews.emplace(*pictures);
     library_host.hooks.queue = [](void* context,
                                   const library::EntryId& entry,
                                   content::DownloadReason reason,
@@ -4426,11 +4472,15 @@ void OaScreens::Parts::pump_offers() {
                          next->origin.kind == install::OriginKind::catalogue;
     if (waiting || (moved && (shown || main_marks_shown()))) {
         read_library();
-    } else if (shown && pictures_seen != pictures->generation()) {
+    } else if (
+        const bool previews = shown && map_previews->decode();
+        previews || (shown && pictures_seen != pictures->generation())
+    ) {
         // A picture changes no package facts. Keep the selection and scroll
         // and lay out the rows again without scanning the player's folders.
         pictures_seen = pictures->generation();
         pictures->apply(library_host.model.inputs);
+        map_previews->apply(library_host.model.inputs);
         ++library_host.model_revision;
     }
     // The rows name the language in use, so they are read again after it.
@@ -5354,7 +5404,9 @@ oa_layer::SetupPointed OaScreens::pointed_setup_button() const {
 }
 
 bool OaScreens::overlay_shown() const {
-    return parts_->overlay_shown() || (parts_->viewer_screen && parts_->battle_played());
+    return parts_->overlay_shown() ||
+           ((parts_->viewer_screen || runtime_calls::brain_lab_running(parts_->runtime)) &&
+            parts_->battle_played());
 }
 
 std::string OaScreens::screen_id() const {
@@ -5464,7 +5516,9 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
         );
     }
     if (!modal()) {
-        if ((key && parts.take_overlay_key()) || parts.take_overlay_pointer(event)) {
+        const bool typed = key || event.kind == MenuEvent::Kind::text;
+        if ((key && parts.take_overlay_key()) || (typed && parts.take_lab_key(event)) ||
+            parts.take_overlay_pointer(event)) {
             parts.follow_requests();
             return true;
         }
@@ -6959,6 +7013,13 @@ bool OaScreens::escape_opens_menu() const {
 
 std::span<const keys::ActionEvent> OaScreens::fired() const {
     return parts_->screen_keys.events();
+}
+
+bool OaScreens::key_means(std::string_view action, uint32_t sdl_key, uint16_t modifiers) const {
+    auto& pressed = parts_->screen_keys;
+    return oa_layer::key_means_action(
+        pressed.current().resolver(), pressed.events(), action, sdl_key, modifiers
+    );
 }
 
 bool OaScreens::comma_opens_settings() const {

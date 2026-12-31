@@ -654,7 +654,7 @@ void installed_panel_controls(const std::filesystem::path& folder) {
     ui::frontend::SelectGame opponent{};
     netgame::lobby::BattleRoomMenu room{};
     const oa::kingdoms::platform::Options preferences;
-    app::MenuPanels panels(assets, preferences, quiet);
+    app::MenuPanels panels(assets, preferences, quiet, nullptr);
     panels.open(Destination::options, &options, 0, 0);
     OA_CHECK(options.current != 0);
     panels.open(Destination::opponent, &opponent, 0, 0);
@@ -695,7 +695,7 @@ void installed_online_room(const std::filesystem::path& folder) {
     oa::AssetStore assets(folder);
     assets.discover(oa::kingdoms_discovery_plan());
     const oa::kingdoms::platform::Options preferences;
-    app::MenuPanels panels(assets, preferences, quiet);
+    app::MenuPanels panels(assets, preferences, quiet, nullptr);
     netgame::lobby::BattleRoomMenu room{};
     panels.open(app::menu::Destination::machine, &room, 1, 1);
     OA_CHECK(panels.problem.empty());

@@ -115,6 +115,39 @@ std::string screen_action_for_key(
     return best;
 }
 
+bool key_means_action(
+    const keys::KeyResolver& resolver,
+    std::span<const keys::ActionEvent> events,
+    std::string_view id,
+    uint32_t sdl_key,
+    uint16_t modifiers
+) {
+    for (const keys::ActionEvent& fed : events)
+        if (fed.action == id &&
+            (fed.phase == keys::Phase::pressed || fed.phase == keys::Phase::repeated))
+            return true;
+    if (!resolver.ready())
+        return false;
+    keys::InputEvent input;
+    input.kind = keys::InputKind::key;
+    input.down = true;
+    input.key_code = sdl_key;
+    const auto place =
+        static_cast<uint32_t>(SDL_GetScancodeFromKey(static_cast<SDL_Keycode>(sdl_key), nullptr));
+    input.scancode = place < keys::scancode_limit ? static_cast<uint16_t>(place) : uint16_t{0};
+    input.modifiers = key_modifiers(modifiers);
+    for (const keys::Bound& bound : resolver.dispatcher().bindings().actions) {
+        if (bound.id != id)
+            continue;
+        for (const keys::BoundChord& binding : bound.chords)
+            if (keys::match(
+                    binding.chord, input, resolver.dispatcher().keyboard(), resolver.platform()
+                ) == keys::Match::exact)
+                return true;
+    }
+    return false;
+}
+
 std::string clipboard_line() {
     char* clipboard = SDL_GetClipboardText();
     std::string line = clipboard != nullptr ? clipboard : "";

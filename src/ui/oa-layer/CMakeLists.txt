@@ -101,7 +101,8 @@ if(OA_BUILD_PLATFORM)
     # of a game's runtime is linked.
     add_executable(oa-ui-oa-layer-setup-pickers-test tests/setup_pickers_test.cpp)
     target_link_libraries(oa-ui-oa-layer-setup-pickers-test PRIVATE oa-ui-oa-layer
-      oa-ui-mutator-picker oa-ui-brain-picker SDL3::SDL3 oa-test-support oa-options)
+      oa-ui-mutator-picker oa-ui-brain-picker oa-app-content oa-app-package-install
+      oa-data-catalogue SDL3::SDL3 oa-test-support oa-options)
     oa_copy_text_fonts(oa-ui-oa-layer-setup-pickers-test
       "$<TARGET_FILE_DIR:oa-ui-oa-layer-setup-pickers-test>")
     add_test(NAME app-setup-pickers COMMAND oa-ui-oa-layer-setup-pickers-test)

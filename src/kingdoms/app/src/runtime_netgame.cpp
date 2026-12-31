@@ -13,6 +13,7 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/kingdoms/data/languages.hpp"
 
+#include <algorithm>
 #include <ctime>
 
 namespace oa::kingdoms::app {
@@ -363,9 +364,23 @@ namespace runtime_calls {
 
 std::unique_ptr<LanRoom> new_room(const Runtime& runtime, bool hosting) {
     auto room = std::make_unique<LanRoom>(hosting, std::cout, runtime.services);
+    room->limit_units(runtime.profile.get());
     const auto& facts = runtime.tour.facts;
     if (runtime.headless || (facts && facts->unattended))
         room->show_frames();
+    room->name_computers(computer_name_format(runtime));
+    const auto* votes =
+        runtime.latest_profile ? &runtime.latest_profile->network.vote_reject : nullptr;
+    const bool voting = votes && votes->enabled;
+    if (voting)
+        room->vote_on_removals(
+            static_cast<uint32_t>(votes->vote_timeout_s),
+            static_cast<uint32_t>(votes->timeout_vote_s)
+        );
+    room->show_views(
+        runtime.ui_rules.whiteboard.enabled || runtime.ui_rules.camera_sharing.enabled ||
+        runtime.ui_rules.resource_panel.enabled || voting
+    );
     return room;
 }
 
@@ -500,6 +515,7 @@ bool connect_room(
     if (hosting || !runtime.lan || runtime.lan->stage() == LanStage::idle ||
         (runtime.opponents && action == MenuAction::refresh)) {
         runtime.lan.reset();
+        play_latest_profile(runtime);
         runtime.lan = new_room(runtime, hosting);
         // A scripted host skips the form but still hosts the game it names.
         if (hosting && !hosted)
@@ -520,7 +536,9 @@ bool connect_room(
             return connection_error(runtime, long_name);
         if (hosting && !pass.empty() && !runtime.lan->password(pass))
             return connection_error(runtime, "The game password is longer than 15 characters.");
-        runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
+        runtime.lan->set_loadout(
+            runtime.played_profile.get(), runtime.mutators, runtime.mutators_folder
+        );
         // A battle the War Room launches draws no lots, and neither does a run
         // with a fixed seed, which plays the same battle every time.
         if (hosting && !runtime.seed)
@@ -736,6 +754,7 @@ bool drive_war_room_launch(Runtime& runtime) {
     plan.has_overlay = handed.has_overlay;
     for (int i = 0; i < 4; ++i)
         plan.overlay_ip[i] = handed.overlay_ip[i];
+    play_latest_profile(runtime);
     auto room = new_room(runtime, plan.hosting);
     // The War Room is still open behind the battle and answers its service while it loads.
     room->bind_wait_service([&runtime] {
@@ -744,9 +763,10 @@ bool drive_war_room_launch(Runtime& runtime) {
     // The online battle room has no Mutators button, so what a player chose in
     // another room does not follow into it.
     room->set_loadout(
-        runtime.profile.get(), runtime.launched_mutators(), runtime.mutators_folder, [&runtime] {
-            return !runtime.services.entry_files(runtime.folder, false).file.empty();
-        }
+        runtime.played_profile.get(),
+        runtime.launched_mutators(),
+        runtime.mutators_folder,
+        [&runtime] { return !runtime.services.entry_files(runtime.folder, false).file.empty(); }
     );
     if (!runtime.match_ticks)
         runtime.oa_screens->offer_room_packages(*room);
@@ -948,7 +968,7 @@ bool show_slider(Runtime& runtime, int32_t before) {
     if (runtime.slider_held->moves_rows())
         return true;
     (void)ui::gui::panel::recaption(
-        runtime.panel_root, "NumberOfUnits", std::to_string(OA_KINGDOMS_UNIT_MODULUS_MIN + place)
+        runtime.panel_root, "NumberOfUnits", std::to_string(runtime.lan->unit_floor() + place)
     );
     return true;
 }
@@ -989,7 +1009,7 @@ std::optional<bool> step_unit_limit(Runtime& runtime, int32_t key) {
         return {};
     if (bar.slider.value == before)
         return false;
-    return take_unit_limit(runtime, OA_KINGDOMS_UNIT_MODULUS_MIN + bar.slider.value);
+    return take_unit_limit(runtime, runtime.lan->unit_floor() + bar.slider.value);
 }
 
 } // namespace
@@ -1051,7 +1071,7 @@ std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
         (void)fill_people_list(runtime);
         return true;
     }
-    const int32_t units = OA_KINGDOMS_UNIT_MODULUS_MIN + held->slider.value;
+    const int32_t units = runtime.lan->unit_floor() + held->slider.value;
     held.reset();
     return take_unit_limit(runtime, units);
 }
@@ -1156,13 +1176,8 @@ bool poll_room(Runtime& runtime) {
         drop_message(runtime);
         close_room_map(runtime);
         release_menu_pictures(runtime);
-        auto battle = runtime.match_ticks ? nullptr
-                                          : begin_battle(
-                                                runtime.options,
-                                                runtime.saves != nullptr,
-                                                live_pace(runtime),
-                                                runtime.ui_rules
-                                            );
+        auto battle =
+            runtime.match_ticks ? nullptr : begin_room_battle(runtime, runtime.saves != nullptr);
         runtime.ground.moves = runtime.script.moves;
         open_recording(runtime, lan);
         report_battle_start(runtime);
@@ -1222,7 +1237,7 @@ bool poll_room(Runtime& runtime) {
             nullptr,
             runtime.options.language(),
             nullptr,
-            runtime.profile.get(),
+            runtime.played_profile.get(),
             played,
             runtime.mutators_folder,
             // The room's list is what both machines play: a guest started
@@ -1329,7 +1344,10 @@ void open_connection_screens(Runtime& runtime) {
         runtime.session.command.password_set) {
         keep_host_preferences(runtime);
     }
-    runtime.session.unit_ceiling = settings_unit_ceiling(runtime.services);
+    const auto units = unit_range(runtime.services, runtime.profile.get());
+    runtime.session.unit_ceiling = units.most;
+    runtime.session.unit_floor = units.least;
+    runtime.session.unit_start = units.start;
     runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
     if (runtime.opponents->current().empty()) {
         // Leave the panel up so the key that follows can return to the menu.

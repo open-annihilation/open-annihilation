@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/data/saves/save_mod.hpp"
+#include "oa/sim/rule_state.hpp"
 #include "oa/kingdoms/data/persist.hpp"
 #include "oa/kingdoms/sim/features/archive.hpp"
 #include "oa/kingdoms/sim/scenario/mission_end.hpp"
@@ -45,6 +46,9 @@ struct SessionSave {
     const char* mutator_loadout = nullptr;
     /// The mod written to the Mod account. Null writes nothing.
     const oa::data::saves::SavedMod* mod = nullptr;
+    /// What the mod's rules keep beside the game's own records, written to the
+    /// ModProfile account with the mod's id, version and hash. Null or empty writes nothing.
+    const oa::sim::rule_state::RuleState* rule_state = nullptr;
 };
 
 /// Writes a Kingdoms bank for the selected chapter or a running game.

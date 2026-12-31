@@ -8,6 +8,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -956,6 +957,10 @@ void sim_tick_builder(
             continue;
         }
         const bool commander = (definition.capability_flags & OA_KINGDOMS_CAP_COMMANDER) != 0;
+        if (commander && hooks.monarch_rests != nullptr &&
+            hooks.monarch_rests(hooks.squad.context, table.seat_index)) {
+            continue;
+        }
         if (!commander && unit->node_list != 0) {
             const uint8_t first = order_code(*unit, hooks.build);
             if (first == 1) {
@@ -994,9 +999,9 @@ void sim_tick_builder(
         state.values[budget_cat6] < 0 ? wrap_sub(ready_six, state.values[quota_cat6]) : ready_six;
     const int32_t over_source = surplus > adjusted ? surplus : adjusted;
     const bool local_over = over_source > 0;
-    bool flag4 = hand4 >= wrap_abs(state.values[budget_cat4]);
-    bool flag5 = hand5 >= wrap_abs(state.values[budget_cat5]);
-    const bool flag6 = hand6 >= wrap_abs(state.values[budget_cat6]);
+    bool flag4 = hand4 >= std::max(wrap_abs(state.values[budget_cat4]), hooks.wave_size);
+    bool flag5 = hand5 >= std::max(wrap_abs(state.values[budget_cat5]), hooks.wave_size);
+    const bool flag6 = hand6 >= std::max(wrap_abs(state.values[budget_cat6]), hooks.wave_size);
 
     bool staged = false;
     if (surplus > 0 && draw(random_state, k_draw_floor) == 0) {

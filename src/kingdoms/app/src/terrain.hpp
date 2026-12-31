@@ -243,6 +243,8 @@ struct MapMeasure {
     uint32_t columns{};   ///< attribute cells across
     uint32_t rows{};      ///< attribute cells down
     std::size_t starts{}; ///< players it has a start for, zero for a chapter's map
+    /// Where each of them starts, east and south in cells.
+    std::vector<std::array<int32_t, 2>> places{};
 };
 
 /// Lists the installed packs' maps made for Kingdoms.

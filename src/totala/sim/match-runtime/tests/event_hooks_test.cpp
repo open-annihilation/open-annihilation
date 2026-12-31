@@ -7,7 +7,8 @@
 // event is reported with the units and shots it names, and each death once
 // while the dying unit still names its owner. A shot launched from another
 // machine's report is reported with the reported aim, which its record does
-// not keep; burst shots and meteors, creations and completions are reported
+// not keep, and one whose weapon the firing slot does not hold flies as the
+// rules say; burst shots and meteors, creations and completions are reported
 // where they happen. Each new unit is reported created by the unit that
 // started it, or by none, right after it is created. Listeners hear each
 // event after the primary table, in
@@ -630,6 +631,38 @@ void applied_shot_reports_its_aim() {
     std::cout << "applied shot reports its aim passed\n";
 }
 
+/// A reported shot whose weapon is not the one the firing slot holds here
+/// flies the way the reported weapon does, and the way the slot's does with
+/// units.id-reuse-delay's round-robin.
+void applied_shot_of_another_weapon() {
+    for (const bool round_robin : {false, true}) {
+        Options options;
+        options.dgun = true;
+        options.rules.units.id_reuse_delay.enabled = true;
+        options.rules.units.id_reuse_delay.round_robin = round_robin;
+        Fixture f(options);
+        const auto shooter = f.spawn(1, 48, 48).unit_index;
+        const auto aimed = f.spawn(0, 176, 64).unit_index;
+        f.match->simulation().players[1].status = OA_PLAYER_STATUS_MIRRORED;
+        auto& world = f.match->state();
+        constexpr uint32_t other_registry_index = 2;
+        auto& other = world.game.weapon_defs[other_registry_index];
+        other.flags |= OA_WEAPON_FLAG_BALLISTIC;
+        const FixedVec3 aim{fx(170), fx(32), fx(60)};
+        auto shot = gun_shot(f, shooter, aimed, aim);
+        shot.weapon_id = other.weapon_id;
+        const auto count = world.game.projectile_count;
+        f.match->apply_shot(shot);
+        CHECK(world.game.projectile_count == count + 1);
+        const auto& flying = world.projectiles[count];
+        // The slot's own weapon flies either way. Only a line shot keeps its
+        // aim in the record.
+        CHECK(flying.def == oa_ref_from_index(gun_registry_index));
+        CHECK(same_point(flying.target, aim) == round_robin);
+    }
+    std::cout << "applied shot of another weapon passed\n";
+}
+
 /// Meteors are reported without an aim, burst shots with the spawner's aim
 /// unless a mirrored player's ballistic spawner lost it.
 void meteors_and_bursts_are_reported() {
@@ -994,6 +1027,7 @@ int main() {
         hooks_change_nothing();
         skirmish_reports_every_kind();
         applied_shot_reports_its_aim();
+        applied_shot_of_another_weapon();
         meteors_and_bursts_are_reported();
         creations_and_completions_are_reported();
         settled_deaths_and_other_kinds_are_reported();

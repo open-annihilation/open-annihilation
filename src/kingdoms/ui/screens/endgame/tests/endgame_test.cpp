@@ -760,6 +760,11 @@ void check_scores() {
                 OA_CHECK(f.styles.at(id) == (j == 0 ? 1 : 0));
             }
         }
+        // The seat of the units no player owns has a side without a logo.
+        f.info.flags_hi |= OA_KINGDOMS_INFO_HI_OPEN;
+        f.sequence.clear();
+        ui_fill_replay_score(f.result, f.state);
+        OA_CHECK(f.sequence.empty() && logo.enabled == 0);
     }
 }
 

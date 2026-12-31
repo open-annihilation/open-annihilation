@@ -286,6 +286,28 @@ void test_transport() {
     Unit& passenger = f.unit(3, 0, 2);
     transport.attach_first_child = world_unit_ref(f.world, &passenger);
     check(!can_load_unit(*f.world, transport, cargo), "transport full");
+    // A queued load asks what room there will be, whatever is aboard now. A
+    // type that carries nothing never has any.
+    static bool room;
+    cargo.flags |= OA_UNIT_FLAG_LIVE; // no order names a unit that is gone
+    auto queued = f.hooks();
+    queued.room_when_reached = [](void*, const Unit&, const Unit&) { return room; };
+    for (const bool expected : {true, false}) {
+        room = expected;
+        check(
+            can_load_unit(*f.world, transport, cargo, queued) == expected,
+            "a queued load takes the room to come"
+        );
+        check(
+            unit_order(*f.world, OrderCommand::load, transport, &cargo, nullptr, queued) ==
+                (expected ? UnitOrder::vtol_pickup : UnitOrder::none),
+            "a queued load order"
+        );
+    }
+    room = true;
+    f.def(1).transport_capacity = 0;
+    check(!can_load_unit(*f.world, transport, cargo, queued), "no hold at all");
+    f.def(1).transport_capacity = 1;
     transport.attach_first_child = 0;
     f.def(2).abilities = OA_UNIT_DEF_ABILITY_CANT_BE_TRANSPORTED;
     check(!can_load_unit(*f.world, transport, cargo), "cargo refuses transport");

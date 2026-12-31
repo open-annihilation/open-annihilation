@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace oa::present::model {
@@ -183,6 +184,16 @@ struct ModelRenderer {
     /// The ramps the build effect draws unfinished units in, by team colour;
     /// null draws them all in the game's green.
     const NanoframeRamps* nanoframe_ramps{};
+
+    /// The build progress an unfinished unit is drawn at in place of its own.
+    struct ShownBuild {
+        uint16_t unit{};   ///< Unit.id
+        float remaining{}; ///< drawn in place of Unit.build_remaining
+    };
+
+    /// The units drawn at another progress than their own, by unit; empty
+    /// draws each at its own.
+    std::span<const ShownBuild> shown_builds{};
     int32_t camera_x{}; // Game.camera_x, map pixels
     int32_t camera_y{}; // Game.camera_y
     int32_t origin_x{screen_left};

@@ -10,6 +10,7 @@
 #include "oa/test/reference_cases.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstring>
@@ -336,6 +337,57 @@ void check_opened_map_black() {
     OA_CHECK(terrain[0] != 0 && (terrain[0] & 0x7fff) == 0 && terrain[1] == 0x1234);
     OA_CHECK(markers[0] != 0 && (markers[0] & 0x7fff) == 0 && markers[1] == 0x4321);
 }
+
+/// The radar shows every shot in flight, the 300 the original game has room for and more
+/// once weapons.projectile-pool gives a battle a larger row.
+void check_shots_in_flight(std::size_t room) {
+    using namespace oa::kingdoms;
+    constexpr int32_t width = 32, height = 16, texel = 64;
+    constexpr uint8_t shot_ink = 255;
+    constexpr uint32_t show_on_radar = 0x10;
+    oa::AssetStore artwork{std::filesystem::path{"."}};
+    auto state = std::make_unique<app::MatchState>();
+    auto match = std::make_unique<app::match_calls::Setup>(artwork, *state);
+    app::RadarRenderer display{};
+    display.upload = [](void*, oa_ref32) {};
+    KingdomsTerrainTileSet terrain{};
+    match->radar_images.connect(display, terrain);
+
+    match->battle_map = std::make_unique<ui::hud::Radar>();
+    auto& radar = *match->battle_map;
+    radar.blink.panel.map_width = width;
+    radar.blink.panel.map_height = height;
+    match->game.screen_div_x = width * texel;
+    match->game.screen_div_y = height * texel;
+    const auto access = match->radar_images.access();
+    auto& setup = match->radar_images.setup();
+    auto* surface =
+        core::create_surface("map", width, height, access, setup.allocate, setup.display.context);
+    OA_CHECK(surface);
+    if (!surface)
+        return;
+    radar.final_surface = access.refer(access.context, surface);
+
+    match->weapons.resize(2);
+    match->weapons[1].flags = show_on_radar;
+    if (room > sim::combat::ShotArray::original) {
+        match->larger_shots.assign(room, {});
+        match->shots.shots.larger = match->larger_shots;
+    }
+    match->shots.count = static_cast<int32_t>(room);
+    // Each shot is over a pixel of its own.
+    for (std::size_t i = 0; i < room; ++i) {
+        auto& shot = match->shots.shots[i];
+        shot.weapon = 1;
+        shot.live_x = static_cast<int32_t>(i % width * texel) << 16;
+        shot.live_z = static_cast<int32_t>(i / width * texel) << 16;
+    }
+    app::match_calls::plot_radar(match.get(), radar.blink);
+    const std::span plane{access.pixels(*surface), static_cast<std::size_t>(width * height)};
+    OA_CHECK(static_cast<std::size_t>(std::ranges::count(plane, shot_ink)) == room);
+    radar.final_surface = 0;
+    OA_CHECK(core::release_picture_surface(surface));
+}
 } // namespace
 
 int main() {
@@ -382,6 +434,8 @@ int main() {
     for (const std::size_t size : {40177, 45281, 46407})
         check_picture_file(size, false);
     check_opened_map_black();
+    for (const std::size_t room : {300, 301, 500})
+        check_shots_in_flight(room);
     check_markers(radar);
     return oa::test::check_exit_status();
 }

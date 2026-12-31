@@ -5,6 +5,7 @@
 #include "oa/netgame/replication/route_batches.hpp"
 #include "oa/netgame/match_records/unit_stream.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <vector>
@@ -78,6 +79,23 @@ void create_from_stream(
     writable->create_unit(writable->context, world, unit->owner_index, record);
     writable->creating_from_state = previous;
     writable->full_record_reveal = previous_full;
+}
+
+/// Moves an empty slot to where the ground move that fills it starts, when that is on the map.
+///
+/// @param world Receiving world.
+/// @param[in,out] unit The empty slot.
+/// @param delta The move.
+void stand_at_first_waypoint(const World* world, Unit* unit, const UnitDelta& delta) noexcept {
+    if (delta.movement != MovementClass::ground || delta.ground.count == 0)
+        return;
+    const int32_t x = delta.ground.points[0][0];
+    const int32_t z = delta.ground.points[0][1];
+    if (x <= 0 || x >= world->game.map_pixel_width || z <= 0 || z >= world->game.map_pixel_height)
+        return;
+    unit->position.x = x << 16;
+    unit->position.y = 0;
+    unit->position.z = z << 16;
 }
 
 void link_unit(World* world, const ReplicationSim* sim, const UnitLinkRecord& record) noexcept {
@@ -397,7 +415,7 @@ bool replication_apply_commander_state(
     // A sender's unit states this many ticks past the state's leave its position alone.
     constexpr int64_t newer_state_ticks = 2;
     Player* sender = world != nullptr ? world_player(world, sender_index) : nullptr;
-    if (sender == nullptr || state.player_slot != sender_index)
+    if (sender == nullptr)
         return false;
     uint32_t count = 0;
     Unit* unit = world_player_units(world, sender, &count);
@@ -459,6 +477,28 @@ bool replication_apply_commander_state(
     return true;
 }
 
+bool replication_stand_commander(
+    World* world, const ReplicationSim* sim, uint8_t sender_index
+) noexcept {
+    const Player* sender = world != nullptr ? world_player(world, sender_index) : nullptr;
+    if (sender == nullptr)
+        return false;
+    uint32_t count = 0;
+    Unit* unit = world_player_units(world, sender, &count);
+    if (unit == nullptr || count == 0 || (unit->flags & OA_UNIT_FLAG_LIVE) == 0 ||
+        !commander_type(world, unit->type_index))
+        return false;
+    const UnitDef& def = world->unit_defs[unit->type_index];
+    unit->build_remaining = 0.0F;
+    unit->health = static_cast<int16_t>(std::min<uint32_t>(def.max_damage, INT16_MAX));
+    unit->flags |= OA_UNIT_FLAG_CONSTRUCTION_DIRTY;
+    if ((def.flags & OA_UNIT_DEF_FLAG_ACTIVATE_WHEN_BUILT) != 0)
+        toggle_state_flags(world, sim, unit, OA_UNIT_STATE_ACTIVE, true);
+    if (sim != nullptr && sim->sight_update != nullptr)
+        sim->sight_update(sim->context, world, unit);
+    return true;
+}
+
 WireError replication_apply_unit_state(
     World* world,
     const ReplicationSim* sim,
@@ -488,6 +528,8 @@ WireError replication_apply_unit_state(
                 read_unit_delta(&ahead, delta_layout(world, nullptr, def_index), &read_ahead);
             if (error != WireError::ok)
                 return error;
+            if (sim != nullptr && sim->place_at_first_waypoint && unit->type_index == 0)
+                stand_at_first_waypoint(world, unit, read_ahead);
             create_from_stream(world, sim, unit, def_index, true);
         }
         MovementRecord* m = movement_of(world, sim, unit);

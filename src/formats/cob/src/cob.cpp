@@ -86,7 +86,10 @@ bool read_name(
     std::size_t length = 0;
     while (length < limit && bytes[static_cast<std::size_t>(offset) + length] != 0U)
         ++length;
-    if (length == limit) {
+    // The last text of a Kingdoms file may end with the file instead of a zero.
+    const bool ends_with_file =
+        limits.rules == Rules::kingdoms && length == remaining && length != limits.max_name_bytes;
+    if (length == limit && !ends_with_file) {
         return false;
     }
     output.assign(reinterpret_cast<const char*>(bytes.data() + offset), length);

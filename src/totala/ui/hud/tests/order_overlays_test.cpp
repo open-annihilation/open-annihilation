@@ -464,6 +464,32 @@ void test_selection_and_stockpile() {
     draw_selection_overlays(context);
     CHECK(scene.recorder.visited.size() == 2);
 
+    // An ally's sites come first in purple, so that the player's own lie
+    // over them; an enemy's never show, nor an ally's without the option.
+    match.add_player(1, OA_PLAYER_STATUS_COMPUTER);
+    match.give_range(1, 5, 6);
+    match.spawn(5, 1);
+    order.parameter = 2;
+    scene.recorder.clear();
+    auto allies = context;
+    allies.allied_sites = true;
+    draw_selection_overlays(allies);
+    CHECK(scene.recorder.visited.size() == 2);
+    match.game().players[0].alliance[1] = 1;
+    match.game().players[1].alliance[0] = 1;
+    scene.recorder.clear();
+    draw_selection_overlays(context);
+    CHECK(scene.recorder.visited.size() == 2);
+    scene.recorder.clear();
+    draw_selection_overlays(allies);
+    CHECK(scene.recorder.visited.size() == 3 && scene.recorder.visited[0]->id == 5);
+    CHECK(!scene.recorder.lines.empty() && scene.recorder.lines[0].color == kAlliedSiteOuter);
+    // With an ally's builder under the cursor theirs lie over the player's.
+    match.game().cursor_unit_id = 5;
+    scene.recorder.clear();
+    draw_selection_overlays(allies);
+    CHECK(scene.recorder.visited.size() == 3 && scene.recorder.visited[2]->id == 5);
+
     // Stockpile progress from the first stockpile order.
     OrderOverlay idle{};
     OrderOverlay build{};

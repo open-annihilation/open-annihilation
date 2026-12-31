@@ -54,6 +54,18 @@ std::string_view unimplemented_hack() {
     return {};
 }
 
+/// Finds a hack's state by its ID.
+///
+/// @param states the states of every standard hack of a game, in order
+/// @param id the hack
+/// @param game the game's base ID
+/// @return its state; one that is off, without values, when the game does not have the hack
+HackState
+state_of(const std::vector<HackState>& states, std::string_view id, std::string_view game) {
+    const auto index = standard_hack_index(id, game);
+    return index && *index < states.size() ? states[*index] : HackState{};
+}
+
 /// Counts the hacks among some IDs that this engine does not carry out yet.
 ///
 /// @param ids hack IDs
@@ -215,7 +227,9 @@ void test_single_profile() {
         text_of(at(r, {"limits", "build-list-entries"})) ==
         "{\"copy\":30,\"overflow\":\"truncate\"}"
     );
-    OA_CHECK(text_of(at(r, {"hacks", "units.id-reuse-delay"})) == "{\"ticks\":90}");
+    OA_CHECK(
+        text_of(at(r, {"hacks", "units.id-reuse-delay"})) == "{\"round-robin\":false,\"ticks\":90}"
+    );
     OA_CHECK(
         text_of(at(r, {"hacks", "teams.team-number-alliances", "bit7-keeps-alliances"})) == "true"
     );
@@ -1195,8 +1209,8 @@ void test_comments_and_true() {
                              "hacks:\n  units.id-reuse-delay: true   # trailing comment\n";
     const ResolveResult result = resolve(text);
     OA_CHECK(
-        result.resolution &&
-        text_of(at(*result.resolution, {"hacks", "units.id-reuse-delay"})) == "{\"ticks\":150}"
+        result.resolution && text_of(at(*result.resolution, {"hacks", "units.id-reuse-delay"})) ==
+                                 "{\"round-robin\":false,\"ticks\":150}"
     );
 }
 
@@ -1212,7 +1226,7 @@ void test_unimplemented() {
     OA_CHECK(
         !refused.errors.empty() &&
         format_diagnostic(refused.errors[0]) ==
-            "dev.oamod:7:3: hacks." + hack + ": this engine does not implement the hack yet"
+            "dev.oamod:9:3: hacks." + hack + ": this engine does not implement the hack yet"
     );
     ResolveOptions options{};
     options.accept_unimplemented_hacks = true;
@@ -2061,6 +2075,29 @@ void test_bundled_packages() {
     ));
 }
 
+/// The rules of 4.0BB: a patrolling builder there repairs and helps, and clears nothing, and one
+/// whose site is blocked asks 30 times. The numbers of the hacks that are off are its own too.
+oa::data::match_rules::MatchRules kingdoms_rules() {
+    namespace rules = oa::data::match_rules;
+    rules::MatchRules base{};
+    auto& patrol = base.orders.con_patrol_guard_options;
+    patrol.patrol_hold_position = rules::OrdersConPatrolGuardOptionsPatrolHoldPosition::assist_only;
+    patrol.patrol_maneuver = rules::OrdersConPatrolGuardOptionsPatrolManeuver::assist_only;
+    patrol.patrol_roam = rules::OrdersConPatrolGuardOptionsPatrolRoam::assist_only;
+    base.orders.build_site_kickout.retry_limit = 30;
+    base.ai.income_multipliers.production = {1.0, 1.0, 1.0};
+    base.ai.builder_withhold_threshold.builders = 1500;
+    base.ai.attack_wave_size.units = 1;
+    base.ai.patrol_group_size.units = 1;
+    base.repair.rate.mode = rules::RepairRateMode::exact_remainder;
+    base.veterancy.model.damage_taken_per_level = 10;
+    base.veterancy.model.damage_dealt_per_level = 10;
+    base.veterancy.model.damage_taken_cap = 10;
+    base.veterancy.model.damage_dealt_cap = 10;
+    base.console.atm_amount.amount = 1e15;
+    return base;
+}
+
 /// Base games: an existing profile is unchanged, a Kingdoms base parses, and
 /// a profile that names the other game is refused by name.
 void test_base_games() {
@@ -2101,14 +2138,15 @@ void test_base_games() {
     if (parsed.resolution) {
         OA_CHECK(parsed.resolution->profile.base_game == kingdoms_base_game_id);
         OA_CHECK(parsed.resolution->profile.id == "base-game");
-        OA_CHECK(parsed.resolution->profile.rules == oa::data::match_rules::MatchRules{});
+        OA_CHECK(parsed.resolution->profile.rules == kingdoms_rules());
     }
     OA_CHECK(base_game_profile_text(kingdoms_base_game_id).find("tak-30bb") != std::string::npos);
     OA_CHECK(base_game_profile_text("nope").empty());
     OA_CHECK(base_game_profile_text(base_game_id) == base_game_profile_text());
 
     OA_CHECK(refused_with(
-        base_game_profile_text(kingdoms_base_game_id) + "hacks:\n  repair.rate: true\n",
+        base_game_profile_text(kingdoms_base_game_id) +
+            "hacks:\n  intel.nanoframes-give-no-sight: true\n",
         "unknown",
         kingdoms
     ));
@@ -2130,7 +2168,7 @@ void test_base_games() {
     OA_CHECK(annihilation->hack_overrides_key != kingdoms_game->hack_overrides_key);
     OA_CHECK(find_base_game("ta-3.0") == nullptr);
 
-    const MatchOption speed = *parse_match_option("console.game-speed-range.min=5");
+    const MatchOption speed = *parse_match_option("setup.enhanced-mode.revision=1");
     OA_CHECK(!match_option_reading(speed).problem.has_value());
     const MatchOptionReading kingdoms_speed = match_option_reading(speed, kingdoms_base_game_id);
     OA_CHECK(kingdoms_speed.problem.has_value() && *kingdoms_speed.problem == "unknown parameter");
@@ -2280,13 +2318,17 @@ void test_kingdoms_profile() {
         return;
     const auto& defaults = *profile.kingdoms;
     OA_CHECK(defaults.units == "units" && defaults.unitscb == "unitscb");
-    OA_CHECK(defaults.unit_set == "standard" && defaults.unit_directory == "units");
+    using UnitSet = oa::data::match_rules::SetupUnitSetSet;
+    OA_CHECK(profile.rules.setup.unit_set.set == UnitSet::standard);
+    OA_CHECK(defaults.unit_directory == "units");
     OA_CHECK(defaults.canbuild == "canbuild");
     OA_CHECK(defaults.limits.default_limit == 150);
     OA_CHECK(defaults.limits.minimum == 20 && defaults.limits.maximum == 500);
     OA_CHECK(defaults.limits.build_list_entries == 32);
     OA_CHECK(defaults.limits.map_side.cells == 1280);
     OA_CHECK(base.resolution->canonical.find("\"map-side\"") == std::string::npos);
+    OA_CHECK(base.resolution->canonical.find("path-search-budget") == std::string::npos);
+    OA_CHECK(ta.resolution->canonical.find("path-search-budget") != std::string::npos);
     OA_CHECK(defaults.max_mana.empty() && defaults.mana_per_shot.empty());
     OA_CHECK(profile.sim_hash != ta.resolution->profile.sim_hash);
     OA_CHECK(profile.full_hash != ta.resolution->profile.full_hash);
@@ -2317,20 +2359,24 @@ void test_kingdoms_profile() {
         return;
     const auto& game = *mod.resolution->profile.kingdoms;
     OA_CHECK(game.units == "regular" && game.unitscb == "alternate" && game.canbuild == "menus");
-    OA_CHECK(game.unit_set == "crusades" && game.unit_directory == "alternate");
+    OA_CHECK(mod.resolution->profile.rules.setup.unit_set.set == UnitSet::crusades);
+    OA_CHECK(game.unit_directory == "alternate");
     OA_CHECK(game.limits.default_limit == 200 && game.limits.minimum == 40);
     OA_CHECK(game.limits.maximum == 300 && game.limits.build_list_entries == 24);
     OA_CHECK(game.max_mana == "Reserve" && game.mana_recharge_rate == "Recover");
     OA_CHECK(game.mana_per_shot == "Cost");
     const auto states = hack_states(mod.resolution->effective);
+    const auto played_set = state_of(states, "setup.unit-set", options.game);
     OA_CHECK(
-        states.size() == 3 && states.front().on && states.front().values.size() == 1 &&
-        states.front().values.front().text == "crusades"
+        played_set.on && played_set.values.size() == 1 &&
+        played_set.values.front().text == "crusades"
     );
     // The two hacks of the view start off, and a profile that turns them on plays the same
     // battle: the profile's hash is another one, the simulation's is not.
-    if (states.size() == 3)
-        OA_CHECK(!states[1].on && !states[2].on);
+    constexpr std::string_view countdown = "ui.self-destruct-countdown";
+    constexpr std::string_view commander = "ui.select-commander-at-start";
+    OA_CHECK(!state_of(states, countdown, options.game).on);
+    OA_CHECK(!state_of(states, commander, options.game).on);
     OA_CHECK(!profile.ui.self_destruct_countdown.enabled);
     OA_CHECK(!profile.ui.select_commander_at_start.enabled);
     const auto seen = resolve(
@@ -2342,7 +2388,8 @@ void test_kingdoms_profile() {
         OA_CHECK(seen.resolution->profile.ui.self_destruct_countdown.enabled);
         OA_CHECK(seen.resolution->profile.ui.select_commander_at_start.enabled);
         const auto on = hack_states(seen.resolution->effective);
-        OA_CHECK(on.size() == 3 && on[1].on && on[2].on);
+        OA_CHECK(state_of(on, countdown, options.game).on);
+        OA_CHECK(state_of(on, commander, options.game).on);
         OA_CHECK(seen.resolution->profile.sim_hash == profile.sim_hash);
         OA_CHECK(seen.resolution->profile.full_hash != profile.full_hash);
     }
@@ -2352,6 +2399,7 @@ void test_kingdoms_profile() {
           "limits: {units-per-player: 20}\n",
           "limits: {units-per-player: 500}\n",
           "limits: {build-list-entries: 1}\n",
+          "limits: {path-search-budget: 120000}\n",
           "data-keys: {unit: {Pool: units.max-mana}}\n",
           "data-keys: {weapon: {Cost: weapons.mana-per-shot}}\n",
           "hacks: {setup.unit-set: true}\n"}) {
@@ -2433,8 +2481,8 @@ void test_kingdoms_registry() {
     const auto& rules = registry::registry_for(options.game);
     OA_CHECK(registry::registry_for("missing").entries.empty());
     OA_CHECK(registry::area_title("setup", rules) == "Game Setup");
-    OA_CHECK(registry::area_title("ai", rules) == "ai");
-    OA_CHECK(registry::find_entry("repair.rate", rules) == nullptr);
+    OA_CHECK(registry::area_title("pathing", rules) == "pathing");
+    OA_CHECK(registry::find_entry("intel.nanoframes-give-no-sight", rules) == nullptr);
     OA_CHECK(registry::find_entry("setup.unit-set") == nullptr);
     OA_CHECK(
         registry::literal_value(static_cast<uint16_t>(rules.literals.size()), rules).kind ==
@@ -2443,27 +2491,25 @@ void test_kingdoms_registry() {
     OA_CHECK(rules.script_index_minimum == 0 && rules.script_index_maximum == 65535);
     OA_CHECK(rules.base_index_first == 1 && rules.base_index_last == 20);
     const auto hacks = standard_hacks(options.game);
-    OA_CHECK(
-        hacks.size() == 3 && hacks[0]->id == "setup.unit-set" &&
-        hacks[1]->id == "ui.self-destruct-countdown" &&
-        hacks[2]->id == "ui.select-commander-at-start"
-    );
-    // Both games offer the two under one title.
-    for (const std::string_view id :
-         {"ui.self-destruct-countdown", "ui.select-commander-at-start"}) {
-        const auto* own = registry::find_entry(id, rules);
-        const auto* other = registry::find_entry(id);
-        OA_CHECK(own != nullptr && other != nullptr && own->title == other->title);
-    }
-    OA_CHECK(standard_hack_index("setup.unit-set", options.game) == 0);
-    OA_CHECK(!standard_hack_index("repair.rate", options.game));
+    // Kingdoms' own hack, and those both games have, under one title.
+    const auto own_set = standard_hack_index("setup.unit-set", options.game);
+    OA_CHECK(own_set.has_value());
+    size_t shared = 0;
+    for (const auto* own : hacks)
+        if (const auto* other = registry::find_entry(own->id); other != nullptr) {
+            OA_CHECK(own->title == other->title);
+            ++shared;
+        }
+    OA_CHECK(shared > 0 && shared < hacks.size());
+    OA_CHECK(state_of({}, "setup.unit-set", options.game).values.empty());
+    OA_CHECK(!standard_hack_index("intel.nanoframes-give-no-sight", options.game));
     const auto off = base_hack_states(options.game);
-    OA_CHECK(
-        off.size() == 3 && !off[1].on && !off[2].on && !off.front().on &&
-        off.front().values.size() == 1 && off.front().values.front().text == "standard"
-    );
-    if (hacks.size() == 3 && off.size() == 3) {
-        const auto on = on_values(*hacks.front(), off.front());
+    OA_CHECK(off.size() == hacks.size());
+    OA_CHECK(std::ranges::none_of(off, [](const HackState& state) { return state.on; }));
+    const auto unplayed_set = state_of(off, "setup.unit-set", options.game);
+    OA_CHECK(unplayed_set.values.size() == 1 && unplayed_set.values.front().text == "standard");
+    if (own_set && *own_set < off.size()) {
+        const auto on = on_values(*hacks[*own_set], off[*own_set]);
         OA_CHECK(on.size() == 1 && on.front().text == "crusades");
     }
 
@@ -2486,7 +2532,7 @@ void test_kingdoms_registry() {
           "data-keys: {unit: {Veteran: veterancy.thresholds}}\n",
           "hacks: {setup.unit-set: bad}\n",
           "hacks: {setup.unit-set: {set: bad}}\n",
-          "hacks: {repair.rate: false}\n",
+          "hacks: {intel.nanoframes-give-no-sight: false}\n",
           "hacks: {limits.units-per-player: true}\n",
           "settings: {limits.units-per-player.min: {registry: Limit}}\n"}) {
         const auto rejected = resolve(text + bad, options);
@@ -2495,7 +2541,7 @@ void test_kingdoms_registry() {
     for (const auto* unknown :
          {"hacks: {bad.name: true}\n",
           "hacks: {limits.effects: true}\n",
-          "limits: {repair.rate: true}\n"}) {
+          "limits: {intel.nanoframes-give-no-sight: true}\n"}) {
         const auto result = resolve(text + unknown, options);
         OA_CHECK(
             result.errors.size() == 1 &&
@@ -2504,8 +2550,9 @@ void test_kingdoms_registry() {
         );
     }
     OA_CHECK(refused_with(
-        text + "hacks: {repair.rate: true}\n",
-        "hacks.repair.rate: unknown hack for Kingdoms (tak-30bb), available only in Total "
+        text + "hacks: {intel.nanoframes-give-no-sight: true}\n",
+        "hacks.intel.nanoframes-give-no-sight: unknown hack for Kingdoms (tak-30bb), available "
+        "only in Total "
         "Annihilation (ta-3.1c)",
         options
     ));
@@ -2522,10 +2569,12 @@ void test_kingdoms_registry() {
                "settings: {limits.units-per-player: {registry: FavoriteUnitsPerPlayer}}\n";
     OA_CHECK(read_overrides("{setup.allow-start-with-ai: true}", options.game).size() == 1);
     options.settings.registry.push_back({"FavoriteUnitsPerPlayer", "300"});
-    options.overrides = read_overrides("{setup.unit-set: true, repair.rate: true}", options.game);
+    options.overrides = read_overrides(
+        "{setup.unit-set: true, intel.nanoframes-give-no-sight: true}", options.game
+    );
     const auto overridden = resolve(bound, options);
     OA_CHECK(overridden.resolution && overridden.warnings.size() == 3);
-    OA_CHECK(left_out_with(overridden, "hacks.repair.rate: unknown hack") == 1);
+    OA_CHECK(left_out_with(overridden, "hacks.intel.nanoframes-give-no-sight: unknown hack") == 1);
     if (overridden.resolution && overridden.resolution->profile.kingdoms) {
         const auto& game = *overridden.resolution->profile.kingdoms;
         OA_CHECK(game.unit_directory == "unitscb" && game.limits.default_limit == 250);
@@ -2658,6 +2707,36 @@ void test_content_needs() {
     }
     many += "]\n";
     OA_CHECK(refused_with(profile_text("many-games", many), "at most 16"));
+}
+
+// A parameter its registry marks late stays out of the hashes at its baseline.
+void test_late_parameter() {
+    const auto of = [](const char* body) {
+        const ResolveResult result = resolve(profile_text("minimal", body));
+        OA_CHECK(result.resolution.has_value());
+        return result.resolution ? *result.resolution : Resolution{};
+    };
+    const Resolution without = of("hacks: {units.id-reuse-delay: 90}\n");
+    const Resolution written =
+        of("hacks: {units.id-reuse-delay: {ticks: 90, round-robin: false}}\n");
+    const Resolution raised = of("hacks: {units.id-reuse-delay: {ticks: 90, round-robin: true}}\n");
+    OA_CHECK(
+        without.canonical.find("\"units.id-reuse-delay\":{\"ticks\":90}") != std::string::npos
+    );
+    OA_CHECK(
+        text_of(at(without, {"hacks", "units.id-reuse-delay"})) ==
+        "{\"round-robin\":false,\"ticks\":90}"
+    );
+    OA_CHECK(written.profile.sim_hash == without.profile.sim_hash);
+    OA_CHECK(written.profile.full_hash == without.profile.full_hash);
+    OA_CHECK(!written.profile.rules.units.id_reuse_delay.round_robin);
+    OA_CHECK(
+        raised.canonical.find("\"units.id-reuse-delay\":{\"round-robin\":true,\"ticks\":90}") !=
+        std::string::npos
+    );
+    OA_CHECK(raised.profile.sim_hash != without.profile.sim_hash);
+    OA_CHECK(raised.profile.full_hash != without.profile.full_hash);
+    OA_CHECK(raised.profile.rules.units.id_reuse_delay.round_robin);
 }
 
 void test_weapon_and_side_limits() {
@@ -2877,6 +2956,7 @@ int main(int argc, char** argv) {
     test_comments_and_true();
     test_unimplemented();
     test_refusals();
+    test_late_parameter();
     test_weapon_and_side_limits();
     test_author_and_packaging();
     test_overrides();

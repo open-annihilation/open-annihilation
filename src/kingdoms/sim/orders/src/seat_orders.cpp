@@ -106,6 +106,17 @@ Function need(Function function, const char* name) {
     return function;
 }
 
+using BusyWork = oa::data::match_rules::OrdersWeaponsFreeWhileBusyStates;
+
+/// Holds the weapons while the unit works, or lets them choose their own targets when
+/// orders.weapons-free-while-busy names the work.
+void hold_weapons(SeatEnv& env, KingdomsUnit& unit, BusyWork work) {
+    if (env.rules.rules().orders.weapons_free_while_busy.states.contains(work))
+        need(env.hooks.free_weapons, "free_weapons")(env.hooks.context, unit, k_weapon_clear);
+    else
+        need(env.hooks.clear_weapons, "clear_weapons")(env.hooks.context, unit, k_weapon_clear);
+}
+
 uint32_t draw(SeatEnv& env, uint32_t bound) {
     if (env.random_state == nullptr)
         missing("random state");
@@ -460,14 +471,17 @@ int32_t build_phase_2(
         open = need(env.hooks.cell_open, "cell_open")(env.hooks.context, built, 0, cells, 1, 1);
         if (open == 0)
             order.limit = wrap_add(order.limit, k_blocked_bump);
+        const auto& kickout = env.rules.rules().orders.build_site_kickout;
+        if (kickout.enabled && kickout.kickout)
+            need(env.hooks.clear_site, "clear_site")(env.hooks.context, unit, built, cells);
         if (order.limit == k_blocked_chat)
             say(env, unit, k_wait_clear);
-        if (order.limit <= k_blocked_limit)
+        if (order.limit <= (kickout.enabled ? kickout.retry_limit : k_blocked_limit))
             return wait_for_cell(order, game);
         say(env, unit, k_blocked);
         return 8;
     }
-    need(env.hooks.clear_weapons, "clear_weapons")(env.hooks.context, unit, k_weapon_clear);
+    hold_weapons(env, unit, BusyWork::nanolathe);
     KingdomsPlayer& player = player_from(env, unit.seat);
     const bool seated =
         player.occupied != 0 && player.status == k_active_status && player.index < k_walked_seats &&
@@ -834,7 +848,7 @@ int32_t sim_order_vtol_repair(
     case 2:
         if ((reason & k_reason_refuse) != 0)
             return 8;
-        need(env.hooks.clear_weapons, "clear_weapons")(env.hooks.context, unit, k_weapon_clear);
+        hold_weapons(env, unit, BusyWork::repair);
         activity(env, unit, 1);
         return 1;
     case 3:

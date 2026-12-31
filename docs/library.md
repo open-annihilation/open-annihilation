@@ -894,6 +894,10 @@ Only the picker locks an incompatible mutator, and
 [Playing with mutators](playing-with-mutators.md) says what that lock
 reads.
 
+A mutator that its registry lists for one game shows only in that game, in
+the Library and in the picker, installed or not. One that names no game
+shows in both.
+
 The Library never switches a mutator on. There is no control here that
 plays one, and the Active tab has no Mutators tile. Switching one on is
 the **Mutators** button on a skirmish, a campaign launch or the host's
@@ -1116,6 +1120,9 @@ back button follow whichever of those is showing.
   before you download the pack and after.
   ![Maps, one map: the row's minimap, and a larger one in the details with the map's players, size and description.](images/library/library-maps-one-large.png)
   ![Maps, several maps and no pack badge: the first map's minimap on the row, and a grid of each map in the details.](images/library/library-maps-several-large.png)
+- **The missions**, for a map pack that holds a campaign
+  ([Campaigns](maps/oamap-standard.md#10-campaigns)): each mission's number and title in
+  playing order, over the side it is played as and its difficulty.
 - **The facts**:
   - **Installed**, the version you have and its packaging revision, "4.8
     (rev 3)", for a package you have installed;
@@ -1142,7 +1149,8 @@ back button follow whichever of those is showing.
     game's rules; saved games from revision 3 won't load under revision 4",
     or "unknown · saved games from revision 3 may not load under revision
     4". Saved games load only under the rules they were saved with;
-  - **Maps**, for a map pack: how many it holds;
+  - **Maps**, for a map pack: how many it holds, or **Missions** for a
+    campaign's;
   - **Coverage**, for a language pack: how much of the game it translates;
   - **From**: the registry, "Your own copy" for a package you installed from
     a file that no registry lists, or, in amber, "*registry* · Not reviewed
@@ -1542,6 +1550,10 @@ The package list and the details page show the same badge, even at
 The Library checks catalogue pictures and keeps them for offline use.
 While a picture is missing or unreadable, the package's initials show
 instead. A mutator with a recognised tag can show its tag icon.
+
+A map pack shows its maps' previews on its row and in the details. The
+Library fetches the previews of the rows on the screen, and reads an
+installed pack's from its folder. Initials show until a preview is there.
 
 A few things differ:
 

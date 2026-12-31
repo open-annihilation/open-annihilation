@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.self-destruct-countdown` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -17,7 +18,9 @@ A unit told to destroy itself shows the count it has left as a number above it, 
 
 ![Total Annihilation: a commander told to destroy itself, without a number when off and with a 5 when on](images/ui.self-destruct-countdown.png)
 
-![Kingdoms: a monarch told to destroy itself, without a number when off and with a 2 when on](images/ui.self-destruct-countdown-kingdoms.png)
+![Kingdoms: a monarch told to destroy itself, in both games. Both show the message Leaving Your Command; only Open Annihilation counts 2 and 1 above the monarch before it dies.](images/ui.self-destruct-countdown-kingdoms.gif)
+
+*Kingdoms: the same order in Kingdoms 4.0BB (left) and in Open Annihilation with the hack on (right).*
 
 ## Configuration example
 

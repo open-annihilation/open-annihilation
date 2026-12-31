@@ -12,6 +12,7 @@
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
 #include "oa/formats/tdf.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -78,9 +79,10 @@ struct WreckAccess {
     void rest(Record& record) const noexcept {
         auto& model = record.model;
         if (airborne_wrecks_fall && model.velocity.x == 0 && model.velocity.y == 0 &&
-            model.velocity.z == 0 &&
-            int64_t{ground_height(model.position)} * 0x10000 < model.position.y)
-            model.velocity.y = -1;
+            model.velocity.z == 0)
+            model.velocity.y = sim::features_shared::first_fall_speed(
+                model.position.y, ground_height(model.position)
+            );
     }
 };
 
@@ -335,6 +337,10 @@ void Match::apply_damage_event(
             source != nullptr && source->unit != nullptr ? source->unit_index : uint16_t{};
         emit_event<&EventHooks::unit_damaged>(state(), target.unit_index, attacker, amount, kind);
     }
+    if (multiplayer.health_changing != nullptr)
+        multiplayer.health_changing(
+            multiplayer.context, target.unit_index, static_cast<uint16_t>(amount), kind
+        );
     if (kind == healing_kind) {
         if (unit.type)
             unit.health =
@@ -347,7 +353,11 @@ void Match::apply_damage_event(
     unit.record.damage_kind = kind;
     if (source && source->unit) {
         target.record.last_attacker_owner = source->record.owner_index;
-        target.record.last_attacker_id = source->unit_index;
+        // A dead unit's shot may land after everybody forgot the unit
+        // (orders.guard-stale-attacker): its place is not remembered again.
+        const bool forgotten = rules().orders.guard_stale_attacker.enabled &&
+                               (source->record.flags & live_unit_flag) == 0;
+        target.record.last_attacker_id = forgotten ? 0 : source->unit_index;
         if (combat_activity.hit)
             combat_activity.hit(
                 combat_activity.context, source->record.owner_index, target.record.owner_index
@@ -394,10 +404,16 @@ void Match::apply_damage_event(
 void Match::capture_unit(sim::unit_spawn::Slot& original, sim::unit_spawn::Slot& capturer) {
     if (!original.unit || !capturer.unit || capturer.unit->owner == nullptr)
         return;
-    transfer_unit(original.unit_index, capturer.record.owner_index);
+    hand_over(original.unit_index, capturer.record.owner_index, nullptr, false);
 }
 
 void Match::transfer_unit(uint16_t unit, uint8_t new_owner, const TransferredUnit* carried) {
+    hand_over(unit, new_owner, carried, rules().sharing.keep_unit_states.enabled);
+}
+
+void Match::hand_over(
+    uint16_t unit, uint8_t new_owner, const TransferredUnit* carried, bool keep_settings
+) {
     auto& original = slots_.at(unit);
     if (!original.unit || new_owner >= simulation_.players.size())
         return;
@@ -415,13 +431,26 @@ void Match::transfer_unit(uint16_t unit, uint8_t new_owner, const TransferredUni
     // before the transfer destroys it.
     scenario_unit_captured(original);
     const bool simulated_here = sim::simulation_state::locally_simulated(*original.unit);
+    // The unit's own settings, or those its machine sent with it: this machine's copy of a
+    // unit simulated elsewhere need not hold them.
+    std::optional<UnitSettings> settings;
+    if (keep_settings && carried != nullptr)
+        settings = carried->settings;
+    else if (keep_settings)
+        settings = UnitSettings{
+            original.unit->flags & unit_settings_order_mask, original.record.state_flags
+        };
+    if (settings && !standing_orders_valid(settings->orders))
+        settings.reset();
     if (simulated_here && receiver.status == OA_PLAYER_STATUS_MIRRORED) {
         // The receiving player's machine creates the unit; here it dies.
         constexpr uint32_t handed_over_cooldown = 150; // ticks it cannot be selected
         original.unit->flags &= ~OA_UNIT_FLAG_SELECTED;
         original.unit->capture_cooldown = handed_over_cooldown;
         if (multiplayer.unit_transferred != nullptr)
-            multiplayer.unit_transferred(multiplayer.context, unit, new_owner);
+            multiplayer.unit_transferred(
+                multiplayer.context, unit, new_owner, settings ? &*settings : nullptr
+            );
         emit_event<&EventHooks::unit_given>(state(), unit, uint16_t{0}, from, new_owner);
         TickHost(*this).scaled_damage(nullptr, original, lethal_damage, captured);
         return;
@@ -441,8 +470,12 @@ void Match::transfer_unit(uint16_t unit, uint8_t new_owner, const TransferredUni
     auto* copy = create(request);
     if (!copy || !copy->unit)
         return;
-    // The copy drops the standing move and fire orders it was created with.
-    copy->unit->flags &= ~(OA_UNIT_FLAG_MOVE_ORDER_MASK | OA_UNIT_FLAG_FIRE_ORDER_MASK);
+    // The copy drops the standing move and fire orders it was created with, unless it keeps
+    // the old unit's settings.
+    if (settings)
+        copy->unit->flags = (copy->unit->flags & ~unit_settings_order_mask) | settings->orders;
+    else
+        copy->unit->flags &= ~(OA_UNIT_FLAG_MOVE_ORDER_MASK | OA_UNIT_FLAG_FIRE_ORDER_MASK);
     emit_event<&EventHooks::unit_given>(state(), unit, copy->unit_index, from, new_owner);
     if (carried != nullptr) {
         // The unit's own machine kills the old unit and shares its death.
@@ -465,8 +498,9 @@ void Match::transfer_unit(uint16_t unit, uint8_t new_owner, const TransferredUni
                 copy->record.weapons[i].stockpile = original.record.weapons[i].stockpile;
         TickHost(*this).scaled_damage(nullptr, original, lethal_damage, captured);
     }
-    set_activation(*copy, original.record.state_flags, true);
-    set_activation(*copy, static_cast<uint8_t>(~original.record.state_flags), false);
+    const uint8_t state = settings ? settings->state_flags : original.record.state_flags;
+    set_activation(*copy, state, true);
+    set_activation(*copy, static_cast<uint8_t>(~state), false);
 }
 
 void Match::spawn_corpse(sim::unit_spawn::Slot& slot, uint8_t wreck_level, bool smoke) {
@@ -613,6 +647,12 @@ void Match::release_target_observers(sim::simulation_state::Unit& target) {
         entry = next;
     }
     *head = nullptr;
+}
+
+void Match::forget_attacker(uint16_t dead) {
+    for (auto& slot : slots_)
+        if (slot.record.last_attacker_id == dead)
+            slot.record.last_attacker_id = 0;
 }
 
 void Match::lose_target(RuntimeOrder& entry, const sim::simulation_state::Unit& target) {
@@ -889,6 +929,8 @@ void Match::teardown_dead_unit(
     if (outcome.wreck_level != 0) {
         spawn_corpse(slot, outcome.wreck_level, death != DeathKind::dismissed);
     }
+    if (rules().orders.guard_stale_attacker.enabled)
+        forget_attacker(slot.unit_index);
     bridge_->runtime(slot).instance.reset();
     if (self_heal_remainders_)
         self_heal_remainders_[slot.unit_index] = 0;

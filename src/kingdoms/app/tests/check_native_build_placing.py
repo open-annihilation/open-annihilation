@@ -2,9 +2,16 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Place buildings with Shift held, let it go, and see the build buttons fade meanwhile."""
+"""Place buildings with Shift held, let it go, and see the build buttons fade meanwhile.
+
+Part sides plays the unmodified game as each of the five sides: the monarch's building shows
+under the pointer, is ordered with a click, and stands while the battle goes on.
+"""
 
 from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import re
 import sys
 
 from battle_steps import check, click, key, secondary, without_seed
@@ -24,6 +31,18 @@ GROUND = (320, 185)
 ENDED = "Shift let go ended the order at tick "
 # The bottom of the battlefield, where the king's row of portraits lies.
 ROW = (0, 380, 512, 54)
+# Each side's monarch, the building it places, the building's button and its order.
+MONARCHS = {
+    "Aramon": ("ARAKING", "ARAAT", 224, "MobileBuild"),
+    "Taros": ("TARNECRO", "TARCAGE", 224, "MobileBuild"),
+    "Veruna": ("VERMAGE", "VERAT", 224, "MobileBuild"),
+    "Zhon": ("ZONHUNT", "zonfire", 32, "VTOL_MobileBuild"),
+    "Creon": ("CRESAGE", "CRESMIT", 288, "MobileBuild"),
+}
+SIDE_SITE = (150, 150)
+# The site and the ground around it, in the battle's picture.
+SITE_AREA = (110, 90, 90, 90)
+HOVER_TICKS, BUILD_TICKS = 45, 1800
 
 
 def king_selected():
@@ -124,12 +143,60 @@ def fades(command, renderer, window=False):
         sys.exit(f"{renderer}: the row did not come back when the placing was cancelled")
 
 
+def area(picture, box):
+    x, y, width, height = box
+    body = picture.split(b"\n", 3)[3]
+    return b"".join(body[(at * 640 + x) * 3:(at * 640 + x + width) * 3] for at in range(y, y + height))
+
+
+def side(command, name):
+    """One side's monarch places a building, which stands while the battle plays on."""
+    monarch, building, button, order = MONARCHS[name]
+    opening = [{"frame": 10, "events": click(*KING)}]
+    armed = [*opening, {"frame": 20, "events": click(button, TOWER_BUTTON[1])}]
+    hover = [{"kind": "pointer_move", "x": SIDE_SITE[0], "y": SIDE_SITE[1]}]
+
+    def play(what, ticks, steps, *facts, pictures=None):
+        return check([*command, "--terrain", "Abnar's Terrace", "--resolution", "640x480",
+                      "--match-ticks", str(ticks)], f"{name}, {what}", [None], None,
+                     "Selected local units: 1.", f"Ticks run: {ticks} of {ticks}.", *facts,
+                     display={"sides": {"player": name, "computer": "Aramon"}, "steps": steps,
+                              "random_start_locations": False},
+                     snapshot=True, pictures=pictures, timeout=300)
+
+    seen = []
+    play("nothing to place", HOVER_TICKS, [*opening, {"frame": 40, "events": hover}], pictures=seen)
+    play("the building under the pointer", HOVER_TICKS, [*armed, {"frame": 40, "events": hover}],
+         f"Place {building} from slot ", pictures=seen)
+    if area(seen[0], SITE_AREA) == area(seen[1], SITE_AREA):
+        sys.exit(f"{name}: {building} does not show under the pointer")
+    report = play("the building ordered", BUILD_TICKS, [*armed, {"frame": 40, "events": click(*SIDE_SITE)}],
+                  f"Place {building} from slot ")
+    if len(orders(report, order)) != 1:
+        sys.exit(f"{name}: {building} was not ordered once\n{report}")
+    # The first seat's slots are 1 to 150.
+    own = {unit for slot, unit in re.findall(r"^FINAL slot (\d+) (\S+) .* health [1-9]\d*$", report, re.M)
+           if int(slot) <= 150}
+    for unit in (monarch, building):
+        if unit not in own:
+            sys.exit(f"{name}: no {unit} stands at the end\n{report}")
+    print(f"{name}: {building} placed, and the battle played on to tick {BUILD_TICKS}")
+
+
+def sides():
+    """The sides the installation has: Creon comes with the Iron Plague."""
+    installed = Path(os.environ["OA_KINGDOMS_GAME_DIR"])
+    plague = any(path.name.lower() == "ipdata.hpi" for path in installed.iterdir())
+    return [name for name in MONARCHS if plague or name != "Creon"]
+
+
 def main():
     part, command = sys.argv[1], sys.argv[2:]
     jobs = {
         "--shift": [shift, shift_in_menu, attack, overlay_queue],
         "--fade": [lambda game: fades(game, "software"), lambda game: fades(game, "full-3d"),
                    lambda game: fades(game, "full-3d", window=True)],
+        "--sides": [lambda game, name=name: side(game, name) for name in sides()],
     }[part]
     with ThreadPoolExecutor(max_workers=4) as pool:
         for done in [pool.submit(job, command) for job in jobs]:

@@ -1462,6 +1462,34 @@ bool parse_map_size(std::string_view text, int32_t& width, int32_t& height) noex
     return map_side(text.substr(0, mark), width) && map_side(text.substr(mark + 1), height);
 }
 
+/// Reads the names an entry was published against, each with whether it fits.
+bool read_compatible(
+    const json::Json& value, std::vector<std::pair<std::string, bool>>& rows, std::string& reason
+) {
+    const json::Json* compatible = value.find("compatible");
+    if (compatible == nullptr)
+        return true;
+    if (compatible->type() != json::JsonType::object) {
+        reason = "compatible is not names and booleans";
+        return false;
+    }
+    const auto names = compatible->names();
+    const auto values = compatible->values();
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        if (names[index].empty() || names[index].size() > max_compatible_name_bytes) {
+            reason = "compatible name is not 1 to 256 bytes";
+            return false;
+        }
+        const auto flag = values[index].boolean();
+        if (!flag) {
+            reason = "compatible is not names and booleans";
+            return false;
+        }
+        rows.emplace_back(names[index], *flag);
+    }
+    return true;
+}
+
 /// Reads one map. A map that names another package fails the whole entry.
 bool read_map(
     const json::Json& value, std::string_view package_id, MapEntry& entry, std::string& reason
@@ -1510,27 +1538,46 @@ bool read_map(
         }
         entry.preview = *text;
     }
-    if (const json::Json* compatible = value.find("compatible")) {
-        if (compatible->type() != json::JsonType::object) {
-            reason = "compatible is not names and booleans";
+    return read_compatible(value, entry.compatible, reason);
+}
+
+/// Reads the campaign a map pack holds in place of maps.
+bool read_campaign(const json::Json& value, CampaignEntry& campaign, std::string& reason) {
+    constexpr std::size_t max_missions = 64;
+    constexpr std::size_t max_side_bytes = 32;
+    if (value.type() != json::JsonType::object) {
+        reason = "campaign is not an object";
+        return false;
+    }
+    if (!require_text(value, "title", 1, max_map_name_bytes, campaign.title, reason)) {
+        reason = "campaign title is not 1 to 64 bytes";
+        return false;
+    }
+    const json::Json* missions = value.find("missions");
+    if (!missions || missions->type() != json::JsonType::array || missions->elements().empty() ||
+        missions->elements().size() > max_missions) {
+        reason = "campaign does not name 1 to 64 missions";
+        return false;
+    }
+    for (const json::Json& item : missions->elements()) {
+        MissionEntry& mission = campaign.missions.emplace_back();
+        if (item.type() != json::JsonType::object ||
+            !require_text(item, "title", 1, max_map_name_bytes, mission.title, reason) ||
+            !require_text(item, "side", 1, max_side_bytes, mission.side, reason)) {
+            reason = "a mission needs a title of 1 to 64 bytes and a side of 1 to 32";
             return false;
         }
-        const auto names = compatible->names();
-        const auto values = compatible->values();
-        for (std::size_t index = 0; index < names.size(); ++index) {
-            if (names[index].empty() || names[index].size() > max_compatible_name_bytes) {
-                reason = "compatible name is not 1 to 256 bytes";
-                return false;
-            }
-            const auto flag = values[index].boolean();
-            if (!flag) {
-                reason = "compatible is not names and booleans";
-                return false;
-            }
-            entry.compatible.emplace_back(names[index], *flag);
+        const json::Json* difficulty = item.find("difficulty");
+        if (difficulty == nullptr)
+            continue;
+        const std::string* word = difficulty->string();
+        if (!word || (*word != "easy" && *word != "medium" && *word != "hard")) {
+            reason = "difficulty is not easy, medium or hard";
+            return false;
         }
+        mission.difficulty = *word;
     }
-    return true;
+    return read_compatible(value, campaign.compatible, reason);
 }
 
 /// Reads the fields only a language pack carries. Other kinds ignore them.
@@ -1745,6 +1792,13 @@ bool read_package(const json::Json& value, Package& package, std::string& reason
         return false;
     if (kind == Kind::oamap) {
         const json::Json* maps = value.find("maps");
+        const json::Json* campaign = value.find("campaign");
+        if (campaign && maps) {
+            reason = "map pack names maps and a campaign";
+            return false;
+        }
+        if (campaign)
+            return read_campaign(*campaign, package.campaign.emplace(), reason);
         if (!maps || maps->type() != json::JsonType::array || maps->elements().empty()) {
             reason = "map pack names no map";
             return false;

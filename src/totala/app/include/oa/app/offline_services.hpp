@@ -280,6 +280,13 @@ class NativeOfflineServices final : public oa::sim::match_runtime::OfflineServic
     void emit_sfx(oa::sim::unit_spawn::Slot& slot, uint32_t piece, int32_t effect) override {
         if (!effects_)
             throw std::runtime_error("unit effect runtime is not bound");
+        // The puffs a unit's script shows its damage with.
+        constexpr int32_t white_smoke = 0x101;
+        constexpr int32_t black_smoke = 0x102;
+        if ((effect == white_smoke || effect == black_smoke) && match_ != nullptr &&
+            match_->multiplayer.hides_damage_smoke != nullptr &&
+            match_->multiplayer.hides_damage_smoke(match_->multiplayer.context, slot.unit_index))
+            return;
         effects_->emit_sfx(slot, piece, effect);
     }
 

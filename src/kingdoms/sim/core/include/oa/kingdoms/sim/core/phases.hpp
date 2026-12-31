@@ -157,6 +157,17 @@ struct SeatHooks {
     return *reinterpret_cast<InfoAllianceMark*>(info.block_after_copied_word);
 }
 
+/// Tells whether a seat is that of the units no player owns: it watches, and
+/// its side has no monarch. Such a side has no team logo either.
+///
+/// @param side the seat's side
+/// @param info info block the seat names
+/// @return true when no player owns the seat's units
+[[nodiscard]] inline bool
+unowned_seat(const KingdomsSide& side, const KingdomsPlayerInfo& info) noexcept {
+    return !side.commander[0] && (info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0;
+}
+
 /// Returns a weight index from one draw of the generator state.
 ///
 /// The state advances by one draw in 0..32767. That draw is widened by 32768

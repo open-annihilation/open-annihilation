@@ -140,6 +140,20 @@ struct IssueTables {
 
 namespace seat_selection {
 
+/// Tells whether a unit is a factory that is still being built, which
+/// orders.factory-prequeue lets a click select.
+///
+/// @param unit the unit
+/// @param definition its type
+/// @return true for a living, unfinished structure that builds units
+[[nodiscard]] constexpr bool
+unfinished_factory(const KingdomsUnit& unit, const KingdomsUnitDef& definition) noexcept {
+    constexpr uint32_t states = OA_KINGDOMS_UNIT_ALIVE | OA_KINGDOMS_UNIT_STRUCTURE;
+    return (unit.flags & (states | k_order_held)) == states && unit.build_remaining > 0.0F &&
+           unit.health > 0 && unit.occupy_follow == 0 && unit.carrier == 0 &&
+           (definition.trait_flags & OA_KINGDOMS_TRAIT_BUILDER) != 0;
+}
+
 /// Resolves a byte reference within the inclusive unit pool.
 ///
 /// @param game match holding the first and last positions

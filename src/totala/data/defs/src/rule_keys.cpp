@@ -142,7 +142,8 @@ bool UnitDataKeys::any() const noexcept {
 
 bool WeaponDataKeys::any() const noexcept {
     return bound(not_to_air) || bound(surface_fire) || bound(not_to_underwater) ||
-           bound(no_map_alert) || bound(not_over_land) || bound(not_over_water);
+           bound(no_map_alert) || bound(not_over_land) || bound(not_over_water) ||
+           bound(reload_bar);
 }
 
 bool UnitPreviewDataKeys::any() const noexcept {
@@ -214,6 +215,7 @@ void read_weapon_rule_keys(
     data.no_map_alert = low_bit(keys.no_map_alert);
     data.not_over_land = low_bit(keys.not_over_land);
     data.not_over_water = low_bit(keys.not_over_water);
+    data.reload_bar = low_bit(keys.reload_bar);
 }
 
 void read_unit_preview_keys(

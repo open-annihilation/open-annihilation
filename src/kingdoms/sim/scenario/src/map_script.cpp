@@ -14,6 +14,7 @@
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
 #include "oa/kingdoms/sim/orders/order_reach.hpp"
 
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <cstdio>
@@ -224,14 +225,36 @@ void place_multiplayer(
     require(hooks.finish_starts, "match finish")(hooks.context, finish_first, finish_second);
 }
 
+/// A playing seat with a start of its own. One that watches has none.
+[[nodiscard]] bool starts_here(const MapScriptHooks& hooks, const KingdomsPlayer& player) {
+    return skirmish_seat(player) &&
+           (info_of(hooks, player).flags_hi & OA_KINGDOMS_INFO_HI_OPEN) == 0;
+}
+
 void place_skirmish(
     KingdomsGame& game, const KingdomsMatchSettings& settings, const MapScriptHooks& hooks
 ) {
+    if (hooks.choose_starts) {
+        auto& env = *require(hooks.units, "unit environment");
+        std::array<int32_t, OA_KINGDOMS_PLAYER_COUNT> starts{};
+        if (hooks.choose_starts(
+                hooks.context,
+                settings.random_start_locations != 0,
+                *require(env.slot_seed, "runtime seed"),
+                starts
+            )) {
+            for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index)
+                if (const auto start = starts[static_cast<std::size_t>(index)];
+                    start >= 0 && skirmish_seat(game.players[index]))
+                    map_script::sim_place_player_start(game, index, start, hooks);
+            return;
+        }
+    }
     if (settings.random_start_locations != 0) {
         int32_t numbers[OA_KINGDOMS_PLAYER_COUNT]{};
         int32_t count = 0;
         for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {
-            if (!skirmish_seat(game.players[index]))
+            if (!starts_here(hooks, game.players[index]))
                 continue;
             numbers[count] = count;
             ++count;
@@ -246,7 +269,7 @@ void place_skirmish(
         }
         int32_t cursor = 0;
         for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {
-            if (!skirmish_seat(game.players[index]))
+            if (!starts_here(hooks, game.players[index]))
                 continue;
             map_script::sim_place_player_start(game, index, numbers[cursor], hooks);
             ++cursor;
@@ -255,7 +278,7 @@ void place_skirmish(
     }
     int32_t ordinal = 0;
     for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {
-        if (!skirmish_seat(game.players[index]))
+        if (!starts_here(hooks, game.players[index]))
             continue;
         map_script::sim_place_player_start(game, index, ordinal, hooks);
         ++ordinal;

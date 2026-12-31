@@ -126,6 +126,14 @@ struct AiSquadAssignment {
     bool operator==(const AiSquadAssignment&) const = default;
 };
 
+/// ai.unit-limit-reuses-slots: A player at the unit limit builds again as units die, whichever
+/// player it is and whatever order the places are given in.
+struct AiUnitLimitReusesSlots {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const AiUnitLimitReusesSlots&) const = default;
+};
+
 /// The values of ai.nearest-enemy-filter rules.
 enum class AiNearestEnemyFilterRules : uint8_t {
     base, ///< base
@@ -156,6 +164,7 @@ struct AiRules {
     AiPatrolGroupSize patrol_group_size{};
     AiPatrolNullEnemySkip patrol_null_enemy_skip{};
     AiSquadAssignment squad_assignment{};
+    AiUnitLimitReusesSlots unit_limit_reuses_slots{};
     AiNearestEnemyFilter nearest_enemy_filter{};
     /// Compares every field.
     bool operator==(const AiRules&) const = default;
@@ -337,6 +346,24 @@ struct OrdersGroundGuardsAircraft {
     bool operator==(const OrdersGroundGuardsAircraft&) const = default;
 };
 
+/// orders.guard-respects-stances: A unit that guards another answers the attacker of the unit it
+/// guards by its own standing orders: on Hold Fire not at all, on Hold Position by aiming only the
+/// weapons that reach, on Maneuver by a chase leashed to the guarded unit, on Roam as 3.1c does.
+struct OrdersGuardRespectsStances {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const OrdersGuardRespectsStances&) const = default;
+};
+
+/// orders.guard-stale-attacker: When a unit dies, every unit that remembers it as its last attacker
+/// forgets it, and a guard answers only an attacker that is alive, so it no longer goes after an
+/// unrelated unit built in the dead attacker's place.
+struct OrdersGuardStaleAttacker {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const OrdersGuardStaleAttacker&) const = default;
+};
+
 /// orders.factory-prequeue: A click selects the player's own factory while it is still being built,
 /// and it takes builds and move orders, which it carries out once it is finished (3.1c: an
 /// unfinished unit cannot be selected).
@@ -360,12 +387,23 @@ struct OrdersFactoryRepeat {
 /// 3.1c's fixed 20%; energy's share also decides when they stop repairing.
 struct OrdersPatrolReclaimThresholds {
     bool enabled{}; ///< the profile turns the hack on
+    /// mana-percent (percent); 3.1c: 0
+    int32_t mana_percent{0};
     /// metal-percent (percent); 3.1c: 20
     int32_t metal_percent{20};
     /// energy-percent (percent); 3.1c: 20
     int32_t energy_percent{20};
     /// Compares every field.
     bool operator==(const OrdersPatrolReclaimThresholds&) const = default;
+};
+
+/// orders.group-transport: With two or more transports selected, each Load click goes to the
+/// nearest transport with room and no unit yet, and each Unload click to one loaded transport in
+/// the order they picked up, instead of every click going to all of them.
+struct OrdersGroupTransport {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const OrdersGroupTransport&) const = default;
 };
 
 /// The rules of every hack in area orders.
@@ -378,9 +416,12 @@ struct OrdersRules {
     OrdersBuildSiteKickout build_site_kickout{};
     OrdersConPatrolGuardOptions con_patrol_guard_options{};
     OrdersGroundGuardsAircraft ground_guards_aircraft{};
+    OrdersGuardRespectsStances guard_respects_stances{};
+    OrdersGuardStaleAttacker guard_stale_attacker{};
     OrdersFactoryPrequeue factory_prequeue{};
     OrdersFactoryRepeat factory_repeat{};
     OrdersPatrolReclaimThresholds patrol_reclaim_thresholds{};
+    OrdersGroupTransport group_transport{};
     /// Compares every field.
     bool operator==(const OrdersRules&) const = default;
 };
@@ -446,6 +487,50 @@ struct AirRules {
     bool operator==(const AirRules&) const = default;
 };
 
+/// transport.single-pickup-claim: An air transport gives up loading a unit once another transport
+/// carries it, and the other transports on their way to it are told at once; in 3.1c it can hang
+/// over the unit or take it from the first transport.
+struct TransportSinglePickupClaim {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const TransportSinglePickupClaim&) const = default;
+};
+
+/// transport.projected-capacity: A Load queued with Shift counts the cargo the transport will hold
+/// at the end of its queue instead of what it holds now, and a ground transport already full
+/// refuses a pickup when it reaches it.
+struct TransportProjectedCapacity {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const TransportProjectedCapacity&) const = default;
+};
+
+/// transport.hover-on-stop: Stop no longer lands an air transport that carries a unit; it hovers
+/// where it is.
+struct TransportHoverOnStop {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const TransportHoverOnStop&) const = default;
+};
+
+/// transport.unload-level: A unit set down on the ground or the sea drops the pitch and roll it had
+/// from its transport; in 3.1c an upright or floating unit keeps the tilt.
+struct TransportUnloadLevel {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const TransportUnloadLevel&) const = default;
+};
+
+/// The rules of every hack in area transport.
+struct TransportRules {
+    TransportSinglePickupClaim single_pickup_claim{};
+    TransportProjectedCapacity projected_capacity{};
+    TransportHoverOnStop hover_on_stop{};
+    TransportUnloadLevel unload_level{};
+    /// Compares every field.
+    bool operator==(const TransportRules&) const = default;
+};
+
 /// weapons.retarget-out-of-range: The time-sliced targeting pass clears a weapon's target when the
 /// target is out of range, so the weapon re-acquires ("target locking" removed).
 struct WeaponsRetargetOutOfRange {
@@ -507,6 +592,15 @@ struct WeaponsCircularInterceptorCoverage {
     bool operator==(const WeaponsCircularInterceptorCoverage&) const = default;
 };
 
+/// weapons.allied-pass-through: A shot flies through the units of every player its owner is allied
+/// with at that moment, as it does through its owner's own units, instead of exploding on them. A
+/// blast still hurts them.
+struct WeaponsAlliedPassThrough {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const WeaponsAlliedPassThrough&) const = default;
+};
+
 /// weapons.projectile-pool: Shots that may be in flight at once, all players together: 3.1c's 300,
 /// up to 32,767. A weapon that finds no room does not fire. Explosion pictures shown at once rise
 /// from 300 too.
@@ -528,6 +622,7 @@ struct WeaponsRules {
     WeaponsVlaunchBeforeTurret vlaunch_before_turret{};
     WeaponsStackedAircraftDamage stacked_aircraft_damage{};
     WeaponsCircularInterceptorCoverage circular_interceptor_coverage{};
+    WeaponsAlliedPassThrough allied_pass_through{};
     WeaponsProjectilePool projectile_pool{};
     /// Compares every field.
     bool operator==(const WeaponsRules&) const = default;
@@ -564,12 +659,12 @@ enum class RepairHealtimeSelfHealCadence : uint8_t {
 /// low bits as the tick mask and 4× the per-call work amount.
 struct RepairHealtimeSelfHeal {
     bool enabled{}; ///< the profile turns the hack on
-    /// skip-under-construction; 3.1c: false
-    bool skip_under_construction{false};
     /// cadence; 3.1c: every-8-ticks
     RepairHealtimeSelfHealCadence cadence{RepairHealtimeSelfHealCadence::every_8_ticks};
     /// work-multiplier (x work); 3.1c: 1
     int32_t work_multiplier{1};
+    /// skip-under-construction; 3.1c: false
+    bool skip_under_construction{false};
     /// Compares every field.
     bool operator==(const RepairHealtimeSelfHeal&) const = default;
 };
@@ -633,20 +728,20 @@ enum class VeterancyModelCaptureLevel : uint8_t {
 /// new caps, tracking gate, accuracy rate and capture extrapolation.
 struct VeterancyModel {
     bool enabled{}; ///< the profile turns the hack on
-    /// level-source; 3.1c: kills-div-5
-    VeterancyModelLevelSource level_source{VeterancyModelLevelSource::kills_div_5};
-    /// default-thresholds (kills); 3.1c: [5, 10, 15, 20, 25]
-    FixedList<int32_t, 32> default_thresholds{5, 10, 15, 20, 25};
     /// damage-taken-per-level (percent); 3.1c: 4
     int32_t damage_taken_per_level{4};
     /// damage-dealt-per-level (percent); 3.1c: 6
     int32_t damage_dealt_per_level{6};
-    /// reload-per-level (percent); 3.1c: 6
-    int32_t reload_per_level{6};
     /// damage-taken-cap (levels); 3.1c: 5
     int32_t damage_taken_cap{5};
     /// damage-dealt-cap (levels); 3.1c: 5
     std::optional<int32_t> damage_dealt_cap{5};
+    /// level-source; 3.1c: kills-div-5
+    VeterancyModelLevelSource level_source{VeterancyModelLevelSource::kills_div_5};
+    /// default-thresholds (kills); 3.1c: [5, 10, 15, 20, 25]
+    FixedList<int32_t, 32> default_thresholds{5, 10, 15, 20, 25};
+    /// reload-per-level (percent); 3.1c: 6
+    int32_t reload_per_level{6};
     /// reload-cap (levels); 3.1c: 5
     int32_t reload_cap{5};
     /// lead-after; 3.1c: kills-gt-5
@@ -698,6 +793,47 @@ struct EconomyRules {
     EconomyStatsExcludeSharedIncome stats_exclude_shared_income{};
     /// Compares every field.
     bool operator==(const EconomyRules&) const = default;
+};
+
+/// pathing.tadr: Ground path searches are served for up to 64 waiting units a tick in place of the
+/// shared node budget; a search pays for the routes the player's other units have booked, most of
+/// all against them, reads its own standing unit as absent, and its route is straightened before
+/// its first 20 corners are kept.
+struct PathingTadr {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const PathingTadr&) const = default;
+};
+
+/// The rules of every hack in area pathing.
+struct PathingRules {
+    PathingTadr tadr{};
+    /// Compares every field.
+    bool operator==(const PathingRules&) const = default;
+};
+
+/// scripts.clear-statics: A new unit's script variables start at zero.
+struct ScriptsClearStatics {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const ScriptsClearStatics&) const = default;
+};
+
+/// scripts.hardened-interpreter: A unit script that would reach outside its unit, never waits or
+/// divides by zero no longer ends the game: the thread stops, or the division gives 1000. A unit
+/// type whose script file is missing or malformed cannot be built, and the chat names it.
+struct ScriptsHardenedInterpreter {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const ScriptsHardenedInterpreter&) const = default;
+};
+
+/// The rules of every hack in area scripts.
+struct ScriptsRules {
+    ScriptsClearStatics clear_statics{};
+    ScriptsHardenedInterpreter hardened_interpreter{};
+    /// Compares every field.
+    bool operator==(const ScriptsRules&) const = default;
 };
 
 /// intel.allied-los-sharing: An alliance (X allies V, one-way) grants V X's true-sight LOS, merged
@@ -753,6 +889,23 @@ struct SetupTeamStartPositions {
     SetupTeamStartPositionsMode mode{SetupTeamStartPositionsMode::base};
     /// Compares every field.
     bool operator==(const SetupTeamStartPositions&) const = default;
+};
+
+/// The values of setup.unit-set set.
+enum class SetupUnitSetSet : uint8_t {
+    standard, ///< standard
+    crusades, ///< crusades
+};
+/// @return the number of SetupUnitSetSet values
+[[nodiscard]] constexpr size_t enum_size(SetupUnitSetSet) noexcept { return 2; }
+
+/// setup.unit-set: Selects standard or Crusades Balance unit definitions.
+struct SetupUnitSet {
+    bool enabled{}; ///< the profile turns the hack on
+    /// set; 4.0BB: standard
+    SetupUnitSetSet set{SetupUnitSetSet::standard};
+    /// Compares every field.
+    bool operator==(const SetupUnitSet&) const = default;
 };
 
 /// The values of setup.enhanced-mode features.
@@ -873,6 +1026,7 @@ struct SetupRecorderPrebuiltBase {
 /// The rules of every hack in area setup.
 struct SetupRules {
     SetupTeamStartPositions team_start_positions{};
+    SetupUnitSet unit_set{};
     SetupEnhancedMode enhanced_mode{};
     SetupMapScriptedUnits map_scripted_units{};
     SetupAllowStartWithAi allow_start_with_ai{};
@@ -974,6 +1128,23 @@ struct SharingTakeElection {
     bool operator==(const SharingTakeElection&) const = default;
 };
 
+/// sharing.take-current-health: A unit taken over from a silent player arrives with the health it
+/// has now, worked out from what this machine shows and the damage it has seen, not with the health
+/// of the player's last full report of it; a unit reported finished since then is taken too.
+struct SharingTakeCurrentHealth {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const SharingTakeCurrentHealth&) const = default;
+};
+
+/// sharing.keep-unit-states: A unit given to another player keeps its fire and move orders, whether
+/// it is switched on and whether it is cloaked; a captured unit still loses its orders.
+struct SharingKeepUnitStates {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const SharingKeepUnitStates&) const = default;
+};
+
 /// sharing.even-auto-share: Automatic sharing divides the surplus evenly among every ally whose
 /// store is proportionally emptier, passing on what a full ally cannot take, instead of giving it
 /// all to one.
@@ -992,24 +1163,38 @@ struct SharingGiveCommands {
     bool operator==(const SharingGiveCommands&) const = default;
 };
 
+/// sharing.percent-thresholds: +setsharemetal and +setshareenergy take a percentage of storage and
+/// keep to it as the storage grows, and the share dialog's threshold sliders run from 0% to 100%.
+struct SharingPercentThresholds {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const SharingPercentThresholds&) const = default;
+};
+
 /// The rules of every hack in area sharing.
 struct SharingRules {
     SharingStructureGiftRateLimit structure_gift_rate_limit{};
     SharingTakeRequiresLiveCommander take_requires_live_commander{};
     SharingRecorderTakeGive recorder_take_give{};
     SharingTakeElection take_election{};
+    SharingTakeCurrentHealth take_current_health{};
+    SharingKeepUnitStates keep_unit_states{};
     SharingEvenAutoShare even_auto_share{};
     SharingGiveCommands give_commands{};
+    SharingPercentThresholds percent_thresholds{};
     /// Compares every field.
     bool operator==(const SharingRules&) const = default;
 };
 
 /// units.id-reuse-delay: A dead unit's slot is not reused by local allocation until the delay in
-/// ticks has passed since its death.
+/// ticks has passed since its death. With round-robin, places never used go first, then the one
+/// free longest.
 struct UnitsIdReuseDelay {
     bool enabled{}; ///< the profile turns the hack on
     /// ticks (ticks); 3.1c: 0
     int32_t ticks{0};
+    /// round-robin; 3.1c: false
+    bool round_robin{false};
     /// Compares every field.
     bool operator==(const UnitsIdReuseDelay&) const = default;
 };
@@ -1175,15 +1360,19 @@ struct ConsoleRules {
     bool operator==(const ConsoleRules&) const = default;
 };
 
-/// The rules the simulation reads, one record per area; a default-constructed record is 3.1c.
+/// The rules the simulation of either game reads, one record per area; a default-constructed record
+/// is 3.1c, and has every Kingdoms hack off.
 struct MatchRules {
     AiRules ai{};
     OrdersRules orders{};
     AirRules air{};
+    TransportRules transport{};
     WeaponsRules weapons{};
     RepairRules repair{};
     VeterancyRules veterancy{};
     EconomyRules economy{};
+    PathingRules pathing{};
+    ScriptsRules scripts{};
     IntelRules intel{};
     SetupRules setup{};
     TeamsRules teams{};

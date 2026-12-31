@@ -21,6 +21,16 @@ inline constexpr uint16_t marker_cell = 0xfffc;
 /// Vertical speed of a wreck that sinks, in 16.16 units a tick.
 inline constexpr int32_t wreck_sink_speed = -11468;
 
+/// Returns the vertical speed a wreck at rest starts with when it falls to dry
+/// ground: a first step down, from which gravity takes it.
+///
+/// @param height the wreck's height, in 16.16 units
+/// @param ground the ground's height under it, in whole units
+/// @return the speed in 16.16 units a tick; 0 for a wreck on the ground
+[[nodiscard]] constexpr int32_t first_fall_speed(int32_t height, int32_t ground) noexcept {
+    return int64_t{ground} * 0x10000 < height ? -1 : 0;
+}
+
 /// Row-major index of a cell. A step back past the first cell is negative.
 using CellIndex = std::ptrdiff_t;
 /// Index of a cell off the map.

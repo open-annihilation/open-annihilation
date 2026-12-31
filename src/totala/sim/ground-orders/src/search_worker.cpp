@@ -4,6 +4,7 @@
 #include "oa/sim/ground_orders/search_worker.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/ground_orders/search_trace.hpp"
+#include "oa/sim/ground_orders/straight_route.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -179,6 +180,8 @@ uint32_t SearchWorker::classify(int32_t x, int32_t z) const {
     const auto bits = static_cast<uint32_t>(sight_grid_[index]);
     if (((1u << (mask_bit_ & 31u)) & bits) == 0)
         return 2;
+    if (additions_.own && additions_.own->covers(x, z))
+        return additions_.own->at(x, z);
     return map->cell(ux, uz);
 }
 
@@ -190,6 +193,7 @@ int32_t SearchWorker::heuristic(int32_t x, int32_t z) const {
 // The worker's records and costs, as the shared expansion asks for them.
 struct SearchWorker::Records {
     SearchWorker& worker;
+    int32_t crowd{}; // what the crowd adds to the cell classified last
 
     SearchMapCell& cell(int32_t x, int32_t z) {
         return worker.at(static_cast<uint32_t>(x), static_cast<uint32_t>(z));
@@ -205,7 +209,8 @@ struct SearchWorker::Records {
 
     void touch(uint32_t index) { worker.mark_dirty(index); }
 
-    uint32_t classify(const SearchMapCell&, int32_t x, int32_t z, uint32_t) const {
+    uint32_t classify(const SearchMapCell&, int32_t x, int32_t z, uint32_t octant) {
+        crowd = worker.crowd_cost(x, z, octant);
         return worker.classify(x, z);
     }
 
@@ -218,8 +223,10 @@ struct SearchWorker::Records {
 
     int32_t turn_cost(uint32_t turn) const noexcept { return worker.turn_penalty_[turn]; }
 
-    static int16_t terrain_cost(uint32_t terrain_class) noexcept {
-        return terrain_class > 1 ? int16_t{0} : search_difficult_extra;
+    int16_t terrain_cost(uint32_t terrain_class) const noexcept {
+        return static_cast<int16_t>(
+            crowd + (terrain_class > 1 ? int16_t{0} : search_difficult_extra)
+        );
     }
 
     void open(SearchMapCell& cell, const ai_shared::OpenNode& node) {
@@ -402,7 +409,38 @@ void SearchWorker::fail_empty() {
     route_.clear();
 }
 
+void SearchWorker::publish_straight_route() {
+    const auto traced = reconstruct_search_corners(width_, height_, start_, finish_, cells_);
+    RouteCornerList route;
+    route.count = std::min<uint32_t>(traced.written, ai_shared::route_corner_limit);
+    for (uint32_t at = 0; at < route.count; ++at)
+        route.corners[at] = traced.ring[(traced.written - 1 - at) % ai_shared::route_corner_limit];
+    const EntryCosts costs{
+        this, [](const void* context, int32_t x, int32_t z, uint32_t direction) -> int32_t {
+            const auto& worker = *static_cast<const SearchWorker*>(context);
+            const auto terrain_class = worker.classify(x, z);
+            if (terrain_class < 1)
+                return -1;
+            return worker.crowd_cost(x, z, direction) +
+                   (terrain_class > 1 ? 0 : search_difficult_extra);
+        }
+    };
+    straighten_route(costs, heading_direction_, route);
+    route_.clear();
+    const auto footprint_x = record_.movement_map->footprint_x();
+    const auto footprint_z = record_.movement_map->footprint_z();
+    for (uint32_t at = 0; at < route.count; ++at)
+        route_.push_back(
+            {ai_shared::footprint_centre(route.corners[at].x, footprint_x),
+             ai_shared::footprint_centre(route.corners[at].y, footprint_z)}
+        );
+}
+
 void SearchWorker::publish_route() {
+    if (additions_.straighten) {
+        publish_straight_route();
+        return;
+    }
     // The trace reads the predecessor of each cell on the path, and no other.
     route_ = reconstruct_search_path(
         width_,
@@ -428,6 +466,8 @@ SearchAdvance SearchWorker::begin(
     sight_grid_ = sight_grid;
     mask_bit_ = begin.mask_bit;
     heuristic_scale_ = begin.heuristic_scale;
+    additions_ = begin.additions;
+    heading_direction_ = heading_direction(record.unit->record.heading);
     order_flags_ = 0;
     route_.clear();
     auto& map = *record_.movement_map;
@@ -448,12 +488,13 @@ SearchAdvance SearchWorker::begin(
     const auto& unit = record_.unit->record;
     start_ = {unit.cell_x, unit.cell_z};
     uint32_t unset_tick = 0;
-    map.prepare_search(
-        occupancy_rectangle(unit),
-        begin.unit_changed_tick ? *begin.unit_changed_tick : unset_tick,
-        begin.occupancy,
-        begin.current_tick
-    );
+    if (!additions_.map_ready)
+        map.prepare_search(
+            occupancy_rectangle(unit),
+            begin.unit_changed_tick ? *begin.unit_changed_tick : unset_tick,
+            begin.occupancy,
+            begin.current_tick
+        );
     install_turn_tables();
     clear_dirty();
     nearest_ = {start_[0], start_[1]};
@@ -503,7 +544,7 @@ SearchAdvance SearchWorker::begin(
     mark_dirty(index);
     auto& start_cell = at(static_cast<uint32_t>(start_[0]), static_cast<uint32_t>(start_[1]));
     start_cell.flags = static_cast<uint8_t>(start_cell.flags | 1u);
-    start_cell.predecessor = heading_direction(unit.heading);
+    start_cell.predecessor = heading_direction_;
     // The start node's extra (payload word 3) is zero; it is never read, because
     // the start cell is closed on first pop and closed cells are not reopened.
     start_cell.handle =

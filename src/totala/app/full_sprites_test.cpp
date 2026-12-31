@@ -43,6 +43,7 @@
 #include <cstring>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1115,8 +1116,10 @@ void test_stacked_flashes() {
 
 /// A flash at FlashStrength::white mixes white into what is under it: an index
 /// of row r gives r of flash_white_shares, on any colour, and a second flash
-/// mixes white into what the first left.
+/// mixes white into what the first left. FlashStrength::white_reduced gives
+/// half of each share.
 void test_white_flashes() {
+    using oa::present::scene::FlashStrength;
     const auto palette = test_palette();
     // One column a row of the light table, from the one that gives nothing to
     // the last whose light its cell can hold.
@@ -1129,9 +1132,14 @@ void test_white_flashes() {
     for (const std::array<uint8_t, 3>& ground :
          {std::array<uint8_t, 3>{52, 92, 24}, {0, 0, 0}, {200, 255, 8}}) {
         const Picture background(field_width, field_height, ground);
-        for (const int count : {1, 2}) {
+        for (const auto& [count, strength] :
+             {std::pair{1, FlashStrength::white},
+              std::pair{2, FlashStrength::white},
+              std::pair{1, FlashStrength::white_reduced},
+              std::pair{2, FlashStrength::white_reduced}}) {
+            const float level = strength == FlashStrength::white ? 1.0F : 0.5F;
             WorldDrawList list;
-            list.flash_strength = oa::present::scene::FlashStrength::white;
+            list.flash_strength = strength;
             for (int index = 0; index < count; ++index) {
                 add_sprite(list, flash, left, top, false);
                 list.draws.back().kind = WorldDrawKind::lit_sprite;
@@ -1145,7 +1153,7 @@ void test_white_flashes() {
             for (int y = 0; y < static_cast<int>(field_height); ++y)
                 for (int x = 0; x < static_cast<int>(field_width); ++x) {
                     const bool lit = x >= left && x < left + rows && y >= top && y < top + height;
-                    const float share = lit ? static_cast<float>(x - left) / 32.0F : 0.0F;
+                    const float share = lit ? level * static_cast<float>(x - left) / 32.0F : 0.0F;
                     const auto pixel =
                         drawn.field.at(static_cast<uint32_t>(x), static_cast<uint32_t>(y));
                     for (std::size_t channel = 0; channel < 3; ++channel) {

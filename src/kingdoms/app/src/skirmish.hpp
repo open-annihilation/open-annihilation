@@ -232,6 +232,10 @@ struct WatchedPlace {
 /// @return the place, or nothing for a battle that shows no recording
 [[nodiscard]] std::optional<WatchedPlace> watched_place(const LiveBattle& battle);
 
+/// Tells whether a watcher plays a battle's ticks and no seat is the player's own.
+/// @param battle active battle
+[[nodiscard]] bool battle_has_watcher(const LiveBattle& battle);
+
 /// Has a battle that is about to show a recording begin part way through it.
 /// The ticks before that place are played without a picture.
 /// @param[in,out] battle a battle that has not been drawn yet
@@ -396,6 +400,12 @@ battle_escape_step(const LiveBattle& battle, bool opens_menu);
 /// @param battle active match
 /// @return true while its edit line is open
 [[nodiscard]] bool battle_console_open(const LiveBattle& battle);
+
+/// Tells whether the battle takes typed text: its console line, or the text of a
+/// whiteboard's marker, is open.
+/// @param battle the battle
+/// @return true while the window is to give it text
+[[nodiscard]] bool battle_takes_text(const LiveBattle& battle);
 
 /// Tells how much of the frame's bottom edge the open console line covers.
 /// @param battle active match

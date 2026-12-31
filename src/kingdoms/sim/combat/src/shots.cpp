@@ -9,10 +9,12 @@
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/sim/projectiles_shared/map_edge.hpp"
 #include "oa/sim/projectiles_shared/shot_cell.hpp"
 #include "oa/sim/projectiles_shared/shot_pool.hpp"
 #include "shot_records.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -26,7 +28,6 @@ namespace {
 
 namespace shared = oa::sim::projectiles_shared;
 
-constexpr int32_t k_shot_limit = ShotPool::capacity;
 constexpr int32_t k_slot_count = 3;
 constexpr int32_t k_label_count = 5;
 constexpr int32_t k_percent_cap = 99;
@@ -196,7 +197,7 @@ const KingdomsWeapon* weapon_from(const WeaponTable& table, oa_ref32 ref) noexce
 namespace {
 
 KingdomsShot* shot_from(ShotPool& pool, oa_ref32 ref) noexcept {
-    if (ref == 0 || ref > static_cast<oa_ref32>(k_shot_limit))
+    if (ref == 0 || ref > static_cast<oa_ref32>(pool.limit()))
         return nullptr;
     return &pool.shots[ref - 1];
 }
@@ -750,9 +751,98 @@ struct ShotCellAccess {
     bool ignore_water() const { return env.mission_water != 0; }
 };
 
+/// How many map cells past the edge air.off-map-targets reaches; 0 without it.
+int32_t off_map_margin(const ShotEnv& env) noexcept {
+    return env.rules != nullptr ? env.rules->air.off_map_targets.margin_cells : 0;
+}
+
+/// Tests a shot against the aircraft past the map's edge.
+///
+/// Beyond the edge nothing else ends a shot, so it flies on only within the
+/// margin, above height zero, toward another player's aircraft, and while the
+/// pool is not nearly full.
+///
+/// @param result what the cell under the shot answered
+/// @return that answer, or what an aircraft past the edge makes of it
+int32_t probe_off_map_aircraft(KingdomsShot& shot, ShotEnv& env, int32_t result) {
+    constexpr int32_t flies_on = 0;
+    constexpr int32_t off_the_map = 1;
+    constexpr int32_t stopped = 2;
+    constexpr int32_t cell_shift = 20;
+    const int32_t margin = off_map_margin(env);
+    if (margin <= 0 || result == stopped)
+        return result;
+    const int32_t cell_x = shot.live_x >> cell_shift;
+    const int32_t cell_z = shot.live_z >> cell_shift;
+    if (result == off_the_map) {
+        const bool crowded = env.pool->count >= env.pool->limit() - env.pool->limit() / 10;
+        const int32_t past = shared::cells_past_edge(
+            cell_x, cell_z, 1, 1, env.game->map_tiles_x, env.game->map_tiles_y
+        );
+        if (crowded || past > margin || shot.live_y < 0)
+            return result;
+    }
+    bool in_reach = false;
+    for (KingdomsUnit* unit : aircraft_in_flight(env)) {
+        if (!alive_in_window(env.units, unit) || unit->seat_byte == shot.owner_byte ||
+            !within_off_map_margin(env, *unit))
+            continue;
+        in_reach = true;
+        const auto& def = *need(def_of(env, *unit), "unit_def");
+        if (cell_x >= unit->cell[0] && cell_x < unit->cell[0] + unit->footprint_x &&
+            cell_z >= unit->cell[1] && cell_z < unit->cell[1] + unit->footprint_z &&
+            shot.live_y >= wrap_add(def.extent_min_y, unit->pos_y) &&
+            shot.live_y <= wrap_add(def.extent_or_model, unit->pos_y)) {
+            shot.hit_unit = ref_of(env.units, unit);
+            return stopped;
+        }
+    }
+    return in_reach ? flies_on : result;
+}
+
 } // namespace
 
-int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env) {
+std::span<KingdomsUnit* const> aircraft_in_flight(ShotEnv& env) {
+    auto& list = *need(env.aircraft, "aircraft list");
+    const uint32_t tick = need(env.game, "game")->sim_tick;
+    if (list.listed && list.tick == tick)
+        return list.units.first(list.count);
+    constexpr uint32_t layer = 3;
+    constexpr uint32_t in_the_air = 2;
+    list.count = 0;
+    list.listed = true;
+    list.tick = tick;
+    if (env.units.begin == nullptr || env.units.end < env.units.begin)
+        return {};
+    for (KingdomsUnit* unit = env.units.begin; unit <= env.units.end; ++unit) {
+        if (list.count == list.units.size())
+            break;
+        if ((unit->flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (unit->flags & layer) == in_the_air)
+            list.units[list.count++] = unit;
+    }
+    return list.units.first(list.count);
+}
+
+bool within_off_map_margin(const ShotEnv& env, const KingdomsUnit& unit) noexcept {
+    const auto& game = *env.game;
+    // The map's cells hold an aircraft only when its footprint ends before the last row and column.
+    const bool on_cells = unit.cell[0] >= 0 && unit.cell[1] >= 0 &&
+                          unit.cell[0] + unit.footprint_x < game.map_tiles_x &&
+                          unit.cell[1] + unit.footprint_z < game.map_tiles_y;
+    return !on_cells && shared::cells_past_edge(
+                            unit.cell[0],
+                            unit.cell[1],
+                            unit.footprint_x,
+                            unit.footprint_z,
+                            game.map_tiles_x,
+                            game.map_tiles_y
+                        ) <= off_map_margin(env);
+}
+
+namespace {
+
+/// Tests a shot against the linked shot, the cell and the ground.
+int32_t probe_cell_below(KingdomsShot& shot, ShotEnv& env) {
     if (env.pool == nullptr)
         missing("shot_pool");
     if (env.game == nullptr)
@@ -777,6 +867,12 @@ int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env) {
     return kind == shared::ContactKind::none || kind == shared::ContactKind::bounce ? 0 : 2;
 }
 
+} // namespace
+
+int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env) {
+    return probe_off_map_aircraft(shot, env, probe_cell_below(shot, env));
+}
+
 void render_release_focus_object(KingdomsShot& shot, ShotEnv& env) {
     EndingShots ending{{env.pool}, env};
     shared::retire(ending, shot);
@@ -788,8 +884,7 @@ void sim_compact_shots(ShotEnv& env) {
 }
 
 void sim_alloc_weapon_array(ShotPool& pool) {
-    for (int32_t index = 0; index < k_shot_limit; ++index)
-        pool.shots[index] = KingdomsShot{};
+    std::fill(pool.shots.begin(), pool.shots.end(), KingdomsShot{});
     pool.count = 0;
 }
 

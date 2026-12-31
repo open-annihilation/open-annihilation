@@ -130,6 +130,7 @@ int32_t ground_order(
     namespace orders = sim::orders;
     orders::OrderEnv env{};
     env.random_state = state.env.draw_state;
+    env.rules = state.rules_view();
     env.units_begin = state.env.units;
     env.units_end = state.env.map.units_end;
     env.orders = &state.orders;
@@ -174,6 +175,21 @@ int32_t ground_order(
         search.nearby_hooks = &active.ai_hooks.at(actor.seat_byte).orders.nearby;
         const auto ref = orders::order_pick_nearby_builder(actor, search);
         return ref ? active.pieces.hooks.unit_for_ref(owner, ref) : nullptr;
+    };
+    hooks.find_feature =
+        [](void* owner, KingdomsUnit& actor, int32_t radius, int32_t* position) -> int32_t {
+        sim::map::CellPoint found{};
+        const sim::map::CellPoint from{actor.pos_x - radius, actor.pos_y, actor.pos_z - radius};
+        const sim::map::CellPoint to{actor.pos_x + radius, actor.pos_y, actor.pos_z + radius};
+        if (nearest_feature(owner, actor, from, to, found) == 0)
+            return 0;
+        position[0] = found.x;
+        position[1] = found.y;
+        position[2] = found.z;
+        return 1;
+    };
+    hooks.pool_of = [](void* owner, const KingdomsPlayer& seat) -> const KingdomsPlayerPool* {
+        return seat.float_object ? &match(owner).pools.at(seat.float_object - 1) : nullptr;
     };
     hooks.sleep_order = sleep_order;
     hooks.scale_build = [](void* owner, KingdomsUnit& actor, int32_t amount) {
@@ -686,6 +702,7 @@ int32_t ground_order(
                     unit, order, flags, *state.env.draw_state, queue, patrol, approach
                 );
             }
+            patrol.guard_holds_position = state.mod_rules.air.guard_respects_hold_position.enabled;
             return orders::sim_order_vtol_follow(
                 unit, order, flags, *state.env.draw_state, queue, state.pieces, patrol
             );
@@ -1091,6 +1108,7 @@ int32_t ground_order(
     case GroundAction::standby: {
         orders::ReclaimEnv standby{};
         standby.random_state = env.random_state;
+        standby.rules = state.rules_view();
         standby.queue = &queue;
         standby.hooks.context = &state;
         standby.hooks.within_span = hooks.within_span;

@@ -5,6 +5,7 @@
 // source that names only a stem, a manifest written and read back, each
 // rule refused with its key and line, and map names split and fitted.
 
+#include "oa/data/map_pack/campaign.hpp"
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/test/check.hpp"
@@ -969,9 +970,131 @@ maps:
     expect_refused(totala, ManifestUse::package, "maps[0].files[4]", "maps/isle_of_ashes.crt");
 }
 
+/// A packed Kingdoms campaign that passes every rule.
+///
+/// @return the manifest's text
+std::string kingdoms_campaign() {
+    return R"(oamap: 1
+id: "lost-ghost"
+name: "Lost Ghost"
+version: "1"
+supportedGames: ["kingdoms"]
+author: {name: "Core Prime"}
+packaging: {revision: 1, date: "2026-12-31", packager: "oa-tool 0.9"}
+requires:
+  base: "tak-30bb"
+  mod: {id: "more-monsters", name: "More Monsters"}
+campaign:
+  title: "The Lost Ghost"
+  picture: "previews/campaign.png"
+  closing: "The ghost is laid.\nThe realm sleeps."
+  files:
+    - "ai/lasha.txt"
+    - "sounds/wail.wav"
+  missions:
+    - stem: "Ghost1"
+      title: "The Cave"
+      briefing: "missions/Ghost1.txt"
+      difficulty: easy
+      side: "aramon"
+      files:
+        - "missions/Ghost1.ota"
+        - "missions/Ghost1.tnt"
+        - "missions/Ghost1.cob"
+        - "missions/Ghost1.txt"
+        - "movies/postGhost1.bik"
+    - stem: "Ghost2"
+      title: "The Shore"
+      side: "taros"
+      files: ["missions/Ghost2.ota", "missions/Ghost2.tnt"]
+)";
+}
+
+/// A campaign is read, written and read back, and gives the games their table.
+void test_campaign() {
+    Manifest manifest;
+    if (!read_ok(kingdoms_campaign(), ManifestUse::package, manifest))
+        return;
+    OA_CHECK(manifest.maps.empty());
+    OA_CHECK(manifest.requires_mod.id == "more-monsters");
+    OA_CHECK(manifest.campaign.has_value());
+    if (!manifest.campaign)
+        return;
+    OA_CHECK(manifest.campaign->closing == "The ghost is laid.\nThe realm sleeps.");
+    OA_CHECK(manifest.campaign->files.size() == 2);
+    OA_CHECK(manifest.campaign->missions.size() == 2);
+    OA_CHECK(manifest.campaign->missions[0].difficulty == pack::Difficulty::easy);
+    OA_CHECK(manifest.campaign->missions[1].difficulty == pack::Difficulty::unrated);
+
+    const std::string written = pack::write_manifest(manifest);
+    Manifest again;
+    if (read_ok(written, ManifestUse::package, again))
+        OA_CHECK(pack::write_manifest(again) == written);
+
+    OA_CHECK(
+        pack::write_campaign_table(manifest) ==
+        "[HEADER]\n\t{\n\tcampaignside=aramon;\n\t}\n"
+        "[MISSION0]\n\t{\n\tmissionfile=Ghost1@lost-ghost.ota;\n"
+        "\tmissionname=The Cave;\n\t}\n"
+        "[MISSION1]\n\t{\n\tmissionfile=Ghost2@lost-ghost.ota;\n"
+        "\tmissionname=The Shore;\n\t}\n"
+    );
+    OA_CHECK(pack::campaign_table_name("lost-ghost") == "campaign@lost-ghost");
+    OA_CHECK(pack::campaign_table_id("camps/Campaign@lost-ghost.TDF") == "lost-ghost");
+    OA_CHECK(pack::campaign_table_id("camps/iron.tdf").empty());
+    OA_CHECK(
+        pack::shown_mission_file("movies/postGhost1.bik", "Ghost1", "lost-ghost", true) ==
+        "movies/postGhost1@lost-ghost.bik"
+    );
+    OA_CHECK(
+        pack::shown_mission_file("ai/lasha.txt", "Ghost1", "lost-ghost", true) == "ai/lasha.txt"
+    );
+}
+
+/// Each rule a campaign adds is refused with its key and line.
+void test_campaign_rules() {
+    const std::string valid = kingdoms_campaign();
+    const auto refuse = [&valid](std::string_view from, std::string_view to, std::string_view key) {
+        expect_refused(replaced(valid, from, to), ManifestUse::package, key, to);
+    };
+    refuse("title: \"The Cave\"", "title: \"The; Cave\"", "campaign.missions[0].title");
+    refuse("difficulty: easy", "difficulty: brutal", "campaign.missions[0].difficulty");
+    refuse("missions/Ghost1.cob", "missions/Ghost2.cob", "campaign.missions[0].files[2]");
+    refuse("ai/lasha.txt", "units/ghost.fbi", "campaign.files[0]");
+    refuse("sounds/wail.wav", "sounds/../x.wav", "campaign.files[1]");
+    refuse("previews/campaign.png", "previews/campaign.gif", "campaign.picture");
+    refuse("id: \"more-monsters\"", "id: \"More\"", "requires.mod.id");
+    refuse("stem: \"Ghost2\"", "stem: \"ghost1\"", "campaign.missions[1].stem");
+    refuse(
+        "briefing: \"missions/Ghost1.txt\"",
+        "briefing: \"missions/x.txt\"",
+        "campaign.missions[0].briefing"
+    );
+    expect_refused(
+        valid + "maps: []\n", ManifestUse::package, "campaign", "title: \"The Lost Ghost\""
+    );
+    // The other game keeps its missions elsewhere, and its campaigns are for one side.
+    const std::string totala = replaced(valid, "supportedGames: [\"kingdoms\"]", "tags: [\"x\"]");
+    expect_refused(
+        replaced(totala, "tak-30bb", "ta-3.1c"),
+        ManifestUse::package,
+        "campaign.missions[0].files[2]",
+        "missions/Ghost1.cob"
+    );
+    const std::string engine = "  engine: \">= 0.8.0\"";
+    expect_refused(
+        replaced(valid_manifest(), engine, engine + "\n  mod: {id: \"units\"}"),
+        ManifestUse::package,
+        "requires.mod",
+        "mod: {id: \"units\"}"
+    );
+}
+
 } // namespace
 
 int main() {
+    test_campaign();
+    test_campaign_rules();
     test_design_example();
     test_source_and_package();
     test_round_trip();

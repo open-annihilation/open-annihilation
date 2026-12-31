@@ -120,11 +120,11 @@ std::optional<fs::path> find_file(const fs::path& folder, std::string_view wante
 /// Tells whether a key is one an origin record uses.
 ///
 /// @param key the key
-/// @return true for oa-origin, origin, registry, catalogue-id, release, sha256
-///         and installed
+/// @return true for oa-origin, origin, registry, catalogue-id, release, sha256,
+///         installed and supported-games
 bool known_origin_key(std::string_view key) noexcept {
     return key == "oa-origin" || key == "origin" || key == "registry" || key == "catalogue-id" ||
-           key == "release" || key == "sha256" || key == "installed";
+           key == "release" || key == "sha256" || key == "installed" || key == "supported-games";
 }
 
 /// Reads origin facts from a record that is strict YAML of the known keys.
@@ -144,6 +144,7 @@ void read_origin_facts(const std::vector<uint8_t>& bytes, InstalledMutator& inst
     std::string sha;
     std::string registry;
     std::string catalogue_id;
+    std::vector<std::string> supported_games;
     int64_t release = 0;
     for (const oamod::Node& entry : root.children) {
         if (entry.key.kind != oamod::KeyKind::string || !known_origin_key(entry.key.text))
@@ -162,6 +163,12 @@ void read_origin_facts(const std::vector<uint8_t>& bytes, InstalledMutator& inst
             if (entry.kind != oamod::NodeKind::number ||
                 !oamod::integer_value(entry.number, release))
                 return;
+        } else if (key == "supported-games") {
+            if (entry.kind != oamod::NodeKind::sequence)
+                return;
+            for (const oamod::Node& game : entry.children)
+                if (game.kind == oamod::NodeKind::string)
+                    supported_games.push_back(game.text);
         } else if (entry.kind != oamod::NodeKind::string) {
             return;
         } else if (key == "sha256") {
@@ -177,6 +184,7 @@ void read_origin_facts(const std::vector<uint8_t>& bytes, InstalledMutator& inst
         installed.registry = std::move(registry);
         installed.catalogue_id = std::move(catalogue_id);
         installed.release = release;
+        installed.supported_games = std::move(supported_games);
         return;
     }
     if (origin_kind == "file") {

@@ -86,6 +86,10 @@ struct BuilderSquadHooks {
     std::span<const map::MapPlot> plots{};
     uint8_t sea_level{};
 
+    /// A computer player's monarch keeps its orders and its building when it is hit
+    /// (ai.commander-keeps-orders-when-damaged).
+    bool commander_keeps_orders{};
+
     /// The unit owner's build list when a builder is limited to listed types.
     std::span<const int16_t> (*build_ids)(void*, const KingdomsUnitDef&){};
 

@@ -30,6 +30,7 @@
 #include "oa/kingdoms/data/defs_sides.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/core/tick.hpp"
 #include "oa/kingdoms/sim/scenario/scenario_script.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
@@ -143,7 +144,11 @@ bool open_setup(Runtime& runtime, std::string_view name) {
             page == setup::Page::view_map
         ))
         return false;
-    runtime.setup_battle->unit_ceiling = settings_unit_ceiling(runtime.services);
+    const auto units = unit_range(runtime.services, runtime.profile.get());
+    runtime.setup_battle->unit_ceiling = units.most;
+    runtime.setup_battle->unit_floor = units.least;
+    runtime.setup_battle->unit_start = units.start;
+    runtime.setup_battle->computer_name_format = computer_name_format(runtime);
     make_setup(runtime);
     const auto& current = page == setup::Page::players ? runtime.player_profiles.current
                           : page == setup::Page::room  ? runtime.setup_battle->map
@@ -398,7 +403,8 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
             );
         if (info.side < sides.count) {
             shown.side = sides.sides[info.side].name;
-            shown.logo = sides.sides[info.side].nameprefix;
+            if (!sim::core::phases::unowned_seat(sides.sides[info.side], info))
+                shown.logo = sides.sides[info.side].nameprefix;
         }
         if (info.colour < OA_KINGDOMS_PLAYER_COUNT)
             shown.colour = info.colour;
@@ -424,7 +430,7 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
     if (auto* box = panel::find_deep(root, "MonarchDeath"); box != nullptr && !own.host)
         box->state = face::disabled;
     const auto rules = room.settings();
-    const auto units = setup::show_rules(root, rules, room.unit_ceiling(), true);
+    const auto units = setup::show_rules(root, rules, room.unit_ceiling(), room.unit_floor(), true);
 
     constexpr int32_t lamp_gap = 1; // between a setting's words and its lamp
     std::vector<Widget> fields;

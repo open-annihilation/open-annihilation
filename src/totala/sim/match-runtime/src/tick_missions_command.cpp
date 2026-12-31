@@ -41,7 +41,12 @@ uint32_t TickHost::GroundMissions::stop() {
     announce();
     for (uint32_t slot = 0; slot < OA_UNIT_WEAPON_COUNT; ++slot)
         host.match.stop_weapon(s, slot);
-    if ((s.record.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) == ground::occupancy_air && can_fly()) {
+    // transport.hover-on-stop: a loaded transport keeps the air, and its
+    // default mission holds it at cruise altitude.
+    const bool hovers =
+        host.match.rules().transport.hover_on_stop.enabled && s.record.attach_first_child != 0;
+    if (!hovers && (s.record.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) == ground::occupancy_air &&
+        can_fly()) {
         const auto here = ground::position_of(s.record);
         push_order_front(
             create_order(sim::ground_orders::vtol_land_if_can_kind, nullptr, &here, 0, 0, 0)
@@ -447,8 +452,7 @@ void Match::repeat_finished_build(uint16_t unit) {
         return;
 
     RuntimeOrder* last_build = nullptr;
-    // The rally order the next queued order goes behind, when one does.
-    RuntimeOrder* rally = nullptr;
+    // The order the next queued one goes behind, when one is marked.
     RuntimeOrder* marked = nullptr;
     int32_t later = 0;
     for (auto* cursor = head; cursor != nullptr; cursor = cursor->next) {
@@ -456,13 +460,12 @@ void Match::repeat_finished_build(uint16_t unit) {
         if (record == nullptr)
             continue;
         if ((record->extra.command_flags & command_queue_tail) != 0)
-            marked = rally = record;
+            marked = record;
         if (cursor == head || cursor->kind != building_build_kind ||
             record->construction.remaining <= 0)
             continue;
         ++later;
         last_build = record;
-        rally = nullptr;
     }
     const auto type = finished->construction.type_index;
     if (last_build == nullptr) {
@@ -488,11 +491,13 @@ void Match::repeat_finished_build(uint16_t unit) {
     set_mark(*last_build, true);
     auto& created =
         issue_order(unit, building_build_kind, true, 0, nullptr, type, 1, nullptr, false);
-    if (rally == nullptr)
+    // The mark goes back, so what the player queues next is built before the
+    // unit repeated here and stays behind the rally orders.
+    if (marked == nullptr)
         return;
     if (auto* record = runtime_order(&created))
         set_mark(*record, false);
-    set_mark(*rally, true);
+    set_mark(*marked, true);
 }
 
 } // namespace oa::sim::match_runtime

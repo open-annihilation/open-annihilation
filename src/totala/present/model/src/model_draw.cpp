@@ -1209,6 +1209,19 @@ std::vector<std::size_t> scan_strip_pixels(
     return lit;
 }
 
+/// Returns the build progress a unit is drawn at (ModelRenderer::shown_builds).
+///
+/// @param renderer the drawing context
+/// @param unit the unit
+/// @return what remains to build
+float drawn_build_remaining(const ModelRenderer& renderer, const Unit& unit) noexcept {
+    const auto shown = std::ranges::lower_bound(
+        renderer.shown_builds, unit.id, {}, &ModelRenderer::ShownBuild::unit
+    );
+    return shown != renderer.shown_builds.end() && shown->unit == unit.id ? shown->remaining
+                                                                          : unit.build_remaining;
+}
+
 /// Returns the build effect's bands of an unfinished unit at a tick of its
 /// pulse.
 ///
@@ -1228,7 +1241,7 @@ BuildEffectBands pulse_bands(const ModelRenderer& renderer, const Unit& unit) no
     const int32_t color_a = colours.first;
     const int32_t color_b = colours.second;
     const int32_t progress =
-        truncate_low32(static_cast<double>(unit.build_remaining) * progress_scale);
+        truncate_low32(static_cast<double>(drawn_build_remaining(renderer, unit)) * progress_scale);
     BuildEffectBands bands;
     bands.outline = colours.second;
     if (progress > 0xeb) {
@@ -1998,7 +2011,7 @@ void describe_model(
     mesh.flies = (flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
     const bool cloaked = (unit.state_flags & unit_state_cloaked) != 0;
     mesh.translucent = cloaked || game.debug_overlay != 0;
-    mesh.to_build = unit.build_remaining;
+    mesh.to_build = unit.build_remaining != 0.0F ? drawn_build_remaining(renderer, unit) : 0.0F;
     mesh.footprint_x = unit.footprint_x;
     mesh.footprint_z = unit.footprint_z;
     mesh.condition = {unit.health, unit.damage_countdown, unit.veteran_level, cloaked};

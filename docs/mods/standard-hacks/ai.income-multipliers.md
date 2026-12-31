@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ai.income-multipliers` |
+| Games | Total Annihilation and Kingdoms |
 | Area | AI (`ai`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -18,6 +19,10 @@ Computer players earn resources at a rate the profile sets for each difficulty. 
 ![Chart, measured in matches: metal an Arm computer player produced in its first 10 minutes; Easy 1,796 off and 1,796 on; Medium 3,489 off and 4,309 on; Hard 4,323 off and 11,477 on](images/ai.income-multipliers.png)
 
 The totals follow the rates only loosely, since the rate changes what the computer player builds and so what it earns from: there, Hard's total rose about 2.7 times for a rate four times 3.1c's.
+
+![Kingdoms chart, measured in six battles: what the computer player's units and buildings are worth in mana. After 10 minutes 32,200 off and 40,700 on](images/ai.income-multipliers-kingdoms.png)
+
+*Kingdoms, the average of six battles on two maps, each played with the hack off and on. With twice the income the computer player's units and buildings are worth a quarter more mana after ten minutes.*
 
 ## Configuration example
 
@@ -69,6 +74,12 @@ The economy of a computer player runs on the machine that hosts it, and that mac
 - Tests: ctest `match-economy-rules` (`production_baseline_plays_3_1c`, `production_multipliers_scale_every_site`, `reclaim_multipliers_scale_feature_reclaim`), `unit-health` (3.1c's factors) and `data-match-rules` (the record's baseline).
 - Known limit: the multipliers apply at the economy update and at feature reclaim only, as described above.
 
+### Kingdoms
+
+A Kingdoms battle has no difficulty number, so only the first of the three values of `production`
+is read. It multiplies all the mana a computer player's units and lodestones bring in. There is no
+`reclaim`.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -101,6 +112,18 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 This hack takes no shorthand: write `true`, `false` or a parameter map.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `production` | `list<decimal>` | x income | `0` to `100` | 3 | `[1.0, 1.0, 1.0]` | `[2.0, 2.0, 2.0]` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{production: [1.0, 1.0, 1.0]}` |
 
 ### Every parameter at its default
 

@@ -4,6 +4,7 @@
 // Standing, cloak, park, and ground move orders.
 #pragma once
 
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
@@ -83,6 +84,12 @@ struct GroundOrderHooks {
     void (*apply_kind)(void* context, KingdomsOrder& order, uint8_t kind){};
     void (*prepare_park)(void* context, KingdomsUnit& unit, KingdomsOrder& order){};
     KingdomsUnit* (*find_subject)(void* context, KingdomsUnit& unit){};
+    /// Finds the nearest feature the unit can clear at most `radius` from it on each axis, and
+    /// writes where it stands. Zero when there is none. Asked for only when a patrol clears
+    /// features (orders.con-patrol-guard-options).
+    int32_t (*find_feature)(void* context, KingdomsUnit& unit, int32_t radius, int32_t* position){};
+    /// The mana pool of a seat. Asked for only under the patrol hacks.
+    const KingdomsPlayerPool* (*pool_of)(void* context, const KingdomsPlayer& seat){};
     int32_t (*within_span)(void* context, KingdomsUnit& unit, int32_t mode, int32_t limit){};
     const int32_t* (*span_point)(
         void* context, int32_t* out, KingdomsUnit& unit, int32_t flag, int32_t mode
@@ -182,6 +189,8 @@ struct OrderEnv {
     /// A missing array ends the program and names `gathered`.
     KingdomsUnit** gathered{};
     int32_t gathered_capacity{};
+    /// The match's rules (orders.*). Left unset, the orders run as in 4.0BB.
+    oa::data::match_rules::MatchRulesView rules{};
 };
 
 /// Clears the three weapon targets, and queues a landing order when the unit

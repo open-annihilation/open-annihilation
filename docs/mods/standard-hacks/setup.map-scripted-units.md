@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `setup.map-scripted-units` |
+| Games | Total Annihilation |
 | Area | Game Setup (`setup`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned, and the host's machine. |

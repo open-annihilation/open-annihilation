@@ -7,6 +7,7 @@
 #include "oa/sim/script_vm.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace oa::kingdoms::sim::script {
@@ -29,6 +30,11 @@ struct HostServices {
     void (*emit)(void*, KingdomsUnit&, uint32_t piece, int32_t effect){};
     /// Detaches a piece with the supplied explosion flags.
     void (*explode)(void*, KingdomsUnit&, uint32_t piece, int32_t flags){};
+    /// Links the unit in a slot to a piece of this one. The slot, the piece and the mode are the
+    /// script's own numbers, so the match passes over what cannot be linked.
+    void (*attach)(void*, KingdomsUnit&, int32_t slot, int32_t piece, int32_t mode){};
+    /// Sets the unit in a slot down where it is, when this unit carries it and there is room.
+    void (*drop)(void*, KingdomsUnit&, int32_t slot){};
     /// Sound, mission command, piece string and piece query for this unit's image.
     oa::sim::script_vm::MachineHooks commands{};
 };
@@ -78,9 +84,9 @@ class UnitHost final : public oa::sim::script_vm::Host {
     get_unit_value(int32_t selector, int32_t first, int32_t second, int32_t, int32_t) override;
     /// Writes the selector and marks the unit changed.
     void set_unit_value(int32_t selector, int32_t value) override;
-    /// Passed over. No installed script attaches a unit, but a mod's can.
-    void attach_unit(int32_t first, int32_t second, int32_t third) override;
-    /// Passed over, as attach_unit is.
+    /// Links another unit to a piece of this one. No installed script does, but a mod's can.
+    void attach_unit(int32_t slot, int32_t piece, int32_t mode) override;
+    /// Sets down a unit this one carries. No installed script does, but a mod's can.
     void drop_unit(int32_t slot) override;
     /// Passed over. The machine's profile sends this instruction to the shadow bit instead.
     void ignored_piece_op(uint32_t, uint32_t, uint32_t) override;
@@ -95,10 +101,11 @@ class UnitHost final : public oa::sim::script_vm::Host {
 
   private:
 
-    /// Resolves the current model and requires the selected piece.
-    HostModel model(uint32_t piece) const;
-    /// Sets or clears the shadow bit. The machine runs this instruction with whatever piece
-    /// number the script holds, so one the model does not have is passed over.
+    /// Resolves the current model for one piece. A script can number more pieces than the model
+    /// has. A read of one it does not have answers zero, and a write is passed over.
+    /// @return the model, or no value when it does not have the piece
+    std::optional<HostModel> model(uint32_t piece) const;
+    /// Sets or clears the shadow bit.
     void set_shadow(uint32_t piece, uint32_t value);
     /// Resolves the match tables, including any motion attached after Create.
     values::ValueWorld world() const;

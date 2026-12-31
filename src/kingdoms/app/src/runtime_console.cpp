@@ -52,6 +52,8 @@
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/sim/ai_shared.hpp"
+#include "oa/sim/structure_gifts.hpp"
+#include "oa/ui/player_mutes.hpp"
 #include "oa/ui/services/commands.hpp"
 #include "oa/ui/services/numbered_file.hpp"
 
@@ -211,14 +213,7 @@ bind_command(Setup& setup, const char* name, ui::console::CommandHandler handler
 /// Fills the battlefield with the map, or puts the map back in its corner.
 void switch_full_map(ui::console::CommandContext& command, const ui::console::CommandLine&) {
     auto& active = match(command.hooks.context);
-    auto& map = *active.battle_map;
-    const uint8_t full = map.expanded ? 0 : 1;
-    if (!active.game.radar_tile_pixels)
-        active.game.radar_tile_pixels = active.software->keep_radar_tile();
-    ui::hud::set_radar_expanded(active.game, map, full, radar_layout(active));
-    refresh_radar_picture(active);
-    *active.report << "Full map " << (full ? "on" : "off") << " at tick " << active.game.sim_tick
-                   << ".\n";
+    show_full_map(active, active.battle_map->expanded == 0);
 }
 
 /// Binds category filters to the definitions and selection of this match.
@@ -300,24 +295,79 @@ void render_cycle_focus_unit(ui::console::CommandContext& command, bool backward
         *state.report << "Tracking slot " << next->slot_index << '\n';
 }
 
-/// Gives the selected local units to a seat whose setup is not marked open:
-/// each one that is not being built, carried or carrying, and whose type may
-/// change sides.
-void battle_share_units(Setup& state, uint8_t seat) {
+/// Whether a unit may go to another player: one that is not being built, carried or
+/// carrying, and whose type may change sides.
+bool may_change_sides(const Setup& state, const KingdomsUnit& unit) {
     constexpr uint32_t building_mask = 3, building = 2, keeps_side = 0x40000;
+    const auto& def = state.definitions.at(unit.def);
+    return (unit.flags & building_mask) != building && unit.chain == 0 && unit.carrier == 0 &&
+           (def.capability_flags & keeps_side) == 0;
+}
+
+/// Hands over a batch of structures. Each goes only while it is still the same unit of
+/// the same player and may change sides, and the player it goes to still plays.
+///
+/// @return the structures handed over
+uint16_t
+give_structures(Setup& state, std::span<const oa::sim::structure_gifts::StructureGift> batch) {
+    uint16_t given = 0;
+    for (const auto& gift : batch) {
+        auto& target = state.game.players[gift.recipient];
+        auto& unit = state.env.units[gift.unit];
+        if (!target.occupied || (unit.flags & OA_KINGDOMS_UNIT_ALIVE) == 0 ||
+            unit.type_index != gift.type || unit.seat_byte != gift.owner ||
+            !may_change_sides(state, unit))
+            continue;
+        (void)convert_unit(&state, unit, target, 0);
+        ++given;
+    }
+    return given;
+}
+
+/// Gives the selected local units that may change sides to a seat whose setup is not
+/// marked open. Under sharing.structure-gift-rate-limit its structures may have to wait.
+void battle_share_units(Setup& state, uint8_t seat) {
     auto& target = state.game.players[seat];
     if (target.occupied &&
         (player_info(&state, target.player_info)->flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0)
         return;
+    auto* gifts = state.structure_gifts.get();
+    if (gifts != nullptr)
+        gifts->collected_count = 0;
     int32_t given = 0;
     visit_selected(state, [&](KingdomsUnit& unit) {
-        const auto& def = state.definitions.at(unit.def);
-        if ((unit.flags & building_mask) != building && unit.chain == 0 && unit.carrier == 0 &&
-            (def.capability_flags & keeps_side) == 0) {
-            (void)convert_unit(&state, unit, target, 0);
-            ++given;
+        if (!may_change_sides(state, unit))
+            return;
+        if (gifts != nullptr && (unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0) {
+            if (gifts->collected_count < gifts->collected.size())
+                gifts->collected[gifts->collected_count++] = {
+                    unit.slot_index, unit.type_index, unit.seat_byte, seat
+                };
+            return;
         }
+        (void)convert_unit(&state, unit, target, 0);
+        ++given;
     });
+    if (gifts != nullptr) {
+        const auto outcome = oa::sim::structure_gifts::settle_structure_gift(
+            *gifts,
+            state.mod_rules.sharing.structure_gift_rate_limit,
+            state.game.sim_tick,
+            [&](auto batch) { return give_structures(state, batch); }
+        );
+        given += outcome.given;
+        if (outcome.waiting != 0) {
+            char text[96];
+            std::snprintf(
+                text,
+                sizeof text,
+                "Sharing %u structures - transfer will complete in %d seconds.",
+                static_cast<unsigned>(outcome.waiting),
+                static_cast<int>(outcome.wait_seconds)
+            );
+            ui::console::console_notice(state.commands.state, text);
+        }
+    }
     *state.report << "Shared " << given << " units with seat " << +seat << " at tick "
                   << state.game.sim_tick << ".\n";
 }
@@ -481,9 +531,15 @@ void open_unit_info(Setup& state) {
     *state.report << " at tick " << state.game.sim_tick << ".\n";
 }
 
+bool diplomacy_opens(Setup& state) {
+    constexpr int32_t skirmish = 2, network = 3;
+    const auto kind = state.hooks.session_kind(&state, state.game.mission);
+    return kind == network ||
+           (kind == skirmish && state.mod_rules.teams.alliance_menu_all_game_types.enabled);
+}
+
 void open_diplomacy(Setup& state) {
-    constexpr int32_t network = 3;
-    if (state.hooks.session_kind(&state, state.game.mission) != network || state.network_box())
+    if (!diplomacy_opens(state) || state.network_box())
         return;
     choose_battle_recipients(state);
     DiplomacyServices services{};
@@ -558,6 +614,20 @@ void refill_match_sight(Setup& active) {
     );
 }
 
+void hand_over_units(void* owner) {
+    auto& state = match(owner);
+    announce_base(state);
+    step_take_command(state);
+    if (state.structure_gifts == nullptr)
+        return;
+    oa::sim::structure_gifts::give_due_structure_gifts(
+        *state.structure_gifts,
+        state.mod_rules.sharing.structure_gift_rate_limit,
+        state.game.sim_tick,
+        [&](auto batch) { return give_structures(state, batch); }
+    );
+}
+
 } // namespace match_calls
 
 namespace {
@@ -565,14 +635,16 @@ namespace {
 /// Raises or lowers the game speed by one step and tells the other players.
 ///
 /// Nothing changes while both developer switches are on, or when the local
-/// seat's player record is marked open. The speed stays within 0 through 20.
+/// seat's player record is marked open. The speed stays within 0 through 20,
+/// or within console.game-speed-range.
 void battle_step_speed(ui::console::CommandContext& command, int32_t step) {
-    constexpr int32_t slowest = 0, fastest = 20;
+    constexpr oa::sim::speed::Range own{0, oa::sim::speed::fastest};
     auto& state = match(command.hooks.context);
     if (command.developer && command.breaks)
         return;
     const int32_t target = state.speed.target;
-    if (step > 0 ? target >= fastest : target <= slowest)
+    const auto range = game_speed_range(state).value_or(own);
+    if (step > 0 ? target >= range.fastest : target <= range.slowest)
         return;
     change_speed(state, target + step, false);
 }
@@ -883,6 +955,30 @@ void focus_console_edit(Setup& state) {
 }
 
 /// The dialog operations the console key routine reaches.
+/// Carries out a .mute or .unmute line (ui.player-mute), which is not sent.
+///
+/// @param[in,out] state the match
+/// @param line the line typed
+/// @return true when it was one, its answer in the messages
+bool take_mute_line(Setup& state, std::string_view line) {
+    if (!state.view_hacks.player_mute.enabled)
+        return false;
+    std::array<std::string, OA_KINGDOMS_PLAYER_COUNT> names{};
+    for (std::size_t seat = 0; seat < names.size(); ++seat)
+        if (const auto& player = state.game.players[seat]; player.occupied)
+            names[seat] = player.name;
+    const auto answer = oa::ui::player_mutes::run_mute_line(line, names, state.mutes);
+    if (!answer)
+        return false;
+    constexpr uint8_t always_shown = 8, no_sender = OA_KINGDOMS_PLAYER_COUNT;
+    const auto& pieces = state.pieces.hooks;
+    for (const auto& shown : *answer) {
+        pieces.post_text(pieces.context, shown.c_str(), always_shown, 0, no_sender);
+        *state.report << "Mute line answered: " << shown << '\n';
+    }
+    return true;
+}
+
 ui::console::DialogHooks console_dialog_hooks(Setup& state) {
     ui::console::DialogHooks hooks{};
     hooks.context = &state;
@@ -940,12 +1036,18 @@ ui::console::DialogHooks console_dialog_hooks(Setup& state) {
                          int32_t kind,
                          int32_t) {
         auto& active = match(context);
+        if (text && (take_mute_line(active, text) || take_camera_line(active, text) ||
+                     take_vote_line(active, text)))
+            return;
         uint8_t seat = active.game.local_seat;
         if (player) {
             const auto index = player - active.game.players;
             if (index >= 0 && index < OA_KINGDOMS_PLAYER_COUNT)
                 seat = static_cast<uint8_t>(index);
         }
+        if (text && seat == active.game.local_seat &&
+            (!say_take_command(active, text) || !say_base_command(active, text)))
+            return;
         records::DirectedHooks directed{};
         directed.context = &active;
         directed.report = [](void* owner, std::string_view line) {
@@ -989,9 +1091,42 @@ void change_speed(Setup& state, int32_t speed, bool shown) {
                   << ".\n";
 }
 
+std::optional<oa::sim::speed::Range> game_speed_range(const Setup& state) {
+    const auto& rule = state.mod_rules.console.game_speed_range;
+    if (!rule.enabled)
+        return std::nullopt;
+    return state.speed_lock ? state.speed_lock : oa::sim::speed::range_of(rule);
+}
+
+void take_speed_lock_line(Setup& state, uint8_t seat, std::string_view line) {
+    namespace speed = oa::sim::speed;
+    const auto& rule = state.mod_rules.console.game_speed_range;
+    if (!rule.enabled || !rule.syncon || seat >= OA_KINGDOMS_PLAYER_COUNT ||
+        (state.room && state.room->host_seat() != seat))
+        return;
+    // A chat line starts with the name of the player who typed it.
+    constexpr std::string_view separator = ": ";
+    const std::string_view name = state.game.players[seat].name;
+    if (!line.starts_with(name) || !line.substr(name.size()).starts_with(separator))
+        return;
+    const std::string typed(line.substr(name.size() + separator.size()));
+    const auto asked = speed::read_lock_line(typed.c_str());
+    if (asked.request == speed::LockRequest::none)
+        return;
+    state.speed_lock.reset();
+    if (asked.request == speed::LockRequest::lock)
+        state.speed_lock = speed::locked(speed::range_of(rule), asked.low, asked.high);
+    *state.report << "Speed " << (state.speed_lock ? "locked" : "unlocked") << " at tick "
+                  << state.game.sim_tick << ".\n";
+    const auto range = *game_speed_range(state);
+    if (state.speed.target < range.slowest || state.speed.target > range.fastest)
+        change_speed(state, state.speed.target, false);
+}
+
 records::SpeedHooks speed_hooks(Setup& state) {
     records::SpeedHooks hooks{};
     hooks.context = &state;
+    hooks.range = game_speed_range(state);
     hooks.online_speed_fixed = [](void* owner) { return match(owner).online_speed_fixed; };
     hooks.mission_kind = [](void* owner) {
         auto& active = match(owner);
@@ -1353,6 +1488,7 @@ void bind_profile(Setup& setup) {
 void bind_battle_commands(Setup& setup) {
     namespace console = ui::console;
     namespace knowledge = sim::ai::knowledge;
+    start_rule_state(setup);
     bind_command(setup, "UnitCommand", battle_unit_command);
     bind_command(
         setup, "CreateSquad", battle_numbered_command<knowledge::sim_command_create_squad>
@@ -1428,7 +1564,7 @@ void bind_battle_commands(Setup& setup) {
                 BattleMenuButtons{
                     .save = !active.room,
                     .load = !active.room,
-                    .diplomacy = active.room != nullptr,
+                    .diplomacy = diplomacy_opens(active),
                     .control = may_control(active)
                 }
             );
@@ -1522,6 +1658,10 @@ void bind_battle_commands(Setup& setup) {
 
 bool battle_console_open(const LiveBattle& battle) {
     return battle.state && console_line_open(*battle.state);
+}
+
+bool battle_takes_text(const LiveBattle& battle) {
+    return battle_console_open(battle) || (battle.state && whiteboard_text_open(*battle.state));
 }
 
 int32_t battle_console_height(const LiveBattle& battle) {

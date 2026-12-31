@@ -7,13 +7,11 @@
 
 namespace oa::sim::ground_orders {
 
-std::vector<std::array<int16_t, 2>> reconstruct_search_path(
+ai_shared::RouteCorners reconstruct_search_corners(
     uint32_t width,
     uint32_t height,
     std::array<int16_t, 2> start,
     std::array<int16_t, 2> finish,
-    int16_t footprint_x,
-    int16_t footprint_z,
     std::span<const SearchMapCell> cells
 ) {
     if (cells.size() < std::size_t(width) * height)
@@ -21,7 +19,7 @@ std::vector<std::array<int16_t, 2>> reconstruct_search_path(
     constexpr int32_t no_direction = -1;
     // A walk longer than the map has cells goes round in a circle.
     std::size_t visited = 0;
-    const auto corners = ai_shared::trace_route(
+    return ai_shared::trace_route(
         {start[0], start[1]},
         {finish[0], finish[1]},
         [&](ai_shared::RouteCell) { ++visited; },
@@ -33,6 +31,18 @@ std::vector<std::array<int16_t, 2>> reconstruct_search_path(
             return cells[static_cast<std::size_t>(z) * width + x].predecessor;
         }
     );
+}
+
+std::vector<std::array<int16_t, 2>> reconstruct_search_path(
+    uint32_t width,
+    uint32_t height,
+    std::array<int16_t, 2> start,
+    std::array<int16_t, 2> finish,
+    int16_t footprint_x,
+    int16_t footprint_z,
+    std::span<const SearchMapCell> cells
+) {
+    const auto corners = reconstruct_search_corners(width, height, start, finish, cells);
     std::vector<std::array<int16_t, 2>> result;
     ai_shared::emit_route(corners, footprint_x, footprint_z, [&](int16_t x, int16_t z) {
         result.push_back({x, z});

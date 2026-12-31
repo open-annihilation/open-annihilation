@@ -267,6 +267,14 @@ void bind_feature_events(Setup& state) {
         );
     };
     state.shot_env.feature_events = &events;
+    state.shot_env.rules = &state.mod_rules;
+    state.shot_env.aircraft = &state.aircraft_list;
+    if (state.mod_rules.air.off_map_targets.margin_cells > 0 ||
+        state.mod_rules.weapons.stacked_aircraft_damage.extra_per_cell > 0) {
+        state.aircraft_room.resize(state.slots.size());
+        state.met_room.resize(state.slots.size());
+        state.aircraft_list = {.units = state.aircraft_room, .met = state.met_room};
+    }
     state.shot_env.effects.scatter_wide = sim::features::net_send_area_tile_damage;
 }
 
@@ -364,6 +372,8 @@ void start_indexed_script(
     namespace us = oa::sim::unit_script;
     if (callback || count < 0 || count > 4)
         records::not_implemented("indexed unit script call");
+    if (!ref)
+        return;
     const std::array given{index, count, a, b, c, d};
     shadow_note_script(match(owner), ref, "", given);
     if (match(owner).trial_turn)
@@ -372,8 +382,6 @@ void start_indexed_script(
     const auto status = us::unit_script_call_index(
         script, index, {{a, b, c, d}, static_cast<uint32_t>(count)}, us::ScriptRun::deferred
     );
-    if (status == us::ScriptCallStatus::fault)
-        records::not_implemented("unit script fault");
     if (immediate && status == us::ScriptCallStatus::started)
         match(owner).walk_state.step_script(*script.vm, 0);
 }
@@ -393,8 +401,10 @@ int32_t start_unit_script(
     namespace vm = oa::sim::script_vm;
     namespace us = oa::sim::unit_script;
     auto& setup = match(owner);
-    if (!ref || ref > setup.machines.size() || callback || count < 0 || count > 4)
+    if (callback || count < 0 || count > 4)
         records::not_implemented("named unit script call");
+    if (!ref)
+        return 0;
     auto script = setup.walk_state.unit_script(ref);
     const auto names = setup.walk_state.names(setup.slots[ref - 1]);
     const std::array given{immediate, count, a, b, c, d};

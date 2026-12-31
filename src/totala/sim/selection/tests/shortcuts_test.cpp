@@ -277,6 +277,26 @@ void drag_filters() {
     CHECK(scene.selected(4));
 }
 
+void unfinished_stays_alone() {
+    Scene scene;
+    auto& tank = scene.unit(1, kTank, 0);
+    auto& factory = scene.unit(2, kFactory, 0);
+    auto& other = scene.unit(3, kFactory, 0);
+    factory.build_remaining = 0.5F;
+    other.build_remaining = 0.5F;
+    // On its own the unfinished factory stays selected.
+    factory.flags |= OA_UNIT_FLAG_SELECTED;
+    CHECK(keep_unfinished_alone(*scene.world, 0) == 0 && scene.selected(2));
+    // Of two unfinished ones the one chosen last stays.
+    other.flags |= OA_UNIT_FLAG_SELECTED;
+    CHECK(keep_unfinished_alone(*scene.world, 3) == 1);
+    CHECK(!scene.selected(2) && scene.selected(3));
+    // Beside a finished unit it goes.
+    tank.flags |= OA_UNIT_FLAG_SELECTED;
+    CHECK(keep_unfinished_alone(*scene.world, 3) == 1);
+    CHECK(scene.selected(1) && !scene.selected(3));
+}
+
 void queue_step() {
     CHECK(shift_queue_step(false) == 5);
     CHECK(shift_queue_step(true) == 100);
@@ -291,6 +311,7 @@ int main() {
     idle_constructors();
     idle_factories();
     drag_filters();
+    unfinished_stays_alone();
     queue_step();
     if (failures != 0)
         return EXIT_FAILURE;

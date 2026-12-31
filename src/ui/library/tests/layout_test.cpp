@@ -4066,6 +4066,52 @@ widest_picture(const kit::DisplayList& list, uint8_t red, uint8_t green, uint8_t
     return found;
 }
 
+/// A campaign's details list its missions in order, each over its side and
+/// its difficulty, with no picture. Its line counts missions, and none of
+/// them is among the maps the Active page offers.
+void a_campaign_lists_its_missions() {
+    lib::Inputs inputs = fixture::fixture_inputs();
+    lib::Listing ghosts = fixture::listing(
+        fixture::core,
+        lib::Kind::map_pack,
+        "ghosts",
+        "Ghosts",
+        "1.0",
+        fixture::mib,
+        "Two missions",
+        {}
+    );
+    lib::MapLine first;
+    first.mission = true;
+    first.name = "The Cave";
+    first.side = "Arm";
+    first.difficulty = "Easy";
+    lib::MapLine second = first;
+    second.name = "The Gate";
+    second.difficulty.clear();
+    ghosts.maps = {first, second};
+    inputs.listings.push_back(std::move(ghosts));
+    lib::InstalledMaps pack;
+    pack.name = "Ghosts";
+    pack.maps = {first, second};
+    inputs.map_packs.push_back(std::move(pack));
+
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    for (const lib::ActiveMap& map : lib::active_setup(library).maps)
+        OA_CHECK(map.name != "The Cave" && map.name != "The Gate");
+    lib::set_tab(library, lib::Tab::maps);
+    lib::select(library, {std::string(fixture::core), lib::Kind::map_pack, "ghosts"});
+    const kit::DisplayList list = laid_out(library, {}, fixture::frames()[2].frame);
+    const kit::Item* cave = text_item(list, "1. The Cave");
+    const kit::Item* about = text_item(list, "Arm · Easy");
+    const kit::Item* gate = text_item(list, "2. The Gate");
+    OA_CHECK(cave != nullptr && about != nullptr && gate != nullptr);
+    if (cave != nullptr && about != nullptr && gate != nullptr)
+        OA_CHECK(cave->rect.y < about->rect.y && about->rect.y < gate->rect.y);
+    OA_CHECK(text_item(list, "2 missions") != nullptr);
+}
+
 /// A one-map pack wears its minimap, fitted, on Maps and on Updates. A pack
 /// of several keeps its badge, or the first map's minimap on the Maps tab
 /// when it has none. The details show one large picture or a grid: under one
@@ -10342,6 +10388,7 @@ void the_replays_section_returns_after_a_switch() {
 
 int main() {
     the_replays_section_returns_after_a_switch();
+    a_campaign_lists_its_missions();
     package_controls_fit();
     section_focus_and_scroll();
     a_phones_window_fills_its_room_with_controls_a_finger_can_touch();

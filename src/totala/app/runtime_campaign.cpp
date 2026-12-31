@@ -671,6 +671,10 @@ std::string Runtime::side_campaign_mount_key() const {
         key.append(word);
     key.push_back('|');
     append(language_pack_folders());
+    for (const PackCampaign& campaign : campaign_packs_.campaigns()) {
+        key.push_back('|');
+        key.append(campaign.manifest.id);
+    }
     return key;
 }
 
@@ -699,6 +703,7 @@ void Runtime::enter_new_game_panel(bool any_mission) {
     // A side the game data has no campaign for, such as Core in the Total
     // Annihilation demo (1997), is grayed out, and the panel opens on the
     // other side when the preferred one has none.
+    refresh_campaign_packs();
     const bool side_campaigns[2]{side_has_campaign(0), side_has_campaign(1)};
     const uint32_t other_side = preferences_.side == 0 ? 1U : 0U;
     if (!side_campaigns[preferences_.side != 0 ? 1 : 0] && side_campaigns[other_side])
@@ -1475,6 +1480,7 @@ void Runtime::load_campaign_missions(std::size_t campaign_index) {
     campaign_mission_first_visible_ = 0;
     if (campaign_index >= campaign_labels_.size())
         return;
+    show_campaign_pack(campaign_labels_[campaign_index]);
     auto& state = campaign_runtime();
     const auto env = campaign_env(assets_, preferences_.difficulty, difficulty_names());
     if (!missions::campaign_load_file(
@@ -1505,6 +1511,7 @@ void Runtime::discover_campaigns() {
     campaign_labels_.clear();
     selected_campaign_index_ = 0;
     campaign_first_visible_ = 0;
+    refresh_campaign_packs();
     const auto env = campaign_list_env(assets_, preferences_.difficulty, difficulty_names());
     const uint8_t side = preferences_.side == 0 ? uint8_t{0} : uint8_t{1};
     char side_key[campaign::kSideNameBytes];
@@ -1610,8 +1617,12 @@ void Runtime::name_campaigns() {
     host.translate = translation_hook;
     campaign_shown_labels_.clear();
     campaign_shown_labels_.reserve(campaign_labels_.size());
-    for (const std::string& label : campaign_labels_)
-        campaign_shown_labels_.push_back(campaign::shown_campaign_name(&host, label));
+    for (const std::string& label : campaign_labels_) {
+        std::string title = campaign_title(label);
+        campaign_shown_labels_.push_back(
+            title.empty() ? campaign::shown_campaign_name(&host, label) : std::move(title)
+        );
+    }
 }
 
 bool Runtime::select_campaign_list_row(std::string_view gadget_name, float canvas_y) {
@@ -1780,6 +1791,9 @@ void Runtime::show_mission_briefing() {
     if (campaign_mission_files_.empty())
         discover_campaigns();
     auto& state = campaign_runtime();
+    show_campaign_pack(state.file.campaign_name);
+    if (refuse_campaign_pack(state.file.campaign_name))
+        return;
     const auto env = campaign_env(assets_, preferences_.difficulty, difficulty_names());
     if (state.file.campaign_name[0] == '\0' ||
         !missions::campaign_bind_mission(
@@ -2416,6 +2430,9 @@ void Runtime::start_campaign_mission() {
         return;
     }
     auto& state = campaign_runtime();
+    show_campaign_pack(state.file.campaign_name);
+    if (refuse_campaign_pack(state.file.campaign_name))
+        return;
     const auto env = campaign_env(assets_, preferences_.difficulty, difficulty_names());
     if (!missions::campaign_bind_mission(
             &state.file, &env, static_cast<int32_t>(selected_mission_index_)
@@ -2423,6 +2440,9 @@ void Runtime::start_campaign_mission() {
         status_ = "campaign start: " + state.events.message;
         return;
     }
+    // The game's ending film belongs to its own campaigns.
+    if (campaign_packs_.of_table(state.file.campaign_name) != nullptr)
+        state.file.no_movie = 1;
     campaign_mission_ = true;
     bool campaign_seated = false;
     // A hold this start armed and the match never took must not seat a later

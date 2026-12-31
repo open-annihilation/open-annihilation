@@ -112,8 +112,13 @@ void show_seat(Widget& row, const SeatRow& seat) {
         team->state = multiplayer::team_stage_base + std::min(seat.team, multiplayer::no_team);
 }
 
-UnitSlider
-show_rules(Widget& root, const KingdomsMatchSettings& rules, int32_t unit_ceiling, bool network) {
+UnitSlider show_rules(
+    Widget& root,
+    const KingdomsMatchSettings& rules,
+    int32_t unit_ceiling,
+    int32_t unit_floor,
+    bool network
+) {
     struct Shown {
         std::array<Widget*, rule_count> widgets{};
         std::array<KingdomsWindow, rule_count> windows{};
@@ -138,6 +143,7 @@ show_rules(Widget& root, const KingdomsMatchSettings& rules, int32_t unit_ceilin
     frontend::MatchOptionHooks h{};
     h.context = h.store.context = &shown;
     h.unit_ceiling = unit_ceiling;
+    h.unit_floor = unit_floor;
     h.store.bytes = [](void* p, oa_ref32 picture) {
         return reinterpret_cast<uint8_t*>(&Shown::get(p).windows[picture - 1]);
     };

@@ -413,6 +413,8 @@ void NetworkPlay::start_demo_playback() {
     const auto& players = recording.players;
     session->playback.ten_player_replay =
         oa::app::netgame::wire_rules_of(runtime_.mod_profile()).ten_player_replay;
+    if (const auto* profile = runtime_.mod_profile())
+        session->playback.starting_teams = profile->recorder.replay_starting_teams.enabled;
     // Enhanced campaigns keep every original allocation, including players a
     // script has not activated yet. Their viewer may need all ten slots free.
     // A recording of all ten players, such as a skirmish or a Brain Lab match

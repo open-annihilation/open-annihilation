@@ -5830,8 +5830,12 @@ void kingdoms_lists_its_own_hacks() {
     constexpr auto kingdoms = profiles::kingdoms_base_game_id;
     constexpr std::string_view kHacks = "Your own changes to the mod apply while this is on.";
     const auto areas = settings::developer_areas(kingdoms);
-    CHECK(areas.size() == 2 && areas[0].title == "Game Setup" && areas[1].title == "Interface");
-    CHECK(areas[0].hacks.size() == 1 && areas[1].hacks.size() == 2);
+    std::size_t hacks = 0;
+    for (const auto& area : areas) {
+        CHECK(!area.hacks.empty());
+        hacks += area.hacks.size();
+    }
+    CHECK(!areas.empty() && hacks > areas.size());
     CHECK(settings::developer_areas().size() > areas.size());
     for (const auto size : {oa::ui::kit::SizeClass::compact, oa::ui::kit::SizeClass::regular}) {
         settings::Dialog dialog = opened(Page::developer);
@@ -5840,16 +5844,24 @@ void kingdoms_lists_its_own_hacks() {
         CHECK(!geometry::open_rows(dialog).list.rows.empty());
         settings::list_hacks(dialog, kingdoms, {});
         CHECK(shows_wrapped(settings::dialog_layout(dialog), kHacks, dialog));
-        CHECK(geometry::open_rows(dialog).list.rows.size() == 2);
-        dialog.developer.areas_open.assign(2, 1);
-        const auto parts = settings::dialog_layout(dialog);
-        // Compact shows the first rows alone and scrolls to the others.
-        if (size == oa::ui::kit::SizeClass::regular) {
-            CHECK(shows_wrapped(parts, "Select Commander at Start", dialog));
-            CHECK(shows_wrapped(parts, "Self-Destruct Countdown", dialog));
+        CHECK(geometry::open_rows(dialog).list.rows.size() == areas.size());
+        dialog.developer.areas_open.assign(areas.size(), 1);
+        // The list scrolls to each of them.
+        const auto listed = profiles::standard_hacks(kingdoms);
+        for (const std::string_view hack :
+             {"ui.select-commander-at-start", "ui.self-destruct-countdown"}) {
+            const auto found = std::ranges::find(listed, hack, &profiles::registry::Entry::id);
+            CHECK(found != listed.end());
+            const auto index = static_cast<std::size_t>(found - listed.begin());
+            const auto row = shown_row(dialog, [&](const geometry::ListRow& candidate) {
+                return candidate.kind == geometry::ListRowKind::hack && candidate.hack == index;
+            });
+            CHECK(row.hack == index);
+            CHECK(shows_wrapped(settings::dialog_layout(dialog), (*found)->title, dialog));
         }
+        dialog.scroll[kDeveloperScroll] = 0;
         const auto open = geometry::open_rows(dialog);
-        CHECK(open.list.rows.size() == 5);
+        CHECK(open.list.rows.size() == areas.size() + hacks);
         CHECK(open.rows.rows.front().setting == Setting::developer_mode);
         CHECK(
             key_on(dialog, settings::developer_mode_control, DialogKey::space) ==

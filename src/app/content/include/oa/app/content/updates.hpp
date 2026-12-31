@@ -50,7 +50,8 @@ struct InstalledPackage {
     bool has_backup = false;      ///< the folder keeps an earlier copy
     std::string backup_version{}; ///< that copy's version; empty when it has none
     int64_t backup_revision{};    ///< that copy's revision; 0 when unknown
-    /// Base games the package runs with, from its manifest.
+    /// Base games the package runs with, from its manifest. A mutator's come
+    /// from its origin record, else from the catalogue (name_mutator_games).
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
@@ -71,6 +72,8 @@ struct Match {
     std::string registry{};                 ///< the registry id; empty when own
     std::string key{};                      ///< the package key; empty when own
     int64_t release{};                      ///< the recorded or matched release; 0 when own
+    /// The base games a matched mutator's entry names.
+    std::vector<std::string> supported_games{};
 };
 
 /// Whether an update changes the rules saved games are tied to.
@@ -149,6 +152,28 @@ struct UpdateRules {
 [[nodiscard]] std::vector<InstalledPackage> list_installed(
     const std::filesystem::path& user_folder, std::string_view game = oa::platform::first_game().id
 );
+
+/// The base games a registry's catalogue lists a mutator for, whichever game
+/// is being played.
+///
+/// @param snapshot the catalogues; null for none
+/// @param registry the registry's id
+/// @param key the package key
+/// @param sha256 the package file's SHA-256 in hexadecimal, which finds a
+///        mutator that has no registry: one opened from a file
+/// @return the games; empty when no catalogue holds the mutator or it names none
+[[nodiscard]] std::vector<std::string> catalogue_mutator_games(
+    const Snapshot* snapshot,
+    std::string_view registry,
+    std::string_view key,
+    std::string_view sha256 = {}
+);
+
+/// Gives an installed mutator whose record names no games those its catalogue names.
+///
+/// @param[in,out] package the package; any other kind is left as it is
+/// @param snapshot the catalogues in effect
+void name_mutator_games(InstalledPackage& package, const Snapshot& snapshot);
 
 /// Matches an installed package to a catalogue release.
 ///

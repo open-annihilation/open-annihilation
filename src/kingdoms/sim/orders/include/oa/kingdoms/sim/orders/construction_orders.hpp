@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/data/match_rules.hpp"
 #include "oa/kingdoms/core/combat.h"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.h"
@@ -12,6 +13,7 @@
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/movement/goals.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/sim/factory_controls.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -264,6 +266,13 @@ struct PlaceCall {
 struct ConstructionHooks {
     void* context{};
 
+    /// Sends the player's own units off the site a builder waits for
+    /// (orders.build-site-kickout). `cells` holds the first cell, x in the low half and z in the
+    /// high half.
+    void (*clear_site)(
+        void* context, KingdomsUnit& unit, const KingdomsUnitDef& built, uint32_t cells
+    ){};
+
     /// Sets the activity `bits` when `mode` is nonzero and clears them when it
     /// is zero.
     void (*set_activity)(void* context, KingdomsUnit& unit, uint32_t bits, uint32_t mode){};
@@ -297,6 +306,9 @@ struct ConstructionHooks {
 
     /// Marks a weapon slot ready. A `slot` of 3 covers all three slots.
     void (*clear_weapon)(void* context, KingdomsUnit& unit, uint32_t slot){};
+    /// Lets a weapon slot choose its own targets. A `slot` of 3 covers all three
+    /// slots. Asked for only under orders.weapons-free-while-busy.
+    void (*free_weapon)(void* context, KingdomsUnit& unit, uint32_t slot){};
 
     /// Snaps `position` to the cells a building of `definition` stands on and
     /// to the ground height there.
@@ -480,6 +492,10 @@ struct ConstructionEnv {
     GoalStore* goals{};
     movement::GoalHooks goal_links{};
     ConstructionHooks hooks{};
+    /// The match's rules (orders.*). Left unset, the orders run as in 4.0BB.
+    oa::data::match_rules::MatchRulesView rules{};
+    /// Which factories repeat and which are paused (orders.factory-repeat). Null without the hack.
+    const oa::sim::factory_controls::FactoryControls* factories{};
 };
 
 /// Set the credit state shared by placement and construction.
@@ -510,6 +526,8 @@ struct BuildTransitions {
 /// @param type target definition
 /// @param[in,out] pool builder's mana pool, optional for free healing
 /// @param transitions hit delivery before the fraction is written
+/// @param rules the match's repair rules; repair.rate bounds what a step heals, and
+///     repair.speed multiplies what a charged step heals
 /// @return zero at or above maximum health, one after submitting a hit
 [[nodiscard]] int32_t sim_apply_scaled_repair(
     KingdomsUnit& builder,
@@ -518,8 +536,16 @@ struct BuildTransitions {
     uint8_t charge,
     const KingdomsUnitDef& type,
     KingdomsPlayerPool* pool,
-    const BuildTransitions& transitions
+    const BuildTransitions& transitions,
+    const oa::data::match_rules::RepairRules& rules =
+        oa::data::match_rules::baseline_match_rules.repair
 );
+
+/// Heals a unit by hit points, carrying the fraction as a repair step does.
+/// @param[in,out] unit the unit, both the source and the subject of the healing hit
+/// @param points what it gets, in 1/65536 of a hit point
+/// @param transitions hit delivery before the fraction is written
+void sim_restore_health(KingdomsUnit& unit, int32_t points, const BuildTransitions& transitions);
 
 /// Applies the builder's work, including the pool's production ratio and available mana.
 /// @param[in,out] builder worker performing the order
@@ -600,6 +626,8 @@ struct FactoryHooks {
     void (*damage)(void*, KingdomsUnit&, KingdomsUnit&, int32_t, int32_t, int32_t){};
     /// Query the builder's nano piece before emitting at the target.
     void (*nano_piece)(void*, KingdomsUnit&){};
+    /// Queue one more of a unit type by an order kind, as a click on its button does.
+    void (*queue_again)(void*, KingdomsUnit&, uint8_t kind, uint32_t type){};
 };
 
 /// Runs BuildingBuild, including placement, work, repeats and cancellation.

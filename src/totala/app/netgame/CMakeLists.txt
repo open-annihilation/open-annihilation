@@ -118,7 +118,7 @@ if(TARGET oa-game)
       oa-netgame-console oa-netgame-messages
     PRIVATE oa::extension-sdk oa-app-view-rules oa-base-text oa-data-languages oa-present
       oa-data-map-pack oa-app-map-packs oa-platform-shims oa-netgame-sync oa-netgame-room-loadout
-      oa-app-netgame-demo-export)
+      oa-app-netgame-demo-export oa-formats-zip)
   # Network play's API for the extensions built on it: an extension library
   # that links it links network play's extension too, so the engine lists
   # that extension after network play's.
@@ -214,6 +214,26 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
     --preferences-file "${oa_netgame_checks}/net-loopback-photo.conf")
   set_tests_properties(native-net-loopback-photo PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
     FAIL_REGULAR_EXPRESSION "its commander went too")
+  # A profile whose machines tell each other how their units stand: the
+  # joiner shows the host's building, damage and repairs.
+  file(WRITE "${oa_netgame_checks}/remote-health/oamod.yaml" [=[oamod: 1
+id: remote-health
+name: "Remote health"
+version: "1.0"
+requires: {base: ta-3.1c, catalogue: 1}
+author: {name: unknown}
+packaging: {revision: 1, date: 2026-12-31, packager: Open Annihilation}
+hacks:
+  network.chat-extension-channel: true
+  ui.remote-health-sync: true
+]=])
+  add_test(NAME native-net-loopback-remote-health COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+    --skip-intro --mute --headless-check --net-loopback-check 300
+    --mod-dir "${oa_netgame_checks}/remote-health"
+    --preferences-file "${oa_netgame_checks}/net-loopback-remote-health.conf")
+  set_tests_properties(native-net-loopback-remote-health PROPERTIES
+    TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+    PASS_REGULAR_EXPRESSION "remote health check: the joiner showed a building")
   # A profile with more than 256 weapon types: the host's extra unit fires,
   # and those shots cross as the wide records.
   add_test(NAME native-net-loopback-wide COMMAND oa-game --game-dir "${OA_GAME_DIR}"
@@ -293,6 +313,27 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
     --mod "${oa_netgame_checks}/whiteboard.oamod.yaml"
     --preferences-file "${oa_netgame_checks}/net-loopback-whiteboard.conf")
   set_tests_properties(native-net-loopback-whiteboard PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+  # Under a profile with the private channel and ui.allied-build-queues, the
+  # joiner is told the building its ally on the host's machine has queued.
+  file(WRITE "${oa_netgame_checks}/allied-queues.oamod.yaml"
+    "oamod: 1\n"
+    "id: loopback-allied-queues\n"
+    "name: Loopback allied build queues\n"
+    "version: \"1.0\"\n"
+    "requires: {base: ta-3.1c, catalogue: 1}\n"
+    "author: {name: unknown}\n"
+    "packaging: {revision: 1, date: 2026-12-31, packager: Open Annihilation}\n"
+    "hacks:\n"
+    "  network.chat-extension-channel: true\n"
+    "  ui.allied-build-queues: true\n")
+  add_test(NAME native-net-loopback-allied-queues COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+    --skip-intro --mute --headless-check --net-loopback-check 300
+    --mod "${oa_netgame_checks}/allied-queues.oamod.yaml"
+    --preferences-file "${oa_netgame_checks}/net-loopback-allied-queues.conf")
+  set_tests_properties(native-net-loopback-allied-queues PROPERTIES
+    TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+    PASS_REGULAR_EXPRESSION "the joiner was told the building its ally queued"
+    FAIL_REGULAR_EXPRESSION "check failed|FAILED")
   # Under a profile with the commander start sync over the installed game,
   # the host's start position reaches the joiner at tick 90 and places its
   # copy of the host's commander.
@@ -565,6 +606,13 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --scratch-root "${oa_netgame_checks}" --guest-loss 10)
     set_tests_properties(native-net-route-burst-loss PROPERTIES
       TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} SKIP_RETURN_CODE 77)
+    # Version reports, commander states and unit identity digests between two
+    # programs, under a mod profile the check writes.
+    add_test(NAME native-net-unit-checks COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_net_unit_checks.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}")
+    set_tests_properties(native-net-unit-checks PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
     # A loopback recording carries the played loadout, and playback applies it
     # or refuses. ridge-art-a changes no units. ridge-tough rewrites the
     # commanders and ridge-add-unit adds one; the loopback reads both over

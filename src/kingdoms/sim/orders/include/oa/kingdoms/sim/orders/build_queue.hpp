@@ -160,6 +160,13 @@ struct BuildQueueHooks {
     /// Selects weapon `index` when the unit type allows it. Index 0 clears the
     /// selection.
     void (*switch_weapon)(void* context, KingdomsUnit& unit, int32_t index){};
+
+    /// Whether a weapon looks for another target when its own is out of range
+    /// (weapons.retarget-out-of-range).
+    bool retarget_out_of_range{};
+
+    /// Flyers a VTOL squad needs before it sets off (ai.patrol-group-size).
+    int32_t patrol_size{};
 };
 
 /// First empty slot from 0x51 through 0x5f, or 0 when every one of those slots

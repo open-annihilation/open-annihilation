@@ -102,7 +102,7 @@ void install_goal(UnitView u, Goal* goal, uint32_t tick, Host& host) {
     auto& n = u.navigation;
     if (!count_fits(n))
         return;
-    host.cancel_search(n);
+    host.cancel_search(u, goal);
     signal(n.goal, goal_replaced_event);
     n.flags &= uint8_t(~route_bit);
     n.goal = goal;

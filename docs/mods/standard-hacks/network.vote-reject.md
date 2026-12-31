@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `network.vote-reject` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Network (`network`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game, and the host's machine. |
@@ -23,6 +24,10 @@ them must agree.
 The vote opened about 30 seconds into the silence, as the original game
 patched by a mod opens its own. The guest answered again 55 seconds into the silence,
 before the vote passed, and stayed in the game.
+
+![Kingdoms, a minute after a guest's game stopped answering. Left, Kingdoms 4.0BB: the host's window counts down from "bravo will be rejected in 20 seconds", then Bravo and their units are gone. Right, Open Annihilation with the hack on: "Timeout: reject bravo (0 yes/0 no/1, 90s)" shows, the host types .vote yes, and "bravo rejected" follows at once](images/network.vote-reject-kingdoms.gif)
+
+*Kingdoms, a guest who has stopped answering. 4.0BB's host counts down and drops them; the hack asks for a vote, which the only other player answers here with `.vote yes`.*
 
 ## Configuration example
 
@@ -101,9 +106,27 @@ dialog, so the hack has no `baseline` preset. Their defaults are the
 windows of the original game as patched by a mod: 60 seconds for a vote a
 player asks for and 90 seconds for a vote on a silent player.
 
+### In Kingdoms
+
+Without the hack a machine that hears nothing from a player for the game's
+timeout shows a window that counts down, and removes them at its end. With it,
+the same silence opens a vote, shown in the battle's messages. The votes needed,
+the times and the 90 seconds after a failed vote are those above, with these
+differences:
+
+- only people vote and are counted, not computer players;
+- `.reject <name>` typed as chat asks for a vote on a player, by their exact
+  name, and `.vote yes` or `.vote no` votes on the open vote that ends first;
+  none of these lines is sent as chat;
+- the votes travel between machines that run this engine, beside the game's own
+  records, and need no other hack.
+
+A vote is only for a battle: in the room the host still puts a player out, and
+while the battle loads a silent player is dropped as without the hack.
+
 ### Interactions
 
-- Needs [network.chat-extension-channel](network.chat-extension-channel.md)
+- In Total Annihilation, needs [network.chat-extension-channel](network.chat-extension-channel.md)
   with `framing: sub-id-dispatch`. With any other framing, the engine
   keeps 3.1c's drop dialog.
 
@@ -112,9 +135,10 @@ player asks for and 90 seconds for a vote on a silent player.
 - The profile's `network.vote_reject` becomes `WireRules::vote_reject`,
   `vote_seconds` and `timeout_vote_seconds` in
   `src/totala/app/netgame/wire_rules_binding.cpp`.
-- `src/totala/netgame/match/src/vote_reject.cpp` (declared in
-  `src/totala/netgame/match/include/oa/netgame/match/vote_reject.hpp`) holds the
-  board, the count and the cooldown.
+- `src/netgame/vote-reject` holds the board, the count and the cooldown for both
+  games. In Kingdoms `poll_votes` in `src/kingdoms/app/src/lan.cpp` opens and
+  counts the votes, and `take_vote_line` in
+  `src/kingdoms/app/src/runtime_shared_views.cpp` reads the typed lines.
 - In `src/totala/netgame/match/src/net_match.cpp`:
   - `propose_vote` and the vote message handler send and receive votes;
   - the timeout check opens timeout votes;
@@ -123,6 +147,10 @@ player asks for and 90 seconds for a vote on a silent player.
 - The `Vote` console command is in
   `src/totala/netgame/console/src/console_commands.cpp`.
 - Tests:
+  - `netgame-vote-reject`, the third match of
+    `src/kingdoms/app/tests/check_native_lan_failure.py`, and
+    `test_votes_typed_between_steps` in `kingdoms-app-lan-control-data`
+    (`src/kingdoms/app/tests/lan_control_test.cpp`).
   - `vote_tally_rules`, `votes_reject_on_every_machine`,
     `silence_opens_a_timeout_vote` and
     `timeout_vote_leaves_out_its_target` in `net-match`

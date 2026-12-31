@@ -224,16 +224,18 @@ void unit_files_are_read_through_the_boundary() {
 }
 
 void weapon_keys_take_the_low_bit() {
-    const std::string text = "[GUN]\n{\nID=7;\nnottoair=1;\nSurfaceFire=3;\nnottounderwater=2;\n"
-                             "nomapweaponalert=-1;\nnotoverland=1;\nNotOverWater=2;\n}\n"
-                             "[OTHER]\n{\nID=8;\nnottoair=1;\n}\n";
+    const std::string text =
+        "[GUN]\n{\nID=7;\nnottoair=1;\nSurfaceFire=3;\nnottounderwater=2;\n"
+        "nomapweaponalert=-1;\nnotoverland=1;\nNotOverWater=2;\nreloadbar=1;\n}\n"
+        "[OTHER]\n{\nID=8;\nnottoair=1;\n}\n";
     const WeaponDataKeys keys{
         "nottoair",
         "surfacefire",
         "nottounderwater",
         "nomapweaponalert",
         "notoverland",
-        "notoverwater"
+        "notoverwater",
+        "reloadbar"
     };
     OA_CHECK(keys.any() && !WeaponDataKeys{}.any());
 
@@ -248,6 +250,7 @@ void weapon_keys_take_the_low_bit() {
     OA_CHECK(!table->rule_data[7].not_to_underwater);
     OA_CHECK(table->rule_data[7].no_map_alert);
     OA_CHECK(table->rule_data[7].not_over_land && !table->rule_data[7].not_over_water);
+    OA_CHECK(table->rule_data[7].reload_bar && !table->rule_data[8].reload_bar);
     OA_CHECK(table->rule_data[8] == (mr::WeaponTypeRules{true, false, false, false}));
     OA_CHECK(table->rule_data[9] == mr::WeaponTypeRules{});
     // A later section with the same ID replaces the record.

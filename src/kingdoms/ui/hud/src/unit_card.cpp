@@ -336,6 +336,11 @@ void ui_hud_fill_selected_unit_card(
             label += ":  ";
             label += hud_call(hooks.suffix, "suffix", hooks.context, oa_ref32(unit->heap_block));
         }
+        if (hooks.level_shown) {
+            const int32_t level = hud_call(hooks.level, "level", hooks.context, *unit);
+            if (level > 0)
+                label += " - Vet" + std::to_string(level);
+        }
         if (widgets.label) {
             hud_call(hooks.caption, "caption", hooks.context, *widgets.label, label.c_str(), 1);
             widgets.label->enabled = 1;
@@ -549,7 +554,12 @@ const KingdomsUnit* info_order_target(
 ) {
     const auto& card = hooks.card;
     const KingdomsUnit* target = nullptr;
-    if (unit && unit->seat_byte == game.periodic_seat) {
+    const auto allies_viewer = [&](uint8_t seat) {
+        return seat < OA_KINGDOMS_PLAYER_COUNT &&
+               game.players[seat].allied[game.periodic_seat] != 0;
+    };
+    if (unit && (unit->seat_byte == game.periodic_seat ||
+                 (hooks.allied_orders && allies_viewer(unit->seat_byte)))) {
         if (action) {
             const char* title = hud_call(hooks.action, "order text", hooks.context, *unit);
             hud_call(card.caption, "caption", card.context, *action, title, info_plain);

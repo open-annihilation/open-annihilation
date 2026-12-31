@@ -70,11 +70,11 @@ oa_ref32 unit_model(KingdomsUnitDef& def, const char* name, const BindingHooks& 
         std::string_view object;
         if (def.object_name)
             object = require(hooks.object_name, "unit object name")(hooks.context, def);
-        def.model = require(hooks.geometry, "load unit geometry")(
-            hooks.context, object.empty() ? std::string_view(name) : object
-        );
+        if (object.empty())
+            object = name;
+        def.model = require(hooks.geometry, "load unit geometry")(hooks.context, object);
         if (!def.model)
-            not_implemented("unit geometry");
+            def.model = require(hooks.empty_geometry, "empty unit geometry")(hooks.context, object);
         def.extent_or_model = require(hooks.height, "unit model height")(hooks.context, def.model);
     }
     return def.model;

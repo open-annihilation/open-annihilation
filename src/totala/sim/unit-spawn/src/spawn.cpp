@@ -6,8 +6,10 @@
 #include "oa/sim/unit_slots_shared.hpp"
 #include "oa/sim/unit_spawn/restore_ranges.hpp"
 #include "oa/sim/unit_events/carry.hpp"
+#include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <optional>
 
 namespace oa::sim::unit_spawn {
 namespace {
@@ -77,11 +79,122 @@ using oa::base::game_math::signed_high_word;
 constexpr uint8_t created_submerged_code = 3;
 constexpr uint8_t created_code = 0;
 
-// Clears every reuse tick, as a creation or a death at game tick 0 does.
-void clear_reuse_ticks(const oa::World& w, SpawnRules& rules) noexcept {
-    if (w.game.tick == 0)
-        for (auto& tick : rules.reuse_ticks)
-            tick = 0;
+// Clears every reuse tick and place queue, as a creation or a death at game
+// tick 0 does.
+void clear_reuse_state(const oa::World& w, SpawnRules& rules) noexcept {
+    if (w.game.tick != 0)
+        return;
+    std::ranges::fill(rules.reuse_ticks, 0);
+    std::ranges::fill(rules.place_queue, 0);
+}
+
+/// Returns a player's row of the place queue.
+///
+/// @param w world the queue serves
+/// @param rules the rules holding the queue
+/// @param player the row's player
+/// @return the row, empty when the queue has none for the player
+std::span<int32_t>
+place_queue_row(const oa::World& w, const SpawnRules& rules, uint32_t player) noexcept {
+    const std::size_t per_player = w.game.units_per_player;
+    if (player >= OA_PLAYER_COUNT || rules.place_queue.size() < place_queue_words(per_player))
+        return {};
+    const auto length = PlaceQueueRow::header + PlaceQueueRow::words_per_place * per_player;
+    return rules.place_queue.subspan(player * length, length);
+}
+
+/// Returns the word linking a place to the one freed after it.
+///
+/// @param row a player's row of the place queue
+/// @param place offset in the player's range
+/// @return the word
+int32_t& place_link(std::span<int32_t> row, std::size_t place) noexcept {
+    return row[PlaceQueueRow::header + PlaceQueueRow::words_per_place * place];
+}
+
+/// Returns the word holding the tick a place was freed at.
+///
+/// @param row a player's row of the place queue
+/// @param place offset in the player's range
+/// @return the word
+int32_t& place_freed_tick(std::span<int32_t> row, std::size_t place) noexcept {
+    return row[PlaceQueueRow::header + PlaceQueueRow::words_per_place * place + 1];
+}
+
+/// Tells whether a place waits in its player's queue.
+///
+/// @param row a player's row of the place queue
+/// @param place offset in the player's range
+/// @return true when it does
+bool place_waits(std::span<int32_t> row, std::size_t place) noexcept {
+    return place_link(row, place) != 0 ||
+           row[PlaceQueueRow::newest] == static_cast<int32_t>(place) + 1;
+}
+
+/// Takes the place whose turn it is for a local creation: the lowest one not
+/// offered before, then the one free the longest once it has waited.
+///
+/// @param w world the unit joins
+/// @param rules the rules holding the queue and its delay
+/// @param player the creating player
+/// @param first_slot first unit slot of the player's range
+/// @param count places in the range
+/// @return the place's unit slot, or nothing when none may be taken
+std::optional<uint32_t> take_queued_slot(
+    const oa::World& w, const SpawnRules& rules, uint8_t player, uint32_t first_slot, uint32_t count
+) noexcept {
+    const auto row = place_queue_row(w, rules, player);
+    if (row.empty())
+        return std::nullopt;
+    const auto places = std::min<uint32_t>(count, w.game.units_per_player);
+    const auto is_free = [&](uint32_t place) {
+        return w.units[first_slot + place].type_index == 0;
+    };
+    auto& next_unused = row[PlaceQueueRow::next_unused];
+    while (static_cast<uint32_t>(next_unused) < places) {
+        const auto place = static_cast<uint32_t>(next_unused++);
+        if (is_free(place) && !place_waits(row, place))
+            return first_slot + place;
+    }
+    auto& oldest = row[PlaceQueueRow::oldest];
+    while (oldest != 0) {
+        const auto place = static_cast<uint32_t>(oldest - 1);
+        if (place >= places)
+            return std::nullopt;
+        const auto waited = w.game.tick - static_cast<uint32_t>(place_freed_tick(row, place));
+        if (static_cast<int32_t>(waited) < rules.reuse_delay_ticks)
+            return std::nullopt;
+        oldest = place_link(row, place);
+        if (oldest == 0)
+            row[PlaceQueueRow::newest] = 0;
+        place_link(row, place) = 0;
+        place_freed_tick(row, place) = 0;
+        if (is_free(place))
+            return first_slot + place;
+    }
+    return std::nullopt;
+}
+
+/// Puts a freed place at the end of its player's queue, unless it waits already.
+///
+/// @param w world the unit died in
+/// @param rules the rules holding the queue
+/// @param player the player whose range holds the place
+/// @param place offset in that range
+void queue_freed_place(
+    const oa::World& w, const SpawnRules& rules, uint32_t player, uint32_t place
+) noexcept {
+    const auto row = place_queue_row(w, rules, player);
+    if (row.empty() || place >= w.game.units_per_player || place_waits(row, place))
+        return;
+    auto& newest = row[PlaceQueueRow::newest];
+    const auto link = static_cast<int32_t>(place) + 1;
+    if (newest != 0)
+        place_link(row, static_cast<std::size_t>(newest - 1)) = link;
+    else
+        row[PlaceQueueRow::oldest] = link;
+    newest = link;
+    place_freed_tick(row, place) = static_cast<int32_t>(w.game.tick);
 }
 
 // Whether the place at an offset of a player's range may be taken by a local
@@ -437,6 +550,8 @@ oa::Unit* create(oa::World& w, Tables& tables, const Request& r, Host& h, SpawnF
     const auto& t = w.unit_defs[r.type];
     if (!(t.flags & OA_UNIT_DEF_FLAG_AVAILABLE))
         return nullptr;
+    if (tables.rules.hardened_scripts && !tables.types[r.type].cob && !r.without_script)
+        return nullptr;
     auto& p = w.game.players[r.player];
     uint32_t count = 0;
     auto* first = oa::world_player_units(&w, &p, &count);
@@ -456,7 +571,7 @@ oa::Unit* create(oa::World& w, Tables& tables, const Request& r, Host& h, SpawnF
         if (t.player_limit <= owned)
             return nullptr;
     }
-    clear_reuse_ticks(w, tables.rules);
+    clear_reuse_state(w, tables.rules);
     if (r.requested_slot) {
         const auto picked = oa::sim::unit_slots_shared::explicit_slot(
             first_slot,
@@ -468,6 +583,9 @@ oa::Unit* create(oa::World& w, Tables& tables, const Request& r, Host& h, SpawnF
         if (!picked)
             return nullptr;
         chosen = &w.units[*picked];
+    } else if (count && !tables.rules.place_queue.empty()) {
+        if (const auto taken = take_queued_slot(w, tables.rules, r.player, first_slot, count))
+            chosen = &w.units[*taken];
     } else if (count) {
         const auto picked =
             oa::sim::unit_slots_shared::nth_free_slot(first_slot, last_slot, 0, [&](uint32_t slot) {
@@ -531,12 +649,21 @@ oa::Unit* create(oa::World& w, Tables& tables, const Request& r, Host& h, SpawnF
 
 void record_slot_death(oa::World& w, Tables& tables, const oa::Unit& u) noexcept {
     auto& rules = tables.rules;
-    if (rules.reuse_ticks.empty())
+    if (rules.reuse_ticks.empty() && rules.place_queue.empty())
         return;
-    clear_reuse_ticks(w, rules);
+    clear_reuse_state(w, rules);
     const auto* owner = oa::world_unit_owner(&w, &u);
     if (owner == nullptr)
         return;
+    if (!rules.place_queue.empty()) {
+        queue_freed_place(
+            w,
+            rules,
+            u.owner_index,
+            static_cast<uint32_t>(u.id) - static_cast<uint32_t>(owner->base_unit_id)
+        );
+        return;
+    }
     const uint32_t row = (u.capture_cooldown >> 8) & 0xffffu;
     if (row >= OA_PLAYER_COUNT)
         return;
@@ -629,6 +756,7 @@ StartResult spawn_player_commander(
         return {};
     }
     request.type = start.commander_type_for_side(stored.side);
+    request.without_script = true;
     auto* result = create(w, tables, request, h, fault);
     if (player == local_player) {
         const auto x = std::bit_cast<int16_t>(static_cast<uint16_t>(request.position[0] >> 16));

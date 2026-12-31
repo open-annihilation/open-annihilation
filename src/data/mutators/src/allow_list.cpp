@@ -40,8 +40,9 @@ struct AllowRow {
     /// True when the folder is allowed file by file, so a mask must name one file.
     bool file_by_file = false;
     /// True when a unit's build picture, anims/<unit><digits>.gaf, and its
-    /// download-button art, anims/<unit>_gadget.gaf, are allowed, and every
-    /// other file under the folder is not.
+    /// download-button art, anims/<unit>_gadget.gaf, are allowed, and so is
+    /// Kingdoms' build picture, anims/buildpic/<unit>.jpg. Every other file
+    /// under the folder is not.
     bool build_picture = false;
     /// The sentence after the path and its colon.
     const char* sentence = nullptr;
@@ -394,6 +395,22 @@ std::string download_button_unit(const std::vector<std::string_view>& segments) 
     return std::string{file.substr(0, file.size() - kSuffix.size())};
 }
 
+/// Returns the unit name of anims/buildpic/<unit>.jpg, or empty when the file
+/// is not a Kingdoms unit's build picture.
+///
+/// @param segments the path's pieces; the first is the anims folder
+/// @return the unit name, in the path's own spelling
+std::string portrait_unit(const std::vector<std::string_view>& segments) {
+    if (segments.size() != 3 || !iequals(segments[1], "buildpic"))
+        return {};
+    const std::string_view file = segments[2];
+    constexpr std::string_view kExtension = ".jpg";
+    if (file.size() <= kExtension.size() ||
+        !iequals(file.substr(file.size() - kExtension.size()), kExtension))
+        return {};
+    return std::string{file.substr(0, file.size() - kExtension.size())};
+}
+
 /// Judges a path that has already been split.
 ///
 /// @param path the path as given
@@ -419,6 +436,9 @@ judge_segments(std::string_view path, const SplitPath& split, const PathContext&
             return verdict_for(path, PathRule::allowed, kReadEachMatch);
         const std::string button = download_button_unit(split.segments);
         if (!button.empty() && context.is_unit_name && context.is_unit_name(button))
+            return verdict_for(path, PathRule::allowed, kReadEachMatch);
+        const std::string portrait = portrait_unit(split.segments);
+        if (!portrait.empty() && context.is_unit_name && context.is_unit_name(portrait))
             return verdict_for(path, PathRule::allowed, kReadEachMatch);
     }
     return verdict_for(path, folder->rule, folder->sentence);

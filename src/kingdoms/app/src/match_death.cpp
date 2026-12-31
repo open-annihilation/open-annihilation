@@ -148,7 +148,7 @@ void bind_activity(Setup& setup) {
                                     std::array<uint32_t, 4> args) {
         // The number comes from another machine, whose script can have other functions.
         const auto* machine = match(owner).walk_state.unit_script(ref).vm;
-        if (function >= static_cast<int64_t>(machine->program().entry_points.size()))
+        if (!machine || function >= static_cast<int64_t>(machine->program().entry_points.size()))
             return;
         start_indexed_script(
             owner,
@@ -250,6 +250,7 @@ void bind_activity(Setup& setup) {
         return sim::map::map_plot_cell(state.game, state.env.plots, x, z);
     };
     world.orders = &setup.pieces;
+    world.rules = setup.rules_view();
     setup.walk.worker_target = [](void* context, KingdomsUnit& worker) {
         auto& walk = *static_cast<MatchWalk*>(context);
         return sim::orders::sim_worker_target(match(walk.env.calls.context).order_queue, &worker);
@@ -361,12 +362,12 @@ void bind_death(Setup& setup) {
     };
     setup.shot_env.calls.release_attachment = [](void* owner, oa_ref32 ref, int32_t flags) {
         auto& state = match(owner);
-        if (ref > hail_base) {
-            state.hail_sprays.at(ref - hail_base - 1).reset();
+        if (ref > hail_base(state)) {
+            state.hail_sprays.at(ref - hail_base(state) - 1).reset();
             return;
         }
-        if (ref > wave_base) {
-            auto& wave = state.waves.at(ref - wave_base - 1);
+        if (ref > wave_base(state)) {
+            auto& wave = state.waves.at(ref - wave_base(state) - 1);
             wave.list = {};
             wave.store = {};
             return;
@@ -546,6 +547,8 @@ void bind_death(Setup& setup) {
     carry.refresh = [](void* owner, KingdomsUnit& actor) {
         auto& active = match(owner);
         ui::hud::Desktop desktop{active.game, active.walk.world.ground.carry.units};
+        desktop.definitions = active.definitions;
+        desktop.rules = active.rules_view();
         desktop.hooks.context = owner;
         desktop.hooks.refresh_selection = refresh_unit_panel;
         ui::hud::recheck_unit_selection(desktop, actor);
@@ -584,6 +587,7 @@ void bind_death(Setup& setup) {
         return records::net_find_player_slot(match(owner).session, id);
     };
     death.mark_death = [](void* owner, KingdomsUnit& unit, int32_t which) {
+        match(owner).factory_controls.clear(unit.slot_index);
         sim::orders::sim_drop_order_pieces(unit, static_cast<uint32_t>(which), match(owner).pieces);
     };
     death.assign_squad = env.calls.assign_squad;

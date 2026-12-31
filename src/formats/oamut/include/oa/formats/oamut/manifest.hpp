@@ -175,6 +175,7 @@ enum class Layer : uint8_t {
     menus,    ///< build menus
     maps,     ///< map settings
     hacks,    ///< engine hacks for one match
+    wild,     ///< units no player owns, placed on a Kingdoms map
 };
 
 /// How a mutator treats a unit or weapon that already has that name.
@@ -361,7 +362,8 @@ condition_met(const Condition& condition, std::string_view id, std::string_view 
 /// Returns a layer's manifest name.
 ///
 /// @param layer the layer
-/// @return its name: files, units, weapons, features, sides, tables, menus, maps or hacks
+/// @return its name: files, units, weapons, features, sides, tables, menus, maps, hacks or
+/// wild
 [[nodiscard]] const char* layer_name(Layer layer) noexcept;
 
 /// Reads a layer name.

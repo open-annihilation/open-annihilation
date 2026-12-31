@@ -26,6 +26,10 @@ using AirGoal = map::FlyingGoal;
 struct LandingHooks {
     void* context{};
 
+    /// Whether a flyer on Hold Position that follows a unit leaves nearby enemies
+    /// alone (air.guard-respects-hold-position).
+    bool guard_holds_position{};
+
     /// Altitude the unit is holding, compared with the match's altitude limit.
     int32_t (*held_altitude)(void* context, const KingdomsUnit& unit) = nullptr;
 

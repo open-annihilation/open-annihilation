@@ -152,6 +152,13 @@ void multiplayer_bind_lobby_buttons(uint8_t buttons) noexcept;
 ///        for none.
 void multiplayer_bind_wire_rules(const netgame::WireRules& rules, const char* program) noexcept;
 
+/// Binds the rules archive this machine names in its version reports (network.version-reports).
+///
+/// The binding survives multiplayer_reset; until one is bound no archive is named.
+///
+/// @param archive The archive.
+void multiplayer_bind_version_archive(const netgame::VersionArchive& archive) noexcept;
+
 /// Binds whether this machine sends and reads chat as UTF-8 (Lobby::unicode_chat).
 ///
 /// The binding survives multiplayer_reset; until one is bound it is off.

@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.move-formations` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -18,6 +19,10 @@ A group can be sent to a line of any shape. Hold Alt, draw the line, and the sel
 ![Alt and a drag with a group selected: off, a selection box; on, marks along the drawn line, and the units walk to them](images/ui.move-formations.gif)
 
 ![The marks beside those of 3.1c with a mod that has them](images/ui.move-formations-compare.png)
+
+![Kingdoms, eight swordsmen, Move armed and a curve drawn with Alt held. In 4.0BB the drag draws a selection box and nobody moves. In Open Annihilation a square marks each unit's place along the curve, and the swordsmen walk to them.](images/ui.move-formations-kingdoms.gif)
+
+*In Kingdoms, the same drag with Move armed and Alt held. Left: in 4.0BB it draws a selection box, and nobody moves. Right: with the hack on, the eight swordsmen spread out along the drawn curve.*
 
 ## Configuration example
 
@@ -39,9 +44,14 @@ With two or more movable units selected, hold Alt (`build.snap-override`) and pr
 
 In the Full 3D view, Alt and a left drag turns the camera. There, arm Move first (its button, or its key), and the drag draws the line instead. With the right-click interface the right button draws it at once in every view.
 
+### Kingdoms behaviour
+
+The line is drawn as above, with a small square at each unit's place. Under
+the pointer's own order, a press on a unit is an ordinary click.
+
 ### 3.1c behaviour
 
-A move sends each unit to its place in the group around the click.
+A move sends each unit to its place in the group around the click. Kingdoms 4.0BB does the same.
 
 ### Network games
 
@@ -49,8 +59,9 @@ The units get ordinary move orders, so other machines need nothing. Players of o
 
 ### Implementation notes
 
-- `spread_along` and `share_places` in `src/totala/app/move_formation.cpp`, driven by `Runtime::formation_pointer`.
-- Test: `app-view-rules` (`drawn_moves`).
+- `spread_along` and `share_places` in `src/ui/placement-tools/src/move_formation.cpp`, driven by `Runtime::formation_pointer`.
+- Kingdoms: `draw_move` in `src/kingdoms/app/src/runtime_build_tools.cpp`.
+- Test: `ui-placement-tools` (`drawn_moves`).
 
 ## Full configuration schema
 

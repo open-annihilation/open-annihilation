@@ -288,6 +288,22 @@ void describe_library_listing(
         line.stem = map.stem;
         listing.maps.push_back(std::move(line));
     }
+    if (package.campaign)
+        for (const data::catalogue::MissionEntry& mission : package.campaign->missions)
+            listing.maps.push_back(mission_line(mission.title, mission.side, mission.difficulty));
+}
+
+void address_map_previews(
+    library::Listing& listing, const data::catalogue::Package& package, const Snapshot& snapshot
+) {
+    const RegistryView* view =
+        package.maps.empty() ? nullptr : registry_view(snapshot, listing.registry);
+    if (view == nullptr || !view->served_from)
+        return;
+    for (std::size_t at = 0; at < package.maps.size() && at < listing.maps.size(); ++at)
+        if (const std::string& preview = package.maps[at].preview; !preview.empty())
+            if (const auto url = formats::url::resolve_reference(*view->served_from, preview))
+                listing.maps[at].preview_url = formats::url::url_text(*url);
 }
 
 void append_library_updates(
@@ -342,23 +358,26 @@ void offer_library_packages(
                 row.mirror_addresses.push_back(formats::url::url_text(mirror));
         }
     );
-    append_library_listings(
-        inputs, *snapshot, [&inputs](library::Listing& listing, const Entry& entry) {
-            describe_library_listing(listing, *entry.package, inputs.base_game);
-        }
-    );
+    append_library_listings(inputs, *snapshot, [&](library::Listing& listing, const Entry& entry) {
+        describe_library_listing(listing, *entry.package, inputs.base_game);
+        address_map_previews(listing, *entry.package, *snapshot);
+    });
     UpdateRules rules = this_engine_rules();
     rules.base_game = inputs.base_game;
     inputs.engine = rules.engine;
     std::vector<InstalledPackage> installed = list_installed(user_folder);
     std::erase_if(installed, own_key_layout);
-    for (const InstalledPackage& package : installed) {
+    for (InstalledPackage& package : installed) {
+        name_mutator_games(package, *snapshot);
         const Match match = match_installed(package, *snapshot);
         if (match.provenance == Provenance::matched) {
             std::string error;
             if (!adopt_match(package, match, &error) && !error.empty())
                 std::cerr << "open-annihilation: library: " << error << '\n';
         }
+        for (library::Installed& row : inputs.installed)
+            if (row.folder == package.folder)
+                row.supported_games = package.supported_games;
         if (match.provenance == Provenance::own)
             continue;
         for (library::Installed& row : inputs.installed) {

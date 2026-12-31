@@ -21,7 +21,7 @@
 #include "oa/ui/frontend_multiplayer/lobby_net.hpp"
 #include "oa/ui/frontend_multiplayer/panel.hpp"
 #include "oa/ui/frontend_multiplayer/room_mutators.hpp"
-#include "oa/ui/frontend_multiplayer/team_rules.hpp"
+#include "oa/ui/team_rules.hpp"
 
 #include <array>
 #include <cstddef>

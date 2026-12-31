@@ -91,6 +91,24 @@ void focus_snapshot(Setup& active) {
     active.focused = true;
 }
 
+std::string show_seat_view(Setup& active, uint8_t seat) {
+    auto& game = active.game;
+    game.periodic_seat = seat;
+    if (auto problem = load_battle_panels(active); !problem.empty())
+        return problem;
+    refresh_radar_picture(active);
+    return {};
+}
+
+void centre_on_seat(Setup& active, uint8_t seat) {
+    const auto live = std::ranges::find_if(active.slots, [&](const KingdomsUnit& unit) {
+        return unit.seat_byte == seat && (unit.flags & OA_KINGDOMS_UNIT_ALIVE) &&
+               !(unit.flags & OA_KINGDOMS_UNIT_DYING);
+    });
+    if (live != active.slots.end())
+        centre_on_unit(active, *live);
+}
+
 std::optional<bool> match_result(const KingdomsGame& game) {
     if (game.finish_clock < 0)
         return std::nullopt;
@@ -242,6 +260,10 @@ int32_t copy_score_seats(
 }
 
 } // namespace match_calls
+
+bool battle_has_watcher(const LiveBattle& battle) {
+    return battle.watcher.has_value();
+}
 
 std::optional<WatchedPlace> watched_place(const LiveBattle& battle) {
     if (!battle.state || !battle.state->recorded)
@@ -398,24 +420,15 @@ std::string step_battle(
 ) {
     auto& state = *battle.state;
     auto& game = state.game;
-    state.display_clock = !fixed && !battle.viewer;
+    state.display_clock = !fixed && !battle.viewer && !battle.watcher;
     if (battle.viewer) {
         if (!state.recorded->ended())
             game.pause_bit &= static_cast<uint16_t>(~OA_KINGDOMS_PAUSE_BIT);
         if (game.periodic_seat != battle.viewer->seat) {
-            game.periodic_seat = battle.viewer->seat;
-            if (auto problem = load_battle_panels(state); !problem.empty())
+            if (auto problem = show_seat_view(state, battle.viewer->seat); !problem.empty())
                 return problem;
-            refresh_radar_picture(state);
-            if (game.periodic_seat != game.local_seat) {
-                const auto live = std::ranges::find_if(state.slots, [&](const KingdomsUnit& unit) {
-                    return unit.seat_byte == game.periodic_seat &&
-                           (unit.flags & OA_KINGDOMS_UNIT_ALIVE) &&
-                           !(unit.flags & OA_KINGDOMS_UNIT_DYING);
-                });
-                if (live != state.slots.end())
-                    centre_on_unit(state, *live);
-            }
+            if (game.periodic_seat != game.local_seat)
+                centre_on_seat(state, game.periodic_seat);
         }
     }
     if (fixed) {
@@ -499,6 +512,7 @@ std::string step_battle(
             return problem;
     }
     select_opening_monarch(state);
+    exchange_views(state);
     // Shift may have been let go in a dialog, which had the keyboard.
     if (!dialog_open(state))
         end_released_order(state);
@@ -522,6 +536,9 @@ std::string step_battle(
     if (battle.viewer) {
         if (!step_recording(battle, fixed))
             return "The recording clock stopped.";
+    } else if (battle.watcher) {
+        if (!battle.watcher->step(battle.watcher->context, battle, fixed))
+            return "The battle clock stopped.";
     } else if (fixed && paused && !state.room) {
         state.hooks.list_units(&state);
         state.hooks.refresh_desktop(&state, 1, 1);
@@ -547,9 +564,11 @@ std::string step_battle(
         clock.ran = game.sim_tick - tick_before;
         clock.fixed = fixed;
         clock.paused = (pause & OA_KINGDOMS_PAUSE_BIT) != 0;
-        clock.replay = battle.viewer.has_value();
+        clock.replay = battle.viewer || battle.watcher;
         if (clock.replay)
-            clock.replay_fraction = static_cast<float>(battle.viewer->fraction);
+            clock.replay_fraction = static_cast<float>(
+                battle.viewer ? battle.viewer->fraction : battle.watcher->fraction
+            );
         // A picture can be held at a chosen part of the tick. Not a setting.
         if (const char* part = SDL_getenv("OA_KINGDOMS_SMOOTH_PART")) {
             char* end = nullptr;
@@ -576,6 +595,7 @@ std::string step_battle(
                 state.chapter    ? "Campaign"
                 : state.room     ? "Network"
                 : state.recorded ? "Recorded"
+                : state.watched  ? "Watched"
                                  : "Skirmish"
             ) +
             " battle at tick " + std::to_string(game.sim_tick) + ", visible units " +

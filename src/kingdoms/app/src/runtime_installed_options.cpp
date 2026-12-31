@@ -61,22 +61,44 @@ void save_game_options(const Runtime& runtime) {
 
 } // namespace runtime_calls
 
-int32_t settings_unit_ceiling(const oa::ui::game_switch::GameServices& services) {
+const oa::data::limits::KingdomsLimits*
+profile_unit_limits(const oa::data::mod_profile::ModProfile* profile) {
+    if (!profile || !profile->kingdoms)
+        return nullptr;
+    constexpr oa::data::limits::KingdomsLimits original;
+    const auto& set = profile->kingdoms->limits;
+    const bool changed = set.default_limit != original.default_limit ||
+                         set.minimum != original.minimum || set.maximum != original.maximum;
+    return changed ? &set : nullptr;
+}
+
+UnitRange unit_range(
+    const oa::ui::game_switch::GameServices& services,
+    const oa::data::mod_profile::ModProfile* profile
+) {
     const auto stored = settings::active_settings(services, {.units_per_player = unit_limits});
-    return ui::frontend::room_unit_ceiling(stored.unit_limit);
+    const int32_t chosen = ui::frontend::room_unit_ceiling(stored.unit_limit);
+    if (const auto* set = profile_unit_limits(profile)) {
+        const int32_t least = set->minimum;
+        const int32_t most = ui::frontend::room_unit_ceiling(set->maximum);
+        return {least, std::clamp(chosen, least, most), set->default_limit};
+    }
+    return {OA_KINGDOMS_UNIT_MODULUS_MIN, chosen, skirmish_settings().favorite_units};
 }
 
 int32_t favorite_units(
     const oa::ui::game_switch::GameServices& services,
+    const oa::data::mod_profile::ModProfile* profile,
     const platform::Options& options,
     std::string_view section
 ) {
+    const auto range = unit_range(services, profile);
     return static_cast<int32_t>(options.clamped_dword(
         section,
         "FavoriteUnitsPerPlayer",
-        OA_KINGDOMS_UNIT_MODULUS_MIN,
-        static_cast<uint32_t>(settings_unit_ceiling(services)),
-        static_cast<uint32_t>(skirmish_settings().favorite_units)
+        static_cast<uint32_t>(range.least),
+        static_cast<uint32_t>(range.most),
+        static_cast<uint32_t>(range.start)
     ));
 }
 
@@ -110,7 +132,8 @@ std::vector<options::Row> preview_settings(const Runtime& runtime) {
     match.mapping_on = profile.flag("GameOptions", "MappingOn", true);
     match.random_start_locations = profile.flag("GameOptions", "RandomStartLocations", false);
     match.monarch_death = profile.flag("GameOptions", "MonarchDeath", true);
-    match.unit_modulus = favorite_units(runtime.services, profile, "GameOptions");
+    match.unit_modulus =
+        favorite_units(runtime.services, runtime.profile.get(), profile, "GameOptions");
     return settings_page(match, runtime.single_player, "");
 }
 

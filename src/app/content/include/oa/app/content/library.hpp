@@ -159,6 +159,15 @@ void copy_installed_row(
 [[nodiscard]] ui::kit::Question
 library_roll_back_question(const ui::library::Installed& row, const ui::library::TextHooks& text);
 
+/// Makes the Library's line for one mission of a campaign.
+///
+/// @param title the mission's title
+/// @param side the side it is played as
+/// @param difficulty `easy`, `medium` or `hard`; empty when it names none
+/// @return the line
+[[nodiscard]] ui::library::MapLine
+mission_line(std::string_view title, std::string_view side, std::string_view difficulty);
+
 /// Copies one map pack's name, and one of its maps, onto a Library pack.
 ///
 /// The pack's name, key and game lists are written only while the pack is

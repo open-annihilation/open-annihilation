@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `ui.camera-sharing` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
@@ -21,6 +22,10 @@ local player's own view on the minimap.
 ![Enlarged minimap of Painted Desert with the player's yellow view rectangle top left, plus a purple rectangle bottom right and a green one bottom left showing where two allies are looking.](images/ui.camera-sharing-minimap.png)
 
 *The minimap with the two allies' view rectangles (purple and green) beside the player's own (yellow); the enemy's reported view is not drawn.*
+
+![Kingdoms: the radar of a player whose ally looks around the map. With the hack off it shows only the player's own yellow frame; with it on a red frame follows the ally's view from place to place.](images/ui.camera-sharing-kingdoms.gif)
+
+*Kingdoms: one player's radar while an ally looks around, with the hack off, as in 4.0BB (left), and with the hack on (right).*
 
 ## Configuration example
 
@@ -78,6 +83,18 @@ Without the recorder no camera is sent or read, and no rectangles are
 drawn. The machines do not need to agree on this hack: the rectangles and
 the lock are this machine's view only.
 
+### In Kingdoms
+
+- Your radar shows a frame, the size of your own view, around the point each
+  player who allies you is looking at, in that player's colour. A watcher sees
+  every player's.
+- Only a machine with the hack on tells the others where it looks, and only
+  the players this one allies and those who watch are told. A machine that
+  plays the original game is sent nothing.
+- `.sharemappos` stops and resumes your own. The line is carried out here and
+  not sent as chat, and the message list says what it did.
+- There is no lock-on.
+
 ### Implementation notes
 
 - The application reads `ModProfile::ui.camera_sharing.enabled`.
@@ -98,6 +115,10 @@ the lock are this machine's view only.
   recorder state (`handle_recorder_record`), and reads `.sharemappos` in
   `recorder_chat_line`, all in
   [src/totala/netgame/match/src/net_match.cpp](../../../src/totala/netgame/match/src/net_match.cpp).
+- In Kingdoms `src/kingdoms/app/src/runtime_shared_views.cpp` sends, keeps and
+  places the cameras, and `ui_hud_draw_rect_frame` in
+  [src/kingdoms/ui/hud/src/radar_frame.cpp](../../../src/kingdoms/ui/hud/src/radar_frame.cpp)
+  draws the frames.
 - Tests: `ui-hud-shared-views` (which slots draw a rectangle, where, how
   large and in which colour, and which received cameras share a position),
   `ui-hud-resource-panel` (the lock), and `net-match` (sending, pacing,

@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -818,6 +819,68 @@ void check_kingdoms_uses(const oa::data::defs::DataLayout& layout) {
         OA_CHECK(no_scenario.units[0] == "FOOT");
 }
 
+/// Files a map is read from, held in memory.
+class HeldFiles final : public map_fit::MapFiles {
+  public:
+
+    std::map<std::string, std::vector<uint8_t>> held{}; ///< each path's bytes
+
+    std::vector<std::string> paths() const override {
+        std::vector<std::string> names;
+        for (const auto& [name, bytes] : held)
+            names.push_back(name);
+        return names;
+    }
+
+    std::optional<std::vector<uint8_t>> read(std::string_view path) const override {
+        const auto found = held.find(std::string(path));
+        return found == held.end() ? std::nullopt : std::optional(found->second);
+    }
+
+    bool from_layer() const noexcept override { return false; }
+};
+
+/// A Kingdoms battle needs a start for each player and a terrain it plays.
+void check_kingdoms_battles() {
+    HeldFiles files;
+    files.held["maps/gate@isles.ota"] = bytes_of(
+        "[GlobalHeader]{[Map Data]{[specials]{\n"
+        "[a]{specialwhat=StartPos1;XPos=1;ZPos=1;}\n"
+        "[b]{specialwhat=StartPos2;XPos=0;ZPos=1;}\n"
+        "}}}\n"
+    );
+    files.held["maps/gate@isles.tnt"] = kingdoms_tnt();
+    oa::data::map_pack::MapEntry map;
+    map.stem = "gate";
+    map.players = 2;
+    expect_fits(map_fit::check_kingdoms_battle(files, map, kPackId, 2));
+    map.players = 3;
+    expect_one(
+        map_fit::check_kingdoms_battle(files, map, kPackId, 2),
+        map_fit::Rule::complete,
+        "maps/gate@isles.ota",
+        "is for 3 players and has start positions for 2"
+    );
+    map.players = 2;
+    expect_one(
+        map_fit::check_kingdoms_battle(files, map, kPackId, 1),
+        map_fit::Rule::complete,
+        "maps/gate@isles.tnt",
+        "is 2x2 cells, and the game plays at most 1 a side"
+    );
+    // A map with no Map Data seats nobody.
+    files.held["maps/gate@isles.ota"] = bytes_of("[GlobalHeader]{}\n");
+    expect_one(
+        map_fit::check_kingdoms_battle(files, map, kPackId, 2),
+        map_fit::Rule::complete,
+        "maps/gate@isles.ota",
+        "is for 2 players and has start positions for 0"
+    );
+    // check_map reports a missing file.
+    files.held.clear();
+    expect_fits(map_fit::check_kingdoms_battle(files, map, kPackId, 2));
+}
+
 /// The pack's game chooses the reader. A Kingdoms pack refuses a 0x2000
 /// terrain file. A Total Annihilation pack refuses a 0x4000 one, and a Total
 /// Annihilation OTA is not read for Map Data or a scenario.
@@ -958,6 +1021,46 @@ void check_isolated(Game& game, const WrittenMap& fitting, const map_fit::Fit& b
     OA_CHECK(game.store->unmount_pack_layer());
 }
 
+/// A campaign's missions are checked with the files they share. One that
+/// places a unit the game does not know fits.
+///
+/// @param game the game
+void check_campaign_rules(Game& game) {
+    const auto mission =
+        isle_map(game.scratch, "campaign", fitting_ota("", "NOBODY"), fitting_tdf(), {}, false);
+    oa::data::map_pack::Manifest manifest;
+    manifest.id = kPackId;
+    auto& campaign = manifest.campaign.emplace();
+    campaign.title = "Isles";
+    campaign.files = {"features/isle/isle.tdf", "objects3d/isle.3do", "anims/isle.gaf"};
+    auto& first = campaign.missions.emplace_back();
+    first.stem = "isle";
+    first.files = {"maps/isle.ota", "maps/isle.tnt"};
+    const auto check = [&] {
+        const auto files = map_fit::folder_campaign_files(mission.folder, manifest);
+        return map_fit::check_campaign(*game.store, game.names, *files, manifest, game.layout);
+    };
+    expect_fits(check());
+
+    // A second mission without its terrain is named; the first still fits.
+    auto& second = campaign.missions.emplace_back();
+    second.stem = "gone";
+    second.files = {"maps/isle.ota"};
+    OA_CHECK(!check().fits());
+    campaign.missions.pop_back();
+
+    // A shared file the game has too would replace it.
+    write_bytes(mission.folder / "anims" / "rock.gaf", {9, 9});
+    campaign.files.push_back("anims/rock.gaf");
+    const auto taken = check();
+    expect_one(
+        taken,
+        map_fit::Rule::adds_only,
+        "anims/rock.gaf",
+        utf8_text(game.store->provider("anims/rock.gaf").path)
+    );
+}
+
 /// The fixture game and every rule.
 void fixture_cases() {
     Game game = make_game();
@@ -967,6 +1070,7 @@ void fixture_cases() {
     check_references();
     check_uses(game.layout);
     check_kingdoms_uses(game.layout);
+    check_kingdoms_battles();
     check_accepted_versions(game.layout);
     expect_unsupported_terrain(
         game,
@@ -987,6 +1091,8 @@ void fixture_cases() {
     const auto fitted = check_folder(game, fitting, kPackId);
     expect_fits(fitted);
     expect_same_mounted(game, fitting, fitted);
+
+    check_campaign_rules(game);
 
     const auto adds = isle_map(
         game.scratch,

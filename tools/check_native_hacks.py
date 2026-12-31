@@ -41,6 +41,8 @@ FIELD_LEFT, FIELD_TOP = 256, 64
 # Unit order kinds the trace reports.
 GUARD = 18
 RECLAIM = 32
+CARRIED = 11
+AIR_PICKUP = 57
 # Where the first player starts on each map, in map pixels.
 STARTS = {
     "Comet Catcher": (512, 6864), "Full Moon": (192, 1968), "Gods of War": (3840, 1872),
@@ -55,17 +57,26 @@ PLACED = re.compile(r"^stage: unit (\d+) (\S+) of player (\d+) at ", re.M)
 Unit = collections.namedtuple("Unit", "tick kind owner health build x y z order")
 Scene = collections.namedtuple(
     "Scene",
-    "hack value about map side colours ticks stage judge preferences keys camera zoom live")
+    "hack value about map side colours ticks stage judge preferences keys camera zoom live data_keys")
 SCENES = {}
 # Hacks no scene plays, with the ctest that holds each to its page: what they change shows
 # only between two machines, or needs units and weapons 3.1c does not have.
 UNIT_TESTED = {
     "network.commander-start-state": "net-match, net-wire-rules",
+    "network.identity-digest": "net-match, net-wire-rules",
+    "network.version-reports": "net-match, ui-multiplayer-lobby",
     "network.packet-encryption": "net-packet-cipher",
+    "recorder.outdated-recorder-notice": "net-match",
+    "recorder.replay-starting-teams": "demo-playback",
     "sharing.even-auto-share": "net-match",
+    "sharing.keep-unit-states": "match-shared-events",
+    "sharing.take-current-health": "net-match",
     "sharing.take-election": "net-match",
+    "transport.unload-level": "match-transports",
+    "ui.remote-health-sync": "net-match, net-remote-health, net-wire-rules",
     "units.airborne-wrecks-fall": "match-mod-rules",
     "units.lower-index-keeps-cell": "spatial-state",
+    "pathing.tadr": "match-group-searches",
 }
 
 
@@ -74,11 +85,11 @@ class Failed(Exception):
 
 
 def scene(hack, value="true", *, about, map="Greenhaven", side=0, colours=(0, 1), ticks=60,
-          stage="", preferences=None, keys="", camera=(0, 0), zoom=1, live=None):
+          stage="", preferences=None, keys="", camera=(0, 0), zoom=1, live=None, data_keys=""):
     """Adds the scene the decorated judge(off, on) decides."""
     def add(judge):
         SCENES[hack] = Scene(hack, value, about, map, side, colours, ticks, stage, judge,
-                             preferences or {}, keys, camera, zoom, live)
+                             preferences or {}, keys, camera, zoom, live, data_keys)
         return judge
     return add
 
@@ -169,11 +180,13 @@ def fixed(bits):
 
 def profile(chosen, on):
     hacks = f"  {chosen.hack}: {chosen.value}\n" if on else ""
+    # A key is bound with the hack alone: a profile may not bind one to a hack it leaves off.
+    bound = "data-keys:\n" + chosen.data_keys if on and chosen.data_keys else ""
     return ("oamod: 1\nid: hack-check\nname: Hack check\nversion: \"1.0\"\n"
             "description: One standard hack on Total Annihilation 3.1c.\n"
             "requires: {base: ta-3.1c, catalogue: 1}\nauthor: {name: Open Annihilation}\n"
             "packaging: {revision: 1, date: 2026-12-25, packager: Open Annihilation}\n"
-            "hacks:\n" + chosen.keys + (hacks or ("" if chosen.keys else
+            + bound + "hacks:\n" + chosen.keys + (hacks or ("" if chosen.keys else
                                                   "  ui.interface-fixes: false\n")))
 
 
@@ -260,6 +273,7 @@ class Player:
             "faster": (46, 61), "ctrl": (224, 0x400000E0), "c": (6, 99)}
 
     def __init__(self, game):
+        self.folder = game.preferences.parent
         endpoint = game.endpoint()
         self.client = automation.Client(endpoint["address"])
         self.client.request("hello", versions=[1], client="hack check", token=endpoint["token"])
@@ -312,6 +326,15 @@ class Player:
         self.button(False, x, y)
         self.wait(3)
 
+    def look_at(self, x, y):
+        """Moves the view to a place on the minimap, with the right button."""
+        self.move(x, y)
+        self.wait(2)
+        for kind in ("button_down", "button_up"):
+            self.send({"kind": kind, "x": x, "y": y, "space": "window", "button": "right",
+                       "clicks": 1})
+            self.wait(2)
+
     def drag(self, *points):
         """Holds the left button along the points; None as the last one leaves it held."""
         self.move(*points[0])
@@ -343,6 +366,17 @@ class Player:
 
     def controls(self):
         return [control["name"] for control in self.client.request("controls")["controls"]]
+
+    def keep_picture(self):
+        """Writes the frame the game shows as the run's last."""
+        self.client.next_id += 1
+        self.client.send_raw(automation.encode(
+            {"id": self.client.next_id, "op": "frame", "format": "rgb"}))
+        answer, pixels = self.client.read_frame()
+        require(answer.get("ok") is True, f"the frame was answered {answer}")
+        image = answer["image"]
+        (self.folder / "end.ppm").write_bytes(
+            b"P6\n%d %d\n255\n" % (image["width"], image["height"]) + pixels)
 
 
 @scene("orders.patrol-reclaim-thresholds", "{metal-percent: 90}", ticks=1100,
@@ -396,6 +430,25 @@ def stacked(off, on):
     require(0 < hurt(off) < 3, f"the first blast hurt {hurt(off)} of 3 with the hack off")
     require(hurt(on) == 3, f"the first blast hurt {hurt(on)} of 3 with the hack on")
     return f"the first blast hurt {hurt(off)} of 3 without the hack and all 3 with it"
+
+
+# Players 0 and 1 are allies; player 2 is their enemy, which a start needs.
+ALLIES = {"Player0AllyGroup": 1, "Player1AllyGroup": 1, "Player2Controller": 2,
+          "Player2Side": 0, "Player2Color": 2}
+
+
+@scene("weapons.allied-pass-through", map="Greenhaven", ticks=200,
+       preferences=ALLIES,
+       about="A tank's shots at the ground fly through an ally's wall of tanks only with the hack.",
+       stage="console +nowisee\ngroup g\nplace 0 ARMSTUMP X+60 Z+100 east\ngroup w\n"
+             "place 1 CORRAID X+130 Z+80\nplace 1 CORRAID X+130 Z+110\ngroup\n"
+             "at 5 attack-ground g X+155 Z+100\n")
+def allied_pass_through(off, on):
+    hurt = [sum(run.unit(n)[0].health - run.unit(n)[-1].health for n in (1, 2))
+            for run in (off, on)]
+    require(hurt[0] > 0, "the shots did not hurt the allied tanks with the hack off")
+    require(hurt[1] < hurt[0], f"the allied tanks lost {hurt[1]} with the hack, {hurt[0]} without")
+    return f"the allied tanks lost {hurt[1]} with the hack and {hurt[0]} without"
 
 
 @scene("weapons.projectile-pool", "{shots: 3000}", map="Painted Desert", ticks=260,
@@ -468,6 +521,77 @@ def guard_aircraft(off, on):
     return "the tank guards the aircraft with the hack, and drops the order without"
 
 
+# Two air transports and two kbots, each kbot nearer to one of the transports.
+TRANSPORTS = ("group t\nplace 0 ARMATLAS X+100 Z+100\nplace 0 ARMATLAS X+420 Z+100\n"
+              "group a\nplace 0 ARMPW X+140 Z+190\ngroup b\nplace 0 ARMPW X+380 Z+190\ngroup\n"
+              "at 5 select t\n")
+
+
+@scene("orders.group-transport", map="Comet Catcher", side=0, ticks=400,
+       about="Two selected transports load the two clicked kbots, one each, only with the hack.",
+       stage=TRANSPORTS + "at 6 arm load\nat 7 hover a\nat 8 press left\n"
+             "at 10 arm load\nat 11 hover b\nat 12 press left\n")
+def group_transport(off, on):
+    carried = [sum(run.unit(kbot)[-1].order == CARRIED for kbot in (2, 3)) for run in (off, on)]
+    require(carried == [1, 2], f"{carried[1]} kbots are aboard with the hack, {carried[0]} without")
+    return "both kbots are aboard with the hack, one without"
+
+
+@scene("transport.single-pickup-claim", map="Comet Catcher", side=0, ticks=400,
+       about="Of two transports sent for one kbot, the second gives up only with the hack.",
+       stage=TRANSPORTS + "at 6 arm load\nat 7 hover a\nat 8 press left\n")
+def single_pickup_claim(off, on):
+    def late(run):
+        """The ticks the transports spent on the pickup while the kbot was aboard."""
+        aboard = {unit.tick for unit in run.unit(2) if unit.order == CARRIED}
+        return sum(unit.order == AIR_PICKUP and unit.tick in aboard for unit in run.unit(1))
+    require(late(on) <= 2, f"the second transport kept its order for {late(on)} ticks")
+    require(late(off) > 30, f"it dropped it after {late(off)} ticks with the hack off")
+    return f"it kept its order for {late(on)} ticks with the hack and {late(off)} without"
+
+
+@scene("transport.hover-on-stop", map="Comet Catcher", side=0, ticks=700,
+       about="A transport told to stop with a kbot aboard stays in the air only with the hack.",
+       stage="group t\nplace 0 ARMATLAS X+100 Z+100\ngroup a\nplace 0 ARMPW X+140 Z+190\n"
+             "group\nat 5 select t\nat 6 arm load\nat 7 hover a\nat 8 press left\n"
+             "at 300 move t X+300 Z+200\nat 340 key S\n")
+def hover_on_stop(off, on):
+    fell = [run.unit(0)[-1].y for run in (off, on)]
+    require(all(run.unit(1)[-1].order == CARRIED for run in (off, on)), "the kbot is not aboard")
+    require(fell[1] > fell[0] + 20, f"it ends at height {fell[1]:.0f}, {fell[0]:.0f} without")
+    return f"it ends at height {fell[1]:.0f} with the hack and {fell[0]:.0f} without"
+
+
+def load_set_down_load(player):
+    # A Valkyrie has room for one.
+    player.place("CORVALK", 560, 260)
+    player.place("CORAK", 700, 200)
+    player.place("CORAK", 700, 420)
+    player.click(560, 260)
+    player.press_control("CORLOAD")
+    player.click(700, 200)
+    player.wait(300)
+    player.key("shift", True)
+    player.press_control("CORUNLOAD")
+    player.click(900, 300)
+    player.press_control("CORLOAD")
+    player.click(700, 420)
+    player.key("shift", False)
+    player.wait(700)
+
+
+@scene("transport.projected-capacity", map="Painted Desert", side=1, live=load_set_down_load,
+       about="A full transport takes a queued load behind an unload only with the hack.")
+def projected_capacity(off, on):
+    def aboard(run):
+        kbots = [trace for _, trace in sorted(run.units.items())
+                 if trace[0].owner == 0 and trace[0].tick > 1][1:3]
+        return [any(unit.order == CARRIED for unit in kbot) for kbot in kbots]
+    require(aboard(off) == [True, False], f"aboard with the hack off: {aboard(off)}")
+    require(aboard(on) == [True, True], f"aboard with the hack on: {aboard(on)}")
+    return "the second kbot is picked up with the hack only"
+
+
 @scene("orders.factory-prequeue", map="Slated Fate", side=1, colours=(9, 1), ticks=236, zoom=2,
        camera=(20, 0),
        about="A click selects a kbot lab under construction only with the hack.",
@@ -496,8 +620,8 @@ def factory_repeat(off, on):
     return f"the lab started {counts[1]} units with the hack and {counts[0]} without"
 
 
-ALLIES = {"Player0AllyGroup": 1, "Player1AllyGroup": 1, "Player2Controller": 2,
-          "Player2Side": 0, "Player2Color": 2}
+# Where the second player starts on Greenhaven, on a 1280x960 window's minimap.
+ALLY_ON_MINIMAP = (230, 242)
 
 
 @scene("sharing.give-commands", ticks=60, preferences=ALLIES,
@@ -507,6 +631,32 @@ def give(off, on):
     sent = off.metal(0) - on.metal(0)
     require(240 <= sent <= 260, f"{sent:.0f} metal left the player")
     return f"{sent:.0f} metal left the player with the hack, and none without"
+
+
+def look_at_ally(player):
+    player.say("+nowisee")
+    player.select_commander()
+    player.look_at(*ALLY_ON_MINIMAP)
+    player.move(1000, 800)
+    # The ally's commander is given its first building from about tick 280.
+    player.wait(max(1, 330 - player.tick()))
+    player.key("shift", True)
+    player.wait(20)
+    player.keep_picture()
+    player.key("shift", False)
+
+
+def is_purple(r, g, b):
+    return r > 60 and b > 60 and g < r * 0.6 and g < b * 0.6
+
+
+@scene("ui.allied-build-queues", preferences=ALLIES, live=look_at_ally,
+       about="With Shift held an ally's queued building is outlined in purple only with the hack.")
+def allied_queues(off, on):
+    purple = [run.picture.count(is_purple) for run in (off, on)]
+    require(purple[1] > purple[0] + 100,
+            f"{purple[1]} purple pixels with the hack and {purple[0]} without")
+    return f"{purple[1]} purple pixels with the hack and {purple[0]} without"
 
 
 @scene("ui.health-bar-colours", ticks=30, zoom=2, camera=(20, 60),
@@ -537,6 +687,19 @@ def unit_counters(off, on):
 def same_battle(off, on):
     """Requires that every unit did the same at every tick of both runs."""
     require(off.units == on.units, "the units did not do the same in both runs")
+
+
+@scene("ui.reload-bars", map="Metal Heck", ticks=75, zoom=2, camera=(20, 0),
+       # 3.1c's weapons hold no key of their own for it, so one they do hold marks them.
+       data_keys="  weapon: {turret: weapons.reload-bar}\n",
+       about="Marked weapons show their reload under the health bar only with the hack.",
+       stage="console +nowisee\ngroup a\nplace 0 ARMMART X+90 Z+100 south\ngroup\n"
+             "place 0 ARMMART X+190 Z+100 south\nat 5 attack-ground a X+90 Z+500\nkey `\n")
+def reload_bars(off, on):
+    same_battle(off, on)
+    changed = off.picture.changed(on.picture)
+    require(300 < changed < 4000, f"{changed} pixels of the battlefield differ")
+    return f"the same battle, and {changed} pixels of bars differ"
 
 
 @scene("ui.self-destruct-countdown", map="Metal Heck", ticks=70, zoom=2, camera=(20, 0),

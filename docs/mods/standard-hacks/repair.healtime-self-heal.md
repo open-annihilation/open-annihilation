@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `repair.healtime-self-heal` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Repair (`repair`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -23,6 +24,10 @@ The hack is tuned for a mod's data. With the base game's data it slows
 regeneration: the Commanders' `HealTime` of 27 regenerates on 1 tick in 16
 instead of 1 in 8, and under 3.1c's repair rate each step still heals 1 hit
 point.
+
+![Kingdoms: a Swordsman, a Darkest Priest and Kirenna, each brought down to 20 % health, mend themselves for 30 seconds. Left, 4.0BB: all three are at 33 %. Right, on: 100 %, 45 % and 100 %](images/repair.healtime-self-heal-kingdoms.gif)
+
+*Kingdoms, three units that start at 20 % health. After 30 seconds 4.0BB has them all at 33 %; with the hack on the Swordsman and Kirenna are whole again and the Darkest Priest is at 45 %.*
 
 ## Configuration example
 
@@ -96,6 +101,11 @@ hash, so every machine plays the same rule.
   the defaults and each parameter alone; `match-veterancy-repair` checks
   regeneration in a match.
 
+### Kingdoms
+
+4.0BB mends a finished unit every 8 ticks and never one under construction, so Kingdoms has no
+`skip-under-construction`. `cadence` and `work-multiplier` do what they do above.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -129,6 +139,19 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 This hack takes no shorthand: write `true`, `false` or a parameter map.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `cadence` | `enum` | - | `every-8-ticks`, `healtime-mask` | - | `every-8-ticks` | `healtime-mask` | `fixed` | `sim` | - |
+| `work-multiplier` | `int` | x work | `1` to `64` | - | `1` | `4` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{cadence: every-8-ticks, work-multiplier: 1}` |
 
 ### Every parameter at its default
 

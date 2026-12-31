@@ -1315,6 +1315,19 @@ void check_shroud() {
     OA_CHECK(dev.kinds.front() == 7);
     OA_CHECK(dev.kinds.back() == 4);
 
+    // A cell past each edge: the map ends to the left and above, where the
+    // first cells reach over the half cell before them.
+    frame.beyond = 1;
+    dev.quads.clear();
+    vis::draw_shroud_cells(*game, settings, seat, words, bytes, frame, dev.device());
+    OA_CHECK(dev.quads.size() == 3);
+    if (dev.quads.size() != 3)
+        return;
+    check_window(dev.quads[0].corners, -32.f, -80.f, 64.f, -16.f);
+    check_window(dev.quads[1].corners, -32.f, -16.f, 64.f, 16.f);
+    check_window(dev.quads[2].corners, -32.f, 16.f, 64.f, 48.f);
+    frame.beyond = 0;
+
     words[8] = 1;
     words[9] = 1;
     words[16] = 1;
@@ -3034,6 +3047,38 @@ void check_unit_corners() {
     }
 }
 
+/// air.off-map-targets: an aircraft within the margin is seen as the nearest map point is.
+void check_aircraft_past_the_edge() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->map_tiles_x = game->map_tiles_y = 8;
+    auto& viewer = game->players[0];
+    viewer.los_pitch = viewer.los_rows = 4;
+    KingdomsMatchSettings settings{};
+    settings.los_on = 1;
+    std::array<uint8_t, 16> los{};
+    los[4] = 1;
+    vis::SightBuffers buffers{};
+    buffers.los[0] = los.data();
+    const KingdomsUnitDef def{};
+    KingdomsUnit unit{};
+    unit.seat = 2;
+    unit.flags = OA_KINGDOMS_UNIT_ALIVE | 2u;
+    unit.pos_x = -3 * (1 << 20);
+    unit.pos_y = 100 << 16;
+    unit.pos_z = 2 << 20;
+    const auto seen = [&](int32_t margin) {
+        return vis::ui_hud_format_unit_number(*game, 0, unit, def, settings, buffers, margin);
+    };
+    OA_CHECK(!seen(0));
+    OA_CHECK(!seen(2));
+    OA_CHECK(seen(3));
+    los[4] = 0;
+    OA_CHECK(!seen(3));
+    los[4] = 1;
+    unit.flags = OA_KINGDOMS_UNIT_ALIVE | 1u;
+    OA_CHECK(!seen(3));
+}
+
 } // namespace
 
 int main() {
@@ -3046,6 +3091,7 @@ int main() {
     check_cells();
     check_feature_corners();
     check_unit_corners();
+    check_aircraft_past_the_edge();
     check_fill_and_queue();
     check_recorded_lapse();
     check_recorded_refill();

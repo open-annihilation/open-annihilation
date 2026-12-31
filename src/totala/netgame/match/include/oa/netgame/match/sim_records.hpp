@@ -12,9 +12,11 @@
 #include "oa/core/world.h"
 #include "oa/netgame/records.hpp"
 #include "oa/sim/feature_runtime.hpp"
+#include "oa/sim/unit_activation/unit_settings.hpp"
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace oa::netgame::match {
 
@@ -60,13 +62,39 @@ encode_unit_flags_record(uint16_t unit, uint8_t flags) noexcept;
 /// enabled (OA_UNIT_WEAPON_ENABLED), else three zeros.
 ///
 /// @param unit The unit handed over, still live.
+/// Under sharing.keep-unit-states the high half of the health, of which 3.1c
+/// reads only the low half, holds the settings the unit keeps (unit_settings_word).
+///
 /// @param new_owner_id Player id of the receiving player.
+/// @param settings The settings the unit keeps, or null for 3.1c's record.
 /// @return The record.
 /// @quirk Build progress runs from 1.0 (not started) down to 0.0 (finished),
 ///        so the truncation sends 0 for any unit already started: an
 ///        unfinished unit given away arrives finished, as in 3.1c.
-[[nodiscard]] UnitTransferRecord
-unit_transfer_record(const Unit& unit, uint32_t new_owner_id) noexcept;
+[[nodiscard]] UnitTransferRecord unit_transfer_record(
+    const Unit& unit,
+    uint32_t new_owner_id,
+    const sim::unit_activation::UnitSettings* settings = nullptr
+) noexcept;
+
+/// Packs the settings a given unit keeps into the high half of a 0x14 record's health.
+///
+/// Bits 0-1 are the standing move order, bits 2-3 the standing fire order,
+/// bit 4 the cloak order, bits 5-12 Unit.state_flags, and bits 13-15 are 5,
+/// which no sign-extended health has there.
+///
+/// @param settings The settings; both standing orders are ones a player can give.
+/// @return The word.
+[[nodiscard]] uint16_t
+unit_settings_word(const sim::unit_activation::UnitSettings& settings) noexcept;
+
+/// Reads the settings a 0x14 record carries in the high half of its health.
+///
+/// @param record The transfer.
+/// @return The settings, or nothing for a record without them or with a
+///     standing order no player can give.
+[[nodiscard]] std::optional<sim::unit_activation::UnitSettings>
+transferred_settings(const UnitTransferRecord& record) noexcept;
 
 /// Encodes a 0x0f feature record: {0x0f, action, x low, x high, z low, z high}.
 ///

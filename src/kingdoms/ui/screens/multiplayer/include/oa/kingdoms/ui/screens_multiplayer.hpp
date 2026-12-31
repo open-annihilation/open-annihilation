@@ -101,6 +101,10 @@ struct Session {
     /// The unit limit in Settings, which is the most the room's slider offers.
     /// Zero keeps the original game's room.
     int32_t unit_ceiling{};
+    /// The lowest unit limit the room's slider offers.
+    int32_t unit_floor{OA_KINGDOMS_UNIT_MODULUS_MIN};
+    /// The unit limit a room starts with, held to what its slider offers.
+    int32_t unit_start{150};
     std::string map_name{};
     std::string briefing_text{};
     bool restrict_control{};

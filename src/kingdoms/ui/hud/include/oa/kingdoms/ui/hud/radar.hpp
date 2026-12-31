@@ -33,6 +33,9 @@ struct RadarMinimapContext {
     /// Resolves the minimap or full-screen picture slot; null gives no picture.
     const present::core::Picture& (*lookup)(void*, oa_ref32){};
     void* lookup_context{};
+    /// The map as ui.megamap redraws it, in place of the game's own picture.
+    /// Null shows the game's.
+    const present::core::Picture* redrawn{};
 };
 
 /// Builds this game's one minimap source over a context. Its picture is
@@ -44,6 +47,16 @@ struct RadarMinimapContext {
 /// @param context match data the source reads, kept alive by the caller
 /// @return the source the shared radar compositor draws with
 [[nodiscard]] oa::present::scene::MinimapSource radar_minimap_source(RadarMinimapContext& context);
+
+/// Projects a view the size of this machine's onto the fitted map, in screen coordinates.
+/// @param game match with nonzero visible map spans
+/// @param panel radar with the current map fit
+/// @param view_x the view's left edge in map pixels
+/// @param view_y the view's top edge in map pixels
+/// @return the marker's corner and span
+[[nodiscard]] oa::present::drawing::RadarViewBox radar_box_at(
+    const KingdomsGame& game, const RadarPanel& panel, int32_t view_x, int32_t view_y
+) noexcept;
 
 /// Projects the camera's view onto the fitted map, in screen coordinates.
 /// The marker is stroked over the whole span and may pass the map's edges.
@@ -101,6 +114,14 @@ struct RadarMarkers {
     const present::core::CursorHooks& pictures;
     /// Looks up a frame using the display context. An absent ordinary blip is not drawn.
     const present::core::Picture* (*frame)(void*, oa_ref32 sequence, int32_t colour){};
+    void* over_context{};
+    /// Draws over the units and shots before the picture is shown. Null draws
+    /// nothing more.
+    void (*over)(
+        void* context,
+        present::core::PictureSurface& target,
+        const oa::present::drawing::RadarProjection& map
+    ){};
 };
 
 /// Clears the front picture and plots visible units and weapon markers.

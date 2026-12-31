@@ -14,12 +14,15 @@ destroys its own monarch while others play on. The words are the original's.
   play on.
 - Stay: the host has a computer player in the battle. It is told to stay instead
   of being asked, and after OK it sees every unit and the battle goes on.
+- Host: with network.host-stays-as-watcher the host is told to stay without a
+  computer player too, and the two guests play on.
 """
 
 import re
 
 import check_native_lan_captures as lan
 from check_native_network_menu import DEFEAT, ESCAPE, MENU, NOTICE_OK, VICTORY, YES, at, ordered, run_scenes
+from check_native_view_hacks import PROFILE
 from kingdoms_lan import COMPUTER_ROWS, click, text_of
 
 NO = click(74, 284)
@@ -33,6 +36,8 @@ ASKED = r'^Watch question opened at tick \d+: .*"You have lost! +Do you want to 
 TOLD = (r'^Watch question opened at tick \d+: .*"You are placed in watch mode because '
         r'you are hosting AI players which are still alive\. +If you exit, they will be terminated\."')  # fmt: skip
 ALL_IN_SIGHT = r"\. Units in sight: (\d+) of \1\.$"
+KEPT = (r'^Watch question opened at tick \d+: .*"You have been defeated\. You stay in the game as a watcher '
+        r'so that it goes on for the other players\."')  # fmt: skip
 RESULT = r"^(Victory|Defeat) at tick \d+"
 
 
@@ -109,5 +114,26 @@ def stay(command, scratch, pair):
     return problem, paths
 
 
+def host(command, scratch, pair):
+    answered = r"^Watch question answered OK at tick (\d+)"
+    kept = ("^Defeat at tick ", KEPT, r"^Watch question answered OK at tick \d+" + ALL_IN_SIGHT)
+    mod = scratch / "mod"
+    mod.mkdir(parents=True, exist_ok=True)
+    (mod / "oamod.yaml").write_text(PROFILE.format(hack="network.host-stays-as-watcher"), encoding="utf-8")
+    ruled = ("--mod-dir", str(mod))
+
+    def finished(first, *_guests):
+        return bool(re.search(DEFEAT, text_of(first), re.M)) or ticks_after(first, answered) >= PLAY_ON
+
+    problem, paths = played(command, scratch, pair, finished, (kept, (), ()),
+                            host_steps=BEATEN | answers(NOTICE_OK), more_guests=(None,),
+                            arguments=(ruled, ruled, ruled))  # fmt: skip
+    if not problem and re.search(DEFEAT, text_of(paths[0]), re.M):
+        return "the host left the battle", paths
+    if not problem and any(re.search(RESULT, text_of(path), re.M) for path in paths[1:]):
+        return "the battle ended for the guests", paths
+    return problem, paths
+
+
 if __name__ == "__main__":
-    run_scenes({"yes": yes, "no": no, "stay": stay}, (2, 5, 8))
+    run_scenes({"yes": yes, "no": no, "stay": stay, "host": host}, (2, 5, 8, 11))

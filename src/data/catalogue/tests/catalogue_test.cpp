@@ -440,6 +440,35 @@ void test_skipped_entries() {
     OA_CHECK(relative.packages.size() == 1);
 
     skips_one(bare("oamap", "archipelago", "", false), "map pack names no map");
+    const std::string missions =
+        "\"campaign\":{\"title\":\"Ghosts\",\"missions\":[{\"title\":\"The Cave\","
+        "\"side\":\"Aramon\",\"difficulty\":\"easy\"},{\"title\":\"The Gate\",\"side\":\"Taros\"}],"
+        "\"compatible\":{\"kingdoms\":true}}";
+    const auto campaign = read_ok(catalogue_of(bare("oamap", "ghosts", missions, false)));
+    OA_CHECK(campaign.packages.size() == 1 && campaign.packages[0].campaign.has_value());
+    if (campaign.packages.size() == 1 && campaign.packages[0].campaign) {
+        const catalogue::CampaignEntry& entry = *campaign.packages[0].campaign;
+        OA_CHECK(campaign.packages[0].maps.empty());
+        OA_CHECK(entry.title == "Ghosts" && entry.missions.size() == 2);
+        OA_CHECK(entry.missions[0].side == "Aramon" && entry.missions[0].difficulty == "easy");
+        OA_CHECK(entry.missions[1].title == "The Gate" && entry.missions[1].difficulty.empty());
+        OA_CHECK(entry.compatible.size() == 1 && entry.compatible[0].second);
+    }
+    skips_one(bare("oamap", "ghosts", missions), "map pack names maps and a campaign");
+    skips_one(
+        bare("oamap", "ghosts", "\"campaign\":{\"title\":\"Ghosts\",\"missions\":[]}", false),
+        "campaign does not name 1 to 64 missions"
+    );
+    skips_one(
+        bare(
+            "oamap",
+            "ghosts",
+            "\"campaign\":{\"title\":\"Ghosts\",\"missions\":[{\"title\":\"The Cave\",\"side\":"
+            "\"Arm\",\"difficulty\":\"cruel\"}]}",
+            false
+        ),
+        "difficulty is not easy, medium or hard"
+    );
     skips_one(
         bare(
             "oamap",

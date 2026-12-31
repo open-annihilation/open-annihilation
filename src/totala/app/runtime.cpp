@@ -3,6 +3,8 @@
 
 // Runtime construction, main loop and screen loading.
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "oa/app/startup/launch_window.hpp"
 #include "bench.hpp"
 #include "oa_layer.hpp"
@@ -1673,6 +1675,10 @@ void Runtime::begin_frame_input(bool& running) {
 }
 
 void Runtime::finish_frame_output() {
+    const auto& audio_rules = ui_rules().audio;
+    audio_player_.set_repeat_gap(
+        audio_rules.enabled ? static_cast<uint32_t>(audio_rules.repeat_gap) : 0U
+    );
     const auto now_ms = static_cast<uint32_t>(SDL_GetTicks());
     if (oa::platform::finished_stream_sweep_due(now_ms, last_stream_sweep_ms_)) {
         audio_player_.collect_finished();
@@ -2157,7 +2163,7 @@ bool Runtime::run_one_match_step() {
     // error, and the frame's remaining steps are dropped.
     const auto effect_capture = capture_match_effect_events();
     // A replayed Brain Lab match makes its reloads again at their ticks.
-    replay_brain_lab_reloads();
+    brain_lab().replay_reloads();
     HookError step_error;
     const bool stepped = call_hook<&Extension::simulation_step>(extension_, step_error, *this);
     if (step_error.caught) {
@@ -2168,6 +2174,8 @@ bool Runtime::run_one_match_step() {
         // The pass that ends the match's load runs at the load's
         // tick, before the clock reaches the first tick.
         match_->run_load_pass();
+        if (std::exchange(disabled_types_untold_, false))
+            tell_disabled_types();
         ++match_timing_.tick;
         match_->simulation().tick = match_timing_.tick;
         // A stage's lines timed for this tick run before it. An order the
@@ -2201,11 +2209,11 @@ bool Runtime::run_one_match_step() {
         // hears a line at the same tick at any pace and in a replay. A
         // brain.debug.pause the tick made pauses the match here. Every ten
         // seconds of play it notes each brain behind on its turns.
-        sample_brain_lab_tick();
-        note_brain_lab_debts();
+        brain_lab().sample_tick();
+        brain_lab().note_debts();
         if (brain_lab_running()) {
             flush_seat_chat();
-            note_brain_lab_pauses();
+            brain_lab().note_pauses();
         }
     }
     // The step's records are applied: the playout of the units of
@@ -2266,7 +2274,7 @@ void Runtime::advance_match_clock(uint32_t now_ms) {
     try {
         for (int32_t step = 0; step < match_timing_.pending_steps; ++step) {
             // A brain.debug.pause stops the frame's steps where it paused.
-            if (!run_one_match_step() || take_brain_lab_stop())
+            if (!run_one_match_step() || brain_lab().take_stop())
                 break;
         }
     } catch (const std::exception& error) {
@@ -2399,7 +2407,7 @@ Runtime::GrantedTicks Runtime::run_granted_ticks(uint32_t count, bool photo_gran
                 break;
             grant.ran += 1;
             // A brain.debug.pause stops the grant where it paused.
-            if (take_brain_lab_stop())
+            if (brain_lab().take_stop())
                 break;
         }
     } catch (const std::exception& error) {
@@ -2483,6 +2491,20 @@ void Runtime::report_script_faults() {
             report_data_fault(oa::app::script_fault_line(type->unit_name, type->script_path, note));
     }
     match_->clear_script_faults();
+}
+
+void Runtime::tell_disabled_types() {
+    if (!match_->rules().scripts.hardened_interpreter.enabled)
+        return;
+    const auto& world = match_->state();
+    std::vector<std::string_view> names;
+    names.reserve(world.unit_def_count);
+    for (std::size_t type = 0; type < world.unit_def_count; ++type) {
+        const auto& name = world.unit_defs[type].name;
+        names.emplace_back(name, strnlen(name, sizeof name));
+    }
+    for (const auto& line : oa::app::disabled_type_lines(loaded_commander_types_, names))
+        console_post_message(line);
 }
 
 void Runtime::report_hook_error(const char* hook, const char* message) noexcept {
@@ -2650,6 +2672,8 @@ void Runtime::load(Screen screen) {
     // map and the match it starts; the main menu shows none.
     if (screen == Screen::main_menu)
         release_pack_map();
+    if (screen == Screen::main_menu || screen == Screen::single_player)
+        release_campaign_layer();
     // The load and save dialogs are drawn over the screen they open from.
     if (screen == Screen::load_game && screen_ != Screen::load_game)
         capture_load_game_parent();

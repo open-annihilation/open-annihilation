@@ -9,6 +9,7 @@
 #include "oa/base/game_math/wrap.hpp"
 
 #include "oa/sim/match_runtime/rule_state.hpp"
+#include "oa/sim/site_clearing.hpp"
 
 #include <algorithm>
 #include <array>
@@ -36,25 +37,20 @@ constexpr std::size_t unit_capacity = 256;
 constexpr double cheap_frame_energy = 600.0;
 // The order phase from which another unit counts as working on the frame.
 constexpr uint8_t working_phase = 2;
-// The search starts this many world units out per cell of the built type's
-// footprint width and widens in steps of a cell to twice that.
-constexpr int32_t search_radius_per_cell = 24;
-constexpr int32_t search_step = 16;
-// The search's angular step is one cell of arc; it gives up past half a turn.
-constexpr double arc_step = 16.0;
-constexpr double half_turn = 3.141592654;
 // A unit headed for a target leaves at an eighth of a turn off its course.
 constexpr uint16_t course_offset = 0x2000;
 // A random start angle is a draw from 0 to 359 divided by 57, in radians: a
 // little more than a whole turn at most.
 constexpr uint32_t random_degrees = 360;
 constexpr double random_degree_divisor = 57.0;
-constexpr double radians_to_word = 65536.0 / (2.0 * 3.14159265358979323846);
-// A free spot keeps a cell off the map edges.
-constexpr int32_t edge_margin = 16;
 constexpr int32_t world_units_per_cell = 16;
 
 using oa::base::game_math::unsigned_high_word;
+using sim::site_clearing::angle_word;
+using sim::site_clearing::edge_margin;
+using sim::site_clearing::search_radius_per_cell;
+using sim::site_clearing::truncate;
+using sim::site_clearing::unit_vector;
 
 /// Returns a point whose x, y and z are whole world units, fractions zero.
 ///
@@ -67,32 +63,6 @@ sim::ground_orders::Point whole_point(int32_t x, int32_t y, int32_t z) {
         return static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint16_t>(value)) << 16);
     };
     return {fixed(x), fixed(y), fixed(z)};
-}
-
-/// Converts radians to an angle word, 65536 per turn, truncated.
-///
-/// @param radians the angle
-/// @return the word
-uint16_t angle_word(double radians) {
-    return static_cast<uint16_t>(static_cast<int32_t>(radians * radians_to_word));
-}
-
-/// Returns the unit vector at an angle word: x along its sine, z along its
-/// cosine, as direction() reads a vector.
-///
-/// @param angle angle word
-/// @return {x, z}
-std::array<double, 2> unit_vector(uint16_t angle) {
-    const auto rotated = base::game_math::rotate_pair(0, 1, static_cast<int16_t>(0u - angle));
-    return {rotated.first, rotated.second};
-}
-
-/// Truncates toward zero, as a float-to-integer conversion does.
-///
-/// @param value finite value
-/// @return the integer part
-int32_t truncate(double value) {
-    return static_cast<int32_t>(value);
 }
 
 /// Returns the bytes of the kickout's table for the state digest and saves.
@@ -301,38 +271,23 @@ std::optional<std::array<int32_t, 2>> TickHost::GroundMissions::kickout_spot(
     const auto& spatial = host.match.spatial_;
     const auto width = static_cast<int32_t>(spatial.terrain_width);
     const auto height = static_cast<int32_t>(spatial.terrain_height);
-    // Rings from the radius out to twice it, each walked from the start
-    // angle outward on both sides until half a turn.
-    for (int32_t ring = radius; ring < radius * 2; ring += kickout::search_step) {
-        for (double turned = 0.0; turned < kickout::half_turn;
-             turned += kickout::arc_step / static_cast<double>(ring)) {
-            for (const int32_t side : {-1, 1}) {
-                const auto heading = static_cast<uint16_t>(
-                    angle + static_cast<uint16_t>(side * kickout::angle_word(turned))
-                );
-                const auto offset = kickout::unit_vector(heading);
-                const auto x = site_x + kickout::truncate(offset[0] * ring);
-                const auto z = site_z + kickout::truncate(offset[1] * ring);
-                if (x < kickout::edge_margin || x >= game.map_pixel_width ||
-                    z < kickout::edge_margin || z >= game.map_pixel_height)
-                    continue;
-                const auto cell_x = x / kickout::world_units_per_cell;
-                const auto cell_z = z / kickout::world_units_per_cell;
-                if (cell_x <= 0 || cell_x + 1 >= width || cell_z <= 0 || cell_z + 1 >= height)
-                    continue;
-                const auto index =
-                    static_cast<std::size_t>(cell_z) * width + static_cast<std::size_t>(cell_x);
-                if (spatial.plots[index].ground != 0 ||
-                    sim::spatial_state::plot_feature_height(spatial, index) != 0)
-                    continue;
-                if (static_cast<int32_t>(sim::spatial_state::plot_high_height(spatial, index)) -
-                        static_cast<int32_t>(sim::spatial_state::plot_low_height(spatial, index)) <
-                    static_cast<int32_t>(type.max_slope))
-                    return std::array<int32_t, 2>{x, z};
-            }
-        }
-    }
-    return std::nullopt;
+    return sim::site_clearing::find_spot(site_x, site_z, radius, angle, [&](int32_t x, int32_t z) {
+        if (x < kickout::edge_margin || x >= game.map_pixel_width || z < kickout::edge_margin ||
+            z >= game.map_pixel_height)
+            return false;
+        const auto cell_x = x / kickout::world_units_per_cell;
+        const auto cell_z = z / kickout::world_units_per_cell;
+        if (cell_x <= 0 || cell_x + 1 >= width || cell_z <= 0 || cell_z + 1 >= height)
+            return false;
+        const auto index =
+            static_cast<std::size_t>(cell_z) * width + static_cast<std::size_t>(cell_x);
+        if (spatial.plots[index].ground != 0 ||
+            sim::spatial_state::plot_feature_height(spatial, index) != 0)
+            return false;
+        return static_cast<int32_t>(sim::spatial_state::plot_high_height(spatial, index)) -
+                   static_cast<int32_t>(sim::spatial_state::plot_low_height(spatial, index)) <
+               static_cast<int32_t>(type.max_slope);
+    });
 }
 
 void TickHost::GroundMissions::send_off_site(

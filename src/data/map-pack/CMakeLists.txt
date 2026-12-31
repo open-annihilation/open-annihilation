@@ -4,7 +4,14 @@
 # Map packs: the manifest oamap.yaml, the index of each map, and the name a
 # map carries in the battle room and in a saved game. It takes bytes and
 # plain values and never opens a file.
-add_library(oa-data-map-pack src/manifest.cpp src/write.cpp src/map_name.cpp)
+add_library(
+  oa-data-map-pack
+  src/manifest.cpp
+  src/manifest_rules.cpp
+  src/campaign.cpp
+  src/write.cpp
+  src/map_name.cpp
+)
 add_library(oa::data::map_pack ALIAS oa-data-map-pack)
 target_include_directories(oa-data-map-pack PUBLIC include)
 target_compile_features(oa-data-map-pack PUBLIC cxx_std_20)

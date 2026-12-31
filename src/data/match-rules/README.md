@@ -19,7 +19,7 @@ The engine's limits (units per player, unit types, effects, path-search
 budget, build lists, model composite, category masks) are not here: they
 are the one `Limits` record of [src/data/limits](../limits/README.md).
 
-Every field starts at its 3.1c baseline, so `MatchRules{}` is base 3.1c: a match given them plays exactly as one without a profile. The records describe Total Annihilation (`rules_base_id`, `ta-3.1c`). Kingdoms has its own hack registry and does not fill these records.
+Every field starts at its 3.1c baseline, so `MatchRules{}` is base 3.1c: a match given them plays exactly as one without a profile. Both games fill the same records: `rules_base_id`, `ta-3.1c`, names the game whose baselines the fields start at, and a Kingdoms profile gives a hack Kingdoms does not have, or has at another baseline, the value that leaves Kingdoms as it is. A Kingdoms match keeps its records in `Setup::mod_rules`.
 A hack's parameters keep their baselines while it is off. The records are
 fixed-size and trivially copyable: integers, decimals as `double`, enums,
 `std::array`, `std::optional` for an integer or none, and `FixedText`,

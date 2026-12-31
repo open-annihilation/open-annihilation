@@ -408,6 +408,8 @@ struct MatchOptionHooks {
     /// Settings. Zero draws the original game's own span, which grows with
     /// Slow Game.
     int32_t unit_ceiling{};
+    /// The lowest unit limit the slider offers.
+    int32_t unit_floor{OA_KINGDOMS_UNIT_MODULUS_MIN};
     messages::OptionStore store{};
     void (*set_state)(void* context, KingdomsWindow& widget, int32_t state) = nullptr;
     uint8_t (*cheat_picture)(
@@ -577,11 +579,14 @@ void choose_map_menu_handle_map_choice(
 ///
 /// @param units the limit asked for
 /// @param unit_ceiling the unit limit in Settings, or zero for the original game's room
+/// @param unit_floor the lowest limit the room offers, no more than its highest
 /// @return the limit the room keeps
-[[nodiscard]] constexpr int32_t room_units(int32_t units, int32_t unit_ceiling) noexcept {
+[[nodiscard]] constexpr int32_t room_units(
+    int32_t units, int32_t unit_ceiling, int32_t unit_floor = OA_KINGDOMS_UNIT_MODULUS_MIN
+) noexcept {
     const int32_t highest = room_unit_ceiling(unit_ceiling);
-    if (units < OA_KINGDOMS_UNIT_MODULUS_MIN)
-        return OA_KINGDOMS_UNIT_MODULUS_MIN;
+    if (units < unit_floor)
+        return unit_floor;
     return units < highest ? units : highest;
 }
 

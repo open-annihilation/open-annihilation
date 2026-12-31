@@ -176,25 +176,38 @@ bool rebuild_frame(
     return game_records != 0;
 }
 
-// The lobby block of the 0x20 record in a player's status datagram.
-bool status_player_info(const formats::tad::PlayerStatus& status, PlayerSetupInfo* info) {
+/// The teams the battle room offers, 0 to 4; a player with another value chose none.
+constexpr uint8_t battle_room_teams = OA_PLAYER_NO_TEAM;
+
+// The lobby block of the 0x20 record in a player's status datagram, and the
+// team of a 0x24 record there.
+bool status_player_info(
+    const formats::tad::PlayerStatus& status, PlayerSetupInfo* info, uint8_t* team
+) {
     const auto unwrapped = oa::netgame::network::unwrap_frame(status.datagram);
     if (!unwrapped.ok())
         return false;
     const auto& frame = *unwrapped.value;
+    bool found = false;
     for (std::size_t offset = netgame::frame_header_bytes; offset < frame.size();) {
         const auto length =
             formats::tad::record_length({frame.data() + offset, frame.size() - offset});
         if (length == 0)
-            return false;
+            return found;
         if (frame[offset] == static_cast<uint8_t>(netgame::RecordType::player_info)) {
             static_assert(sizeof(PlayerSetupInfo) == netgame::player_info_block_bytes);
-            std::memcpy(info, frame.data() + offset + 1, sizeof(PlayerSetupInfo));
-            return true;
+            if (!found)
+                std::memcpy(info, frame.data() + offset + 1, sizeof(PlayerSetupInfo));
+            found = true;
+        } else if (frame[offset] == static_cast<uint8_t>(netgame::RecordType::player_team)) {
+            netgame::PlayerTeamRecord record{};
+            if (netgame::decode_record(frame.data() + offset, length, &record) ==
+                netgame::WireError::ok)
+                *team = record.value;
         }
         offset += length;
     }
-    return false;
+    return found;
 }
 
 // The recorded 0x1a records reach the watcher's table as they reach a
@@ -1097,7 +1110,8 @@ demo_recorded_player(const formats::tad::Demo& demo, const formats::tad::Player&
     recorded.info.side = player.side;
     recorded.info.color = player.color;
     for (const auto& status : demo.statuses)
-        if (status.number == player.number && status_player_info(status, &recorded.info)) {
+        if (status.number == player.number &&
+            status_player_info(status, &recorded.info, &recorded.team)) {
             recorded.from_status = true;
             break;
         }
@@ -1405,6 +1419,14 @@ bool demo_bind_players(const DemoPlayback& playback, World* world, uint8_t* watc
         player.alliance[slot] = 1;
         player.allied_by[slot] = 1;
     }
+    if (playback.starting_teams)
+        for (std::size_t a = 0; a < count; ++a)
+            for (std::size_t b = 0; b < count; ++b)
+                if (playback.players[a].team < battle_room_teams &&
+                    playback.players[a].team == playback.players[b].team) {
+                    game.players[a].alliance[b] = 1;
+                    game.players[a].allied_by[b] = 1;
+                }
     *watcher_slot = static_cast<uint8_t>(count);
     // Without a slot of its own the viewer looks through the first recorded
     // player's, which stays remote: nothing is simulated or sent for it here.
@@ -1455,9 +1477,10 @@ bool demo_session_begin(
                 " players; playback needs a free watcher slot"
         );
     for (uint8_t slot = 0; slot <= session->watcher_slot && slot < OA_PLAYER_COUNT; ++slot) {
-        std::array<uint8_t, OA_PLAYER_COUNT> own{};
-        own[slot] = 1;
-        match->configure_player_alliances(slot, own);
+        // Bound just now: each player with itself, and with its starting team if the rule is on.
+        std::array<uint8_t, OA_PLAYER_COUNT> allies{};
+        std::ranges::copy(world->game.players[slot].alliance, allies.begin());
+        match->configure_player_alliances(slot, allies);
     }
     match->set_slotless_viewer(demo_slotless_viewer(session->playback));
     match->set_slotless_view_switched(false);

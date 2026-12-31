@@ -7,6 +7,7 @@
 #include <cctype>
 #include <limits>
 #include <cstdint>
+#include <string>
 
 namespace oa::formats::ota {
 namespace {
@@ -290,6 +291,18 @@ ParseResult parse(std::string_view text) {
         output.kingdoms_map = std::move(kingdoms);
     }
     return {std::move(output), std::nullopt};
+}
+
+uint32_t kingdoms_start_positions(const KingdomsMapData& map, uint32_t columns, uint32_t rows) {
+    uint32_t starts = 0;
+    const auto usable = [&](const MapMarker& marker) {
+        return equal(marker.special_what, "StartPos" + std::to_string(starts + 1)) &&
+               marker.x >= 0 && marker.z >= 0 && static_cast<uint32_t>(marker.x) < columns &&
+               static_cast<uint32_t>(marker.z) < rows;
+    };
+    while (std::any_of(map.specials.begin(), map.specials.end(), usable))
+        ++starts;
+    return starts;
 }
 
 const Schema* select_multiplayer_schema(const MapMetadata& map, int32_t players) {

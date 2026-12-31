@@ -248,7 +248,7 @@ void test_commands(const Scratch& scratch) {
 
 void test_help() {
     const auto table = oa::tool::commands();
-    OA_CHECK(table.size() == 19);
+    OA_CHECK(table.size() == 20);
     OA_CHECK(table[0].name == "list");
     OA_CHECK(table[1].name == "extract");
     OA_CHECK(table[2].name == "hpi-omit");
@@ -268,6 +268,7 @@ void test_help() {
     OA_CHECK(table[16].name == "replay");
     OA_CHECK(table[17].name == "cob-listing");
     OA_CHECK(table[18].name == "tnt-describe");
+    OA_CHECK(table[19].name == "kingdoms-mod");
     // mutator diff is the fourth subcommand. tools-oa-tool checks this list.
     OA_CHECK(table[8].subcommands.size() == 4);
     OA_CHECK(table[8].subcommands[0].name == "pack");
@@ -533,6 +534,87 @@ void test_cob_listing(const Scratch& scratch) {
     );
 }
 
+std::vector<uint8_t> bytes_of(std::string_view text) {
+    return {text.begin(), text.end()};
+}
+
+std::string text_at(const std::filesystem::path& path) {
+    const auto bytes = read_bytes(path);
+    return {bytes.begin(), bytes.end()};
+}
+
+/// The Kingdoms mod folder: the key, a side numbered on from the game's list,
+/// a second run that adds to the first one's list, and each refusal.
+void test_kingdoms_mod(const Scratch& scratch) {
+    const auto game = scratch.path / "kingdoms";
+    const auto mod = scratch.path / "race";
+    const auto side = [&](const char* name, std::string_view text) {
+        const auto path = scratch.path / name;
+        write_bytes(path, bytes_of(text));
+        return path.string();
+    };
+    const oa::hpi_test::V2File game_files[] = {
+        {"gamedata/sidedata.tdf",
+         bytes_of(
+             "[SIDE0]\n{\nname=ONE;\ncommander=ONEKING;\n}\n"
+             "[SIDE1]\n{\nname=TWO;\ncommander=TWOKING;\n}\n"
+         ),
+         false,
+         false,
+         1},
+        {"ai/default.txt", bytes_of("limit oneking 1"), false, false, 1},
+    };
+    write_bytes(game / "data.hpi", oa::hpi_test::write_v2(game_files).bytes);
+    const oa::hpi_test::V2File race_files[] = {
+        {"units/newking.fbi", bytes_of("[UNITINFO]\n{\n}\n"), false, false, 1},
+        {"units/nextking.fbi", bytes_of("[UNITINFO]\n{\n}\n"), false, false, 1},
+    };
+    write_bytes(mod / "race.hpi", oa::hpi_test::write_v2(race_files).bytes);
+
+    const std::string race = side(
+        "race.side.txt",
+        "// [SIDE3]\n[side11]\n{\nname=New;\ncommander=newking;\n[SIDE4]\n{\n}\n}\n"
+    );
+    const std::string profile = side("race.ai", "limit newking 1");
+    const auto made = run(
+        {"kingdoms-mod", mod.string(), "--game-dir", game.string(), "--side", race, "--ai", profile}
+    );
+    OA_CHECK(made.status == oa::tool::exit_done);
+    OA_CHECK(made.out == "signature check: off\nside 2: New\ncomputer players: 1 added\n");
+    OA_CHECK(std::filesystem::is_empty(mod / "Kingdoms.key"));
+    const std::string list = text_at(mod / "gamedata/sidedata.tdf");
+    OA_CHECK(contains(list, "[SIDE1]\n{\nname=TWO;"));
+    OA_CHECK(contains(list, "// [SIDE3]\n[SIDE2]\n{\nname=New;"));
+    OA_CHECK(contains(list, "[SIDE4]"));
+    OA_CHECK(text_at(mod / "ai/default.txt") == "limit oneking 1\r\nlimit newking 1\r\n");
+
+    const auto again = [&](const std::string& file) {
+        return run({"kingdoms-mod", mod.string(), "--game-dir", game.string(), "--side", file});
+    };
+    const auto next =
+        again(side("next.side.txt", "[SIDE8]\n{\nname=Next;\ncommander=nextking;\n}\n"));
+    OA_CHECK(contains(next.out, "side 3: Next\n"));
+    const std::string both = text_at(mod / "gamedata/sidedata.tdf");
+    const auto refused = [&](const std::string& file, std::string_view why) {
+        const auto result = again(file);
+        OA_CHECK(result.status == oa::tool::exit_failed);
+        OA_CHECK(contains(result.err, why));
+        OA_CHECK(text_at(mod / "gamedata/sidedata.tdf") == both);
+    };
+    refused(race, "already holds New");
+    refused(side("none.side.txt", "[UNITINFO]\n{\n}\n"), "holds no side");
+    refused(
+        side("lost.side.txt", "[SIDE8]\n{\nname=Lost;\ncommander=nobody;\n}\n"),
+        "starts with 'nobody'"
+    );
+    std::string many;
+    for (int number = 0; number < 13; ++number)
+        many += "[SIDE" + std::to_string(number) + "]\n{\nname=Many" + std::to_string(number) +
+                ";\ncommander=newking;\n}\n";
+    refused(side("many.side.txt", many), "the side list is full");
+    OA_CHECK(run({"kingdoms-mod", mod.string()}).status == oa::tool::exit_usage);
+}
+
 } // namespace
 
 int main() {
@@ -542,5 +624,6 @@ int main() {
     test_parse();
     test_group();
     test_cob_listing(scratch);
+    test_kingdoms_mod(scratch);
     return oa::test::check_exit_status();
 }

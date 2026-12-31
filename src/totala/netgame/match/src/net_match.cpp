@@ -3,6 +3,7 @@
 
 #include "oa/netgame/match/net_match.hpp"
 
+#include "oa/netgame/allied_queues.hpp"
 #include "oa/netgame/match_records/admission.hpp"
 #include "oa/netgame/player_slots.hpp"
 #include "oa/netgame/unicode_chat.hpp"
@@ -10,7 +11,7 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/sim/messages.hpp"
 #include "oa/sim/speed.hpp"
-#include "oa/ui/frontend_multiplayer/team_rules.hpp"
+#include "oa/ui/team_rules.hpp"
 
 #include <algorithm>
 #include <array>
@@ -19,6 +20,7 @@
 #include <cstring>
 #include <exception>
 #include <initializer_list>
+#include <limits>
 #include <numeric>
 #include <span>
 #include <string>
@@ -121,6 +123,18 @@ bool slot_active(const Player& p) {
            p.index != no_slot;
 }
 
+/// Tells whether a slot holds a computer player, here or on another machine.
+///
+/// @param world Match world.
+/// @param p Player record.
+/// @return True for a computer player.
+bool computer_player(World* world, const Player& p) {
+    if (p.status == OA_PLAYER_STATUS_COMPUTER)
+        return true;
+    const auto* info = world_player_info(world, &p);
+    return is_remote(p) && info != nullptr && info->state == OA_PLAYER_STATUS_COMPUTER;
+}
+
 /// Tells whether an active slot still takes part in the game: it holds units, or has never built any.
 ///
 /// @param p Player record.
@@ -174,6 +188,11 @@ uint32_t now_time(const NetMatch* m) {
     return net_connection_time(m->connection);
 }
 
+/// Returns the transport clock in milliseconds; 0 without a host.
+uint32_t wall_ms(const NetMatch* m) {
+    return m->connection->host != nullptr ? sock::host_now_ms(m->connection->host) : 0u;
+}
+
 template <class R>
 bool send_record(NetMatch* m, uint32_t from, uint32_t to, const R& record) {
     uint8_t bytes[layout_table_length(nullptr, static_cast<uint8_t>(R::type))];
@@ -187,7 +206,7 @@ void flush_now(NetMatch* m) {
     packet_layer_flush(m->connection->packets, now_time(m), true);
 }
 
-namespace team_rules = ui::frontend_multiplayer::team_rules;
+namespace team_rules = ui::team_rules;
 
 /// The setup rules of the match's profile; 3.1c's without one.
 ///
@@ -770,7 +789,8 @@ void dispatch_system(NetMatch* m, const Packet& packet) {
 // none of this sends or changes anything.
 
 constexpr uint32_t time_ticks_per_second = 30;
-bool watcher(World* world, Player& p);
+bool watcher(World* world, const Player& p);
+bool fake_watching(const NetMatch* m, const Player& player);
 // A chat line keeps a NUL in its last byte, so a receiver never reads past it.
 constexpr std::size_t chat_line_chars = sizeof(ChatRecord::text) - 1;
 constexpr std::size_t notice_bytes = 96;
@@ -889,6 +909,33 @@ std::string name_of(const Player& p) {
     return std::string(p.name, ::strnlen(p.name, sizeof p.name));
 }
 
+/// Lists who a chat line to everyone goes to while machines are shared: one
+/// player of each machine, as machine_broadcast_targets lists them, but the
+/// machine's person in place of its computer player. A machine shows a line
+/// only when it is addressed to its person.
+///
+/// @param world Match world.
+/// @param[out] ids Player ids to send to.
+/// @return The number of ids.
+int32_t chat_broadcast_targets(World* world, uint32_t (&ids)[OA_PLAYER_COUNT]) {
+    const auto count = ui::frontend_multiplayer::machine_broadcast_targets(world->game, ids);
+    const std::span targets(ids, static_cast<std::size_t>(count));
+    for (auto& id : targets) {
+        const auto* seat = player_of(world, id);
+        if (seat == nullptr || !computer_player(world, *seat))
+            continue;
+        const auto* person = std::ranges::find_if(world->game.players, [&](const Player& p) {
+            return is_remote(p) && p.reject_reason == 0 && p.machine_group != 0 &&
+                   p.machine_group == seat->machine_group && !computer_player(world, p);
+        });
+        // A person who is listed already has a copy of their own.
+        if (person != std::ranges::end(world->game.players) &&
+            std::ranges::find(targets, person->player_id) == targets.end())
+            id = person->player_id;
+    }
+    return count;
+}
+
 /// Tells whether a player's machine reads chat as UTF-8: its setup block says so.
 ///
 /// @param world Match world.
@@ -925,7 +972,7 @@ void send_chat_forms(
     uint32_t ids[OA_PLAYER_COUNT];
     int32_t count = 0;
     if (world->game.shared_machines != 0) {
-        count = ui::frontend_multiplayer::machine_broadcast_targets(world->game, ids);
+        count = chat_broadcast_targets(world, ids);
     } else {
         for (const auto& p : world->game.players)
             if (is_remote(p) && p.reject_reason == 0)
@@ -1046,6 +1093,17 @@ Player* first_local_human(World* world) {
     return nullptr;
 }
 
+/// Says a line as the recorder does: plain chat to every player, shown here as well.
+///
+/// @param[in,out] m Running match.
+/// @param line The line.
+void recorder_say(NetMatch* m, const char* line) {
+    say_to_all(m, line);
+    const auto* self = first_local_human(m->world);
+    if (m->hooks.chat != nullptr && self != nullptr)
+        m->hooks.chat(m->hooks.context, self->index, line);
+}
+
 // ---- integrity check
 
 /// Answers a challenge: the program's and the game data's keyed digests, back to back, to the challenger.
@@ -1077,6 +1135,23 @@ void integrity_reply(NetMatch* m, const Player& from, const PrivateMessage& mess
 /// @param from The sender.
 /// @param message The message.
 void handle_integrity(NetMatch* m, const Player& from, const PrivateMessage& message) {
+    if (m->rules.version_reports && message.op >= integrity_op_first_report &&
+        message.op <= integrity_op_last_report) {
+        const auto* self = first_local_human(m->world);
+        char line[chat_line_chars + 1];
+        if (self == nullptr ||
+            !version_report_line(
+                m->recorder,
+                {self->name, static_cast<std::size_t>(name_length(*self))},
+                message.op,
+                line,
+                sizeof line
+            ) ||
+            !version_report_due(m->recorder, message.op, now_time(m)))
+            return;
+        recorder_say(m, line);
+        return;
+    }
     if (m->rules.integrity_check == IntegrityCheck::off)
         return;
     if (message.op == integrity_op_challenge) {
@@ -1350,18 +1425,6 @@ void send_recorder_alone(NetMatch* m, uint32_t to, const uint8_t* record, std::s
     flush_now(m);
 }
 
-/// Tells whether a slot holds a computer player, here or on another machine.
-///
-/// @param world Match world.
-/// @param p Player record.
-/// @return True for a computer player.
-bool computer_player(World* world, const Player& p) {
-    if (p.status == OA_PLAYER_STATUS_COMPUTER)
-        return true;
-    const auto* info = world_player_info(world, &p);
-    return is_remote(p) && info != nullptr && info->state == OA_PLAYER_STATUS_COMPUTER;
-}
-
 /// Tells whether every player in the game has finished its commander warp.
 ///
 /// Computer players place no commander, so only the humans count.
@@ -1393,6 +1456,28 @@ bool whiteboard_marks_shown(NetMatch* m, uint8_t slot) {
     if (self == nullptr || slot >= OA_PLAYER_COUNT)
         return false;
     return self->allied_by[slot] != 0 || m->take.granted[slot];
+}
+
+/// The bit of a cheat mask that a recorder older than the current ones sets by mistake, and that a
+/// current one never sets.
+constexpr uint32_t outdated_recorder_cheat = 0x02;
+
+/// Shows what the first cheat mask of a player's recorder says.
+///
+/// @param m Running match.
+/// @param from The player.
+/// @param mask The mask; not 0.
+void announce_cheat_mask(NetMatch* m, const Player& from, uint32_t mask) {
+    const bool outdated =
+        m->rules.outdated_recorder_notice && (mask & outdated_recorder_cheat) != 0;
+    const bool cheats =
+        m->rules.recorder_cheat_notices && (!outdated || (mask & ~outdated_recorder_cheat) != 0);
+    const char* text = cheats && outdated ? "{player} has cheats enabled and an outdated recorder"
+                       : cheats           ? "{player} has cheats enabled"
+                       : outdated ? "{player} has an outdated recorder and needs to update it"
+                                  : nullptr;
+    if (text != nullptr)
+        notice(m, own_words(text, {{"player", name_of(from)}}).c_str());
 }
 
 /// Handles a recorder record from a remote player.
@@ -1432,10 +1517,8 @@ void handle_recorder_record(
             }
         } else if (message.kind == RecorderMessageKind::cheat_mask && message.size >= 4) {
             const auto mask = load_u32(message.payload);
-            if (mask != 0 && m->recorder.cheat_mask[slot] == 0 && m->rules.recorder_cheat_notices)
-                notice(
-                    m, own_words("{player} has cheats enabled", {{"player", name_of(from)}}).c_str()
-                );
+            if (mask != 0 && m->recorder.cheat_mask[slot] == 0)
+                announce_cheat_mask(m, from, mask);
             m->recorder.cheat_mask[slot] = mask;
         }
         break;
@@ -1531,17 +1614,6 @@ bool take_give_available(const NetMatch* m) {
                                );
 }
 
-/// Says a line as the recorder does: plain chat to every player, shown here as well.
-///
-/// @param[in,out] m Running match.
-/// @param line The line.
-void recorder_say(NetMatch* m, const char* line) {
-    say_to_all(m, line);
-    const auto* self = first_local_human(m->world);
-    if (m->hooks.chat != nullptr && self != nullptr)
-        m->hooks.chat(m->hooks.context, self->index, line);
-}
-
 /// Shows a line of the recorder's on this machine only.
 ///
 /// @param[in,out] m Running match.
@@ -1578,8 +1650,12 @@ bool block_base(World* world, const Player& p, uint32_t* base) {
 /// @param record The record.
 void recorder_note_create(NetMatch* m, const Player& from, const UnitCreatedRecord& record) {
     const auto per_player = static_cast<uint32_t>(m->world->game.units_per_player);
-    if (record.unit_index < m->recorder_units.size())
+    if (m->rules.remote_health)
+        m->remote_health.forget(record.unit_index);
+    if (record.unit_index < m->recorder_units.size()) {
         m->recorder_units[record.unit_index].state = recorder_unit_state_created;
+        m->recorder_units[record.unit_index].damage_taken = 0;
+    }
     if (per_player == 0 || from.index >= OA_PLAYER_COUNT ||
         record.unit_index % per_player != base_centre_slot)
         return;
@@ -1587,6 +1663,87 @@ void recorder_note_create(NetMatch* m, const Player& from, const UnitCreatedReco
     centre[0] = static_cast<uint16_t>(static_cast<uint32_t>(record.position[0]) >> 16);
     centre[1] = static_cast<uint16_t>(static_cast<uint32_t>(record.position[1]) >> 16);
     centre[2] = static_cast<uint16_t>(static_cast<uint32_t>(record.position[2]) >> 16);
+}
+
+/// Tells whether a take hands units over with the health they have now (sharing.take-current-health).
+///
+/// @param m Running match.
+/// @return Whether the rule is on.
+bool take_current_health(const NetMatch* m) {
+    return m->match_rules != nullptr && m->match_rules->sharing.take_current_health.enabled;
+}
+
+/// Notes a record that tells of a unit's health or completion, sent or
+/// received, for the health a take hands the unit over with
+/// (sharing.take-current-health).
+///
+/// Damage adds up from the unit's creation and healing takes from it, down
+/// to 0; a paralyzer's hit does no damage. A unit reported finished can be
+/// taken, and a dead one no longer.
+///
+/// @param[in,out] m Running match.
+/// @param data The record.
+/// @param size Its bytes.
+void recorder_note_health(NetMatch* m, const uint8_t* data, std::size_t size) {
+    constexpr uint8_t paralyzer_kind = 2;
+    constexpr uint8_t healing_kind = 10;
+    constexpr int32_t most_damage = 100'000'000;
+    if (size == 0 || !take_current_health(m))
+        return;
+    const auto view = [m](uint16_t unit) {
+        return unit < m->recorder_units.size() ? &m->recorder_units[unit] : nullptr;
+    };
+    switch (static_cast<RecordType>(data[0])) {
+    case RecordType::unit_damage: {
+        UnitDamageRecord hit{};
+        if (decode_record(data, size, &hit) != WireError::ok || hit.kind == paralyzer_kind)
+            return;
+        if (auto* unit = view(hit.target_unit_index)) {
+            const int32_t change = hit.kind == healing_kind ? -int32_t{hit.amount} : hit.amount;
+            unit->damage_taken = std::clamp(unit->damage_taken + change, 0, most_damage);
+        }
+        return;
+    }
+    case RecordType::builder_link: {
+        BuilderLinkRecord finished{};
+        if (decode_record(data, size, &finished) != WireError::ok)
+            return;
+        if (auto* unit = view(finished.subject_unit_index))
+            unit->state = 0;
+        return;
+    }
+    case RecordType::unit_killed: {
+        UnitKilledRecord killed{};
+        if (decode_record(data, size, &killed) != WireError::ok)
+            return;
+        if (auto* unit = view(killed.unit_index)) {
+            unit->state = recorder_unit_state_empty;
+            unit->damage_taken = 0;
+        }
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+/// Returns the health a take hands a unit over with.
+///
+/// @param m Running match.
+/// @param unit Unit slot, inside recorder_units.
+/// @return The last full record's health, or the unit's health now under
+///     sharing.take-current-health, where 0 leaves the unit behind.
+int16_t take_health(const NetMatch* m, uint32_t unit) {
+    const auto& view = m->recorder_units[unit];
+    if (!take_current_health(m))
+        return view.health;
+    const auto* taken = world_unit_at(m->world, unit);
+    const auto* def = taken != nullptr ? world_unit_def_of(m->world, taken) : nullptr;
+    if (def == nullptr || taken->type_index == 0)
+        return 0;
+    return taken_unit_health(
+        taken->health, static_cast<int32_t>(def->max_damage), view.damage_taken
+    );
 }
 
 /// Notes an alliance record that passes this machine, sent or received: a
@@ -1649,6 +1806,45 @@ bool takeable(const NetMatch* m, const Player& victim, uint32_t now) {
            base::game_loop::scaled_clock_elapsed(now, victim.last_update_time) > take_silence;
 }
 
+/// Tells whether a player shares its units with this machine's under an election: it allies this
+/// machine's player or typed .give naming it.
+///
+/// @param m Running match.
+/// @param self This machine's player.
+/// @param victim The player.
+/// @return True when its units may be taken once it is gone.
+bool shares_units(const NetMatch* m, const Player& self, const Player& victim) {
+    return victim.index < OA_PLAYER_COUNT &&
+           (m->take.granted[victim.index] || self.allied_by[victim.index] != 0);
+}
+
+/// Tells whether a player counts as gone under an election: silent for long enough, or the players
+/// already vote on rejecting it for its silence.
+///
+/// @param m Running match.
+/// @param victim The player.
+/// @param now The clock (now_time).
+/// @return True when a claim to its units may be made.
+bool gone(NetMatch* m, const Player& victim, uint32_t now) {
+    if (base::game_loop::scaled_clock_elapsed(now, victim.last_update_time) > take_silence)
+        return true;
+    const auto* vote = m->rules.vote_reject ? vote_find(m->votes, victim.player_id) : nullptr;
+    return vote != nullptr && vote->flag == vote_flag_timeout;
+}
+
+/// Tells whether this machine's player may claim a player's units (sharing.take-election).
+///
+/// @param m Running match.
+/// @param self This machine's player.
+/// @param victim The player.
+/// @param now The clock (now_time).
+/// @return True when a claim to its units can be made, or still holds.
+bool claimable(NetMatch* m, const Player& self, const Player& victim, uint32_t now) {
+    uint32_t base = 0;
+    return is_remote(victim) && !watcher(m->world, victim) && shares_units(m, self, victim) &&
+           block_base(m->world, victim, &base) && gone(m, victim, now);
+}
+
 /// Carries out .take and .takecmd.
 ///
 /// Typed here, it claims the first player, in slot order, that let this
@@ -1675,9 +1871,13 @@ void recorder_take(NetMatch* m, const Player& from, bool commander, uint8_t only
     char text[notice_bytes];
     if (from.status == OA_PLAYER_STATUS_LOCAL) {
         const auto now = now_time(m);
+        const auto open_to_take = [&](const Player& victim) {
+            return m->rules.take_settle_ticks != 0 ? claimable(m, *self, victim, now)
+                                                   : takeable(m, victim, now);
+        };
         for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
             const auto& victim = world->game.players[slot];
-            if ((only != any_slot && slot != only) || !takeable(m, victim, now) ||
+            if ((only != any_slot && slot != only) || !open_to_take(victim) ||
                 take.state != RecorderTakeState::idle)
                 continue;
             take.state = RecorderTakeState::taking;
@@ -1763,11 +1963,107 @@ void enter_take_claim(NetMatch* m, uint8_t victim, uint8_t claimant, int32_t tic
     claim = claim ? std::min(*claim, tick) : tick;
 }
 
+/// Broadcasts one message about a take (sharing.take-election).
+///
+/// @param[in,out] m Running match.
+/// @param op take_op_claim, take_op_withdraw or take_op_complete.
+/// @param victim_id The silent player's id.
+/// @param commander The claimant asks for the commander too.
+void send_take(NetMatch* m, uint8_t op, uint32_t victim_id, bool commander) {
+    PrivateMessage message{};
+    message.sub_id = private_sub_take;
+    message.op = op;
+    store_u32(message.payload + take_victim_offset, victim_id);
+    store_u32(message.payload + take_tick_offset, m->world->game.tick);
+    message.payload[take_commander_offset] = commander ? 1 : 0;
+    (void)send_private(m, broadcast_destination_id, message);
+}
+
+/// Shows a line made of a text with one player's name in it.
+///
+/// @param[in,out] m Running match.
+/// @param before What comes before the name.
+/// @param name The name.
+/// @param after What comes after it.
+void show_about(
+    NetMatch* m, std::string_view before, std::string_view name, std::string_view after
+) {
+    std::string line{before};
+    line.append(name).append(after);
+    recorder_show(m, line.c_str());
+}
+
+/// Finds the player a .take names, and shows why when there is none to take from.
+///
+/// @param[in,out] m Running match.
+/// @param self This machine's player.
+/// @param typed The name typed: a whole name or the start of just one; empty for the one player
+///        whose units can be taken.
+/// @return The player; null when a line said why not.
+const Player* take_victim(NetMatch* m, const Player& self, std::string_view typed) {
+    const auto now = now_time(m);
+    const Player* found = nullptr;
+    if (typed.empty()) {
+        std::string names;
+        int32_t count = 0;
+        for (const auto& player : m->world->game.players) {
+            if (!claimable(m, self, player, now))
+                continue;
+            found = &player;
+            names.append(count++ != 0 ? ", " : "").append(name_of(player));
+        }
+        if (count == 0)
+            recorder_show(m, "No player's units can be taken now.");
+        else if (count > 1)
+            show_about(m, "Type .take and a name: ", names, "");
+        return count == 1 ? found : nullptr;
+    }
+    int32_t starts = 0;
+    for (const auto& player : m->world->game.players) {
+        if (!slot_active(player))
+            continue;
+        const auto match = recorder_name_match(typed, player.name, sizeof player.name);
+        if (match == RecorderNameMatch::none)
+            continue;
+        found = &player;
+        starts = match == RecorderNameMatch::whole ? 1 : starts + 1;
+        if (match == RecorderNameMatch::whole)
+            break;
+    }
+    if (found == nullptr || starts > 1) {
+        show_about(
+            m,
+            found == nullptr ? "No player is called '"
+                             : "More than one player's name starts with '",
+            typed,
+            "'."
+        );
+        return nullptr;
+    }
+    if (claimable(m, self, *found, now))
+        return found;
+    uint32_t base = 0;
+    const bool plays =
+        is_remote(*found) && !watcher(m->world, *found) && block_base(m->world, *found, &base);
+    if (found == &self)
+        recorder_show(m, "Cannot take your own units.");
+    else
+        show_about(
+            m,
+            "Cannot take ",
+            name_of(*found),
+            !plays                           ? "'s units: not playing"
+            : !shares_units(m, self, *found) ? "'s units: not your ally"
+                                             : "'s units: still connected"
+        );
+    return nullptr;
+}
+
 /// Turns this player's .take into a claim (sharing.take-election).
 ///
 /// @param[in,out] m Running match.
 /// @param text The line the player typed.
-/// @return True when the line became a claim, or repeats one, and goes to no one.
+/// @return True when the line became a claim, repeats one or was answered here, and goes to no one.
 bool claim_take(NetMatch* m, const char* text) {
     if (m->rules.take_settle_ticks == 0 || m->phase != NetPhase::in_game || text == nullptr ||
         !take_give_available(m) || m->take.state != RecorderTakeState::idle)
@@ -1777,57 +2073,43 @@ bool claim_take(NetMatch* m, const char* text) {
     if (self == nullptr ||
         (line.command != RecorderCommand::take && line.command != RecorderCommand::take_commander))
         return false;
-    // The player the line names, else the first in slot order.
-    const auto now = now_time(m);
-    const Player* victim = nullptr;
-    for (const auto& player : m->world->game.players) {
-        if (!takeable(m, player, now))
-            continue;
-        const bool named = recorder_arguments_name(line, player.name, sizeof player.name);
-        if (victim == nullptr || named)
-            victim = &player;
-        if (named)
-            break;
-    }
+    const Player* victim = take_victim(m, *self, recorder_arguments_as_name(line));
     if (victim == nullptr)
-        return false;
+        return true;
     auto& election = m->take_elections[victim->index];
-    char notice[notice_bytes];
     const bool repeated = election.open && election.claims[self->index].has_value();
-    std::snprintf(
-        notice,
-        sizeof notice,
-        repeated ? "Already claiming %.*s's units" : "Claiming %.*s's units...",
-        name_length(*victim),
-        victim->name
+    show_about(
+        m,
+        repeated ? "Already claiming " : "Claiming ",
+        name_of(*victim),
+        repeated ? "'s units" : "'s units..."
     );
-    recorder_show(m, notice);
     if (repeated)
         return true;
-    const auto tick = static_cast<int32_t>(m->world->game.tick);
-    enter_take_claim(m, victim->index, self->index, tick);
+    enter_take_claim(m, victim->index, self->index, static_cast<int32_t>(m->world->game.tick));
     election.commander = line.command == RecorderCommand::take_commander;
-    PrivateMessage message{};
-    message.sub_id = private_sub_take;
-    message.op = take_op_claim;
-    store_u32(message.payload + take_victim_offset, victim->player_id);
-    store_u32(message.payload + take_tick_offset, static_cast<uint32_t>(tick));
-    message.payload[take_commander_offset] = election.commander ? 1 : 0;
-    (void)send_private(m, broadcast_destination_id, message);
+    send_take(m, take_op_claim, victim->player_id, election.commander);
     return true;
 }
 
-/// Takes another player's claim to a silent player's units.
+/// Takes another player's claim to a silent player's units, or the end of one.
+///
+/// The end of a take needs nothing here: the taker's reject record follows it.
 ///
 /// @param[in,out] m Running match.
 /// @param from The claimant.
 /// @param message The message.
 void handle_take_claim(NetMatch* m, Player& from, const PrivateMessage& message) {
     const auto* victim = player_of(m->world, load_u32(message.payload + take_victim_offset));
-    if (message.op != take_op_claim || m->phase != NetPhase::in_game || !is_remote(from) ||
-        from.index >= OA_PLAYER_COUNT || watcher(m->world, from) || victim == nullptr ||
-        victim->index >= OA_PLAYER_COUNT || !is_remote(*victim) || victim == &from)
+    if ((message.op != take_op_claim && message.op != take_op_withdraw) ||
+        m->phase != NetPhase::in_game || !is_remote(from) || from.index >= OA_PLAYER_COUNT ||
+        watcher(m->world, from) || victim == nullptr || victim->index >= OA_PLAYER_COUNT ||
+        !is_remote(*victim) || victim == &from)
         return;
+    if (message.op == take_op_withdraw) {
+        m->take_elections[victim->index].claims[from.index].reset();
+        return;
+    }
     const auto now = static_cast<int32_t>(m->world->game.tick);
     const auto tick = static_cast<int32_t>(load_u32(message.payload + take_tick_offset));
     const bool near = tick >= now - take_tick_window && tick <= now + take_tick_window;
@@ -1836,7 +2118,7 @@ void handle_take_claim(NetMatch* m, Player& from, const PrivateMessage& message)
 
 /// Closes the elections whose time is up: this machine's player takes the
 /// units it won, as its .take does without an election, and is told who won
-/// the others it claimed.
+/// the others it claimed. A claim to a player heard from again is given up at once.
 ///
 /// @param[in,out] m Running match.
 void take_elections_step(NetMatch* m) {
@@ -1845,8 +2127,17 @@ void take_elections_step(NetMatch* m) {
     auto& game = m->world->game;
     const auto* self = first_local_human(m->world);
     for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
-        if (!m->take_elections[slot].open ||
-            static_cast<int32_t>(game.tick) < m->take_elections[slot].closes_at)
+        auto& waiting = m->take_elections[slot];
+        if (!waiting.open)
+            continue;
+        const auto& silent = game.players[slot];
+        if (self != nullptr && waiting.claims[self->index] &&
+            !claimable(m, *self, silent, now_time(m))) {
+            waiting.claims[self->index].reset();
+            send_take(m, take_op_withdraw, silent.player_id, false);
+            show_about(m, "Cannot take ", name_of(silent), "'s units: still connected");
+        }
+        if (static_cast<int32_t>(game.tick) < waiting.closes_at)
             continue;
         const TakeElection election = std::exchange(m->take_elections[slot], {});
         if (self == nullptr || !election.claims[self->index])
@@ -1864,17 +2155,6 @@ void take_elections_step(NetMatch* m) {
         const auto& victim = game.players[slot];
         char text[notice_bytes];
         if (winner == self) {
-            if (!takeable(m, victim, now_time(m))) {
-                std::snprintf(
-                    text,
-                    sizeof text,
-                    "Cannot take %.*s's units: still connected",
-                    name_length(victim),
-                    victim.name
-                );
-                recorder_show(m, text);
-                continue;
-            }
             std::snprintf(
                 text,
                 sizeof text,
@@ -1981,11 +2261,12 @@ bool take_step(NetMatch* m) {
         const bool has_block = block_base(world, victim, &base);
         const auto unit = base + cursor;
         if (has_block && unit < m->recorder_units.size() && unit <= UINT16_MAX &&
-            m->recorder_units[unit].state == 0) {
+            m->recorder_units[unit].state == 0 &&
+            (!take_current_health(m) || take_health(m, unit) > 0)) {
             UnitTransferRecord give{};
             give.unit_index = static_cast<uint16_t>(unit);
             give.new_owner_id = self_id;
-            give.health = static_cast<uint16_t>(m->recorder_units[unit].health);
+            give.health = static_cast<uint16_t>(take_health(m, unit));
             give.bank_heading = take_bank_heading;
             uint8_t bytes[layout_table_length(
                 nullptr, static_cast<uint8_t>(RecordType::unit_transfer)
@@ -2004,6 +2285,8 @@ bool take_step(NetMatch* m) {
             reject.player_id = victim.player_id;
             reject.reason = reject_connection_lost;
             send_record(m, self_id, broadcast_destination_id, reject);
+            if (m->rules.take_settle_ticks != 0)
+                send_take(m, take_op_complete, victim.player_id, false);
             --take.takes;
             cursor = 0;
         } else {
@@ -2499,6 +2782,30 @@ void apply_commander_state(NetMatch* m, Player& from, const uint8_t* data, std::
         ++m->commander_states_applied;
 }
 
+/// Stands the commander that a remote player's first create record of its first unit just made:
+/// a game's starting commander is built from the first, though the record cannot say so.
+///
+/// @param[in,out] m Running match.
+/// @param from The sender.
+/// @param data The create record, already applied.
+/// @param size Its length.
+void stand_first_commander(NetMatch* m, const Player& from, const uint8_t* data, std::size_t size) {
+    UnitCreatedRecord created{};
+    if (!m->rules.commander_state || from.index >= OA_PLAYER_COUNT || watcher(m->world, from) ||
+        decode_record(data, size, &created) != WireError::ok)
+        return;
+    uint32_t count = 0;
+    const Unit* unit = world_player_units(m->world, &from, &count);
+    if (unit == nullptr || count == 0 || created.unit_index != unit->id)
+        return;
+    const auto bit = static_cast<uint16_t>(1u << from.index);
+    if ((m->commanders_created & bit) != 0)
+        return;
+    m->commanders_created = static_cast<uint16_t>(m->commanders_created | bit);
+    if (commander_states_open(m))
+        (void)replication_stand_commander(m->world, &m->sim, from.index);
+}
+
 /// Tells whether a remote player's create record names the finished commander
 /// its state already stood here, which the record would replace.
 bool repeats_commander(const NetMatch* m, Player& from, const uint8_t* data, std::size_t size) {
@@ -2510,6 +2817,118 @@ bool repeats_commander(const NetMatch* m, Player& from, const uint8_t* data, std
     return unit != nullptr && count != 0 && created.unit_index == unit->id &&
            created.unit_def_index == unit->type_index && (unit->flags & OA_UNIT_FLAG_LIVE) != 0 &&
            unit->build_remaining == 0.0F && commander_type(m->world, unit->type_index);
+}
+
+// ---- unit identity audit
+
+/// Compares a player's digest of its units with this machine's, and tells the
+/// hook of a difference: the first one, and once more when it has lasted.
+///
+/// @param[in,out] m Running match.
+/// @param from The sender.
+/// @param data The record.
+/// @param size Its length.
+void handle_identity_digest(
+    NetMatch* m, const Player& from, const uint8_t* data, std::size_t size
+) {
+    IdentityDigest received{};
+    if (!m->rules.identity_digest || !is_remote(from) ||
+        decode_identity_digest(data, size, &received) != WireError::ok)
+        return;
+    // The record names the slot its sender has on the sender's machine; machines order players
+    // differently, and only the unit numbers are the same on each.
+    received.player_slot = from.index;
+    IdentityDigest own{};
+    const auto verdict = identity_audit_compare(m->identity, received, &own);
+    if ((verdict == IdentityVerdict::differs || verdict == IdentityVerdict::lasting) &&
+        m->hooks.identity_differs != nullptr)
+        m->hooks.identity_differs(
+            m->hooks.context, own, received, verdict == IdentityVerdict::lasting
+        );
+}
+
+/// Digests every player's units at a due tick, and sends this machine's
+/// player's digest at that player's turn.
+///
+/// @param[in,out] m Running match.
+void identity_step(NetMatch* m) {
+    identity_audit_step(m->identity, m->world);
+    const auto* self = first_local_human(m->world);
+    if (self == nullptr || self->index >= OA_PLAYER_COUNT || self->reject_reason != 0 ||
+        watcher(m->world, *self))
+        return;
+    const auto digest = identity_digest_due(m->identity, self->index, m->world->game.tick);
+    if (!digest)
+        return;
+    uint8_t record[private_record_bytes];
+    encode_identity_digest(*digest, record);
+    if (net_match_send(m, self->player_id, broadcast_destination_id, record, sizeof record))
+        ++m->identity.sent;
+}
+
+// ---- remote health
+
+/// Tells the players who see this machine's units how their health and building stand.
+///
+/// At most one message goes out, to one of them (rules.remote_health).
+///
+/// @param[in,out] m Running match.
+/// @param player Local player whose tick ran.
+void send_remote_health(NetMatch* m, Player& player) {
+    auto* world = m->world;
+    if (!m->rules.remote_health || &player != first_local_human(world) || watcher(world, player) ||
+        player.reject_reason != 0 || fake_watching(m, player))
+        return;
+    uint16_t recipients = 0;
+    for (auto& other : world->game.players)
+        if (other.index < OA_PLAYER_COUNT && remote_playing(world, other) &&
+            !watcher(world, other) && other.reject_reason == 0)
+            recipients = static_cast<uint16_t>(recipients | (1u << other.index));
+    const auto now = wall_ms(m);
+    const auto out = m->remote_health.next(*world, player.index, recipients, now);
+    if (!out)
+        return;
+    uint8_t record[private_record_bytes];
+    encode_remote_health(out->message, record);
+    const auto to = world->game.players[out->recipient].player_id;
+    if (net_match_send(m, player.player_id, to, record, sizeof record)) {
+        m->remote_health.sent(*out, now);
+        ++m->remote_health_sent;
+    }
+}
+
+/// Takes how a remote player's units stand, for show.
+///
+/// @param[in,out] m Running match.
+/// @param from The sender.
+/// @param data The record.
+/// @param size Its length.
+void apply_remote_health(NetMatch* m, Player& from, const uint8_t* data, std::size_t size) {
+    RemoteHealthMessage message{};
+    if (!m->rules.remote_health || !remote_playing(m->world, from) || watcher(m->world, from) ||
+        decode_remote_health(data, size, &message) != WireError::ok)
+        return;
+    m->remote_health_applied += m->remote_health.apply(
+        *m->world,
+        from.index,
+        static_cast<uint8_t>(m->world->game.viewpoint_player),
+        message,
+        wall_ms(m),
+        m->recorded_chat
+    );
+}
+
+/// Notes that a local player's unit states went out with one unit's full record.
+///
+/// @param[in,out] m Running match.
+/// @param player The local player.
+void note_full_record_sent(NetMatch* m, const Player& player) {
+    const auto& game = m->world->game;
+    const auto slot = unit_state_full_record_slot(game.tick, game.units_per_player);
+    if (m->rules.remote_health && slot >= 0)
+        m->remote_health.full_record_sent(
+            *m->world, static_cast<uint16_t>(player.base_unit_id + slot)
+        );
 }
 
 // ---- complete route batches
@@ -2601,6 +3020,8 @@ void send_route_batch(NetMatch* m, Player& player) {
         (void)net_match_send(
             m, player.player_id, broadcast_destination_id, part.data(), part.size()
         );
+    if (!fake_watching(m, player))
+        note_full_record_sent(m, player);
     outbox.last_tick = packed.tick;
     auto& stats = m->route_batches;
     ++stats.batches_sent;
@@ -2764,6 +3185,20 @@ void handle_private(NetMatch* m, Player& from, const uint8_t* data, std::size_t 
         apply_commander_state(m, from, data, size);
         return;
     }
+    if (is_identity_digest(data, size)) {
+        handle_identity_digest(m, from, data, size);
+        return;
+    }
+    if (is_remote_health(data, size)) {
+        apply_remote_health(m, from, data, size);
+        return;
+    }
+    if (is_queue_message(data, size)) {
+        if (m->rules.private_channel == PrivateChannel::sub_id_dispatch &&
+            m->hooks.allied_queue != nullptr)
+            m->hooks.allied_queue(m->hooks.context, from.index, data, size);
+        return;
+    }
     PrivateMessage message{};
     if (decode_private_message(data, size, &message) != WireError::ok)
         return;
@@ -2878,6 +3313,7 @@ bool dispatch_record(NetMatch* m, Player& from, Player& to, const Packet& packet
             if (decode_record(data, size, &created) == WireError::ok)
                 recorder_note_create(m, from, created);
         }
+        recorder_note_health(m, data, size);
         if (type == RecordType::unit_created && repeats_commander(m, from, data, size))
             break;
         bool handled = false;
@@ -2887,6 +3323,8 @@ bool dispatch_record(NetMatch* m, Player& from, Player& to, const Packet& packet
             ++m->record_errors;
         else if (handled)
             ++m->records_applied;
+        if (type == RecordType::unit_created && error == WireError::ok)
+            stand_first_commander(m, from, data, size);
         break;
     }
     case RecordType::loaded:
@@ -3106,7 +3544,7 @@ void shuffle(NetMatch* m, int32_t* first, int32_t count) {
     }
 }
 
-bool watcher(World* world, Player& p) {
+bool watcher(World* world, const Player& p) {
     const auto* info = world_player_info(world, &p);
     return p.in_use != 0 && info != nullptr && (info->options & OA_SETUP_OPTION_WATCHER) != 0;
 }
@@ -3339,6 +3777,7 @@ void net_match_begin(
     m->sim = sim;
     m->hooks = hooks;
     m->rules = connection->rules;
+    m->sim.place_at_first_waypoint = m->rules.commander_state;
     for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot)
         m->recorder.peer_protocol[slot] = reinterpret_cast<const uint8_t*>(
             &world->player_info[slot]
@@ -3371,9 +3810,22 @@ void net_match_bind_rules(
         m->recorder_units.assign(m->world->unit_slot_count, RecorderUnitView{});
 }
 
+int16_t taken_unit_health(int32_t shown, int32_t maximum, int32_t damage_taken) noexcept {
+    const int32_t most = std::min<int32_t>(maximum, std::numeric_limits<int16_t>::max());
+    const int32_t left = std::max(shown, maximum - damage_taken);
+    return static_cast<int16_t>(std::max(0, std::min(left, most)));
+}
+
 void net_match_note_full_record(
     NetMatch* m, uint32_t unit_slot, const FullUnitRecord& record
 ) noexcept {
+    if (m->rules.remote_health && unit_slot < m->world->unit_slot_count)
+        if (const auto* owner = world_unit_owner(m->world, &m->world->units[unit_slot]))
+            m->remote_health.full_record_read(
+                *m->world,
+                static_cast<uint16_t>(unit_slot),
+                static_cast<uint32_t>(owner->last_sim_tick)
+            );
     if (unit_slot >= m->recorder_units.size())
         return;
     auto& view = m->recorder_units[unit_slot];
@@ -3759,6 +4211,143 @@ void net_match_enter_game(NetMatch* m) noexcept {
     packet_layer_set_encrypting(m->connection->packets, true);
 }
 
+namespace {
+
+/// Tells whether a record of the running game waits for the end of loading (rules.commander_state).
+///
+/// A private message waits as well, since it may speak of units not yet made. A route batch part
+/// does not: its sender sends it again until this machine takes it.
+///
+/// @param m Match that still loads.
+/// @param packet The record, of at least one byte.
+/// @return True for a record the running game would admit and loading does not, and for a private
+///         message.
+bool waits_for_loading(const NetMatch* m, const Packet& packet) {
+    if (!m->rules.commander_state || m->phase != NetPhase::loading)
+        return false;
+    if (is_private_chat(packet.data, packet.size))
+        return m->rules.private_channel != PrivateChannel::none;
+    if (is_route_batch_record_type(packet.data[0]))
+        return false;
+    const auto& receiver = m->connection->packets->receiver;
+    return !pump_admits_record(
+               packet.data[0],
+               static_cast<uint8_t>(NetPhase::loading),
+               receiver.route_batches,
+               receiver.record_layout
+           ) &&
+           pump_admits_record(
+               packet.data[0],
+               static_cast<uint8_t>(NetPhase::in_game),
+               receiver.route_batches,
+               receiver.record_layout
+           );
+}
+
+/// Keeps a record for the end of loading, within the limits.
+///
+/// @param[in,out] m Match that still loads.
+/// @param packet The record.
+/// @return False when a limit drops it.
+bool keep_early_record(NetMatch* m, const Packet& packet) {
+    if (packet.size > early_record_max_bytes || m->early_records.size() >= early_records_max ||
+        m->early_record_bytes + packet.size > early_records_max_bytes)
+        return false;
+    try {
+        m->early_records.push_back(
+            {packet.from_id, packet.to_id, {packet.data, packet.data + packet.size}}
+        );
+    } catch (const std::exception&) {
+        return false;
+    }
+    m->early_record_bytes += packet.size;
+    ++m->early_records_kept;
+    // Its sender is there, whenever the record applies.
+    if (auto* from = player_of(m->world, packet.from_id); from != nullptr && is_remote(*from))
+        from->last_update_time = now_time(m);
+    return true;
+}
+
+/// Takes one record the pump read: checks its type, sender and addressee, and dispatches it.
+///
+/// @param[in,out] m Running match.
+/// @param packet The record; not a system message.
+/// @param to_id The addressee, the local player for a broadcast.
+/// @return False when the record ends the pump.
+bool take_record(NetMatch* m, const Packet& packet, uint32_t to_id) {
+    auto* world = m->world;
+    const auto phase_bit = static_cast<uint8_t>(m->phase);
+    auto* to = player_of(world, to_id);
+    if (packet.size != 0 && m->rules.recorder_protocol != recorder_protocol_plain &&
+        is_recorder_record_type(packet.data[0])) {
+        auto* sender = player_of(world, packet.from_id);
+        if (sender != nullptr && is_remote(*sender)) {
+            sender->last_update_time = now_time(m);
+            if (m->hooks.record_seen != nullptr)
+                m->hooks.record_seen(m->hooks.context, packet.from_id, packet.data, packet.size);
+            handle_recorder_record(m, *sender, packet.data, packet.size);
+        }
+        return true;
+    }
+    const auto& receiver = m->connection->packets->receiver;
+    const bool admitted =
+        packet.size != 0 &&
+        pump_admits_record(
+            packet.data[0], phase_bit, receiver.route_batches, receiver.record_layout
+        );
+    if (!admitted) {
+        ++m->records_refused;
+        return true;
+    }
+    auto* from = player_of(world, packet.from_id);
+    if (from == nullptr) {
+        ++m->records_refused;
+        return true;
+    }
+    if (is_local(*from))
+        return true;
+    if (!is_remote(*from) || from->index == no_slot) {
+        reject_player(m, packet.from_id, reject_connection_lost);
+        return true;
+    }
+    if (to == nullptr || !slot_active(*to)) {
+        ++m->records_refused;
+        return true;
+    }
+    bump_rx_count(*from);
+    from->last_update_time = now_time(m);
+    // A route batch part is seen once, as it first arrives (handle_route_batch).
+    const bool batch_admitted = is_route_batch_record_type(packet.data[0]) &&
+                                m->connection->packets->receiver.route_batches &&
+                                (static_cast<uint8_t>(NetPhase::in_game) & phase_bit) != 0;
+    if (m->hooks.record_seen != nullptr && !batch_admitted)
+        m->hooks.record_seen(m->hooks.context, packet.from_id, packet.data, packet.size);
+    if (m->rules.vote_reject)
+        cancel_timeout_vote(m, from->player_id);
+    return dispatch_record(m, *from, *to, packet);
+}
+
+/// Applies the records that came while this machine still loaded, in the order they came.
+///
+/// @param[in,out] m Match that has just entered the game.
+/// @param local_id The local player's id.
+void take_early_records(NetMatch* m, uint32_t local_id) {
+    const auto records = std::exchange(m->early_records, {});
+    m->early_record_bytes = 0;
+    for (const auto& record : records) {
+        Packet packet{};
+        packet.from_id = record.from_id;
+        packet.to_id = record.to_id;
+        packet.data = record.bytes.data();
+        packet.size = static_cast<decltype(packet.size)>(record.bytes.size());
+        (void)take_record(
+            m, packet, packet.to_id != broadcast_destination_id ? packet.to_id : local_id
+        );
+    }
+}
+
+} // namespace
+
 uint32_t net_match_pump(NetMatch* m) noexcept {
     auto* world = m->world;
     if ((world->game.session_flags & kNetFlagLive) == 0)
@@ -3769,8 +4358,9 @@ uint32_t net_match_pump(NetMatch* m) noexcept {
         take_elections_step(m);
     uint32_t count = 0;
     Packet packet{};
-    const auto phase_bit = static_cast<uint8_t>(m->phase);
     const auto local_id = world->game.players[world->game.local_player_index].player_id;
+    if (m->phase == NetPhase::in_game && !m->early_records.empty())
+        take_early_records(m, local_id);
     for (;;) {
         // A take's hand-overs arrive ahead of each record the pump reads,
         // until a step finds no unit to hand over.
@@ -3782,61 +4372,18 @@ uint32_t net_match_pump(NetMatch* m) noexcept {
             break;
         ++count;
         const auto to_id = packet.to_id != broadcast_destination_id ? packet.to_id : local_id;
-        auto* to = player_of(world, to_id);
         if (packet.kind == PacketKind::system) {
+            const auto* to = player_of(world, to_id);
             if (to != nullptr && to->status == OA_PLAYER_STATUS_LOCAL)
                 dispatch_system(m, packet);
             continue;
         }
-        if (packet.size != 0 && m->rules.recorder_protocol != recorder_protocol_plain &&
-            is_recorder_record_type(packet.data[0])) {
-            auto* sender = player_of(world, packet.from_id);
-            if (sender != nullptr && is_remote(*sender)) {
-                sender->last_update_time = now_time(m);
-                if (m->hooks.record_seen != nullptr)
-                    m->hooks.record_seen(
-                        m->hooks.context, packet.from_id, packet.data, packet.size
-                    );
-                handle_recorder_record(m, *sender, packet.data, packet.size);
-            }
+        if (packet.size != 0 && waits_for_loading(m, packet)) {
+            if (!keep_early_record(m, packet))
+                ++m->records_refused;
             continue;
         }
-        const auto& receiver = m->connection->packets->receiver;
-        const bool admitted =
-            packet.size != 0 &&
-            pump_admits_record(
-                packet.data[0], phase_bit, receiver.route_batches, receiver.record_layout
-            );
-        if (!admitted) {
-            ++m->records_refused;
-            continue;
-        }
-        auto* from = player_of(world, packet.from_id);
-        if (from == nullptr) {
-            ++m->records_refused;
-            continue;
-        }
-        if (is_local(*from))
-            continue;
-        if (!is_remote(*from) || from->index == no_slot) {
-            reject_player(m, packet.from_id, reject_connection_lost);
-            continue;
-        }
-        if (to == nullptr || !slot_active(*to)) {
-            ++m->records_refused;
-            continue;
-        }
-        bump_rx_count(*from);
-        from->last_update_time = now_time(m);
-        // A route batch part is seen once, as it first arrives (handle_route_batch).
-        const bool batch_admitted = is_route_batch_record_type(packet.data[0]) &&
-                                    m->connection->packets->receiver.route_batches &&
-                                    (static_cast<uint8_t>(NetPhase::in_game) & phase_bit) != 0;
-        if (m->hooks.record_seen != nullptr && !batch_admitted)
-            m->hooks.record_seen(m->hooks.context, packet.from_id, packet.data, packet.size);
-        if (m->rules.vote_reject)
-            cancel_timeout_vote(m, from->player_id);
-        if (!dispatch_record(m, *from, *to, packet))
+        if (!take_record(m, packet, to_id))
             break;
     }
     apply_held_route_batches(m);
@@ -3904,13 +4451,20 @@ bool net_match_send(
             AllianceRecord alliance{};
             if (decode_record(record, size, &alliance) == WireError::ok)
                 recorder_note_alliance(m, alliance);
+        } else {
+            recorder_note_health(m, record, size);
         }
     }
     if (to_id == broadcast_destination_id && world->game.shared_machines != 0) {
         // One record goes out as a copy per machine and is seen once.
         m->sending_copies = true;
+        const bool chat_line =
+            record[0] == static_cast<uint8_t>(RecordType::chat) &&
+            (m->rules.private_channel == PrivateChannel::none || !is_private_chat(record, size));
         uint32_t ids[OA_PLAYER_COUNT];
-        const auto count = ui::frontend_multiplayer::machine_broadcast_targets(world->game, ids);
+        const auto count =
+            chat_line ? chat_broadcast_targets(world, ids)
+                      : ui::frontend_multiplayer::machine_broadcast_targets(world->game, ids);
         for (int32_t i = 0; i < count; ++i)
             (void)net_match_send(m, from_id, ids[i], record, size);
         m->sending_copies = false;
@@ -3937,6 +4491,18 @@ std::string net_match_route_batch_line(const NetMatch* m) {
            std::to_string(applied.longest_hold) + " ticks";
 }
 
+std::string net_match_unit_check_line(const NetMatch* m) {
+    return "unit checks: commander states " + std::to_string(m->commander_states_sent) + " sent " +
+           std::to_string(m->commander_states_applied) + " applied, early records " +
+           std::to_string(m->early_records_kept) + ", identity digests " +
+           std::to_string(m->identity.sent) + " sent " + std::to_string(m->identity.received) +
+           " compared " + std::to_string(m->identity.disagreements) + " differing";
+}
+
+uint32_t net_match_wall_ms(const NetMatch* m) noexcept {
+    return wall_ms(m);
+}
+
 void net_match_send_player_state(NetMatch* m, Player* player) noexcept {
     auto* world = m->world;
     if (player == nullptr || !is_local(*player) || player->index >= OA_PLAYER_COUNT)
@@ -3945,6 +4511,7 @@ void net_match_send_player_state(NetMatch* m, Player* player) noexcept {
         send_commander_sync(m, *player);
     if (m->rules.commander_state)
         send_commander_state(m, *player);
+    send_remote_health(m, *player);
     if (m->rules.route_batches) {
         send_route_batch(m, *player);
         return;
@@ -3957,7 +4524,8 @@ void net_match_send_player_state(NetMatch* m, Player* player) noexcept {
         ++m->record_errors;
         return;
     }
-    net_match_send(m, player->player_id, broadcast_destination_id, storage, length);
+    if (net_match_send(m, player->player_id, broadcast_destination_id, storage, length))
+        note_full_record_sent(m, *player);
 }
 
 void net_match_send_player_status(NetMatch* m, bool machine_groups) noexcept {
@@ -4269,6 +4837,8 @@ void net_match_rules_tick(NetMatch* m) noexcept {
         if (tick == integrity_report_tick && !m->integrity.reported)
             integrity_report(m);
     }
+    if (m->rules.identity_digest && m->phase == NetPhase::in_game)
+        identity_step(m);
     if (m->rules.vote_reject)
         tally_votes(m);
 }

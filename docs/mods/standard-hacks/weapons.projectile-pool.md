@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `weapons.projectile-pool` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Weapons (`weapons`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -56,7 +57,13 @@ machines that agree on it.
 
 - `projectile_pool_size` in `src/totala/sim/match-runtime/src/match.cpp` sizes the pool, which every reader bounds
   with `world_projectile_capacity`.
-- Tests: `match-mod-rules`.
+- Tests: `match-mod-rules`, and `kingdoms-app-match-radar` for the radar of a Kingdoms battle with more
+  than 300 shots in flight.
+
+### Kingdoms
+
+The pool holds `shots` records instead of 300, and the emitters of hail, flames and waves that shots
+carry grow with it. There is no `explosions`.
 
 ## Full configuration schema
 
@@ -90,6 +97,18 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 This hack takes no shorthand: write `true`, `false` or a parameter map.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `shots` | `int` | shots | `300` to `32767` | - | `300` | `3000` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{shots: 300}` |
 
 ### Every parameter at its default
 

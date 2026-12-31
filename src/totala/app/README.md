@@ -1610,7 +1610,7 @@ at once: the map picker is its own screen.
   counts the
   room's list. Where that place meets a control, More maps…'s rule at the
   button's own size (`place_over_anchor`). Where that still meets a
-  control, as in Total Mayhem's room, whose Random Map stands over Select
+  control, as in a mod's room whose own button stands over Select
   Map and whose player rows start just under it, the free place nearest it
   (`place_nearest_free`), meeting no control; a place that meets nothing
   is kept. The Enhanced Mode switch keeps clear of the button's final
@@ -1670,8 +1670,8 @@ at once: the map picker is its own screen.
   with Gatehouse Keep. At 640x480 and 1280x720 it requires the button as
   large as Select Map, left of the Enhanced Mode switch with room round it,
   with no part of the kit. The button reads "Mutators" and meets no control
-  of the room. With the room's own controls moved where Total Mayhem's GUI
-  puts them, a button over Select Map and Select Map under it, the button
+  of the room. With the room's own controls moved where some mods' GUIs
+  put them, a button over Select Map and Select Map under it, the button
   still meets no control and stays in the room
   (`mutator-room-relaid-<w>x<h>.png`), and it returns beside the switch once
   the controls do. Its text for automation reads "Mutators · off". Y opens the
@@ -1760,8 +1760,8 @@ room holds.
   stamp, reading the room's revision ("Revision 1") or "Off", in the strip
   right of BATTLE ROOM, its right edge the player list's, 8 frame rows over
   the columns' titles, with Mutators left of it. A room a mod lays
-  out afresh may have its own buttons there (Total Mayhem's Random Map and
-  Build Restrictions, or Select Map in rooms laid out like TA Zero's): the
+  out afresh may have its own buttons there (one for a random map and
+  Build Restrictions, or Select Map itself): the
   switch and its label then stand together at the free place nearest the
   strip's, 2 frame pixels clear of every control of the room and of the
   host's Mutators (`place_nearest_free` in
@@ -2870,7 +2870,8 @@ what only the game can do. `report_update_handoff` and
   Reduced, and where flashes overlap covers it with white instead
   (`stacked_share`), so that they pale as the light table's do and leave no
   rim of another colour, while a flash at `FlashStrength::white`, which
-  another game's light is, covers with white by row/32 throughout, each
+  another game's light is, covers with white by row/32 throughout, or by
+  half that at `FlashStrength::white_reduced`, each
   sprite a quad from its cell on the sprite pages (`src/present/gpu-world`, keyed by the frame
   the planner drew from) drawn by premultiplied alpha, at a vertex alpha
   of one half where the planner blends it through the alpha table, so the
@@ -3458,7 +3459,7 @@ what only the game can do. `report_update_handoff` and
   revision (`enhanced_mode_choice`), then this build's version as the main
   menu names it, in square brackets in the notes' gray, as in "Enhanced R1
   [v0.9.4]", so that a screenshot shows which build took it; at the left of
-  that line, the loaded mod's name and version, as in "TA Zero 5b", cut
+  that line, the loaded mod's name and version, as in "Example Mod 5b", cut
   before the mode (`frame_stats_panel::fit_mode_row`). "Timings", over the column names
   "min", "avg" and "max": the frames a second of the last second, with the
   rate the loop keeps; the frame, work, tick, draw and present times'
@@ -6922,8 +6923,8 @@ afresh as large as Select Map and over it, its edges Select Map's,
 missing every control of the room and GET MAP's
 rectangle while that shows. Where no place over Select Map misses them,
 or that place meets the Enhanced Mode switch or its label
-(`room_enhanced_switch_frames`) or leaves the room, as in Total Mayhem's
-room, whose Random Map stands over Select Map, and in TA Zero's, whose
+(`room_enhanced_switch_frames`) or leaves the room, as in a mod's
+room whose own button stands over Select Map, or whose
 Select Map stands at the top of the room, the button takes at least the
 width its word needs (`mutators_switch_width`), its right edge kept, as the
 host's does away from Select Map, and stands at the free place nearest it

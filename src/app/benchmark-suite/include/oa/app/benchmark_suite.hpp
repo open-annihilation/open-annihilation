@@ -243,7 +243,7 @@ struct Summary {
 
 /// One scene's runs and their medians.
 struct SceneResult {
-    Scene scene;                  ///< the scene
+    Scene scene{};                ///< the scene
     bool measured{};              ///< whether any run measured it
     std::string reason;           ///< why none did, when none did
     std::vector<Run> runs;        ///< its runs, in the order they played

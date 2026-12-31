@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `air.off-map-targets` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Aircraft (`air`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |
@@ -17,6 +18,10 @@ Aircraft that fly a little past the edge of the map can be seen, aimed at and hi
 aircraft off the map, and shots are taken away at the edge, so it is safe there.
 
 ![An enemy fighter just past the edge of the map: off, it cannot be seen; on, it shows and can be hit](images/air.off-map-targets.png)
+
+![Kingdoms: a Gryphon flies past the map's left edge over ten Archers. Left, hack off: nothing hits it there and it comes back to attack again. Right, on: the archers shoot it down past the edge](images/air.off-map-targets-kingdoms.gif)
+
+*Kingdoms, a wounded Gryphon that overshoots the map's edge. With the hack off, as in 4.0BB, it is safe there and comes back for another attack; with it on the archers go on hitting it. Of 12 such Gryphons, all 12 were alive after 33 seconds with the hack off and 4 with it on.*
 
 ## Configuration example
 
@@ -59,6 +64,15 @@ Each machine applies the hits of its own players' shots; sight is worked out on 
 - `src/totala/sim/match-runtime/src/off_map_targets.cpp`; `Match::unit_seen` reads the sight, and
   `Match::resolve_projectile_contact` and `Match::detonate_area` the hits.
 - Tests: `match-mod-rules`.
+
+### Kingdoms
+
+The map's cells hold no flyer whose footprint is not wholly on the map, so in 4.0BB nothing sees or
+hits it there. The hack does the same as in Total Annihilation, with these differences:
+
+- A shot past the edge flies on while it is within the margin and above height zero, another
+  player's flyer is within the margin, and the shot pool is less than nine tenths full.
+- The flyer shows to a player who sees the map point nearest to it, taken on the ground.
 
 ## Full configuration schema
 

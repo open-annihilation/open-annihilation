@@ -121,6 +121,18 @@ struct ParseResult {
 /// @param text the whole OTA file
 /// @return the metadata, or the first error and its offset
 [[nodiscard]] ParseResult parse(std::string_view text);
+/// Counts the start positions a Kingdoms battle can seat players at.
+///
+/// A battle gives its seats StartPos1, StartPos2, ... in turn, so the count
+/// ends at the first number that is missing or that lies outside the map.
+/// Names are compared without the case of ASCII letters.
+///
+/// @param map the map's [Map Data]
+/// @param columns the terrain's width in cells
+/// @param rows the terrain's height in cells
+/// @return how many players can start
+[[nodiscard]] uint32_t
+kingdoms_start_positions(const KingdomsMapData& map, uint32_t columns, uint32_t rows);
 /// Picks the multiplayer schema for a player count.
 ///
 /// Types "Network 1" to "Network 4" are considered in order, each scanning

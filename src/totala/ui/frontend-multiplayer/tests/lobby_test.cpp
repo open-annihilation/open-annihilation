@@ -6572,6 +6572,47 @@ void test_recorder_commands_in_the_battle_room() {
         ".report is answered"
     );
 
+    // A version report typed here says this machine's own line and asks the
+    // others; a request from another machine is answered once a second.
+    // Without the rule both are left alone.
+    std::snprintf(
+        host.lobby.recorder.archive.name, sizeof host.lobby.recorder.archive.name, "%s", "Mod.gp3"
+    );
+    host.lobby.recorder.archive.crc = 0x0badcafe;
+    auto ask = raw_event(kRoomGuest, {0x05, 0x00, 0x2b, 0x41, 0x00, 0x04});
+    ask.size = static_cast<uint16_t>(oa::netgame::private_record_bytes);
+    for (const bool rule : {false, true}) {
+        host.lobby.wire_rules.version_reports = rule;
+        host.loopback.sent_count = 0;
+        mp::lobby_say(host.lobby, mp::local_player(host.lobby), ".crcreport");
+        const auto typed = host.sent(oa::netgame::RecordType::chat);
+        const auto text = [&](int32_t at) {
+            return reinterpret_cast<const char*>(host.loopback.sent[at]) + 1;
+        };
+        expect(typed.size() == (rule ? 3U : 1U), "a version report command says and asks");
+        if (rule && typed.size() == 3) {
+            expect(
+                std::strcmp(text(typed[1]), "Host: Program 1, Mod.gp3 BADCAFE") == 0,
+                ".crcreport says this machine's own line"
+            );
+            const uint8_t request[] = {0x05, 0x00, 0x2b, 0x41, 0x00, 0x07, 0x00};
+            expect(
+                std::memcmp(host.loopback.sent[typed[2]], request, sizeof request) == 0,
+                ".crcreport asks the others"
+            );
+        }
+        host.loopback.sent_count = 0;
+        (void)mp::lobby_apply_event(host.lobby, ask);
+        (void)mp::lobby_apply_event(host.lobby, ask);
+        const auto answered = host.sent(oa::netgame::RecordType::chat);
+        expect(answered.size() == (rule ? 1U : 0U), "a version request is answered once a second");
+        if (rule && !answered.empty())
+            expect(
+                std::strcmp(text(answered[0]), "*** Host uses Mod.gp3 CRC=BADCAFE") == 0,
+                "the archive's request names the archive"
+            );
+    }
+
     const auto head = mp::lobby_chat_head(*guest.game);
     const auto hidden = raw_event(kRoomHost, {0x05, 0x00, 0x2b, 0x41, 0x00, 0x01});
     auto event = hidden;

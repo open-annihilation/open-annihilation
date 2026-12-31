@@ -2542,7 +2542,7 @@ class Resolver {
 
     /// Returns the profile the hashes read, when it is not the effective one.
     ///
-    /// Nine keys were added after grammar 1's first release: an empty
+    /// Ten keys were added after grammar 1's first release: an empty
     /// `layout.installation-archives` list mounts nothing, an
     /// `identity.watcher-side-frame` of 2 shows 3.1c's watcher art, an empty
     /// `identity.skirmish-hidden-sides` or `battle-room-hidden-sides` list
@@ -2552,22 +2552,28 @@ class Resolver {
     /// 3.1c does. A `limits.map-side` of 1280 attribute cells is the largest
     /// side the original games ship. A `media.boneyards-entry` of mode `auto`
     /// at x 497 and y 8 shows the Boneyards' way in as the game does unasked.
+    /// A Kingdoms profile's `limits.path-search-budget` of 12000 nodes is
+    /// 4.0BB's; Total Annihilation's profiles have always held theirs.
     /// Each of those is what a profile that never wrote the key does, so the
     /// canonical form leaves each out at that value, and existing profiles
     /// keep both hashes. Any other value stays, and the effective
     /// profile is read as it is, uncopied, when none of the keys is at its
-    /// baseline. The effective profile itself still holds every key.
+    /// baseline. A limit's or hack's late parameter (registry::Parameter::late)
+    /// is left out at its baseline the same way. The effective profile itself
+    /// still holds every key.
     ///
     /// @param effective the effective profile
     /// @return a copy without those keys; nothing when there are none to leave out
-    static std::optional<Value> canonical_source(const Value& effective) {
+    std::optional<Value> canonical_source(const Value& effective) const {
         struct LateKey {
             std::string_view block;
             std::string_view key;
             bool (*at_baseline)(const Value&);
+            /// The only base game whose profiles leave the key out; every game when empty.
+            std::string_view game{};
         };
 
-        static constexpr std::array<LateKey, 9> late_keys{{
+        static constexpr std::array<LateKey, 10> late_keys{{
             {"layout",
              "installation-archives",
              [](const Value& value) {
@@ -2625,6 +2631,17 @@ class Resolver {
                         formats::oamod::integer_value(cells->number, side) &&
                         side == limits::base_map_side;
              }},
+            {"limits",
+             "path-search-budget",
+             [](const Value& value) {
+                 const Value* nodes = find_member(value, "nodes");
+                 int64_t budget = 0;
+                 return value.kind == ValueKind::map && nodes != nullptr &&
+                        nodes->kind == ValueKind::number &&
+                        formats::oamod::integer_value(nodes->number, budget) &&
+                        budget == limits::KingdomsLimits{}.path_search_budget;
+             },
+             kingdoms_base_game_id},
             {"media", "boneyards-entry", [](const Value& value) {
                  const Value* mode = find_member(value, "mode");
                  const Value* x = find_member(value, "x");
@@ -2641,6 +2658,8 @@ class Resolver {
         }};
         std::optional<Value> copy;
         for (const LateKey& late : late_keys) {
+            if (!late.game.empty() && late.game != options_.game)
+                continue;
             const Value* source = copy ? &*copy : &effective;
             const Value* found_block = find_member(*source, late.block);
             if (found_block == nullptr)
@@ -2658,6 +2677,33 @@ class Resolver {
                     kept.push_back(std::move(member));
             }
             block->members = std::move(kept);
+        }
+        for (const std::string_view block : {"limits", "hacks"}) {
+            const Value* entries = find_member(effective, block);
+            if (entries == nullptr)
+                continue;
+            for (const Member& written : entries->members) {
+                const Entry* entry =
+                    find_entry(block == "limits" ? "limits." + written.key : written.key);
+                if (entry == nullptr)
+                    continue;
+                for (const registry::Parameter& parameter : registry::parameters_of(*entry)) {
+                    const Value* value = find_member(written.value, parameter.name);
+                    if (!parameter.late || value == nullptr ||
+                        !values_equal(
+                            *value, registry::literal_value(parameter.value.baseline, rules_)
+                        ))
+                        continue;
+                    if (!copy)
+                        copy = effective;
+                    // A late key may have taken the whole entry out already.
+                    Value* kept = find_member(*find_member(*copy, block), written.key);
+                    if (kept != nullptr)
+                        std::erase_if(kept->members, [&](const Member& member) {
+                            return member.key == parameter.name;
+                        });
+                }
+            }
         }
         return copy;
     }

@@ -304,17 +304,20 @@ uint32_t TickHost::GroundMissions::follow() {
     }
     if (order.phase != 1)
         return ground::mission_invalid;
-    auto* attacker = unit_at(static_cast<int32_t>(guarded->record.last_attacker_id));
+    auto* attacker = host.guard_attacker_counts(*guarded, order)
+                         ? unit_at(static_cast<int32_t>(guarded->record.last_attacker_id))
+                         : nullptr;
     if (attacker && !allied(attacker->record.owner_index, s.record.owner_index) &&
         (events & ground::target_attacked_event)) {
         const auto* masks = host.match.fields(s).target_masks;
         const auto attacker_type = static_cast<uint16_t>(attacker->record.type_index);
         if (!masks || !masks->no_chase.contains(attacker_type)) {
-            if (host.match.issue_attack(s.unit_index, host.slot(*attacker).unit_index, true)) {
+            const auto answer = host.answer_guard_attacker(s, record, *guarded, *attacker);
+            if (answer == GuardAnswer::attacks) {
                 order.wait_events = 0;
                 return ground::retry_later;
             }
-            if (s.record.flags & OA_UNIT_FLAG_FIRE_ORDER_MASK) {
+            if (answer == GuardAnswer::refused && (s.record.flags & OA_UNIT_FLAG_FIRE_ORDER_MASK)) {
                 for (uint8_t slot = 0; slot < OA_UNIT_WEAPON_COUNT; ++slot) {
                     const auto flags = s.record.weapons[slot].flags;
                     const auto* weapon = oa::world_weapon_def(&world(), s.record.weapons[slot].def);

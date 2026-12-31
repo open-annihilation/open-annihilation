@@ -39,6 +39,7 @@
 #include "oa/kingdoms/ui/text/startup.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
+#include "oa/ui/resource_figures.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -190,6 +191,62 @@ void draw_frame_rate_meter(Setup& setup) {
     const MeterOwner owner{setup};
 
     ui::hud::ui_hud_draw_profile_meters(setup.game, setup.console_line.meters, hooks);
+}
+
+/// Draws the mana of the players this one may see at the battlefield's top right:
+/// each one's colour and name over the stored mana, its bar and the income.
+///
+/// @param setup the match
+/// @param kept_rows the rows the panel stays below
+/// @return the rows taken from the top, `kept_rows` when nobody is listed
+int32_t draw_mana_panel(Setup& setup, int32_t kept_rows) {
+    namespace figures = oa::ui::resource_figures;
+    constexpr int32_t edge = 4, bar_rows = 5, amount_width = 48, income_width = 48;
+    constexpr int32_t width = 2 * edge + amount_width + figures::bar_width + income_width;
+    constexpr uint32_t red = 0x40, green = 0x80, blue = 0xff;
+    constexpr uint32_t trough = 0, mana_colour = red << 16 | green << 8 | blue;
+    const auto rows = match_calls::mana_rows(setup);
+    if (rows.empty() || !setup.software)
+        return kept_rows;
+    const MeterOwner owner{setup};
+    int32_t line = 0;
+    measure_meter_text(-1, "0", nullptr, &line);
+    const auto& area = battle_screen_area(setup);
+    const int32_t left = area.x2 + 1 - edge - width;
+    const int32_t top = area.y1 + kept_rows + edge;
+    const int32_t height = static_cast<int32_t>(rows.size()) * 2 * line + 2 * edge;
+    const int32_t shade[4]{0, 0, 0, 144};
+    fill_rectangle(setup.software->frame, left, top, width, height, shade);
+    auto& view = setup.battle;
+    const auto lock = view.hooks.text_lock(&setup);
+    (void)view.hooks.enter(&setup, lock);
+    ui::text::fonts::text_set_active_font(
+        setup.battle_fonts.font_handler(), view.messages.font_slot(&setup)
+    );
+    const auto text = [&](int32_t x, int32_t y, const char* words) {
+        constexpr int32_t selected_font = -1, plain = 0;
+        ui::text::startup::text_draw_glyphs(
+            setup.label_ui, x, y, words, selected_font, plain, view.text
+        );
+    };
+    int32_t y = top + edge;
+    for (const auto& row : rows) {
+        const int32_t amounts = y + line, bar = left + edge + amount_width;
+        const int32_t square = line / 2, middle = amounts + (line - bar_rows) / 2;
+        char words[32];
+        paint_meter(&setup, left + edge, y + (line - square) / 2, square, square, row.colour);
+        text(left + 2 * edge + square, y, row.name.c_str());
+        figures::format_panel_amount(words, sizeof words, row.mana.level);
+        text(left + edge, amounts, words);
+        paint_meter(&setup, bar, middle, figures::bar_width, bar_rows, trough);
+        if (const auto filled = figures::panel_bar_pixels(row.mana.level, row.mana.cap))
+            paint_meter(&setup, bar, middle, filled, bar_rows, mana_colour);
+        figures::format_panel_income(words, sizeof words, row.mana.income, false);
+        text(bar + figures::bar_width + edge, amounts, words);
+        y += 2 * line;
+    }
+    view.hooks.leave(&setup, lock);
+    return kept_rows + edge + height;
 }
 
 /// Samples the match's delivery counters and draws both rates under the battle text lock.
@@ -481,6 +538,7 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     ui::hud::InfoHooks info{};
     info.context = setup.status.hooks.context;
     info.pool = setup.status.hooks.pool;
+    info.allied_orders = setup.view_hacks.allied_unit_display.enabled;
     const auto& selection = setup.panel_selection;
     info.unit = [](void* owner, oa_ref32 link) -> const KingdomsUnit* {
         return match(owner).pieces.hooks.unit_for_ref(owner, link);
@@ -519,6 +577,7 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     info.card.owner = [](void* owner, oa_ref32 ref) -> const KingdomsPlayer* {
         return match(owner).activity.player_from_ref(owner, ref);
     };
+    info.card.level_shown = setup.show_veteran_level;
     info.card.level = [](void* owner, const KingdomsUnit& unit) -> int32_t {
         return match(owner).walk_state.level(unit);
     };
@@ -528,8 +587,10 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
                            game.mouse_y <= area.y2;
     // A stationary pointer can outlive the model under it. The selected
     // builder can also disappear between input events, including at defeat.
-    if (playfield && setup.presenting)
+    if (playfield && setup.presenting) {
         pick_battle_pointer(setup);
+        snap_building_site(setup);
+    }
     // The bottom bar covers the edge of the field. The ground pick clips
     // there without making the bar a place where units can receive orders.
     const bool bar = setup.pointer_received && !playfield && game.mouse_y >= area.y2;
@@ -1052,6 +1113,34 @@ void put_pixel(present::surface::Frame& frame, int x, int y, uint16_t colour) {
     frame.pixels()[static_cast<std::size_t>(y * frame.stride() + x)] = colour;
 }
 
+void draw_small_text(
+    present::surface::Frame& frame, int x, int y, std::string_view text, uint16_t ink
+) {
+    constexpr int advance = 6;
+    int cursor = 0;
+    for (unsigned char one : text) {
+        if (one <= ' ')
+            continue;
+        char letter = static_cast<char>(one);
+        if (letter >= 'a' && letter <= 'z')
+            letter = static_cast<char>(letter - 'a' + 'A');
+        const char* rows = badge_glyph(letter);
+        const int left = x + cursor * advance;
+        ++cursor;
+        if (rows == nullptr) {
+            // A letter without a picture shows as a block.
+            for (int row = 1; row < 6; ++row)
+                for (int col = 1; col < 4; ++col)
+                    put_pixel(frame, left + col, y + row, ink);
+            continue;
+        }
+        for (int row = 0; row < 7; ++row)
+            for (int col = 0; col < 5; ++col)
+                if (rows[row * 5 + col] == '#')
+                    put_pixel(frame, left + col, y + row, ink);
+    }
+}
+
 /// The order a panel button gives, when that button has one.
 std::string_view button_action(const std::string& name) {
     if (same_name(name, "ATTACK"))
@@ -1134,28 +1223,7 @@ void paint_badge(
     for (int row = 0; row < badge_h; ++row)
         for (int col = 0; col < badge_w; ++col)
             put_pixel(frame, x + col, y + row, plate);
-    int cursor = 0;
-    for (unsigned char one : label) {
-        if (one <= ' ')
-            continue;
-        char letter = static_cast<char>(one);
-        if (letter >= 'a' && letter <= 'z')
-            letter = static_cast<char>(letter - 'a' + 'A');
-        const char* rows = badge_glyph(letter);
-        const int origin_x = x + 1 + cursor * 6;
-        const int origin_y = y + 1;
-        ++cursor;
-        if (rows == nullptr) {
-            for (int row = 1; row < 6; ++row)
-                for (int col = 1; col < 4; ++col)
-                    put_pixel(frame, origin_x + col, origin_y + row, ink);
-            continue;
-        }
-        for (int row = 0; row < 7; ++row)
-            for (int col = 0; col < 5; ++col)
-                if (rows[row * 5 + col] == '#')
-                    put_pixel(frame, origin_x + col, origin_y + row, ink);
-    }
+    draw_small_text(frame, x + 1, y + 1, label, ink);
 }
 
 bool order_button(formats::gui::Kind kind) {
@@ -1397,6 +1465,7 @@ std::string draw_battle_panels(
             return drawn.problem;
     }
     setup.battle_controls->draw_cards(frame);
+    draw_factory_controls(setup, root, frame);
     if (setup.show_keys_on_buttons)
         paint_key_badges(setup, root, frame);
     if (sheet.open) {
@@ -1416,7 +1485,7 @@ std::string draw_battle_panels(
         !problem.empty())
         return problem;
     // Every dialog of the battle lies over the performance statistics.
-    draw_frame_stats(setup, top_readout_rows(setup));
+    draw_frame_stats(setup, draw_mana_panel(setup, top_readout_rows(setup)));
     present::core::PictureRect word{};
     const auto draw_centred = [&](const std::string& file) {
         root.children.clear();

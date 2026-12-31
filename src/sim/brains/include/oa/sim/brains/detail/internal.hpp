@@ -33,6 +33,7 @@ namespace oa::sim::brains {
 namespace script_host = oa::data::script_host;
 
 struct CallLog;
+struct LogEntry;
 
 /// Most bytes of an entry path, not counting the terminating NUL.
 inline constexpr std::size_t path_bytes = 256;
@@ -299,6 +300,11 @@ struct Seat {
     uint32_t debug_pauses{};
     /// `brain.debug.pause` calls this tick's log left out past `debug_pauses_per_turn`.
     uint32_t debug_pauses_dropped{};
+    /// Where a tool seat's log and printed lines go. A match keeps its own.
+    LogHooks tool_log{};
+    PrintHooks tool_prints{};
+    /// The tick a tool seat's turn runs at.
+    uint32_t tool_tick{};
     /// Defined with the load so `NetworkSet` can stay incomplete here.
     Seat();
     /// Releases the event buffers, the log text and the shadow body. The
@@ -433,6 +439,30 @@ bool deliver_turn(void* context, match_runtime::Match& match, uint8_t player);
 /// @param seat the seat
 void note_prints(Seat& seat);
 
+/// Calls the seat's `save` and takes the plain data it returns.
+///
+/// Printed lines are drained after a call that worked. A failure is left to
+/// the caller, printed lines and all.
+///
+/// @param seat the seat; it must hold a sandbox
+/// @param hooks takes the bytes, when there are any
+/// @param[out] error set when the result is `failed`
+/// @return what came of it
+[[nodiscard]] SaveOutcome
+save_seat(Seat& seat, const SaveHooks& hooks, script_host::ScriptError& error);
+
+/// The seat's orders over the match, as tools read them.
+///
+/// @param seat the seat
+/// @return the counts
+[[nodiscard]] SeatOrders orders_of(const Seat& seat) noexcept;
+
+/// What the seat's brain owes.
+///
+/// @param seat the seat
+/// @return the debts and counts; all zero with no sandbox
+[[nodiscard]] SeatDebt debt_of(const Seat& seat) noexcept;
+
 /// Reports a turn cut short: drains printed lines, then calls `cut`.
 ///
 /// @param seat the seat
@@ -557,6 +587,21 @@ void log_own_float(Seat& seat, uint64_t bits) noexcept;
 /// @param numbers the numeric arguments; null when `count` is 0
 /// @param count how many numbers
 void log_order(Seat& seat, const char* name, const int64_t* numbers, uint32_t count) noexcept;
+
+/// Writes one call as the shadow's call log writes it, when a tick is open.
+///
+/// @param seat the seat
+/// @param entry the call
+void log_entry(Seat& seat, const LogEntry& entry) noexcept;
+
+/// Writes an order a game plays itself, when a tick is open.
+///
+/// An order the call log knows is written as that log writes it. Any other
+/// is `order <name>`, the unit, and its point, its target or its value.
+///
+/// @param seat the seat
+/// @param order the order as the game was asked it
+void log_played_order(Seat& seat, const PlayedOrder& order) noexcept;
 
 /// Writes a standing `stance` line, overlaying one field on the unit's flags.
 ///

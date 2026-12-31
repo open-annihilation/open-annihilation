@@ -8,6 +8,7 @@
 #include "oa/sim/ground_orders/goals.hpp"
 #include "oa/sim/match_runtime/command.hpp"
 #include "oa/sim/match_runtime/construction_orders.hpp"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -2191,8 +2192,16 @@ void factory_repeat_and_pause() {
         std::array<sim::match_runtime::Match::OrderRecordView, 8> records{};
         const auto count = f.match->queue_records(id, false, records.data(), records.size());
         CHECK(count == 3);
-        CHECK((records[2].command_flags & sim::match_runtime::command_queue_tail) != 0);
+        // The mark stays where the player's own queue ended, so a unit queued
+        // next goes ahead of the repeated one.
+        CHECK((records[1].command_flags & sim::match_runtime::command_queue_tail) != 0);
+        CHECK((records[2].command_flags & sim::match_runtime::command_queue_tail) == 0);
     }
+    f.match->queue_factory_build(id, factory_type, 1);
+    CHECK(
+        (builds() ==
+         std::vector<Entry>{{tank_type, 0}, {builder_type, 1}, {factory_type, 1}, {tank_type, 1}})
+    );
     f.match->stop_orders(id);
 
     // The last build entry is the same unit, so its count gains one.

@@ -279,4 +279,34 @@ uint32_t filter_box_selection(World& world, const ShortcutSets& sets, DragFilter
     return left;
 }
 
+uint32_t keep_unfinished_alone(World& world, uint16_t chosen) noexcept {
+    const Player* player = local_player(world);
+    if (player == nullptr)
+        return 0;
+    uint32_t count = 0;
+    Unit* first = world_player_units(&world, player, &count);
+    const auto selected = [](const Unit& unit) {
+        return unit.type_index != 0 && (unit.flags & OA_UNIT_FLAG_SELECTED) != 0;
+    };
+    const Unit* kept = nullptr;
+    bool any_finished = false;
+    for (uint32_t index = 0; index < count; ++index) {
+        const Unit& unit = first[index];
+        if (!selected(unit))
+            continue;
+        any_finished = any_finished || finished(unit);
+        if (kept == nullptr || unit.id == chosen)
+            kept = &unit;
+    }
+    uint32_t dropped = 0;
+    for (uint32_t index = 0; index < count; ++index) {
+        Unit& unit = first[index];
+        if (!selected(unit) || finished(unit) || (!any_finished && &unit == kept))
+            continue;
+        unit.flags &= ~OA_UNIT_FLAG_SELECTED;
+        ++dropped;
+    }
+    return dropped;
+}
+
 } // namespace oa::sim::selection

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Clones a unit or a weapon onto a new name. The unit keeps the source model
-// by an explicit Objectname and the layer serves the source script, picture
-// and build pages under the new name. A weapon takes the lowest free id from
+// by an explicit Objectname and the layer serves the source script, picture,
+// build picture and build pages under the new name. A weapon takes the lowest free id from
 // 1 to one less than the weapon-types limit. Download entries are not copied.
 // Download-linked button art
 // (anims/<unit>_gadget.gaf) is not copied: its sequences are named after the
@@ -692,37 +692,24 @@ bool collect_unit_copies(
 ) {
     const std::string pictures = folder_of(self, defs::DataDirectory::unitpics);
     const std::string pages = folder_of(self, defs::DataDirectory::guis);
-    const std::string source_script = join_path("scripts", std::string(source) + ".COB");
-    const std::string new_script = join_path("scripts", std::string(name) + ".COB");
-    if (!take_copy(
-            units,
-            self,
-            source,
-            name,
-            new_script,
-            source_script,
-            lookup_bytes(self, source_script),
-            may_exist,
-            pending,
-            error
-        ) &&
-        !error.empty())
-        return false;
-    const std::string source_pic = join_path(pictures, std::string(source) + ".PCX");
-    const std::string new_pic = join_path(pictures, std::string(name) + ".PCX");
-    if (!take_copy(
-            units,
-            self,
-            source,
-            name,
-            new_pic,
-            source_pic,
-            lookup_bytes(self, source_pic),
-            may_exist,
-            pending,
-            error
-        ) &&
-        !error.empty())
+    const auto copy = [&](std::string_view folder, std::string_view ending) {
+        const std::string from = join_path(folder, std::string(source) + std::string(ending));
+        return take_copy(
+                   units,
+                   self,
+                   source,
+                   name,
+                   join_path(folder, std::string(name) + std::string(ending)),
+                   from,
+                   lookup_bytes(self, from),
+                   may_exist,
+                   pending,
+                   error
+               ) ||
+               error.empty();
+    };
+    // The last is Kingdoms' build picture.
+    if (!copy("scripts", ".COB") || !copy(pictures, ".PCX") || !copy("anims/buildpic", ".jpg"))
         return false;
 
     std::vector<std::string> served_pages;
@@ -755,21 +742,7 @@ bool collect_unit_copies(
         }
     }
     for (const std::string& page : served_pages) {
-        const std::string source_gaf = join_path("anims", std::string(source) + page + ".GAF");
-        const std::string new_gaf = join_path("anims", std::string(name) + page + ".GAF");
-        if (!take_copy(
-                units,
-                self,
-                source,
-                name,
-                new_gaf,
-                source_gaf,
-                lookup_bytes(self, source_gaf),
-                may_exist,
-                pending,
-                error
-            ) &&
-            !error.empty())
+        if (!copy("anims", page + ".GAF"))
             return false;
     }
     return true;

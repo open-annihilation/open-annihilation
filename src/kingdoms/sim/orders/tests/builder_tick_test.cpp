@@ -1423,6 +1423,50 @@ void check_roster_change() {
     OA_CHECK(seed == 16807);
 }
 
+// Three units ready against a drawn budget of one leave at once, or wait for the wave the
+// rules ask for. A monarch that rests gets no building order.
+void check_rules() {
+    for (const int32_t wave : {0, 3, 4}) {
+        reset();
+        auto& self = active->placed[2];
+        self.state.values[1] = 2;
+        self.state.values[5] = 1;
+        self.state.values[6] = self.state.values[7] = 100;
+        KingdomsUnit units[]{living(), living(), living()};
+        for (int i = 0; i < 3; ++i) {
+            units[i].flags |= k_armed;
+            units[i].motion = 1;
+            self.storage[i] = &units[i];
+        }
+        self.resize(3);
+        active->definitions[0].max_damage = 4;
+        active->hooks.wave_size = wave;
+        uint32_t seed = 1;
+        sim_tick_builder(self.builder, *game, seed, {}, active->hooks);
+        const auto left = std::count_if(active->calls.begin(), active->calls.end(), [](auto& call) {
+            return call.action == Action::open;
+        });
+        OA_CHECK(left == (wave == 4 ? 0 : 1));
+    }
+    for (const bool rests : {false, true}) {
+        reset();
+        auto& self = active->placed[2];
+        self.state.values[5] = self.state.values[6] = self.state.values[7] = 100;
+        KingdomsUnit monarch = living();
+        monarch.motion = 1;
+        self.storage[0] = &monarch;
+        self.resize(1);
+        active->definitions[0].max_damage = 4;
+        active->definitions[0].build_list_a = 1;
+        active->definitions[0].capability_flags = OA_KINGDOMS_CAP_COMMANDER;
+        if (rests)
+            active->hooks.monarch_rests = [](void*, uint8_t) { return true; };
+        uint32_t seed = 1;
+        sim_tick_builder(self.builder, *game, seed, {}, active->hooks);
+        OA_CHECK(active->calls.size() == (rests ? 0u : 1u));
+    }
+}
+
 void check_paths() {
     KingdomsUnit units[16]{};
     // walk
@@ -1782,6 +1826,7 @@ int main() {
     check_empty();
     check_paths();
     check_roster_change();
+    check_rules();
     oa::test::expect_abort("list full: builder_units\n", overflow_take);
     oa::test::expect_abort("invalid builder slot index\n", [] {
         reset();

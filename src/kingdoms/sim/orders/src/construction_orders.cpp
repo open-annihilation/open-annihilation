@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <limits>
 
 namespace oa::kingdoms::sim::orders {
 using oa::base::game_math::wrap_sub;
@@ -239,6 +240,17 @@ void clear_weapon(ConstructionEnv& env, KingdomsUnit& unit) {
     need(env.hooks.clear_weapon, "clear weapon")(env.hooks.context, unit, weapon_slot);
 }
 
+using BusyWork = oa::data::match_rules::OrdersWeaponsFreeWhileBusyStates;
+
+/// Holds the weapons while the unit works, or lets them choose their own targets when
+/// orders.weapons-free-while-busy names the work.
+void hold_weapons(ConstructionEnv& env, KingdomsUnit& unit, BusyWork work) {
+    if (env.rules.rules().orders.weapons_free_while_busy.states.contains(work))
+        need(env.hooks.free_weapon, "free weapon")(env.hooks.context, unit, weapon_slot);
+    else
+        clear_weapon(env, unit);
+}
+
 void rebind(ConstructionEnv& env, KingdomsOrder& order, KingdomsUnit* placed) {
     need(env.hooks.rebind, "rebind")(env.hooks.context, order, placed);
 }
@@ -388,9 +400,18 @@ int32_t failed_placement(ConstructionEnv& env, KingdomsUnit& unit, const Kingdom
 }
 
 int32_t build_blocked(ConstructionEnv& env, KingdomsUnit& unit, KingdomsOrder& order) {
+    const auto& kickout = env.rules.rules().orders.build_site_kickout;
+    if (kickout.enabled && kickout.kickout) {
+        const KingdomsUnitDef& built = definition_at(env, order.count);
+        const Cells cells =
+            cells_of(order.pos_x, order.pos_z, built.footprint_x, built.footprint_z);
+        need(env.hooks.clear_site, "clear site")(
+            env.hooks.context, unit, built, pack_words(cells.x, cells.z)
+        );
+    }
     if (order.limit == limit_wait_at)
         chatter(env, unit, "UNITCHATTER_WAITFORTARGETTOCLEAR");
-    else if (order.limit > limit_give_up) {
+    else if (order.limit > (kickout.enabled ? kickout.retry_limit : limit_give_up)) {
         chatter(env, unit, "UNITCHATTER_TARGETBLOCKED");
         return 8;
     }
@@ -457,7 +478,7 @@ int32_t build_state_1(
             order.limit = static_cast<int32_t>(static_cast<uint32_t>(order.limit) + limit_reject);
         return build_blocked(env, unit, order);
     }
-    clear_weapon(env, unit);
+    hold_weapons(env, unit, BusyWork::nanolathe);
     if (poor_pool(env, unit, &built))
         return 8;
     auto position = position_of(order);
@@ -549,7 +570,7 @@ int32_t mobile_state_1(
     clear_bound(env, order, footprint_probe);
     if (matches_zero(target.build_remaining))
         return 5;
-    clear_weapon(env, unit);
+    hold_weapons(env, unit, BusyWork::help_build);
     if (face_target(env, unit, order, {target.pos_x, target.pos_y, target.pos_z}))
         order.state = 1;
     return 1;
@@ -879,7 +900,7 @@ int32_t repair_state_2(
             return 4;
         }
         clear_bound(env, order, footprint_probe);
-        clear_weapon(env, unit);
+        hold_weapons(env, unit, BusyWork::repair);
         if (face_target(env, unit, order, {target.pos_x, target.pos_y, target.pos_z}))
             order.state = 2;
         return 1;
@@ -1012,6 +1033,42 @@ void sim_finish_construction(
         need(calls.send_complete, "send build complete")(calls.context, *builder, *target);
 }
 
+namespace {
+
+/// Sends a healing hit of whole points and keeps what is left of one, both from 1/65536.
+void heal_by(
+    KingdomsUnit& source, KingdomsUnit& target, int32_t points, const BuildTransitions& transitions
+) {
+    constexpr int32_t healing = 12;
+    const auto total =
+        static_cast<uint32_t>(points) + (static_cast<uint32_t>(target.health_extra) << 8);
+    const auto whole = static_cast<int16_t>(static_cast<uint16_t>(total >> 16));
+    need(transitions.damage, "healing hit")(transitions.context, source, target, whole, healing, 0);
+    target.health_extra = static_cast<uint8_t>(total >> 8);
+}
+
+/// What one step heals once the hacks have had their say, in 1/65536 of a hit point.
+int32_t ruled_heal(int32_t points, bool charged, const oa::data::match_rules::RepairRules& rules) {
+    using oa::data::match_rules::RepairRateMode;
+    constexpr int32_t one = 1 << 16;
+    constexpr int64_t most = std::numeric_limits<int32_t>::max();
+    if (points <= 0)
+        return points;
+    if (rules.rate.enabled && rules.rate.mode == RepairRateMode::clamp_max_1)
+        points = std::min(points, one);
+    if (rules.rate.enabled && rules.rate.mode == RepairRateMode::clamp_min_1)
+        points = std::max(points, one);
+    if (rules.speed.enabled && charged)
+        points = static_cast<int32_t>(std::min(int64_t{points} * rules.speed.multiplier, most));
+    return points;
+}
+
+} // namespace
+
+void sim_restore_health(KingdomsUnit& unit, int32_t points, const BuildTransitions& transitions) {
+    heal_by(unit, unit, points, transitions);
+}
+
 int32_t sim_apply_scaled_repair(
     KingdomsUnit& builder,
     KingdomsUnit& target,
@@ -1019,7 +1076,8 @@ int32_t sim_apply_scaled_repair(
     uint8_t charge,
     const KingdomsUnitDef& type,
     KingdomsPlayerPool* pool,
-    const BuildTransitions& transitions
+    const BuildTransitions& transitions,
+    const oa::data::match_rules::RepairRules& rules
 ) {
     if (static_cast<uint32_t>(static_cast<int32_t>(target.health)) >= type.max_damage)
         return 0;
@@ -1029,15 +1087,8 @@ int32_t sim_apply_scaled_repair(
         const double change = static_cast<double>(seat.ratio) * amount * type.build_rate;
         work = charge_work<double>(amount, change, type, seat);
     }
-    constexpr int32_t healing = 12;
     const auto scaled = game_math::truncate_low32(type.max_damage * work * 65536.0);
-    const auto total =
-        static_cast<uint32_t>(scaled) + (static_cast<uint32_t>(target.health_extra) << 8);
-    const auto whole = static_cast<int16_t>(static_cast<uint16_t>(total >> 16));
-    need(transitions.damage, "healing hit")(
-        transitions.context, builder, target, whole, healing, 0
-    );
-    target.health_extra = static_cast<uint8_t>(total >> 8);
+    heal_by(builder, target, ruled_heal(scaled, charge != 0, rules), transitions);
     return 1;
 }
 
@@ -1154,6 +1205,35 @@ void consume_build(KingdomsOrder& order) {
         order.extra = wrap_sub(order.extra, 1);
 }
 
+/// Tells whether the player holds a factory's production (orders.factory-repeat).
+bool factory_paused(const ConstructionEnv& env, const KingdomsUnit& unit) {
+    return env.factories != nullptr && env.factories->paused(unit.slot_index);
+}
+
+/// Keeps a held factory waiting, with the unit it has started as it is.
+int32_t hold_factory(ConstructionEnv& env, KingdomsOrder& order) {
+    sleep_order(env, order, wait_step);
+    order.pieces |= factory_timer;
+    return 2;
+}
+
+/// Queues the unit a repeating factory has just finished once more, as a click on its button does:
+/// the last order for units takes it when it is for the same unit, and a new order goes last
+/// otherwise. An endless run takes none.
+void repeat_build(
+    const ConstructionEnv& env,
+    KingdomsUnit& unit,
+    const KingdomsOrder& order,
+    const FactoryHooks& hooks
+) {
+    if (env.factories == nullptr || !env.factories->repeating(unit.slot_index) ||
+        order.extra >= extra_keep)
+        return;
+    need(hooks.queue_again, "queue a unit again")(
+        hooks.context, unit, order.kind, static_cast<uint32_t>(order.count)
+    );
+}
+
 /// Place a unit at the building's current construction piece.
 int32_t factory_place(
     KingdomsUnit& unit,
@@ -1250,16 +1330,23 @@ int32_t audio_chatter_for_construction(
             set_activity(env, unit, factory_on, 0);
             return 5;
         }
+        if (factory_paused(env, unit))
+            return hold_factory(env, order);
         set_activity(env, unit, factory_on, 1);
         return 1;
     case 1:
         return sim_mark_unless_script_bit(unit, order, factory_timer);
     case placement_step:
+        if (factory_paused(env, unit))
+            return hold_factory(env, order);
         return factory_place(unit, order, env, queue, hooks);
     case 3: {
         auto* subject = target();
         if (!subject)
             return 7;
+        // Another builder may still finish the unit, and it then leaves as usual.
+        if (factory_paused(env, unit) && !matches_zero(subject->build_remaining))
+            return hold_factory(env, order);
         const float amount = worker_amount(definition_of(env, unit));
         if (need(env.hooks.advance_build, "advance build")(
                 env.hooks.context, unit, *subject, amount
@@ -1277,6 +1364,7 @@ int32_t audio_chatter_for_construction(
         set_activity(env, unit, activity_bits, 0);
         need(hooks.complete, "finish construction")(hooks.context, unit, target(), 0);
         rebind(env, order, nullptr);
+        repeat_build(env, unit, order, hooks);
         consume_build(order);
         return 0;
     case retry_placement:

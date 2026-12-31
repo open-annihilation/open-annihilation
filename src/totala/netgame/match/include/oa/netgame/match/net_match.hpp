@@ -13,10 +13,12 @@
 // through ReplicationSim; everything else acts on the canonical World.
 
 #include "oa/base/game_loop.hpp"
+#include "oa/netgame/match/identity_audit.hpp"
 #include "oa/netgame/match/integrity_check.hpp"
 #include "oa/netgame/match/launch.hpp"
+#include "oa/netgame/match/remote_health.hpp"
 #include "oa/netgame/match/session_lobby.hpp"
-#include "oa/netgame/match/vote_reject.hpp"
+#include "oa/netgame/vote_reject.hpp"
 #include "oa/netgame/recorder_session.hpp"
 #include "oa/netgame/replication.hpp"
 #include "oa/netgame/replication/route_batches.hpp"
@@ -206,6 +208,16 @@ struct NetMatchHooks {
         void* context, uint8_t sender_slot, const uint8_t* batch, std::size_t size
     ){};
 
+    /// Hands on a message about the buildings a player has queued
+    /// (ui.allied-build-queues), while this machine's player is in play.
+    /// Null drops it.
+    ///
+    /// @param context NetMatchHooks.context.
+    /// @param sender Player slot of the sender.
+    /// @param record The record, type byte first (oa/netgame/allied_queues.hpp).
+    /// @param size Its length in bytes.
+    void (*allied_queue)(void* context, uint8_t sender, const uint8_t* record, std::size_t size){};
+
     /// Hands a chat line to a seat of this machine, a human or a computer
     /// player, as this machine shows it. A broadcast was addressed to every
     /// player. A private-channel record is not handed on. Null hears nothing.
@@ -218,6 +230,19 @@ struct NetMatchHooks {
     /// @param text The line as this machine shows it, NUL-terminated.
     void (*seat_chat)(
         void* context, uint8_t sender, uint8_t addressee, bool broadcast, const char* text
+    ){};
+
+    /// Hears that a player's machine has other units for that player than
+    /// this one (WireRules::identity_digest). It is for the log: the match
+    /// goes on unchanged. Null hears nothing.
+    ///
+    /// @param context NetMatchHooks.context.
+    /// @param own This machine's digest of the player.
+    /// @param received The player's own.
+    /// @param lasting False for the first difference, which records still on
+    ///        their way may explain; true once it has lasted.
+    void (*identity_differs)(
+        void* context, const IdentityDigest& own, const IdentityDigest& received, bool lasting
     ){};
 };
 
@@ -235,7 +260,23 @@ struct RecorderUnitView {
     /// recorder_unit_state_created after its creation record and
     /// recorder_unit_state_empty while the slot holds none.
     uint16_t state{recorder_unit_state_empty};
+    /// Damage less healing the records seen since the unit's creation did it
+    /// (sharing.take-current-health), at least 0.
+    int32_t damage_taken{};
 };
+
+/// Works out the health a taken unit arrives with (sharing.take-current-health).
+///
+/// This machine may show a silent player's unit with less health than it
+/// has, or none when it never saw a full record of it, so the health is the
+/// better of the one shown and the one the damage seen leaves of the type's.
+///
+/// @param shown Unit.health on this machine.
+/// @param maximum The type's health.
+/// @param damage_taken RecorderUnitView::damage_taken.
+/// @return 0, for a unit not to be taken, to the type's health and no more than 32767.
+[[nodiscard]] int16_t
+taken_unit_health(int32_t shown, int32_t maximum, int32_t damage_taken) noexcept;
 
 /// What the complete route batches did in a match (WireRules::route_batches).
 struct RouteBatchStats {
@@ -254,6 +295,19 @@ struct RouteBatchStats {
     uint32_t acks_received{};    ///< acknowledgements of this machine's players' batches received
     RouteBatchApplied applied{}; ///< the other players' batches applied here
 };
+
+/// A record of the running game that came while this machine still loaded.
+struct EarlyRecord {
+    uint32_t from_id{};
+    uint32_t to_id{};
+    std::vector<uint8_t> bytes; ///< type byte first
+};
+
+/// The most records, their bytes in all and the bytes of one that wait for
+/// the end of loading; what is past a limit is dropped.
+inline constexpr std::size_t early_records_max = 4096;
+inline constexpr std::size_t early_records_max_bytes = 512 * 1024;
+inline constexpr std::size_t early_record_max_bytes = 8192;
 
 struct NetMatch {
     NetConnection* connection{};
@@ -283,17 +337,25 @@ struct NetMatch {
     WireRules rules{};
     /// The recorder's session (rules.recorder_protocol), from the battle room.
     RecorderSession recorder{};
-    VoteBoard votes{};                   ///< votes to reject (rules.vote_reject)
-    IntegrityCheckState integrity{};     ///< the integrity check (rules.integrity_check)
-    uint32_t private_records{};          ///< private chat records read
-    uint32_t recorder_records{};         ///< recorder records read
-    uint32_t whiteboard_batches{};       ///< whiteboard batches shown (hooks.whiteboard_marks)
-    uint32_t commander_syncs_applied{};  ///< commander positions taken from a start sync
-    uint32_t commander_syncs_sent{};     ///< start sync records sent
-    uint32_t commander_states_applied{}; ///< commander states taken (rules.commander_state)
-    uint32_t commander_states_sent{};    ///< commander states sent
-    uint16_t commander_state_slots{};    ///< bit n set once local player n's state went out
-    bool sending_copies{};               ///< a broadcast goes out as one copy per machine
+    VoteBoard votes{};                      ///< votes to reject (rules.vote_reject)
+    IntegrityCheckState integrity{};        ///< the integrity check (rules.integrity_check)
+    uint32_t private_records{};             ///< private chat records read
+    uint32_t recorder_records{};            ///< recorder records read
+    uint32_t whiteboard_batches{};          ///< whiteboard batches shown (hooks.whiteboard_marks)
+    uint32_t commander_syncs_applied{};     ///< commander positions taken from a start sync
+    uint32_t commander_syncs_sent{};        ///< start sync records sent
+    uint32_t commander_states_applied{};    ///< commander states taken (rules.commander_state)
+    uint32_t commander_states_sent{};       ///< commander states sent
+    uint16_t commander_state_slots{};       ///< bit n set once local player n's state went out
+    uint16_t commanders_created{};          ///< bit n set once player n's first unit was created
+    std::vector<EarlyRecord> early_records; ///< records waiting for the end of loading, in order
+    std::size_t early_record_bytes{};       ///< the bytes of early_records in all
+    uint32_t early_records_kept{};          ///< records that ever waited
+    IdentityAudit identity{};               ///< the unit identity audit (rules.identity_digest)
+    RemoteHealth remote_health{};           ///< what units show (rules.remote_health)
+    uint32_t remote_health_sent{};          ///< remote health messages sent
+    uint32_t remote_health_applied{};       ///< records taken of those received
+    bool sending_copies{};                  ///< a broadcast goes out as one copy per machine
     /// This machine sends and reads chat as UTF-8: its setup blocks say so
     /// (oa::netgame::announce_unicode_chat) and each machine gets a line in
     /// the form it reads (net_match_say). The app sets it; net_match_begin
@@ -718,6 +780,15 @@ bool net_match_send(
 /// @return The line, without a line end.
 [[nodiscard]] std::string net_match_route_batch_line(const NetMatch* match);
 
+/// Says what the match's unit checks did on this machine, for the log.
+///
+/// The line is "unit checks: commander states S sent A applied, early records E, identity
+/// digests D sent C compared X differing": E records waited for the end of loading.
+///
+/// @param match Running match.
+/// @return The line, without a line end.
+[[nodiscard]] std::string net_match_unit_check_line(const NetMatch* match);
+
 /// Packs and broadcasts this tick's 0x2c record of a local player.
 ///
 /// Under WireRules::route_batches the tick goes out as one complete route
@@ -728,6 +799,12 @@ bool net_match_send(
 /// @param[in,out] match Running match; a packing error is counted in record_errors.
 /// @param player Local player whose units are packed; others are ignored.
 void net_match_send_player_state(NetMatch* match, Player* player) noexcept;
+
+/// Returns the clock the exchange of units' health runs on (NetMatch::remote_health).
+///
+/// @param match Running match.
+/// @return Milliseconds of the transport's clock; 0 without a host.
+[[nodiscard]] uint32_t net_match_wall_ms(const NetMatch* match) noexcept;
 
 /// Sends every local and computer player's lobby block (0x20) and team (0x24) to all players, pushed out at once.
 ///

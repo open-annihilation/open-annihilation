@@ -3,6 +3,7 @@
 
 // Standing, cloak, park, and ground move orders.
 
+#include "oa/data/match_rules/patrol_work.hpp"
 #include "oa/kingdoms/sim/orders/ground_orders.hpp"
 
 #include "oa/base/game_math.hpp"
@@ -11,6 +12,7 @@
 #include "oa/kingdoms/sim/orders/order_reach.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <cstdio>
 #include <cstdlib>
 
@@ -519,6 +521,117 @@ bool credit_accepted(
 void sleep_park(OrderEnv& env, KingdomsOrder& order) noexcept {
     order.pieces = pieces_span;
     sleep_for(env, order, static_cast<int32_t>(draw(env, 10)) + 5);
+}
+
+using oa::data::match_rules::PatrolWork;
+
+/// The share of the pool, in percent, below which mana counts as low without
+/// orders.patrol-reclaim-thresholds.
+constexpr int32_t low_mana_percent = 20;
+
+/// What a patrolling builder looks for: repairs and work to help with, unless
+/// orders.con-patrol-guard-options asks for features to clear.
+PatrolWork patrol_work_of(const OrderEnv& env, const KingdomsUnit& unit) noexcept {
+    const auto& options = env.rules.rules().orders.con_patrol_guard_options;
+    if (!options.enabled)
+        return PatrolWork::assist_only;
+    constexpr uint32_t move_order_shift = 16;
+    return patrol_work(options, (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) >> move_order_shift);
+}
+
+/// Whether a seat's mana is below the share of its pool that counts as low.
+bool mana_low(OrderEnv& env, const KingdomsPlayer& seat) noexcept {
+    const auto* pool = require(env.hooks.pool_of, "pool_of")(env.hooks.context, seat);
+    if (pool == nullptr)
+        return false;
+    const auto& rule = env.rules.rules().orders.patrol_reclaim_thresholds;
+    const int32_t percent = rule.enabled ? rule.mana_percent : low_mana_percent;
+    return static_cast<double>(pool->level) * 100.0 <
+           static_cast<double>(pool->cap) * static_cast<double>(percent);
+}
+
+/// Sends a patrolling builder to clear the nearest feature in its sight.
+///
+/// @return true when it has an order to clear one
+bool clear_in_sight(
+    OrderEnv& env, KingdomsUnit& unit, const KingdomsUnitDef& definition, KingdomsOrder& order
+) noexcept {
+    if ((definition.capability_flags & OA_KINGDOMS_CAP_CAN_RECLAIM) == 0)
+        return false;
+    const int32_t radius = static_cast<int32_t>(definition.sight_distance) << 16;
+    int32_t position[3]{};
+    if (require(env.hooks.find_feature, "find_feature")(
+            env.hooks.context, unit, radius, position
+        ) == 0)
+        return false;
+    constexpr uint32_t clear_command = 12;
+    const uint8_t kind = choose(env, clear_command, unit, nullptr, position, 0);
+    if (kind == 0)
+        return false;
+    OrderSpec spec{};
+    spec.kind = kind;
+    spec.position = position;
+    KingdomsOrder& made = make_order(env, spec);
+    if (made.kind == 0) {
+        reject_new(env, made);
+        return false;
+    }
+    set_marks(made, unit.pos_x, unit.pos_z);
+    queue_new(env, unit, made);
+    order.pieces = 0;
+    order.state = 1;
+    return true;
+}
+
+/// Sends a patrolling builder to repair or help one unit in its sight.
+///
+/// @return the order's result, or nothing when no such unit is in sight
+std::optional<int32_t> help_in_sight(
+    OrderEnv& env, KingdomsUnit& unit, const KingdomsUnitDef& definition, KingdomsOrder& order
+) noexcept {
+    KingdomsPlayer& seat = seat_of(env, unit.seat);
+    NearbyUnitList walked = gather(env);
+    const int32_t radius = static_cast<int32_t>(definition.sight_distance) << 16;
+    const int32_t position[]{unit.pos_x, unit.pos_y, unit.pos_z};
+    require(env.hooks.visit_area, "visit_area")(
+        env.hooks.context, AreaKind::park, seat, unit, radius, position, walked
+    );
+    if (walked.count <= 0)
+        return std::nullopt;
+    const uint32_t index = draw(env, static_cast<uint32_t>(walked.count));
+    if (walked.units == nullptr || index >= static_cast<uint32_t>(walked.count))
+        missing("gathered");
+    KingdomsUnit* picked = walked.units[index];
+    if (picked == nullptr)
+        missing("gathered");
+    if (seat.occupied != 0 && seat.status == 2) {
+        const bool keep = (picked->flags & OA_KINGDOMS_UNIT_ALIVE) != 0 &&
+                          (picked->flags & order_held_bit) == 0 &&
+                          zero_or_nan(picked->build_remaining) &&
+                          (picked->flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0;
+        if (!keep)
+            picked = &unit;
+    }
+    KingdomsPlayer& picked_seat = seat_of(env, picked->seat);
+    if (seat.allied[seat_index(picked_seat)] == 0)
+        return std::nullopt;
+    const uint8_t kind = choose(env, 8, unit, picked, nullptr, 0);
+    if (kind == 0)
+        return std::nullopt;
+    OrderSpec spec{};
+    spec.kind = kind;
+    spec.target = picked;
+    spec.limit = static_cast<int32_t>(definition.sight_distance);
+    KingdomsOrder& made = make_order(env, spec);
+    if (made.kind == 0) {
+        reject_new(env, made);
+        return 8;
+    }
+    set_marks(made, unit.pos_x, unit.pos_z);
+    queue_new(env, unit, made);
+    order.pieces = 0;
+    order.state = 1;
+    return 3;
 }
 
 } // namespace
@@ -1284,55 +1397,19 @@ int32_t sim_order_park(
         sleep_park(env, order);
         return 2;
     }
-    KingdomsPlayer& seat = seat_of(env, unit.seat);
-    NearbyUnitList walked = gather(env);
-    const int32_t radius = static_cast<int32_t>(definition.sight_distance) << 16;
-    const int32_t position[]{unit.pos_x, unit.pos_y, unit.pos_z};
-    require(env.hooks.visit_area, "visit_area")(
-        env.hooks.context, AreaKind::park, seat, unit, radius, position, walked
-    );
-    if (walked.count <= 0) {
-        sleep_park(env, order);
-        return 2;
+    const PatrolWork work = patrol_work_of(env, unit);
+    const KingdomsPlayer& seat = seat_of(env, unit.seat);
+    const bool saving =
+        env.rules.rules().orders.patrol_reclaim_thresholds.enabled && mana_low(env, seat);
+    if (work != PatrolWork::reclaim_only && !saving) {
+        if (const auto helped = help_in_sight(env, unit, definition, order))
+            return *helped;
     }
-    const uint32_t index = draw(env, static_cast<uint32_t>(walked.count));
-    if (walked.units == nullptr || index >= static_cast<uint32_t>(walked.count))
-        missing("gathered");
-    KingdomsUnit* picked = walked.units[index];
-    if (picked == nullptr)
-        missing("gathered");
-    if (seat.occupied != 0 && seat.status == 2) {
-        const bool keep = (picked->flags & OA_KINGDOMS_UNIT_ALIVE) != 0 &&
-                          (picked->flags & order_held_bit) == 0 &&
-                          zero_or_nan(picked->build_remaining) &&
-                          (picked->flags & OA_KINGDOMS_UNIT_STRUCTURE) != 0;
-        if (!keep)
-            picked = &unit;
-    }
-    KingdomsPlayer& picked_seat = seat_of(env, picked->seat);
-    if (seat.allied[seat_index(picked_seat)] == 0) {
-        sleep_park(env, order);
-        return 2;
-    }
-    const uint8_t kind = choose(env, 8, unit, picked, nullptr, 0);
-    if (kind == 0) {
-        sleep_park(env, order);
-        return 2;
-    }
-    OrderSpec spec{};
-    spec.kind = kind;
-    spec.target = picked;
-    spec.limit = static_cast<int32_t>(definition.sight_distance);
-    KingdomsOrder& made = make_order(env, spec);
-    if (made.kind == 0) {
-        reject_new(env, made);
-        return 8;
-    }
-    set_marks(made, unit.pos_x, unit.pos_z);
-    queue_new(env, unit, made);
-    order.pieces = 0;
-    order.state = 1;
-    return 3;
+    if (work != PatrolWork::assist_only && mana_low(env, seat) &&
+        clear_in_sight(env, unit, definition, order))
+        return 3;
+    sleep_park(env, order);
+    return 2;
 }
 
 } // namespace oa::kingdoms::sim::orders

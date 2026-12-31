@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `repair.rate` |
+| Games | Total Annihilation and Kingdoms |
 | Area | Repair (`repair`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | The machine that owns the unit or player concerned. |
@@ -23,6 +24,10 @@ point left over by each step is kept, so slow repairs lose nothing to rounding.
 Off, every builder repairs at the same speed. On, the speed follows the
 builder: the Commander (`WorkerTime` 300) repairs faster than in 3.1c and the
 Construction Kbot (`WorkerTime` 80) slower.
+
+![Kingdoms: a Mage Builder repairs a Pillar of Light from 20 % health for 43 seconds. Left, 4.0BB: the pillar is at 48 %. Right, on: 98 %](images/repair.rate-kingdoms.gif)
+
+*Kingdoms, a Mage Builder repairing a Pillar of Light that starts at 20 % health. After 43 seconds it is at 48 % in 4.0BB and at 98 % with the hack on, where every step gives back at least 1 point.*
 
 ## Configuration example
 
@@ -119,6 +124,14 @@ the match-state digest that machines compare, and a saved game keeps them.
   rule state; `data-match-rules` and `data-mod-profile` check the record and
   the profile parsing.
 
+### Kingdoms
+
+A Kingdoms repair step already gives back its exact part of the unit's health, the fraction
+carried over in the unit, so `exact-remainder` is 4.0BB. The other two bound the health of one
+step, whoever gives it: `clamp-min-1` makes every step worth at least 1, so weak builders mend
+strong buildings faster, and `clamp-max-1` makes it worth at most 1. The mana a step costs does
+not change.
+
 ## Full configuration schema
 
 <!-- BEGIN GENERATED: schema -->
@@ -151,6 +164,20 @@ Adjustable: `fixed`: only the profile sets it.
 ### Shorthand
 
 The hack has one parameter, so a bare value sets `mode`: `repair.rate: exact-remainder` is `repair.rate: {mode: exact-remainder}`.
+
+### In Kingdoms
+
+A profile whose base is `tak-30bb` has these parameters instead:
+
+| Parameter | Type | Unit | Allowed | Length | Baseline (4.0BB) | Default | Adjustable | Scope | Overridden by |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `mode` | `enum` | - | `clamp-max-1`, `clamp-min-1`, `exact-remainder` | - | `exact-remainder` | `clamp-min-1` | `fixed` | `sim` | - |
+
+| Preset | Values |
+| --- | --- |
+| `baseline` | `{mode: exact-remainder}` |
+
+A bare value sets `mode`.
 
 ### Every parameter at its default
 

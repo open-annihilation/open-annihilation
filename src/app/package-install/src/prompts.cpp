@@ -365,12 +365,13 @@ PackagePrompt question_prompt(
     case PlanKind::ask_install:
         made.prompt.title = tr(words.install_title);
         text.push_back(text_of(fill(
-            words.install_question,
+            incoming.missions != 0 ? word("Install the campaign {name} {version} ({n} missions)?")
+                                   : words.install_question,
             {{"name", incoming.name},
              {"endonym", incoming.name},
              {"english", english_of(incoming)},
              {"version", incoming.version},
-             {"n", std::to_string(incoming.maps)}}
+             {"n", std::to_string(incoming.missions != 0 ? incoming.missions : incoming.maps)}}
         )));
         add_cannot_use(made, incoming);
         detail::add_choice(made, install_caption, Answer::alongside, false);

@@ -880,10 +880,12 @@ void check_control_rows() {
         Fixture f;
         const auto input = control_input(c.name);
         f.game->local_seat = input.local;
-        for (size_t i = 0; i < std::size(sides); ++i)
-            std::snprintf(
-                f.game->sides[i].nameprefix, sizeof f.game->sides[i].nameprefix, "%s", sides[i]
-            );
+        for (size_t i = 0; i < std::size(sides); ++i) {
+            auto& side = f.game->sides[i];
+            std::snprintf(side.nameprefix, sizeof side.nameprefix, "%s", sides[i]);
+            // A side that players take has a monarch, so one who watches keeps the logo.
+            std::snprintf(side.commander, sizeof side.commander, "%sKING", sides[i]);
+        }
         for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
             auto& p = f.game->players[i];
             p.player_info = f.bind(&f.info[i]);

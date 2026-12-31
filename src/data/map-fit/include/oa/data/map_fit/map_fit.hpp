@@ -142,6 +142,27 @@ class MapFiles {
     std::string_view id
 );
 
+/// Lists the files a campaign shows, and the file in the pack each is read from.
+///
+/// Every mission's files and the files the missions share, once each. A file
+/// named after its mission is shown under the pack's own name; every other
+/// file keeps its path. The campaign table is not among them, because the
+/// pack does not hold it.
+///
+/// @param manifest the pack's manifest
+/// @return the files, in the manifest's order; none for a pack without a campaign
+[[nodiscard]] std::vector<oa::PackLayerFile>
+campaign_layer_files(const oa::data::map_pack::Manifest& manifest);
+
+/// Reads a campaign's files from its installed folder.
+///
+/// @param folder the pack's folder
+/// @param manifest the pack's manifest
+/// @return the campaign's files; a path that is not in the folder reads as nothing
+[[nodiscard]] std::unique_ptr<MapFiles> folder_campaign_files(
+    const std::filesystem::path& folder, const oa::data::map_pack::Manifest& manifest
+);
+
 /// Reads the files of the store's mounted pack layer.
 ///
 /// `store` must outlive the result. The paths are the layer's own paths.
@@ -305,6 +326,47 @@ struct SectionReferences {
     std::string_view id,
     const oa::data::defs::DataLayout& layout,
     TerrainVersions versions
+);
+
+/// Checks that a Kingdoms battle can start on a map, beyond what check_map asks.
+///
+/// The terrain's sides are at most `most_side` cells, and the map has a start
+/// position inside the terrain for each of the entry's players, StartPos1
+/// onward with none missing. Each break is a Complete failure. A file that
+/// is missing or cannot be read is check_map's to report and adds nothing.
+///
+/// @param files the map's own files
+/// @param map the map's manifest entry
+/// @param id the pack's id, the suffix of the map's name
+/// @param most_side the longest side the game plays, in cells
+/// @return every failure
+[[nodiscard]] Fit check_kingdoms_battle(
+    const MapFiles& files,
+    const oa::data::map_pack::MapEntry& map,
+    std::string_view id,
+    uint32_t most_side
+);
+
+/// Checks a campaign against the game and reports every rule it breaks.
+///
+/// Adds only and New names are asked of the campaign's files together, and
+/// Complete of each mission. What is mounted is not asked: a campaign's layer
+/// also holds the tables of the other installed campaigns. A unit a mission's
+/// map places and the game does not know is no failure: the mission starts
+/// without it, as both games start one.
+///
+/// @param store the game and the mod
+/// @param game the game's feature, weapon and unit names
+/// @param files the campaign's files, from folder_campaign_files or a mounted layer
+/// @param manifest the pack's manifest
+/// @param layout the data layout `game` was collected with
+/// @return every failure; none for a pack without a campaign
+[[nodiscard]] Fit check_campaign(
+    const oa::AssetStore& store,
+    const GameNames& game,
+    const MapFiles& files,
+    const oa::data::map_pack::Manifest& manifest,
+    const oa::data::defs::DataLayout& layout
 );
 
 /// Describes one failure in a sentence a log can print.

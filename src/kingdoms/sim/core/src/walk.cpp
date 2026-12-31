@@ -8,8 +8,11 @@
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/core/combat.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <limits>
+#include <optional>
 
 namespace oa::kingdoms::sim::core {
 namespace walk {
@@ -18,6 +21,8 @@ namespace {
 constexpr int32_t k_shift_key = 0x198;
 constexpr uint32_t k_sample_period = 30;
 constexpr uint32_t k_heal_tick_mask = 7;
+constexpr double k_heal_ticks = k_heal_tick_mask + 1;
+constexpr uint8_t computer_status = 2;
 constexpr int32_t k_whole_percent = 100;
 constexpr int32_t k_saved_cell_cap = 10;
 constexpr uint8_t k_track_full_step = 14;
@@ -38,7 +43,7 @@ constexpr float k_decay_step = 0.03f;
 constexpr float k_sequence_scale = 8.0f;
 
 static_assert(std::bit_cast<uint64_t>(k_thirtieth) == 0x3fa11110f46efd39ull);
-static_assert(std::bit_cast<uint64_t>(k_thirtieth * 8.0) == 0x3fd11110f46efd39ull);
+static_assert(std::bit_cast<uint64_t>(k_thirtieth* k_heal_ticks) == 0x3fd11110f46efd39ull);
 static_assert(std::bit_cast<uint32_t>(k_decay_step) == 0x3cf5c28fu);
 static_assert(k_feature_direct_limit == sim::map::feature_index_limit);
 static_assert(k_feature_continuation == sim::map::feature_continuation);
@@ -63,6 +68,11 @@ T& need_record(RecordKind kind, oa_ref32 slot, const WalkHooks& hooks, const cha
     if (record == nullptr)
         not_implemented(name);
     return *record;
+}
+
+/// The rules of the match's standard hacks, each off unless a profile turns it on.
+const oa::data::match_rules::MatchRules& rules_of(const WalkHooks& hooks) {
+    return hooks.rules != nullptr ? *hooks.rules : oa::data::match_rules::baseline_match_rules;
 }
 
 const KingdomsUnitDef& definition_of(const KingdomsUnit& unit, const WalkHooks& hooks) {
@@ -208,9 +218,11 @@ void copy_scales(KingdomsUnit& unit) {
 }
 
 void scale_work(KingdomsUnit& unit, const WalkHooks& hooks) {
-    const double scale = unit_strength_scale(unit, hooks);
-    unit.attack_work = static_cast<float>(static_cast<double>(unit.attack_work) * scale);
-    unit.armor_work = static_cast<float>(static_cast<double>(unit.armor_work) * scale);
+    const double attack = unit_strength_scale(unit, hooks);
+    const double armor =
+        rules_of(hooks).veterancy.model.enabled ? unit_armor_scale(unit, hooks) : attack;
+    unit.attack_work = static_cast<float>(static_cast<double>(unit.attack_work) * attack);
+    unit.armor_work = static_cast<float>(static_cast<double>(unit.armor_work) * armor);
 }
 
 void visit_adjust(
@@ -313,6 +325,9 @@ void update_pool(
     );
     if (pool.gate > 0.0f)
         income = 0.0f;
+    const auto& multipliers = rules_of(hooks).ai.income_multipliers;
+    if (multipliers.enabled && player.status == computer_status)
+        income = static_cast<float>(income * multipliers.production[0]);
     const double product = static_cast<double>(income) * k_thirtieth;
     pool.level = static_cast<float>(static_cast<double>(pool.level) + product);
     pool.total = pool.total + product;
@@ -385,7 +400,44 @@ void drop_selection(KingdomsUnit& unit, const WalkHooks& hooks) {
         return;
     if (selectable(unit, flags, hooks))
         return;
+    // orders.factory-prequeue keeps a factory selected while it is built.
+    if (hooks.world.rules.rules().orders.factory_prequeue.enabled &&
+        orders::seat_selection::unfinished_factory(unit, definition_of(unit, hooks)))
+        return;
     unit.flags = flags & ~selected_mark;
+}
+
+/// The tick bits that hold a unit's next regeneration back.
+uint32_t heal_tick_mask(
+    const KingdomsUnitDef& def, const oa::data::match_rules::RepairHealtimeSelfHeal& rule
+) {
+    using oa::data::match_rules::RepairHealtimeSelfHealCadence;
+    constexpr uint32_t byte_mask = 0xffu;
+    if (!rule.enabled || rule.cadence != RepairHealtimeSelfHealCadence::healtime_mask)
+        return k_heal_tick_mask;
+    return static_cast<uint32_t>(oa::base::game_math::truncate_low32(def.heal_time)) & byte_mask;
+}
+
+/// Gives a unit its heal time as hit points a second, eight ticks at a time.
+void regenerate_points(
+    const KingdomsGame& game,
+    KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    const oa::data::match_rules::RepairHealPerSecond& rule,
+    const WalkHooks& hooks
+) {
+    if ((game.sim_tick & k_heal_tick_mask) != 0 || !(def.heal_time > 0.0f) || unit.health <= 0)
+        return;
+    // Both the points and the armor are kept in 1/65536.
+    constexpr double whole = 65536.0;
+    const double worth = rule.scaled_by_armour ? def.damage_modifier : whole;
+    const double points = std::min(
+        static_cast<double>(def.heal_time) * (k_thirtieth * k_heal_ticks) * worth,
+        static_cast<double>(std::numeric_limits<int16_t>::max()) * whole
+    );
+    need(hooks.restore_health, "restore_health")(
+        hooks.context, unit, oa::base::game_math::truncate_low32(points)
+    );
 }
 
 void heal_unit(
@@ -402,9 +454,17 @@ void heal_unit(
     const auto health = static_cast<uint32_t>(static_cast<int32_t>(unit.health));
     if (health >= def.max_damage)
         return;
-    if ((game.sim_tick & k_heal_tick_mask) != 0)
+    const auto& repair = rules_of(hooks).repair;
+    if (repair.heal_per_second.enabled) {
+        regenerate_points(game, unit, def, repair.heal_per_second, hooks);
         return;
-    const double amount = static_cast<double>(def.heal_time) * (k_thirtieth * 8.0);
+    }
+    const auto& paced = repair.healtime_self_heal;
+    if ((game.sim_tick & heal_tick_mask(def, paced)) != 0)
+        return;
+    double amount = static_cast<double>(def.heal_time) * (k_thirtieth * k_heal_ticks);
+    if (paced.enabled)
+        amount *= paced.work_multiplier;
     const auto stored = static_cast<float>(amount);
     need(hooks.apply_damage, "apply_damage")(hooks.context, unit, unit, stored, 0);
 }
@@ -595,15 +655,44 @@ movement::UnitLinks motion_links(
     return links;
 }
 
-double unit_strength_scale(const KingdomsUnit& unit, const WalkHooks& hooks) {
+namespace {
+
+/// What a unit's levels are worth: one plus `step` for each level, up to `limit` levels.
+double level_scale(
+    const KingdomsUnit& unit, const WalkHooks& hooks, double step, std::optional<int32_t> limit
+) {
     const KingdomsUnitDef& def = definition_of(unit, hooks);
     if ((def.special_flags & OA_KINGDOMS_SPECIAL_NO_VETERAN) != 0)
         return 1.0;
     if (compares_as_zero(unit.level_override)) {
-        const int32_t level = need(hooks.veteran_level, "veteran_level")(hooks.context, unit);
-        return static_cast<double>(level) * static_cast<double>(hooks.veteran_step) + 1.0;
+        int32_t level = need(hooks.veteran_level, "veteran_level")(hooks.context, unit);
+        if (limit)
+            level = std::min(level, *limit);
+        return static_cast<double>(level) * step + 1.0;
     }
     return static_cast<double>(unit.level_override);
+}
+
+/// A step the hack gives in percent, rounded as the game keeps its own tenth.
+float step_of(int32_t percent) {
+    constexpr float whole = 100.0f;
+    return static_cast<float>(percent) / whole;
+}
+
+} // namespace
+
+double unit_strength_scale(const KingdomsUnit& unit, const WalkHooks& hooks) {
+    const auto& model = rules_of(hooks).veterancy.model;
+    if (!model.enabled)
+        return level_scale(unit, hooks, hooks.veteran_step, std::nullopt);
+    return level_scale(unit, hooks, step_of(model.damage_dealt_per_level), model.damage_dealt_cap);
+}
+
+double unit_armor_scale(const KingdomsUnit& unit, const WalkHooks& hooks) {
+    const auto& model = rules_of(hooks).veterancy.model;
+    if (!model.enabled)
+        return unit_strength_scale(unit, hooks);
+    return level_scale(unit, hooks, step_of(model.damage_taken_per_level), model.damage_taken_cap);
 }
 
 int32_t clear_selected_units(KingdomsGame& game, const WalkHooks& hooks) {

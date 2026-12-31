@@ -413,8 +413,10 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     keep_blast_visits();
     keep_carried_deaths();
     keep_patrol_reclaim_shares();
+    keep_share_threshold_percents();
     keep_factory_repeat();
     keep_unit_rules();
+    keep_group_searches();
     if (!enhanced_features_.empty())
         enhanced_ = std::make_unique<EnhancedState>();
     const bool local_flow = enhanced_ && enhanced_features_.has(Feature::local_flow);

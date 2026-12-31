@@ -4,6 +4,7 @@
 | Fact | Value |
 | --- | --- |
 | Hack id | `intel.nanoframes-give-no-sight` |
+| Games | Total Annihilation |
 | Area | Vision and Radar (`intel`) |
 | Scope | sim: part of the profile hash; every machine must agree |
 | Runs on | Every machine in the game. |

@@ -146,10 +146,25 @@ void submit_local_hit(
     match(owner).shot_env.calls.submit_hit(owner, &builder, subject, amount, kind, heading);
 }
 
+/// Holds the training a building was asked for while it was built (orders.factory-prequeue) until its
+/// script has started. The script looks for the end of the building ten times a second and then
+/// sets the yard closed, so an order that opened the yard before would wait for it forever.
+static void hold_early_orders(Setup& state, KingdomsUnit& building) {
+    constexpr int32_t settle_ticks = 10;
+    if ((building.flags & OA_KINGDOMS_UNIT_STRUCTURE) == 0 || building.build_remaining != 0.0F)
+        return;
+    const auto train = state.labels.find("BuildingBuild");
+    if (auto* first = sim::orders::sim_find_piece(building, train, state.pieces))
+        sleep_order(&state, *first, settle_ticks);
+}
+
 void complete_product(void* owner, KingdomsUnit* builder, KingdomsUnit* subject, int32_t mode) {
+    auto& state = match(owner);
     sim::orders::ConstructionEnv completion{};
-    bind_build_completion(match(owner), completion.hooks);
+    bind_build_completion(state, completion.hooks);
     sim::orders::sim_finish_construction(builder, subject, mode, completion);
+    if (subject && state.mod_rules.orders.factory_prequeue.enabled)
+        hold_early_orders(state, *subject);
 }
 
 int32_t advance_construction(void* owner, KingdomsUnit& worker, KingdomsUnit& target, float work) {

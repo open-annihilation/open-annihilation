@@ -274,7 +274,9 @@ struct UnitTransferRecord {
     // the float Unit.build_remaining truncated toward zero, and back:
     // an unfinished unit given away arrives finished (quirk, as in 3.1c)
     int32_t build_remaining{};
-    int32_t health{};        // low 16 bits -> Unit.health
+    // low 16 bits -> Unit.health; the high 16 the sign, or the settings the
+    // unit keeps (transferred_settings)
+    int32_t health{};
     uint32_t bank_heading{}; // -> Unit.bank and Unit.heading
     uint16_t pitch{};        // -> Unit.pitch
     // the three weapons' UnitWeapon.stockpile when the first weapon's

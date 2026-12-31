@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "match_models.hpp"
 #include "oa/app/match_console.hpp"
 #include "oa/present/world_renderer/world_overlays.hpp"
@@ -59,7 +61,7 @@ void Runtime::draw_live_overlays() {
         }
     }
     // What the brains of a Brain Lab match draw, under its panels.
-    if (brain_lab_drawing_shown()) {
+    if (brain_lab().drawing_shown()) {
         oa::present::world_renderer::Surface surface{
             match_world_cpu_.width, match_world_cpu_.height, std::move(match_world_cpu_.rgb)
         };

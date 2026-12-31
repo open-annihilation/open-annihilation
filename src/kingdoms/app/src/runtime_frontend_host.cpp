@@ -76,6 +76,7 @@ void open_darien_atlas(Runtime& runtime) {
 bool open_main_menu(Runtime& runtime, bool earlier) {
     runtime.story.reset();
     drop_battle(runtime);
+    close_campaign_packs(runtime);
     runtime.covered_menu.reset();
     runtime.script.earlier_menu = earlier;
     runtime.destination = menu::Destination::none;
@@ -129,7 +130,11 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     // The intro plays once in a run, before the first adventure and not after a battle.
     const auto played = runtime.panels ? runtime.panels->played : 0;
     runtime.panels = std::make_unique<MenuPanels>(
-        *runtime.store, runtime.options, runtime.services, runtime.sound.get()
+        *runtime.store,
+        runtime.options,
+        runtime.services,
+        runtime.profile.get(),
+        runtime.sound.get()
     );
     runtime.panels->played = played;
     runtime.sound->prepare_menu();

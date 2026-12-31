@@ -106,10 +106,10 @@ UnitHost::UnitHost(KingdomsUnit& unit, HostServices services) noexcept
     : unit_(unit), services_(services) {
 }
 
-HostModel UnitHost::model(uint32_t piece) const {
+std::optional<HostModel> UnitHost::model(uint32_t piece) const {
     auto result = require(services_.model, "unit model")(services_.context, unit_.script_machine);
     if (piece >= result.pieces.size())
-        not_implemented("unit model piece");
+        return std::nullopt;
     return result;
 }
 
@@ -148,44 +148,53 @@ vm::MachineHooks UnitHost::hooks() noexcept {
 }
 
 int32_t UnitHost::piece_position(uint32_t piece, uint32_t axis) const {
-    return values::cob_read_static_var({model(piece).pieces}, piece, axis);
+    const auto live = model(piece);
+    return live ? values::cob_read_static_var({live->pieces}, piece, axis) : 0;
 }
 
 int32_t UnitHost::piece_angle(uint32_t piece, uint32_t axis) const {
-    return values::cob_read_script_short({model(piece).pieces}, piece, axis);
+    const auto live = model(piece);
+    return live ? values::cob_read_script_short({live->pieces}, piece, axis) : 0;
 }
 
 uint32_t UnitHost::piece_visible(uint32_t piece) const {
-    return cob_script_bit0(model(piece).pieces[piece]);
+    const auto live = model(piece);
+    return live ? cob_script_bit0(live->pieces[piece]) : 0;
 }
 
 uint32_t UnitHost::piece_cached(uint32_t piece) const {
-    return cob_script_bit1(model(piece).pieces[piece]);
+    const auto live = model(piece);
+    return live ? cob_script_bit1(live->pieces[piece]) : 0;
 }
 
 uint32_t UnitHost::piece_shaded(uint32_t piece) const {
-    return cob_script_bit2(model(piece).pieces[piece]);
+    const auto live = model(piece);
+    return live ? cob_script_bit2(live->pieces[piece]) : 0;
 }
 
 void UnitHost::set_piece_position(uint32_t piece, uint32_t axis, int32_t value) {
-    auto live = model(piece);
-    values::cob_write_static_var(live.object, live.pieces, piece, axis, value);
+    if (const auto live = model(piece))
+        values::cob_write_static_var(live->object, live->pieces, piece, axis, value);
 }
 
 void UnitHost::set_piece_angle(uint32_t piece, uint32_t axis, uint32_t value) {
-    cob_write_script_short(model(piece), piece, axis, value);
+    if (const auto live = model(piece))
+        cob_write_script_short(*live, piece, axis, value);
 }
 
 void UnitHost::set_piece_visible(uint32_t piece, uint32_t value) {
-    cob_write_script_bit0(model(piece), piece, value);
+    if (const auto live = model(piece))
+        cob_write_script_bit0(*live, piece, value);
 }
 
 void UnitHost::set_piece_cached(uint32_t piece, uint32_t value) {
-    cob_set_script_bit1(model(piece), piece, value);
+    if (const auto live = model(piece))
+        cob_set_script_bit1(*live, piece, value);
 }
 
 void UnitHost::set_piece_shaded(uint32_t piece, uint32_t value) {
-    cob_set_script_bit2(model(piece), piece, value);
+    if (const auto live = model(piece))
+        cob_set_script_bit2(*live, piece, value);
 }
 
 void UnitHost::dont_shadow(uint32_t piece) {
@@ -193,20 +202,21 @@ void UnitHost::dont_shadow(uint32_t piece) {
 }
 
 void UnitHost::set_shadow(uint32_t piece, uint32_t value) {
-    auto live = require(services_.model, "unit model")(services_.context, unit_.script_machine);
-    if (piece < live.pieces.size())
-        cob_set_script_bit3(live, piece, value);
+    if (const auto live = model(piece))
+        cob_set_script_bit3(*live, piece, value);
 }
 
 void UnitHost::ignored_piece_op(uint32_t, uint32_t, uint32_t) {
 }
 
 void UnitHost::emit_sfx(uint32_t piece, int32_t effect) {
-    require(services_.emit, "script effect")(services_.context, unit_, piece, effect);
+    if (model(piece))
+        require(services_.emit, "script effect")(services_.context, unit_, piece, effect);
 }
 
 void UnitHost::explode(uint32_t piece, int32_t flags) {
-    require(services_.explode, "script explosion")(services_.context, unit_, piece, flags);
+    if (model(piece))
+        require(services_.explode, "script explosion")(services_.context, unit_, piece, flags);
 }
 
 int32_t
@@ -225,10 +235,12 @@ void UnitHost::set_unit_value(int32_t selector, int32_t value) {
     values::cob_set_unit_value(match, unit_, selector, value);
 }
 
-void UnitHost::attach_unit(int32_t, int32_t, int32_t) {
+void UnitHost::attach_unit(int32_t slot, int32_t piece, int32_t mode) {
+    require(services_.attach, "script attach")(services_.context, unit_, slot, piece, mode);
 }
 
-void UnitHost::drop_unit(int32_t) {
+void UnitHost::drop_unit(int32_t slot) {
+    require(services_.drop, "script drop")(services_.context, unit_, slot);
 }
 
 uint32_t UnitHost::is_carrying_unit(uint32_t slot) {

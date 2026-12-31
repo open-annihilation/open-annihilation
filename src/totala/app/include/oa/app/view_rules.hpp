@@ -13,6 +13,7 @@
 #include "oa/sim/match_runtime.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/frontend_state/initialization.hpp"
+#include "oa/ui/placement_tools/placement_tools.hpp"
 
 #include <array>
 #include <cstdint>
@@ -43,18 +44,8 @@ match_display_rules(const data::mod_profile::UiRules& ui) noexcept;
     const data::mod_profile::UiRules& ui, std::array<std::array<uint8_t, 16>, 10>& ramps
 ) noexcept;
 
-/// Returns how strongly explosions' flashes are drawn: the lower of the
-/// player's Explosion flash setting and the level a profile's display rules
-/// design them at (ui.explosion-flash), so that a player can always reduce
-/// the flash or turn it off whatever the mod asks, and a mod can reduce it
-/// but never draw it above the player's choice.
-///
-/// @param ui the profile's display rules; 3.1c's full flash without the hack
-/// @param player the player's Explosion flash setting
-/// @return the level drawn
-[[nodiscard]] oa::ui::engine_settings::ExplosionFlash explosion_flash_drawn(
-    const data::mod_profile::UiRules& ui, oa::ui::engine_settings::ExplosionFlash player
-) noexcept;
+/// How strongly explosions' flashes are drawn under ui.explosion-flash.
+using oa::ui::engine_settings::explosion_flash_drawn;
 
 /// Ticks after the victory banner was last drawn before the victory
 /// announcement may play again.
@@ -76,9 +67,10 @@ inline constexpr uint32_t victory_announcement_interval = 300;
 
 /// Where a profile's music comes from (ui.audio music).
 enum class MusicSource : uint8_t {
-    disc,         ///< numbered music files as the game disc (3.1c's CD)
-    numbered_mp3, ///< 1.mp3, 2.mp3 and on, from track 1, with no gap
-    folder_scan,  ///< every MP3 file of the folder, in name order
+    disc,            ///< numbered music files as the game disc (3.1c's CD)
+    numbered_mp3,    ///< 1.mp3, 2.mp3 and on, from track 1, with no gap
+    folder_scan,     ///< every MP3 file of the folder, in name order
+    folder_scan_ogg, ///< every MP3 and Ogg file of the folder, in name order
 };
 
 /// Returns where a profile's music comes from.
@@ -132,54 +124,23 @@ struct ScreenshotScene {
 [[nodiscard]] std::string
 screenshot_file_name(std::string_view date, const ScreenshotScene* scene, int32_t index);
 
-/// The most cells a click snap may move a click (ui.click-snap).
-inline constexpr int32_t click_snap_radius_limit = 9;
-
-/// Returns the radius a click snap searches with: the player's setting held
-/// to 0 and to the profile's maximum (and click_snap_radius_limit).
-///
-/// @param setting the player's radius, in cells
-/// @param maximum the profile's maximum, in cells
-/// @return the radius, 0 for no snap
-[[nodiscard]] int32_t click_snap_radius(int32_t setting, int32_t maximum) noexcept;
-
-/// Scores a cell a click snap may move to: how many of the footprint's cells
-/// it would put on what the snap looks for; 0 or less leaves it out.
-using SnapScore = std::function<int32_t(int32_t cell_x, int32_t cell_z)>;
-
-/// Finds the cell a click snaps to.
-///
-/// Every cell within `radius` of `cell` along each axis is scored; of those
-/// that score above 0, the highest scores win, and of them the one whose
-/// middle lies nearest the cursor. Ties keep the first, the cells taken
-/// column by column from the most negative offset.
-///
-/// @param cell the cell under the cursor (the footprint's middle)
-/// @param radius cells searched each way
-/// @param cursor_x the cursor's map x, in pixels
-/// @param cursor_z the cursor's map z, in pixels
-/// @param score the cell's score
-/// @return the cell, and its score; nothing when no cell scores
-[[nodiscard]] std::optional<std::array<int32_t, 3>> snap_cell(
-    std::array<int32_t, 2> cell,
-    int32_t radius,
-    double cursor_x,
-    double cursor_z,
-    const SnapScore& score
-);
-
-/// Returns the first offset of a footprint's cells from its middle cell:
-/// minus half the size, truncated.
-///
-/// @param size the footprint's cells along the axis
-/// @return the offset
-[[nodiscard]] int32_t footprint_first_offset(int32_t size) noexcept;
-
-/// Returns the last offset of a footprint's cells from its middle cell.
-///
-/// @param size the footprint's cells along the axis
-/// @return the offset; below the first for an empty footprint
-[[nodiscard]] int32_t footprint_last_offset(int32_t size) noexcept;
+// Where the build tools and the click snap put things.
+using oa::ui::placement_tools::BuildLine;
+using oa::ui::placement_tools::BuildSlot;
+using oa::ui::placement_tools::LineAxis;
+using oa::ui::placement_tools::SnapScore;
+using oa::ui::placement_tools::build_grid_limit;
+using oa::ui::placement_tools::build_line_step_limit;
+using oa::ui::placement_tools::build_tool_spacing_limit;
+using oa::ui::placement_tools::click_snap_radius;
+using oa::ui::placement_tools::click_snap_radius_limit;
+using oa::ui::placement_tools::footprint_first_offset;
+using oa::ui::placement_tools::footprint_last_offset;
+using oa::ui::placement_tools::grid_build_slots;
+using oa::ui::placement_tools::line_build_slots;
+using oa::ui::placement_tools::optimize_dt_rows;
+using oa::ui::placement_tools::ring_build_slots;
+using oa::ui::placement_tools::snap_cell;
 
 /// Tells whether a building's yard map holds a geothermal cell, which makes
 /// a click snap move it onto the nearest site it may be built on.
@@ -191,124 +152,6 @@ using SnapScore = std::function<int32_t(int32_t cell_x, int32_t cell_z)>;
 /// @param yard the compiled yard map, row by row
 /// @return true when a geothermal cell is seen
 [[nodiscard]] bool yard_has_geothermal_cell(std::span<const uint8_t> yard) noexcept;
-
-/// The most extra cells the line and ring build tools leave between
-/// buildings (ui.build-tools).
-inline constexpr int32_t build_tool_spacing_limit = 10;
-/// The most buildings a line lays past its first.
-inline constexpr int32_t build_line_step_limit = 999;
-
-/// One building a line or ring lays: the map pixel a build click would be
-/// made at, as the game keeps it in 16 bits.
-struct BuildSlot {
-    int16_t x{};
-    int16_t z{};
-    /// Compares both coordinates.
-    bool operator==(const BuildSlot&) const = default;
-};
-
-/// The axis a line advances whole buildings along; the other moves a cell
-/// at a time.
-enum class LineAxis : uint8_t {
-    across = 1, ///< along x
-    down = 2,   ///< along z
-};
-
-/// The buildings of a line build.
-struct BuildLine {
-    std::vector<BuildSlot> slots{};
-    LineAxis axis{LineAxis::down};
-};
-
-/// Lays a line of buildings from a start pixel towards an end pixel
-/// (ui.build-tools).
-///
-/// The cells between the two, each difference divided by 16 toward zero,
-/// decide the line: along the axis with more of them (z on a tie) it steps
-/// a footprint plus the spacing each building, as many whole steps as fit;
-/// along the other it moves one cell at a time, spread over the steps as a
-/// straight line spreads them.
-///
-/// @param start_x the start's map x, in pixels
-/// @param start_z the start's map z, in pixels
-/// @param end_x the end's map x, in pixels
-/// @param end_z the end's map z, in pixels
-/// @param footprint_x the building's footprint along x, at least 1
-/// @param footprint_z the building's footprint along z, at least 1
-/// @param spacing extra cells between buildings
-/// @return the line; nothing when it would hold more than
-///     build_line_step_limit buildings after the first
-[[nodiscard]] std::optional<BuildLine> line_build_slots(
-    int32_t start_x,
-    int32_t start_z,
-    int32_t end_x,
-    int32_t end_z,
-    int32_t footprint_x,
-    int32_t footprint_z,
-    int32_t spacing
-);
-
-/// The most buildings a grid lays.
-inline constexpr int32_t build_grid_limit = 999;
-
-/// Lays a grid of buildings between two pixels (ui.grid-build).
-///
-/// Each axis takes a building at the start and one for every whole footprint
-/// plus spacing the end lies past it. The rows run from the start's to the
-/// end's, the first along x from the start and each next one the other way,
-/// so that a builder never walks back along a row.
-///
-/// @param start_x the start's map x, in pixels
-/// @param start_z the start's map z, in pixels
-/// @param end_x the end's map x, in pixels
-/// @param end_z the end's map z, in pixels
-/// @param footprint_x the building's footprint along x, at least 1
-/// @param footprint_z the building's footprint along z, at least 1
-/// @param spacing extra cells between buildings
-/// @return the buildings; nothing when there would be more than build_grid_limit
-[[nodiscard]] std::optional<std::vector<BuildSlot>> grid_build_slots(
-    int32_t start_x,
-    int32_t start_z,
-    int32_t end_x,
-    int32_t end_z,
-    int32_t footprint_x,
-    int32_t footprint_z,
-    int32_t spacing
-);
-
-/// Reorders a line of 2 by 2 buildings (dragon's teeth) to build as a
-/// staggered double row: walking from the second building, where the next
-/// but one, or else the next, stands in the same row across the line, the
-/// two swap places in the order.
-///
-/// @param[in,out] line the line; only the order of its buildings changes
-void optimize_dt_rows(BuildLine& line) noexcept;
-
-/// Lays a ring of buildings around a rectangle of cells (ui.build-tools).
-///
-/// The top row runs left to right outside the rectangle, the right column
-/// top to bottom, the bottom row right to left and the left column bottom
-/// to top. Each side holds the rectangle's side over the footprint's, plus
-/// one; with full rings, a side the footprint does not divide, for a
-/// footprint under 3 by 3, gets one more, closing the corner.
-///
-/// @param x the rectangle's left edge, in map pixels
-/// @param z its top edge, in map pixels
-/// @param width its width, in cells
-/// @param height its height, in cells
-/// @param footprint_x the building's footprint along x, at least 1
-/// @param footprint_z the building's footprint along z, at least 1
-/// @param full_rings rings include their corner places
-/// @return the buildings, in the order they are given
-[[nodiscard]] std::vector<BuildSlot> ring_build_slots(
-    int32_t x,
-    int32_t z,
-    int32_t width,
-    int32_t height,
-    int32_t footprint_x,
-    int32_t footprint_z,
-    bool full_rings
-);
 
 /// The facings a building may be placed in, in the order the rotate key
 /// steps through them.

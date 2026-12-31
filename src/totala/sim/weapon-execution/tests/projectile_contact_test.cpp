@@ -140,6 +140,21 @@ void occupants() {
     CHECK(projectile_map_contact(*f.w, shot, false).unit == 2);
 }
 
+void allies() {
+    Fixture f;
+    Projectile& shot = f.shot(1, plain_def, 24, 25, 24);
+    // Player 1 is allied with player 0, who is not allied back.
+    f.w->game.players[1].alliance[0] = 1;
+    CHECK(!passes_through(*f.w, shot, 0, false));
+    CHECK(passes_through(*f.w, shot, 0, true));
+    CHECK(passes_through(*f.w, shot, 1, false));
+    shot.owner_index = 0;
+    CHECK(!passes_through(*f.w, shot, 1, true));
+    // A map's own shot has no player.
+    shot.owner_index = OA_PLAYER_COUNT;
+    CHECK(!passes_through(*f.w, shot, 0, true));
+}
+
 void features() {
     Fixture f;
     f.plot(2, 2).feature = 1;
@@ -216,6 +231,7 @@ void ground_and_water() {
 int main() {
     map_edges_and_intercept();
     occupants();
+    allies();
     features();
     ground_and_water();
     if (failures != 0) {

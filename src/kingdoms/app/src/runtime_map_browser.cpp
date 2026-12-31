@@ -8,6 +8,7 @@
 
 #include "runtime_map_browser.hpp"
 
+#include "runtime_brain_lab.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_map_picture.hpp"
 
@@ -98,9 +99,10 @@ class MapBrowserScreen final : public oa::ui::oa_layer::LayerScreen {
 
     MapBrowserScreen(Runtime& runtime, oa::ui::oa_layer::OaLayer& layer, MapBrowserOffers offers)
         : runtime_(runtime), layer_(layer), offers_(offers), pictures_(offers.pictures),
-          previews_(256, kPreviewSide) {
-        model_.opener =
-            runtime_.in_room ? mb::Browser::Opener::battle_room : mb::Browser::Opener::skirmish;
+          previews_(256, kPreviewSide), for_lab_(runtime_calls::brain_lab_setup_open(runtime)) {
+        model_.opener = for_lab_           ? mb::Browser::Opener::brain_lab
+                        : runtime_.in_room ? mb::Browser::Opener::battle_room
+                                           : mb::Browser::Opener::skirmish;
         rebuild();
         picture_host_.context = this;
         picture_host_.read_map = read_terrain;
@@ -209,6 +211,8 @@ class MapBrowserScreen final : public oa::ui::oa_layer::LayerScreen {
     [[nodiscard]] bool room_open() const {
         if (runtime_.match || runtime_.showing_battle || runtime_.war_room_launch_active)
             return false;
+        if (for_lab_)
+            return runtime_calls::brain_lab_setup_open(runtime_);
         if (runtime_.lan && runtime_.lan->stage() >= LanStage::starting)
             return false;
         if (runtime_.skirmish && runtime_.in_setup) {
@@ -222,6 +226,8 @@ class MapBrowserScreen final : public oa::ui::oa_layer::LayerScreen {
 
     /// The map the room already has, so the grid opens on it.
     [[nodiscard]] std::string current_map() const {
+        if (for_lab_)
+            return runtime_calls::brain_lab_map(runtime_);
         if (runtime_.in_room && runtime_.lan)
             return std::string(runtime_.lan->host_info().map_name);
         if (runtime_.setup_battle)
@@ -483,6 +489,10 @@ class MapBrowserScreen final : public oa::ui::oa_layer::LayerScreen {
 
     /// Puts an installed map on the room. A guest does not change the host's map.
     bool give_to_room(const std::string& map_name) {
+        if (for_lab_) {
+            runtime_calls::choose_brain_lab_map(runtime_, map_name);
+            return true;
+        }
         if (runtime_.in_room && runtime_.lan) {
             if (!runtime_.lan->may_choose_map()) {
                 model_.error = "Only the host can select the map before play.";
@@ -717,6 +727,7 @@ class MapBrowserScreen final : public oa::ui::oa_layer::LayerScreen {
     mb::PreviewHooks picture_hooks_{};
     previews::PreviewHost picture_host_{};
     previews::PreviewCache previews_;
+    bool for_lab_{}; ///< it chooses the map of Brain Lab's setup, not a room's
     oa::ui::kit::DisplayList list_{};
     oa::ui::kit::Frame frame_{};
     std::vector<std::pair<std::string, fs::path>> preview_files_{};

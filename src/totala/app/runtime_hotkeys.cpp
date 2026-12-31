@@ -3,6 +3,8 @@
 
 // Match hotkeys, selection commands and overlays.
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "console_actions.hpp"
 #include "gui_actions.hpp"
@@ -518,7 +520,7 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
     if (id.starts_with("watch.lab-")) {
         const bool repeated = action.phase == keys::Phase::repeated && answers_repeat(id);
         if (!photo_mode() && (action.phase == keys::Phase::pressed || repeated))
-            std::ignore = brain_lab_action(id);
+            std::ignore = brain_lab().action(id);
         return true;
     }
     // A replay's own keys are taken before photo mode and before the match.
@@ -1238,6 +1240,11 @@ void Runtime::select_match_unit(float x, float y, int32_t clicks) {
 void Runtime::adopt_selected_units() {
     if (!match_)
         return;
+    if (selection_shortcuts_on() && ui_rules().selection_shortcuts.unfinished_alone) {
+        auto& world = match_->state();
+        world.game.local_player_index = match_local_player_;
+        std::ignore = oa::sim::selection::keep_unfinished_alone(world, selected_match_unit_);
+    }
     uint16_t first = 0;
     bool primary_kept = false;
     for (auto& slot : match_->world().slots) {

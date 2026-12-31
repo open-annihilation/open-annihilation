@@ -563,7 +563,9 @@ int32_t sim_order_vtol_follow(
         order.state = 1;
         return 6;
     }
-    const uint32_t subject = order_pick_nearby_builder(unit, env);
+    const bool stays =
+        hooks.guard_holds_position && (unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) == 0;
+    const uint32_t subject = stays ? 0 : order_pick_nearby_builder(unit, env);
     if (subject != 0) {
         KingdomsUnit& picked = unit_of(subject, env);
         if (sim_queue_chosen_order(unit, picked, 0, nullptr, 1, 1, env) != 0) {

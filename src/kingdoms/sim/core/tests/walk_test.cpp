@@ -1528,6 +1528,17 @@ void check_walk() {
     OA_CHECK(fbits(rig.pool.produced) == 0x3f7ffffeu);
     OA_CHECK(fbits(rig.pool.cap) == 0x3f800000u);
 
+    // Income multipliers are for the seats the computer plays.
+    oa::data::match_rules::MatchRules richer{};
+    richer.ai.income_multipliers = {true, {3.0}, {}};
+    for (const uint8_t status : {uint8_t{1}, uint8_t{2}}) {
+        start(0x01000000u, 0.0f, status);
+        hooks.rules = &richer;
+        rig.def.mogrium_income = 30.0f;
+        walk::sim_step_units_and_send_state(rig.game, hooks);
+        OA_CHECK((rig.pool.produced > 2.9f) == (status == 2));
+    }
+
     start(0x01000000u, 0.0f, 1);
     rig.def.mogrium_storage = 5.0f;
     walk::sim_step_units_and_send_state(rig.game, hooks);
@@ -2001,6 +2012,68 @@ void check_walk_recorded() {
     OA_CHECK(g.pool_seen[1] == &rig.pools[2]);
 }
 
+/// One unit regenerating at the ticks the rules pace, with the work or the points they give.
+void check_heal_rules() {
+    using oa::data::match_rules::RepairHealtimeSelfHealCadence;
+    EffectRig rig;
+    oa::data::match_rules::MatchRules rules{};
+    static int32_t points;
+    const auto heals_at = [&](uint32_t tick) {
+        auto hooks = arm_effects(rig, 0x01000000u);
+        hooks.rules = &rules;
+        hooks.restore_health = [](void*, KingdomsUnit&, int32_t amount) { points = amount; };
+        points = 0;
+        rig.game.sim_tick = tick;
+        rig.unit.health = 10;
+        rig.def.heal_time = 3.0f;
+        rig.def.damage_modifier = 0x8000;
+        walk::sim_apply_unit_effects(rig.game, rig.unit, hooks);
+        return g.heal != 0;
+    };
+
+    // Rules with every hack off play as no rules do.
+    OA_CHECK(heals_at(8) && fbits(g.damage) == 0x3f4ccccbu);
+    OA_CHECK(!heals_at(4));
+
+    // A heal time of 3 regenerates every fourth tick, here with twice the work.
+    auto& paced = rules.repair.healtime_self_heal;
+    paced.enabled = true;
+    paced.cadence = RepairHealtimeSelfHealCadence::healtime_mask;
+    paced.work_multiplier = 2;
+    OA_CHECK(heals_at(4) && fbits(g.damage) == 0x3fcccccbu);
+    OA_CHECK(!heals_at(2));
+
+    // By hit points: 3 a second are 0.8 in eight ticks, and half that behind half the armor.
+    rules.repair.heal_per_second = {true, false};
+    OA_CHECK(!heals_at(8) && points == 52428);
+    rules.repair.heal_per_second.scaled_by_armour = true;
+    OA_CHECK(!heals_at(8) && points == 26214);
+    OA_CHECK(!heals_at(4) && points == 0);
+}
+
+/// A level's worth in attack and in armor, each with its own step and limit.
+void check_veterancy_rules() {
+    reset();
+    KingdomsUnitDef def{};
+    KingdomsUnit unit{};
+    unit.def = remember(&def);
+    oa::data::match_rules::MatchRules rules{};
+    auto hooks = quiet();
+    hooks.rules = &rules;
+    hooks.veteran_level = [](void*, const KingdomsUnit&) -> int32_t { return 12; };
+    const double plain = walk::unit_strength_scale(unit, hooks);
+    OA_CHECK(plain == 12 * static_cast<double>(0.1f) + 1.0);
+    OA_CHECK(walk::unit_armor_scale(unit, hooks) == plain);
+    auto& model = rules.veterancy.model;
+    model.enabled = true;
+    model.damage_dealt_per_level = 10;
+    model.damage_dealt_cap = std::nullopt;
+    model.damage_taken_per_level = 5;
+    model.damage_taken_cap = 10;
+    OA_CHECK(walk::unit_strength_scale(unit, hooks) == plain);
+    OA_CHECK(walk::unit_armor_scale(unit, hooks) == 10 * static_cast<double>(0.05f) + 1.0);
+}
+
 } // namespace
 
 void check_player_walk() {
@@ -2016,4 +2089,6 @@ void check_player_walk() {
     check_water_heal();
     check_walk();
     check_walk_recorded();
+    check_heal_rules();
+    check_veterancy_rules();
 }

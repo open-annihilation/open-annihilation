@@ -8,8 +8,9 @@
 
 #include "oa/app/runtime.hpp"
 
+#include "oa/app/brain_lab_desk.hpp"
+
 #include "benchmark_thread_cpu.hpp"
-#include "brain_lab_state.hpp"
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_match.hpp"
 #include "oa/app/brain_record_file.hpp"
@@ -620,7 +621,7 @@ void Runtime::brain_log_lines(void* context, std::string_view text) noexcept {
     if (runtime == nullptr)
         return;
     // A windowed Brain Lab match shows the lines in its console.
-    runtime->brain_lab_take_log(text);
+    runtime->brain_lab().take_log(text);
     if (runtime->brain_trace_files_ == nullptr)
         return;
     try {
@@ -717,7 +718,7 @@ void Runtime::install_brain_log_hooks() {
     // A windowed Brain Lab match reads the log as its console and keeps no
     // file unless a flag names one. The file holder is created only then,
     // so a Lab window does not keep every line in memory.
-    const bool lab = brain_lab_collecting();
+    const bool lab = brain_lab().collecting();
     const BrainLogHold held = brain_log_hold(
         lab,
         !options_.brain_trace.empty(),
@@ -855,10 +856,10 @@ void Runtime::open_brain_log_files() {
         HeaderSeat seat;
         seat.seat = static_cast<int>(player) + 1;
         seat.level = level_word();
-        if (brain_lab_ != nullptr && brain_lab_->has_setup &&
-            static_cast<std::size_t>(player) < brain_lab_->setup.seats.size() &&
-            brain_lab_seat_builtin(brain_lab_->setup.seats[player].brain)) {
-            seat.level = brain_record_builtin_level(brain_lab_->setup.seats[player].level);
+        if (brain_lab().state().has_setup &&
+            static_cast<std::size_t>(player) < brain_lab().state().setup.seats.size() &&
+            brain_lab_seat_builtin(brain_lab().state().setup.seats[player].brain)) {
+            seat.level = brain_record_builtin_level(brain_lab().state().setup.seats[player].level);
             seats.push_back(std::move(seat));
             continue;
         }

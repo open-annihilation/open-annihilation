@@ -4,6 +4,8 @@
 // Composition of the match battlefield frame, and the groups of text it
 // lays over the backings painted with them (BackedText).
 #include "oa/app/runtime.hpp"
+
+#include "oa/app/brain_lab_desk.hpp"
 #include "oa/present/scene/model_values.hpp"
 #include "pack_unit_state.hpp"
 #include "build_preview_bands.hpp"
@@ -3016,6 +3018,14 @@ bool Runtime::draw_match_surface() {
     // and in, and slower zoomed out.
     renderer.build_pulse_lag =
         model_render::advance_build_pulse(models.build_pulse, renderer.tick, match_zoom());
+    models.shown_builds.clear();
+    if (const auto& shared = match_->multiplayer; shared.shown_build_remaining != nullptr)
+        for (const auto& slot : match_->world().slots)
+            if (slot.unit != nullptr && slot.record.build_remaining > 0.0F)
+                if (const auto shown =
+                        shared.shown_build_remaining(shared.context, slot.unit_index))
+                    models.shown_builds.push_back({slot.unit_index, *shown});
+    renderer.shown_builds = models.shown_builds;
     renderer.camera_x = static_cast<int32_t>(viewport.source_x);
     renderer.camera_y = static_cast<int32_t>(viewport.source_y);
     renderer.origin_x = 0;
@@ -3407,7 +3417,7 @@ bool Runtime::draw_match_surface() {
                 return;
             // Brain Lab's inspected unit is marked as a selected one is.
             const bool selected = show_boxes && ((model.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 ||
-                                                 brain_lab_marks(model.unit->id));
+                                                 brain_lab().marks(model.unit->id));
             // The seat is set only while cues are in effect, which is what
             // leaves the square out for the marker.
             const int seat = oa::present::colour_vision::shape_cues_active() &&
@@ -3431,7 +3441,8 @@ bool Runtime::draw_match_surface() {
         // A selected unit's box, and Brain Lab's inspected unit's, is
         // outlined before the unit draws, unless the interface is not drawn.
         if (show_boxes &&
-            ((shown.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 || brain_lab_marks(shown.unit->id)) &&
+            ((shown.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 ||
+             brain_lab().marks(shown.unit->id)) &&
             !shown.instance->model().objects.empty())
             oa::present::world_renderer::overlay_selection_box(
                 *selection_game,
@@ -4216,7 +4227,7 @@ bool Runtime::draw_match_surface() {
             // What the pass drew is for the checks alone.
             std::ignore = draw_order_overlays(world_surface, painted);
         // What the brains of a Brain Lab match draw, under its panels.
-        if (!live_renderer_active() && brain_lab_drawing_shown())
+        if (!live_renderer_active() && brain_lab().drawing_shown())
             std::ignore = draw_brain_lab_drawing(world_surface, painted);
         if (build_queue_drag_ && build_queue_drag_->moved)
             draw_build_queue_drag(world_surface, painted);
@@ -4441,10 +4452,11 @@ bool Runtime::draw_match_surface() {
         // 3.1c: its owner hears the count (ui.self-destruct-countdown).
         const PanelText unit_labels(*this);
         const int raised = dots ? 0 : draw_unit_counters(slot.record, bar_x, bar_y);
+        const int lowered = dots ? 0 : draw_reload_bar(slot.record, bar_x, bar_y, bar_size);
         if (!dots && oa::ui::hud::draws_squad_digit(match_->state(), slot.record))
             draw_match_label(
                 bar_x - 4,
-                bar_y + bar_size.half_height + 2,
+                bar_y + bar_size.half_height + 2 + lowered,
                 std::string(1, oa::ui::hud::squad_digit(slot.record)),
                 squad_digit_colour()
             );

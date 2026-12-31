@@ -42,7 +42,7 @@ oa::present::scene::MinimapSource radar_minimap_source(RadarMinimapContext& cont
         const auto slot = ctx.radar->expanded && ctx.game->full_screen_radar
                               ? ctx.game->full_screen_radar
                               : ctx.game->minimap;
-        const auto& chosen = ctx.lookup(ctx.lookup_context, slot);
+        const auto& chosen = ctx.redrawn ? *ctx.redrawn : ctx.lookup(ctx.lookup_context, slot);
         if (chosen.child_count || chosen.encoding != present::core::picture_encoding_pixels ||
             !chosen.data)
             return picture;
@@ -72,12 +72,13 @@ void upload(const RadarDisplay& display, oa_ref32 texture) {
 
 } // namespace
 
-oa::present::drawing::RadarViewBox
-radar_camera_box(const KingdomsGame& game, const RadarPanel& panel) noexcept {
+oa::present::drawing::RadarViewBox radar_box_at(
+    const KingdomsGame& game, const RadarPanel& panel, int32_t view_x, int32_t view_y
+) noexcept {
     constexpr int32_t cell_pixels = 16;
     return oa::present::drawing::radar_view_box(
-        game.view_x,
-        game.view_y,
+        view_x,
+        view_y,
         game.view_columns,
         game.view_rows,
         cell_pixels,
@@ -90,6 +91,11 @@ radar_camera_box(const KingdomsGame& game, const RadarPanel& panel) noexcept {
         panel.inset_x,
         panel.inset_y
     );
+}
+
+oa::present::drawing::RadarViewBox
+radar_camera_box(const KingdomsGame& game, const RadarPanel& panel) noexcept {
+    return radar_box_at(game, panel, game.view_x, game.view_y);
 }
 
 void render_project_view_to_widget(const KingdomsGame& game, Radar& radar) noexcept {
@@ -370,6 +376,8 @@ void match_plot_visible_units(
         append,
         [&](uint8_t shot) { plot_shots(game, contacts, map, target, display.pixels, shot); }
     );
+    if (markers.over)
+        markers.over(markers.over_context, target, map);
     upload(display, radar.final_texture);
 }
 

@@ -6,6 +6,7 @@
 #include "oa/data/languages/interface_text.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -45,6 +46,26 @@ std::string brain_notice(std::string_view words, std::string_view brain, std::st
     const std::string_view pattern = oa::data::languages::interface_text(words);
     const std::string_view cut = cut_to_character(reason, 160);
     return fill_notice_token(fill_notice_token(pattern, "{brain}", brain), "{reason}", cut);
+}
+
+std::string brain_debt_notice(
+    std::string_view brain,
+    uint64_t time_micros,
+    uint64_t instructions,
+    uint32_t cut,
+    uint32_t skipped
+) {
+    // Tenths, rounded to the nearest, written as whole.tenth.
+    const auto tenths = [](uint64_t value, uint64_t per_unit) {
+        const uint64_t rounded = (value + per_unit / 20) / (per_unit / 10);
+        return std::to_string(rounded / 10) + "." + std::to_string(rounded % 10);
+    };
+    const std::string_view pattern = oa::data::languages::interface_text(brain_debt_words);
+    std::string text = fill_notice_token(pattern, "{brain}", brain);
+    text = fill_notice_token(text, "{seconds}", tenths(time_micros, 1'000'000));
+    text = fill_notice_token(text, "{millions}", tenths(instructions, 1'000'000));
+    text = fill_notice_token(text, "{cut}", std::to_string(cut));
+    return fill_notice_token(text, "{skipped}", std::to_string(skipped));
 }
 
 } // namespace oa::app
