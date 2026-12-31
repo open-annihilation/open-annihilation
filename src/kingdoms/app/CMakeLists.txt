@@ -1058,7 +1058,8 @@ if(BUILD_TESTING)
   target_include_directories(oa-kingdoms-app-loadsave-test PRIVATE src)
   if(OA_BUILD_PLATFORM)
     target_compile_definitions(oa-kingdoms-app-loadsave-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
-    target_link_libraries(oa-kingdoms-app-loadsave-test PRIVATE SDL3::SDL3 oa-platform-display-modes)
+    target_link_libraries(oa-kingdoms-app-loadsave-test PRIVATE SDL3::SDL3 oa-platform-display-modes
+      oa-ui-key-bindings)
     set_tests_properties(kingdoms-app-loadsave PROPERTIES
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
