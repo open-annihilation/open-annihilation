@@ -13,6 +13,7 @@
 - [itconor](https://github.com/itconor)
 - [TAG_Venom](https://github.com/TAG-Venom)
 - [Minama29](https://github.com/Minama29)
+- [BitJager](https://github.com/BitJager-dev)
 - JulienS: the Open Annihilation logo and the settings icon
 
 Contributions are welcome. Everyone taking part is expected to follow the
