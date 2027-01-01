@@ -1672,8 +1672,11 @@ bool demo_session_begin(
         );
     for (uint8_t slot = 0; slot <= session->watcher_slot && slot < OA_PLAYER_COUNT; ++slot) {
         // Bound just now: each player with itself, and with its starting team if the rule is on.
+        // The row has an eleventh entry, for the record that is no player.
         std::array<uint8_t, OA_PLAYER_COUNT> allies{};
-        std::ranges::copy(world->game.players[slot].alliance, allies.begin());
+        std::ranges::copy(
+            std::span(world->game.players[slot].alliance).first<OA_PLAYER_COUNT>(), allies.begin()
+        );
         match->configure_player_alliances(slot, allies);
     }
     match->set_slotless_viewer(demo_slotless_viewer(session->playback));
