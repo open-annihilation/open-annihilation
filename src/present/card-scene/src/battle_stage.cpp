@@ -288,17 +288,19 @@ gw::ColourSet BattleStage::sprite_colours(oa::present::PictureUse use, uint8_t c
 namespace {
 
 /// Returns the part of an axis whose ground shows, which the fog must cover. A
-/// zoomed battlefield can end inside a map pixel, and that whole pixel counts.
+/// zoomed battlefield can begin and end inside a map pixel, and those whole
+/// pixels count.
 ///
-/// @param first the first map pixel shown, from the fog's camera
+/// @param start where the battlefield begins, map pixels from the fog's camera
 /// @param pixels the battlefield's screen pixels along the axis
 /// @param zoom screen pixels to a map pixel
 /// @param camera the map pixel the fog was built for
 /// @param map the map's size along the axis; 0 for one not known
 /// @return the first map pixel and the one past the last, from the fog's camera
 [[nodiscard]] std::pair<int32_t, int32_t>
-shown_ground(int32_t first, int32_t pixels, float zoom, int32_t camera, int32_t map) noexcept {
-    const int32_t end = first + static_cast<int32_t>(std::ceil(static_cast<float>(pixels) / zoom));
+shown_ground(double start, int32_t pixels, float zoom, int32_t camera, int32_t map) noexcept {
+    const auto first = static_cast<int32_t>(std::floor(start));
+    const auto end = static_cast<int32_t>(std::ceil(start + static_cast<float>(pixels) / zoom));
     return {std::max(first, -camera), map > 0 ? std::min(end, map - camera) : end};
 }
 
