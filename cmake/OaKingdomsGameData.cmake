@@ -108,16 +108,36 @@ function(oa_add_kingdoms_native_check name)
   endif()
 endfunction()
 
-# Makes the registered checks among these names, whose games host a network
-# game, take turns. One program at a time can listen for players on an address,
-# and only Linux gives each check an address of its own.
+set(OA_KINGDOMS_HOST_ADDRESSES "" CACHE STRING
+  "Loopback addresses of this computer for the checks that host a Kingdoms game (not needed on Linux)")
+
+# Keeps apart the registered checks among these names, whose games host a
+# network game. One program at a time can listen for players on an address.
+# On Linux each check takes an address of its own. Elsewhere the checks share
+# out OA_KINGDOMS_HOST_ADDRESSES, and two with the same address take turns;
+# without that list all of them use 127.0.0.1 and take turns.
 function(oa_kingdoms_hosting_checks)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     return()
   endif()
+  list(LENGTH OA_KINGDOMS_HOST_ADDRESSES address_count)
   foreach(check IN LISTS ARGN)
-    if(TEST ${check})
-      set_property(TEST ${check} APPEND PROPERTY RESOURCE_LOCK kingdoms-host-port)
+    if(NOT TEST ${check})
+      continue()
     endif()
+    if(address_count EQUAL 0)
+      set_property(TEST ${check} APPEND PROPERTY RESOURCE_LOCK kingdoms-host-port)
+      continue()
+    endif()
+    get_property(shared_out GLOBAL PROPERTY oa_kingdoms_host_addresses_used)
+    if(NOT shared_out)
+      set(shared_out 0)
+    endif()
+    math(EXPR index "${shared_out} % ${address_count}")
+    list(GET OA_KINGDOMS_HOST_ADDRESSES ${index} address)
+    set_property(TEST ${check} APPEND PROPERTY ENVIRONMENT "OA_KINGDOMS_BIND_ADDRESS=${address}")
+    set_property(TEST ${check} APPEND PROPERTY RESOURCE_LOCK "kingdoms-host-${address}")
+    math(EXPR shared_out "${shared_out} + 1")
+    set_property(GLOBAL PROPERTY oa_kingdoms_host_addresses_used ${shared_out})
   endforeach()
 endfunction()

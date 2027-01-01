@@ -48,7 +48,7 @@ import sys
 import time
 
 from check_native_lan_captures import start_guest
-from kingdoms_lan import DRIVERS, SEAT, live_steps, start, text_of
+from kingdoms_lan import DRIVERS, SEAT, addresses, live_steps, start, text_of
 
 PLAYING = re.compile(r"^Network battle at tick (\d+)", re.M)
 ROOM = re.compile(r"^Kingdoms room abnar's terrace players (\d+)$", re.M)
@@ -83,9 +83,9 @@ def wait_for(found, seconds, processes):
 
 
 def address(room, game):
-    """Each game's address: one of its own in 127.0.0.0/8 on Linux."""
+    """Each game's address: one of its own in 127.0.0.0/8 on Linux, elsewhere the check's."""
     if not sys.platform.startswith("linux"):
-        return "127.0.0.1"
+        return addresses()[0]
     pid = os.getpid()
     return f"127.{101 + 10 * room + game}.{(pid >> 8) & 255}.{pid & 255}"
 

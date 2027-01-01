@@ -7,7 +7,8 @@ Each game is a program of its own on the dummy drivers. It clicks through the
 installed menus into the battle room (Play an Opponent, then Host Game and
 Play, or Update, Join and Play). On Linux each game binds an address of its
 own in 127.0.0.0/8, so a check runs beside anything else on the machine;
-elsewhere they use 127.0.0.1. The native checks that need a menu-started
+elsewhere they share the one the build gave the check (OA_KINGDOMS_HOST_ADDRESSES),
+or 127.0.0.1. The native checks that need a menu-started
 network match share this module.
 """
 
@@ -39,9 +40,10 @@ def addresses(pair=0, count=2):
     """The addresses of a host and its guests; each pair of games has its own on Linux.
 
     A match of more than two takes the addresses of the pairs after its own.
+    Elsewhere all share the address the build gave the check, or 127.0.0.1.
     """
     if not sys.platform.startswith("linux"):
-        return ("127.0.0.1",) * count
+        return (os.environ.get("OA_KINGDOMS_BIND_ADDRESS", "127.0.0.1"),) * count
     pid, net = os.getpid(), 71 + 2 * pair
     low = f"{(pid >> 8) & 255}.{pid & 255}"
     return tuple(f"127.{net + game}.{low}" for game in range(count))

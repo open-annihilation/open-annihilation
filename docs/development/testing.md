@@ -87,6 +87,11 @@ Some Kingdoms tests compare with recorded games in the folder
 `OA_KINGDOMS_CORPUS_DIR` names. Without it they always skip, also when the
 installation is required.
 
+The checks that host a Kingdoms game listen on a fixed port. On Linux each
+takes a loopback address of its own. Elsewhere they take turns on 127.0.0.1,
+unless `-DOA_KINGDOMS_HOST_ADDRESSES="127.0.0.2;127.0.0.3"` names loopback
+addresses that the computer answers on: each check then gets one of them.
+
 The native checks, which run the game headless over an installation, are
 added only when that game's variable names one at configure time. A check that
 plays both games needs both. The game is

@@ -359,9 +359,8 @@ def main():
         def menu(scene):
             name, (steps, first) = scene
             hosts = name.startswith(("room", "host")) and first is None
-            linux = sys.platform.startswith("linux")
             # On Linux a host has an address of its own, so the network battles go on beside it.
-            place = dict(environment, OA_KINGDOMS_BIND_ADDRESS=addresses(20)[0]) if hosts and linux else environment
+            place = dict(environment, OA_KINGDOMS_BIND_ADDRESS=addresses(20)[0]) if hosts else environment
             with ROOMS if hosts else contextlib.nullcontext():
                 play(command, name, steps, pack, out, script={"menu": first} if first else None, environment=place)
 
