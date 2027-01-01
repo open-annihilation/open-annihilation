@@ -1406,6 +1406,8 @@ if(BUILD_TESTING)
     if(TARGET oa-tool AND (NOT DEFINED OA_BONEYARDS OR OA_BONEYARDS))
       oa_kingdoms_script_check(native-kingdoms-pack-texts check_native_pack_texts.py
         $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game> HOSTS PROPERTIES TIMEOUT 1800 PROCESSORS 16)
+      # One for each of its three network battles, beside the menus' rooms.
+      oa_kingdoms_more_addresses(native-kingdoms-pack-texts 3)
     endif()
     # A graphics pack from a registry on this machine: found, installed by GET,
     # turned off, updated and still off, and removed, by input events. Then a

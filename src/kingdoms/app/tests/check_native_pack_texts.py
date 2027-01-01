@@ -364,24 +364,29 @@ def main():
             with ROOMS if hosts else contextlib.nullcontext():
                 play(command, name, steps, pack, out, script={"menu": first} if first else None, environment=place)
 
-        def of_check(*wanted):
+        def of_check(*wanted, address=None):
+            place = dict(environment, OA_KINGDOMS_BIND_ADDRESS=address) if address else environment
             run = subprocess.run([sys.executable, __file__, options.tool, options.game, *wanted, pack, out],
-                                 capture_output=True, text=True, timeout=400, check=False)
+                                 capture_output=True, text=True, timeout=400, check=False, env=place)
             if run.returncode:
                 sys.exit(f"{wanted} failed\n{run.stdout[-300:]}{run.stderr[-900:]}")
             return run.stderr
 
         with ThreadPoolExecutor(SEATS) as pool:
+            # On Linux each pair makes an address of its own; elsewhere the build may give the check enough.
+            more = [place for place in os.environ.get("OA_KINGDOMS_MORE_ADDRESSES", "").split(",") if place]
+            together = sys.platform.startswith("linux") or len(more) >= len(NETWORK)
+
             def network():
-                return [pool.submit(of_check, "--network", name, scene, str(3 * at))
+                return [pool.submit(of_check, "--network", name, scene, str(3 * at),
+                                    address=more[at] if more else None)
                         for at, (name, scene) in enumerate(NETWORK)]
 
-            linux = sys.platform.startswith("linux")
-            stops = network() if linux else []
+            stops = network() if together else []
             stops += [pool.submit(of_check, "--war-room", name) for name in WAR_ROOM]
             for done in [pool.submit(menu, scene) for scene in menu_scenes().items()]:
                 done.result()
-            if not linux:
+            if not together:
                 # One address for all: the rooms of the menus are closed now, and one pair plays at a time.
                 for name, scene in NETWORK:
                     stops.append(pool.submit(of_check, "--network", name, scene, "0"))
