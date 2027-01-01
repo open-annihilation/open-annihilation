@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/base/bytes.hpp"
+#include "oa/base/threads/parts.hpp"
 
 #include <cstdint>
 #include <array>
@@ -180,6 +181,11 @@ inline constexpr std::size_t MutatorMaskByteLimit = 256;
 inline constexpr std::size_t MutatorMaskWildcardLimit = 16;
 /// FoundEntry::mount of a match from the mutator layer.
 inline constexpr int MutatorLayerMount = -2;
+
+/// Most chunks of one entry decoded at the same time: 4 MiB of decoded bytes.
+inline constexpr uint32_t ChunkGroupLimit = 64;
+/// Most stored bytes held for chunks decoded at the same time. 4 MiB.
+inline constexpr std::size_t ChunkGroupByteLimit = std::size_t{4} << 20;
 
 /// Where the chunks of one compressed file node are stored, from its
 /// decrypted chunk-size table.
@@ -426,14 +432,23 @@ class HpiArchive {
     /// of the claimed size is used. An entry whose size is zero reads as no
     /// bytes, including a compressed entry whose chunk is empty.
     ///
+    /// With parts hooks, up to ChunkGroupLimit chunks, of no more than
+    /// ChunkGroupByteLimit stored bytes together, are read at once and then
+    /// decoded at the same time, each into its own place. The bytes, and the
+    /// error of an entry that does not decode, are those of a read without
+    /// them.
+    ///
     /// @param index file node index
+    /// @param parts who runs the decoding of an entry's chunks; empty hooks
+    ///        decode them in order on the calling thread
     /// @return the decoded bytes; or out_of_range for a directory or bad
     ///         index, limit_exceeded for an entry over EntryByteLimit, a
     ///         version-2 entry over Version2EntryByteLimit, or one whose
     ///         buffer cannot be allocated, truncated, at its archive offset,
     ///         for an entry the archive cannot hold or that reads short, or
     ///         read_node_range's error
-    [[nodiscard]] base::bytes::Decoded<std::vector<uint8_t>> read_node(uint32_t index) const;
+    [[nodiscard]] base::bytes::Decoded<std::vector<uint8_t>>
+    read_node(uint32_t index, const base::threads::PartsHooks& parts = {}) const;
     /// Copies a range of a file node's decoded bytes.
     ///
     /// A version-1 compressed entry is located through the decrypted
@@ -1070,6 +1085,14 @@ class AssetStore {
     ///
     /// @param observer the observer
     void observe_lookups(LookupObserver observer) noexcept;
+    /// Sets who runs the decoding of an archive entry read whole.
+    ///
+    /// The bytes read, and every error, are the same whoever runs it. Set it
+    /// while no other thread reads from the store, and set empty hooks before
+    /// what they name goes away.
+    ///
+    /// @param parts who runs the parts; empty hooks decode on the reading thread
+    void decode_on(base::threads::PartsHooks parts) noexcept;
     /// Recomputes which archive files, and which pack-layer files, a loose
     /// file of the same path hides from find().
     ///
@@ -1670,6 +1693,8 @@ class AssetStore {
     std::vector<std::filesystem::path> loose_roots_;
     LookupObserver observer_{};
     std::vector<Mount> mounts_;
+    /// Runs the decoding of archive entries; empty on the reading thread.
+    base::threads::PartsHooks decode_parts_{};
     std::vector<std::filesystem::path> mount_paths_;
     /// True after a kingdoms scan: the greater file stamp provides a path.
     bool greatest_stamp_{false};

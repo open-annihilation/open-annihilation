@@ -594,6 +594,14 @@ struct ModelStageCounts {
     /// Model shadows emitted on the drawing threads and joined at their place
     /// (emit_shadows).
     uint64_t shadows_ahead{};
+    /// Model draws taken from what an earlier frame emitted for them, with
+    /// nothing gathered or emitted again; each counts in emitted_ahead too.
+    uint64_t bodies_kept{};
+    /// Model shadows taken so; each counts in shadows_ahead too.
+    uint64_t shadows_kept{};
+    /// Drawing orders and cuts worked out for a unit's polygons as the
+    /// drawing threads gathered them, no kept order being for their shape.
+    uint64_t orders_found{};
 };
 
 /// The model stage: the meshes, the texture pages and the shadow target
@@ -701,8 +709,14 @@ class ModelStage {
     /// would have begun on another page than they did ahead, and one on the
     /// other side of the frame's budget for texture strips than it was
     /// emitted for: within it whole, or past it from the place the last frame
-    /// had spent it. Call it after prepare_draws,
-    /// with the inputs and view the frame's emit_draw calls take, and
+    /// had spent it. What a draw emits is kept for the next frame, which
+    /// takes it again, neither gathered nor emitted, where the model's pose,
+    /// look, pictures and light, its place on the screen and the view are the
+    /// same. While the camera moves by whole pixels of the target at one zoom,
+    /// a body that stands still on the map is taken too, moved: a few pixels of
+    /// its edges may then differ from one emitted afresh, as it is once the
+    /// camera has stood for two frames. Call it after prepare_draws, with the
+    /// inputs and view the frame's emit_draw calls take, and
     /// drop_emitted_ahead once the frame's draws are emitted.
     ///
     /// @param inputs the frame's inputs, as emit_draw takes them

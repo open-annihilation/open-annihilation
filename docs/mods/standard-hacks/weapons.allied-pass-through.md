@@ -31,9 +31,9 @@ hacks:
 
 ### Behaviour
 
-A shot that comes to a unit, on the ground or in the air, flies on when the player who fired it is allied with the unit's owner at that moment.
+A shot that comes to a unit, on the ground or in the air, flies on when the player who fired it and the unit's owner are allied at that moment.
 
-- Only the firing player's side of the alliance counts. If Alpha is allied with Bravo and Bravo is not allied back, Alpha's shots pass through Bravo's units and Bravo's shots hit Alpha's.
+- An alliance counts once both players have made it. If Alpha allies Bravo and Bravo has not allied back, their shots still hit each other's units.
 - A unit given to another player counts as its new owner's. A shot already in the air stays the shot of the player who fired it.
 - Only the hit on the unit changes. A shot that explodes nearby, on the ground, on a wreck or on an enemy still hurts allied units in its blast, as it hurts the player's own.
 - Shots no player fired, such as meteors, hit every unit.

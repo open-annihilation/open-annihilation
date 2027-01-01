@@ -131,6 +131,39 @@ struct UnitPanelSnapshot {
 /// @return "Weapon", localised
 [[nodiscard]] const char* panel_stockpile_label(Localize localize, void* context);
 
+/// Finds the unit type a build button makes.
+///
+/// The button names the type by its unit name, of which the first
+/// kButtonUnitNameBytes characters count, in either case.
+///
+/// @param world unit types
+/// @param button_name the button's name; may be null
+/// @return the type, or null when the button names none or is
+///     kBuildMenuButton
+[[nodiscard]] const UnitDef* build_button_type(const World& world, const char* button_name);
+
+/// What a unit type costs, as the panel prints it.
+struct UnitCost {
+    int32_t metal{};  ///< whole units of metal
+    int32_t energy{}; ///< whole units of energy
+};
+
+/// Returns a unit type's whole costs.
+///
+/// @param def the type
+/// @return the costs, cut toward zero
+[[nodiscard]] UnitCost unit_cost(const UnitDef& def) noexcept;
+
+/// Returns how long one builder takes to build a unit that no shortage holds
+/// up: each tick it adds a thirtieth of its WorkerTime, a whole number, to the
+/// unit's BuildTime.
+///
+/// @param builder the builder's type
+/// @param def the unit's type
+/// @return seconds, rounded to the nearest and at least 1; 0 when the builder
+///     adds nothing or the unit takes no time
+[[nodiscard]] int32_t build_seconds(const UnitDef& builder, const UnitDef& def) noexcept;
+
 /// Formats the cost line and finds the description a build button shows at NAME and DESCRIPTION.
 ///
 /// The button names a unit type by its unit name, of which the first

@@ -435,77 +435,68 @@ void LivePicture::rebuild_picking(
     const renderer_live_camera::Matrix& projection, const PickFacts& facts
 ) {
     turned([&](auto& parts) {
-        using Parts = std::remove_cvref_t<decltype(parts)>;
-        // Every vertex through the camera, and each block of triangles' bounds,
-        // in bands on the drawing threads, which are idle while the card draws.
-        // The kept ground, the same vertices while its revision is, keeps its
-        // corners and its whole blocks from the frame before through the same
-        // camera.
+        picked_projection = projection;
+        pick_pending = true;
+        pick_pool = facts.pool;
+        pick_compact_coordinates = facts.compact_coordinates;
+        pick_whole = facts.shown != nullptr;
+        picked_ranges.clear();
+        unit_bounds.begin_frame();
+        if (facts.shown == nullptr) {
+            card_bounds.clear();
+            return;
+        }
+        // Who is seen is asked now: a later pick is of this picture.
         const auto& vertices = parts.scene.vertices;
-        const std::size_t ground = parts.scene.terrain_vertex_count;
-        const bool ground_held = parts.scene.ground_revision != 0 &&
-                                 picked_ground_revision == parts.scene.ground_revision &&
-                                 picked_ground_vertices == ground &&
-                                 picked_projection == projection && projected.size() >= ground;
-        projected.resize(vertices.size());
-        const std::size_t triangles = vertices.size() / 3;
-        const std::size_t blocks = (triangles + pick_block_triangles - 1) / pick_block_triangles;
-        pick_blocks.resize(blocks);
-        const std::size_t first_projected = ground_held ? ground / 3 / pick_block_triangles : 0;
-        const auto coordinates = Parts::ground_coordinates(parts.scene, facts.compact_coordinates);
+        for (const auto& range : parts.scene.unit_ranges)
+            if (range.unit_id != 0 && range.vertex_count != 0 &&
+                range.first_vertex + range.vertex_count <= vertices.size() &&
+                facts.shown(facts.context, range.unit_id))
+                picked_ranges.push_back(
+                    {range.unit_id, range.first_vertex, range.vertex_count, {}}
+                );
+        constexpr std::size_t band_ranges = 16;
         oa::platform::job_pool::run_bands(
             facts.pool,
-            static_cast<uint32_t>(
-                (blocks - std::min(blocks, first_projected) + pick_band_blocks - 1) /
-                pick_band_blocks
-            ),
+            static_cast<uint32_t>((picked_ranges.size() + band_ranges - 1) / band_ranges),
             [&](uint32_t band) {
-                const std::size_t first_block =
-                    first_projected + std::size_t{band} * pick_band_blocks;
-                const std::size_t end_block = std::min(blocks, first_block + pick_band_blocks);
-                for (std::size_t block = first_block; block < end_block; ++block) {
-                    const std::size_t first = block * pick_block_triangles * 3;
-                    const std::size_t end =
-                        std::min(triangles * 3, first + pick_block_triangles * 3);
-                    pick_blocks[block] = Parts::project_block(
-                        vertices, coordinates, projection, first, end, projected
-                    );
+                const std::size_t first = std::size_t{band} * band_ranges;
+                const std::size_t end = std::min(picked_ranges.size(), first + band_ranges);
+                for (std::size_t at = first; at < end; ++at) {
+                    auto& range = picked_ranges[at];
+                    oa::Rect32 bounds{
+                        std::numeric_limits<int32_t>::max(),
+                        std::numeric_limits<int32_t>::max(),
+                        std::numeric_limits<int32_t>::min(),
+                        std::numeric_limits<int32_t>::min()
+                    };
+                    for (const auto& vertex :
+                         std::span(vertices).subspan(range.first_vertex, range.vertex_count)) {
+                        const auto point = renderer_live_picking::project_point(projection, vertex);
+                        const auto left = static_cast<int32_t>(std::floor(point[0])) + facts.left;
+                        const auto top = static_cast<int32_t>(std::floor(point[1])) + facts.top;
+                        const auto right = static_cast<int32_t>(std::ceil(point[0])) + facts.left;
+                        const auto bottom = static_cast<int32_t>(std::ceil(point[1])) + facts.top;
+                        bounds = {
+                            std::min(bounds.x1, left),
+                            std::min(bounds.y1, top),
+                            std::max(bounds.x2, right),
+                            std::max(bounds.y2, bottom)
+                        };
+                    }
+                    range.bounds = bounds;
                 }
             }
         );
-        triangle_units.resize(triangles);
-        // Terrain has no unit ranges. Kept terrain therefore keeps its zero IDs.
-        const std::size_t first_cleared = ground_held ? std::min(ground / 3, triangles) : 0;
-        std::fill(
-            triangle_units.begin() + static_cast<std::ptrdiff_t>(first_cleared),
-            triangle_units.end(),
-            0
-        );
-        picked_ground_revision = parts.scene.ground_revision;
-        picked_ground_vertices = ground;
-        picked_projection = projection;
-        unit_bounds.begin_frame();
-        for (const auto& range : parts.scene.unit_ranges) {
-            if (range.unit_id == 0 || range.vertex_count == 0 ||
-                range.first_vertex + range.vertex_count > projected.size() ||
-                !facts.shown(facts.context, range.unit_id))
-                continue;
-            auto& bounds = unit_bounds.touch(range.unit_id);
-            for (std::size_t index = range.first_vertex;
-                 index < range.first_vertex + range.vertex_count;
-                 ++index) {
-                const auto& point = projected[index];
-                bounds.x1 =
-                    std::min(bounds.x1, static_cast<int32_t>(std::floor(point[0])) + facts.left);
-                bounds.y1 =
-                    std::min(bounds.y1, static_cast<int32_t>(std::floor(point[1])) + facts.top);
-                bounds.x2 =
-                    std::max(bounds.x2, static_cast<int32_t>(std::ceil(point[0])) + facts.left);
-                bounds.y2 =
-                    std::max(bounds.y2, static_cast<int32_t>(std::ceil(point[1])) + facts.top);
-                triangle_units[index / 3] = range.unit_id;
-            }
-        }
+        const auto merge = [&](uint16_t unit_id, const oa::Rect32& bounds) {
+            auto& merged = unit_bounds.touch(unit_id);
+            merged.x1 = std::min(merged.x1, bounds.x1);
+            merged.y1 = std::min(merged.y1, bounds.y1);
+            merged.x2 = std::max(merged.x2, bounds.x2);
+            merged.y2 = std::max(merged.y2, bounds.y2);
+        };
+        for (const auto& range : picked_ranges)
+            merge(range.unit_id, range.bounds);
         // The models the card draws: each one's bounds over the corners it
         // draws, which the scene worked out through the same camera as these
         // vertices.
@@ -522,15 +513,86 @@ void LivePicture::rebuild_picking(
                 static_cast<int32_t>(std::ceil(drawn.bottom)) + facts.top
             };
             card_bounds[at] = bounds;
-            if (drawn.unit_id == 0 || !facts.shown(facts.context, drawn.unit_id))
-                continue;
-            auto& merged = unit_bounds.touch(drawn.unit_id);
-            merged.x1 = std::min(merged.x1, bounds.x1);
-            merged.y1 = std::min(merged.y1, bounds.y1);
-            merged.x2 = std::max(merged.x2, bounds.x2);
-            merged.y2 = std::max(merged.y2, bounds.y2);
+            if (drawn.unit_id != 0 && facts.shown(facts.context, drawn.unit_id))
+                merge(drawn.unit_id, bounds);
         }
     });
+}
+
+void LivePicture::settle_picking() {
+    if (!pick_pending)
+        return;
+    pick_pending = false;
+    ++picks_projected;
+    turned([&](auto& parts) {
+        using Parts = std::remove_cvref_t<decltype(parts)>;
+        // Every vertex through the camera, and each block of triangles' bounds,
+        // in bands on the drawing threads. The kept ground, the same vertices
+        // while its revision is, keeps its corners and its whole blocks from
+        // the last picture picked from, through the same camera.
+        const auto& vertices = parts.scene.vertices;
+        const std::size_t ground = parts.scene.terrain_vertex_count;
+        const bool ground_held = parts.scene.ground_revision != 0 &&
+                                 picked_ground_revision == parts.scene.ground_revision &&
+                                 picked_ground_vertices == ground &&
+                                 projected_through == picked_projection &&
+                                 projected.size() >= ground;
+        const std::size_t picked = pick_whole ? vertices.size() : ground;
+        projected.resize(picked);
+        const std::size_t triangles = picked / 3;
+        const std::size_t blocks = (triangles + pick_block_triangles - 1) / pick_block_triangles;
+        pick_blocks.resize(blocks);
+        const std::size_t first_projected = ground_held ? ground / 3 / pick_block_triangles : 0;
+        const auto coordinates = Parts::ground_coordinates(parts.scene, pick_compact_coordinates);
+        oa::platform::job_pool::run_bands(
+            pick_pool,
+            static_cast<uint32_t>(
+                (blocks - std::min(blocks, first_projected) + pick_band_blocks - 1) /
+                pick_band_blocks
+            ),
+            [&](uint32_t band) {
+                const std::size_t first_block =
+                    first_projected + std::size_t{band} * pick_band_blocks;
+                const std::size_t end_block = std::min(blocks, first_block + pick_band_blocks);
+                for (std::size_t block = first_block; block < end_block; ++block) {
+                    const std::size_t first = block * pick_block_triangles * 3;
+                    const std::size_t end =
+                        std::min(triangles * 3, first + pick_block_triangles * 3);
+                    pick_blocks[block] = Parts::project_block(
+                        vertices, coordinates, picked_projection, first, end, projected
+                    );
+                }
+            }
+        );
+        triangle_units.resize(triangles);
+        // Terrain has no unit ranges. Kept terrain therefore keeps its zero IDs.
+        const std::size_t first_cleared = ground_held ? std::min(ground / 3, triangles) : 0;
+        std::fill(
+            triangle_units.begin() + static_cast<std::ptrdiff_t>(first_cleared),
+            triangle_units.end(),
+            0
+        );
+        picked_ground_revision = parts.scene.ground_revision;
+        picked_ground_vertices = ground;
+        projected_through = picked_projection;
+        for (const auto& range : picked_ranges) {
+            if (range.first_vertex + range.vertex_count > projected.size())
+                continue;
+            for (std::size_t index = range.first_vertex;
+                 index < range.first_vertex + range.vertex_count;
+                 ++index)
+                triangle_units[index / 3] = range.unit_id;
+        }
+    });
+}
+
+void LivePicture::forget_picking() noexcept {
+    projected.clear();
+    triangle_units.clear();
+    pick_blocks.clear();
+    picked_ranges.clear();
+    picked_ground_revision = 0;
+    pick_pending = false;
 }
 
 Full3dCheck
@@ -623,7 +685,8 @@ static std::size_t texel_alpha(const Scene& scene, float u, float v) {
 }
 
 std::optional<std::array<int32_t, 3>>
-LivePicture::ground_hit(float x, float y, float map_width, float map_height) const {
+LivePicture::ground_hit(float x, float y, float map_width, float map_height) {
+    settle_picking();
     return turned([&](const auto& parts) {
         float best_depth = -std::numeric_limits<float>::infinity();
         std::optional<std::array<int32_t, 3>> result;
@@ -676,7 +739,8 @@ uint16_t LivePicture::unit_under(
     float y,
     const void* context,
     bool (*takes)(const void* context, uint16_t id)
-) const {
+) {
+    settle_picking();
     return turned([&](const auto& parts) {
         using Parts = std::remove_cvref_t<decltype(parts)>;
         uint16_t picked{};

@@ -1207,6 +1207,7 @@ void check_react_cases() {
         f.owner.status = 1;
         f.owner.units_live = 1;
         f.owner.allied[1] = c.owner_allied;
+        f.owner.block_after_allied[1] = c.owner_allied;
         f.enemy.index = 1;
         f.self.motion = 1;
         f.self.credit_seat = 1;
@@ -1543,6 +1544,7 @@ struct RepairSample {
         bind(world);
         world.seat.index = 2;
         world.seat.allied[2] = 1;
+        world.seat.block_after_allied[2] = 1;
         world.definition.capability_flags = 0x400;
         world.definition.trait_flags = 0x100;
         carrier.motion = 1;
@@ -1951,6 +1953,7 @@ void check_react() {
     world.other_seat.index = 1;
     world.other_seat.occupied = 1;
     world.seat.allied[1] = 0;
+    world.seat.block_after_allied[1] = 0;
     world.in_range_slot = -1;
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
     OA_CHECK(self.node_list == 1 && world.nodes[1].kind == 42 && world.nodes[1].extra == 1);

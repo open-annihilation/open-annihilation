@@ -4,6 +4,8 @@
 // Building and checking card command lists.
 #include "oa/present/card.hpp"
 
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -89,6 +91,13 @@ std::string check_draw(const CardFrame& frame, const Batch& batch, std::size_t p
     if (batch.scissored && (batch.scissor.width <= 0 || batch.scissor.height <= 0))
         return batch_name(position) + "an empty scissor";
     const std::size_t vertex_count = frame.vertices.size();
+    // The largest index first, which a compiler finds many at a time; only a
+    // faulty batch is walked for the index to name.
+    Index largest = 0;
+    for (std::size_t at = batch.first_index; at < end; ++at)
+        largest = std::max(largest, frame.indices[at]);
+    if (batch.index_count == 0 || largest < vertex_count)
+        return {};
     for (std::size_t at = batch.first_index; at < end; ++at)
         if (frame.indices[at] >= vertex_count)
             return batch_name(position) + "index " + std::to_string(at) + " names vertex " +
@@ -186,7 +195,23 @@ std::string check_frame(const CardFrame& frame) {
     if (frame.batches.size() > most_frame_batches)
         return std::to_string(frame.batches.size()) + " batches, more than the " +
                std::to_string(most_frame_batches) + " a frame may hold";
-    for (std::size_t at = 0; at < frame.vertices.size(); ++at) {
+    // Every vertex at once without a branch; only a faulty frame is walked
+    // for the vertex to name.
+    const auto sound = [&frame] {
+        // A vertex's eight floats side by side, each place's largest kept apart,
+        // which a compiler compares several at a time.
+        using Parts = std::array<uint32_t, sizeof(Vertex) / sizeof(float)>;
+        static_assert(offsetof(Vertex, x) == 0 && offsetof(Vertex, y) == sizeof(float));
+        Parts most{};
+        for (const Vertex& vertex : frame.vertices) {
+            const auto parts = std::bit_cast<Parts>(vertex);
+            for (std::size_t part = 0; part < parts.size(); ++part)
+                most[part] = std::max(most[part], parts[part] & 0x7fff'ffffU);
+        }
+        return std::max(most[0], most[1]) <= std::bit_cast<uint32_t>(largest_coordinate) &&
+               *std::ranges::max_element(most) < infinity_bits;
+    };
+    for (std::size_t at = sound() ? frame.vertices.size() : 0; at < frame.vertices.size(); ++at) {
         const Vertex& vertex = frame.vertices[at];
         if (!within_reach(vertex.x) || !within_reach(vertex.y))
             return "vertex " + std::to_string(at) + " lies beyond reach or is not a number";

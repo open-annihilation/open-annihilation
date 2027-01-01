@@ -175,6 +175,11 @@ struct LiveView {
     /// The water this picture asks for. All zero asks for none.
     LiveWater water{};
     LivePhoto photo{}; ///< what photo mode asks of it
+    /// The pictures follow the camera a player moves. While it moves, and for
+    /// a few pictures after, each draws the ground kept from the one before,
+    /// drawn a little past the picture's edges, whose tiles may be a size
+    /// smaller. False draws every picture's ground for its own camera.
+    bool follows_player{};
 };
 
 /// Marker size for Zoomed out units, in pixels.

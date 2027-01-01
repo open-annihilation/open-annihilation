@@ -9,6 +9,7 @@
 // that the director's camera, clock and sound stay as they are; only the
 // pixels are the card's, which differ from one driver to the next.
 #include "oa/app/runtime.hpp"
+#include "bench_timers.hpp"
 #include "director_state.hpp"
 #include "full_presentation.hpp"
 
@@ -18,12 +19,14 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <initializer_list>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -71,6 +74,30 @@ constexpr size_t kPixelBytes = 3;
 /// @return milliseconds
 [[nodiscard]] double milliseconds_of(uint64_t nanoseconds) {
     return static_cast<double>(nanoseconds) / 1.0e6;
+}
+
+/// Shares the live renderer's part of a turned frame among the frame times'
+/// columns: what a player's frame does not do, the card waited for and its
+/// picture copied back, leaves plan_ms for gpu_ms and readback_ms.
+///
+/// @param stages the milliseconds each of the live renderer's stages took
+/// @param[in,out] times the frame's times, whose plan holds the whole frame
+void share_turned_time(
+    const std::array<double, bench_timers::stage_count>& stages, DirectorFrameTime& times
+) {
+    using bench_timers::Stage;
+    const auto move = [&](FrameTimePart part, std::initializer_list<Stage> taken) {
+        for (const Stage stage : taken) {
+            const double milliseconds = stages[static_cast<std::size_t>(stage)];
+            times[part] += milliseconds;
+            times[FrameTimePart::plan] -= milliseconds;
+        }
+    };
+    move(FrameTimePart::build, {Stage::scene_build});
+    move(FrameTimePart::upload, {Stage::gpu_validate, Stage::gpu_upload});
+    move(FrameTimePart::effects, {Stage::effects});
+    move(FrameTimePart::gpu, {Stage::gpu_wait});
+    move(FrameTimePart::readback, {Stage::gpu_download, Stage::rgb_copy});
 }
 
 /// Returns the widest margin a view of an output can need: the output's
@@ -125,6 +152,14 @@ void Runtime::open_director_card() {
         card.driver = "unknown";
     card.kept_renderer = sdl_.renderer;
     sdl_.renderer = card.renderer;
+    if (!director_->presentation.full) {
+        policy::LadderState rung = director_card_rung();
+        rung.full = false;
+        switch_accelerated_presentation(
+            director_->presentation.presenter == DirectorPresenter::hardware_2d, rung
+        );
+        return;
+    }
     switch_accelerated_presentation(true, director_card_rung());
     set_full_presentation(true);
     // The executor opens on the renderer and the Full function test runs
@@ -188,7 +223,7 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
     // exact centre and zoom, with the yaw and pitch the script gives.
     const auto& aim = director.aim;
     const bool turned =
-        oa::media::director::turned(aim) &&
+        presentation.full && oa::media::director::turned(aim) &&
         turn_live_camera(static_cast<float>(aim.yaw), static_cast<float>(aim.pitch));
     if (turned) {
         director.live_turned = true;
@@ -205,11 +240,20 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
             match_camera_x_,
             match_camera_z_
         };
+        const bool timers_on = bench_timers::timers.on;
+        const auto stages_before = bench_timers::timers.totals.milliseconds;
+        bench_timers::timers.on = timers_on || director.timing != nullptr;
         const auto plan_start = std::chrono::steady_clock::now();
         refresh_filtered_terrain();
         render_match_surface();
-        if (director.timing != nullptr)
+        bench_timers::timers.on = timers_on;
+        if (director.timing != nullptr) {
             (*director.timing)[FrameTimePart::plan] += milliseconds_since(plan_start);
+            auto stages = bench_timers::timers.totals.milliseconds;
+            for (std::size_t stage = 0; stage < stages.size(); ++stage)
+                stages[stage] -= stages_before[stage];
+            share_turned_time(stages, *director.timing);
+        }
         exact_view_.held = false;
         if (live_renderer_unavailable())
             throw DirectorCardUnavailable(
@@ -285,7 +329,8 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
                 std::string(SDL_GetError())
             );
     }
-    full_->final_target = card.frame;
+    if (presentation.full)
+        full_->final_target = card.frame;
     if (!SDL_SetRenderTarget(card.renderer, card.frame))
         throw std::runtime_error(
             std::string("SDL_SetRenderTarget of the director's frame: ") + SDL_GetError()
@@ -293,14 +338,26 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
     const oa::present::card::Counts counts_before =
         full_ ? full_->executor.counts() : oa::present::card::Counts{};
     const uint64_t polygons_before = full_ ? full_->stage.models().counts().polygons : 0;
+    const uint64_t bodies_kept_before = full_ ? full_->stage.models().counts().bodies_kept : 0;
+    const uint64_t orders_found_before = full_ ? full_->stage.models().counts().orders_found : 0;
+    const uint64_t world_reads_before = full_effects::world_reads();
     const auto present_start = std::chrono::steady_clock::now();
-    if (!full_presentation() || !present_full_match_layers(false))
+    if (!presentation.full) {
+        const PhaseTimes phases = phase_times_;
+        present_match_layers();
+        if (timing != nullptr) {
+            (*timing)[FrameTimePart::upload] +=
+                milliseconds_of(static_cast<uint64_t>(phase_times_.upload - phases.upload));
+            (*timing)[FrameTimePart::flush] +=
+                milliseconds_of(static_cast<uint64_t>(phase_times_.present - phases.present));
+        }
+    } else if (!full_presentation() || !present_full_match_layers(false))
         throw std::runtime_error(
             "the graphics card's Full tier did not draw the frame; the processor's tiers "
             "are not used in its place"
         );
     using SurfaceOwner = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
-    if (timing != nullptr) {
+    if (timing != nullptr && presentation.full) {
         // The Full tier's frame part by part, its present (with no window,
         // SDL's queue turned into the card's commands and submitted) apart
         // and the rest of its time its finish; then the card waited for by
@@ -341,6 +398,14 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
         times[FrameTimePart::units] += static_cast<double>(frame_draws_.units_drawn - units_before);
         times[FrameTimePart::polygons] +=
             static_cast<double>(full.stage.models().counts().polygons - polygons_before);
+        times[FrameTimePart::bodies_kept] +=
+            static_cast<double>(full.stage.models().counts().bodies_kept - bodies_kept_before);
+        times[FrameTimePart::orders_found] +=
+            static_cast<double>(full.stage.models().counts().orders_found - orders_found_before);
+        times[FrameTimePart::world_reads] +=
+            static_cast<double>(full_effects::world_reads() - world_reads_before);
+    }
+    if (timing != nullptr) {
         const auto wait_start = std::chrono::steady_clock::now();
         const SDL_Rect one_pixel{area.x, area.y, 1, 1};
         const SurfaceOwner waited(
@@ -350,7 +415,7 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
             throw std::runtime_error(
                 std::string("the director's frame could not be waited for: ") + SDL_GetError()
             );
-        times[FrameTimePart::gpu] += milliseconds_since(wait_start);
+        (*timing)[FrameTimePart::gpu] += milliseconds_since(wait_start);
     }
     const auto readback_start = std::chrono::steady_clock::now();
     SurfaceOwner read(SDL_RenderReadPixels(card.renderer, &area), SDL_DestroySurface);

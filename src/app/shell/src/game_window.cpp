@@ -9,6 +9,7 @@
 
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/shell/kept_window.hpp"
+#include "oa/app/shell/offscreen_window.hpp"
 #include "oa/app/shell/window_errors.hpp"
 #include "oa/app/shell/window_icon.hpp"
 #include "oa/app/shell/window_surface.hpp"
@@ -417,14 +418,15 @@ void GameWindow::open(const char* title, const WindowStart& start, const OpenReq
         (void)survive_gone_windows(driver);
     // The window the part before this one left open, with the picture of the
     // wait on it; else a new one.
-    window_ = take_parked_window(title, request.flags);
+    const SDL_WindowFlags flags =
+        windows_offscreen() ? request.flags | SDL_WINDOW_HIDDEN : request.flags;
+    window_ = take_parked_window(title, flags);
     took_over_ = window_ != nullptr;
     WindowStart opened = start;
     if (took_over_) {
         opened.keeps_window = true;
     } else {
-        window_ =
-            create_game_window(title, start.width, start.height, request.flags, start.x, start.y);
+        window_ = create_game_window(title, start.width, start.height, flags, start.x, start.y);
         if (window_ == nullptr)
             throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
     }
@@ -432,7 +434,8 @@ void GameWindow::open(const char* title, const WindowStart& start, const OpenReq
     const WaitingPicture waiting = waiting_picture();
     drop_parked_window();
     waiting_ = waiting;
-    attach_screen_reader_and_show(window_, request.reader);
+    if (!windows_offscreen())
+        attach_screen_reader_and_show(window_, request.reader);
     if (request.place) {
         const PlaceBinding& place = *request.place;
         if (place.full_screen != nullptr)

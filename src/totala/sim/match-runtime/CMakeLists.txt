@@ -14,7 +14,7 @@ oa_add_module_library(oa-sim-match-runtime src/script.cpp src/unit.cpp src/spawn
   src/tick_missions_vtol_build.cpp src/tick_missions_air.cpp src/tick_missions_kickout.cpp
   src/tick_detection.cpp src/movement_maps.cpp src/targeting.cpp src/command.cpp
   src/construction_orders.cpp src/effects.cpp src/features.cpp src/saved_orders.cpp src/trace.cpp
-  src/computer_host.cpp src/unit_rules.cpp src/intel.cpp src/keyframe.cpp
+  src/computer_host.cpp src/unit_rules.cpp src/metal_makers.cpp src/intel.cpp src/keyframe.cpp
   src/structure_gifts.cpp src/off_map_targets.cpp src/ai_retarget.cpp src/group_searches.cpp
   PUBLIC oa-sim-structure-gifts oa-sim-ai oa-sim-unit-spawn oa-formats-cob oa-sim-script-vm oa-sim-unit-script
     oa-sim-model-runtime oa-sim-unit-spawn-runtime oa-sim-unit-movement oa-sim-spatial-state
@@ -23,7 +23,7 @@ oa_add_module_library(oa-sim-match-runtime src/script.cpp src/unit.cpp src/spawn
     oa-sim-world-environment oa-sim-detection oa-data-defs oa-sim-effect-particles
     oa-sim-feature-runtime oa-sim-map-runtime oa-sim-trace oa-data-mission-types
     oa-sim-gameplay-input oa-sim-air oa-data-persist oa-data-limits oa-data-match-rules
-    oa-base-sha256 oa-data-enhanced-mode oa-base-rand15 oa-sim-transport-groups
+    oa-base-sha256 oa-base-threads oa-data-enhanced-mode oa-base-rand15 oa-sim-transport-groups
     oa-sim-rule-state oa-sim-factory-controls oa-sim-site-clearing
   PRIVATE oa-sim-unit-tests-shared oa-sim-unit-slots-shared oa-sim-features-shared
     oa-sim-unit-events oa-sim-piece-query oa-sim-ai-shared oa-sim-build-site oa-sim-order-scheduler
@@ -40,6 +40,12 @@ if(BUILD_TESTING)
  add_library(oa::sim::match_runtime_tick_access ALIAS oa-sim-match-runtime-tick-access)
  target_include_directories(oa-sim-match-runtime-tick-access PUBLIC tests/support)
  target_link_libraries(oa-sim-match-runtime-tick-access PUBLIC oa-sim-match-runtime PRIVATE oa-sim-build-site oa-sim-order-scheduler oa-sim-air-flight-shared)
+ # The battles the match's own tests play, for tests of what draws them
+ # (tests/combat_fixture.hpp, tests/saved_game.hpp).
+ add_library(oa-sim-match-runtime-test-battles INTERFACE)
+ add_library(oa::sim::match_runtime_test_battles ALIAS oa-sim-match-runtime-test-battles)
+ target_include_directories(oa-sim-match-runtime-test-battles INTERFACE tests)
+ target_link_libraries(oa-sim-match-runtime-test-battles INTERFACE oa-sim-match-runtime)
 endif()
 add_library(oa-sim-match-runtime-mission-units src/mission_unit_binding.cpp)
 add_library(oa::sim::match_runtime_mission_units ALIAS oa-sim-match-runtime-mission-units)

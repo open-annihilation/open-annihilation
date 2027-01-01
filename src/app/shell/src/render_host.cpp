@@ -1177,6 +1177,31 @@ bool RendererHost::present_on_card(std::string& error) {
 #endif
 }
 
+bool RendererHost::create_windowless(std::string& error) {
+    close();
+    window_ = nullptr;
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+    if (SDL_GetVersion() >= SDL_VERSIONNUM(3, 4, 0)) {
+        card_device_ =
+            render_probe::create_gpu_device(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL);
+        if (card_device_ != nullptr)
+            renderer_ = SDL_CreateGPURenderer(card_device_, nullptr);
+        oa::base::float_precision::restore_program_float_control();
+        if (renderer_ != nullptr) {
+            card_device_refused_ = false;
+            presenting_on_card_ = true;
+            facts_ = render_probe::describe(renderer_, render_probe::AdapterRead::read);
+            return true;
+        }
+        error = std::string("no renderer on a graphics card: ") + SDL_GetError();
+        close();
+        return false;
+    }
+#endif
+    error = "a renderer with no window needs SDL 3.4 or later";
+    return false;
+}
+
 void RendererHost::present_walked() {
     if (!presenting_on_card_)
         return;

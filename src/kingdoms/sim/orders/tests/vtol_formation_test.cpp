@@ -1133,6 +1133,7 @@ void arm_credit(KingdomsUnit& unit, KingdomsUnit& credit) {
     active->seat.index = 0;
     active->other.index = 0;
     active->seat.allied[0] = 0;
+    active->seat.block_after_allied[0] = 0;
     active->seat_by_ref[1] = &active->seat;
     active->seat_by_ref[2] = &active->other;
     active->definition.capability_flags = OA_KINGDOMS_CAP_WEAPON1;
@@ -1930,6 +1931,7 @@ void check_engagement_cases() {
         active->credit_definition.special_flags = row.target_special;
         active->other.index = row.other_seat;
         active->seat.allied[5] = row.owner_allied;
+        active->seat.block_after_allied[5] = row.owner_allied;
         active->excluded_mask = row.excluded_mask;
         active->bad_mask = row.bad_mask;
         active->weapon.flags = row.weapon_flags;

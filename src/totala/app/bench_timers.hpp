@@ -11,6 +11,7 @@
 // times in (add_nanoseconds, count_packed_materials).
 #pragma once
 
+#include "oa/base/card_copies.hpp"
 #include "oa/present/card_scene/body_lod_counts.hpp"
 #include "ground_index_build.hpp"
 #include "scene_model_work_counts.hpp"
@@ -505,7 +506,8 @@ inline void note_multisample(uint32_t samples) noexcept {
         timers.multisample = samples;
 }
 
-/// Turns the timers on or off and clears what they have summed.
+/// Turns the timers on or off and clears what they have summed, and the
+/// bytes copied to and from the card.
 ///
 /// @param on whether the timers measure from now on
 inline void reset(bool on) noexcept {
@@ -514,6 +516,7 @@ inline void reset(bool on) noexcept {
     const double multisample = timers.multisample;
     timers = {};
     timers.on = on;
+    oa::base::card_copies::clear();
     // The scene, its samples and the ground's revision carry on from the
     // frames before.
     timers.ground_revision = ground_revision;

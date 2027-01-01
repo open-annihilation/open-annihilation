@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace oa::kingdoms::ui::hud {
 using oa::base::game_math::wrap_add;
@@ -305,11 +306,39 @@ void collect(BattleView& v, int32_t camera) {
 
 enum class Layer { nodes, ground, remaining };
 
+/// Tells whether a unit is drawn among those on the ground or after them.
+bool in_layer(const KingdomsUnit& unit, Layer layer) {
+    constexpr uint32_t ground = 1;
+    return ((unit.flags & sim::orders::k_order_occupancy) == ground) == (layer == Layer::ground);
+}
+
+/// Poses the units a layer draws in the given depth rows, when the view has a
+/// hook that poses many at once.
+void pose_rows(const BattleView& v, int32_t first, int32_t last, Layer layer) {
+    const auto& h = v.hooks;
+    const auto& r = v.rows;
+    if (!h.pose)
+        return;
+    std::vector<const KingdomsUnit*> posed;
+    for (int32_t row = std::max(first, 0); row < std::min(last, r.rows); ++row)
+        for (uint32_t i = 0; i < r.counts[row]; ++i) {
+            const auto ref = at(r.units, size_t(row) * r.columns + i, "battle row units");
+            if (!ref)
+                continue;
+            const auto index = (ref - v.game.unit_array_begin) / sizeof(KingdomsUnit);
+            const auto& unit =
+                at(std::span(v.tables.units, v.tables.unit_count), index, "battle units");
+            if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.script && in_layer(unit, layer))
+                posed.push_back(&unit);
+        }
+    if (!posed.empty())
+        h.pose(h.context, posed);
+}
+
 /// Visits one depth row for the requested layer, checking live flags afresh.
 void draw_row(BattleView& v, int32_t row, Layer layer) {
     const auto& h = v.hooks;
     const auto& r = v.rows;
-    constexpr uint32_t ground = 1;
     for (uint32_t i = 0; i < r.counts[row]; ++i) {
         const auto ref = at(r.units, size_t(row) * r.columns + i, "battle row units");
         if (!ref)
@@ -325,9 +354,7 @@ void draw_row(BattleView& v, int32_t row, Layer layer) {
                                   .wake_emitter;
             if (node)
                 require_hook(h.node, "draw node", not_implemented)(h.context, node);
-        } else if (
-            ((u.flags & sim::orders::k_order_occupancy) == ground) == (layer == Layer::ground)
-        ) {
+        } else if (in_layer(u, layer)) {
             if (u.flags & sim::orders::k_order_selected)
                 ui_hud_pose_unit_model(v, u);
             if (u.script)
@@ -567,8 +594,11 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
     for (int32_t i = 0; i < drawn.height; ++i)
         features(v, drawn.left, drawn.width, drawn.top + i, viewer, false);
     phase(v, 9);
+    const int32_t first_row = skip + drawn.top - top + v.turned_rows;
+    if (draw)
+        pose_rows(v, first_row, first_row + drawn.height, Layer::ground);
     for (int32_t i = 0; i < drawn.height; ++i) {
-        const int32_t row = skip + drawn.top + i - top + v.turned_rows;
+        const int32_t row = first_row + i;
         if (draw && row >= 0 && row < v.rows.rows)
             draw_row(v, row, Layer::ground);
         phase(v, 10);
@@ -593,6 +623,7 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
             sight.effect_hooks
         );
         phase(v, 16);
+        pose_rows(v, 0, v.rows.rows, Layer::remaining);
         for (int32_t row = 0; row < v.rows.rows; ++row)
             draw_row(v, row, Layer::remaining);
     }

@@ -7,6 +7,7 @@
 #include "oa/app/game_files/game_directory.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "render_run.hpp"
+#include "oa/base/card_copies.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/pcx.hpp"
@@ -194,6 +195,7 @@ void Runtime::present_indexed_frame(
     int texture_pitch = 0;
     if (!SDL_LockTexture(output.texture, nullptr, &texels, &texture_pitch))
         throw_present_error("SDL_LockTexture");
+    oa::base::card_copies::sent(static_cast<std::size_t>(texture_pitch) * height);
     // The palette's entries are the conversion's: red, green, blue and a
     // byte the colour does not use. No gamma, on this thread.
     static_assert(sizeof(oa::PaletteEntry) == palette_entry_bytes);

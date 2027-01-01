@@ -6,6 +6,7 @@
 #include "oa/data/match_rules/patrol_work.hpp"
 #include "oa/kingdoms/sim/orders/ground_orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
@@ -463,7 +464,7 @@ bool credit_accepted(
         return false;
     KingdomsPlayer& own = seat_of(env, unit.seat);
     KingdomsPlayer& other = seat_of(env, credit.seat);
-    if (own.allied[seat_index(other)] != 0)
+    if (seat_counts_ally(own, seat_index(other)))
         return false;
     if ((definition.capability_flags & OA_KINGDOMS_CAP_WEAPON1) == 0)
         return false;
@@ -613,7 +614,7 @@ std::optional<int32_t> help_in_sight(
             picked = &unit;
     }
     KingdomsPlayer& picked_seat = seat_of(env, picked->seat);
-    if (seat.allied[seat_index(picked_seat)] == 0)
+    if (!seat_counts_ally(seat, seat_index(picked_seat)))
         return std::nullopt;
     const uint8_t kind = choose(env, 8, unit, picked, nullptr, 0);
     if (kind == 0)

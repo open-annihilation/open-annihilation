@@ -1678,6 +1678,41 @@ void test_no_repair_retreat_flag() {
 }
 } // namespace
 
+/// A player who allies another without being allied back still sees that
+/// player's units as enemies, and so does the other player; the two count as
+/// allies once each has allied the other.
+void test_one_way_alliance_stays_hostile() {
+    Fixture f;
+    const auto hooks = f.hooks();
+    Unit& tank = f.unit(1, 0, 1);
+    f.def(1).abilities = OA_UNIT_DEF_ABILITY_CAN_ATTACK | OA_UNIT_DEF_ABILITY_CAN_MOVE;
+    Unit& other = f.unit(5, 1, 2);
+    Unit& their_tank = f.unit(6, 1, 1);
+    Unit& mine = f.unit(2, 0, 2);
+    const FixedVec3 at{};
+    f.world->game.players[0].alliance[1] = 1;
+    check(!world_players_allied(f.world, 0, 1), "a one-way alliance does not count");
+    check(!world_players_allied(f.world, 1, 0), "nor from the other side");
+    check(
+        order_cursor(*f.world, OrderCommand::default_order, tank, &other, at, hooks) ==
+            OrderCursor::attack,
+        "the player who allied one way can still attack"
+    );
+    check(
+        order_cursor(*f.world, OrderCommand::default_order, their_tank, &mine, at, hooks) ==
+            OrderCursor::attack,
+        "the player allied one way can still attack back"
+    );
+    f.world->game.players[1].alliance[0] = 1;
+    check(world_players_allied(f.world, 0, 1), "a returned alliance counts");
+    check(
+        order_cursor(*f.world, OrderCommand::default_order, tank, &other, at, hooks) !=
+            OrderCursor::attack,
+        "mutual allies are not attacked by default"
+    );
+    check(!world_players_allied(f.world, 0, OA_PLAYER_COUNT), "no player past the ten slots");
+}
+
 int main() {
     test_accepts_order();
     test_default_order();
@@ -1702,6 +1737,7 @@ int main() {
     test_resurrector_reclaims_features();
     test_no_repair_retreat_flag();
     ground_units_and_aircraft();
+    test_one_way_alliance_stays_hostile();
     if (failures != 0)
         return 1;
     std::puts("order cursor tests passed");

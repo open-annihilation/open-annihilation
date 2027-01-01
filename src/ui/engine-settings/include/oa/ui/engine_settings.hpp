@@ -229,6 +229,8 @@ inline constexpr std::string_view interface_size = "open-annihilation.interface-
 inline constexpr std::string_view cursor_size = "open-annihilation.cursor-size";
 /// 1 or 0 (EngineSettings::hardware_cursor). Absent means off.
 inline constexpr std::string_view hardware_cursor = "open-annihilation.hardware-cursor";
+/// 1 or 0 (EngineSettings::build_cards). Absent means off.
+inline constexpr std::string_view build_cards = "open-annihilation.build-cards";
 /// "auto", "compact", "regular" or "large" (EngineSettings::window_size);
 /// absent, or any other word, is Auto.
 inline constexpr std::string_view window_size = "open-annihilation.ui.window-size";
@@ -1978,6 +1980,10 @@ struct EngineSettings {
     /// original game does. It applies as it is switched, the open dialog
     /// among them.
     bool hardware_cursor{false};
+    /// The card beside the build picture under the pointer, in both games. It
+    /// applies as it is chosen, and the game's own line in the bottom bar or
+    /// the help box stays as it is.
+    bool build_cards{false};
     /// Game text is drawn in the modern fonts, which hold the letters of
     /// many languages, rather than the game's own 8-bit fonts. On by default
     /// with the player's own preferences file (default_settings).
@@ -2423,7 +2429,7 @@ void follow_acceleration_with_unset_effects(
 /// while Use modern fonts for game text reads Off gives 100%
 /// (interface_size_with_fonts). Cursor size reads the words cursor_size_text
 /// writes, and any other value gives 100%. Hardware cursor is on for a
-/// number above zero. A stored value always wins over a Steam Deck's
+/// number above zero, and so is Build cards. A stored value always wins over a Steam Deck's
 /// defaults. A graphics pack is off for a number of zero or less under its
 /// own key, key::graphics_pack_prefix and then its id; with any other text,
 /// or no key, it is on.

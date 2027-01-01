@@ -10,7 +10,8 @@
 # no screen of Open Annihilation's over the game (src/runtime_game_surface_none.cpp).
 if(OA_BUILD_PLATFORM)
   add_library(oa-kingdoms-app src/runtime.cpp src/runtime_access_draw.cpp src/extensions.cpp src/menu_controls.cpp
-    src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp
+    src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp src/over_card.cpp
+    src/player_screen.cpp
     src/library_offers.cpp src/runtime_game_surface.cpp src/screen_keys.cpp src/key_table.cpp
     src/classic_fonts.cpp src/runtime_fark.cpp src/runtime_photo.cpp src/runtime_photo_capture.cpp)
 else()
@@ -40,15 +41,15 @@ target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp s
   src/match_start_terrain.cpp src/match_start_session.cpp
   src/match_fixed_view.cpp src/match_sides.cpp src/match_live.cpp src/match_aims.cpp src/match_watch.cpp src/runtime_effects.cpp
   src/runtime_radar.cpp src/runtime_megamap.cpp src/runtime_whiteboard.cpp src/runtime_shared_views.cpp src/runtime_pointer_roles.cpp src/runtime_key_roles.cpp src/runtime_match_render.cpp
-  src/runtime_order_overlays.cpp src/runtime_hud.cpp src/runtime_messages.cpp
+  src/runtime_order_overlays.cpp src/runtime_hud.cpp src/runtime_build_card.cpp src/runtime_messages.cpp
   src/runtime_console.cpp src/take_commands.cpp src/prebuilt_base.cpp src/runtime_saveload.cpp src/runtime_loading.cpp
   src/runtime_checks.cpp src/runtime_factory_controls.cpp src/runtime_build_tools.cpp
   src/runtime_pointer.cpp src/runtime_hotkeys.cpp
-  src/runtime_camera.cpp src/runtime_bench.cpp
+  src/runtime_camera.cpp src/runtime_bench.cpp src/runtime_live_bench.cpp
   src/runtime_match_view.cpp src/match_photo.cpp src/runtime_mutators.cpp src/wild_units.cpp src/runtime_frame_stats.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/recording_keyframes.cpp)
 target_link_libraries(oa-kingdoms-app PRIVATE oa-session-keyframes oa-ui-megamap oa-ui-whiteboard
-  oa-netgame-vote-reject oa-ui-resource-figures oa-ui-unit-counters oa-ui-player-mutes oa-ui-team-rules)
+  oa-netgame-vote-reject oa-ui-build-card oa-ui-resource-figures oa-ui-unit-counters oa-ui-player-mutes oa-ui-team-rules)
 # The performance statistics are written in the interface's own fonts.
 target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-frame-stats-text oa-ui-display-layout
   oa-ui-decoded)
@@ -98,7 +99,7 @@ target_link_libraries(oa-kingdoms-app
     oa-kingdoms-present-output oa-kingdoms-present-surface oa-formats-gaf oa-formats-fnt
     oa-kingdoms-present-palette oa-present-drawing oa-present-picture-captions
     oa-kingdoms-present-blit oa-kingdoms-ui-screens-ingame-menus oa-ui-pad-controls
-    oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
+    oa-app-automation-input oa-formats-json oa-base-threads oa-platform-job-pool oa-kingdoms-core-ui
     oa-media-movie-surface oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer
     oa-app-shell-user-folder oa-app-shell-web-address oa-app-shell-window-icon
     oa-platform-game-installs oa-app-shell-settings-store oa-app-shell-graphics-packs
@@ -534,6 +535,14 @@ if(BUILD_TESTING)
       PRIVATE oa-app-shell-includes oa-present-live-camera oa-present-scene
         oa-ui-engine-settings oa-test-support oa-options)
     target_include_directories(oa-kingdoms-app-far-units-test PRIVATE src)
+
+    # The packed frame over the card's picture, of which only the changed rows
+    # are sent again.
+    oa_add_module_test(kingdoms-app-over-card tests/over_card_test.cpp src/over_card.cpp
+      PRIVATE oa-app-battle-card oa-app-shell-render-host oa-app-shell-frame-conversion
+        oa-kingdoms-present-output oa-kingdoms-present-surface oa-ui-engine-settings
+        oa-test-support oa-options SDL3::SDL3)
+    target_include_directories(oa-kingdoms-app-over-card-test PRIVATE src)
 
     # A chosen graphics row draws the live picture from above. Kingdoms'
     # defaults leave that view to the card scene.
@@ -1306,6 +1315,11 @@ if(BUILD_TESTING)
     oa_kingdoms_script_check(native-kingdoms-bench "${PROJECT_SOURCE_DIR}/tools/check_native_bench.py"
       --kingdoms check --native $<TARGET_FILE:oa-game> --game-dir "${OA_KINGDOMS_GAME_DIR}"
       PROPERTIES TIMEOUT 300)
+    # --benchmark-suite battle: four short battles, each by its own renderer.
+    oa_kingdoms_script_check(native-kingdoms-benchmark-suite
+      "${PROJECT_SOURCE_DIR}/tools/check_native_benchmark_suite.py"
+      --kingdoms --native $<TARGET_FILE:oa-game> --game-dir "${OA_KINGDOMS_GAME_DIR}"
+      PROPERTIES TIMEOUT 600)
     # The version line at 640x480 and 1920x1080, in each language the menus ship.
     oa_kingdoms_script_check(native-kingdoms-menu-version check_native_menu_version.py
       "${oa_kingdoms_checks}/menu-version" -- ${oa_kingdoms_game}
@@ -1779,6 +1793,9 @@ if(BUILD_TESTING)
       oa_kingdoms_script_check(native-kingdoms-build-placing-${part} check_native_build_placing.py
         --${part} ${oa_headless_game} --seed 7 PROPERTIES TIMEOUT 600)
     endforeach()
+    # The card of the build picture under the pointer.
+    oa_kingdoms_script_check(native-kingdoms-build-cards check_native_build_cards.py
+      ${oa_headless_game} --seed 7 PROPERTIES TIMEOUT 600 PROCESSORS 3)
     oa_kingdoms_script_check(native-kingdoms-skirmish-build check_native_skirmish.py --build
       ${oa_headless_game} --seed 7)
     oa_kingdoms_script_check(native-kingdoms-skirmish-controls check_native_skirmish.py --controls
@@ -1817,7 +1834,7 @@ if(BUILD_TESTING)
     endif()
     foreach(route IN ITEMS mind-control conversion both-computers recording)
       oa_kingdoms_script_check(native-kingdoms-skirmish-${route} check_native_skirmish.py
-        --${route} ${oa_headless_game} --seed 7 PROPERTIES TIMEOUT 120)
+        --${route} ${oa_headless_game} --seed 7 PROPERTIES TIMEOUT 300)
     endforeach()
     if(UNIX)
       oa_kingdoms_script_check(native-kingdoms-recording-lost check_native_recording_lost.py

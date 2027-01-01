@@ -11,6 +11,7 @@
 #include "oa/sim/match_runtime/rule_state.hpp"
 #include "oa/sim/unit_health.hpp"
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
+#include "oa/sim/weapon_execution/weapon_launch.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -162,6 +163,121 @@ void fly_shots(Fixture& f) {
     f.match->update_projectiles();
 }
 
+/// A shot across a feature one cell wide: 3.1c misses one between two of its points,
+/// stops on a wide one without hurting it, and flies over one whose height passes 255.
+/// Under the rule each stops the shot where it meets it and takes the damage, unless it
+/// is indestructible; a noexplode shot goes off there and flies on, and a unitsonly shot
+/// passes.
+void scenery_stops_shots() {
+    struct Case {
+        int32_t from;   ///< start of the step, whole units
+        int32_t end;    ///< its end
+        int32_t height; ///< of the shot over the ground
+        bool tall;      ///< height 300 in place of 40
+        bool indestructible;
+        uint32_t weapon; ///< more weapon flags
+        bool stops;      ///< 3.1c
+        bool hurts;      ///< 3.1c
+        bool ruled_stops;
+        bool ruled_hurts;
+    };
+
+    // The feature covers x 64 to 96, two cells, and its centre is x 80.
+    for (
+        const auto& [from, end, height, tall, indestructible, weapon, stops, hurts, ruled_stops, ruled_hurts] :
+        {Case{60, 100, 20, false, false, 0, false, false, true, true},
+         Case{100, 60, 20, false, false, 0, false, false, true, true},
+         Case{60, 66, 20, false, false, 0, true, false, true, true},
+         Case{60, 100, 40, false, false, 0, false, false, false, false},
+         Case{60, 66, 100, true, false, 0, false, false, true, true},
+         Case{60, 66, 20, false, true, 0, true, false, true, false},
+         Case{60, 100, 20, false, true, 0, false, false, true, false},
+         Case{60, 100, 20, false, false, OA_WEAPON_FLAG_NO_EXPLODE, false, false, false, true},
+         Case{60, 100, 20, false, false, OA_WEAPON_FLAG_UNITS_ONLY, false, false, false, false}})
+        for (const bool rule : {false, true}) {
+            constexpr int32_t tall_height = 300;
+            constexpr std::size_t side = 16;
+            FeatureDef scenery{};
+            scenery.footprint_x = scenery.footprint_z = 2;
+            scenery.damage = 10;
+            scenery.height = static_cast<int8_t>(tall ? tall_height : 40);
+            scenery.flags = static_cast<uint16_t>(
+                OA_FEATURE_FLAG_BLOCKING | (indestructible ? OA_FEATURE_FLAG_INDESTRUCTIBLE : 0)
+            );
+            scenery.dead_feature = scenery.burnt_feature = scenery.reclamate_feature = 0xffff;
+            Options options;
+            options.features = {scenery};
+            options.feature_height_high = {static_cast<uint8_t>(tall ? tall_height >> 8 : 0)};
+            options.feature_words = {{4 * side + 4, 0}};
+            options.rules.weapons.feature_cover.enabled = rule;
+            Fixture f(options);
+            auto& world = f.match->state();
+            world.game.console_flags |= OA_CONSOLE_FLAG_TREE_DEATH;
+            auto* gun = oa::world_weapon_def(&world, oa::oa_ref_from_index(1));
+            CHECK(gun != nullptr);
+            gun->flags |= weapon;
+            auto& shot = shot_at(f, from, height, 72);
+            shot.velocity.x = fx(end - from);
+            fly_shots(f);
+            const bool stopped = world.game.projectile_count == 0;
+            const bool hurt = world.plots[4 * side + 4].feature != 0;
+            CHECK(stopped == (rule ? ruled_stops : stops));
+            CHECK(hurt == (rule ? ruled_hurts : hurts));
+            if (!stopped && hurt) {
+                CHECK(shot.position.x == fx(64));
+                fly_shots(f);
+                CHECK(shot.position.x == fx(64 + end - from));
+            }
+        }
+    std::cout << "scenery stops shots passed\n";
+}
+
+/// Every way a shot flies meets a feature it would step over under the rule, and misses it
+/// in 3.1c: a beam or bullet, a shell, a bomb, a meteor, a missile and a torpedo.
+void scenery_stops_every_kind_of_shot() {
+    constexpr std::size_t side = 16;
+    constexpr int32_t pace = 40;
+    for (const uint32_t kind :
+         {OA_WEAPON_FLAG_LINE_OF_SIGHT,
+          OA_WEAPON_FLAG_BALLISTIC,
+          OA_WEAPON_FLAG_DROPPED,
+          OA_WEAPON_FLAG_METEOR,
+          OA_WEAPON_FLAG_SELF_PROP,
+          OA_WEAPON_FLAG_SELF_PROP | OA_WEAPON_FLAG_WATER_WEAPON})
+        for (const bool rule : {false, true}) {
+            FeatureDef scenery{};
+            scenery.footprint_x = scenery.footprint_z = 2;
+            scenery.damage = 10;
+            scenery.height = 40;
+            scenery.flags = OA_FEATURE_FLAG_BLOCKING;
+            scenery.dead_feature = scenery.burnt_feature = scenery.reclamate_feature = 0xffff;
+            Options options;
+            options.features = {scenery};
+            options.feature_words = {{4 * side + 4, 0}};
+            options.rules.weapons.feature_cover.enabled = rule;
+            Fixture f(options);
+            auto& world = f.match->state();
+            world.game.console_flags |= OA_CONSOLE_FLAG_TREE_DEATH;
+            auto* gun = oa::world_weapon_def(&world, oa::oa_ref_from_index(1));
+            CHECK(gun != nullptr);
+            gun->flags = kind;
+            gun->weapon_velocity = fx(pace);
+            gun->weapon_acceleration = 0;
+            auto& shot = shot_at(f, 60, 20, 72);
+            shot.velocity.x = fx(pace);
+            shot.speed = fx(pace);
+            const auto bearing = sim::weapon_execution::bearing_toward(
+                {fx(60), fx(20), fx(72)}, {fx(60 + pace), fx(20), fx(72)}
+            );
+            shot.heading = bearing.heading;
+            shot.pitch = bearing.pitch;
+            fly_shots(f);
+            CHECK((world.game.projectile_count == 0) == rule);
+            CHECK((world.plots[4 * side + 4].feature != 0) == rule);
+        }
+    std::cout << "scenery stops every kind of shot passed\n";
+}
+
 /// An aircraft past the edge is out of sight and out of reach in 3.1c; under
 /// the rule a shot and a blast hurt it within the margin and not beyond.
 void aircraft_past_the_edge_are_hit() {
@@ -196,8 +312,8 @@ void aircraft_past_the_edge_are_hit() {
 }
 
 /// A shot flies through the unit of a player its owner is allied with only under the
-/// rule, on the ground, in the air and past the map's edge. The owner's side of the
-/// alliance decides, as it stands when the shot arrives.
+/// rule, on the ground, in the air and past the map's edge. The alliance counts once
+/// both players have made it, as it stands when the shot arrives.
 void shots_fly_through_allies() {
     struct Place {
         int32_t x;
@@ -214,16 +330,16 @@ void shots_fly_through_allies() {
         auto& game = f.match->state().game;
         auto& other = f.spawn(1, 128, 128);
         for (const Place& place : {Place{128, 0, false}, Place{64, 60, true}, Place{-24, 60, true}})
-            for (const bool offered : {false, true}) {
+            for (const int rows : {0b01, 0b10, 0b11}) {
                 if (place.airborne)
                     fly_to(f, other, place.x, place.y, 128);
                 other.unit->health = 1000;
-                // Only the unit's owner offers the alliance, or only the shot's.
-                game.players[0].alliance[1] = offered ? 1 : 0;
-                game.players[1].alliance[0] = offered ? 0 : 1;
+                // Only the shot's owner makes the alliance, only the unit's, or both.
+                game.players[0].alliance[1] = (rows & 0b01) != 0 ? 1 : 0;
+                game.players[1].alliance[0] = (rows & 0b10) != 0 ? 1 : 0;
                 (void)shot_at(f, place.x, place.y + 5, 128);
                 fly_shots(f);
-                CHECK(other.unit->health == (rule && offered ? 1000 : 990));
+                CHECK(other.unit->health == (rule && rows == 0b11 ? 1000 : 990));
                 game.projectile_count = 0;
             }
     }
@@ -549,6 +665,8 @@ int main() {
         nanoframes_give_no_sight();
         aircraft_past_the_edge_are_hit();
         shots_fly_through_allies();
+        scenery_stops_shots();
+        scenery_stops_every_kind_of_shot();
         aircraft_past_the_edge_are_seen();
         a_blast_reaches_stacked_aircraft();
         the_shot_pool_takes_the_rules_size();

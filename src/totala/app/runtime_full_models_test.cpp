@@ -73,6 +73,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <new>
 #include <set>
@@ -973,6 +974,9 @@ struct Scene {
     /// New unit shadows; false casts each model's shadow as the game does.
     bool new_unit_shadows{true};
     bool share_solid_materials{};
+    /// Every unit is drawn as two pictures over one depth plane, every fifth
+    /// letting half of what is under it through.
+    bool layered{};
     std::vector<uint8_t> colour_sets; ///< MeshDraw::colour_set by mesh; empty for all 0
 
     explicit Scene(
@@ -1205,6 +1209,13 @@ struct Scene {
         oa::app::describe_meshes(list, renderer);
         for (std::size_t at = 0; at < std::min(colour_sets.size(), list.meshes.size()); ++at)
             list.meshes[at].colour_set = colour_sets[at];
+        for (std::size_t at = 0; layered && at < list.meshes.size(); ++at) {
+            auto& drawn = list.meshes[at];
+            drawn.layered = true;
+            drawn.image = {};
+            drawn.build.reset();
+            drawn.translucent = at % 5 == 0;
+        }
         in.draws = &list;
         in.policy = renderer.policy;
         in.water_shimmer = water_shimmer;
@@ -1245,6 +1256,11 @@ struct Card {
     card::Executor executor;
     full::ModelStage stage;
     card::CardFrame frame;
+    int32_t camera_x{}; ///< where raster's view lies on the map, in pixels
+    int32_t camera_y{};
+    /// Called after raster emits each draw of the list, with the draw and the
+    /// stage's counts before it; empty for none.
+    std::function<void(const WorldDraw&, const full::ModelStageCounts&)> drawn{};
 
     Card(const Scene& scene, float zoom = 1.0F, uint32_t texture_limit = 0)
         : canvas(
@@ -1273,8 +1289,8 @@ struct Card {
     ) {
         full::SceneView view;
         view.zoom = zoom;
-        view.camera_x = 0;
-        view.camera_y = 0;
+        view.camera_x = camera_x;
+        view.camera_y = camera_y;
         view.width = canvas.width;
         view.height = canvas.height;
         canvas.clear();
@@ -1293,11 +1309,17 @@ struct Card {
         // rest, as the Full tier emits them.
         const std::span<const WorldDraw> draws(scene.list.draws);
         const std::size_t ground_pass = std::min(scene.list.ground_pass_start, draws.size());
-        for (const auto& entry : draws.first(ground_pass))
+        const auto emit = [&](const WorldDraw& entry) {
+            const full::ModelStageCounts before = stage.counts();
             stage.emit_draw(inputs, view, entry, executor, frame);
+            if (drawn)
+                drawn(entry, before);
+        };
+        for (const auto& entry : draws.first(ground_pass))
+            emit(entry);
         stage.emit_shadows(inputs, view, executor, frame, pool);
         for (const auto& entry : draws.subspan(ground_pass))
-            stage.emit_draw(inputs, view, entry, executor, frame);
+            emit(entry);
         stage.drop_emitted_ahead();
         OA_CHECK(stage.upload(executor));
         OA_CHECK(card::check_frame(frame).empty());
@@ -2685,7 +2707,7 @@ void prepared_draws(Scene& scene, bool shared) {
         OA_CHECK(serial.stage.counts().shadows_ahead == 0);
     }
     OA_CHECK(threaded.stage.counts().emitted_ahead > 0);
-    OA_CHECK(threaded.stage.counts().shadows_ahead > 0);
+    OA_CHECK(scene.layered || threaded.stage.counts().shadows_ahead > 0);
 }
 
 // A list of model draws gathered on drawing threads ahead of the emission
@@ -2701,14 +2723,275 @@ void prepared_draws(Scene& scene, bool shared) {
 // order (ModelStage::emit_shadows);
 // and a list too short to gather emits as before. With shared solid
 // materials too, where every other unit's
-// colour faces take a white cell on its texture's page.
+// colour faces take a white cell on its texture's page. Then all of it with
+// every unit drawn as two pictures over one depth plane.
 void test_prepared_draws() {
-    for (const bool shared : {false, true}) {
-        TextureFixture textures;
-        Scene scene(gray_palette(), std::move(textures.library));
-        scene.share_solid_materials = shared;
-        prepared_draws(scene, shared);
+    for (const bool layered : {false, true})
+        for (const bool shared : {false, true}) {
+            TextureFixture textures;
+            Scene scene(gray_palette(), std::move(textures.library));
+            scene.share_solid_materials = shared;
+            scene.layered = layered;
+            prepared_draws(scene, shared);
+        }
+}
+
+// What the drawing threads emit for a model and its shadow is taken again in
+// the next frame, with nothing gathered or emitted, while the model stands
+// where it stood, posed, coloured and lit as it was. One that moved, one that
+// turned, one built further and one that cloaks are emitted again, each
+// alone, and every one of them once the display's gamma changes. Each frame
+// shows what a stage that keeps nothing draws.
+void test_kept_draws() {
+    constexpr uint16_t unit_count = 12;
+    constexpr int repeats = 6;
+    constexpr uint64_t draws = uint64_t{unit_count} * repeats;
+    TextureFixture textures;
+    Scene scene(gray_palette(), std::move(textures.library));
+    scene.share_solid_materials = true;
+    for (uint16_t slot = 1; slot <= unit_count; ++slot) {
+        SceneUnit& added = scene.add_unit(
+            slot % 2 == 0 ? alternating_model() : stacked_model(),
+            slot,
+            unit_x - 36 + (slot % 4) * 24,
+            unit_z - 24 + (slot / 4) * 16
+        );
+        added.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        if (slot == 4) {
+            added.unit->flags |= OA_UNIT_FLAG_BUILDING;
+            added.unit->build_remaining = 0.5F;
+        }
     }
+    scene.tick = 7;
+    oa::platform::job_pool::Pool pool(4);
+    Card serial(scene);
+    Card threaded(scene);
+    ProcessorPicture processor;
+    // Draws one frame both ways and returns the bodies and the shadows taken
+    // from the frame before it.
+    size_t prefix = 0; // vertices the frame holds before the models
+    int planned = repeats;
+    bool out_of_sight = false; // a unit draws nowhere on the battlefield
+    const auto frame = [&] {
+        scene.begin_frame(processor, 0);
+        serial.stage.begin_frame();
+        threaded.stage.begin_frame();
+        for (int repeat = 0; repeat < planned; ++repeat)
+            for (SceneUnit& added : scene.units)
+                scene.plan_unit(added);
+        const full::ModelStageCounts before = threaded.stage.counts();
+        const CardPicture plain = serial.raster(scene, 1.0F, true, prefix);
+        const CardPicture kept = threaded.raster(scene, 1.0F, true, prefix, 0, false, &pool);
+        OA_CHECK(plain.rgba == kept.rgba);
+        OA_CHECK(out_of_sight || serial.frame.indices == threaded.frame.indices);
+        OA_CHECK(serial.stage.counts().units == threaded.stage.counts().units);
+        OA_CHECK(serial.stage.counts().polygons == threaded.stage.counts().polygons);
+        OA_CHECK(serial.stage.counts().shadows == threaded.stage.counts().shadows);
+        OA_CHECK(serial.stage.error().empty() && threaded.stage.error().empty());
+        const full::ModelStageCounts after = threaded.stage.counts();
+        return std::pair{
+            after.bodies_kept - before.bodies_kept, after.shadows_kept - before.shadows_kept
+        };
+    };
+    using Kept = std::pair<uint64_t, uint64_t>;
+    // The first frame fills the pages, so the next ones settle.
+    OA_CHECK(frame() == Kept(0, 0));
+    for (int settling = 0; settling < 3; ++settling)
+        frame();
+    OA_CHECK(frame() == Kept(draws, draws));
+    const auto unit_at = [&](size_t at) -> oa::Unit& { return *scene.units[at].unit; };
+    unit_at(0).position.x += 5 * unit;
+    OA_CHECK(frame() == Kept(draws - repeats, draws - repeats));
+    OA_CHECK(frame() == Kept(draws, draws));
+    // A silhouette keeps its shape where a body only changes its look.
+    unit_at(2).heading = static_cast<uint16_t>(turned_heading.xz);
+    OA_CHECK(frame().first == draws - repeats);
+    OA_CHECK(frame() == Kept(draws, draws));
+    unit_at(3).build_remaining = 0.25F;
+    OA_CHECK(frame().first == draws - repeats);
+    OA_CHECK(frame() == Kept(draws, draws));
+    unit_at(5).state_flags |= draw::unit_state_cloaked;
+    OA_CHECK(frame().first == draws - repeats);
+    OA_CHECK(frame() == Kept(draws, draws));
+    scene.gamma = 1.25F;
+    OA_CHECK(frame() == Kept(0, 0));
+    frame();
+    // One that carries another is emitted on the threads too, but afresh each
+    // frame, as what it carries may move.
+    oa::Unit& cargo = unit_at(8);
+    cargo.position = unit_at(6).position;
+    cargo.position.y += 6 * unit;
+    cargo.attach_parent = oa::oa_ref_from_index(7);
+    unit_at(6).attach_first_child = oa::oa_ref_from_index(9);
+    frame();
+    const auto ahead = [&] { return threaded.stage.counts().emitted_ahead; };
+    const uint64_t taken = ahead();
+    const uint64_t carried = threaded.stage.counts().carried;
+    OA_CHECK(frame().first == draws - 2 * repeats);
+    OA_CHECK(ahead() - taken == draws - repeats);
+    OA_CHECK(threaded.stage.counts().carried - carried == repeats);
+    cargo.position.x += 3 * unit;
+    OA_CHECK(frame().first == draws - 2 * repeats);
+    // One wholly outside the battlefield leaves no corner in the frame.
+    out_of_sight = true;
+    unit_at(0).position.x -= 4000 * unit;
+    frame();
+    OA_CHECK(frame().first == draws - 2 * repeats);
+    OA_CHECK(threaded.frame.vertices.size() < serial.frame.vertices.size());
+    unit_at(0).position.x += 4000 * unit;
+    out_of_sight = false;
+    frame();
+    // The draw the strip budget runs out at is refused at its place and may be
+    // taken by the next frame, whose longer list has moved what the threads
+    // prepared.
+    const size_t whole = threaded.frame.vertices.size();
+    constexpr int parts = 6;
+    for (int part = 1; part < parts; ++part) {
+        prefix = body_cull_vertex_prefix - whole * part / parts;
+        for (int spent = 0; spent < 3; ++spent)
+            frame();
+        prefix = 0;
+        planned = (1 << part) * repeats;
+        for (int longer = 0; longer < 2; ++longer)
+            frame();
+        planned = repeats;
+    }
+    // A draw refused at its place is taken by the next frame, in which the
+    // place its preparation had is another draw's: it must not use that one.
+    // A stage of its own holds nothing of the longer lists above.
+    Card moved(scene);
+    SceneUnit& refused = scene.units[0];
+    SceneUnit& turned = scene.units[2];
+    const auto moved_frame = [&](bool turned_first, size_t before) {
+        scene.begin_frame(processor, 0);
+        moved.stage.begin_frame();
+        if (turned_first)
+            scene.plan_unit(turned);
+        scene.plan_unit(refused);
+        // Enough draws that the threads prepare them.
+        for (int repeat = 0; repeat < repeats + 1; ++repeat)
+            for (SceneUnit& other : scene.units)
+                if (&other != &refused && &other != &turned)
+                    scene.plan_unit(other);
+        if (turned_first)
+            std::swap(scene.list.draws[0], scene.list.draws[1]);
+        else
+            scene.plan_unit(turned);
+        (void)moved.raster(scene, 1.0F, true, before, 0, false, &pool);
+    };
+    for (int settling = 0; settling < 3; ++settling)
+        moved_frame(false, 0);
+    // The first draw is emitted afresh, and the strip budget runs out at it.
+    refused.unit->position.x += 5 * unit;
+    moved_frame(false, body_cull_vertex_prefix - 1);
+    // No order is kept for the other unit at this heading, so its preparation,
+    // now in the refused draw's old place, holds one that was just found. The
+    // refused draw, emitted first, keeps none.
+    constexpr uint16_t new_heading = 0x1234;
+    turned.unit->heading = new_heading;
+    size_t emitted = 0;
+    moved.drawn = [&](const WorldDraw& entry, const full::ModelStageCounts& before) {
+        if (emitted++ != 0)
+            return;
+        const full::ModelStageCounts& now = moved.stage.counts();
+        OA_CHECK(entry.index == 1);
+        OA_CHECK(now.bodies_kept - before.bodies_kept == 1);
+        OA_CHECK(now.orders_found == before.orders_found);
+    };
+    moved_frame(true, 0);
+    OA_CHECK(emitted == scene.list.draws.size());
+}
+
+// While the camera moves by whole pixels at one zoom, a body that stands still
+// is taken again, moved, and no more than a few pixels of edges differ from a
+// stage that keeps nothing. Two frames after the camera rests, every vertex is
+// the one drawn afresh. Another zoom and pages begun again keep nothing, and
+// neither does a unit that moves by itself.
+void test_kept_while_camera_moves() {
+    constexpr uint16_t unit_count = 12;
+    constexpr int repeats = 6;
+    constexpr uint64_t draws = uint64_t{unit_count} * repeats;
+    constexpr std::size_t edge_pixels = 16;
+    TextureFixture textures;
+    Scene scene(gray_palette(), std::move(textures.library));
+    scene.share_solid_materials = true;
+    for (uint16_t slot = 1; slot <= unit_count; ++slot) {
+        SceneUnit& added = scene.add_unit(
+            slot % 2 == 0 ? alternating_model() : stacked_model(),
+            slot,
+            unit_x - 24 + (slot % 4) * 16,
+            unit_z - 16 + (slot / 4) * 12
+        );
+        added.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        added.unit->heading = static_cast<uint16_t>(slot * 3000);
+    }
+    scene.tick = 7;
+    oa::platform::job_pool::Pool pool(4);
+    Card serial(scene);
+    Card threaded(scene);
+    ProcessorPicture processor;
+    float zoom = 1.0F;
+    std::size_t differing = 0; // pixels of the last frame that differ
+    bool same = false;         // whether its vertices are the same
+    // Draws one frame both ways and returns the bodies taken again.
+    const auto frame = [&](int32_t across, int32_t down) {
+        for (Card* const card : {&serial, &threaded}) {
+            card->camera_x += across;
+            card->camera_y += down;
+            card->stage.begin_frame();
+        }
+        scene.begin_frame(processor, 0);
+        for (int repeat = 0; repeat < repeats; ++repeat)
+            for (SceneUnit& added : scene.units)
+                scene.plan_unit(added);
+        const uint64_t before = threaded.stage.counts().bodies_kept;
+        const CardPicture plain = serial.raster(scene, zoom);
+        const CardPicture kept = threaded.raster(scene, zoom, true, 0, 0, false, &pool);
+        differing = 0;
+        for (std::size_t at = 0; at + 3 < plain.rgba.size(); at += 4)
+            differing += std::equal(
+                             plain.rgba.begin() + static_cast<std::ptrdiff_t>(at),
+                             plain.rgba.begin() + static_cast<std::ptrdiff_t>(at + 4),
+                             kept.rgba.begin() + static_cast<std::ptrdiff_t>(at)
+                         )
+                             ? 0U
+                             : 1U;
+        same = same_frames(serial.frame, threaded.frame);
+        OA_CHECK(serial.stage.error().empty() && threaded.stage.error().empty());
+        return threaded.stage.counts().bodies_kept - before;
+    };
+    for (int settling = 0; settling < 4; ++settling)
+        frame(0, 0);
+    OA_CHECK(frame(0, 0) == draws);
+    OA_CHECK(same && differing == 0);
+    for (int step = 0; step < 3; ++step) {
+        OA_CHECK(frame(2, 1) == draws);
+        OA_CHECK(differing <= edge_pixels);
+    }
+    // One frame between two moves of a slow camera is not yet a rest.
+    OA_CHECK(frame(0, 0) == draws);
+    OA_CHECK(frame(0, 0) == 0);
+    OA_CHECK(same && differing == 0);
+    OA_CHECK(frame(0, 0) == draws);
+    OA_CHECK(same && differing == 0);
+    // A unit that moves while the camera does is drawn afresh.
+    scene.units[0].unit->position.x += 3 * unit;
+    OA_CHECK(frame(-1, 0) == draws - repeats);
+    OA_CHECK(differing <= edge_pixels);
+    zoom = 0.5F;
+    OA_CHECK(frame(-1, 0) == 0);
+    OA_CHECK(same && differing == 0);
+    zoom = 1.0F;
+    OA_CHECK(frame(-1, 0) == 0);
+    OA_CHECK(same && differing == 0);
+    OA_CHECK(frame(-1, 0) == draws);
+    serial.stage.drop_frames();
+    threaded.stage.drop_frames();
+    OA_CHECK(frame(-1, 0) == 0);
+    OA_CHECK(differing == 0);
+    frame(0, 0);
+    frame(0, 0);
+    OA_CHECK(same && differing == 0);
 }
 
 // Units with a depth plane whose polygons no order shows: a panel through a
@@ -6272,6 +6555,8 @@ int main(int argc, char** argv) {
         test_resting_on_depth_plane();
         test_shared_depth_plane_geometry();
         test_prepared_draws();
+        test_kept_draws();
+        test_kept_while_camera_moves();
         test_prepared_lit_buildings();
         test_no_order_shows();
         test_authored_texture_shading();

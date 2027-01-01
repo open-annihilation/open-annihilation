@@ -291,13 +291,18 @@ class TickHost::VtolMissions {
         return target ? unit_at(target->id) : nullptr;
     }
 
-    // Whether `other`'s owner counts this unit's owner as an ally.
+    /// Tells whether `other`'s owner and this unit's owner count as allies:
+    /// each one's alliance row names the other.
+    ///
+    /// @param other the other unit
+    /// @return true for mutual allies; false when either row is missing
     bool allied_to_owner(const oa::Unit& other) {
         const auto& rows = match().player_alliances_;
-        if (other.owner_index >= rows.size() || s.record.owner_index >= rows.size())
+        const auto mine = s.record.owner_index;
+        const auto theirs = other.owner_index;
+        if (theirs >= rows.size() || mine >= rows.size() || !rows[theirs] || !rows[mine])
             return false;
-        const auto& row = rows[other.owner_index];
-        return row && (*row)[s.record.owner_index] != 0;
+        return (*rows[theirs])[mine] != 0 && (*rows[mine])[theirs] != 0;
     }
 
     /// Flies back toward the map centre when the unit sits in the off-map

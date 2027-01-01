@@ -3276,6 +3276,27 @@ void the_window_frame_default_read_and_round_trip() {
     CHECK(values.empty());
 }
 
+/// Build cards: Off by default and without the key; a number
+/// above zero reads On; On is written alone and read back.
+void the_build_cards_default_read_and_round_trip() {
+    CHECK(settings::key::build_cards == "open-annihilation.build-cards");
+    const auto defaults = settings::default_settings(players_own_on_linux);
+    CHECK(!defaults.build_cards);
+    const auto cards = [](const char* text) {
+        return read_one(settings::key::build_cards, text).build_cards;
+    };
+    CHECK(cards("1"));
+    for (const char* text : {"", "0", "-1"})
+        CHECK(!cards(text));
+    auto shown = defaults;
+    shown.build_cards = true;
+    Values values;
+    settings::write_settings(values, defaults, shown, defaults, false);
+    CHECK(values.size() == 1);
+    CHECK(values.at(std::string{settings::key::build_cards}) == "1");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == shown);
+}
+
 /// Window size: Auto everywhere by default, under the key the OA layer reads;
 /// its four words read back, any other text reads Auto; Large written alone
 /// and read back, and Restore defaults then OK erases the key.
@@ -4969,6 +4990,7 @@ int main() {
     the_camera_inversions_default_read_and_round_trip();
     the_edge_stickiness_default_read_and_round_trip();
     the_window_frame_default_read_and_round_trip();
+    the_build_cards_default_read_and_round_trip();
     the_window_size_default_read_and_round_trip();
     the_look_default_read_and_round_trip();
     the_hud_scaling_default_read_and_round_trip();

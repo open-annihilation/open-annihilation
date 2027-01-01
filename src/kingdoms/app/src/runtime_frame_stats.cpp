@@ -256,9 +256,8 @@ void begin_stats_frame(BattleFrameStats& stats, const Window* window) {
 
 void note_stats_draw(BattleFrameStats& stats, uint64_t step_began_ns) {
     const uint64_t took = steady_now_ns() - step_began_ns;
-    pacing::note_frame_measure(
-        stats.window, FrameMeasure::draw, took - std::min(took, stats.frame_ticks_ns)
-    );
+    stats.drew_ns = took - std::min(took, stats.frame_ticks_ns);
+    pacing::note_frame_measure(stats.window, FrameMeasure::draw, stats.drew_ns);
 }
 
 void note_stats_present(BattleFrameStats& stats, uint64_t present_began_ns, uint64_t waited_ns) {
@@ -269,7 +268,8 @@ void note_stats_present(BattleFrameStats& stats, uint64_t present_began_ns, uint
         const uint64_t took = now - began;
         return took - std::min(took, waited_ns);
     };
-    pacing::note_frame_measure(stats.window, FrameMeasure::present, worked(present_began_ns));
+    stats.presented_ns = worked(present_began_ns);
+    pacing::note_frame_measure(stats.window, FrameMeasure::present, stats.presented_ns);
     pacing::note_frame_measure(stats.window, FrameMeasure::work, worked(stats.frame_began_ns));
 }
 

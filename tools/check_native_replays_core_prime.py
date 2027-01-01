@@ -301,7 +301,7 @@ def make_handler(state):
                     {
                         "code": "R13CODE",
                         "state": "solved",
-                        "expires": "2027-01-01T00:00:00Z",
+                        "expires": "2099-01-01T00:00:00Z",
                     },
                 )
                 return
@@ -540,7 +540,7 @@ def make_handler(state):
                             "challenge": {
                                 "code": "R13CODE",
                                 "verify": f"{state.base}/check",
-                                "expires": "2027-01-01T00:00:00Z",
+                                "expires": "2099-01-01T00:00:00Z",
                                 "poll": 2,
                             }
                         },
@@ -579,7 +579,7 @@ def make_handler(state):
                     return
                 answer = {
                     "download": download_id,
-                    "expires": "2027-01-01T00:00:00Z",
+                    "expires": "2099-01-01T00:00:00Z",
                     "url": f"{state.base}/v1/r/{digest}.oademo",
                 }
             self._json(201, answer)

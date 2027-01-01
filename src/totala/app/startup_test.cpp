@@ -393,6 +393,10 @@ const std::vector<FlagCase>& flag_cases() {
         {"--benchmark-check",
          &Options::benchmark_check,
          {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
+        {"--benchmark-offscreen",
+         &Options::benchmark_offscreen,
+         {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
+        {"--bench-offscreen", &Options::bench_offscreen, {"--bench", "view.bench"}},
         {"--brain-turn-times",
          &Options::brain_turn_times,
          {"--headless-check", "--match-ticks", "60", "--brain-record", "records.txt"}},
@@ -416,6 +420,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-key-share", &Options::check_key_share, {}},
         {"--check-key-views", &Options::check_key_views, {}},
         {"--check-keys-overlay", &Options::check_keys_overlay, {}},
+        {"--check-build-cards", &Options::check_build_cards, {}},
         {"--check-selection-keys", &Options::check_selection_keys, {}},
         {"--check-mutator-button", &Options::check_mutator_button, {}},
         {"--check-mutator-room", &Options::check_mutator_room, {}},
@@ -1089,10 +1094,16 @@ void enhanced_revision_options() {
         "a battle benchmark takes the same two flags"
     );
     const auto room = battle_room_flags();
-    const auto hosted = parse({"--host", "--enhanced-revision", "1"}, room);
+    const auto hosted = parse({"--host", "--enhanced-revision", "2"}, room);
     expect(
-        hosted.enhanced_revision == 1u && hosted.enhanced_mode == true,
+        hosted.enhanced_revision == 2u && hosted.enhanced_mode == true,
         "the highest revision is allowed in a battle room"
+    );
+
+    expect(
+        rejection({"--host", "--enhanced-revision", "1"}, room)
+                .find("--enhanced-revision below the highest") == 0,
+        "a battle room refuses an earlier revision"
     );
 
     expect(
@@ -1101,7 +1112,7 @@ void enhanced_revision_options() {
         "revision 0 is refused"
     );
     expect(
-        rejection({"--enhanced-revision", "2"}) ==
+        rejection({"--enhanced-revision", "3"}) ==
             "--enhanced-revision takes a revision this build plays",
         "a revision this build does not play is refused"
     );
@@ -1218,15 +1229,15 @@ void benchmark_suite_options() {
     expect(
         rejection({"--benchmark-suite", "overview-3000-r1", "--benchmark-out", "q.json"})
             .starts_with(
-                "--benchmark-suite takes quick, full or scenes separated by commas, "
+                "--benchmark-suite takes quick, battle, full or scenes separated by commas, "
                 "not overview-3000-r1; the scenes are ticks-2000-off"
             ),
         "a scene the suite does not have is refused with the scenes it has"
     );
     expect(
         rejection({"--benchmark-out", "q.json"}) ==
-            "--benchmark-out, --benchmark-runs, --benchmark-resolution, --benchmark-shots and "
-            "--benchmark-check need --benchmark-suite",
+            "--benchmark-out, --benchmark-runs, --benchmark-resolution, --benchmark-shots, "
+            "--benchmark-offscreen and --benchmark-check need --benchmark-suite",
         "--benchmark-out needs a suite"
     );
     expect(
@@ -3822,9 +3833,18 @@ int main() {
             rejection({"--render-script", "game.oascript", flag}) ==
                 "--render-script draws its frames on the processor, or on the graphics card "
                 "with --renderer=full-3d (--hardware-acceleration=full); Hardware 2D draws no "
-                "frames of its own",
+                "frames of its own, and is rendered only for --frame-times",
             "a render is not drawn by Hardware 2D"
         );
+    expect(
+        rejection({"--render-script",
+                   "game.oascript",
+                   "--hardware-acceleration=basic",
+                   "--frame-times",
+                   "times.txt"})
+            .empty(),
+        "a render for its frame times presents through Hardware 2D"
+    );
     expect(
         rejection({"--render-script", "game.oascript", "--renderer=legacy-3d"}).empty(),
         "a render asked for with Legacy 3D's flag is drawn by Full 3D"

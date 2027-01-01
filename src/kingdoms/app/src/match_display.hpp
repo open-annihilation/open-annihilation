@@ -356,6 +356,7 @@ struct MatchSoftware {
     /// Places copied from the walks this display has seen, indexed by slot.
     std::vector<SmoothPlace> places_before{};
     std::vector<SmoothPlace> places_now{};
+    std::vector<SmoothPlace> places_spare{}; ///< a copy let go, kept for its memory
     std::vector<SmoothShot> shots_before{};
     std::vector<SmoothShot> shots_now{};
     std::vector<SmoothSprite> sprites_before{};

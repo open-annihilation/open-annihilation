@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 
@@ -701,8 +702,7 @@ void sim_react_to_nearby_unit(
     }
     if (!blocked) {
         KingdomsPlayer& other_owner = owner_of(*other, hooks);
-        const bool allied = other_owner.index < OA_KINGDOMS_PLAYER_RECORD_COUNT &&
-                            owner.allied[other_owner.index] != 0;
+        const bool allied = seat_counts_ally(owner, other_owner.index);
         if (allied && (&owner == &other_owner || owner.units_live != 0)) {
             blocked = true;
         }
@@ -815,7 +815,7 @@ KingdomsUnit* sim_jitter_near_unit(
         if (seat.occupied == 0 || !status_ok || seat.index == OA_KINGDOMS_PLAYER_COUNT) {
             continue;
         }
-        if (seat.index >= OA_KINGDOMS_PLAYER_RECORD_COUNT || viewer.allied[seat.index] != 0) {
+        if (seat.index >= OA_KINGDOMS_PLAYER_RECORD_COUNT || seat_counts_ally(viewer, seat.index)) {
             continue;
         }
         const UnitRange range = need(hooks.seat_units, "seat_units")(hooks.context, seat);

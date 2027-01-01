@@ -406,6 +406,18 @@ void test_fields_read_as_the_game_reads_them() {
     );
 }
 
+/// The record keeps the low 8 bits of a height; the table keeps all of it beside the record.
+void test_tall_features_keep_their_height() {
+    const auto docs =
+        documents({"[Spire] { object=spire; height=300; }\n[Pit] { object=pit; height=-4; }\n"});
+    FeatureDefTable table;
+    require(load_feature_def(table, docs, "Spire", nullptr).ok(), "the spire loads");
+    require(load_feature_def(table, docs, "Pit", nullptr).ok(), "the pit loads");
+    require(table.defs[0].height == 44, "the record keeps the low 8 bits");
+    require(table.height_high[0] == 1, "the table keeps the rest of the height");
+    require(table.height_high[1] == 0, "a height below 0 has none");
+}
+
 void test_null_host_leaves_refs_clear() {
     const auto docs = documents({rocks_tdf, objects_tdf});
     FeatureDefTable table;
@@ -497,6 +509,7 @@ int main() {
     test_find_or_load_and_links();
     test_spark_time_is_stored_in_ticks();
     test_fields_read_as_the_game_reads_them();
+    test_tall_features_keep_their_height();
     test_null_host_leaves_refs_clear();
     test_empty_values_and_a_long_name();
     test_wrecks_append_in_link_order();

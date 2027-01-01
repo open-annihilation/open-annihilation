@@ -1213,6 +1213,7 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
         feature_table_.defs
     };
     inputs.unit_defs = {unit_table.records, unit_table.count};
+    inputs.feature_height_high = feature_table_.height_high;
     inputs.limits = limits_;
     // The display rules as they are now; Developer Mode may change them
     // while the match runs.
@@ -1272,6 +1273,7 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
     inputs.release_feature_plots = [this] {
         std::vector<oa::sim::map_runtime::FeaturePlot>().swap(prepared_map_->feature_plots);
     };
+    inputs.parts = oa::platform::job_pool::parts_hooks(draw_pool_.get());
     // The session start loads FX.GAF before the mission places
     // the map's features, so a geothermal vent smokes from the first tick.
     if (match_fx_.sequences.empty())

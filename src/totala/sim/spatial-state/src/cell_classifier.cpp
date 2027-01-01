@@ -6,9 +6,11 @@
 
 #include "oa/sim/occupancy_shared/grading.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 
 namespace oa::sim::spatial_state {
 namespace {
@@ -93,6 +95,19 @@ classify_movement_plot(const CellClassifier& movement, int32_t x, int32_t z, con
         static_cast<std::size_t>(z) * world.terrain_width + static_cast<std::size_t>(x),
         world
     );
+}
+
+void classify_movement_row(
+    const CellClassifier& movement, int32_t z, const World& world, std::span<uint8_t> row
+) {
+    std::size_t known = 0;
+    if (z >= 0 && static_cast<uint32_t>(z) < world.terrain_height && plots_cover_map(world)) {
+        known = std::min<std::size_t>(row.size(), world.terrain_width);
+        const auto first = static_cast<std::size_t>(z) * world.terrain_width;
+        for (std::size_t x = 0; x < known; ++x)
+            row[x] = classify_plot(movement, first + x, world);
+    }
+    std::ranges::fill(row.subspan(known), uint8_t{0});
 }
 
 } // namespace oa::sim::spatial_state

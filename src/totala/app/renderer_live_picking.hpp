@@ -29,6 +29,19 @@ ground_coordinates(const renderer_live_scene::Scene& scene, bool enabled) noexce
     return {};
 }
 
+/// Places a point of the world in the picture.
+/// @param m the exact current camera rows
+/// @param at a vertex or a compact coordinate
+/// @return its column, row and depth
+template <typename Point>
+inline std::array<float, 3> project_point(const renderer_live_camera::Matrix& m, const Point& at) {
+    return {
+        m[0] * at.x + m[1] * at.height + m[2] * at.z + m[3],
+        m[4] * at.x + m[5] * at.height + m[6] * at.z + m[7],
+        m[8] * at.x + m[9] * at.height + m[10] * at.z + m[11]
+    };
+}
+
 /// Projects a complete block and preserves the ordinary sliver bounds.
 /// Coordinate fields have the same exact bits on both source paths.
 /// @param vertices the scene's ordinary GPU records
@@ -49,16 +62,10 @@ inline std::array<float, 4> project_block(
     constexpr float none = std::numeric_limits<float>::infinity();
     std::array<float, 4> bounds{none, none, -none, -none};
     bool bounded = true;
-    const auto& m = projection;
     const auto project = [&](const auto coordinates) {
         for (std::size_t index = first; index < end; ++index) {
-            const auto& vertex = coordinates[index];
             auto& point = projected[index];
-            point = {
-                m[0] * vertex.x + m[1] * vertex.height + m[2] * vertex.z + m[3],
-                m[4] * vertex.x + m[5] * vertex.height + m[6] * vertex.z + m[7],
-                m[8] * vertex.x + m[9] * vertex.height + m[10] * vertex.z + m[11]
-            };
+            point = project_point(projection, coordinates[index]);
             if (point[0] < bounds[0])
                 bounds[0] = point[0];
             if (point[1] < bounds[1])

@@ -236,7 +236,7 @@ void Runtime::enter_director_mode(
     offline_services_.set_on_screen_test(&DirectorState::unit_in_view, &match_->state());
     // The graphics card's renderer last, so that a card that cannot be
     // opened leaves director mode as it found the match.
-    if (presentation.full) {
+    if (presentation.full || presentation.presenter != DirectorPresenter::none) {
         try {
             open_director_card();
         } catch (...) {

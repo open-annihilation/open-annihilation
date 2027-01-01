@@ -391,7 +391,11 @@ void ask_seat(Setup& match, Script& script) {
     script.expect("seat.unit_count", "", whole(player.unit_limit));
     for (int32_t other = 0; other < OA_KINGDOMS_PLAYER_COUNT; ++other) {
         const auto& row = match.game.players[other];
-        script.expect("seat.allied", whole(other), truth(player.allied[other] != 0));
+        script.expect(
+            "seat.allied",
+            whole(other),
+            truth(seat_counts_ally(player, static_cast<uint32_t>(other)))
+        );
         script.expect(
             "seat.player",
             whole(other),

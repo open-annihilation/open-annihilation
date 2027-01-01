@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <utility>
 
 namespace oa::sim::match_runtime {
@@ -187,7 +188,18 @@ void Match::restart_saved_feature_sequence(int32_t cell_x, int32_t cell_z, int32
     features::start_feature_sequence(state(), feature_host(), cell_x, cell_z, kind == 1);
 }
 
-void Match::adopt_feature_defs(std::span<const oa::FeatureDef> defs) {
+void Match::keep_feature_heights(std::size_t count, std::span<const uint8_t> height_high) {
+    auto kept = std::make_unique<uint8_t[]>(count);
+    const auto given = height_high.first(std::min(count, height_high.size()));
+    std::copy(given.begin(), given.end(), kept.get());
+    feature_height_high_ = std::move(kept);
+    input_.feature_height_high = {feature_height_high_.get(), count};
+}
+
+void Match::adopt_feature_defs(
+    std::span<const oa::FeatureDef> defs, std::span<const uint8_t> height_high
+) {
+    keep_feature_heights(defs.size(), height_high);
     auto& world = state();
     state_.feature_defs.assign(defs.begin(), defs.end());
     world.feature_defs = state_.feature_defs.data();
@@ -372,7 +384,9 @@ void Match::burn_weapon_blast(oa_ref32 weapon, const FixedVec3& at) {
     blast.def = weapon;
     blast.position = at;
     blast.owner_index = features::no_player;
-    detonate_area(blast, input_.weapons.definition(static_cast<uint16_t>(weapon - 1u)), *def);
+    detonate_area(
+        blast, input_.weapons.definition(static_cast<uint16_t>(weapon - 1u)), *def, false
+    );
 }
 
 } // namespace oa::sim::match_runtime

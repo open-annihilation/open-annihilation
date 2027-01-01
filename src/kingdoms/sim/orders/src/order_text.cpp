@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders/order_text.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
@@ -316,7 +317,7 @@ int32_t can_repair_target(
                    .aircraft = (builder_def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0,
                    .amphibious = (builder_def.trait_flags & OA_KINGDOMS_TRAIT_AMPHIBIOUS) != 0,
                    .target_allowed = (target->flags & occupy_bits) == occupy_ready &&
-                                     builder_seat.allied[target_seat->index] != 0,
+                                     seat_counts_ally(builder_seat, target_seat->index),
                }
            )
                ? 1

@@ -163,7 +163,7 @@ bool host_order_factory(void* context, uint16_t factory, uint16_t type, int32_t 
 void host_set_active(void* context, uint16_t unit, bool on) {
     auto& match = match_of(context);
     const auto* record = oa::world_unit_at(&match.state(), unit);
-    if (record == nullptr || ((record->state_flags & 1) != 0) == on)
+    if (record == nullptr || match.switched_on(unit) == on)
         return;
     try {
         match.toggle_activation(unit, 1);

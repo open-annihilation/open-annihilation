@@ -158,7 +158,8 @@ struct PickFacts {
     int32_t left{}; ///< the battlefield's first column in the window
     int32_t top{};
     void* context{}; ///< handed to `shown`
-    /// Tells whether the player sees a unit. Required.
+    /// Tells whether the player sees a unit. Null where only the ground is
+    /// picked, whose triangles alone are then projected.
     bool (*shown)(void* context, uint16_t id){};
     platform::job_pool::Pool* pool{}; ///< idle threads to project on, or null
     bool compact_coordinates{};       ///< read the ground's own coordinates
@@ -304,7 +305,26 @@ struct LivePicture {
     /// vertices and the camera they were projected through.
     uint64_t picked_ground_revision{};
     std::size_t picked_ground_vertices{};
+    renderer_live_camera::Matrix projected_through{};
+    /// The camera of the last picture drawn, which picks are made through.
     renderer_live_camera::Matrix picked_projection{};
+
+    /// A seen unit's vertices in the last picture, and their bounds.
+    struct PickedRange {
+        uint16_t unit_id{};
+        std::size_t first_vertex{};
+        std::size_t vertex_count{};
+        oa::Rect32 bounds{}; ///< in the window's pixels
+    };
+
+    std::vector<PickedRange> picked_ranges{};
+    /// The last picture's triangles wait for a pick to be projected, as the
+    /// rest here says.
+    bool pick_pending{};
+    bool pick_whole{};                     ///< every triangle, not the ground's alone
+    bool pick_compact_coordinates{};       ///< read the ground's own coordinates
+    platform::job_pool::Pool* pick_pool{}; ///< the threads to project on, or null
+    uint64_t picks_projected{};            ///< pictures whose triangles were projected
     /// What window_texture made, let go before the card's side of it.
     WindowPicture window{};
 
@@ -342,8 +362,8 @@ struct LivePicture {
     void drop_window_texture() noexcept;
 
     /// Draws one turned picture, for every game: builds the scene, lays the
-    /// sun's shadows on it, has the card draw it and rebuilds the pick while
-    /// the card does. A card that refuses the markers has the scene built
+    /// sun's shadows on it, has the card draw it and finds the units' bounds
+    /// while the card does. A card that refuses the markers has the scene built
     /// and drawn again without them.
     ///
     /// Throws std::runtime_error when a check of the sun's shadows finds none.
@@ -357,12 +377,20 @@ struct LivePicture {
     PictureDrawn<Module>
     draw_picture(TurnedParts<Module>& parts, const PictureOrder<Module>& order, std::string& error);
 
-    /// Projects the frame's triangles for the picks that follow, and finds
-    /// each unit's bounds in the window.
+    /// Finds each unit's bounds in the window, and leaves the frame's
+    /// triangles to be projected once something is picked (settle_picking).
     ///
     /// @param projection the camera the frame is drawn through
     /// @param facts the window's battlefield and who is seen
     void rebuild_picking(const renderer_live_camera::Matrix& projection, const PickFacts& facts);
+
+    /// Projects the last picture's triangles, unless they are. A pick does so
+    /// itself; whatever reads `projected`, `triangle_units` or `pick_blocks`
+    /// asks for it first, and before the scene is built again.
+    void settle_picking();
+
+    /// Forgets the picture picked from, and leaves nothing to pick.
+    void forget_picking() noexcept;
 
     /// Finds the drawn ground under a point of the picture.
     ///
@@ -372,7 +400,7 @@ struct LivePicture {
     /// @param map_height and down
     /// @return x, height and z in 16.16 map pixels, or nothing off the ground
     [[nodiscard]] std::optional<std::array<int32_t, 3>>
-    ground_hit(float x, float y, float map_width, float map_height) const;
+    ground_hit(float x, float y, float map_width, float map_height);
 
     /// Finds the unit drawn nearest under a point of the picture.
     ///
@@ -388,7 +416,7 @@ struct LivePicture {
         float y,
         const void* context,
         bool (*takes)(const void* context, uint16_t id)
-    ) const;
+    );
 
     /// Calls visit with the parts of the module that draws the turned view.
     ///

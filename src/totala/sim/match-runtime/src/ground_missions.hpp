@@ -316,13 +316,24 @@ class TickHost::GroundMissions {
         }
     }
 
-    /// Tells whether one player counts another as an ally: the match's alliance
-    /// row when it has one, else the player record's.
+    /// Tells whether two players count as allies: each one's alliance row
+    /// names the other. Each row is the match's when it has one, else the
+    /// player record's.
+    ///
+    /// @param owner player index of one side
+    /// @param other player index of the other side
+    /// @return true for mutual allies
+    bool allied(uint8_t owner, uint8_t other) {
+        return declares_ally(owner, other) && declares_ally(other, owner);
+    }
+
+    /// Tells whether one player's own alliance row names another: the match's
+    /// alliance row when it has one, else the player record's.
     ///
     /// @param owner player index whose row is read
     /// @param other player index looked up in it
-    /// @return true for an ally
-    bool allied(uint8_t owner, uint8_t other) {
+    /// @return true when the row names `other`
+    bool declares_ally(uint8_t owner, uint8_t other) {
         if (owner < host.match.player_alliances_.size() && host.match.player_alliances_[owner])
             return other < 10 && (*host.match.player_alliances_[owner])[other] != 0;
         const auto* player = oa::world_player(&world(), owner);

@@ -8,6 +8,8 @@
 // rule at its 3.1c baseline plays exactly as 3.1c does.
 #include "combat_fixture.hpp"
 
+#include "oa/data/enhanced_mode.hpp"
+#include "oa/sim/match_runtime/attack_orders.hpp"
 #include "oa/sim/match_runtime/rule_state.hpp"
 #include "oa/sim/unit_activation.hpp"
 #include "oa/sim/unit_health.hpp"
@@ -423,6 +425,271 @@ void cloak_waits_for_the_build() {
     std::cout << "cloak waits for the build passed\n";
 }
 
+/// A match with two metal makers of player 0 under a store of 2000 metal.
+struct MakerBattle {
+    Fixture f;
+    oa::sim::unit_spawn::Slot& first;
+    oa::sim::unit_spawn::Slot& second;
+
+    /// Starts the battle with both makers switched on and an empty store.
+    ///
+    /// @param rules the match's rules
+    explicit MakerBattle(const match_rules::MatchRules& rules)
+        : f(options_of(rules)), first(f.spawn(0, 64, 64)), second(f.spawn(0, 96, 64)) {
+        auto& def = f.match->state().unit_defs[1];
+        def.abilities |= OA_UNIT_DEF_ABILITY_ON_OFFABLE;
+        def.energy_use = 10.0F;
+        def.makes_metal = 4;
+        for (auto* slot : {&first, &second}) {
+            slot->record.flags |= OA_UNIT_FLAG_BUILDING;
+            slot->record.build_remaining = 0.0F;
+            slot->record.state_flags |= OA_UNIT_STATE_ACTIVE;
+        }
+    }
+
+    /// @return options that play the rules
+    static Options options_of(const match_rules::MatchRules& rules) {
+        Options options;
+        options.rules = rules;
+        return options;
+    }
+
+    /// Settles player 0's economy with this much metal in the store.
+    void settle(float metal) {
+        f.match->state().game.players[0].metal = metal;
+        f.match->update_player_economy(0);
+    }
+
+    /// @return whether each maker is on
+    std::array<bool, 2> on() const {
+        return {
+            (first.record.state_flags & OA_UNIT_STATE_ACTIVE) != 0,
+            (second.record.state_flags & OA_UNIT_STATE_ACTIVE) != 0
+        };
+    }
+};
+
+using On = std::array<bool, 2>;
+
+/// Metal makers stop when the store is full and start once a share is free,
+/// each only once between the two levels; one switched off by hand stays off.
+void metal_makers_rest_while_the_store_is_full() {
+    match_rules::MatchRules rules{};
+    {
+        MakerBattle plain(rules);
+        plain.settle(2000.0F);
+        CHECK((plain.on() == On{true, true}));
+        CHECK(runtime::find_rule_state(plain.f.match->rule_state(), "metal-makers") == nullptr);
+    }
+    rules.economy.metal_maker_auto_stop.enabled = true;
+    MakerBattle battle(rules);
+    auto& match = *battle.f.match;
+    const auto first = battle.first.unit_index;
+    const auto second = battle.second.unit_index;
+    battle.settle(1900.0F);
+    CHECK((battle.on() == On{true, true}));
+    battle.settle(2000.0F);
+    CHECK((battle.on() == On{false, false}));
+    CHECK(match.metal_maker_resting(first) && match.switched_on(first));
+    battle.settle(1801.0F);
+    CHECK((battle.on() == On{false, false}));
+    battle.settle(1800.0F);
+    CHECK((battle.on() == On{true, true}));
+    battle.settle(1900.0F);
+    CHECK((battle.on() == On{true, true}));
+
+    // Switched off by hand while it works, and while it rests: it stays off.
+    match.toggle_activation(first, OA_UNIT_STATE_ACTIVE);
+    battle.settle(2000.0F);
+    CHECK(!match.switched_on(first) && match.switched_on(second));
+    (void)match.issue_order(
+        second, runtime::deactivate_kind, false, 0, nullptr, 0, 0, nullptr, false
+    );
+    battle.f.run(2);
+    CHECK(!match.switched_on(second));
+    battle.settle(0.0F);
+    CHECK((battle.on() == On{false, false}));
+
+    // Switched on while the others rest, it rests too.
+    battle.settle(2000.0F);
+    match.toggle_activation(first, OA_UNIT_STATE_ACTIVE);
+    CHECK((battle.on() == On{false, false}) && match.metal_maker_resting(first));
+    const auto* table = runtime::find_rule_state(match.rule_state(), "metal-makers");
+    CHECK(table != nullptr && !table->digest);
+    const auto bytes = table->bytes(table->context);
+    const std::vector<uint8_t> saved(bytes.begin(), bytes.end());
+    battle.settle(0.0F);
+    CHECK((battle.on() == On{true, false}));
+    // The table says whose makers rest: between the two levels they rest again.
+    CHECK(table->restore(table->context, saved));
+    battle.settle(1900.0F);
+    CHECK((battle.on() == On{false, false}) && match.metal_maker_resting(first));
+    CHECK(!table->restore(table->context, {}));
+    match.kill_unit(first, static_cast<uint8_t>(runtime::DeathKind::weapon));
+    CHECK(!match.metal_maker_resting(first));
+    std::cout << "metal makers rest while the store is full passed\n";
+}
+
+/// The levels follow the profile, and what is no metal maker is left alone.
+void metal_maker_levels_and_kinds() {
+    match_rules::MatchRules rules{};
+    rules.economy.metal_maker_auto_stop = {true, 50, 60};
+    {
+        MakerBattle battle(rules);
+        battle.settle(1000.0F);
+        CHECK((battle.on() == On{false, false}));
+        battle.settle(801.0F);
+        CHECK((battle.on() == On{false, false}));
+        battle.settle(800.0F);
+        CHECK((battle.on() == On{true, true}));
+    }
+    // A free share that reaches past the stop starts one percent below it.
+    rules.economy.metal_maker_auto_stop = {true, 50, 10};
+    {
+        MakerBattle battle(rules);
+        battle.settle(1000.0F);
+        battle.settle(981.0F);
+        CHECK((battle.on() == On{false, false}));
+        battle.settle(980.0F);
+        CHECK((battle.on() == On{true, true}));
+    }
+    rules.economy.metal_maker_auto_stop = {true, 100, 10};
+    for (const int kind : {0, 1, 2, 3}) {
+        MakerBattle battle(rules);
+        auto& def = battle.f.match->state().unit_defs[1];
+        if (kind == 0)
+            def.abilities &= ~OA_UNIT_DEF_ABILITY_ON_OFFABLE; // cannot be switched off
+        else if (kind == 1)
+            def.energy_use = 0.0F; // turns no energy into metal
+        else if (kind == 2)
+            def.extracts_metal = 0.001F; // digs its metal
+        else
+            def.metal_storage = 0.0F; // its player has no store
+        battle.settle(2000.0F);
+        CHECK((battle.on() == On{true, true}));
+    }
+    std::cout << "metal maker levels and kinds passed\n";
+}
+
+/// Each player's makers follow that player's own store, a computer player's
+/// included, and Enhanced Mode has the rule from Revision 2.
+void metal_makers_follow_their_players_store() {
+    namespace enhanced = oa::data::enhanced_mode;
+    match_rules::MatchRules rules{};
+    enhanced::store_choice(rules.setup.enhanced_mode, {1, enhanced::revision_features(1)});
+    {
+        MakerBattle battle(rules);
+        battle.settle(2000.0F);
+        CHECK((battle.on() == On{true, true}));
+    }
+    enhanced::store_choice(rules.setup.enhanced_mode, {2, enhanced::revision_features(2)});
+    MakerBattle battle(rules);
+    auto& match = *battle.f.match;
+    auto& other = battle.f.spawn(1, 160, 64);
+    other.record.flags |= OA_UNIT_FLAG_BUILDING;
+    other.record.build_remaining = 0.0F;
+    other.record.state_flags |= OA_UNIT_STATE_ACTIVE;
+    match.simulation().players[1].status = computer;
+    battle.settle(2000.0F);
+    match.state().game.players[1].metal = 0.0F;
+    match.update_player_economy(1);
+    CHECK((battle.on() == On{false, false}));
+    CHECK((other.record.state_flags & OA_UNIT_STATE_ACTIVE) != 0);
+    match.state().game.players[1].metal = 1000.0F;
+    match.update_player_economy(1);
+    CHECK((other.record.state_flags & OA_UNIT_STATE_ACTIVE) == 0);
+    // Given away while it rests, a maker arrives switched on.
+    match.state().game.players[1].metal = 0.0F;
+    match.update_player_economy(1);
+    const auto given = battle.first.unit_index;
+    match.transfer_unit(given, 1);
+    bool arrived = false;
+    for (auto& slot : match.world().slots)
+        if (slot.unit != nullptr && slot.record.owner_index == 1 &&
+            slot.unit_index != other.unit_index && slot.unit_index != given)
+            arrived = arrived || match.switched_on(slot.unit_index);
+    CHECK(arrived);
+    std::cout << "metal makers follow their player's store passed\n";
+}
+
+/// How a metal maker changes hands between two machines.
+enum class Handover : uint8_t { captured, given };
+
+/// What its player did with a metal maker before it changed hands.
+enum class Before : uint8_t { left_on, switched_off_resting, switched_off, back_on_resting };
+
+/// Plays the two machines of a match: player 0's, whose metal store is full, and player 1's,
+/// which hears the state flags player 0's shares and takes one of player 0's makers.
+///
+/// @param rules the match's rules
+/// @param way how the maker changes hands
+/// @param before what player 0 did with it
+/// @return whether it arrives switched on
+bool maker_arrives_on(const match_rules::MatchRules& rules, Handover way, Before before) {
+    MakerBattle owner(rules);
+    MakerBattle taker(rules);
+    auto& there = *taker.f.match;
+    auto& here = *owner.f.match;
+    const auto maker = owner.first.unit_index;
+    CHECK(taker.first.unit_index == maker);
+    auto& capturer = taker.f.spawn(1, 160, 64);
+    there.simulation().players[0].status = OA_PLAYER_STATUS_MIRRORED;
+    here.simulation().players[1].status = OA_PLAYER_STATUS_MIRRORED;
+    constexpr uint8_t run_flag = 1;
+    here.state().game.session_flags |= run_flag;
+    here.multiplayer.context = &there;
+    here.multiplayer.unit_flags_changed = [](void* context, uint16_t unit, uint8_t flags) {
+        auto& other = *static_cast<runtime::Match*>(context);
+        other.set_unit_state_flags(unit, flags, true);
+        other.set_unit_state_flags(unit, static_cast<uint8_t>(~flags), false);
+    };
+
+    if (before == Before::switched_off)
+        here.toggle_activation(maker, OA_UNIT_STATE_ACTIVE);
+    owner.settle(2000.0F);
+    if (before == Before::switched_off_resting || before == Before::back_on_resting)
+        here.toggle_activation(maker, OA_UNIT_STATE_ACTIVE);
+    if (before == Before::back_on_resting)
+        here.toggle_activation(maker, OA_UNIT_STATE_ACTIVE);
+    CHECK(taker.first.record.state_flags == owner.first.record.state_flags);
+
+    const auto newest = [&there, &capturer, maker]() -> const oa::Unit* {
+        for (const auto& slot : there.world().slots)
+            if (slot.unit != nullptr && slot.record.owner_index == 1 &&
+                slot.unit_index != capturer.unit_index && slot.unit_index != maker)
+                return &slot.record;
+        return nullptr;
+    };
+    if (way == Handover::captured)
+        there.capture_unit(taker.first, capturer);
+    else {
+        runtime::TransferredUnit carried;
+        carried.health = owner.first.record.health;
+        there.transfer_unit(maker, 1, &carried);
+    }
+    const auto* copy = newest();
+    CHECK(copy != nullptr && (copy->state_flags & OA_UNIT_STATE_RESTING) == 0);
+    return (copy->state_flags & OA_UNIT_STATE_ACTIVE) != 0;
+}
+
+/// A maker that rests on its owner's machine arrives switched on at the machine that captures it
+/// or is given it, and one switched off by hand arrives off. Without the rule nothing rests, and
+/// no machine hears of a rest.
+void resting_metal_makers_change_machines() {
+    match_rules::MatchRules plain{};
+    match_rules::MatchRules rules{};
+    rules.economy.metal_maker_auto_stop.enabled = true;
+    for (const auto way : {Handover::captured, Handover::given}) {
+        CHECK(maker_arrives_on(rules, way, Before::left_on));
+        CHECK(maker_arrives_on(rules, way, Before::back_on_resting));
+        CHECK(!maker_arrives_on(rules, way, Before::switched_off_resting));
+        CHECK(!maker_arrives_on(rules, way, Before::switched_off));
+        CHECK(maker_arrives_on(plain, way, Before::left_on));
+        CHECK(!maker_arrives_on(plain, way, Before::switched_off));
+    }
+    std::cout << "resting metal makers change machines passed\n";
+}
+
 // The wind fields of the game record.
 struct Wind {
     uint32_t change_tick{};
@@ -631,6 +898,10 @@ int main() {
         reclaim_multipliers_scale_feature_reclaim();
         shared_income_leaves_the_produced_totals();
         cloak_waits_for_the_build();
+        metal_makers_rest_while_the_store_is_full();
+        metal_maker_levels_and_kinds();
+        metal_makers_follow_their_players_store();
+        resting_metal_makers_change_machines();
         shared_wind_without_a_host();
         shared_wind_leaves_the_match_streams();
         shared_wind_seeded_by_the_host();

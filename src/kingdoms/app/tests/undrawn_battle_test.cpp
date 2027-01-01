@@ -190,9 +190,70 @@ void test_every_weapon_knows_its_explosions_before_a_shot() {
     OA_CHECK(match.weapons[silent].water_or_lava_class == OA_KINGDOMS_NO_EXPLOSION);
 }
 
+/// The picture store may still name a flying piece whose storage newer ones
+/// have taken. It takes that picture's room and the battle goes on.
+void test_a_picture_outlives_its_flying_piece() {
+    namespace cache = sim::core::cache;
+    constexpr oa_ref32 block = 64;
+    constexpr int32_t picture_bytes = 512, store_bytes = picture_bytes * 2;
+    constexpr auto machine =
+        static_cast<oa_ref32>(offsetof(sim::script::calls::FlyingBlock, machine));
+    constexpr oa_ref32 name =
+        match_calls::flying_picture_base + block + machine +
+        static_cast<oa_ref32>(
+            offsetof(KingdomsModelObject, first_surface) + offsetof(KingdomsModelLayer, picture)
+        );
+    Battle battle;
+    auto& match = *battle.setup;
+    auto& manager = match.world_effects.manager;
+    manager = std::make_unique<present::effects::EffectStorage>();
+    manager->cache_base = 1;
+    manager->pool.slots[0] = block;
+    auto& picture = manager->flying_block(1 + block + machine).machine.first_surface.picture;
+    OA_CHECK(match_calls::model_picture_slot(match, name) == &picture);
+
+    std::vector<uint8_t> bytes(store_bytes);
+    const cache::CacheBlock whole{0, store_bytes};
+    std::memcpy(bytes.data(), &whole, sizeof whole);
+    cache::ObjectCache store{store_bytes, bytes.data()};
+    store.context = &match;
+    store.resolve_slot = [](void* owner, oa_ref32 link) noexcept {
+        return match_calls::model_picture_slot(*static_cast<Setup*>(owner), link);
+    };
+    OA_CHECK(cache::sim_carve_cache_block(store, picture, name, picture_bytes) == 1);
+    OA_CHECK(picture != 0);
+    const auto take_all = [&] {
+        constexpr oa_ref32 other = match_calls::flying_picture_base;
+        oa_ref32 taken = 0;
+        OA_CHECK(
+            cache::sim_carve_cache_block(
+                store, taken, other, store_bytes - int32_t{sizeof(cache::CacheBlock)}
+            ) == 1
+        );
+        OA_CHECK(taken != 0);
+    };
+
+    // A newer piece lies over the old one, so the name falls inside it at no
+    // layer's picture, and its own pictures stay as they are.
+    constexpr oa_ref32 newer = block - 4;
+    constexpr oa_ref32 kept = 77;
+    manager->pool.slots[0] = newer;
+    auto& object = manager->flying_block(1 + newer + machine).machine;
+    object.second_surface.picture = kept;
+    OA_CHECK(*match_calls::model_picture_slot(match, name) == 0);
+    take_all();
+    OA_CHECK(object.second_surface.picture == kept);
+
+    // No piece lies there at all.
+    manager->pool.slots[0] = 0;
+    OA_CHECK(*match_calls::model_picture_slot(match, name) == 0);
+    take_all();
+}
+
 } // namespace
 
 int main() {
+    test_a_picture_outlives_its_flying_piece();
     test_a_fire_draws_its_time_from_the_match_generator();
     test_a_burning_feature_smokes();
     test_bolts_start_at_their_casters_weapon();

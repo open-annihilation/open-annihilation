@@ -31,6 +31,15 @@ standard library and POSIX threads.
 - `processor_count` and `sleep_ms` report the machine's logical processors and
   suspend the calling thread.
 
+`oa/base/threads/parts.hpp` lets a module share its work among threads it
+knows nothing of. A caller that owns threads passes a `PartsHooks`, whose
+`run` calls the job for every part and returns once all have run;
+`run_parts(hooks, parts, part)` runs them, in order on the calling thread
+when the hooks are empty. The
+[job pool](../../platform/job-pool/README.md) fills the hooks with
+`parts_hooks`. The archive reader, the movement maps of a battle and the
+Kingdoms ground pictures load this way.
+
 Nothing here throws. Should Windows fail to make a semaphore or event, a wait
 becomes a short sleep that the waiter takes as a wake-up without a signal,
 and its caller checks its condition again.

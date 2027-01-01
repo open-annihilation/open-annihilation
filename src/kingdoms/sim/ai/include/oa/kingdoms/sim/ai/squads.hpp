@@ -103,6 +103,16 @@ void sim_set_squad_dword(
 [[nodiscard]] int32_t
 sim_squad_field(const KingdomsPlayer* seat, int32_t index, const SquadTable& table) noexcept;
 
+/// Marks the squad dirty before storing a different formation word.
+///
+/// @param seat owning player, or null
+/// @param index squad number, 1 through 99
+/// @param value nonzero for a squad that moves in formation
+/// @param[in,out] table player's squad records
+void sim_set_squad_formation(
+    const KingdomsPlayer* seat, int32_t index, int32_t value, SquadTable& table
+) noexcept;
+
 /// Marks the squad dirty before storing a different occupancy value.
 ///
 /// @param seat owning player, or null

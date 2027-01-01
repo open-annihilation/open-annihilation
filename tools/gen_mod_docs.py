@@ -154,6 +154,8 @@ SENTENCES = {
         "Factories take builds and move orders while they are still being built.",
     "orders.factory-repeat":
         "Factories can repeat the units they build, and pause production without losing the unit they have started.",
+    "orders.factory-standing-orders":
+        "A captured factory starts with its own file's fire and move orders, and so do the units it builds.",
     "orders.patrol-reclaim-thresholds":
         "Each player sets how low metal and energy must run before patrolling builders reclaim.",
     "orders.group-transport":
@@ -186,6 +188,8 @@ SENTENCES = {
         "A blast hits aircraft stacked over one spot, not only one of them.",
     "weapons.allied-pass-through":
         "A player's shots fly through the units of allied players instead of exploding on them.",
+    "weapons.feature-cover":
+        "A tree, rock or wreck in a shot's way always stops it and takes its damage.",
     "weapons.circular-interceptor-coverage":
         "An interceptor covers a circle instead of a square, and the minimap shows all of it.",
     "weapons.projectile-pool":
@@ -207,6 +211,8 @@ SENTENCES = {
         "A faulty unit script no longer ends the game; a malformed one disables its unit.",
     "economy.deterministic-wind":
         "Wind changes come from one generator seeded the same on every machine.",
+    "economy.metal-maker-auto-stop":
+        "Metal makers turn themselves off while the metal store is full, and on again once part of it is free.",
     "economy.stats-exclude-shared-income":
         "Resources received from allies no longer count as produced in the statistics.",
     "intel.allied-los-sharing":
@@ -220,7 +226,7 @@ SENTENCES = {
     "setup.unit-set":
         "Chooses the standard or the Crusades Balance unit definitions for a Kingdoms mod.",
     "setup.enhanced-mode":
-        "Records the Enhanced Mode revision and the features a match plays. Revision 1 is the set new games play when Enhanced Mode is on. Graphics settings remain independent.",
+        "Records the Enhanced Mode revision and the features a match plays. Revision 2 is the set new games play when Enhanced Mode is on. Graphics settings remain independent.",
     "setup.map-scripted-units":
         "Maps may place units for each player at the start and at set times, with a neutral computer player "
         "for unowned ones.",

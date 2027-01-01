@@ -118,7 +118,7 @@ class PackRegistry:
             "registry": self.registry,
             "sequence": release,
             "generated": "2026-11-01T00:00:00Z",
-            "expires": "2027-11-01T00:00:00Z",
+            "expires": "2099-01-01T00:00:00Z",
             "keys": [{"id": self.registry, "public": self.public}] if self.public else [],
             "packages": [self.pack(game, release) for game in PACKS]
             + [self.serve_package(folder, kind, folder.name, name, 1, "1.0", facts)

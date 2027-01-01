@@ -683,6 +683,7 @@ void alliance_and_defeat_report_once() {
     allies[computer] = 1;
     allies[0] = 1;
     fixture.match->configure_player_alliances(computer, allies);
+    fixture.match->configure_player_alliances(0, allies);
     advance(fixture);
     lines = read_lines(*sandbox);
     CHECK(count_prefix(lines, "alliance ") == 1);

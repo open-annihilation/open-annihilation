@@ -1707,6 +1707,40 @@ void terrain_held_while_moving() {
     }
 }
 
+/// A moving camera's view that comes nearer packs every tile its ground
+/// draws in at least the square it packs a new one into, those it packed
+/// smaller in the wider view too. The tiles would else outgrow their squares
+/// one after another, and each have the whole ground drawn again.
+void terrain_outgrown_while_moving() {
+    Fixture moving;
+    wide_terrain(moving, 160, 160);
+    const auto view = [&](uint32_t columns, float offset) {
+        moving.inputs.right = static_cast<int32_t>(columns) * tile_edge;
+        moving.inputs.clip_width = moving.inputs.clip_height = 64;
+        moving.inputs.clip_projection[10] = 1;
+        moving.inputs.clip_projection[11] = offset;
+        moving.inputs.tiles_hold_while_moving = true;
+        OA_CHECK(live::build(moving.inputs, moving.scene, moving.error));
+    };
+    const auto smallest_size = [&] {
+        float smallest = tile_edge;
+        for (std::size_t vertex = 0; vertex < moving.scene.terrain_vertex_count; ++vertex)
+            smallest = std::min(smallest, moving.scene.vertices[vertex].terrain_size);
+        return smallest;
+    };
+    // More tiles than fit half squares: the farthest take quarter ones.
+    view(160, 0);
+    OA_CHECK(smallest_size() == 8);
+    // Few enough for half squares and, nearest, full ones.
+    view(40, 1);
+    OA_CHECK(moving.scene.terrain_vertex_count > 0);
+    OA_CHECK(smallest_size() == 16);
+    // No tile outgrows its square as the camera moves on.
+    const auto revision = moving.scene.texture_revision;
+    view(40, 2);
+    OA_CHECK(moving.scene.texture_revision == revision);
+}
+
 /// Tells whether the squares of a scene's terrain materials and its spare
 /// terrain squares lie in its atlas apart from one another, each on the
 /// smallest square's grid, and whether every split square whose quarters
@@ -2082,6 +2116,47 @@ void ground_kept_while_moving() {
     moving.inputs.clip_projection[3] = 35;
     OA_CHECK(build() != settled);
     OA_CHECK(triangles(moving.scene) == pictured(35));
+    // A frame with room for its own ground but not for the wider one draws
+    // its own, and the next a margin half as wide, without a second build.
+    moving.inputs.tiles_hold_while_moving = true;
+    moving.inputs.clip_projection[3] = 40;
+    build();
+    const auto wide_vertices = moving.scene.terrain_vertex_count;
+    OA_CHECK(moving.scene.ground_source.picture_margin == 20);
+    moving.scene.moving_margin_part = 0.5F;
+    moving.scene.ground_kept = false;
+    moving.inputs.clip_projection[3] = 41;
+    build();
+    OA_CHECK(moving.scene.ground_source.picture_margin == 10);
+    OA_CHECK(moving.scene.moving_margin_part == 1);
+    const auto half_vertices = moving.scene.terrain_vertex_count;
+    OA_CHECK(half_vertices < wide_vertices);
+    const auto filling = oa::app::renderer_live_gpu::largest_vertex_count -
+                         (moving.scene.vertices.size() + moving.scene.cards.vertices) -
+                         (wide_vertices - half_vertices) / 2;
+    std::vector<oa::Unit> markers(filling / 6);
+    for (std::size_t index = 0; index < markers.size(); ++index) {
+        auto& unit = markers[index];
+        unit.id = static_cast<uint16_t>(index % 60000 + 1);
+        unit.position = {16 * 65536, 0, 16 * 65536};
+        moving.draws.unit_markers.push_back(oa::app::unit_marker_draw(&unit, unit.position));
+    }
+    moving.scene.ground_kept = false;
+    moving.inputs.clip_projection[3] = 42;
+    build();
+    OA_CHECK(moving.scene.ground_source.picture_margin == 0);
+    OA_CHECK(triangles(moving.scene) == pictured(42));
+    OA_CHECK(moving.scene.moving_margin_part == 0.5F);
+    moving.inputs.clip_projection[3] = 43;
+    const auto narrower = build();
+    OA_CHECK(moving.scene.ground_source.picture_margin == 10);
+    OA_CHECK(moving.scene.moving_margin_part == 0.5F);
+    moving.inputs.clip_projection[3] = 45;
+    OA_CHECK(build() == narrower);
+    // With room again, the margin is whole again.
+    moving.draws.unit_markers.clear();
+    build();
+    OA_CHECK(moving.scene.moving_margin_part == 1);
 }
 
 /// An inward zoom shares the exact terrain already covering its picture;
@@ -11235,13 +11310,11 @@ void physical_model_bands() {
         }
         OA_CHECK(serial.cards.vertices == parallel.cards.vertices);
         // Every worker remembers its own posed range. A warm all-shared
-        // model therefore proves the packet bands actually ran.
-        if (expect_parallel)
-            OA_CHECK(card_points(parallel.cards) > card_points(serial.cards));
-        else
-            OA_CHECK(card_points(parallel.cards) == card_points(serial.cards));
+        // model therefore proves the packets, or the bands that stand in for
+        // them, actually ran.
+        OA_CHECK(card_points(parallel.cards) > card_points(serial.cards));
     };
-    compare(false); // Missing materials retain the exact serial retry.
+    compare(false); // Missing materials are packed in the exact serial order.
     compare(true);
     fixture.palette[2 * oa::palette_entry_bytes] ^= uint8_t{17};
     compare(false);
@@ -11271,6 +11344,13 @@ void physical_model_bands() {
     compare(true);
     fixture.many.models = complete;
     compare(true);
+    // Without detail to choose, the models are listed in bands among the
+    // other passes: with every material packed, and with none of them.
+    in.unit_marker_pixels = 0;
+    compare(false);
+    OA_CHECK(!parallel.unit_detail_active && !parallel.passes.model_bands.empty());
+    fixture.palette[2 * oa::palette_entry_bytes] ^= uint8_t{17};
+    compare(false);
     OA_CHECK(
         std::memcmp(
             canonical.data(), fixture.units.data(), canonical.size() * sizeof(canonical[0])
@@ -14141,6 +14221,7 @@ int main() {
     high_map_edge();
     moving_ground_detail();
     terrain_held_while_moving();
+    terrain_outgrown_while_moving();
     terrain_square_given_back();
     terrain_squares_given_back_whole();
     coarse_ground_far_out();

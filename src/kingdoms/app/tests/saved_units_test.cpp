@@ -365,7 +365,7 @@ struct Restore {
         OA_CHECK(scripts == (find(sim_eval_unit_expr_calls_script) != nullptr));
         OA_CHECK(refreshes == (find(sim_eval_unit_expr_calls_refresh) != nullptr));
         OA_CHECK(motion.speed == (find(sim_eval_unit_expr_calls_motion) ? 0 : 17));
-        OA_CHECK(tables[0][13].occupied == (find(sim_eval_unit_expr_calls_watched) != nullptr));
+        OA_CHECK(tables[0][13].formation == (find(sim_eval_unit_expr_calls_watched) != nullptr));
         for (uint32_t j = 0; j < row.call_count; ++j) {
             const auto& call = sim_eval_unit_expr_calls[row.first_call + j];
             if (call.called == sim_eval_unit_expr_calls_squad)

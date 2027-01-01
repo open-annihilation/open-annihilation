@@ -45,6 +45,11 @@ constexpr uint32_t kStillTicks = 750;
 constexpr uint32_t kTourTicks = 1'800;
 /// The ticks a ticks scene measures: 30 seconds of the battle.
 constexpr uint32_t kSimulationTicks = 900;
+/// The units of a battle scene, both sides together.
+constexpr uint32_t kBattleUnits = 2'000;
+/// The match ticks a battle scene measures, in which a turning camera goes
+/// round once: 25 seconds.
+constexpr uint32_t kBattleTicks = 750;
 /// The longest a drawn span lasts however slowly the battle runs, in seconds.
 constexpr uint32_t kLongestSpanSeconds = 600;
 /// The longest a check's span lasts, in seconds.
@@ -111,6 +116,23 @@ constexpr std::array<TourKey, 8> kTour{{
     {1650, "cut 6900 5120 2 330 -30"},
     {1800, "move 5120 5120 0.4 330 -40"},
 }};
+
+/// The middle of front_battle_map, across and down, in map pixels.
+constexpr int32_t kFrontCentre = 4'864;
+/// The ground between the two armies as they start, in map pixels.
+constexpr int32_t kFrontGap = 240;
+/// The units abreast along the front.
+constexpr uint32_t kFrontFiles = 50;
+/// Of every four ranks of an army, the rocket kbots take one at the back.
+constexpr uint32_t kRanksPerRocketRank = 4;
+/// How far past the middle each army is sent, in map pixels.
+constexpr int32_t kFrontReach = 1'200;
+
+/// The zoom every battle scene is seen at, which each renderer of both games
+/// draws and which holds most of both armies at 1920x1080.
+constexpr std::string_view kBattleZoom = "0.5";
+/// The map Kingdoms' battle is played on.
+constexpr std::string_view kKingdomsBattleMap = "Tarosian Plain";
 
 /// Returns a scaled scene's name: KIND-UNITS-RULES.
 std::string scaled_name(SceneKind kind, uint32_t units, Rules rules) {
@@ -232,11 +254,11 @@ PreferenceLines common_pins() {
 
 /// Returns a scaled scene's skirmish: CORE, the local player, against a
 /// computer ARM on the battle's map, as the stage's sides need.
-PreferenceLines battle_skirmish(uint32_t units, Rules rules) {
+PreferenceLines battle_skirmish(const Scene& scene, uint32_t units) {
     const uint32_t per_side = units / 2;
     return {
         {"open-annihilation.unit-limit", std::to_string(per_side)},
-        {"open-annihilation.enhanced-mode", rules == Rules::off ? "0" : "1"},
+        {"open-annihilation.enhanced-mode", scene.rules == Rules::off ? "0" : "1"},
         {"Total Annihilation\\\\Skirmish|Player0Controller", "1"},
         {"Total Annihilation\\\\Skirmish|Player0Side", "1"},
         {"Total Annihilation\\\\Skirmish|Player0AllyGroup", "0"},
@@ -248,12 +270,19 @@ PreferenceLines battle_skirmish(uint32_t units, Rules rules) {
         {"Total Annihilation\\\\Skirmish|Player1Metal", "1000"},
         {"Total Annihilation\\\\Skirmish|Player1Energy", "1000"},
         {"Total Annihilation|NumSkirmishPlayers", "2"},
-        {"Total Annihilation|SkirmishMap", std::string(battle_map)},
+        {"Total Annihilation|SkirmishMap",
+         std::string(scene.kind == SceneKind::battle ? front_battle_map : battle_map)},
         {"Total Annihilation|SkirmishLocation", "1"},
         {"Total Annihilation|SkirmishCommanderDeath", "0"},
         {"Total Annihilation|SkirmishLineOfSight", "0"},
         {"Total Annihilation|SkirmishMapping", "0"},
     };
+}
+
+/// Returns what a Kingdoms scene pins: the settings both games share, and
+/// no cap on the frame rate.
+PreferenceLines kingdoms_pins() {
+    return pinned_over(common_pins(), {{"open-annihilation.max-frame-rate", "0"}});
 }
 
 /// Returns whether a scene plays the scaled battle.
@@ -279,6 +308,10 @@ limits:
 
 } // namespace
 
+std::string_view game_name(Game game) noexcept {
+    return game == Game::kingdoms ? "kingdoms" : "totala";
+}
+
 std::string_view kind_name(SceneKind kind) noexcept {
     switch (kind) {
     case SceneKind::ticks:
@@ -293,6 +326,8 @@ std::string_view kind_name(SceneKind kind) noexcept {
         return "close";
     case SceneKind::idle:
         return "idle";
+    case SceneKind::battle:
+        return "battle";
     }
     return "ticks";
 }
@@ -337,9 +372,45 @@ std::vector<Scene> quick_scenes() {
     return scenes;
 }
 
-bool choose_scenes(std::string_view request, uint32_t runs, Choice& choice, std::string& error) {
+std::vector<Scene> battle_scenes(Game game) {
+    std::vector<Scene> scenes;
+    const auto add = [&](std::string_view camera, std::string_view renderer) {
+        scenes.push_back(
+            {"battle-" + std::string(camera) + "-" + std::string(renderer),
+             SceneKind::battle,
+             kBattleUnits,
+             game == Game::totala ? Rules::revision1 : Rules::off,
+             std::string(camera),
+             std::string(renderer),
+             game}
+        );
+    };
+    for (const std::string_view renderer : {"software", "hardware-2d", "full-3d"})
+        add("top", renderer);
+    add("turning", "full-3d");
+    return scenes;
+}
+
+std::vector<Scene> known_scenes(Game game) {
+    std::vector<Scene> scenes;
+    if (game == Game::totala)
+        scenes = full_scenes();
+    for (Scene& scene : battle_scenes(game))
+        scenes.push_back(std::move(scene));
+    return scenes;
+}
+
+bool choose_scenes(
+    Game game, std::string_view request, uint32_t runs, Choice& choice, std::string& error
+) {
     Choice chosen;
-    if (request == "quick") {
+    chosen.game = game;
+    const bool named_group = request == "quick" || request == "battle" || request == "full";
+    if (request == "battle" || (game == Game::kingdoms && named_group)) {
+        chosen.suite = std::string(request);
+        chosen.scenes = battle_scenes(game);
+        chosen.runs = runs != 0 ? runs : request == "full" ? 3 : 1;
+    } else if (request == "quick") {
         chosen.suite = "quick";
         chosen.scenes = quick_scenes();
         chosen.runs = runs != 0 ? runs : 1;
@@ -350,7 +421,7 @@ bool choose_scenes(std::string_view request, uint32_t runs, Choice& choice, std:
     } else {
         chosen.suite = "scenes";
         chosen.runs = runs != 0 ? runs : 3;
-        const auto known = full_scenes();
+        const auto known = known_scenes(game);
         std::set<std::string, std::less<>> named;
         std::size_t at = 0;
         while (at <= request.size()) {
@@ -362,7 +433,8 @@ bool choose_scenes(std::string_view request, uint32_t runs, Choice& choice, std:
                 return scene.name == name;
             });
             if (found == known.end()) {
-                error = "--benchmark-suite takes quick, full or scenes separated by commas, not " +
+                error = "--benchmark-suite takes quick, battle, full or scenes separated by "
+                        "commas, not " +
                         std::string(name) + "; the scenes are";
                 for (const auto& scene : known)
                     error += " " + scene.name;
@@ -447,9 +519,67 @@ std::string battle_stage(uint32_t units) {
     return text;
 }
 
+namespace {
+
+/// Returns what a scene pins beside its game's own choices, with its renderer.
+PreferenceLines with_renderer(PreferenceLines lines, const Scene& scene) {
+    return pinned_over(std::move(lines), {{"open-annihilation.renderer", scene.renderer}});
+}
+
+} // namespace
+
+std::string front_battle_stage(uint32_t units) {
+    units = std::clamp(units, fewest_battle_units, most_battle_units);
+    const uint32_t troops = units / 2 - 1;
+    const uint32_t ranks = std::max(2U, (troops + kFrontFiles - 1) / kFrontFiles);
+    const uint32_t rocket_ranks = std::max(1U, ranks / kRanksPerRocketRank);
+    const uint32_t troop_ranks = ranks - rocket_ranks;
+    const uint32_t troop_count = std::min(troops, troop_ranks * kFrontFiles);
+    const int32_t top = kFrontCentre - static_cast<int32_t>(kFrontFiles) * kSpacing / 2;
+    std::string text =
+        "# The Benchmark Suite's battle of " + grouped(units) +
+        " units face to face (front_battle_stage,\n"
+        "# src/app/benchmark-suite): on " +
+        std::string(front_battle_map) +
+        ", CORE (player 0) in the east against a\n"
+        "# computer ARM (player 1) in the west, light kbots with rocket kbots behind\n"
+        "# them, each army sent through the other at Fire at Will and Maneuver.\n";
+    for (const Side& side : kSides) {
+        text += "group " + std::string(side.group) + "\n";
+        // The edges of the ranks nearest the map's west.
+        const auto wide = static_cast<int32_t>(troop_ranks) * kSpacing;
+        const auto wide_rockets = static_cast<int32_t>(rocket_ranks) * kSpacing;
+        const int32_t troop_x = side.mirrored ? kFrontCentre + kFrontGap / 2
+                                              : kFrontCentre - kFrontGap / 2 - wide + kSpacing;
+        const int32_t rocket_x = side.mirrored ? troop_x + wide : troop_x - wide_rockets;
+        const auto line = [&](std::string_view type, uint32_t count, int32_t x, uint32_t width) {
+            if (count != 0)
+                text += "formation " + std::to_string(side.player) + " " + std::string(type) + " " +
+                        std::to_string(count) + " " + std::to_string(x) + " " +
+                        std::to_string(top) + " " + std::to_string(width) + " " +
+                        std::to_string(kSpacing) + " " + std::string(side.facing) + "\n";
+        };
+        line(side.troops, troop_count, troop_x, troop_ranks);
+        line(side.rockets, troops - troop_count, rocket_x, rocket_ranks);
+    }
+    text += "group\n";
+    for (const Side& side : kSides)
+        text += "fire-order " + std::string(side.group) + " 2\nmove-order " +
+                std::string(side.group) + " 1\n";
+    for (const Side& side : kSides)
+        text += "patrol " + std::string(side.group) + " " +
+                std::to_string(kFrontCentre + (side.mirrored ? -kFrontReach : kFrontReach)) + " " +
+                std::to_string(kFrontCentre) + "\n";
+    return text;
+}
+
 std::vector<std::pair<std::string, std::string>> pinned_preferences(const Scene& scene) {
+    if (scene.game == Game::kingdoms)
+        return with_renderer(kingdoms_pins(), scene);
     if (scaled(scene))
-        return pinned_over(common_pins(), battle_skirmish(scene.units, scene.rules));
+        return with_renderer(
+            pinned_over(common_pins(), battle_skirmish(scene, scene.units)), scene
+        );
     return pinned_over(
         preference_lines(classic_preferences()),
         pinned_over(common_pins(), {{"open-annihilation.enhanced-mode", "0"}})
@@ -463,9 +593,16 @@ RunFiles run_files(const Scene& scene, bool check) {
     files.preferences = "preferences.conf";
     const uint32_t units = run_units(scene, check);
     PreferenceLines preferences;
-    if (scaled(scene)) {
-        files.files.emplace_back(files.stage, battle_stage(units));
-        preferences = pinned_over(common_pins(), battle_skirmish(units, scene.rules));
+    if (scene.game == Game::kingdoms) {
+        // Kingdoms' bench lays its armies out itself, from the view file.
+        files.stage.clear();
+        preferences = kingdoms_pins();
+    } else if (scaled(scene)) {
+        files.files.emplace_back(
+            files.stage,
+            scene.kind == SceneKind::battle ? front_battle_stage(units) : battle_stage(units)
+        );
+        preferences = pinned_over(common_pins(), battle_skirmish(scene, units));
         if (scene.rules == Rules::off) {
             files.profile = "units.oamod.yaml";
             files.files.emplace_back(files.profile, std::string(kUnitsProfile));
@@ -482,16 +619,23 @@ RunFiles run_files(const Scene& scene, bool check) {
             pinned_over(common_pins(), {{"open-annihilation.enhanced-mode", "0"}})
         );
     }
-    files.files.emplace_back(files.preferences, preferences_file(preferences));
+    files.files.emplace_back(
+        files.preferences, preferences_file(with_renderer(preferences, scene))
+    );
     if (scene.kind == SceneKind::ticks)
         return files;
     files.view = scene.name + ".bench";
     const uint32_t warmup = check ? kCheckTicks : warmup_ticks;
     std::vector<std::string> lines{
         "label " + scene.name,
-        "stage " + files.stage,
         "warmup_ticks " + std::to_string(warmup),
     };
+    if (scene.game == Game::kingdoms) {
+        lines.push_back("map " + std::string(kKingdomsBattleMap));
+        lines.push_back("units_per_side " + std::to_string(units / 2));
+    } else {
+        lines.push_back("stage " + files.stage);
+    }
     // A scaled scene's span is its ticks however long they take, within
     // kLongestSpanSeconds; a classic view keeps the frame bench's own span,
     // the turning view's 25 seconds among them. A check's are short.
@@ -539,6 +683,27 @@ RunFiles run_files(const Scene& scene, bool check) {
         view = view_with("", lines);
         break;
     }
+    case SceneKind::battle: {
+        const uint32_t length = check ? kCheckTicks : kBattleTicks;
+        lines.push_back("measure_ticks " + std::to_string(length));
+        lines.push_back("shot_ticks " + std::to_string(length / 2));
+        // Kingdoms' bench looks at the armies it places.
+        if (scene.game == Game::totala) {
+            lines.push_back("centre_x " + std::to_string(kFrontCentre));
+            lines.push_back("centre_z " + std::to_string(kFrontCentre));
+        }
+        lines.push_back("zoom " + std::string(kBattleZoom));
+        lines.push_back("yaw 0");
+        if (scene.view == "turning") {
+            // Once round, keyed to the ticks: every run shows the same turn.
+            lines.push_back("pitch -40");
+            lines.push_back("turn_ticks " + std::to_string(length));
+        } else {
+            lines.push_back("pitch 0");
+        }
+        view = view_with("", lines);
+        break;
+    }
     case SceneKind::ticks:
         break;
     }
@@ -551,7 +716,7 @@ run_arguments(const Scene& scene, const RunFiles& files, const RunPlace& place) 
     const auto in_folder = [&](const std::string& name) {
         return oa::platform::path_to_utf8(place.folder / name);
     };
-    std::vector<std::string> arguments{place.program};
+    std::vector<std::string> arguments{place.program, "--game", std::string(game_name(scene.game))};
     if (!place.game_dir.empty())
         arguments.insert(
             arguments.end(), {"--game-dir", oa::platform::path_to_utf8(place.game_dir)}
@@ -570,10 +735,15 @@ run_arguments(const Scene& scene, const RunFiles& files, const RunPlace& place) 
          in_folder("data"),
          "--log-dir",
          in_folder("logs"),
+         "--user-folder",
+         in_folder("user"),
          "--seed",
-         std::to_string(scene_seed),
-         scene.rules == Rules::off ? "--no-enhanced-mode" : "--enhanced-mode"}
+         std::to_string(scene_seed)}
     );
+    if (scene.game == Game::totala)
+        arguments.emplace_back(
+            scene.rules == Rules::off ? "--no-enhanced-mode" : "--enhanced-mode"
+        );
     if (scene.kind == SceneKind::ticks) {
         // A check's warm-up and span are a few ticks.
         const bool check = files.check;
@@ -599,12 +769,14 @@ run_arguments(const Scene& scene, const RunFiles& files, const RunPlace& place) 
         arguments.end(),
         {"--bench",
          in_folder(files.view),
-         "--renderer=full-3d",
+         "--renderer=" + scene.renderer,
          "--resolution",
          place.resolution,
          "--max-fps",
          "0"}
     );
+    if (place.offscreen)
+        arguments.emplace_back("--bench-offscreen");
     if (!place.shot.empty())
         arguments.insert(arguments.end(), {"--bench-shot", oa::platform::path_to_utf8(place.shot)});
     return arguments;

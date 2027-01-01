@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/formats/tnt.hpp"
+#include "oa/base/threads/parts.hpp"
 #include "oa/kingdoms/core/game/terrain.h"
 #include "oa/kingdoms/present/core/interface_drawing.hpp"
 #include "oa/kingdoms/present/core/picture_files.hpp"
@@ -79,7 +80,16 @@ struct TerrainHooks {
     oa_ref32 (*dds)(
         void*, oa_ref32 backend, std::span<const uint8_t> file, uint16_t& width, uint16_t& height
     ){};
+    /// Decodes the ground pictures, several at the same time and ahead of
+    /// their turn; empty hooks decode each at its turn. The sections, their
+    /// order and every other call are the same either way.
+    base::threads::PartsHooks parts{};
 };
+
+/// Most ground pictures decoded ahead of their turn, and so held at once.
+inline constexpr std::size_t pictures_ahead = 16;
+/// Stored bytes of ground pictures after which no more are read ahead.
+inline constexpr std::size_t picture_bytes_ahead = std::size_t{4} << 20;
 
 /// Loads each ground picture once and maps the graphic cells to its sections.
 ///

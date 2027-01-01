@@ -452,7 +452,9 @@ void apply(T& expected, oa::test::Change change) {
 }
 
 /// Compares whole records, including the cells which retain their previous bytes.
-void check_ground(const GroundCase& sample, const oa::AssetStore& store) {
+void check_ground(
+    const GroundCase& sample, const oa::AssetStore& store, oa::base::threads::PartsHooks parts
+) {
     sim::scenario::mission_state::Mission mission{};
     std::memcpy(mission.kingdom, "above", 6);
     auto game = std::make_unique<KingdomsGame>();
@@ -544,6 +546,7 @@ void check_ground(const GroundCase& sample, const oa::AssetStore& store) {
         storage.sections = {};
     auto draw = device.draw();
     auto hooks = device.textures();
+    hooks.parts = parts;
     auto access = planes.access();
     const auto load = [&] {
         terrain::render_load_terrain_section(
@@ -616,8 +619,17 @@ int main() {
     const auto root = oa::test::make_scratch_directory("ground-sections");
     pictures(root);
     const oa::AssetStore assets(root);
-    for (const auto& sample : ground_cases)
-        check_ground(sample, assets);
+    // The same ground again with its pictures decoded ahead, last to first.
+    const oa::base::threads::PartsHooks backwards{
+        nullptr, [](void*, uint32_t parts, oa::base::threads::PartEntry entry, void* job) {
+            while (parts > 0)
+                entry(job, --parts);
+        }
+    };
+    for (const auto& sample : ground_cases) {
+        check_ground(sample, assets, {});
+        check_ground(sample, assets, backwards);
+    }
     fs::remove_all(root);
     return oa::test::check_exit_status();
 }

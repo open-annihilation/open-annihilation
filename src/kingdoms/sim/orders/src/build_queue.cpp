@@ -7,6 +7,7 @@
 #include "oa/sim/ai_shared.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 
@@ -809,8 +810,8 @@ void aim_finished_weapons(
             const auto& player = *need(seat_of(roster.seat, hooks.sites.links), "unit_owner");
             const uint32_t klass = target->flags & k_class_mask;
             aim =
-                player.allied[owner->index] != 0 || (target->activity & k_activity_reject) != 0 ||
-                klass == 0 ||
+                seat_counts_ally(player, owner->index) ||
+                (target->activity & k_activity_reject) != 0 || klass == 0 ||
                 (need(hooks.behavior_byte, "behavior_byte")(hooks.context, *weapon, k_query_hold) !=
                      0 &&
                  klass != 1) ||

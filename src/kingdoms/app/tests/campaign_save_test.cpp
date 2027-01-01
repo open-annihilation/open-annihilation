@@ -449,7 +449,7 @@ struct Save {
         OA_CHECK(actor.carrier == 625 && actor.credit_unit == 4);
         OA_CHECK(loaded->motion.along == -1234 && loaded->motion.due == 941);
         OA_CHECK(loaded->tables[0][2].values[7] == 18);
-        OA_CHECK(loaded->tables[0][2].occupied == 1);
+        OA_CHECK(loaded->tables[0][2].formation == 1);
         auto target = sim::combat::read_target(actor.weapons[2]);
         OA_CHECK(target.unit_or_x == -37 && target.marker_or_z == 0x8000);
         OA_CHECK(actor.node_list == 1 && actor.flagged_node_list == 3);

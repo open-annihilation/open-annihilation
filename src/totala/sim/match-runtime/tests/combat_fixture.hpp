@@ -142,6 +142,8 @@ struct Options {
     // The FeatureDef table, the loader's resolved plot words by plot index,
     // and the frames of the table's sequences.
     std::vector<FeatureDef> features{};
+    // The rest of the table's heights (OfflineInputs::feature_height_high).
+    std::vector<uint8_t> feature_height_high{};
     std::vector<std::pair<std::size_t, uint16_t>> feature_words{};
     std::function<bool(oa_ref32, uint16_t, sim::feature_runtime::FeatureSequenceFrame&)>
         feature_sequence_frame{};
@@ -191,6 +193,9 @@ struct Options {
     // Attribute cells on a side. 16 is the fixture's map; a larger side
     // resizes the attribute grid, the terrain values and the plots.
     uint32_t map_cells = 16;
+    // Sight cells on a side. 8 covers the fixture's own map; a larger map may
+    // be seen whole with half its attribute cells.
+    uint32_t sight_grid = 8;
 };
 
 /// Returns the fixture's TESTGUN section (slot 1): a 400-range turret gun
@@ -279,6 +284,7 @@ struct Fixture {
                 collision_plots[cell].low_height = collision_plots[cell].high_height = high;
             }
         }
+        altitude_cells.resize(std::size_t{options.sight_grid} * options.sight_grid);
         masks[0].width = masks[0].height = static_cast<uint16_t>(options.sight_cells);
         masks[0].offset_x = masks[0].offset_z = static_cast<int16_t>(options.sight_cells / 2);
         masks[0].pixels.assign(std::size_t{options.sight_cells} * options.sight_cells, 1);
@@ -430,8 +436,8 @@ struct Fixture {
             weapons,
             terrain_values,
             masks,
-            8,
-            8,
+            static_cast<int32_t>(options.sight_grid),
+            static_cast<int32_t>(options.sight_grid),
             options.per_player_limit,
             2,
             0,
@@ -440,7 +446,12 @@ struct Fixture {
             &scenario,
             {},
             collision_plots,
-            sim::visibility_state::AltitudeSightData{8, 8, altitude_cells, altitude_patterns}
+            sim::visibility_state::AltitudeSightData{
+                static_cast<int32_t>(options.sight_grid),
+                static_cast<int32_t>(options.sight_grid),
+                altitude_cells,
+                altitude_patterns
+            }
         };
         input.effect_sequence = options.effect_sequence;
         features = options.features;
@@ -449,6 +460,7 @@ struct Fixture {
             feature_plots[plot].feature_word = word;
         input.feature_plots = feature_plots;
         input.feature_defs = features;
+        input.feature_height_high = options.feature_height_high;
         input.feature_sequence_frame = options.feature_sequence_frame;
         mission_features = options.mission_features;
         input.mission_features = mission_features;

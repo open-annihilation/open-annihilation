@@ -979,6 +979,7 @@ bool step_game(void* context) {
         shown.pace_units = chosen.max_frame_rate == 30;
     }
     const uint64_t step_began = oa::app::frame_pacing::steady_now_ns();
+    aim_live_bench(runtime);
     auto problem = step_battle(
         *runtime.battle, result, *runtime.store, *runtime.frame, runtime.headless, runtime.pending
     );
@@ -1129,6 +1130,7 @@ void produce_frame(void* context) {
             runtime.showing_battle && shown ? &*shown : nullptr
         );
         note_stats_present(runtime.frame_stats, present_began, runtime.window->present_wait_ns());
+        note_live_bench(runtime);
         const auto& oa = *runtime.oa_screens;
         if (!main_buttons_visible(runtime) || runtime.options_dialog || oa.modal())
             runtime.window->read_menu({}, -1);

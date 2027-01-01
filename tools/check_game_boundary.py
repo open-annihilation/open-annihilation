@@ -113,6 +113,8 @@ ALLOWED = {
         (4, "the layout of a script's state in one game's saves"),
     ("game-name", "src/netgame/transport/"):
         (6, "the layout and the id one game's network messages carry"),
+    ("game-name", "src/app/benchmark-suite/"):
+        (21, "the one list of benchmark scenes says which game plays each"),
     # Questions which game runs that are still asked.
     ("game-name", "src/ui/game-files/"):
         (53, "Kingdoms' file parts, and the button that chooses the other game"),

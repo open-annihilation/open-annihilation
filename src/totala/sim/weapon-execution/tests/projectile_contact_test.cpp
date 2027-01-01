@@ -143,13 +143,17 @@ void occupants() {
 void allies() {
     Fixture f;
     Projectile& shot = f.shot(1, plain_def, 24, 25, 24);
-    // Player 1 is allied with player 0, who is not allied back.
+    // An alliance player 0 has not returned counts for neither of them.
     f.w->game.players[1].alliance[0] = 1;
-    CHECK(!passes_through(*f.w, shot, 0, false));
-    CHECK(passes_through(*f.w, shot, 0, true));
+    CHECK(!passes_through(*f.w, shot, 0, true));
     CHECK(passes_through(*f.w, shot, 1, false));
     shot.owner_index = 0;
     CHECK(!passes_through(*f.w, shot, 1, true));
+    f.w->game.players[0].alliance[1] = 1;
+    CHECK(passes_through(*f.w, shot, 1, true));
+    shot.owner_index = 1;
+    CHECK(!passes_through(*f.w, shot, 0, false));
+    CHECK(passes_through(*f.w, shot, 0, true));
     // A map's own shot has no player.
     shot.owner_index = OA_PLAYER_COUNT;
     CHECK(!passes_through(*f.w, shot, 0, true));
@@ -195,6 +199,51 @@ void features() {
     CHECK(piercing.feature_cell_x == -1);
 }
 
+/// Finds the feature a step meets on a map whose column 2 holds one with its top at 50.
+///
+/// @param shot projectile record; takes the step's end
+/// @param from start of the step, whole units
+/// @param to end of the step, whole units
+/// @return the contact, or nothing
+std::optional<StepContact>
+step(Projectile& shot, const int32_t (&from)[3], const int32_t (&to)[3]) {
+    shot.position = {fx(to[0]), fx(to[1]), fx(to[2])};
+    return feature_in_step(
+        shot, {fx(from[0]), fx(from[1]), fx(from[2])}, nullptr, [](void*, int32_t cell_x, int32_t) {
+            return cell_x == 2 ? 50 : INT32_MIN;
+        }
+    );
+}
+
+void steps() {
+    Fixture f;
+    Projectile& shot = f.shot(1, plain_def, 0, 0, 0);
+    // Across the column, from either side: met on its near edge.
+    auto met = step(shot, {20, 45, 24}, {60, 45, 24});
+    CHECK(met && met->position.x == fx(32) && met->position.y == fx(45));
+    CHECK(met && met->cell_x == 2 && met->cell_z == 1);
+    met = step(shot, {60, 45, 24}, {20, 45, 24});
+    CHECK(met && met->position.x == fx(48) - 1 && met->cell_x == 2);
+    // Over it, level with its top, and along the column beside it.
+    CHECK(!step(shot, {20, 50, 24}, {60, 50, 24}));
+    CHECK(!step(shot, {20, 45, 4}, {20, 45, 60}));
+    // Falling through the top inside the cell, and in the cell the step starts in.
+    met = step(shot, {28, 56, 24}, {56, 42, 24});
+    CHECK(met && met->position.y == fx(50) - 1 && met->cell_x == 2);
+    met = step(shot, {36, 52, 24}, {60, 40, 24});
+    CHECK(met && met->position.y == fx(50) - 1 && met->cell_x == 2);
+    // A muzzle inside the feature, and a cell the shot has met.
+    CHECK(!step(shot, {36, 45, 24}, {60, 45, 24}));
+    shot.feature_cell_x = 2;
+    shot.feature_cell_z = 1;
+    CHECK(!step(shot, {20, 45, 24}, {60, 45, 24}));
+    shot.feature_cell_x = -1;
+    // A step that ends below the top is the cell test's; one that rises out is met here.
+    CHECK(!step(shot, {20, 45, 24}, {40, 45, 24}));
+    met = step(shot, {28, 48, 24}, {44, 50, 24});
+    CHECK(met && met->position.x == fx(32) && met->position.y == fx(48) + 0x8000);
+}
+
 void ground_and_water() {
     Fixture f;
     Projectile& shot = f.shot(1, plain_def, 8, 5, 8);
@@ -233,6 +282,7 @@ int main() {
     occupants();
     allies();
     features();
+    steps();
     ground_and_water();
     if (failures != 0) {
         std::fprintf(stderr, "%d failures\n", failures);

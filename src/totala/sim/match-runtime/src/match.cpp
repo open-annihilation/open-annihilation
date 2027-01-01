@@ -415,6 +415,7 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     keep_patrol_reclaim_shares();
     keep_share_threshold_percents();
     keep_factory_repeat();
+    keep_metal_makers();
     keep_unit_rules();
     keep_group_searches();
     if (!enhanced_features_.empty())
@@ -1026,6 +1027,7 @@ void Match::report_created(const sim::unit_spawn::Slot* slot, bool finished, uin
     bridge_->runtime(slots_.at(unit)).finished_reported = false;
     bridge_->runtime(slots_.at(unit)).idle_reported = false;
     clear_factory_controls(static_cast<uint16_t>(unit));
+    clear_metal_maker(static_cast<uint16_t>(unit));
     const auto& world = state();
     emit_event<&EventHooks::unit_created>(world, unit);
     emit_event<&EventHooks::unit_created_by>(world, unit, builder);
@@ -2221,6 +2223,7 @@ void Match::keep_rules(const OfflineInputs& input) {
         weapon_rules_ = std::make_unique<data::match_rules::WeaponTypeRules[]>(weapon_rule_count_);
         std::copy(input.weapon_rules.begin(), input.weapon_rules.end(), weapon_rules_.get());
     }
+    keep_feature_heights(input.feature_defs.size(), input.feature_height_high);
     // The inputs the match keeps point at its own copies, never at the caller's.
     input_.unit_type_rules = {unit_type_rules_.get(), unit_type_rule_count_};
     input_.weapon_rules = {weapon_rules_.get(), weapon_rule_count_};

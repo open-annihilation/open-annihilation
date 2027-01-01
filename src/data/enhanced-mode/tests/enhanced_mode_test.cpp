@@ -361,7 +361,7 @@ void check_feature_table() {
     constexpr FeatureKind capacity = FeatureKind::capacity;
     constexpr FeatureKind simulation = FeatureKind::simulation;
     constexpr FeatureKind orders = FeatureKind::orders;
-    const std::array<Row, 38> expected{{
+    const std::array<Row, 39> expected{{
         {1, "capacity", capacity, {}, {}},
         {2, "local_flow", simulation, ids({1}), {}},
         {3, "routes_original", simulation, ids({1, 2}), ids({4, 5}), true},
@@ -400,6 +400,7 @@ void check_feature_table() {
         {36, "nearest_ground_stops", simulation, ids({5}), {}},
         {37, "straight_shared_routes", simulation, ids({5}), {}},
         {38, "fitted_route_graph", simulation, ids({5}), {}},
+        {39, "metal_maker_auto_stop", simulation, ids({1}), {}},
     }};
     const auto table = enhanced::feature_table();
     OA_CHECK(table.size() == expected.size());
@@ -425,7 +426,7 @@ void check_feature_table() {
          {"", "Capacity", "capacity ", "local-flow", "routes", "enhanced_mode"})
         OA_CHECK(!enhanced::feature_by_name(unknown));
     OA_CHECK(enhanced::feature_name(static_cast<Feature>(0)).empty());
-    OA_CHECK(enhanced::feature_name(static_cast<Feature>(39)).empty());
+    OA_CHECK(enhanced::feature_name(static_cast<Feature>(40)).empty());
     OA_CHECK(enhanced::feature_name(static_cast<Feature>(255)).empty());
 }
 
@@ -539,7 +540,7 @@ void check_feature_set_problems() {
         reason(FeatureSet::from_bits(0b1)) == "the set holds a feature this build does not know"
     );
     OA_CHECK(
-        reason(ids({1}) | FeatureSet::from_bits(uint64_t{1} << 39)) ==
+        reason(ids({1}) | FeatureSet::from_bits(uint64_t{1} << 40)) ==
         "the set holds a feature this build does not know"
     );
 }
@@ -605,7 +606,7 @@ void check_withdrawn_features() {
 /// straight shared routes and a fitted route graph. The set 0.9.3 to 0.9.5
 /// played, which their saves and recordings name, can still be played.
 void check_revision_features() {
-    OA_CHECK(enhanced::highest_revision == 1);
+    OA_CHECK(enhanced::highest_revision == 2);
     const FeatureSet testing = FeatureSet{}
                                    .with(Feature::capacity)
                                    .with(Feature::local_flow)
@@ -639,6 +640,8 @@ void check_revision_features() {
     );
     OA_CHECK(enhanced::revision_features(1) == revision_1);
     OA_CHECK(enhanced::close_features(revision_1) == revision_1);
+    // Revision 2 adds metal makers that rest while the store is full.
+    OA_CHECK(enhanced::revision_features(2) == revision_1.with(Feature::metal_maker_auto_stop));
     OA_CHECK(enhanced::revision_features(0).empty());
     OA_CHECK(enhanced::revision_features(enhanced::highest_revision + 1).empty());
     OA_CHECK(enhanced::revision_features(std::numeric_limits<uint32_t>::max()).empty());

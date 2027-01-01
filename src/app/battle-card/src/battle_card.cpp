@@ -9,7 +9,10 @@
 #include "oa/app/shell/live_picture.hpp"
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/scaled_world.hpp"
+#include "oa/base/card_copies.hpp"
 #include "oa/base/float_precision.hpp"
+#include "oa/platform/job_pool.hpp"
+#include "oa/platform/system.hpp"
 #include "oa/present/card_scene/battle_stage.hpp"
 #include "oa/present/card_scene/full_supersampling.hpp"
 #include "oa/present/card_scene/full_terrain.hpp"
@@ -85,6 +88,9 @@ struct BattleCard::Parts {
     /// A picture the renderer could not draw from the card, and why.
     std::vector<uint32_t> taken{};
     std::string read_back{};
+    /// The threads that turn the models into triangles, started by the first
+    /// battlefield drawn here; none on a machine with one processor.
+    std::unique_ptr<oa::platform::job_pool::Pool> threads{};
 
     /// Tells whether the machine has room for more.
     static bool fits(void* context, std::size_t bytes) {
@@ -254,6 +260,7 @@ void BattleCard::Parts::lay(const CardView& view) {
                 picture, nullptr, pixels.data(), view.view_width * static_cast<int>(bytes_per_pixel)
             ))
             throw full::CardError(std::string("SDL_UpdateTexture: ") + SDL_GetError());
+        oa::base::card_copies::sent(pixels.size_bytes());
     }
     SDL_Texture* const before = SDL_GetRenderTarget(renderer);
     const SDL_FRect place{
@@ -370,6 +377,11 @@ void BattleCard::Parts::draw(const CardView& view) {
     sprites.view.truncate_geometry = executor.capabilities().geometry_truncates;
     sprites.view.keeps_fractions = true;
     inputs.materials = &materials;
+    if (!threads)
+        threads = std::make_unique<oa::platform::job_pool::Pool>(
+            oa::platform::job_pool::default_threads(oa::platform::processor_count())
+        );
+    inputs.pool = threads.get();
     inputs.models.draws = view.frame;
     inputs.models.policy = view.profile->model;
     inputs.models.blend_steps = view.profile->blend_steps;
@@ -486,6 +498,7 @@ std::string BattleCard::read_back(std::span<uint32_t> pixels) {
     if (!SDL_SetRenderTarget(parts.renderer, picture))
         return std::string("SDL_SetRenderTarget: ") + SDL_GetError();
     const std::unique_ptr<SDL_Surface, Release> read{SDL_RenderReadPixels(parts.renderer, nullptr)};
+    oa::base::card_copies::taken(pixels.size_bytes());
     std::string problem;
     if (!read)
         problem = std::string("SDL_RenderReadPixels: ") + SDL_GetError();

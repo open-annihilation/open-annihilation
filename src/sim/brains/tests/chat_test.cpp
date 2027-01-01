@@ -338,6 +338,7 @@ void lines_reach_on_chat_in_order() {
     allies_with[computer] = 1;
     allies_with[0] = 1;
     fixture.match->configure_player_alliances(computer, allies_with);
+    fixture.match->configure_player_alliances(0, allies_with);
     brains::hear_chat(*fixture.match, computer, 2, OA_CHAT_MODE_ALLIES, "m-after");
     advance(fixture);
     const std::vector<std::string> later = read_lines(*sandbox);

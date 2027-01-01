@@ -3,6 +3,7 @@
 
 #include "bench.hpp"
 
+#include "oa/base/card_copies.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/platform/files.hpp"
 
@@ -23,6 +24,9 @@ namespace {
 
 /// The most players a skirmish seats.
 constexpr uint16_t kMostPlayers = 10;
+/// The most units a side of a Kingdoms bench fights with: a side's highest
+/// unit limit, less room for its monarch and what its computer player builds.
+constexpr uint32_t kMostUnitsPerSide = 1'400;
 /// The largest number of seconds or degrees a view may give.
 constexpr double kLargestValue = 1.0e6;
 /// Room for one printed line.
@@ -400,6 +404,16 @@ bool parse_view(std::string_view text, View& view, std::string& error) {
             }
         } else if (key == "turn_rate") {
             read = number(view.turn_rate);
+        } else if (key == "turn_ticks") {
+            read = ticks(view.turn_ticks);
+        } else if (key == "map") {
+            view.map = std::string(value);
+        } else if (key == "units_per_side") {
+            if (!read_count(value, view.units_per_side) || view.units_per_side < 1 ||
+                view.units_per_side > kMostUnitsPerSide) {
+                error = where + "units_per_side takes 1 to " + std::to_string(kMostUnitsPerSide);
+                return false;
+            }
         } else if (key == "hold_after") {
             read = seconds(view.hold_after);
         } else if (
@@ -442,6 +456,7 @@ bool parse_view(std::string_view text, View& view, std::string& error) {
               "yaw",
               "pitch",
               "turn_rate",
+              "turn_ticks",
               "require_paused",
               "require_gameplay"})
             if (given.contains(camera)) {
@@ -457,6 +472,20 @@ bool parse_view(std::string_view text, View& view, std::string& error) {
                 error
             ))
             return false;
+    }
+    if (view.turn_ticks != 0 &&
+        (view.turn_rate != 0 || view.require_paused || view.require_gameplay)) {
+        error = "turn_ticks cannot be given with turn_rate, require_paused or require_gameplay";
+        return false;
+    }
+    if (view.units_per_side != 0 && view.map.empty()) {
+        error = "units_per_side needs map";
+        return false;
+    }
+    if (!view.map.empty() && (view.measure_ticks == 0 || !view.stage.empty() ||
+                              !view.tour.empty() || view.measure_frames != 0)) {
+        error = "map needs measure_ticks and takes no stage, tour or measure_frames";
+        return false;
     }
     if (view.require_paused &&
         (view.warmup_ticks != 0 || view.measure_ticks != 0 || view.turn_rate != 0)) {
@@ -570,6 +599,106 @@ std::vector<std::size_t> slowest_frames(std::span<const double> values) {
     frames.erase(frames.begin(), frames.end() - static_cast<std::ptrdiff_t>(slowest));
     std::sort(frames.begin(), frames.end());
     return frames;
+}
+
+std::string presented_line(std::string_view label, bool offscreen) {
+    return "bench: PRESENTED label=" + std::string(label) +
+           (offscreen ? " offscreen: no window, each frame waited for the card" : " in a window");
+}
+
+std::string copied_line(std::size_t frames) {
+    constexpr double megabyte = 1e6;
+    const auto a_frame = [&](const std::atomic<std::size_t>& bytes) {
+        return static_cast<double>(bytes.load(std::memory_order_relaxed)) / megabyte /
+               static_cast<double>(std::max<std::size_t>(frames, 1));
+    };
+    char line[kLineBytes];
+    std::snprintf(
+        line,
+        sizeof line,
+        "bench: COPIED upload_mb %.3f readback_mb %.3f a frame",
+        a_frame(oa::base::card_copies::sent_bytes),
+        a_frame(oa::base::card_copies::taken_bytes)
+    );
+    return line;
+}
+
+std::string battle_span_lines(const BattleBenchSpan& span) {
+    std::string out;
+    const auto line = [&](const char* format, auto... values) {
+        char text[2 * kLineBytes];
+        std::snprintf(text, sizeof text, format, values...);
+        out += text;
+        out += '\n';
+    };
+    const auto measured = [&](double BenchFrameTimes::* member) {
+        std::vector<double> values;
+        values.reserve(span.frames.size());
+        for (const BenchFrameTimes& frame : span.frames)
+            values.push_back(frame.*member);
+        return spread(values);
+    };
+    const double seconds = span.seconds > 0 ? span.seconds : 1;
+    const char* const label = span.label.c_str();
+    line(
+        "bench: RESULT label=%s seconds %.2f frames %zu fps %.2f low1_fps %.2f ticks %u (%.1f/s)",
+        label,
+        span.seconds,
+        span.frames.size(),
+        static_cast<double>(span.frames.size()) / seconds,
+        frames_per_second(measured(&BenchFrameTimes::frame).low1),
+        span.ticks,
+        span.ticks / seconds
+    );
+    if (span.away != 0)
+        line(
+            "bench: AWAY label=%s frames %zu of %zu: the window was away, so the span may not "
+            "measure what a player sees",
+            label,
+            span.away,
+            span.frames.size()
+        );
+    line(
+        "bench: PATH label=%s frames %zu turned %zu fallback %zu",
+        label,
+        span.frames.size(),
+        span.turned,
+        span.fallback
+    );
+    out += presented_line(span.label, span.offscreen) + '\n';
+    out += copied_line(span.frames.size()) + '\n';
+    const auto count = [](uint64_t value) { return static_cast<unsigned long long>(value); };
+    line(
+        "bench: COMBAT tick %u shots %llu+%llu damage %llu+%llu deaths %llu+%llu",
+        span.end_tick,
+        count(span.shots[0]),
+        count(span.shots[1]),
+        count(span.damage[0]),
+        count(span.damage[1]),
+        count(span.deaths[0]),
+        count(span.deaths[1])
+    );
+    for (const auto& [name, member] :
+         {std::pair{"frame", &BenchFrameTimes::frame},
+          std::pair{"work", &BenchFrameTimes::work},
+          std::pair{"sim(per frame)", &BenchFrameTimes::sim},
+          std::pair{"draw", &BenchFrameTimes::draw},
+          std::pair{"present", &BenchFrameTimes::present}})
+        out += measure_line(name, measured(member)) + '\n';
+    double sim = 0;
+    for (const BenchFrameTimes& frame : span.frames)
+        sim += frame.sim;
+    line("bench: MEASURE tick(per tick)    avg %8.2f", span.ticks != 0 ? sim / span.ticks : 0.0);
+    out += stage_lines(span.frames.size());
+    line(
+        "bench: COUNTS units %d (player0 %d, others %d) drawn %d tick %u",
+        span.units[0] + span.units[1],
+        span.units[0],
+        span.units[1],
+        span.drawn,
+        span.end_tick
+    );
+    return out;
 }
 
 double frames_per_second(double milliseconds) {

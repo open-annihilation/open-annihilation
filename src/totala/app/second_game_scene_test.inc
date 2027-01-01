@@ -1276,6 +1276,105 @@ void painted_models_face_the_camera() {
         }
 }
 
+/// The lit faces of a building that stands still are cut into the rows of its
+/// shade once, and copied in the frames after; those the camera turns to are
+/// cut when first seen, and all of them again once the building has moved or
+/// its light has.
+void standing_models_keep_their_faces() {
+    namespace models = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace camera_of = oa::app::renderer_live_camera;
+    constexpr int32_t fixed = SceneryStage::fixed;
+    SceneryStage stage([](int, int) { return 0; });
+    auto& fixture = stage.fixture;
+    SecondGame game;
+    constexpr uint8_t first_grey = 100;
+    for (std::size_t row = 0; row < game.shades.size() / OA_PALETTE_COLORS; ++row) {
+        const auto grey = static_cast<uint8_t>(first_grey + row);
+        game.shades[row * OA_PALETTE_COLORS + alternate_index] = grey;
+        game.paint(0, grey, {grey, grey, grey});
+    }
+    fixture.inputs.profile = &game.profile;
+    fixture.inputs.policy.light = {0.3F, 0.8F, 0.5F};
+    fixture.inputs.policy.light_scale = 30;
+    // An upright plate with a front to either side.
+    auto source = std::make_shared<models::Model>();
+    source->objects.resize(1);
+    auto& corners = source->objects[0].vertices;
+    corners = {
+        {-8 * fixed, 0, 0},
+        {8 * fixed, 0, 0},
+        {8 * fixed, 24 * fixed, 0},
+        {-8 * fixed, 24 * fixed, 0}
+    };
+    corners.insert(corners.end(), {corners[3], corners[2], corners[1], corners[0]});
+    source->objects[0].primitives.resize(2);
+    source->objects[0].primitives[0].vertex_indices = {0, 1, 2, 3};
+    source->objects[0].primitives[1].vertex_indices = {4, 5, 6, 7};
+    auto instance = oa::sim::model_runtime::make_instance(source);
+    instance.rebuild_transforms();
+    drawing::PreparedModel plate{};
+    plate.objects.resize(1);
+    plate.objects[0].primitives.resize(2);
+    for (uint32_t face = 0; face < 2; ++face) {
+        plate.objects[0].primitives[face].source_index = face;
+        plate.objects[0].primitives[face].flags = drawing::primitive_colored;
+        plate.objects[0].primitives[face].color = alternate_index;
+    }
+    oa::Unit unit{};
+    unit.id = 7;
+    unit.position = {128 * fixed, 0, 128 * fixed};
+    fixture.draws.models.resize(1);
+    auto& draw = fixture.draws.models[0];
+    draw.model.instance = &instance;
+    draw.model.prepared = &plate;
+    draw.model.unit = &unit;
+    draw.plan.linked.drawn = true;
+    const auto listed = [&](float yaw, uint32_t copied, uint32_t cut) {
+        OA_CHECK(camera_of::projection({yaw, -40, true}, {}, stage.camera));
+        fixture.inputs.view_direction = {stage.camera[8], stage.camera[9], stage.camera[10]};
+        live::BoundTestInputs bound(fixture.inputs);
+        auto& mesh = fixture.draws.meshes[0];
+        mesh.layered = mesh.lit = mesh.structure = true;
+        mesh.shadow = {};
+        for (auto& piece : fixture.draws.mesh_pieces)
+            piece.flags |= oa::present::scene::piece_lit;
+        OA_CHECK(live::build(bound.get(), fixture.scene, fixture.error));
+        const auto& scene = fixture.scene;
+        OA_CHECK(scene.kept_faces_copied == copied && scene.kept_faces_cut == cut);
+        // What was copied is not checked again.
+        std::size_t checked = 0;
+        for (const auto& run : scene.card_ground.checked) {
+            OA_CHECK(run.first_vertex == scene.terrain_vertex_count);
+            checked += run.vertex_count;
+        }
+        const auto first = static_cast<std::ptrdiff_t>(scene.terrain_vertex_count);
+        std::vector<std::array<float, 8>> shown;
+        for (auto at = scene.vertices.begin() + first; at != scene.vertices.end(); ++at)
+            shown.push_back(
+                {at->x, at->height, at->z, at->red, at->green, at->blue, at->brightness, at->u}
+            );
+        OA_CHECK(!shown.empty() && checked == (copied != 0 ? shown.size() : 0));
+        return shown;
+    };
+    const auto front = listed(0, 0, 1);
+    OA_CHECK(listed(0, 0, 1) == front);
+    OA_CHECK(listed(0, 1, 0) == front);
+    OA_CHECK(listed(20, 1, 0) == front);
+    const auto back = listed(180, 0, 1);
+    OA_CHECK(back != front);
+    OA_CHECK(listed(180, 1, 0) == back);
+    OA_CHECK(listed(0, 1, 0) == front);
+    fixture.inputs.policy.light = {0.3F, 0.2F, 0.9F};
+    const auto relit = listed(0, 0, 1);
+    OA_CHECK(relit != front);
+    unit.position.x += 8 * fixed;
+    const auto moved = listed(0, 0, 1);
+    OA_CHECK(moved.front()[0] == relit.front()[0] + 8);
+    OA_CHECK(listed(0, 0, 1) == moved);
+    OA_CHECK(listed(0, 1, 0) == moved);
+}
+
 /// A glow a model wears covers the faces the camera sees, from every side, in
 /// colours that lie still on the screen, and nothing beside them: its picture
 /// from above does not stand up behind the model.
@@ -1444,6 +1543,7 @@ void second_game_scene_tests() {
     open_buildings_have_backs();
     building_at_the_edge_of_sight();
     painted_models_face_the_camera();
+    standing_models_keep_their_faces();
     glows_stay_on_their_models();
     scenery_behind_a_hill();
 }

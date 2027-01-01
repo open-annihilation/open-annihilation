@@ -1035,6 +1035,7 @@ std::optional<BrainCheckReport> check_seated(
         .feature_defs = features.defs,
         .unit_defs = std::span<const oa::UnitDef>(tables.units.records, tables.units.count),
     };
+    input.feature_height_high = features.height_high;
     if (profile != nullptr) {
         input.rules = profile->rules;
         input.limits = profile->limits;

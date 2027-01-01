@@ -24,5 +24,6 @@ if(BUILD_TESTING)
     PRIVATE oa-sim-ground-orders oa-data-limits)
   oa_add_module_test(search-groups tests/group_searches_test.cpp PRIVATE oa-sim-ground-orders)
   oa_add_module_test(shared-routes tests/shared_routes_test.cpp PRIVATE oa-sim-ground-orders)
-  oa_add_module_test(movement-map tests/movement_map_test.cpp PRIVATE oa-sim-ground-orders)
+  oa_add_module_test(movement-map tests/movement_map_test.cpp PRIVATE oa-sim-ground-orders
+    oa-sim-movement-grid)
 endif()

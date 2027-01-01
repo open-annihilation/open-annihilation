@@ -10,6 +10,7 @@
 #include "bench_timers.hpp"
 #include "showcase_tour.hpp"
 
+#include "oa/app/shell/battle_bench.hpp"
 #include "oa/data/enhanced_mode.hpp"
 
 #include <cstddef>
@@ -61,6 +62,13 @@ struct View {
     double pitch{};            ///< its tilt, in degrees; yaw and pitch 0 is the classic view
     double zoom = 1;           ///< the battlefield's zoom; 0 for the farthest out
     double turn_rate{};        ///< degrees of yaw a second through the span
+    /// Match ticks of the span in which the view turns once round, however
+    /// long they take; 0 for turn_rate.
+    uint32_t turn_ticks{};
+    /// The map a Kingdoms bench plays its battle on in its window; empty for
+    /// the map --terrain names, drawn with no window.
+    std::string map;
+    uint32_t units_per_side{}; ///< the units a side of a Kingdoms bench; 0 for its own count
     /// The camera's tour through the span, keyed to its match ticks, from
     /// the file's `tour` lines; empty for the still or turning view the
     /// centre, zoom, yaw, pitch and turn rate set.
@@ -256,6 +264,28 @@ stage_line(bench_timers::Stage stage, double milliseconds, std::size_t frames);
 /// @param frames number of measured pictures
 /// @return the lines, each with a final newline
 [[nodiscard]] std::string stage_lines(std::size_t frames);
+
+/// Returns the lines of a battle another game's window played: RESULT, AWAY
+/// where there were such frames, PATH, PRESENTED, COPIED, COMBAT, the MEASURE lines,
+/// the STAGE lines and COUNTS, as the lines of a bench in this one.
+///
+/// @param span what the span came to
+/// @return the lines, each with its end
+[[nodiscard]] std::string battle_span_lines(const BattleBenchSpan& span);
+
+/// Returns a PRESENTED line: how a run's frames were shown.
+///
+/// @param label the run's name
+/// @param offscreen whether no window was shown (--bench-offscreen)
+/// @return the line, with no newline
+[[nodiscard]] std::string presented_line(std::string_view label, bool offscreen);
+
+/// Returns a COPIED line: the millions of bytes the renderers copied to the
+/// graphics card and read back from it since the timers were cleared, a frame.
+///
+/// @param frames the frames of the span
+/// @return the line, with no newline
+[[nodiscard]] std::string copied_line(std::size_t frames);
 
 /// Returns a SLOW STAGE line: "bench: SLOW STAGE NAME MS", laid out as a
 /// STAGE line, the stage's mean milliseconds over the slowest 1% of frames.

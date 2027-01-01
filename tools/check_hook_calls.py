@@ -113,35 +113,24 @@ GUARDED_CALL_RE = re.compile(
     r"\bcall_hook(?:_or_raise|_or_report)?\s*<\s*&\s*(?:\w+\s*::\s*)*?(\w+)\s*::\s*(\w+)\s*>"
 )
 
+# A comment, or a string or character literal, each up to the file's end when
+# nothing closes it.
+COMMENT_OR_LITERAL_RE = re.compile(
+    r"""//[^\n]*|/\*(?:.*?\*/|.*\Z)|"(?:\\.|[^"\\])*(?:"|\\?\Z)|'(?:\\.|[^'\\])*(?:'|\\?\Z)""",
+    re.S,
+)
+NOT_A_BREAK_RE = re.compile(r"[^\n]")
+
 
 def strip_comments_and_strings(text):
     """Blanks comments and string and character literals, keeping line breaks."""
-    out = []
-    i = 0
-    n = len(text)
-    while i < n:
-        c = text[i]
-        if text.startswith("//", i):
-            end = text.find("\n", i)
-            end = n if end < 0 else end
-            out.append(" " * (end - i))
-            i = end
-        elif text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            end = n if end < 0 else end + 2
-            out.append("".join(ch if ch == "\n" else " " for ch in text[i:end]))
-            i = end
-        elif c == '"' or c == "'":
-            j = i + 1
-            while j < n and text[j] != c:
-                j += 2 if text[j] == "\\" else 1
-            j = min(j + 1, n)
-            out.append(c + "".join(ch if ch == "\n" else " " for ch in text[i + 1:j - 1]) + c)
-            i = j
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+    def blank(match):
+        found = match.group(0)
+        if found[0] == "/":
+            return NOT_A_BREAK_RE.sub(" ", found)
+        return found[0] + NOT_A_BREAK_RE.sub(" ", found[1:-1]) + found[0]
+
+    return COMMENT_OR_LITERAL_RE.sub(blank, text)
 
 
 def struct_body(text, name):
@@ -207,6 +196,15 @@ def direct_call_pattern(hook_names):
     )
 
 
+def called_name_pattern(hook_names):
+    """Returns the pattern of the end of such a call's name, which every source with one holds.
+
+    It is quick to search for, where direct_call_pattern tries each name of a source.
+    """
+    names = "|".join(sorted(map(re.escape, hook_names)))
+    return re.compile(r"(?:\.|->)\s*(?:" + names + r")\s*\(")
+
+
 def last_name(expression):
     """Returns the last identifier of a name such as runtime.extension_."""
     return re.split(r"\s*(?:\.|->)\s*", expression.strip())[-1]
@@ -231,6 +229,8 @@ def table_names(texts, tables):
             + r")\b\s*(?:const\b\s*)?[&*]*\s*(?:const\b\s*)?([A-Za-z_]\w*)\s*[;,)={\[]"
         )
         for text in texts:
+            if not any(short in text for short in shorts):
+                continue
             names[table].update(m.group(1) for m in declared.finditer(text))
     return names
 
@@ -351,6 +351,7 @@ def check(root):
     ]
     declared = table_names([text for _, text, _ in sources], merged)
     patterns = {table: direct_call_pattern(hooks) for table, hooks in merged.items() if hooks}
+    called = {table: called_name_pattern(hooks) for table, hooks in merged.items() if hooks}
     calls = set()
     for relative, text, read in sources:
         for game in GAMES:
@@ -361,14 +362,21 @@ def check(root):
                 )
         if not read:
             continue
+        likely = [table for table in patterns if called[table].search(text)]
+        through_member = ".*" in text or "->*" in text
+        if not likely and not through_member:
+            continue
         names = with_copies(declared, text)
         all_names = set().union(*names.values())
         found = []
-        for table, pattern in patterns.items():
-            found += [m for m in pattern.finditer(text) if last_name(m.group(1)) in names[table]]
-        found += [
-            m for m in MEMBER_POINTER_CALL_RE.finditer(text) if last_name(m.group(1)) in all_names
-        ]
+        for table in likely:
+            found += [m for m in patterns[table].finditer(text) if last_name(m.group(1)) in names[table]]
+        if through_member:
+            found += [
+                m
+                for m in MEMBER_POINTER_CALL_RE.finditer(text)
+                if last_name(m.group(1)) in all_names
+            ]
         for match in sorted(found, key=lambda m: m.start()):
             line = text.count("\n", 0, match.start()) + 1
             what = " ".join(match.group(0).split())

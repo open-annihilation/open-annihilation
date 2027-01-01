@@ -116,12 +116,20 @@ class TargetHost final : public sim::combat_state::IntelligenceHost,
         return unit_is_live_target(slot(id).unit->flags);
     }
 
+    /// Tells whether two players count as allies for the target search:
+    /// each one's alliance row names the other (Match::allied).
+    ///
+    /// @param owner player index of the searching unit's owner; its row must
+    ///        be configured
+    /// @param other player index of the candidate's owner
+    /// @return true for mutual allies; false, with a fault noted, when the
+    ///         owner's row is missing
     bool allied(uint8_t owner, uint8_t other) {
         if (owner >= 10 || other >= 10 || !match.player_alliances_[owner]) {
             match.fault_.note("target search requires resolved player alliances");
             return false;
         }
-        return (*match.player_alliances_[owner])[other] != 0;
+        return match.allied(owner, other);
     }
 
     const sim::combat_state::TargetUnit* resolve(sim::combat_state::UnitIdentity id) override {

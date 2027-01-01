@@ -472,12 +472,12 @@ enum class Setting : uint8_t {
     play_any_game,   ///< Show Play Any Game: a switch
     /// Cursor size: a drop-down of 100%, 150%, 200%, 300% and 400%
     cursor_size,
-    /// Hardware cursor: a switch, User Interface's last row
-    hardware_cursor,
-    effects_volume, ///< effects slider
-    music_volume,   ///< music slider
-    music_enabled,  ///< play the score
-    unit_speech,    ///< spoken acknowledgements
+    hardware_cursor, ///< Hardware cursor: a switch
+    build_cards,     ///< Build cards: a switch, User Interface's last row
+    effects_volume,  ///< effects slider
+    music_volume,    ///< music slider
+    music_enabled,   ///< play the score
+    unit_speech,     ///< spoken acknowledgements
     /// Order with the left button instead of the right.
     left_click_orders,
     /// Graphics packs: the heading over the installed packs' switches,

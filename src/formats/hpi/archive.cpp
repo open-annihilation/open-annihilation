@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -828,6 +829,74 @@ struct HpiArchive::Impl {
         return static_cast<uint32_t>(copied);
     }
 
+    /// Decodes as many whole chunks from `first` as one group holds, at the
+    /// same time, onto the end of `bytes`.
+    ///
+    /// The group's stored bytes are one run of the archive, read at once. It
+    /// takes nothing when fewer than two chunks are left for it, when a chunk
+    /// is over the size limit, or when any of it cannot be read or decoded;
+    /// decode_blocks then decodes the same chunks one at a time and finds the
+    /// error, if there is one, at the chunk it belongs to.
+    ///
+    /// @param chunks the chunk table of a compressed file node
+    /// @param first the first chunk wanted
+    /// @param parts who runs the decoding
+    /// @param[out] room holds the group's stored bytes: ChunkGroupByteLimit,
+    ///        or all the entry's chunks when they are fewer
+    /// @param[in,out] bytes the entry's bytes before `first`; grows by 64 KiB
+    ///        for each chunk decoded
+    /// @return the chunks decoded; 0 leaves `bytes` as it was
+    [[nodiscard]] uint32_t decode_group(
+        const formats::hpi::ChunkTable& chunks,
+        uint32_t first,
+        const base::threads::PartsHooks& parts,
+        std::span<uint8_t> room,
+        std::vector<uint8_t>& bytes
+    ) const {
+        const uint64_t start = chunks.offsets[first];
+        const auto last = static_cast<uint32_t>(chunks.offsets.size() - 1U);
+        uint32_t count = 0;
+        while (first + count < last && count < formats::hpi::ChunkGroupLimit) {
+            const uint32_t next = first + count + 1U;
+            if (chunks.offsets[next] - chunks.offsets[next - 1U] > kMaxStoredChunkSize ||
+                chunks.offsets[next] - start > formats::hpi::ChunkGroupByteLimit)
+                break;
+            ++count;
+        }
+        if (count < 2)
+            return 0;
+        const auto group_bytes = static_cast<std::size_t>(chunks.offsets[first + count] - start);
+        if (group_bytes > room.size())
+            return 0;
+        const auto group = room.first(group_bytes);
+        if (read_stored(start, group) != group.size())
+            return 0;
+        const std::size_t decoded = bytes.size();
+        bytes.resize(decoded + std::size_t{count} * formats::hpi::BlockBytes);
+        std::atomic<bool> whole{true};
+        base::threads::run_parts(parts, count, [&](uint32_t part) noexcept {
+            const uint64_t at = chunks.offsets[first + part];
+            const auto chunk = group.subspan(
+                static_cast<std::size_t>(at - start),
+                static_cast<std::size_t>(chunks.offsets[first + part + 1U] - at)
+            );
+            const auto output = std::span<uint8_t>(bytes).subspan(
+                decoded + std::size_t{part} * formats::hpi::BlockBytes, formats::hpi::BlockBytes
+            );
+            decrypt_at(chunk, key, at);
+            if (unsquash_archive_block(output, chunk) != formats::hpi::SquashStatus::ok) {
+                whole.store(false, std::memory_order_relaxed);
+                return;
+            }
+            const uint32_t unpacked = load_le32(chunk.data() + squash_field::unpacked_size);
+            std::memset(output.data() + unpacked, 0, output.size() - unpacked);
+        });
+        if (whole.load(std::memory_order_relaxed))
+            return count;
+        bytes.resize(decoded);
+        return 0;
+    }
+
     /// Reads one version-2 block: an SQSH chunk, or the stored bytes when it
     /// does not start with SQSH.
     ///
@@ -1260,7 +1329,8 @@ bool HpiArchive::single_chunk(uint32_t index) const noexcept {
            impl_->nodes[index].compression != 0 && impl_->version == formats::hpi::VersionV2;
 }
 
-Decoded<std::vector<uint8_t>> HpiArchive::read_node(uint32_t index) const {
+Decoded<std::vector<uint8_t>>
+HpiArchive::read_node(uint32_t index, const base::threads::PartsHooks& parts) const {
     if (index >= impl_->nodes.size() || impl_->nodes[index].directory())
         return DecodeError{DecodeCode::out_of_range, 0, "HPI node is not a file"};
     const ArchiveNode& node = impl_->nodes[index];
@@ -1296,12 +1366,41 @@ Decoded<std::vector<uint8_t>> HpiArchive::read_node(uint32_t index) const {
         } else {
             // Room is set aside for the claimed size, and only the chunks
             // that decode fill it, each decoded straight into its place.
-            bytes.reserve(node.size);
+            // A group decodes its last chunk whole too, so it gets a whole
+            // block's room, which is trimmed after.
+            bool grouped = parts.run != nullptr && chunks > 1;
+            bytes.reserve(
+                grouped ? static_cast<std::size_t>(chunks) * formats::hpi::BlockBytes : node.size
+            );
             auto table = impl_->chunk_table(index);
             if (!table.ok())
                 return table.error;
             uint32_t decoded = 0;
+            std::unique_ptr<uint8_t[]> room_bytes;
+            std::span<uint8_t> room;
+            if (grouped) {
+                const auto& offsets = table.value->offsets;
+                const auto room_size = static_cast<std::size_t>(std::min<uint64_t>(
+                    offsets.back() - offsets.front(), formats::hpi::ChunkGroupByteLimit
+                ));
+                room_bytes = std::make_unique_for_overwrite<uint8_t[]>(room_size);
+                room = {room_bytes.get(), room_size};
+            }
             while (decoded < node.size) {
+                if (grouped) {
+                    const uint32_t taken = impl_->decode_group(
+                        *table.value, decoded / formats::hpi::BlockBytes, parts, room, bytes
+                    );
+                    if (taken != 0) {
+                        const uint64_t end = decoded + uint64_t{taken} * formats::hpi::BlockBytes;
+                        decoded = static_cast<uint32_t>(std::min<uint64_t>(end, node.size));
+                        bytes.resize(decoded);
+                        continue;
+                    }
+                    // One chunk is left, or one of the group does not decode:
+                    // the rest decodes in order, up to the one that fails.
+                    grouped = false;
+                }
                 const uint32_t count = std::min(node.size - decoded, formats::hpi::BlockBytes);
                 bytes.resize(static_cast<std::size_t>(decoded) + count);
                 read = impl_->decode_blocks(

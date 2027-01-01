@@ -252,7 +252,9 @@ bool activation_already(void* context, uint16_t slot, bool want) {
     const oa::Unit* unit = oa::world_unit_at(world, slot);
     if (unit == nullptr)
         return false;
-    const bool active = (unit->state_flags & OA_UNIT_STATE_ACTIVE) != 0;
+    // A metal maker that rests until its player's store has room is switched on.
+    const bool active = (unit->state_flags & OA_UNIT_STATE_ACTIVE) != 0 ||
+                        (seat.match != nullptr && seat.match->metal_maker_resting(slot));
     if (active == want && seat.binding->calls.host.set_active != nullptr) {
         try {
             seat.binding->calls.host.set_active(seat.binding->calls.host.context, slot, want);

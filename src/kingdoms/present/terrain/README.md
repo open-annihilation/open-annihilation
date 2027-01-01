@@ -17,6 +17,11 @@ Each new name tries DDS on capable devices, then JPEG and finally PCX.
 `ground_palette` reads the kingdom's PCX palette and packs 256 RGB triples
 for the shared JPEG decoder. The device palette and grey table are separate.
 
+With `TerrainHooks::parts` set, and a device that takes no DDS pictures, the
+JPEG pictures are read in order up to `pictures_ahead` ahead of their turn
+and decoded at the same time. One that is missing or broken is tried again
+at its turn, and everything the device sees comes in the same order.
+
 `graphic_cells` joins the three grids. `place_sections` lists a map's sections and places its squares in them without
 reading a picture, and `read_section` reads one section. The match uses them
 for a map too large to load whole, through `upload_ground_section`, and the

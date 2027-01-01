@@ -315,7 +315,7 @@ void test_mode_row_fits_the_panel() {
     game.enhanced_revision = 12;
     game.mod_name = "TA Zero";
     game.mod_version = "5b";
-    game.engine_version = "v0.9.15-dev";
+    game.engine_version = "v0.9.16-dev";
     const auto shown = frame_pacing::frame_stats_table({}, {}, {}, {}, game);
     const auto& mode_row = shown.rows[row_of(shown, frame_pacing::FrameStatsRowKind::mode)];
     const auto font_fit = panel::fit_mode_row(mode_row, console, font_layout);

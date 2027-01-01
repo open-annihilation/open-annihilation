@@ -5,6 +5,8 @@
 #include <algorithm>
 #include "oa/sim/movement_grid.hpp"
 #include <limits>
+#include <memory>
+#include <span>
 
 namespace oa::sim::ground_orders {
 namespace {
@@ -158,20 +160,27 @@ void MovementMap::release_unit(OccupancyRectangle rectangle, uint32_t changed_ti
 void MovementMap::rebuild() {
     const auto fx = static_cast<uint32_t>(std::max<int32_t>(footprint_x_, 0));
     const auto fz = static_cast<uint32_t>(std::max<int32_t>(footprint_z_, 0));
-    std::vector<uint8_t> line(movement_grid::line_size(width_, height_, fx, fz));
-    movement_grid::rebuild(
+    const auto scratch_size = movement_grid::row_scratch_size(width_, fx, fz);
+    const auto scratch = std::make_unique<uint8_t[]>(scratch_size);
+    movement_grid::rebuild_rows(
         width_,
         height_,
         fx,
         fz,
         3,
         1,
-        line,
-        [&](uint32_t x, uint32_t z) {
-            return sampler_->classify_plot(static_cast<int32_t>(x), static_cast<int32_t>(z));
+        std::span(scratch.get(), scratch_size),
+        [&](uint32_t z, std::span<uint8_t> row) {
+            sampler_->classify_plot_row(static_cast<int32_t>(z), row);
         },
-        [&](uint32_t x, uint32_t z) { return cell(x, z); },
-        [&](uint32_t x, uint32_t z, uint8_t value, bool) { store(x, z, value); }
+        [&](uint32_t z, std::span<const uint8_t> row) {
+            constexpr uint32_t cell_mask = 3;
+            auto* words = cells_.data() + std::size_t{z / cells_per_word} * width_;
+            const auto shift = (z % cells_per_word) * 2;
+            const auto others = ~(cell_mask << shift);
+            for (std::size_t x = 0; x < row.size(); ++x)
+                words[x] = (words[x] & others) | (uint32_t{row[x]} & cell_mask) << shift;
+        }
     );
 }
 

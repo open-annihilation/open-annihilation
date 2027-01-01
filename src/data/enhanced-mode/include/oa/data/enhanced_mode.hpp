@@ -146,6 +146,11 @@ enum class Feature : uint8_t {
     /// cell wide take shared routes instead of waiting for searches of their
     /// own.
     fitted_route_graph = 38,
+    /// Each player's metal makers rest while the player's metal store is full
+    /// and start again once a share of it is free, as
+    /// economy.metal-maker-auto-stop has them, with its percentages. One
+    /// its player switched off stays off.
+    metal_maker_auto_stop = 39,
 };
 
 /// What a feature changes. The machines of a match agree on every kind.
@@ -324,7 +329,7 @@ struct FeatureInfo {
 /// The highest Enhanced Mode revision this build plays. A revision is a
 /// frozen set of features: every later build plays it exactly as the build
 /// that first shipped it.
-inline constexpr uint32_t highest_revision = 1;
+inline constexpr uint32_t highest_revision = 2;
 
 /// Returns the features of an Enhanced Mode revision.
 ///

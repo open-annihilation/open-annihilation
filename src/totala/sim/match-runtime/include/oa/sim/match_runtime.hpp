@@ -40,6 +40,7 @@
 #include "oa/sim/world_environment/wind.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/base/threads/parts.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/match_rules.hpp"
@@ -316,6 +317,15 @@ struct OfflineInputs {
     // features, before the movement grids. Unset keeps the caller's grid.
     // The same start sets it.
     std::function<void()> release_feature_plots{};
+    // The rest of each feature_defs entry's height, of which FeatureDef.height
+    // keeps the low 8 bits (FeatureDefTable::height_high). Only
+    // weapons.feature-cover reads them; none is the same as zeros. The match
+    // copies those of the entries.
+    std::span<const uint8_t> feature_height_high{};
+    // Runs the build of the movement classes' maps, a part for each class;
+    // empty hooks build them in order on the calling thread. The maps are
+    // the same either way. The match uses it only while it is constructed.
+    base::threads::PartsHooks parts{};
 };
 
 /// Returns a canonical 16.16 point as the raw words the legacy views use.
@@ -1406,11 +1416,13 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param shot The shot.
     /// @param direct Unit the shot struck, or null for none.
+    /// @param struck_feature Whether the feature of the shot's cell takes the damage however
+    ///     far its centre is (weapons.feature-cover).
     /// @quirk A noexplode shot (the D-gun's ball) flies on, so the contact
     ///     test detonates it again on every tick it strikes an enemy or runs
     ///     below the ground: one blast, hit sound and area of damage a tick,
     ///     a trail along its path until its range runs out.
-    void detonate(oa::Projectile& shot, sim::unit_spawn::Slot* direct);
+    void detonate(oa::Projectile& shot, sim::unit_spawn::Slot* direct, bool struck_feature = false);
     /// Prepares a path search job for a unit: the occupancy of every other
     /// unit with a movement object and the unit's class map.
     ///
@@ -2854,7 +2866,15 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// already there, so every placed feature keeps its index.
     ///
     /// @param defs the extended table, starting with the current entries
-    void adopt_feature_defs(std::span<const oa::FeatureDef> defs);
+    /// @param height_high OfflineInputs::feature_height_high of the entries; empty for none
+    void adopt_feature_defs(
+        std::span<const oa::FeatureDef> defs, std::span<const uint8_t> height_high = {}
+    );
+    /// Copies the entries' OfflineInputs::feature_height_high for the match to keep.
+    ///
+    /// @param count entries of the feature table
+    /// @param height_high the caller's; entries past its end get 0
+    void keep_feature_heights(std::size_t count, std::span<const uint8_t> height_high);
 
     /// Rebuilds the sight grids from the visibility rules and the live units.
     ///
@@ -3108,13 +3128,25 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     bool restore_mobility(
         uint16_t unit, const std::array<uint8_t, sim::ground_orders::mobility_record_size>& saved
     );
-    /// Tells whether a player counts another as an ally.
+    /// Tells whether two players count as allies: each one's alliance row
+    /// names the other (declares_ally both ways).
+    ///
+    /// A player who allies another without being allied back stays that
+    /// other player's enemy.
+    ///
+    /// @param player Player index 0..9.
+    /// @param other Player index 0..9.
+    /// @return True when each has declared the other an ally; a player always
+    ///     counts as allied with itself when its row says so.
+    bool allied(uint8_t player, uint8_t other) const noexcept;
+    /// Tells whether a player's own alliance row names another, whether or
+    /// not the other has allied back.
     ///
     /// @param player Player whose alliance row is read.
     /// @param other Player index 0..9.
     /// @return The row's entry; without a configured row, whether the two
     ///     are the same player.
-    bool allied(uint8_t player, uint8_t other) const noexcept;
+    bool declares_ally(uint8_t player, uint8_t other) const noexcept;
     /// Returns the command flags of the head of a unit's primary queue.
     ///
     /// @param unit Unit slot.
@@ -3545,6 +3577,33 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param unit the factory
     void note_factory_kept_open(uint16_t unit) noexcept;
+
+    /// Tells whether a metal maker its player switched on is resting until the
+    /// player's metal store has room.
+    ///
+    /// @param unit unit slot
+    /// @return true while it rests; always false while neither
+    ///     economy.metal-maker-auto-stop nor Enhanced Mode's feature is on
+    [[nodiscard]] bool metal_maker_resting(uint16_t unit) const noexcept;
+
+    /// Tells whether a unit's owner has it switched on, as the On/Off button
+    /// shows: it is on, or it is a resting metal maker.
+    ///
+    /// @param unit unit slot
+    /// @return false for a slot outside the pool
+    [[nodiscard]] bool switched_on(uint16_t unit) const noexcept;
+
+    /// Forgets that a slot's metal maker rests, as when a unit starts or dies.
+    ///
+    /// @param unit unit slot; one outside the pool is ignored
+    void clear_metal_maker(uint16_t unit) noexcept;
+
+    /// Switches a unit on or off for its owner. A metal maker switched on
+    /// while its player's makers rest rests with them.
+    ///
+    /// @param slot the unit
+    /// @param on true switches it on
+    void switch_unit(sim::unit_spawn::Slot& slot, bool on);
 
     /// Returns what orders.build-site-kickout keeps per unit slot: whether it
     /// sent the unit off a build site, then the whole x, z and y of the spot;
@@ -4022,10 +4081,13 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param definition The weapon's registry entry (area of effect,
     ///     flags).
     /// @param weapon The weapon's record (edge effectiveness).
+    /// @param struck_feature Whether the feature of the shot's cell is hit however far its
+    ///     centre is.
     void detonate_area(
         oa::Projectile& shot,
         const sim::combat_state::WeaponDefinition& definition,
-        const oa::WeaponDef& weapon
+        const oa::WeaponDef& weapon,
+        bool struck_feature
     );
     /// Returns the row-major index of the plot under a world point.
     ///
@@ -4039,6 +4101,20 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param shot The moved shot.
     void resolve_projectile_contact(oa::Projectile& shot);
+    /// Explodes a shot on the first feature its step passed through before the
+    /// cell it ended in (weapons.feature-cover).
+    ///
+    /// @param shot The moved shot, left where it met the feature.
+    /// @param from Its position before the step.
+    /// @return Whether it met one.
+    bool strike_feature_in_step(oa::Projectile& shot, const oa::FixedVec3& from);
+    /// Finds the height of a plot's feature as a shot meets it: FeatureDef.height,
+    /// or under weapons.feature-cover the height its file gives.
+    ///
+    /// @param index The plot.
+    /// @param[out] height Whole units over the plot's low height, set only on success.
+    /// @return Whether the plot holds a feature.
+    bool shot_feature_height(std::size_t index, int32_t& height) const;
     /// Tells whether a unit is in the off-map bucket, as of its last cell change.
     ///
     /// @param unit The unit.
@@ -4127,6 +4203,18 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// the bytes to the rule state as "factory-repeat", saved but not shared.
     /// Nothing is allocated while the hack is off.
     void keep_factory_repeat();
+    /// Allocates a mark for every player while economy.metal-maker-auto-stop
+    /// or Enhanced Mode's feature is on, and adds them to the rule state as
+    /// "metal-makers", saved but not shared.
+    void keep_metal_makers();
+    /// @return true for a building that turns energy into metal and can be
+    ///     switched on and off
+    [[nodiscard]] bool metal_maker(const oa::Unit& unit) const noexcept;
+    /// Starts or ends the rest of a player's metal makers, by the store a
+    /// settlement left.
+    ///
+    /// @param player player slot
+    void rest_metal_makers(uint8_t player);
     /// True when orders.factory-repeat is on and the unit is live and owned
     /// by the local player.
     ///
@@ -4292,12 +4380,11 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         /// @param z Cell z.
         /// @return The cell's movement class value.
         uint8_t classify_cell(int32_t x, int32_t z) override;
-        /// Classifies one plot for the class.
+        /// Classifies each plot of a row for the class.
         ///
-        /// @param x Plot x.
         /// @param z Plot z.
-        /// @return The plot's movement class value.
-        uint8_t classify_plot(int32_t x, int32_t z) override;
+        /// @param[out] row Each plot's movement class value, from x 0.
+        void classify_plot_row(int32_t z, std::span<uint8_t> row) override;
     };
 
     std::array<MovementClassMap, OA_MOVE_CLASS_COUNT> movement_classes_{};
@@ -4545,6 +4632,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // bit test. A battle benchmark may name them apart from the rules.
     data::enhanced_mode::FeatureSet enhanced_features_;
     OfflineServices& services_;
+    // OfflineInputs::feature_height_high, by FeatureDef index; input_ holds its span.
+    std::unique_ptr<uint8_t[]> feature_height_high_;
     // The unit types' and weapons' own rules (OfflineInputs::unit_type_rules,
     // weapon_rules), copied so the match keeps them.
     std::unique_ptr<data::match_rules::UnitTypeRules[]> unit_type_rules_;
@@ -4572,6 +4661,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // pauses, bit 4 is a paused factory that stayed activated with an empty
     // queue. Null while the hack is off, so a save and a digest add nothing.
     factory_controls::FactoryControls factory_controls_{};
+    // economy.metal-maker-auto-stop: 1 for each player whose makers rest. Null
+    // while off.
+    std::unique_ptr<uint8_t[]> metal_makers_;
     // orders.patrol-reclaim-thresholds: each player's metal and energy share
     // of storage, in percent.
     std::array<std::array<uint8_t, 2>, OA_PLAYER_COUNT> patrol_reclaim_shares_{};

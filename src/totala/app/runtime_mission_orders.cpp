@@ -205,7 +205,6 @@ void Runtime::give_mission_orders() {
     auto& world = match_->state();
     const auto& slots = match_->world().slots;
     const auto local = match_local_player_;
-    const auto& alliance = world.game.players[local].alliance;
     const auto standby = oa::data::mission_types::index_for_name("Standby");
     const auto chase = oa::data::mission_types::index_for_name("Attack_Chase");
 
@@ -248,7 +247,7 @@ void Runtime::give_mission_orders() {
     };
     const auto enemy = [&](const oa::Unit& unit) {
         return unit.owner_index != local &&
-               (unit.owner_index >= sizeof alliance || alliance[unit.owner_index] == 0);
+               !oa::world_players_allied(&world, local, unit.owner_index);
     };
 
     // The victory the orders work towards: a point some units must reach, a

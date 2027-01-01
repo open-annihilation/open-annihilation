@@ -44,6 +44,12 @@ class PresentError : public std::runtime_error {
 /// @param what the call or texture that failed
 [[noreturn]] void throw_present_error(const std::string& what);
 
+/// Waits until the graphics card has drawn all it was sent, and throws
+/// PresentError when it cannot.
+///
+/// @param device the card's device
+void wait_for_card(SDL_GPUDevice* device);
+
 /// Whose fault an AccelerationError is.
 enum class AccelerationFault : uint8_t {
     /// A call to the graphics driver failed, or a new render target read
@@ -176,8 +182,36 @@ class TiledTexture {
             int pitch = 0;
             if (!SDL_LockTexture(piece.texture, nullptr, &pixels, &pitch))
                 fail("SDL_LockTexture");
-            fill(source_rect(piece), static_cast<uint8_t*>(pixels), pitch);
+            const SDL_Rect held = source_rect(piece);
+            fill(held, static_cast<uint8_t*>(pixels), pitch);
             SDL_UnlockTexture(piece.texture);
+            count_copied(held);
+        }
+    }
+
+    /// Fills the texels of one rectangle of the picture and leaves the rest
+    /// of the texture as it was filled before.
+    ///
+    /// Throws when a tile cannot be locked (fail).
+    ///
+    /// @param changed the rectangle, inside the picture
+    /// @param fill called as upload calls it, with the part of `changed` a
+    ///     tile holds and the locked pixels of that part alone
+    template <typename Fill>
+    void upload_part(const SDL_Rect& changed, Fill&& fill) {
+        for (const auto& piece : tiles_) {
+            const SDL_Rect held = source_rect(piece);
+            SDL_Rect part{};
+            if (!SDL_GetRectIntersection(&held, &changed, &part))
+                continue;
+            const SDL_Rect locked{part.x - held.x, part.y - held.y, part.w, part.h};
+            void* pixels = nullptr;
+            int pitch = 0;
+            if (!SDL_LockTexture(piece.texture, &locked, &pixels, &pitch))
+                fail("SDL_LockTexture");
+            fill(part, static_cast<uint8_t*>(pixels), pitch);
+            SDL_UnlockTexture(piece.texture);
+            count_copied(part);
         }
     }
 
@@ -353,6 +387,11 @@ class TiledTexture {
     ///
     /// @param what the call that failed
     [[noreturn]] void fail(const std::string& what) const;
+
+    /// Counts a filled part of the picture among the bytes copied to the card.
+    ///
+    /// @param part the part filled
+    void count_copied(const SDL_Rect& part) const noexcept;
 
     /// Returns the part of the picture a tile holds, gutters included.
     ///

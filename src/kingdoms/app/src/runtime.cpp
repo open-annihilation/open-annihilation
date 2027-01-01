@@ -416,7 +416,10 @@ int started(
     const bool watched_ticks = launch.match_ticks && !launch.play_demo.empty();
     const bool scripted_match = launch.headless && launch.terrain_map.empty() &&
                                 !launch.input_events.empty() && !watched_ticks;
-    if (!launch.match_ticks && !scripted_match && (launch.seed || !launch.trace_digest.empty())) {
+    const bool played_bench = launch.battle_renderer != nullptr && launch.battle_renderer->bench &&
+                              !launch.battle_renderer->bench->map.empty();
+    if (!launch.match_ticks && !scripted_match && !played_bench &&
+        (launch.seed || !launch.trace_digest.empty())) {
         write_problem("--seed and --trace-digest require --match-ticks.");
         return 2;
     }

@@ -776,6 +776,14 @@ bool start_skirmish(Runtime& runtime);
 /// @param[in,out] runtime the running session
 void offer_mutator_crash(Runtime& runtime);
 
+/// Starts a fresh skirmish from a room no screen edited, and shows it.
+///
+/// @param[in,out] runtime the run, with no battle; its seed is the match's
+/// @param room the map, the rules and the seats, the first one this player's
+/// @return empty when the battle shows, or why it did not start
+[[nodiscard]] std::string
+start_room_battle(Runtime& runtime, std::shared_ptr<const ui::screens_skirmish::Battle> room);
+
 /// Starts a battle that nobody plays, without mutators, and shows it.
 ///
 /// The map must be mounted when it is a pack's. The run's seed is the match's.
@@ -925,6 +933,25 @@ oa::ui::engine_settings::ScreenSize setting_size(options::Size size);
 /// @param runtime the runtime
 /// @return true when the menu's picture is to be composed again
 bool step_tour(Runtime& runtime);
+
+/// Starts the battle a bench plays in the window (--bench with a view that
+/// names a map): a skirmish of two seats with everything in sight, and the
+/// view's armies in the middle of its map.
+///
+/// @param[in,out] runtime the run, its menu and window open
+/// @return why it could not start; empty when it is on screen
+std::string start_live_bench(Runtime& runtime);
+
+/// Places the bench's camera for the battle frame about to be stepped.
+///
+/// @param[in,out] runtime the run; one without a live bench is left alone
+void aim_live_bench(Runtime& runtime);
+
+/// Notes the frame just presented, begins the measured span once the warm-up
+/// has played, and at its end prints what it came to and ends the run.
+///
+/// @param[in,out] runtime the run; one without a live bench is left alone
+void note_live_bench(Runtime& runtime);
 
 /// Stores what the player just answered in the tour, and shows it again
 /// after Settings' SHOW AGAIN.

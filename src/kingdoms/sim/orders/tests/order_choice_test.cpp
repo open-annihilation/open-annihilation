@@ -250,6 +250,7 @@ void ally(World& world) {
     world.target_seat.units_live = 1;
     world.target_seat.index = 1;
     world.seat.allied[1] = 1;
+    world.seat.block_after_allied[1] = 1;
 }
 
 void arm(World& world) {
@@ -424,8 +425,12 @@ void check_relation() {
     expect_script(world, choose(world, 1, &world.target, &point), "FOLLOW_GROUND");
 
     world.seat.allied[1] = 0;
+    world.seat.block_after_allied[1] = 0;
     expect_script(world, choose(world, 1, &world.target), "MOVE_GROUND");
+    // Allied one way, with the second row unmarked, the seat is still an enemy's.
     world.seat.allied[1] = 1;
+    expect_script(world, choose(world, 1, &world.target), "MOVE_GROUND");
+    world.seat.block_after_allied[1] = 1;
     world.seat.units_live = 0;
     expect_script(world, choose(world, 1, &world.target), "MOVE_GROUND");
 }
@@ -1208,8 +1213,10 @@ void copy_seat(
     seat.units_live = live;
     seat.status = status;
     seat.index = index;
-    for (int entry = 0; entry < 11; ++entry)
+    for (int entry = 0; entry < 11; ++entry) {
         seat.allied[entry] = allied[entry];
+        seat.block_after_allied[entry] = allied[entry];
+    }
 }
 
 void fill_replay(Replay& replay, const ChooseOrderCase& item) {

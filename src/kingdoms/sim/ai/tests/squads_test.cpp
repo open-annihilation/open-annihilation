@@ -215,6 +215,20 @@ void check_values() {
         state.table[99].formation = c.table_last;
         OA_CHECK(sim_squad_field(seat, c.index, state.table) == c.result);
     }
+    {
+        // A changed word marks the squad dirty; the same one, and a number that
+        // names no squad, leave it.
+        KingdomsPlayer seat{};
+        seat.squads = 1;
+        SquadTable table{};
+        sim_set_squad_formation(&seat, 0, 1, table);
+        sim_set_squad_formation(&seat, 100, 1, table);
+        sim_set_squad_formation(&seat, 99, 0, table);
+        OA_CHECK(table[0].formation == 0 && table[99].dirty == 0);
+        sim_set_squad_formation(&seat, 99, 1, table);
+        OA_CHECK(sim_squad_field(&seat, 99, table) == 1 && table[99].dirty == 1);
+        OA_CHECK(table[99].occupied == 0);
+    }
     for (const auto& c : set_mark_cases) {
         const auto* seat = state.prepare(c);
         const auto before = state.table;

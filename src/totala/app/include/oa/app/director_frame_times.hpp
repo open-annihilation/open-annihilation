@@ -87,6 +87,14 @@ enum class FrameTimePart : uint8_t {
     units,
     /// Polygons of models the model stage emitted as triangles.
     polygons,
+    /// Models whose triangles the frame took from the frame before.
+    bodies_kept,
+    /// Drawing orders worked out for models in poses none was kept for.
+    orders_found,
+    /// Times the world's pixels were read back to be worked on by the
+    /// processor: none where a graphics card draws the frame, unless a
+    /// graphics pack filters its picture.
+    world_reads,
     count
 };
 
@@ -109,7 +117,8 @@ inline constexpr std::array<FrameTimeColumn, frame_time_part_count> frame_time_c
      {"output_ms", true},     {"vertices", false},       {"indices", false},
      {"batches", false},      {"calls", false},          {"queued_vertices", false},
      {"queued_bytes", false}, {"uploaded_bytes", false}, {"units", false},
-     {"polygons", false}}
+     {"polygons", false},     {"bodies_kept", false},    {"orders_found", false},
+     {"world_reads", false}}
 };
 
 /// The parts whose times make up the processor's work of drawing a frame,

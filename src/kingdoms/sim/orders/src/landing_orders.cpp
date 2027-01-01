@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders/landing_orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/sim/orders/flying_goal.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
@@ -590,7 +591,7 @@ int32_t sim_order_vtol_follow(
             if (seat.occupied != 0 && seat.status == 2 && !keep_visited(*picked))
                 picked = &unit;
             KingdomsPlayer& picked_seat = player_of(picked->seat, env);
-            if (seat.allied[picked_seat.index] != 0) {
+            if (seat_counts_ally(seat, picked_seat.index)) {
                 if (env.choice_hooks == nullptr)
                     not_implemented("choice_hooks");
                 if (env.choice_view == nullptr)

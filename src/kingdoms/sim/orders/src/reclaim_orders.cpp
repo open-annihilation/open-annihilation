@@ -9,6 +9,7 @@
 
 #include "oa/kingdoms/sim/orders/reclaim_orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
@@ -1128,7 +1129,7 @@ int32_t sim_order_move_seek_pickup(
             not_implemented("seat");
         if (mine->index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
             not_implemented("seat index");
-        const bool allied = theirs->allied[mine->index] != 0;
+        const bool allied = seat_counts_ally(*theirs, mine->index);
         if (!allied && (command & command_help) != 0 &&
             !category_bit(env, definition.no_target, credit->type_index)) {
             const int32_t reached =

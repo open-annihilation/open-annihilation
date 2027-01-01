@@ -343,6 +343,7 @@ void Match::update_player_economy(size_t player_index) {
         player.energy_produced_total -= static_cast<double>(staging.energy.produced);
     }
     settle_economy_block(staging, totals);
+    rest_metal_makers(static_cast<uint8_t>(player_index));
 }
 
 } // namespace oa::sim::match_runtime

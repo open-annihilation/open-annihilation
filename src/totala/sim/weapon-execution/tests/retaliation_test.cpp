@@ -337,12 +337,19 @@ void slot_rules() {
     victim.weapons[0].target_a = 0;
     CHECK(retaliate(*w, victim, &attacker, hooks).retargeted_slots == 5);
 
-    // Allies, unfinished units, mirrored owners and unarmed types do not react.
+    // A player allied one way still fires back.
     victim.weapons[0].target_a = 0;
     victim.weapons[2].target_a = 0;
     w->game.players[0].alliance[1] = 1;
+    CHECK(retaliate(*w, victim, &attacker, hooks).retargeted_slots == 5);
+
+    // Allies, unfinished units, mirrored owners and unarmed types do not react.
+    victim.weapons[0].target_a = 0;
+    victim.weapons[2].target_a = 0;
+    w->game.players[1].alliance[0] = 1;
     CHECK(retaliate(*w, victim, &attacker, hooks).retargeted_slots == 0);
     w->game.players[0].alliance[1] = 0;
+    w->game.players[1].alliance[0] = 0;
     victim.build_remaining = 0.5F;
     CHECK(retaliate(*w, victim, &attacker, hooks).retargeted_slots == 0);
     victim.build_remaining = 0.0F;

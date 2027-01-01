@@ -1614,7 +1614,9 @@ void check_picture(const PictureCase& c) {
     player.index = c.player_index;
     other.index = c.other_index;
     player.allied[player.index] = c.player_allied[0];
+    player.block_after_allied[player.index] = c.player_allied[0];
     player.allied[other.index] = c.player_allied[1];
+    player.block_after_allied[other.index] = c.player_allied[1];
     KingdomsUnitDef def{};
     def.trait_flags = c.defn_traits;
     def.build_list_b = c.defn_build;

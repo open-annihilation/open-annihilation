@@ -655,6 +655,7 @@ void set_rivals(uint16_t limit, uint8_t status) {
     set(2, 160, 1, 10);
     set(3, 120, 1, 7);
     active->player.allied[7] = 1;
+    active->player.block_after_allied[7] = 1;
     set(9, limit, status, 9);
     set(10, 499, 2, 6);
 }
@@ -720,6 +721,7 @@ void check_budgets() {
     }
     active->group.seat_index = saved_seat;
     active->player.allied[7] = 0;
+    active->player.block_after_allied[7] = 0;
     self = original;
     for (int seat = 0; seat < 11; ++seat) {
         game->players[seat] = {};

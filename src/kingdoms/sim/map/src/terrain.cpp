@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/sim/map/terrain.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/data/save_bank/bank.hpp"
@@ -189,7 +190,7 @@ void scale_work(
     if (target_seat.index >= OA_KINGDOMS_PLAYER_RECORD_COUNT) {
         end_named("seat");
     }
-    const bool allied = source_seat.allied[target_seat.index] != 0;
+    const bool allied = seat_counts_ally(source_seat, target_seat.index);
     const bool enemy = adjust.affects_enemy != 0;
     if (allied == enemy) {
         return;

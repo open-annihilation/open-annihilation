@@ -11,3 +11,8 @@ game uses 3 and 1. Kingdoms uses 6 and 4 and also records blocked cells in the
 high bit of each nibble. The caller owns the line buffer and supplies the plot
 classification and packed cell operations. The movement-map and
 kingdoms-sim-class-grid tests exercise the two sets of rules.
+
+`rebuild_rows` makes the same grid from north to south, a whole row at a time:
+it holds only the finished first passes of the rows a footprint spans, stores
+each row once and never reads the grid back. Total Annihilation's maps are
+built with it.

@@ -6,8 +6,8 @@
 add_library(oa-formats-hpi assets.cpp archive.cpp asset_store.cpp hpi_writer.cpp kingdoms.cpp)
 add_library(oa::formats::hpi ALIAS oa-formats-hpi)
 target_include_directories(oa-formats-hpi PUBLIC include)
-target_link_libraries(oa-formats-hpi PUBLIC oa-base-bytes oa-formats-sqsh ZLIB::ZLIB oa-options)
-target_link_libraries(oa-formats-hpi PRIVATE oa-base-fnv1a oa-base-text oa-base-threads oa-formats-zip)
+target_link_libraries(oa-formats-hpi PUBLIC oa-base-bytes oa-base-threads oa-formats-sqsh ZLIB::ZLIB oa-options)
+target_link_libraries(oa-formats-hpi PRIVATE oa-base-fnv1a oa-base-text oa-formats-zip)
 
 add_executable(oa-hpi-inspect tools/inspect.cpp)
 target_link_libraries(oa-hpi-inspect PRIVATE oa-base-fnv1a oa-formats-hpi oa-platform-shims oa-options)

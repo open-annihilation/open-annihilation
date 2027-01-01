@@ -13,6 +13,7 @@
 #include "oa/formats/hpi.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -294,6 +295,73 @@ void test_corrupt_chunk(const TempDir& scratch) {
     CHECK(archive.read_node(*zlib).value == pattern_bytes(just_over_one_chunk));
 }
 
+/// Runs a job's parts last to first, and counts the jobs.
+///
+/// @param context the count, an int32_t
+/// @param parts number of parts
+/// @param entry function each part runs
+/// @param job value passed to entry
+void run_backwards(void* context, uint32_t parts, oa::base::threads::PartEntry entry, void* job) {
+    ++*static_cast<int32_t*>(context);
+    while (parts > 0)
+        entry(job, --parts);
+}
+
+/// Checks that an entry whose chunks decode together reads as one decoded in
+/// order does: entries of one chunk, of a few, and of more than one group,
+/// and the same error when a chunk past the first is damaged.
+///
+/// @param scratch directory the archives are written into
+void test_grouped_chunks(const TempDir& scratch) {
+    constexpr std::size_t over_one_group =
+        (oa::formats::hpi::ChunkGroupLimit + 2) * std::size_t{oa::formats::hpi::BlockBytes} + 99;
+    const std::vector<oa::HpiWriteFile> files{
+        {"one.bin",
+         pattern_bytes(one_full_chunk),
+         static_cast<uint8_t>(oa::formats::hpi::CompressionLZ77)},
+        {"two.bin",
+         pattern_bytes(2 * one_full_chunk),
+         static_cast<uint8_t>(oa::formats::hpi::CompressionZLib)},
+        {"three.bin",
+         pattern_bytes(three_chunks),
+         static_cast<uint8_t>(oa::formats::hpi::CompressionLZ77)},
+        {"groups.bin",
+         pattern_bytes(over_one_group),
+         static_cast<uint8_t>(oa::formats::hpi::CompressionZLib)},
+    };
+    constexpr std::array<int32_t, 4> jobs_expected{0, 1, 1, 2};
+    oa::HpiWriteOptions options;
+    options.header_key = encrypting_header_key;
+    const oa::HpiArchive archive =
+        opened(scratch.write("grouped.hpi", oa::write_hpi(files, options)));
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        int32_t jobs = 0;
+        const auto read =
+            archive.read_node(archive.lookup(files[i].path).value_or(0), {&jobs, run_backwards});
+        CHECK(read.value == files[i].bytes);
+        CHECK(jobs == jobs_expected[i]);
+    }
+
+    Bytes bytes = oa::write_hpi(files);
+    const oa::HpiArchive whole = opened(scratch.write("whole.hpi", bytes));
+    const auto three = whole.lookup("three.bin").value_or(0);
+    const auto table = whole.read_chunk_table(three);
+    CHECK(table.ok());
+    if (!table.ok())
+        return;
+    const auto second_chunk = table.value->offsets[1];
+    bytes[static_cast<std::size_t>(second_chunk) + corrupted_payload_byte] ^= corrupting_mask;
+    const oa::HpiArchive damaged = opened(scratch.write("damaged.hpi", bytes));
+    int32_t jobs = 0;
+    const auto in_order = damaged.read_node(three);
+    const auto grouped = damaged.read_node(three, {&jobs, run_backwards});
+    CHECK(jobs == 1 && !in_order.ok() && !grouped.ok());
+    CHECK(in_order.error.offset == second_chunk && grouped.error.offset == second_chunk);
+    CHECK(grouped.error.code == in_order.error.code);
+    CHECK(grouped.error.detail == in_order.error.detail);
+    CHECK(std::string_view(grouped.error.message) == in_order.error.message);
+}
+
 /// Returns where an entry's 9-byte file record lies in an archive written
 /// without a header key: the entry's data offset, size and compression byte.
 ///
@@ -472,6 +540,7 @@ int main() {
     const TempDir scratch;
     test_round_trips(scratch);
     test_corrupt_chunk(scratch);
+    test_grouped_chunks(scratch);
     test_claimed_sizes(scratch);
     if (failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);

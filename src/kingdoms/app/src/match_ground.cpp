@@ -67,7 +67,8 @@ present::terrain::TerrainHooks ground_texture_hooks(Setup& state) {
                 return backend.track_create(
                     format, width, height, source, static_cast<int32_t>(flags), colours
                 );
-            }
+            },
+        .parts = load_parts()
     };
 }
 

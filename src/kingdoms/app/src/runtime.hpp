@@ -73,6 +73,7 @@ struct Launch;
 struct PausedBattle;
 struct SetupPickers;
 struct BrainLabHost;
+struct LiveBench;
 class GameSound;
 
 /// How a run opens web addresses. The run's own opener goes with it.
@@ -308,6 +309,8 @@ struct Runtime {
     /// Numpad pointer events for the menu, taken with this frame's other input.
     std::vector<MenuEvent> pointer_key_events{};
     std::optional<std::size_t> frame_limit{};
+    /// The battle a bench plays in this window; null in any other run.
+    std::shared_ptr<LiveBench> live_bench{};
     /// The steps of the input file, and the next one to give.
     InputScript script{};
     BattleKeyboard keyboard{};

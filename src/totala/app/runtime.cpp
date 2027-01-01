@@ -445,6 +445,9 @@ Runtime::Runtime(
         );
         draw_threads > 1)
         draw_pool_ = std::make_unique<oa::platform::job_pool::Pool>(draw_threads);
+    // A battle's largest files are decoded on the same threads while it loads.
+    decode_on_pool_.store = &assets_;
+    assets_.decode_on(oa::platform::job_pool::parts_hooks(draw_pool_.get()));
     if (window != nullptr && window->is_open()) {
         sdl_.game = window;
         sdl_.window = window->window();
@@ -916,6 +919,11 @@ std::optional<int> Runtime::begin_run() {
         }
         if (options_.check_key_views) {
             check_key_views();
+            flush_preferences();
+            return 0;
+        }
+        if (options_.check_build_cards) {
+            check_build_cards();
             flush_preferences();
             return 0;
         }

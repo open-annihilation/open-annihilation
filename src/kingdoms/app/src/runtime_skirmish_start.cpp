@@ -391,6 +391,16 @@ std::string start_watched_battle(
     return runtime.pending.size() > noted ? runtime.pending.back() : std::string{};
 }
 
+std::string
+start_room_battle(Runtime& runtime, std::shared_ptr<const ui::screens_skirmish::Battle> room) {
+    const auto noted = runtime.pending.size();
+    begin_skirmish(runtime, std::move(room));
+    if (runtime.battle && runtime.battle->state)
+        return {};
+    return runtime.pending.size() > noted ? runtime.pending.back()
+                                          : std::string("The battle did not start.");
+}
+
 bool restart_battle(Runtime& runtime) {
     if (brain_lab_running(runtime)) {
         restart_brain_lab(runtime);
@@ -599,7 +609,9 @@ std::string check_match(
     if (!story && !lan && solo_rules)
         setup->rules = *solo_rules;
     const auto* bench =
-        picture && picture->choice && picture->choice->bench ? &*picture->choice->bench : nullptr;
+        picture && picture->choice && picture->choice->bench && picture->choice->bench->map.empty()
+            ? &*picture->choice->bench
+            : nullptr;
     if (bench) {
         setup->rules.unit_modulus = OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX;
         setup->rules.favorite_units = OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX;
@@ -1344,6 +1356,7 @@ std::string check_match(
             pictured->settings.zoomed_out_after = asked.zoomed_out_after;
             pictured->settings.max_zoom_out = asked.max_zoom_out;
             pictured->settings.show_keys_on_buttons = asked.show_keys_on_buttons;
+            pictured->settings.build_cards = asked.build_cards;
             pictured->settings.double_click_selects = asked.double_click_selects;
             pictured->settings.hud_scaling = asked.hud_scaling;
             pictured->settings.group_keys_centre = asked.group_keys_centre;
@@ -1354,6 +1367,7 @@ std::string check_match(
         }
         pictured->settings.sun_shadows = picture && picture->sun_shadows;
         setup->show_keys_on_buttons = pictured->settings.show_keys_on_buttons;
+        setup->build_cards = pictured->settings.build_cards;
         setup->double_click_selects = pictured->settings.double_click_selects;
         setup->hud_scaling = pictured->settings.hud_scaling;
         setup->group_keys_centre = pictured->settings.group_keys_centre;

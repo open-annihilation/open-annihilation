@@ -216,6 +216,12 @@ settings::MenuDisplay window_display(const Runtime& runtime) {
                          !runtime.oa_screens->modal() &&
                          !(runtime.battle && battle_menu_open(*runtime.battle));
     display.framed = display.framed || !playing;
+    if (runtime.live_bench) {
+        // No frame waits for another or for the display.
+        constexpr uint32_t uncapped = 1'000'000;
+        display.frame_rate = uncapped;
+        display.sync = false;
+    }
     return display;
 }
 

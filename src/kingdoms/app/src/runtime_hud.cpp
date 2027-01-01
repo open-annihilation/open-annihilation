@@ -1468,6 +1468,7 @@ std::string draw_battle_panels(
     draw_factory_controls(setup, root, frame);
     if (setup.show_keys_on_buttons)
         paint_key_badges(setup, root, frame);
+    draw_build_card(setup, root, frame);
     if (sheet.open) {
         sheet.close();
         stamp_laid_hud(setup.software->frame, *setup.software->hud_sheet, laid);

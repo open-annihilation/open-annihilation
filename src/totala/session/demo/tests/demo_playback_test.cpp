@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <filesystem>
@@ -1461,6 +1462,170 @@ void a_keyframe_restores_the_replay() {
     );
     CHECK(r.session->tracked.size() == plain.session->tracked.size());
     CHECK(r.session->keyframe_faults.empty());
+}
+
+// ---- a commander the recording never creates ----
+
+// What one tick's unit state says of its player's first unit.
+struct CommanderTick {
+    uint32_t tick{};
+    bool listed{}; // the state's list names the unit
+    std::vector<std::array<int16_t, 2>> move{};
+    std::optional<FullUnitRecord> full{};
+};
+
+// The unit states of one player, one packet each.
+Recording commander_recording(const std::vector<CommanderTick>& ticks) {
+    auto recording = make_recording(kUnitsPerPlayer, 1);
+    const auto def_bits = static_cast<unsigned>(unit_def_id_bits_for_count(2));
+    for (const auto& said : ticks) {
+        constexpr std::size_t words = 32;
+        uint8_t storage[words * bit_stream_word_bytes]{};
+        BitWriter writer;
+        bit_writer_init(&writer, storage, words);
+        unit_state_begin(&writer, said.tick);
+        if (said.listed) {
+            unit_state_write_entry_header(&writer, 0, 1, def_bits);
+            WaypointDelta delta{};
+            delta.count = static_cast<uint8_t>(said.move.size());
+            for (std::size_t i = 0; i < said.move.size(); ++i) {
+                delta.points[i][0] = said.move[i][0];
+                delta.points[i][1] = said.move[i][1];
+            }
+            write_waypoint_delta(&writer, delta);
+        }
+        uint16_t length = 0;
+        CHECK(
+            unit_state_finish(&writer, said.full.value_or(FullUnitRecord{}), def_bits, &length) ==
+            WireError::ok
+        );
+        std::vector<uint8_t> payload{formats::tad::payload_marker};
+        payload.insert(payload.end(), storage, storage + length);
+        recording.add(1, 33, payload);
+    }
+    return recording;
+}
+
+FullUnitRecord full_commander(int32_t x, int32_t z) {
+    FullUnitRecord full{};
+    full.unit_def_index = 1;
+    full.health = 100;
+    full.position[0] = x * kFixedOne;
+    full.position[2] = z * kFixedOne;
+    full.has_object_word = true;
+    return full;
+}
+
+// A recording whose first word of a commander is a unit state with no move: the commander stands
+// from the first tick where its first move begins, or where its first full record puts it when
+// that comes first. Where the recording gives no such place the commander stays at the corner.
+void a_commander_without_a_create_stands_where_it_started() {
+    struct Case {
+        const char* what;
+        std::vector<CommanderTick> ticks;
+        bool commander;
+        int32_t x;
+        int32_t z;
+        std::string_view recorder = "Program 1.0";
+    };
+
+    // The fixture's unit covers at most two world units in a tick.
+    constexpr int32_t one_ticks_move = 2;
+    const CommanderTick revealed{1, true, {}, {}};
+    const CommanderTick moved{3, true, {{48, 64}, {48, 120}}, {}};
+    const CommanderTick placed{4, false, {}, full_commander(80, 96)};
+    FullUnitRecord carried = full_commander(80, 96);
+    carried.attached = true;
+    carried.attached_unit_index = 2;
+    const std::array cases{
+        Case{"a move before the full record", {revealed, moved, placed}, true, 48, 64},
+        Case{"a full record before any move", {revealed, placed}, true, 80, 96},
+        Case{
+            "a move in the first unit state", {{1, true, {{48, 64}, {48, 120}}, {}}}, true, 48, 64
+        },
+        Case{"neither", {revealed, {2, false, {}, {}}}, true, 0, 0},
+        Case{"a unit in a carrier", {revealed, {4, false, {}, carried}}, true, 0, 0},
+        Case{"a move from off the map", {revealed, {3, true, {{48, 9000}}, {}}}, true, 0, 0},
+        Case{"a unit that is no commander", {revealed, moved, placed}, false, 0, 0},
+        Case{
+            "a recording this engine made",
+            {revealed, moved, placed},
+            true,
+            0,
+            0,
+            "Open Annihilation 1.0"
+        },
+    };
+    for (const auto& sample : cases) {
+        auto recording = commander_recording(sample.ticks);
+        const std::vector<uint8_t> recorder(sample.recorder.begin(), sample.recorder.end());
+        recording.demo.sectors.push_back(
+            {static_cast<uint32_t>(formats::tad::SectorType::recorder_version), recorder}
+        );
+        std::string error;
+        Replaying r;
+        CHECK(demo_load(&r.session->playback, recording.bytes(), &error));
+        r.machine->build(1);
+        std::array<uint8_t, OA_PLAYER_COUNT> watcher_allies{};
+        watcher_allies[1] = 1;
+        r.machine->match->configure_outcomes(1, watcher_allies, false);
+        auto& world = r.machine->match->state();
+        if (sample.commander)
+            world.unit_defs[1].abilities |= OA_UNIT_DEF_ABILITY_COMMANDER;
+        CHECK(demo_session_begin(r.session.get(), r.machine->match.get(), &error));
+        // Reading ahead took nothing from the delivery.
+        CHECK(r.session->playback.cursor == 0 && demo_live_units(&world) == 0);
+        DemoKeyframe start;
+        CHECK(demo_keyframe_take(r.session.get(), &start, &error));
+        const auto& unit = world.units[oa_unit_slot_from_ref(world.game.players[0].first_unit)];
+        // Once from the start, and once from the start again after a jump back to it.
+        for (int pass = 0; pass < 2; ++pass) {
+            r.play(1);
+            const int32_t x = unit.position.x >> 16;
+            const int32_t z = unit.position.z >> 16;
+            CHECK(unit.type_index == 1);
+            if (std::abs(x - sample.x) > one_ticks_move ||
+                std::abs(z - sample.z) > one_ticks_move) {
+                ++failures;
+                std::fprintf(
+                    stderr,
+                    "%s: the commander stands at %d,%d, not %d,%d\n",
+                    sample.what,
+                    x,
+                    z,
+                    sample.x,
+                    sample.z
+                );
+            }
+            r.play(5);
+            CHECK(demo_keyframe_restore(r.session.get(), start, nullptr, &error));
+        }
+    }
+
+    // A recording that creates the commander is played as it stands: nothing is read ahead for it.
+    auto recording = commander_recording({revealed, moved, placed});
+    std::vector<uint8_t> payload{formats::tad::payload_marker};
+    UnitCreatedRecord created{};
+    created.unit_def_index = 1;
+    created.unit_index = 1;
+    created.position[0] = 96 * kFixedOne;
+    created.position[2] = 32 * kFixedOne;
+    append_record(&payload, created);
+    recording.payloads.insert(recording.payloads.begin(), payload);
+    formats::tad::Packet packet;
+    packet.sender = 1;
+    recording.demo.packets.insert(recording.demo.packets.begin(), packet);
+    std::string error;
+    Replaying r;
+    CHECK(demo_load(&r.session->playback, recording.bytes(), &error));
+    r.machine->build(1);
+    auto& world = r.machine->match->state();
+    world.unit_defs[1].abilities |= OA_UNIT_DEF_ABILITY_COMMANDER;
+    CHECK(demo_session_begin(r.session.get(), r.machine->match.get(), &error));
+    const auto& unit = world.units[1];
+    CHECK(unit.type_index == 0 && unit.position.x == 0 && unit.position.z == 0);
+    r.play(1);
+    CHECK(unit.position.x == 96 * kFixedOne && unit.position.z == 32 * kFixedOne);
 }
 
 // A field the keyframe does not carry shows as a keyframe fault: the restored replay reaches the next
@@ -3980,6 +4145,7 @@ int main() {
     summary_copies_every_field();
     viewer_summary_matches_play_demo();
     a_keyframe_restores_the_replay();
+    a_commander_without_a_create_stands_where_it_started();
     a_field_left_out_is_a_keyframe_fault();
     a_session_with_a_unit_of_its_own_is_refused();
     a_drifting_games_recording_keeps_its_pace();

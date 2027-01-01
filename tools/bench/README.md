@@ -16,8 +16,28 @@ the runs into tables.
 | `run.sh` | One run in a window, in a folder of its own. |
 | `campaign.sh` | Runs of several builds back to back, each view in turn. |
 | `summarise.py` | The runs as Markdown tables. |
-| `suite_result.py` | A Benchmark Suite result file (`--benchmark-suite`, [the option](../../docs/command-line.md#--benchmark-suite)) checked, as tables, or two compared. The suite plays this folder's battle, views and preferences, built into the game, for its classic and idle scenes. |
+| `suite_result.py` | A Benchmark Suite result file (`--benchmark-suite`, [the option](../../docs/command-line.md#--benchmark-suite)) checked, as tables, a battle's renderers side by side, or two builds compared. The suite plays this folder's battle, views and preferences, built into the game, for its classic and idle scenes. |
 | `windowid.swift` | On macOS, finds the game's window for the screenshot. |
+
+## Battles in both games
+
+The Benchmark Suite's Battle suite plays 1,000 units against 1,000 in either
+game, from straight above with each renderer and from a camera that turns
+with Full 3D, in about five minutes a game:
+
+```sh
+GAME=build/open-annihilation.app/Contents/MacOS/open-annihilation
+$GAME --game totala --game-dir "$OA_GAME_DIR" --benchmark-suite battle --benchmark-out ta.json
+$GAME --game kingdoms --game-dir "$OA_KINGDOMS_GAME_DIR" --benchmark-suite battle --benchmark-out kingdoms.json
+tools/bench/suite_result.py ta.json
+tools/bench/suite_result.py before.json after.json
+```
+
+The first table sets the renderers side by side and the second command two
+builds. Keep the window in front: a run that loses the keyboard is not
+measured. `--benchmark-offscreen` plays without a window and the result says
+so; compare such results only with each other. `--benchmark-shots DIR`
+leaves a picture of each scene.
 
 ## Kingdoms
 

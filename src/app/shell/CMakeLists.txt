@@ -278,7 +278,7 @@ if(OA_BUILD_PLATFORM)
     src/scaled_world.cpp src/window_stats.cpp
     PUBLIC oa-app-shell-render-policy oa-app-shell-renderer-state oa-platform-render-probe
       oa-ui-engine-settings oa-app-shell-acceleration oa-platform-job-pool
-      oa-app-shell-frame-conversion oa-app-shell-frame
+      oa-app-shell-frame-conversion oa-app-shell-frame oa-base-card-copies
     PRIVATE oa-platform-shims oa-base-float-precision SDL3::SDL3 oa-options)
 
   # The battlefield the card draws, shown as the engine's classic picture.
@@ -305,7 +305,7 @@ if(OA_BUILD_PLATFORM)
 
   # The one SDL window both games open, poll, present and close.
   oa_add_module_library(oa-app-shell-game-window src/game_window.cpp src/kept_window.cpp
-    src/window_errors.cpp
+    src/offscreen_window.cpp src/window_errors.cpp
     PUBLIC oa-app-automation-input oa-ui-key-bindings oa-app-shell-screen oa-app-shell-render-host
       oa-app-shell-window-surface oa-ui-kit oa-platform-screen-reader SDL3::SDL3
     PRIVATE oa-app-shell-window-icon oa-options)

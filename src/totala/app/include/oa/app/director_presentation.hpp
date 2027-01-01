@@ -20,6 +20,14 @@
 
 namespace oa::app {
 
+/// A renderer whose battlefield the processor draws, and whose presenting a
+/// render times.
+enum class DirectorPresenter : uint8_t {
+    none,        ///< the frames are not presented: the processor's are copied
+    software,    ///< the frames go through the card as Software shows them
+    hardware_2d, ///< the frames go through the card as Hardware 2D shows them
+};
+
 /// What director mode draws.
 struct DirectorPresentation {
     uint32_t width{};  ///< the output frame's width in pixels, even
@@ -40,6 +48,11 @@ struct DirectorPresentation {
     /// table director mode has always used, so a director's frames stay as
     /// they were. A photo sets it, and only a photo.
     bool player_gamma{false};
+    /// The processor's frames are presented through a graphics card's
+    /// renderer with no window and read back, as the renderer named here
+    /// shows them in the window, so that --frame-times measures what it
+    /// uploads and draws. It needs the interface shown and `full` off.
+    DirectorPresenter presenter{DirectorPresenter::none};
 };
 
 /// A sound the match plays in director mode.

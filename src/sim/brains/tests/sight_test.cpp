@@ -1061,6 +1061,7 @@ void radar_case(const Loaded& fog) {
     allies[computer] = 1;
     allies[ally_player] = 1;
     fixture.match->configure_player_alliances(computer, allies);
+    fixture.match->configure_player_alliances(ally_player, allies);
     CHECK(fixture.match->allied(computer, ally_player));
     CHECK(!fixture.match->allied(computer, 0));
     auto& tower = fixture.spawn(computer, vehicle, 8, 8);

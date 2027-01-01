@@ -368,6 +368,7 @@ void ally_with(Fixture& fixture) {
     allies[computer] = 1;
     allies[ally_player] = 1;
     fixture.match->configure_player_alliances(computer, allies);
+    fixture.match->configure_player_alliances(ally_player, allies);
     CHECK(fixture.match->allied(computer, ally_player));
     CHECK(!fixture.match->allied(computer, 0));
 }

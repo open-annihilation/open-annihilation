@@ -5,7 +5,9 @@
 #include "card_transform_gpu.hpp"
 #include "renderer_live_lights.hpp"
 #include "renderer_live_pack_shaders.hpp"
+#include "renderer_live_vertex_store.hpp"
 #include "renderer_sun_mask.hpp"
+#include "oa/base/card_copies.hpp"
 #include "oa/present/card_scene/renderer_water_appearance.hpp"
 #include "root_prefix_geometry.hpp"
 #include "oa/platform/render_probe/graphics_cards.hpp"
@@ -19,11 +21,14 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <new>
+#include <numeric>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -72,9 +77,9 @@ struct Resources {
     SDL_GPUGraphicsPipeline* resolve_pipeline{};
     SDL_GPUSampler* sampler{};        ///< the atlas's nearest texel
     SDL_GPUSampler* linear_sampler{}; ///< the atlas filtered
-    SDL_GPUBuffer* vertices{};        ///< the frame's vertices after the kept ground
-    SDL_GPUBuffer* ground{};          ///< the kept ground's vertices
-    SDL_GPUBuffer* next_ground{};     ///< the next kept ground's, sent ahead of it
+    SDL_GPUBuffer* vertices{};        ///< every vertex the card holds (VertexStore)
+    SDL_GPUBuffer* vertex_indices{};  ///< where each of the frame's after the ground lies
+    SDL_GPUBuffer* ground_indices{};  ///< where each of the kept ground's lies
     SDL_GPUTransferBuffer* upload{};
     SDL_GPUTransferBuffer* download{};
     SDL_GPUGraphicsPipeline* pipeline{};
@@ -123,10 +128,10 @@ struct Resources {
             SDL_ReleaseGPUSampler(device, linear_sampler);
         if (vertices)
             SDL_ReleaseGPUBuffer(device, vertices);
-        if (ground)
-            SDL_ReleaseGPUBuffer(device, ground);
-        if (next_ground)
-            SDL_ReleaseGPUBuffer(device, next_ground);
+        if (vertex_indices)
+            SDL_ReleaseGPUBuffer(device, vertex_indices);
+        if (ground_indices)
+            SDL_ReleaseGPUBuffer(device, ground_indices);
         if (upload)
             SDL_ReleaseGPUTransferBuffer(device, upload);
         if (download)
@@ -497,6 +502,10 @@ void upload_lights(const LightResources& lights, SDL_GPUCopyPass* copy) {
         lights.tiles, 0, 0, 0, 0, 0, packed.tiles_across, packed.tiles_down, 1
     };
     SDL_UploadToGPUTexture(copy, &tile_source, &tile_region, true);
+    oa::base::card_copies::sent(
+        packed.lights.size() * sizeof(packed.lights[0]) +
+        packed.tiles.size() * sizeof(packed.tiles[0])
+    );
 }
 
 /// The card's part of the model draws (ModelDraws): the models' vertex
@@ -1356,6 +1365,21 @@ void push_model_draw(SDL_GPUCommandBuffer* command, uint32_t first, bool grouped
     SDL_PushGPUVertexUniformData(command, model_draw_slot, block.data(), sizeof(block));
 }
 
+/// Binds the vertices the card holds, for a list of them.
+///
+/// @param indices where each of the list's lies
+void bind_frame_vertices(SDL_GPURenderPass* pass, SDL_GPUBuffer* vertices, SDL_GPUBuffer* indices) {
+    const SDL_GPUBufferBinding binding{vertices, 0};
+    SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+    const SDL_GPUBufferBinding index_binding{indices, 0};
+    SDL_BindGPUIndexBuffer(pass, &index_binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+}
+
+/// Draws a run of a list of vertices, once bound (bind_frame_vertices).
+void draw_listed_vertices(SDL_GPURenderPass* pass, std::size_t first, std::size_t count) {
+    SDL_DrawGPUIndexedPrimitives(pass, uint32_t(count), 1, uint32_t(first), 0, 0);
+}
+
 /// Draws the frame's casters into the sun's depth picture. Sprites use the
 /// scene's vertex stage with the sun's rows as the camera. Models use the
 /// same vertex stage as the colour pass, with the sun's rows in their own
@@ -1369,6 +1393,7 @@ bool draw_sun_shadows(
     const ModelDraws* draws,
     bool modelled,
     SDL_GPUBuffer* vertices,
+    SDL_GPUBuffer* vertex_indices,
     uint32_t vertex_count
 ) {
     namespace gpu = oa::present::gpu_world;
@@ -1407,9 +1432,8 @@ bool draw_sun_shadows(
         SDL_BindGPUGraphicsPipeline(pass, models.sun_scene_pipeline);
         const SDL_GPUTextureSamplerBinding binding{resources.atlas, resources.sampler};
         SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
-        const SDL_GPUBufferBinding source{vertices, 0};
-        SDL_BindGPUVertexBuffers(pass, 0, &source, 1);
-        SDL_DrawGPUPrimitives(pass, vertex_count, 1, 0, 0);
+        bind_frame_vertices(pass, vertices, vertex_indices);
+        draw_listed_vertices(pass, 0, vertex_count);
     }
     // Groups and casts carry no index buffer. Binding a missing one faults.
     if (modelled && draws != nullptr && models.sun_model_pipeline != nullptr &&
@@ -1486,14 +1510,16 @@ bool cast_shadows(
 /// Draws the frame's ground again, darkened by the shadows' map, into the
 /// scene's pass; its uniform block was pushed before the pass began.
 ///
-/// @param ground the buffer of the kept ground, or of the frame's vertices
-///     where the ground is not kept
+/// @param vertices the buffer of the vertices
+/// @param ground where the kept ground's lie in it, or the frame's where the
+///     ground is not kept
 /// @param count the ground's vertices at its start
 /// @param sun_mask the scene's third picture, bound again for what is drawn next
 void lay_shadows(
     SDL_GPURenderPass* pass,
     const ShadowResources& shadows,
     SDL_GPUSampler* sampler,
+    SDL_GPUBuffer* vertices,
     SDL_GPUBuffer* ground,
     std::size_t count,
     SDL_GPUTexture* sun_mask
@@ -1504,9 +1530,8 @@ void lay_shadows(
     // The scene's atlases keep the first two places.
     const SDL_GPUTextureSamplerBinding map{shadows.map, sampler};
     SDL_BindGPUFragmentSamplers(pass, 2, &map, 1);
-    const SDL_GPUBufferBinding binding{ground, 0};
-    SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-    SDL_DrawGPUPrimitives(pass, uint32_t(count), 1, 0, 0);
+    bind_frame_vertices(pass, vertices, ground);
+    draw_listed_vertices(pass, 0, count);
     // The scene reads its sun shadow from the place the units' map took.
     const SDL_GPUTextureSamplerBinding sun{sun_mask, sampler};
     SDL_BindGPUFragmentSamplers(pass, 2, &sun, 1);
@@ -1612,6 +1637,7 @@ bool prepare_models(
     auto* upload = static_cast<uint8_t*>(SDL_MapGPUTransferBuffer(device, models.upload, true));
     if (!upload)
         return false;
+    oa::base::card_copies::sent(upload_bytes);
     if (models.corner_bytes != 0)
         std::memcpy(upload, draws.corners.data() + models.corner_from, models.corner_bytes);
     auto* frame = reinterpret_cast<uint32_t*>(upload + models.corner_bytes);
@@ -1759,6 +1785,7 @@ void upload_models(ModelResources& models, const ModelDraws& draws, SDL_GPUCopyP
 ///     own numbers (push_model_draw)
 /// @param pipeline the frame's vertices' pipeline
 /// @param frame_vertices the buffer of the frame's vertices after the ground
+/// @param vertex_indices where each of them lies in the buffer
 /// @param frame_count those vertices
 /// @param ground_count the kept ground's vertices before them
 /// @param models the models' resources, uploaded; null for no model draws
@@ -1771,6 +1798,7 @@ void draw_frame_and_models(
     SDL_GPUCommandBuffer* command,
     SDL_GPUGraphicsPipeline* pipeline,
     SDL_GPUBuffer* frame_vertices,
+    SDL_GPUBuffer* vertex_indices,
     std::size_t frame_count,
     std::size_t ground_count,
     const ModelResources* models,
@@ -1784,7 +1812,6 @@ void draw_frame_and_models(
     std::size_t shadow_vertex = 0,
     std::span<const std::array<std::size_t, 2>> skipped = {}
 ) {
-    const SDL_GPUBufferBinding binding{frame_vertices, 0};
     std::size_t drawn = 0;
     // The frame's vertices up to `end`, but those a graphics pack's shader
     // draws after the scene: each skipped span is a first vertex and a
@@ -1793,7 +1820,7 @@ void draw_frame_and_models(
         if (end <= drawn)
             return;
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
-        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+        bind_frame_vertices(pass, frame_vertices, vertex_indices);
         std::size_t from = drawn;
         for (const auto& span : skipped) {
             if (span[0] + span[1] <= from)
@@ -1801,11 +1828,11 @@ void draw_frame_and_models(
             if (span[0] >= end)
                 break;
             if (span[0] > from)
-                SDL_DrawGPUPrimitives(pass, uint32_t(span[0] - from), 1, uint32_t(from), 0);
+                draw_listed_vertices(pass, from, span[0] - from);
             from = std::max(from, span[0] + span[1]);
         }
         if (end > from)
-            SDL_DrawGPUPrimitives(pass, uint32_t(end - from), 1, uint32_t(from), 0);
+            draw_listed_vertices(pass, from, end - from);
         drawn = end;
     };
     // The shadows are laid before the vertex they are given, ahead of any
@@ -1892,6 +1919,7 @@ bool draw_light_surface(
     SDL_GPUBuffer* ground,
     std::size_t ground_count,
     SDL_GPUBuffer* frame_vertices,
+    SDL_GPUBuffer* vertex_indices,
     std::size_t frame_count,
     const ModelResources* models,
     std::span<const ModelRun> runs,
@@ -1929,15 +1957,15 @@ bool draw_light_surface(
     const SDL_GPUTextureSamplerBinding source{atlas, sampler};
     SDL_BindGPUFragmentSamplers(pass, 0, &source, 1);
     if (ground_count != 0) {
-        const SDL_GPUBufferBinding binding{ground, 0};
-        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-        SDL_DrawGPUPrimitives(pass, uint32_t(ground_count), 1, 0, 0);
+        bind_frame_vertices(pass, frame_vertices, ground);
+        draw_listed_vertices(pass, 0, ground_count);
     }
     draw_frame_and_models(
         pass,
         command,
         lights.surface_pipeline,
         frame_vertices,
+        vertex_indices,
         frame_count,
         ground_count,
         models && models->surface_pipeline ? models : nullptr,
@@ -2233,6 +2261,7 @@ bool download_texture(
     const SDL_GPUTextureRegion region{texture, 0, 0, 0, 0, 0, width, height, 1};
     const SDL_GPUTextureTransferInfo destination{download, 0, width, height};
     SDL_DownloadFromGPUTexture(copy, &region, &destination);
+    oa::base::card_copies::taken(static_cast<std::size_t>(width) * height * 4);
     SDL_EndGPUCopyPass(copy);
     SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(command);
     if (!fence) {
@@ -2309,6 +2338,55 @@ vertices_valid(std::span<const Vertex> vertices, uint32_t texture_width, uint32_
     return all_valid;
 }
 
+/// Checks the pieces of a list the card does not hold, as vertices_valid()
+/// does, on the drawing threads: those it holds were checked before they were
+/// sent.
+///
+/// @param pool the threads; null checks them on the calling thread
+/// @param vertices the list
+/// @param pieces its pieces
+/// @param texture_width the atlas's width
+/// @param texture_height its height
+/// @return whether every one can be drawn
+bool missing_valid_on(
+    platform::job_pool::Pool* pool,
+    std::span<const Vertex> vertices,
+    std::span<const VertexStore::Piece> pieces,
+    uint32_t texture_width,
+    uint32_t texture_height
+) {
+    constexpr std::size_t band_pieces = 64;
+    std::atomic<bool> all_valid{true};
+    const auto bands = static_cast<uint32_t>((pieces.size() + band_pieces - 1) / band_pieces);
+    platform::job_pool::run_bands(bands > 1 ? pool : nullptr, bands, [&](uint32_t band) {
+        const auto first = std::size_t{band} * band_pieces;
+        for (const auto& piece :
+             pieces.subspan(first, std::min(band_pieces, pieces.size() - first)))
+            if (piece.held == nullptr &&
+                vertices_valid(
+                    vertices.subspan(piece.first, piece.count), texture_width, texture_height
+                ) == 0)
+                all_valid.store(false, std::memory_order_relaxed);
+    });
+    return all_valid.load(std::memory_order_relaxed);
+}
+
+/// Copies bytes into an upload on the drawing threads.
+///
+/// @param pool the threads; null copies on the calling thread
+/// @param[out] into the upload's bytes
+/// @param from the bytes
+/// @param count how many
+void copy_on(platform::job_pool::Pool* pool, uint8_t* into, const void* from, std::size_t count) {
+    constexpr std::size_t band_bytes = std::size_t{1} << 20U;
+    const auto* const bytes = static_cast<const uint8_t*>(from);
+    const auto bands = static_cast<uint32_t>((count + band_bytes - 1) / band_bytes);
+    platform::job_pool::run_bands(bands > 1 ? pool : nullptr, bands, [&](uint32_t band) {
+        const std::size_t first = std::size_t{band} * band_bytes;
+        std::memcpy(into + first, bytes + first, std::min(band_bytes, count - first));
+    });
+}
+
 /// Validates every compact corner and its shared ordinary marker attributes.
 bool valid_markers(const ModelDraws& draws, std::size_t ground, std::size_t vertices) {
     if (draws.markers.size() > (max_vertices - vertices) / vertices_per_triangle / 2)
@@ -2383,22 +2461,36 @@ struct Context::State {
     bool multisample_supported{};
     uint32_t resolved_width{};
     uint32_t resolved_height{};
-    uint32_t vertex_capacity{};
+    /// The vertices on the card, and the atlas size they were checked
+    /// against. Made with the first frame.
+    std::optional<VertexStore> store{};
+    uint32_t store_atlas_width{};
+    uint32_t store_atlas_height{};
+    /// The pieces the kept ground and the next are drawn from.
+    VertexStore::List ground_list{};
+    VertexStore::List next_ground_list{};
+    std::vector<VertexStore::Piece> pieces{}; ///< the last frame's, reused
+    /// The vertices kept beside the store's (KeptGround::kept), which follow
+    /// its room in the same buffer: the room they have and those sent, in
+    /// vertices, and the list they are of.
+    std::size_t kept_capacity{};
+    std::size_t kept_sent{};
+    uint64_t kept_revision{};
+    uint32_t vertex_index_capacity{};
+    uint32_t ground_index_capacity{};
     uint32_t upload_capacity{};
     uint64_t atlas_revision{};
     bool atlas_uploaded{};
-    uint32_t ground_capacity{};
-    /// The kept ground in the ground buffer: its revision, its vertices and
+    /// The kept ground the ground's indices draw: its revision, its vertices and
     /// the atlas size they were checked against; no revision before one is.
     uint64_t ground_revision{};
     std::size_t ground_vertex_count{};
     uint32_t ground_atlas_width{};
     uint32_t ground_atlas_height{};
-    /// The next kept ground sent ahead (KeptGround::next) into its buffer:
+    /// The next kept ground sent ahead (KeptGround::next):
     /// its revision, its vertices, those sent so far, the atlas size its
     /// slices were checked against and whether every one passed; no
     /// revision while none is being sent.
-    uint32_t next_ground_capacity{};
     uint64_t next_ground_revision{};
     std::size_t next_ground_count{};
     std::size_t next_ground_sent{};
@@ -2713,6 +2805,12 @@ bool device_multisamples(const Context& context) noexcept {
            context.state->multisample_known && context.state->multisample_supported;
 }
 
+bool drawable_vertices(
+    std::span<const Vertex> vertices, uint32_t texture_width, uint32_t texture_height
+) noexcept {
+    return vertices_valid(vertices, texture_width, texture_height) != 0;
+}
+
 Result render(
     Context& context,
     std::span<const Vertex> vertices,
@@ -2797,23 +2895,39 @@ Result render(
         error = "Invalid live GPU water parameters";
         return Result::failed;
     }
-    // The kept ground goes in a buffer of its own, checked and uploaded only
-    // when its revision changes; the frame's other vertices, each frame.
+    // The kept ground is looked through only when its revision changes; the
+    // frame's other vertices, each frame.
     const std::size_t ground_count = ground && ground->revision != 0 ? ground->vertex_count : 0;
     if (ground_count > vertices.size() || ground_count % vertices_per_triangle != 0) {
         error = "Invalid live GPU kept ground";
         return Result::failed;
     }
     auto& state = *context.state;
+    // What the card holds was checked against an atlas of one size.
+    if (!state.store)
+        state.store.emplace();
+    auto& store = *state.store;
+    if (state.store_atlas_width != texture_width || state.store_atlas_height != texture_height) {
+        store.clear(store.capacity());
+        state.store_atlas_width = texture_width;
+        state.store_atlas_height = texture_height;
+        state.ground_list.clear();
+        state.ground_revision = 0;
+        state.next_ground_list.clear();
+        state.next_ground_revision = 0;
+    }
+    store.begin_frame();
+    bool ground_indices_due = false;
     // A next kept ground sent whole, every slice checked against this
-    // atlas, becomes the kept ground's buffer in the frame that takes it.
+    // atlas, becomes the kept ground in the frame that takes it.
     if (ground_count != 0 && state.ground_revision != ground->revision &&
         state.next_ground_revision == ground->revision && state.next_ground_valid &&
         state.next_ground_count == ground_count && state.next_ground_sent == ground_count &&
         state.next_ground_atlas_width == texture_width &&
         state.next_ground_atlas_height == texture_height) {
-        std::swap(state.resources.ground, state.resources.next_ground);
-        std::swap(state.ground_capacity, state.next_ground_capacity);
+        state.ground_list.swap(state.next_ground_list);
+        state.next_ground_list.clear();
+        ground_indices_due = true;
         state.ground_revision = ground->revision;
         state.ground_vertex_count = ground_count;
         state.ground_atlas_width = texture_width;
@@ -2821,20 +2935,78 @@ Result render(
         state.next_ground_revision = 0;
     }
     const auto& held = state;
-    const bool ground_held = ground_count != 0 && held.ground_revision == ground->revision &&
-                             held.ground_vertex_count == ground_count &&
-                             held.ground_atlas_width == texture_width &&
-                             held.ground_atlas_height == texture_height;
+    bool ground_held = ground_count != 0 && held.ground_revision == ground->revision &&
+                       held.ground_vertex_count == ground_count &&
+                       held.ground_atlas_width == texture_width &&
+                       held.ground_atlas_height == texture_height;
     bench_timers::Span validating(bench_timers::Stage::gpu_validate);
-    const uint32_t frame_valid = vertices_valid(
-        vertices.subspan(ground_held ? ground_count : 0), texture_width, texture_height
-    );
+    const auto frame_vertices = vertices.subspan(ground_count);
+    // The runs of the scene's own kept vertices, and the rest of the frame
+    // between them, whose pieces the card may hold.
+    const auto kept = ground ? ground->kept : std::span<const Vertex>{};
+    std::vector<CheckedVertices> kept_runs;
+    if (ground_count != 0 && !kept.empty() && ground->kept_revision != 0) {
+        std::size_t at = ground_count;
+        for (const auto& run : ground->checked) {
+            if (run.kept_first == CheckedVertices::sent || run.first_vertex < at ||
+                run.vertex_count > vertices.size() - run.first_vertex ||
+                run.kept_first > kept.size() || run.vertex_count > kept.size() - run.kept_first)
+                continue;
+            kept_runs.push_back(
+                {run.first_vertex - ground_count, run.vertex_count, run.kept_first}
+            );
+            at = run.first_vertex + run.vertex_count;
+        }
+    }
+
+    struct ListedPart {
+        std::span<const Vertex> vertices{};
+        std::size_t first_piece{};
+        std::size_t piece_count{};
+    };
+
+    auto& pieces = state.pieces;
+    pieces.clear();
+    bool all_valid = true;
+    const auto find_part = [&](std::span<const Vertex> part) {
+        ListedPart listed{part, pieces.size(), 0};
+        store.find(context.pool, part, pieces);
+        listed.piece_count = pieces.size() - listed.first_piece;
+        return listed;
+    };
+    const auto pieces_of = [&](const ListedPart& part) {
+        return std::span(pieces).subspan(part.first_piece, part.piece_count);
+    };
+    const auto part_valid = [&](const ListedPart& part) {
+        return missing_valid_on(
+            context.pool, part.vertices, pieces_of(part), texture_width, texture_height
+        );
+    };
+    std::vector<ListedPart> frame_parts;
+    {
+        std::size_t at = 0;
+        const auto find_to = [&](std::size_t end) {
+            frame_parts.push_back(find_part(frame_vertices.subspan(at, end - at)));
+            all_valid = all_valid && part_valid(frame_parts.back());
+        };
+        for (const auto& run : kept_runs) {
+            find_to(run.first_vertex);
+            at = run.first_vertex + run.vertex_count;
+        }
+        find_to(frame_vertices.size());
+    }
+    ListedPart ground_part;
+    if (ground_count != 0 && !ground_held) {
+        ground_part = find_part(vertices.first(ground_count));
+        all_valid = all_valid && part_valid(ground_part);
+    }
     // The share of the next kept ground sent this frame, checked as it goes:
     // in order from its first vertex, or from the first again for a new one.
     // It counts as sent once the frame's upload holds it.
     std::span<const Vertex> next_slice;
     bool next_fresh = false;
-    uint32_t next_slice_valid = 1;
+    bool next_slice_valid = true;
+    ListedPart next_part;
     if (ground && ground->next_revision != 0 && ground->next_count != 0 &&
         ground->next_first + ground->next_count <= ground->next.size() &&
         ground->next.size() % vertices_per_triangle == 0) {
@@ -2843,7 +3015,8 @@ Result render(
                      state.next_ground_atlas_height != texture_height;
         if (ground->next_first == (next_fresh ? 0 : state.next_ground_sent)) {
             next_slice = ground->next.subspan(ground->next_first, ground->next_count);
-            next_slice_valid = vertices_valid(next_slice, texture_width, texture_height);
+            next_part = find_part(next_slice);
+            next_slice_valid = part_valid(next_part);
         }
     }
     // The model draws, where there are any, and only where the card may
@@ -2871,7 +3044,7 @@ Result render(
     }
     const bool card_uploads = modelled || marked;
     validating.stop();
-    if (frame_valid == 0) {
+    if (!all_valid) {
         error = "Invalid live GPU vertex coordinates";
         return Result::failed;
     }
@@ -3074,9 +3247,6 @@ Result render(
     const bool placing = modelled && !models->placements.empty();
     if (placing && !draws_placements(context))
         return fail("Open live GPU model placement");
-    const auto frame_vertices = vertices.subspan(ground_count);
-    const auto vertex_bytes = uint32_t(frame_vertices.size_bytes());
-    const auto ground_bytes = uint32_t(ground_held ? 0 : ground_count * sizeof(Vertex));
     if (supersample > 1 && !resources.resolve_pipeline) {
         resources.resolve_vertex = create_shader(resources.device, true, true);
         resources.resolve_fragment = create_shader(resources.device, false, true);
@@ -3168,35 +3338,98 @@ Result render(
         state.resolved_width = output_width;
         state.resolved_height = output_height;
     }
-    if (vertex_bytes > state.vertex_capacity) {
+    // The pieces the card lacks take their places. Where there is no room
+    // for them, or for the scene's own kept vertices, all go again into a
+    // new buffer with half as much room again as they need.
+    if (next_fresh && !next_slice.empty())
+        state.next_ground_list.clear();
+    // A ground no longer drawn gives its places up.
+    if (ground_held || ground_count == 0)
+        store.use(state.ground_list);
+    store.use(state.next_ground_list);
+    const auto place_all = [&] {
+        VertexStore::List frame_list;
+        for (const auto& part : frame_parts)
+            if (!store.place(part.vertices, pieces_of(part), frame_list))
+                return false;
+        if (ground_count != 0 && !ground_held) {
+            state.ground_list.clear();
+            if (!store.place(ground_part.vertices, pieces_of(ground_part), state.ground_list))
+                return false;
+        }
+        // A slice that failed its check is not sent: its ground is not taken.
+        return !next_slice_valid ||
+               store.place(next_part.vertices, pieces_of(next_part), state.next_ground_list);
+    };
+    const bool keeps = !kept_runs.empty();
+    if ((keeps && kept.size() > state.kept_capacity) || !place_all()) {
+        if (ground_held) {
+            ground_part = find_part(vertices.first(ground_count));
+            for (auto& piece : pieces_of(ground_part))
+                piece.held = nullptr;
+            if (!part_valid(ground_part)) {
+                error = "Invalid live GPU vertex coordinates";
+                return Result::failed;
+            }
+            ground_held = false;
+        }
+        for (auto& piece : pieces)
+            piece.held = nullptr;
+        // A next ground partly sent is given up with the rest.
+        state.ground_list.clear();
+        state.next_ground_list.clear();
+        if (!next_fresh) {
+            state.next_ground_revision = 0;
+            next_slice = {};
+            next_part = {};
+        }
+        std::size_t needed = ground ? ground->next.size() : 0;
+        for (const auto& piece : pieces)
+            needed += piece.count;
+        constexpr std::size_t least_room = 3072;
+        store.clear(std::max({store.capacity(), needed + needed / 2, least_room}));
+        store.begin_frame();
+        if (!place_all())
+            return fail("Place live GPU vertices");
+        if (keeps)
+            state.kept_capacity = std::max(state.kept_capacity, kept.size() + kept.size() / 4);
+        state.kept_sent = 0;
+        const auto room = (store.capacity() + state.kept_capacity) * sizeof(Vertex);
+        if (room > std::numeric_limits<uint32_t>::max())
+            return fail("Size live GPU vertices");
         if (resources.vertices)
             SDL_ReleaseGPUBuffer(resources.device, resources.vertices);
         SDL_GPUBufferCreateInfo info{};
         info.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-        info.size = vertex_bytes;
+        info.size = uint32_t(room);
         resources.vertices = SDL_CreateGPUBuffer(resources.device, &info);
-        state.vertex_capacity = vertex_bytes;
     }
-    if (ground_bytes > state.ground_capacity) {
-        if (resources.ground)
-            SDL_ReleaseGPUBuffer(resources.device, resources.ground);
+    std::size_t sent_vertices = 0;
+    for (const auto& copied : store.copies())
+        sent_vertices += copied.from.size();
+    const auto vertex_bytes = uint32_t(sent_vertices * sizeof(Vertex));
+    if (keeps && state.kept_revision != ground->kept_revision)
+        state.kept_sent = 0;
+    const auto kept_slice =
+        keeps ? kept.subspan(std::min(state.kept_sent, kept.size())) : std::span<const Vertex>{};
+    const auto kept_bytes = uint32_t(kept_slice.size_bytes());
+    const auto index_room = [&](SDL_GPUBuffer*& buffer, uint32_t& capacity, uint32_t bytes) {
+        if (bytes <= capacity)
+            return;
+        if (buffer)
+            SDL_ReleaseGPUBuffer(resources.device, buffer);
         SDL_GPUBufferCreateInfo info{};
-        info.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-        info.size = ground_bytes;
-        resources.ground = SDL_CreateGPUBuffer(resources.device, &info);
-        state.ground_capacity = ground_bytes;
-    }
-    const auto next_bytes = uint32_t(next_slice.size_bytes());
-    const auto next_whole_bytes = uint32_t(next_slice.empty() ? 0 : ground->next.size_bytes());
-    if (next_fresh && next_whole_bytes > state.next_ground_capacity) {
-        if (resources.next_ground)
-            SDL_ReleaseGPUBuffer(resources.device, resources.next_ground);
-        SDL_GPUBufferCreateInfo info{};
-        info.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-        info.size = next_whole_bytes;
-        resources.next_ground = SDL_CreateGPUBuffer(resources.device, &info);
-        state.next_ground_capacity = resources.next_ground ? next_whole_bytes : 0;
-    }
+        info.usage = SDL_GPU_BUFFERUSAGE_INDEX;
+        info.size = bytes;
+        buffer = SDL_CreateGPUBuffer(resources.device, &info);
+        capacity = buffer ? bytes : 0;
+    };
+    const auto index_bytes = uint32_t(frame_vertices.size() * sizeof(uint32_t));
+    index_room(resources.vertex_indices, state.vertex_index_capacity, index_bytes);
+    ground_indices_due = ground_count != 0 && (ground_indices_due || !ground_held);
+    const auto ground_index_bytes =
+        uint32_t(ground_indices_due ? ground_count * sizeof(uint32_t) : std::size_t{0});
+    index_room(resources.ground_indices, state.ground_index_capacity, ground_index_bytes);
     const bool atlas_changed = !state.atlas_uploaded || state.atlas_revision != atlas_revision;
     const bool partial_atlas = atlas_update && state.atlas_uploaded &&
                                state.atlas_revision == atlas_update->previous_revision;
@@ -3238,9 +3471,11 @@ Result render(
     for (const auto& region : regions)
         if (!in_rows(region))
             region_bytes += region.width * region.height * channels;
-    // The next kept ground's share goes last.
-    const uint32_t next_offset = vertex_bytes + ground_bytes + atlas_upload_bytes + region_bytes;
-    const uint32_t upload_bytes = next_offset + next_bytes;
+    // The scene's kept vertices and the indices go last.
+    const uint32_t kept_offset = vertex_bytes + atlas_upload_bytes + region_bytes;
+    const uint32_t index_offset = kept_offset + kept_bytes;
+    const uint32_t ground_index_offset = index_offset + index_bytes;
+    const uint32_t upload_bytes = ground_index_offset + ground_index_bytes;
     if (upload_bytes > state.upload_capacity) {
         if (resources.upload)
             SDL_ReleaseGPUTransferBuffer(resources.device, resources.upload);
@@ -3250,10 +3485,11 @@ Result render(
         resources.upload = SDL_CreateGPUTransferBuffer(resources.device, &info);
         state.upload_capacity = upload_bytes;
     }
-    if ((vertex_bytes != 0 && !resources.vertices) || (ground_count != 0 && !resources.ground) ||
-        (next_bytes != 0 && !resources.next_ground) || (upload_bytes != 0 && !resources.upload) ||
-        !resources.download || !resources.atlas || !resources.colour || !resources.depth ||
-        !resources.resolved || (resolves_twice && !resources.multisample_resolved))
+    if (!resources.vertices || (index_bytes != 0 && !resources.vertex_indices) ||
+        (ground_count != 0 && !resources.ground_indices) ||
+        (upload_bytes != 0 && !resources.upload) || !resources.download || !resources.atlas ||
+        !resources.colour || !resources.depth || !resources.resolved ||
+        (resolves_twice && !resources.multisample_resolved))
         return fail("Create live GPU frame resources");
     // The card adds the lights where it can; elsewhere the caller does.
     auto& lights_held = state.lights;
@@ -3348,23 +3584,49 @@ Result render(
         );
         if (!upload)
             return fail("Map live GPU upload");
-        if (vertex_bytes != 0)
-            std::memcpy(upload, frame_vertices.data(), vertex_bytes);
-        if (ground_bytes != 0)
-            std::memcpy(upload + vertex_bytes, vertices.data(), ground_bytes);
+        oa::base::card_copies::sent(upload_bytes);
+        {
+            std::size_t at = 0;
+            for (const auto& copied : store.copies()) {
+                copy_on(context.pool, upload + at, copied.from.data(), copied.from.size_bytes());
+                at += copied.from.size_bytes();
+            }
+        }
+        if (kept_bytes != 0)
+            copy_on(context.pool, upload + kept_offset, kept_slice.data(), kept_bytes);
+        if (index_bytes != 0) {
+            auto* index = reinterpret_cast<uint32_t*>(upload + index_offset);
+            for (std::size_t part = 0; part < frame_parts.size(); ++part) {
+                for (const auto& piece : pieces_of(frame_parts[part])) {
+                    std::iota(index, index + piece.count, piece.held->place);
+                    index += piece.count;
+                }
+                if (part == kept_runs.size())
+                    break;
+                const auto& run = kept_runs[part];
+                std::iota(
+                    index, index + run.vertex_count, uint32_t(store.capacity() + run.kept_first)
+                );
+                index += run.vertex_count;
+            }
+        }
+        if (ground_index_bytes != 0)
+            VertexStore::write_indices(
+                state.ground_list, reinterpret_cast<uint32_t*>(upload + ground_index_offset)
+            );
         if (atlas_upload_bytes != frame_upload_bytes)
             std::memcpy(
-                upload + vertex_bytes + ground_bytes,
+                upload + vertex_bytes,
                 texture_rgba.data() + size_t(first_row) * texture_width * channels,
                 atlas_upload_bytes - frame_upload_bytes
             );
         if (frame_upload_bytes != 0)
             std::memcpy(
-                upload + vertex_bytes + ground_bytes + atlas_upload_bytes - frame_upload_bytes,
+                upload + vertex_bytes + atlas_upload_bytes - frame_upload_bytes,
                 texture_rgba.data() + size_t(frame_first_row) * texture_width * channels,
                 frame_upload_bytes
             );
-        auto* rectangle = upload + vertex_bytes + ground_bytes + atlas_upload_bytes;
+        auto* rectangle = upload + vertex_bytes + atlas_upload_bytes;
         for (const auto& region : regions) {
             if (in_rows(region))
                 continue;
@@ -3378,8 +3640,6 @@ Result render(
                 rectangle += row_bytes;
             }
         }
-        if (next_bytes != 0)
-            std::memcpy(upload + next_offset, next_slice.data(), next_bytes);
         SDL_UnmapGPUTransferBuffer(resources.device, resources.upload);
     }
     uploading.stop();
@@ -3392,7 +3652,8 @@ Result render(
                 pass,
                 models_held.shadows,
                 resources.sampler,
-                ground_count != 0 ? resources.ground : resources.vertices,
+                resources.vertices,
+                ground_count != 0 ? resources.ground_indices : resources.vertex_indices,
                 ground_count != 0 ? ground_count : models->shadow_ground,
                 resources.sun_bound
             );
@@ -3414,22 +3675,51 @@ Result render(
     SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(resources.command);
     if (!copy)
         return fail("Begin live GPU upload");
-    if (vertex_bytes != 0) {
-        const SDL_GPUTransferBufferLocation vertex_source{resources.upload, 0};
-        const SDL_GPUBufferRegion vertex_destination{resources.vertices, 0, vertex_bytes};
-        SDL_UploadToGPUBuffer(copy, &vertex_source, &vertex_destination, false);
+    // Pieces beside each other on the card go up as one.
+    {
+        uint32_t offset = 0;
+        const auto copies = store.copies();
+        for (std::size_t at = 0; at < copies.size();) {
+            std::size_t count = copies[at].from.size();
+            std::size_t end = at + 1;
+            for (; end < copies.size() && copies[end].place == copies[at].place + count; ++end)
+                count += copies[end].from.size();
+            const auto bytes = uint32_t(count * sizeof(Vertex));
+            const SDL_GPUTransferBufferLocation vertex_source{resources.upload, offset};
+            const SDL_GPUBufferRegion vertex_destination{
+                resources.vertices, uint32_t(copies[at].place * sizeof(Vertex)), bytes
+            };
+            SDL_UploadToGPUBuffer(copy, &vertex_source, &vertex_destination, false);
+            offset += bytes;
+            at = end;
+        }
     }
-    if (ground_bytes != 0) {
-        const SDL_GPUTransferBufferLocation ground_source{resources.upload, vertex_bytes};
-        const SDL_GPUBufferRegion ground_destination{resources.ground, 0, ground_bytes};
-        SDL_UploadToGPUBuffer(copy, &ground_source, &ground_destination, false);
-    }
-    if (next_bytes != 0) {
-        const SDL_GPUTransferBufferLocation next_source{resources.upload, next_offset};
-        const SDL_GPUBufferRegion next_destination{
-            resources.next_ground, uint32_t(ground->next_first * sizeof(Vertex)), next_bytes
+    if (kept_bytes != 0) {
+        const SDL_GPUTransferBufferLocation kept_source{resources.upload, kept_offset};
+        const SDL_GPUBufferRegion kept_destination{
+            resources.vertices,
+            uint32_t((store.capacity() + kept.size() - kept_slice.size()) * sizeof(Vertex)),
+            kept_bytes
         };
-        SDL_UploadToGPUBuffer(copy, &next_source, &next_destination, false);
+        SDL_UploadToGPUBuffer(copy, &kept_source, &kept_destination, false);
+    }
+    if (keeps) {
+        state.kept_revision = ground->kept_revision;
+        state.kept_sent = kept.size();
+    }
+    if (index_bytes != 0) {
+        const SDL_GPUTransferBufferLocation index_source{resources.upload, index_offset};
+        const SDL_GPUBufferRegion index_destination{resources.vertex_indices, 0, index_bytes};
+        SDL_UploadToGPUBuffer(copy, &index_source, &index_destination, false);
+    }
+    if (ground_index_bytes != 0) {
+        const SDL_GPUTransferBufferLocation index_source{resources.upload, ground_index_offset};
+        const SDL_GPUBufferRegion index_destination{
+            resources.ground_indices, 0, ground_index_bytes
+        };
+        SDL_UploadToGPUBuffer(copy, &index_source, &index_destination, false);
+    }
+    if (!next_slice.empty()) {
         if (next_fresh) {
             state.next_ground_revision = ground->next_revision;
             state.next_ground_count = ground->next.size();
@@ -3438,11 +3728,11 @@ Result render(
             state.next_ground_atlas_height = texture_height;
             state.next_ground_valid = true;
         }
-        state.next_ground_valid = state.next_ground_valid && next_slice_valid != 0;
+        state.next_ground_valid = state.next_ground_valid && next_slice_valid;
         state.next_ground_sent += next_slice.size();
     }
     const SDL_GPUTextureTransferInfo texture_source{
-        resources.upload, vertex_bytes + ground_bytes, texture_width, upload_rows
+        resources.upload, vertex_bytes, texture_width, upload_rows
     };
     const SDL_GPUTextureRegion atlas_region{
         resources.atlas, 0, 0, 0, first_row, 0, texture_width, upload_rows, 1
@@ -3451,7 +3741,7 @@ Result render(
         SDL_UploadToGPUTexture(copy, &texture_source, &atlas_region, false);
     const SDL_GPUTextureTransferInfo frame_source{
         resources.upload,
-        vertex_bytes + ground_bytes + atlas_upload_bytes - frame_upload_bytes,
+        vertex_bytes + atlas_upload_bytes - frame_upload_bytes,
         texture_width,
         frame_upload_rows
     };
@@ -3460,7 +3750,7 @@ Result render(
     };
     if (frame_upload_bytes != 0)
         SDL_UploadToGPUTexture(copy, &frame_source, &frame_region, false);
-    uint32_t region_offset = vertex_bytes + ground_bytes + atlas_upload_bytes;
+    uint32_t region_offset = vertex_bytes + atlas_upload_bytes;
     for (const auto& region : regions) {
         if (in_rows(region))
             continue;
@@ -3505,6 +3795,7 @@ Result render(
             modelled ? models : nullptr,
             modelled,
             resources.vertices,
+            resources.vertex_indices,
             uint32_t(frame_vertices.size())
         ))
         return fail("Begin live GPU sun shadow");
@@ -3705,9 +3996,8 @@ Result render(
     // The ground first and then the rest, in the frame's order, the model
     // draws among them.
     if (ground_count != 0) {
-        const SDL_GPUBufferBinding binding{resources.ground, 0};
-        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-        SDL_DrawGPUPrimitives(pass, uint32_t(ground_count), 1, 0, 0);
+        bind_frame_vertices(pass, resources.vertices, resources.ground_indices);
+        draw_listed_vertices(pass, 0, ground_count);
     }
     const std::span<const ModelRun> runs = modelled ? models->runs : std::span<const ModelRun>{};
     const std::span<const ModelGroup> groups =
@@ -3719,6 +4009,7 @@ Result render(
         resources.command,
         resources.pipeline,
         resources.vertices,
+        resources.vertex_indices,
         frame_vertices.size(),
         ground_count,
         card_uploads ? &models_held : nullptr,
@@ -3774,7 +4065,6 @@ Result render(
             };
             SDL_SetGPUViewport(pass, &viewport);
         }
-        const SDL_GPUBufferBinding shaded_vertices{resources.vertices, 0};
         // The standard stage's samplers, the frame's sun mask among them,
         // then the picture behind the units for `oa_scene`.
         const std::array<SDL_GPUTextureSamplerBinding, present::shader_packs::stage_samplers>
@@ -3786,7 +4076,7 @@ Result render(
         };
         for (const ShadedDraw& draw : shaded_draws) {
             SDL_BindGPUGraphicsPipeline(pass, draw.pipeline);
-            SDL_BindGPUVertexBuffers(pass, 0, &shaded_vertices, 1);
+            bind_frame_vertices(pass, resources.vertices, resources.vertex_indices);
             SDL_BindGPUFragmentSamplers(
                 pass, 0, shaded_samplers.data(), uint32_t(shaded_samplers.size())
             );
@@ -3796,12 +4086,8 @@ Result render(
                 draw.range->block.data(),
                 uint32_t(sizeof(draw.range->block))
             );
-            SDL_DrawGPUPrimitives(
-                pass,
-                uint32_t(draw.range->vertex_count),
-                1,
-                uint32_t(draw.range->first_vertex - ground_count),
-                0
+            draw_listed_vertices(
+                pass, draw.range->first_vertex - ground_count, draw.range->vertex_count
             );
         }
         SDL_EndGPURenderPass(pass);
@@ -3815,9 +4101,10 @@ Result render(
             camera,
             resources.atlas,
             resources.sampler,
-            resources.ground,
+            resources.ground_indices,
             ground_count,
             resources.vertices,
+            resources.vertex_indices,
             frame_vertices.size(),
             card_uploads ? &models_held : nullptr,
             runs,
@@ -3881,7 +4168,7 @@ Result render(
         context.depth_drawn = depth_ran;
         state.atlas_revision = atlas_revision;
         state.atlas_uploaded = true;
-        if (ground_bytes != 0) {
+        if (ground_index_bytes != 0) {
             state.ground_revision = ground->revision;
             state.ground_vertex_count = ground_count;
             state.ground_atlas_width = texture_width;
@@ -3910,6 +4197,7 @@ Result render(
         resources.download, 0, output_width, output_height
     };
     SDL_DownloadFromGPUTexture(copy, &colour_region, &download_destination);
+    oa::base::card_copies::taken(static_cast<std::size_t>(output_width) * output_height * 4);
     SDL_EndGPUCopyPass(copy);
     resources.fence = SDL_SubmitGPUCommandBufferAndAcquireFence(resources.command);
     resources.command = nullptr;
@@ -4091,6 +4379,7 @@ Result compose_overlay(Context& context, const Overlay& overlay, std::string& er
     }
     // Cycled, since the card may still be reading the last overlay's.
     auto* upload = static_cast<uint8_t*>(SDL_MapGPUTransferBuffer(device, held.upload, true));
+    oa::base::card_copies::sent(upload_bytes);
     if (!upload) {
         error = std::string("Map live GPU overlay upload: ") + SDL_GetError();
         return Result::failed;

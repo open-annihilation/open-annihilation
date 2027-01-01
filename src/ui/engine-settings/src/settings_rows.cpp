@@ -163,10 +163,10 @@ constexpr auto kGraphicsWithPacks = [] {
 /// the size class their windows take, putting moved windows back, whether
 /// Escape opens the game menu, the letters those screens are drawn in, then
 /// whether Single Player shows Play Any Game, then how large the cursor is
-/// drawn and whether the system draws it. Look, Show Play Any Game, Cursor
-/// size and Hardware cursor come last, so every row before them keeps its
-/// place and its control's number.
-constexpr std::array<Setting, 11> kUserInterfaceRows{
+/// drawn and whether the system draws it, and the build picture's card. Look,
+/// Show Play Any Game, Cursor size, Hardware cursor and Build cards come last,
+/// so every row before them keeps its place and its control's number.
+constexpr std::array<Setting, 12> kUserInterfaceRows{
     Setting::menu_scaling,
     Setting::window_frame,
     Setting::hud_scaling,
@@ -178,6 +178,7 @@ constexpr std::array<Setting, 11> kUserInterfaceRows{
     Setting::play_any_game,
     Setting::cursor_size,
     Setting::hardware_cursor,
+    Setting::build_cards,
 };
 /// Accessibility's rows: colour, speech and the focus ring, then the helpers.
 constexpr std::array<Setting, 23> kAccessibilityRows{
@@ -3871,6 +3872,11 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
          {"The system draws the game's cursor as its own pointer, at its original size. Off, "
           "the game draws it.",
           {}})},
+    {.setting = S::build_cards,
+     .spec = engine_switch<&E::build_cards>(
+         "build-cards",
+         "Build cards",
+         {"Each unit's use, cost and build time."})},
     {.setting = S::effects_volume,
      .spec = linear<Linear<uint32_t, &E::effects_volume, 0, 64, 1>, &sound_level<&E::effects_volume, 64>>(
          "effects-volume", "Sound effects", {})},
@@ -4060,6 +4066,7 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "play-any-game",
     "cursor-size",
     "hardware-cursor",
+    "build-cards",
     "effects-volume",
     "music-volume",
     "music-enabled",

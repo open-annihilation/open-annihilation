@@ -538,7 +538,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-simulation-hash` | Checks the simulation hash with no mod, with a mod and after a Developer Mode override. |
 | `--check-game-restart` | Starts a headless skirmish, shuts it down and starts it again, and compares the two match digests. Desktop builds also compare against a fresh process. |
 | `--check-game-switch` | Plays a skirmish, switches to Kingdoms and back in the same process, and compares the two match digests. Desktop builds also compare against a fresh process. |
-| `--check-enhanced-mode` | Checks Revision 1 and named feature sets, independent graphics choices, fixed match rules and save/replay restoration. Requires an isolated `--preferences-file`. |
+| `--check-enhanced-mode` | Checks the highest revision and named feature sets, independent graphics choices, fixed match rules and save/replay restoration. Requires an isolated `--preferences-file`. |
 | `--check-zoom-memory` | Zooms a large battlefield out and back with a small model budget. |
 | `--check-unit-language TAG` | Checks units' names and descriptions show in the language `TAG` names. |
 | `--check-language-switch` | Changes the language over the main menu and over a skirmish, from Simplified Chinese, or the installed pack's language `--check-language TAG` names, to English and German and back. |
@@ -625,13 +625,14 @@ Network play's own checks, the last rows, are in every build.
 | `--check-key-views` | Checks the key editor's keyboard and mouse at 640x480, 1280x720 and 1920x1080. |
 | `--check-key-share` | Checks sharing, pasting and importing a key layout at 640x480, 1280x720 and 1920x1080, then a dropped layout that is refused and one that is installed. With `--snapshot`, writes key-share, key-paste and key-import pictures. |
 | `--check-keys-overlay` | Checks the keys overlay in a skirmish, with `--mod-dir` and `--user-folder`: Primary+/ and Escape, Edit keys…, the order and build cell badges, the help lines, the rotate hint and a latched QUEUE in the overlay. Then the overlays' places: Settings › Accessibility's Move overlays, off by default, turned on; Arrange… opening a picture of the match on the main menu and in a match, its handles dragged on the 8-point grid, Cancel and Reset; the keys overlay, a latched QUEUE's chip and the chat line at their places in a second skirmish, and back where they lay themselves out with Move overlays off; the in-game menu's OA Settings button as wide as Resume. Run again on the same preferences, it finds the keys overlay and the chat line where they were left. With `--snapshot`, writes the overlay and the badges at 640x480, 1280x720 and 1920x1080, Arrange Overlays in both looks at 640x480, 800x600 and 1280x720, and the placed overlays, the in-game menu and the rounded Settings at 640x480 and 1280x720. |
+| `--check-build-cards` | Checks Build cards in a skirmish with the pointer over the commander's build pictures: off draws none, on draws one at 640x480, 1024x768, 1920x1080 and 3840x2160, inside the battlefield and clear of the picture, with the bottom bar's line unchanged; the card goes with the pointer, is drawn in the modern fonts and in French, and a solar collector takes the time its card gives. With `--snapshot`, writes the pictures. |
 | `--check-selection-keys` | Presses each of 3.1c's Ctrl+letter keys in a skirmish as the system sends them, with the pointer moving between the key's events, and checks the selection each makes from the units' Category words (Ctrl+R the radar, sonar and jammer units, with their rings on the minimap; Ctrl+P the combat aircraft), Ctrl+Shift+R and Ctrl+Shift+P adding, Ctrl+1 and its group key, Group keys centre the view each way (one press leaves the view, two quick presses centre it, two slow presses do not, Never leaves it, and On every press centres a later press past the double-press time), and Primary+/ opening and closing the keys overlay. Runs under a mod with `--mod-dir`. |
 | `--check-mutator-button` | Checks Mutators on the skirmish setup and the campaign launch at 640x480 and 1280x720: the room's own on and off button, as large as Previous Menu, right of the title and clear of every frame the setup's picture paints (on the skirmish setup left of Enhanced Mode; on NEWGAME and Any Mission at the top of Difficulty's column), reading "Mutators", automation "Mutators · off" and "Mutators · N on", the card the pointer shows on it and which goes when the picker opens, Tab, a finger's reach, Y, the remembered set and the set a start hands on. |
 | `--check-mutator-room` | Hosts a battle room alone and checks Mutators left of the Enhanced Mode switch, the room's own on and off button as large as Select Map, with room between it, the title, the switch and the columns' titles, at 640x480 and 1280x720, reading "Mutators", automation "Mutators · off" and "Mutators · N on" with its lamp, the remembered multiplayer set, the chat lines, the button while the room's options are locked, and, with the room's controls moved where some mods' GUIs put them, the button meeting no control and returning beside the switch once they return. |
 | `--check-brain-room` | Hosts a battle room alone and checks each computer row at 640x480 and 1280x720: its Resolution cell naming the brain and its Mem cell the level over the room's greyed difficulty, the notch on its name opening the brain menu, the built-in player and its level, a press on the Mem cell stepping the built-in player's difficulty, with and without a brain installed, and a brain's level, Use for every computer seat, the hover card, and the cell meeting no control of the room but its row's empty screen-size column. |
-| `--check-enhanced-room` | Hosts a battle room alone and checks its Enhanced Mode switch at 640x480 and 1280x720: the label "Enhanced Mode" over the switch right of BATTLE ROOM, its right edge the player list's, meeting no control of the room nor Mutators; in rooms laid out afresh, the room's own controls moved into that strip where some mods' GUIs put them, the switch at a free place, still meeting no control, and back in the strip once they return; its text for automation, "Enhanced Mode · Revision 1" or "Enhanced Mode · off", and its lamp; the switch starting from Settings, a press and Return turning it, Tab reaching it after the host's own row; a seated 3.1c Visitor and an Open Annihilation Visitor without a revision each turning the room Off with its line, and their leaving bringing Revision 1 back with one line; the line beside START while a record is on its way; a launch that locks the room's options and a Boneyards room; and the lines in each language 3.1c ships with. It writes `enhanced-room-<state>-<w>x<h>.png` in the working folder. |
+| `--check-enhanced-room` | Hosts a battle room alone and checks its Enhanced Mode switch at 640x480 and 1280x720: the label "Enhanced Mode" over the switch right of BATTLE ROOM, its right edge the player list's, meeting no control of the room nor Mutators; in rooms laid out afresh, the room's own controls moved into that strip where some mods' GUIs put them, the switch at a free place, still meeting no control, and back in the strip once they return; its text for automation, "Enhanced Mode · Revision 2" or "Enhanced Mode · off", and its lamp; the switch starting from Settings, a press and Return turning it, Tab reaching it after the host's own row; a seated 3.1c Visitor and an Open Annihilation Visitor without a revision each turning the room Off with its line, and their leaving bringing Revision 2 back with one line; the line beside START while a record is on its way; a launch that locks the room's options and a Boneyards room; and the lines in each language 3.1c ships with. It writes `enhanced-room-<state>-<w>x<h>.png` in the working folder. |
 | `--check-guest-mutators` | Joins a battle room another game hosts (with `--join`) and checks the guest's Mutators button at 640x480 and 1280x720: left of the Enhanced Mode switch in the 3.1c room, both grayed with their lamps out, and, with the room's own controls moved where some mods' GUIs put them, meeting no control of the room nor the Enhanced Mode switch, inside the room, and back beside the switch once the controls return, and that Yes and Information on new keys open the host's mutators and the button's card. It writes `guest-mutators-<state>-<w>x<h>.png` in the working folder. |
-| `--check-enhanced-skirmish` | Opens the skirmish setup and checks its Enhanced Mode switch at 640x480, 1280x720 and 2560x1440: the label "Enhanced Mode" over the switch right of SKIRMISH SETUP, at the head of the rules column with Commander's edges, meeting no gadget and no other part of the layer; its text for automation, "Enhanced Mode · Revision 1" or "Enhanced Mode · off", its lamp and its card; a press, Return, Space, the pad's A and a finger turning Settings' Enhanced Mode and saving it, Tab reaching it after Previous Menu and Up from Commander; Settings showing its choice, and Settings' choice showing on it; and a skirmish started On recording Revision 1 and one started Off recording 3.1c's rules. With `--enhanced-mode` or `--no-enhanced-mode` it checks instead that the switch shows the run's choice grayed, with Settings' lock words, and saves nothing. It writes `enhanced-skirmish-<state>-<w>x<h>.png` in the working folder. |
+| `--check-enhanced-skirmish` | Opens the skirmish setup and checks its Enhanced Mode switch at 640x480, 1280x720 and 2560x1440: the label "Enhanced Mode" over the switch right of SKIRMISH SETUP, at the head of the rules column with Commander's edges, meeting no gadget and no other part of the layer; its text for automation, "Enhanced Mode · Revision 2" or "Enhanced Mode · off", its lamp and its card; a press, Return, Space, the pad's A and a finger turning Settings' Enhanced Mode and saving it, Tab reaching it after Previous Menu and Up from Commander; Settings showing its choice, and Settings' choice showing on it; and a skirmish started On recording Revision 2 and one started Off recording 3.1c's rules. With `--enhanced-mode` or `--no-enhanced-mode` it checks instead that the switch shows the run's choice grayed, with Settings' lock words, and saves nothing. It writes `enhanced-skirmish-<state>-<w>x<h>.png` in the working folder. |
 | `--presence-without-enhanced-mode` | Sends no Enhanced Mode revision in the battle room's presence record, as Open Annihilation 0.9.2 and older do, so a room this machine sits in plays Off. For the battle room's checks. |
 | `--check-mutator-picker` | Checks the mutator picker at four window sizes, including a cancelled download, a check after an install, USE THESE fetching one, a download already under way, and the runtime's own feed. |
 | `--check-brain-picker` | Checks the brain picker at four window sizes: the row order, a locked brain, the level, USE THIS, every computer seat, CANCEL, the keys, the controller, and the runtime's own feed. |
@@ -689,11 +690,13 @@ one, for the engine's developers.
 | `--benchmark FRAMES` | Draws a skirmish and a campaign mission, each still and scrolling, for `FRAMES` frames each, at the zoom `--zoom` gives, and reports the zoom, the frame times and the memory in use. |
 | `--bench FILE` | Plays a staged skirmish in the game's window, the camera where the view file `FILE` says, and reports its frame rate, its frame times and how long each part of the frame took. [Below](#--bench). |
 | `--bench-shot FILE` | With `--bench`, writes the frame presented once the measured span has ended, as the player saw it, to `FILE` as a PNG, and prints a `SHOT_FILE` line. It is taken after the measures, so it costs them nothing. |
-| `--benchmark-suite quick\|full\|SCENE[,SCENE...]` | Plays the Benchmark Suite, or the scenes named, each run in a fresh child process of the game, and writes one result file. It needs `--benchmark-out`. [Below](#--benchmark-suite). |
+| `--bench-offscreen` | With `--bench`, draws without showing a window: each frame is drawn to a picture on the card that is never shown, and waits for the card to finish it. Its numbers compare only with each other, never with a window's. |
+| `--benchmark-suite quick\|battle\|full\|SCENE[,SCENE...]` | Plays the Benchmark Suite, or the scenes named, each run in a fresh child process of the game, and writes one result file. It needs `--benchmark-out`. [Below](#--benchmark-suite). |
 | `--benchmark-out FILE` | Where `--benchmark-suite` writes its result (schema 1, JSON). |
-| `--benchmark-runs N` | Plays each scene of `--benchmark-suite` N times, 1 to 100; Quick plays each once, any other suite three times. |
+| `--benchmark-runs N` | Plays each scene of `--benchmark-suite` N times, 1 to 100; Quick and Battle play each once, any other suite three times. |
 | `--benchmark-shots DIR` | Leaves in `DIR` the frame each drawn run of `--benchmark-suite` presented once its span ended, `+stats` panel and all, as `SCENE-RUN.png`. |
 | `--benchmark-resolution WxH` | Plays `--benchmark-suite`'s drawn scenes in a window of this size, 640x480 to 7680x4320, in place of 1920x1080: one that every machine of a comparison holds, such as 1280x720 for a laptop's screen. |
+| `--benchmark-offscreen` | Plays `--benchmark-suite`'s drawn scenes with `--bench-offscreen`, so that no window opens. The result says so. |
 | `--benchmark-check` | Plays `--benchmark-suite`'s scenes as the engine's checks do: a tenth of their units, 30 ticks of warm-up and a short span, with no rests and no wait for a quiet machine. Its numbers measure nothing. |
 | `--match-ticks N` | With `--headless-check`, plays a skirmish, a campaign mission or a recording for `N` ticks. For Kingdoms, use `--terrain NAME` with one frame for a skirmish or `--input-events FILE` to enter and play a two-player LAN game through the battle room. Zero requests the start alone. The snapshot is optional. A blocked start reports pending work, exits with status 2 and writes no tick trace. |
 | `--campaign NAME` | The campaign of the mission a headless run plays. It needs `--mission`. |
@@ -742,14 +745,16 @@ one, for the engine's developers.
 | `--trace-lookups FILE` | Writes every game file and listing the run looks up, and, for a path a mutator serves or hides, which mutator. |
 | `--trace-input` | Prints each press of the pointer's buttons, and where it lands, each move of the pointer over a match, the game's window, its display and the pointer as a match begins and at each change of the window or a display, and each action event, on standard error. [Below](#--trace-input). |
 | `--debug-order-lines` | Draws each construction beam as a plain line, to debug it. |
-| `--draw-threads N` | The threads that draw, from 1 through 32. |
+| `--draw-threads N` | The threads that draw, and that load a battle, from 1 through 32. |
 
 #### `--bench`
 
 For Kingdoms, [run the three battle views](../tools/bench/README.md#kingdoms)
 with one command. This uses a headless Full 3D skirmish with a fixed number
-of frames, including the turned picture's readback. The windowed run below
-is for Total Annihilation.
+of frames, including the turned picture's readback. A view file with `map`
+and `units_per_side` is instead played in the game's window, as the run
+below is in Total Annihilation: two armies of that size on that map, placed
+by the game and sent at each other.
 
 ```sh
 open-annihilation --skip-intro --mute --hardware-acceleration=full --resolution 1512x917 --bench tools/bench/turning.bench
@@ -810,6 +815,9 @@ a comment. Every key may be left out:
 | `yaw D`, `pitch D` | The camera's turn and tilt from the classic view, in degrees; both 0 keep the classic view. | 0, 0 |
 | `zoom Z` | The battlefield's zoom, within the view's limits; 0 is the farthest out. | 1 |
 | `turn_rate D` | Degrees of yaw a second through the span. | 0 |
+| `turn_ticks N` | The match ticks in which the camera turns once round through the span, so that every build sees the same view at the same moment of the battle; not with `turn_rate`. | 0, no turn |
+| `map NAME` | Kingdoms: the map the battle is played on, in the game's window. | none |
+| `units_per_side N` | Kingdoms: the units each army fights with. Needs `map`. | 0 |
 | `tour TICK cut\|move X Z ZOOM YAW PITCH` | One key of a camera tour through the span, given once for each key: the showcase tour's key lines ([camera tours](capture.md#camera-tours)), timed by the span's match ticks instead of seconds. The first key is at tick 0, the keys' ticks are whole and strictly increase, and the last is at most `measure_ticks`, which a tour needs. The warm-up holds the first key's view. A tour sets the camera alone: `centre_x`, `centre_z`, `zoom`, `yaw`, `pitch`, `turn_rate`, `require_paused` and `require_gameplay` cannot be given with it. | none |
 | `hold_after S` | Seconds the match plays on after the span, before the game closes. | 0 |
 | `stage_timers 0` | Measures the frames with the stage timers off. | 1, on |
@@ -896,6 +904,9 @@ its log (or into the folder `--log-dir` names), each beginning `bench:`:
 | `SEGMENT N ticks A to B frames F fps R low1_fps L p50 P p99 Q` | With a tour, each of its segments, from one key to the next: the frames whose moment of the battle fell between the keys' ticks (the last segment keeps the frames past its end), their frame rate, the frame rate of their slowest 1%, and their median and 99th percentile frame times in milliseconds. |
 | `MEASURE NAME min M avg A p50 P p95 P p99 P low1 L max X` | The spread of a time over the span's frames, in milliseconds: the least, the mean, the median, the 95th and 99th percentiles, the mean of the slowest 1% of frames (at least one) and the most. `frame` is from the end of one frame to the end of the next, `work` the loop's pass without its wait, `sim(per frame)` the match ticks the frame ran, `draw` composing the frame and `present` uploading and presenting it. `MEASURE tick(per tick) avg MS` is the mean time of a match tick. |
 | `MEASURE presented interval ...` | Gameplay's intervals between successful presentation timestamps. Classic Full also reports `classic Full stage+upload` and `classic Full first execute`; these are wall spans, not isolated GPU execution time. |
+| `PRESENTED label=NAME HOW` | How the frames were shown: in a window, or offscreen. |
+| `COMBAT tick T shots A+B damage A+B deaths A+B births A+B` | What each side did in the span, the local player's first: shots fired, damage its units took, units lost and, in Total Annihilation, units made. |
+| `COPIED upload_mb U readback_mb R a frame` | How many millions of bytes the renderers copied to the graphics card and read back from it in each frame of the span, on average. The pictures, models and tables are counted; the lists of shapes the graphics library sends for its own draws are not. A readback also makes the processor wait for the card. |
 | `STAGE NAME MS` | Each stage timer's mean milliseconds a frame, in a fixed order, the parts of a stage indented under it: the match frame (`frame(render_match_surface)`), the turned view (`live_total`) and its scene (`scene_build`: the terrain's survey and plan, the terrain, the effect cards on the ground, the units' shadows, the foundations, the models, the projectiles, the effect cards, the particles, and the water and the rest; the passes after the terrain run at once on the drawing threads, so each of their lines is the time the pass took on the threads it ran on, and together they come to more than `scene_build`), the graphics card's frame (`gpu_total`: the vertices' check, the upload, the submission and the waits, the download), the picture's copy, the pick's triangles, the effects with the depth they test against (the processor's part: where the graphics card adds the lights, which its frame then includes, the lights' projection alone, and no depth), the overlays, the parts of the match frame one after another (`ds_setup`, `ds_hud`, `ds_plan`, `ds_post`, `ds_live`, `ds_after`), the pointer's pick, and the overlay of a turned frame the graphics card keeps, sent for the card to add (`overlay_on_card`; the card's frame is then submitted and not waited for, so `submit+wait` holds no wait and nothing is downloaded or copied). Left out with `stage_timers 0`. The names stay the same from one release to the next, so that runs of different builds compare. |
 | `COUNTS units N (player0 A, others B) drawn N vertices N terrain N ...` | The live units at the end and the last frame's scene: the units drawn, the turned view's vertices, the ground's, its models, cards, particles and shadows, the terrain cells it surveyed, the projectiles, the match tick, the card's supersampling and its samples a pixel before it (4 multisampled, else 1), the battlefield's size, the atlas rows sent a frame, the frames that sent the whole atlas, and the models the graphics card drew from the models it keeps (`card_models`; the frame's other models are among its vertices). |
 | `GROUND revisions N in F frames` | The frames whose kept ground changed. |
@@ -917,7 +928,7 @@ open-annihilation --game-dir "/path/to/Total Annihilation" --benchmark-suite qui
 
 The Benchmark Suite plays a fixed ladder of staged battles the same way on
 every machine and every build, and writes one result file any two machines
-or builds can be compared by. Every scene but the classic and idle ones
+or builds can be compared by. Every scene but the classic, battle and idle ones
 plays one battle scaled to its count (`battle_stage` in
 [src/app/benchmark-suite](../src/app/benchmark-suite/README.md)): on Core Prime
 Industrial Area, a CORE army against a computer ARM, light kbots with rocket
@@ -931,12 +942,30 @@ each other. Every scene plays seed 7 and 600 ticks before it measures.
 | `overview-UNITS-RULES` | as the ticks scenes | as the ticks scenes | still, the whole battle, as far out as the view goes | frame rate, 1% low, frame, work and draw times, stage timers, counts, for 750 ticks |
 | `flyover-UNITS-RULES` | as the ticks scenes | as the ticks scenes | a 60-second tour keyed to the battle's ticks: along the front, round its centre, in to CORE's army and out | as above, and each of the tour's seven segments |
 | `close-2000-r1` | 2,000 | `r1` | zoom 2 over the middle of the clash | as the overview |
+| `battle-top-software`, `battle-top-hardware-2d`, `battle-top-full-3d` | 1,000 against 1,000 | `r1`; none in Kingdoms | still, straight down, zoom 0.5 over the middle of the map | as the overview, by the renderer named, with the shots, damage and deaths of both armies |
+| `battle-turning-full-3d` | 1,000 against 1,000 | as above | zoom 0.5, tilted, one turn round the middle in the 750 ticks | as above; Full 3D is the one renderer with a turned view |
 | `idle` | the two commanders | `off` | tools/bench's idle view | the frame's fixed cost |
 
 `quick` plays the overview and the fly-over at 2,000 and 5,000 units,
-Revision 1, once each; `full` plays every scene three times; scene names
+Revision 1, once each; `battle` plays the four battle scenes once each, in
+about five minutes; `full` plays every scene three times; scene names
 separated by commas play those, three times each. `--benchmark-runs`
 changes the runs.
+
+The battle scenes measure what a renderer and a camera cost, with the same
+armies, seed and moments for each:
+
+```sh
+open-annihilation --game totala --game-dir "/path/to/Total Annihilation" --benchmark-suite battle --benchmark-out ta.json
+open-annihilation --game kingdoms --game-dir "/path/to/Kingdoms" --benchmark-suite battle --benchmark-out kingdoms.json
+```
+
+They are the only scenes Kingdoms has: `quick`, `battle` and `full` all play
+them there, on Tarosian Plain, an army of Taros against a computer player's
+of Aramon. A turning camera follows the battle's ticks, not the clock, so a
+slow machine draws fewer frames of the same turn. Total Annihilation's
+armies, the scaled battle's kinds, stand face to face on Painted Desert, so
+that they fight along their whole front from the start.
 
 Each run is the game started again with `--bench` (or `--battle-benchmark`
 for a ticks scene) in a folder of its own under the system's temporary
@@ -957,7 +986,8 @@ a 1-minute load under 2 for every 8 logical processors (on Windows,
 processors under a quarter busy over a second) and no process using more
 than 20% of a core. It records what it saw, with the power source, the
 battery and, where the system says, its thermal state and low-power mode,
-and plays the run anyway once the wait is up, marked busy. Between runs it
+and plays the run anyway once the wait is up, marked busy. `battle` waits
+at most 30 seconds. Between runs it
 rests 10 seconds. A run whose window was away for any frame, whose frames
 the Full tier's card path did not all draw, or whose game stopped, is not
 measured, and the result says why; its folder is kept and named. The
@@ -973,10 +1003,16 @@ first drawn run reported; the settings every run held to; and for each
 scene its pinned preferences, each run's pre-flight, numbers and segments,
 and each number's median and spread over the runs that measured it. A
 drawn scene's numbers include `fps`, its mean frame rate, and `fps_min` and
-`fps_max`, the frames drawn in its slowest and its fastest whole second.
+`fps_max`, the frames drawn in its slowest and its fastest whole second. A
+battle scene's include `battle_shots`, `battle_damage` and `battle_deaths`,
+both armies together: runs that fought the same battle hold nearly the same
+numbers. `upload_mb` and `readback_mb` are what each frame copied to the
+graphics card and back. The result names its `game`, each battle scene's `renderer`, and
+whether it was `offscreen`; a file without them is of Total Annihilation in
+a window.
 The suite writes the file after every scene, so a stopped suite leaves the
 scenes it finished. `tools/bench/suite_result.py` checks a result, prints
-its tables, compares two, and with `--matrix` sets the results of several
+its tables, a battle's renderers side by side, compares two builds, and with `--matrix` sets the results of several
 machines side by side, a row each with its processor, cores, memory,
 graphics card and video memory and each drawn scene's FPS min, average and
 max:

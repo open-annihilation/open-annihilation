@@ -99,7 +99,12 @@ void omitted_model_material_retries() {
                 OA_CHECK(battle.error.empty());
                 check_multiple_range_frame(serial, parallel);
                 OA_CHECK(serial.passes.models.stopped == MultipleModelRangeFixture::population);
-                OA_CHECK(parallel.passes.models.stopped == MultipleModelRangeFixture::population);
+                // Without the packets, the models' bands list them: the last ends them.
+                const auto& bands = parallel.passes.model_bands;
+                OA_CHECK(
+                    (bands.empty() ? parallel.passes.models : bands.back()).stopped ==
+                    MultipleModelRangeFixture::population
+                );
                 OA_CHECK(serial.body_lod_counts.body_lod_models >= slots - omitted);
             };
             build();

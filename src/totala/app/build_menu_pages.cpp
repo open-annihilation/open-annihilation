@@ -23,12 +23,53 @@ namespace {
 namespace hud = oa::ui::hud;
 namespace gui = oa::ui::gui_layout;
 
+/// A file read through the boundary, which is given back when it goes.
+struct HeldFile {
+    const oa::data::defs::Files* files{};
+    uint8_t* data{nullptr};
+    uint32_t size{};
+    char path[oa::data::defs::path_capacity]{}; ///< the path it was read from
+
+    HeldFile() = default;
+    HeldFile(const HeldFile&) = delete;
+    HeldFile& operator=(const HeldFile&) = delete;
+
+    ~HeldFile() { release(); }
+
+    /// Gives the bytes back.
+    void release() noexcept {
+        if (data != nullptr && files != nullptr && files->release != nullptr)
+            files->release(files->context, data);
+        data = nullptr;
+        size = 0;
+    }
+
+    /// Reads a file, unless it is the one held.
+    ///
+    /// @param from the boundary, whose read is set
+    /// @param name the file's path
+    /// @return true when it has bytes
+    bool read(const oa::data::defs::Files& from, const char* name) {
+        if (data != nullptr && std::strcmp(path, name) == 0)
+            return true;
+        release();
+        files = &from;
+        std::strncpy(path, name, sizeof path - 1);
+        bool archived = false;
+        if (from.read(from.context, name, &data, &size, &archived) && data != nullptr && size != 0)
+            return true;
+        release();
+        return false;
+    }
+};
+
 struct PageRead {
     const oa::data::defs::Files* files{};
     const char* variant{};
     std::vector<oa::data::defs::BuildMenuGadget> gadgets{};
     bool opened{false};
     bool out_of_memory{false};
+    HeldFile file{}; ///< the last panel looked for, which is mostly the one loaded next
 };
 
 /// Copies `text` into `out` and terminates it. A null text clears `out`.
@@ -88,31 +129,13 @@ void gui_file_path(
 /// Whether the named panel's GUI file has bytes. A zero-size file is missing,
 /// as the HUD's page loader treats a file whose size is zero.
 bool page_exists(void* user, const char* name) {
-    const auto& page = *static_cast<const PageRead*>(user);
+    auto& page = *static_cast<PageRead*>(user);
     if (page.files == nullptr || page.files->read == nullptr)
         return false;
     char path[oa::data::defs::path_capacity];
     gui_file_path(path, sizeof path, page, name);
-    uint8_t* data = nullptr;
-    uint32_t size = 0;
-    bool archived = false;
-    const bool read = page.files->read(page.files->context, path, &data, &size, &archived);
-    const bool present = read && data != nullptr && size != 0;
-    if (data != nullptr && page.files->release != nullptr)
-        page.files->release(page.files->context, data);
-    return present;
+    return page.file.read(*page.files, path);
 }
-
-/// Frees a file the boundary returned.
-struct HeldFile {
-    const oa::data::defs::Files* files{};
-    uint8_t* data{nullptr};
-
-    ~HeldFile() {
-        if (data != nullptr && files != nullptr && files->release != nullptr)
-            files->release(files->context, data);
-    }
-};
 
 /// Parses the named panel into the page's gadgets. False when it cannot be shown.
 bool load_panel(void* user, const char* name, const oa::Unit*, int32_t) {
@@ -123,15 +146,12 @@ bool load_panel(void* user, const char* name, const oa::Unit*, int32_t) {
         return false;
     char path[oa::data::defs::path_capacity];
     gui_file_path(path, sizeof path, page, name);
-    HeldFile held{page.files, nullptr};
-    uint32_t size = 0;
-    bool archived = false;
-    if (!page.files->read(page.files->context, path, &held.data, &size, &archived) ||
-        held.data == nullptr || size == 0)
+    if (!page.file.read(*page.files, path))
         return false;
     try {
-        const auto parsed =
-            gui::parse(std::span<const uint8_t>(held.data, size), gui::game_translation_lookup());
+        const auto parsed = gui::parse(
+            std::span<const uint8_t>(page.file.data, page.file.size), gui::game_translation_lookup()
+        );
         if (!parsed.ok() || !parsed.layout)
             return false;
         page.gadgets.reserve(parsed.layout->gadgets.size());
@@ -186,7 +206,9 @@ oa::data::defs::BuildMenuPageStatus read_players_menu_page(
     if (query == nullptr || query->unit == nullptr || query->files == nullptr ||
         gadgets == nullptr || count == nullptr)
         return oa::data::defs::BuildMenuPageStatus::missing;
-    PageRead page{query->files, query->variant, {}, false, false};
+    PageRead page{};
+    page.files = query->files;
+    page.variant = query->variant;
     try {
         oa::Unit unit{};
         unit.id = 1;

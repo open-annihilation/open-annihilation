@@ -146,6 +146,7 @@ struct PictureCache {
     /// @param slot font index, or -1 for the active font
     /// @param text label bytes
     /// @param limit byte limit
+    /// @param colour red, green and blue of the letters; null keeps the font's own
     /// @return empty on success or a description of the missing font
     std::string draw_label(
         oa::AssetStore& store,
@@ -154,7 +155,8 @@ struct PictureCache {
         int32_t y,
         int32_t slot,
         const char* text,
-        int32_t limit
+        int32_t limit,
+        const uint8_t (*colour)[3] = nullptr
     );
 
     /// Draws a centred caption in the control's font.

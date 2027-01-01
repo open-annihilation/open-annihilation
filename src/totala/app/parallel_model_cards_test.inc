@@ -412,10 +412,10 @@ void parallel_model_card_batch_join() {
     refuses(checked, std::array<const joined_cards::ModelCards*, 2>{&first, nullptr});
     refuses(checked, std::array<const joined_cards::ModelCards*, 2>{&first, &checked});
     refuses(checked, std::array<const joined_cards::ModelCards*, 2>{&first, &prefix});
-    refuses(
-        checked,
-        std::array<const joined_cards::ModelCards*, 5>{&empty, &empty, &empty, &empty, &empty}
-    );
+    std::array<const joined_cards::ModelCards*, joined_cards::most_joined_model_bands + 1>
+        too_many{};
+    too_many.fill(&empty);
+    refuses(checked, too_many);
     auto invalid = joined_card_fixture(1, 900, false);
     invalid.units[0].first_index = 9;
     refuses(checked, std::array<const joined_cards::ModelCards*, 2>{&first, &invalid});
@@ -539,9 +539,7 @@ void parallel_model_card_join() {
     OA_CHECK(joined_body_triangles(source) == source_body);
     OA_CHECK(joined_shadow_triangles(source) == source_shadow);
     OA_CHECK(destination.instances.size() == 517 && destination.cast_depths == 517);
-    OA_CHECK(
-        destination.draw_instance == -1 && destination.mark.instances == saved_mark.instances
-    );
+    OA_CHECK(destination.draw_instance == -1 && destination.mark.instances == saved_mark.instances);
     OA_CHECK(destination.runs.size() == 4 && destination.cast_types.size() == 777);
     OA_CHECK(destination.cast_corners == 777 * 3);
     for (std::size_t index = 0; index < source.units.size(); ++index) {

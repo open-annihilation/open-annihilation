@@ -5,6 +5,7 @@
 #include "bench_timers.hpp"
 #include "renderer_effect_sources.hpp"
 #include "renderer_effects.hpp"
+#include "renderer_effects_mesh.hpp"
 #include "renderer_water.hpp"
 #include "renderer_water_effects.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <span>
 
 namespace oa::app {
 namespace {
@@ -34,6 +36,105 @@ float light_intensity(
     }
     return 0;
 }
+
+/// The ground the view player is shown, by the fog's cells, and how far an
+/// effect over it fades toward ground that is not.
+class EffectSight {
+  public:
+
+    /// A cell's edge, in map pixels.
+    static constexpr float cell = present::world_renderer::fog_cell_pixels;
+    /// Bit (dz + 1) * 3 + dx + 1 holds whether the cell dx, dz from a
+    /// point's own cell is in sight; bit 4 is the point's own cell.
+    static constexpr uint16_t own_cell = 1U << 4;
+    static constexpr uint16_t every_cell = 0x1ff;
+
+    /// Reads the sight of a match.
+    ///
+    /// @param match the match
+    /// @param player the view player
+    /// @param line_of_sight the match keeps ground out of sight unseen
+    /// @param mapping the match keeps ground never seen black
+    /// @param shared_mapped the mapped bits of the players whose ground it is shown
+    EffectSight(
+        const sim::match_runtime::Match& match,
+        uint8_t player,
+        bool line_of_sight,
+        bool mapping,
+        uint16_t shared_mapped
+    )
+        : sight_(match.sight()), coverage_(match.player_coverage(player)),
+          rules_{line_of_sight, mapping, shared_mapped},
+          own_(static_cast<uint16_t>(1U << (player & 0x1fU))),
+          bit_(static_cast<uint16_t>(own_ | shared_mapped)) {}
+
+    /// @param column the cell's column
+    /// @param row the cell's row
+    /// @return which of the cell and its eight neighbours are in sight
+    [[nodiscard]] uint16_t around(int column, int row) const {
+        uint16_t in_sight = 0;
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (visible(column + dx, row + dz))
+                    in_sight |= static_cast<uint16_t>(1U << ((dz + 1) * 3 + dx + 1));
+        return in_sight;
+    }
+
+    /// Fades toward unseen neighbours without adding light to their pixels.
+    ///
+    /// @param map_x the point, in map pixels
+    /// @param map_y the point, in map pixels
+    /// @param column its cell's column
+    /// @param row its cell's row
+    /// @param in_sight what around() gives for the cell
+    /// @return the share of an effect shown there, from 0 through 1
+    [[nodiscard]] static float
+    share(float map_x, float map_y, int column, int row, uint16_t in_sight) {
+        float attenuation = 1;
+        for (int dz = -1; dz <= 1; ++dz)
+            for (int dx = -1; dx <= 1; ++dx)
+                if ((in_sight & (1U << ((dz + 1) * 3 + dx + 1))) == 0) {
+                    const float distance_x = std::max(
+                        {(column + dx) * cell - map_x, map_x - (column + dx + 1) * cell, 0.0F}
+                    );
+                    const float distance_y =
+                        std::max({(row + dz) * cell - map_y, map_y - (row + dz + 1) * cell, 0.0F});
+                    attenuation = std::min(
+                        attenuation,
+                        std::clamp(std::hypot(distance_x, distance_y) / (cell * 0.5F), 0.0F, 1.0F)
+                    );
+                }
+        return attenuation;
+    }
+
+    /// @param column the cell's column
+    /// @param row the cell's row
+    /// @return whether the cell is in sight
+    [[nodiscard]] bool visible(int column, int row) const {
+        if (column < 0 || row < 0 || column >= sight_.width || row >= sight_.height)
+            return false;
+        const auto index = static_cast<std::size_t>(row) * sight_.width + column;
+        if (rules_.mapping &&
+            (index >= sight_.player_bits.size() || (sight_.player_bits[index] & bit_) == 0))
+            return false;
+        return present::scene::cell_shown_in_sight(
+            index < coverage_.size() ? coverage_[index] : uint16_t{0},
+            index < sight_.player_bits.size() ? sight_.player_bits[index] : uint16_t{0},
+            own_,
+            rules_
+        );
+    }
+
+  private:
+
+    const sim::visibility_state::PlayerSightGrid& sight_;
+    std::span<const uint16_t> coverage_;
+    present::scene::FogOptions rules_;
+    /// The view player's mapped bit, and with it those of the players whose
+    /// ground it is shown under allied vision.
+    uint16_t own_{};
+    uint16_t bit_{};
+};
 } // namespace
 
 bool Runtime::match_effects_enabled() {
@@ -334,31 +435,16 @@ void Runtime::compose_projected_match_effects(
         if (visibility.size() != static_cast<std::size_t>(width) * height)
             return;
     } else {
-        const auto& sight = match_->sight();
-        const auto coverage = match_->player_coverage(match_view_player());
-        // The view player's mapped bit, and those of the players whose ground
-        // it is shown under allied vision.
-        const auto own = static_cast<uint16_t>(1U << (match_view_player() & 0x1fU));
-        const present::scene::FogOptions fog_rules{
-            match_line_of_sight_on(), match_mapping_on(), allied_mapped_bits()
-        };
-        const auto bit = static_cast<uint16_t>(own | fog_rules.shared_mapped);
-        constexpr float cell = present::world_renderer::fog_cell_pixels;
-        const bool mapping = fog_rules.mapping;
-        const auto visible = [&](int column, int row) {
-            if (column < 0 || row < 0 || column >= sight.width || row >= sight.height)
-                return false;
-            const auto index = static_cast<std::size_t>(row) * sight.width + column;
-            if (mapping &&
-                (index >= sight.player_bits.size() || (sight.player_bits[index] & bit) == 0))
-                return false;
-            return present::scene::cell_shown_in_sight(
-                index < coverage.size() ? coverage[index] : uint16_t{0},
-                index < sight.player_bits.size() ? sight.player_bits[index] : uint16_t{0},
-                own,
-                fog_rules
-            );
-        };
+        const EffectSight sight(
+            *match_,
+            match_view_player(),
+            match_line_of_sight_on(),
+            match_mapping_on(),
+            allied_mapped_bits()
+        );
+        constexpr float cell = EffectSight::cell;
+        constexpr uint16_t own_cell = EffectSight::own_cell;
+        constexpr uint16_t every_cell = EffectSight::every_cell;
         visibility.resize(static_cast<std::size_t>(width) * height);
         // The compose reads only pixels inside the lights' rectangles. Each
         // pixel column's map position and cell are worked out once, and a
@@ -378,10 +464,6 @@ void Runtime::compose_projected_match_effects(
             map_xs.push_back(map_x);
             columns.push_back(static_cast<int>(std::floor(map_x / cell)));
         }
-        // Bit (dz + 1) * 3 + dx + 1 holds whether the cell dx, dz from a
-        // pixel's own cell is in sight; bit 4 is the pixel's own cell.
-        constexpr uint16_t own_cell = 1U << 4;
-        constexpr uint16_t every_cell = 0x1ff;
         std::vector<std::array<uint32_t, 2>> spans;
         for (uint32_t y = 0; y < height; ++y) {
             if (row_left[y] >= row_right[y])
@@ -402,12 +484,7 @@ void Runtime::compose_projected_match_effects(
                 for (uint32_t x = std::max(span[0], filled); x < span[1]; ++x) {
                     const int column = columns[x - reach_left];
                     if (!sight_known || column != sight_column) {
-                        in_sight = 0;
-                        for (int dz = -1; dz <= 1; ++dz)
-                            for (int dx = -1; dx <= 1; ++dx)
-                                if (visible(column + dx, row + dz))
-                                    in_sight |=
-                                        static_cast<uint16_t>(1U << ((dz + 1) * 3 + dx + 1));
+                        in_sight = sight.around(column, row);
                         sight_known = true;
                         sight_column = column;
                     }
@@ -418,29 +495,8 @@ void Runtime::compose_projected_match_effects(
                         pixel_visibility = 255;
                         continue;
                     }
-                    const float map_x = map_xs[x - reach_left];
-                    // Fade toward unseen neighbours without adding light to their pixels.
-                    float attenuation = 1;
-                    for (int dz = -1; dz <= 1; ++dz)
-                        for (int dx = -1; dx <= 1; ++dx)
-                            if ((in_sight & (1U << ((dz + 1) * 3 + dx + 1))) == 0) {
-                                const float distance_x = std::max(
-                                    {(column + dx) * cell - map_x,
-                                     map_x - (column + dx + 1) * cell,
-                                     0.0F}
-                                );
-                                const float distance_y = std::max(
-                                    {(row + dz) * cell - map_y, map_y - (row + dz + 1) * cell, 0.0F}
-                                );
-                                attenuation = std::min(
-                                    attenuation,
-                                    std::clamp(
-                                        std::hypot(distance_x, distance_y) / (cell * 0.5F),
-                                        0.0F,
-                                        1.0F
-                                    )
-                                );
-                            }
+                    const float attenuation =
+                        EffectSight::share(map_xs[x - reach_left], map_y, column, row, in_sight);
                     pixel_visibility = static_cast<uint8_t>(attenuation * 255);
                 }
                 filled = std::max(filled, span[1]);
@@ -459,6 +515,106 @@ void Runtime::compose_projected_match_effects(
         match_effect_settings(),
         static_cast<double>(match_->simulation().tick) / 30.0,
         draw_pool_.get()
+    );
+}
+
+void Runtime::lay_out_card_effects(
+    const full_effects::Place& place,
+    float shift_x,
+    float shift_y,
+    float effect_row_offset,
+    renderer_effects_mesh::Scratch& scratch,
+    full_effects::CardMesh& mesh
+) {
+    mesh.clear();
+    const float origin_x = place.origin_x + shift_x;
+    const float origin_y = place.origin_y + shift_y;
+    const auto projected = project_match_effects(
+        static_cast<uint32_t>(place.area.w),
+        static_cast<uint32_t>(place.area.h),
+        origin_x,
+        origin_y,
+        place.scale_x,
+        place.scale_y,
+        false,
+        effect_row_offset
+    );
+    if (projected.empty())
+        return;
+    const auto shown = drawn_view_place();
+    const float zoom = match_zoom();
+
+    // The ground a pixel of the area lies over.
+    struct Ground {
+        EffectSight sight;
+        float left{};
+        float top{};
+        float across{}; ///< map pixels a pixel
+        float down{};
+    };
+
+    const Ground ground{
+        EffectSight(
+            *match_,
+            match_view_player(),
+            match_line_of_sight_on(),
+            match_mapping_on(),
+            allied_mapped_bits()
+        ),
+        static_cast<float>(shown[0]) + origin_x / zoom,
+        static_cast<float>(shown[1]) + origin_y / zoom,
+        1 / (place.scale_x * zoom),
+        1 / (place.scale_y * zoom)
+    };
+    const renderer_effects_mesh::Sight sight{
+        &ground,
+        [](const void* context, float left, float top, float right, float bottom) {
+            const auto& at = *static_cast<const Ground*>(context);
+            const auto cell_of = [](float map) {
+                return static_cast<int>(std::floor(map / EffectSight::cell));
+            };
+            // Unseen ground dims what lies within half a cell of it.
+            const int last_column = cell_of(at.left + right * at.across) + 1;
+            const int last_row = cell_of(at.top + bottom * at.down) + 1;
+            for (int row = cell_of(at.top + top * at.down) - 1; row <= last_row; ++row)
+                for (int column = cell_of(at.left + left * at.across) - 1; column <= last_column;
+                     ++column)
+                    if (!at.sight.visible(column, row))
+                        return false;
+            return true;
+        },
+        [](const void* context, float x, float y) {
+            const auto& at = *static_cast<const Ground*>(context);
+            const float map_x = at.left + x * at.across;
+            const float map_y = at.top + y * at.down;
+            const int column = static_cast<int>(std::floor(map_x / EffectSight::cell));
+            const int row = static_cast<int>(std::floor(map_y / EffectSight::cell));
+            const uint16_t in_sight = at.sight.around(column, row);
+            if ((in_sight & EffectSight::own_cell) == 0)
+                return 0.0F;
+            return in_sight == EffectSight::every_cell
+                       ? 1.0F
+                       : EffectSight::share(map_x, map_y, column, row, in_sight);
+        }
+    };
+    // Four lines a cell follow the fade's shape.
+    constexpr float line_pixels = EffectSight::cell / 4;
+    renderer_effects_mesh::lay_out(
+        projected,
+        match_effect_settings(),
+        static_cast<double>(match_->simulation().tick) / 30.0,
+        {place.area.w,
+         place.area.h,
+         static_cast<float>(place.area.x),
+         static_cast<float>(place.area.y),
+         static_cast<float>(place.target_width),
+         static_cast<float>(place.target_height),
+         line_pixels / std::max(ground.across, ground.down),
+         -ground.left / ground.across,
+         -ground.top / ground.down},
+        sight,
+        scratch,
+        mesh
     );
 }
 

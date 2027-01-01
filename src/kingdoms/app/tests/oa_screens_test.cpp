@@ -1859,7 +1859,7 @@ void offer_mutators(
     };
     const std::string catalogue =
         R"({"catalogue":1,"registry":"ridge","sequence":1,"generated":"2026-11-01T00:00:00Z",)"
-        R"("expires":"2027-11-01T00:00:00Z","keys":[],"packages":[)" +
+        R"("expires":"2099-01-01T00:00:00Z","keys":[],"packages":[)" +
         package("tower", '1', R"("homepage":"https://example.org/tower")") + "," +
         package("keep", '2', R"("requires":{"mutators":[{"id":"tower"}]})") + "]}";
     server.serve_bytes("/catalogue.json", {catalogue.begin(), catalogue.end()}, "application/json");

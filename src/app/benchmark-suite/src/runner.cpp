@@ -154,11 +154,16 @@ std::string run_output(const fs::path& folder) {
     return text;
 }
 
-/// Waits for a quiet machine, up to quiet_wait_seconds, telling the waits.
-Quiet wait_for_quiet(std::ostream& out) {
+/// The longest a run of a suite waits for a quiet machine, in seconds.
+uint32_t longest_wait(const Choice& choice) {
+    return choice.suite == "battle" ? battle_quiet_wait_seconds : quiet_wait_seconds;
+}
+
+/// Waits for a quiet machine, up to some seconds, telling the waits.
+Quiet wait_for_quiet(std::ostream& out, uint32_t longest) {
     const auto start = Clock::now();
     Quiet quiet = look_at_machine();
-    while (!quiet.quiet && seconds_since(start) < quiet_wait_seconds) {
+    while (!quiet.quiet && seconds_since(start) < longest) {
         out << "benchmark-suite: waiting for a quiet machine:";
         if (quiet.load)
             out << " load " << *quiet.load << " of " << quiet.load_limit;
@@ -190,7 +195,10 @@ std::vector<std::pair<std::string, std::string>> suite_settings(const Choice& ch
         {"warmup_ticks", std::to_string(warmup_ticks)},
         {"max_fps", "0 (no cap)"},
         {"vertical_sync", "off"},
-        {"renderer", "Full 3D (renderer full-3d)"},
+        {"renderer", "each scene's own (its renderer)"},
+        {"presented",
+         choice.offscreen ? "offscreen: no window, each frame waits for the card to finish it"
+                          : "in a window"},
         {"anti_aliasing", "4"},
         {"draw_threads", "automatic"},
         {"simulation_threads", "1 (this build's simulation runs on one thread)"},
@@ -198,7 +206,7 @@ std::vector<std::pair<std::string, std::string>> suite_settings(const Choice& ch
         {"rest_seconds", std::to_string(rest_seconds)},
         {"quiet_load", "under 2 for every 8 logical processors"},
         {"quiet_process_percent", "20"},
-        {"quiet_wait_seconds", std::to_string(quiet_wait_seconds)},
+        {"quiet_wait_seconds", std::to_string(longest_wait(choice))},
     };
 }
 
@@ -207,6 +215,8 @@ std::vector<std::pair<std::string, std::string>> suite_settings(const Choice& ch
 int run(const Request& request, std::ostream& out) {
     Result result;
     result.suite = request.choice.suite;
+    result.game = request.choice.game;
+    result.offscreen = request.choice.offscreen;
     result.check = request.check;
     result.runs = request.choice.runs;
     result.started = utc_now();
@@ -229,8 +239,9 @@ int run(const Request& request, std::ostream& out) {
         out << "benchmark-suite: cannot write " << oa::platform::path_to_utf8(request.out) << '\n';
         return 1;
     }
-    out << "benchmark-suite: " << result.suite << ", " << request.choice.scenes.size()
-        << " scenes, " << result.runs << (result.runs == 1 ? " run" : " runs") << " each"
+    out << "benchmark-suite: " << game_name(result.game) << " " << result.suite << ", "
+        << (result.offscreen ? "offscreen, " : "") << request.choice.scenes.size() << " scenes, "
+        << result.runs << (result.runs == 1 ? " run" : " runs") << " each"
         << (request.check ? ", a check's short runs" : "") << ", on " << result.machine.cpu << '\n'
         << std::flush;
     bool keep_work = false;
@@ -246,7 +257,7 @@ int run(const Request& request, std::ostream& out) {
             first = false;
             Run played;
             if (!request.check)
-                played.quiet = wait_for_quiet(out);
+                played.quiet = wait_for_quiet(out, longest_wait(request.choice));
             const fs::path folder = work / (scene.name + "-" + std::to_string(index + 1));
             fs::create_directories(folder / "data", error);
             fs::create_directories(folder / "logs", error);
@@ -260,6 +271,7 @@ int run(const Request& request, std::ostream& out) {
             place.mod_dir = request.mod_dir;
             place.report = folder / "report.json";
             place.resolution = request.choice.resolution;
+            place.offscreen = request.choice.offscreen;
             if (!request.choice.shots.empty() && scene.kind != SceneKind::ticks)
                 place.shot = folder / "shot.png";
             out << "benchmark-suite: " << scene.name << " run " << index + 1 << " of "

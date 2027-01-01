@@ -338,6 +338,25 @@ FrameResult SpritePages::peek(uint64_t frame_id, DrawMode mode, ColourSet set) c
     return FrameResult{FrameStatus::ok, entries_[found->second[mode_index(mode)]].record};
 }
 
+uint32_t SpritePages::entry_of(uint64_t frame_id, DrawMode mode, ColourSet set) const noexcept {
+    const auto found = index_.find({frame_id, set});
+    return found == index_.end() ? none : found->second[mode_index(mode)];
+}
+
+FrameResult SpritePages::renew(uint32_t& entry, uint64_t frame_id, DrawMode mode, ColourSet set) {
+    if (entry >= entries_.size() || !entries_[entry].live ||
+        entries_[entry].name != FrameName{frame_id, set} || entries_[entry].record.mode != mode)
+        entry = entry_of(frame_id, mode, set);
+    if (entry == none)
+        return FrameResult{FrameStatus::not_held, FrameRecord{}};
+    if (entries_[entry].used_in != frame_serial_) {
+        unlink(entry);
+        link_newest(entry);
+    }
+    ++statistics_.hits;
+    return FrameResult{FrameStatus::ok, entries_[entry].record};
+}
+
 bool SpritePages::holds(uint64_t frame_id, DrawMode mode, ColourSet set) const noexcept {
     const auto found = index_.find({frame_id, set});
     return found != index_.end() && found->second[mode_index(mode)] != none;

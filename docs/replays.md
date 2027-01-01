@@ -1551,6 +1551,16 @@ fails the check. The last round before a unit dies, and the first round after
 its replacement is finished, are not required. An unfinished unit sends no
 full record, like an empty slot.
 
+Some recordings never say that a computer player's commander was created:
+the first word of it is a unit state, which gives no place. The playback then
+reads the recording ahead, before the first tick, and stands the commander
+where its first move begins. When its first full record comes before any
+move, that record's place is used. A recording that gives neither within two
+rounds of full records leaves the commander at the map's corner until a
+record places it, and so does one in which it dies, is carried or changes
+hands first. A commander the recording creates stands where it was created.
+Recordings this engine made are not read ahead: they play back unchanged.
+
 The first keyframe is taken while the replay loads, before the first drawn
 frame, in the window and in a headless run that was asked to jump. A
 headless run with no jump takes none. Later keyframes follow the schedule

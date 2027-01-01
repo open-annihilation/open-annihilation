@@ -407,6 +407,42 @@ void check_progress_and_grids() {
     OA_CHECK(starts.list.count == 10);
 }
 
+/// Builds classes as parts, last to first: every grid is allocated in order
+/// before any is filled, and each class is filled and then refreshed.
+void check_classes_built_as_parts() {
+    for (const uint32_t script : {0u, 1u}) {
+        auto game = std::make_unique<KingdomsGame>();
+        game->map_tiles_x = 64;
+        game->map_tiles_y = 48;
+        game->mission_script = script;
+        Classes classes;
+        classes.table[0].name = 1;
+        classes.table[4].name = 2;
+        StartSamples starts;
+        PathShoreList map_objects{};
+        Recorder recorder;
+        recorder.game = game.get();
+        PathGridHooks hooks = all_noop();
+        hooks.context = &recorder;
+        hooks.allocate_path_grid = on_allocate;
+        hooks.fill_path_grid = on_fill;
+        hooks.refresh_move_class = on_refresh;
+        hooks.parts.run = [](void*, uint32_t parts, oa::base::threads::PartEntry entry, void* job) {
+            while (parts > 0)
+                entry(job, --parts);
+        };
+        sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
+
+        const std::vector<MovementClass*> in_order{&classes.table[0], &classes.table[4]};
+        const std::vector<MovementClass*> backwards{&classes.table[4], &classes.table[0]};
+        OA_CHECK(recorder.allocated == in_order);
+        OA_CHECK(recorder.filled == backwards);
+        OA_CHECK(recorder.refreshed == (script == 0 ? backwards : std::vector<MovementClass*>{}));
+        OA_CHECK(game->path_setup_percent == 100);
+        OA_CHECK(starts.list.count == 10);
+    }
+}
+
 void check_mission_script_skips_refresh() {
     auto game = std::make_unique<KingdomsGame>();
     game->map_tiles_x = 64;
@@ -627,6 +663,7 @@ int main() {
     check_record_layout();
     check_start_samples();
     check_progress_and_grids();
+    check_classes_built_as_parts();
     check_mission_script_skips_refresh();
     check_map_object_samples();
     check_refresh_live_classes();

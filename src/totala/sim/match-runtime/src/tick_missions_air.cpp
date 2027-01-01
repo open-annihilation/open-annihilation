@@ -360,12 +360,19 @@ class TickHost::AirAttackMissions {
         return ground ? ground->movement.velocity : std::array<int32_t, 3>{};
     }
 
+    /// Tells whether two units' owners count as allies: each one's alliance
+    /// row names the other.
+    ///
+    /// @param from one unit
+    /// @param to the other unit
+    /// @return true for mutual allies; false when either row is missing
     bool allied(const oa::Unit& from, const oa::Unit& to) const {
         const auto a = from.owner_index;
         const auto b = to.owner_index;
-        if (a >= 10 || b >= 10 || !host.match.player_alliances_[a])
+        const auto& rows = host.match.player_alliances_;
+        if (a >= 10 || b >= 10 || !rows[a] || !rows[b])
             return false;
-        return (*host.match.player_alliances_[a])[b] != 0;
+        return (*rows[a])[b] != 0 && (*rows[b])[a] != 0;
     }
 
     /// Builds an order record for a mission kind from its descriptor, not yet

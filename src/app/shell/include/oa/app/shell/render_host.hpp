@@ -522,6 +522,16 @@ class RendererHost {
     /// @return true when it does
     bool present_on_card(std::string& error);
 
+    /// Makes the card's device and SDL's GPU renderer on it with no window,
+    /// for a run that draws a player's frames without showing them: what the
+    /// device draws reaches the renderer with nothing read back, as it does
+    /// where a window presents through the card. The host keeps both until
+    /// close.
+    ///
+    /// @param[out] error why there is none
+    /// @return true when the host has its renderer
+    bool create_windowless(std::string& error);
+
     /// Makes the walked driver's renderer again in place of SDL's GPU
     /// renderer on the card's device; nothing where the window presents
     /// through the walked driver already. Every texture made on the renderer

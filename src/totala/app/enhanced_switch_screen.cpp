@@ -37,7 +37,7 @@ std::string shown(std::string_view english) {
     return std::string(oa::data::languages::interface_text(english));
 }
 
-/// The switch's text for automation: "Enhanced Mode · Revision 1", or
+/// The switch's text for automation: "Enhanced Mode · Revision 2", or
 /// "Enhanced Mode · off".
 ///
 /// @param revision the revision played; 0 is Off

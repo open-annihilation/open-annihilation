@@ -11,6 +11,7 @@
 
 #include "oa/formats/tdf.hpp"
 
+#include <algorithm>
 #include <string>
 
 namespace oa::sim::map_runtime {
@@ -80,6 +81,7 @@ struct Policy {
     };
 
     std::vector<FeatureDef>& records;
+    std::span<uint8_t> height_high;
     std::span<const formats::tdf::OwnedDocument> documents;
     const FeatureDefHost* host{};
 
@@ -124,14 +126,20 @@ struct Policy {
         return data::defs_shared::read_flags(section, feature_flag_keys, word);
     }
 
-    void
-    own_keys(FeatureDef& def, const formats::tdf::Block* section, std::string_view name) const {
+    void own_keys(FeatureDef& def, const formats::tdf::Block* section, std::string_view name) {
         def.reproduce = static_cast<int8_t>(formats::tdf::get_int(section, "reproduce", 0));
         def.reproduce_area =
             static_cast<int8_t>(formats::tdf::get_int(section, "reproducearea", 0));
         def.metal = static_cast<float>(
             static_cast<uint32_t>(formats::tdf::get_int(section, "metal", 0)) & 0xffffu
         );
+        constexpr int32_t tallest = 32767;
+        constexpr unsigned record_bits = 8;
+        const auto index = records.size();
+        if (index < height_high.size())
+            height_high[index] = static_cast<uint8_t>(
+                std::clamp(formats::tdf::get_int(section, "height", 0), 0, tallest) >> record_bits
+            );
         for (const auto forced : forced_gray_names)
             if (base::text::iequals(name, forced))
                 def.flags |= flag_forced_no_draw_under_gray;
@@ -214,7 +222,7 @@ FeatureIndexResult load_feature_def(
     std::string_view name,
     const FeatureDefHost* host
 ) {
-    Policy policy{table.defs, documents, host};
+    Policy policy{table.defs, table.height_high, documents, host};
     return result_of(feature_defs::load(policy, name));
 }
 
@@ -224,7 +232,7 @@ FeatureIndexResult find_or_load_feature(
     std::string_view name,
     const FeatureDefHost* host
 ) {
-    Policy policy{table.defs, documents, host};
+    Policy policy{table.defs, table.height_high, documents, host};
     return result_of(feature_defs::find_or_load(policy, name));
 }
 
@@ -249,7 +257,7 @@ std::optional<Error> load_feature_links(
     std::span<const formats::tdf::OwnedDocument> documents,
     const FeatureDefHost* host
 ) {
-    Policy policy{table.defs, documents, host};
+    Policy policy{table.defs, table.height_high, documents, host};
     return result_of(feature_defs::link_wrecks(policy)).error;
 }
 

@@ -64,6 +64,7 @@
 #include "oa/app/shell/user_folder.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/base/threads/parts.hpp"
 #include "oa/data/match_rules.hpp"
 #include "oa/sim/structure_gifts.hpp"
 #include "oa/data/mission_bind.hpp"
@@ -226,6 +227,7 @@
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/sim/factory_controls.hpp"
+#include "oa/platform/job_pool.hpp"
 #include "oa/present/model_binding/replacements.hpp"
 #include "oa/sim/particles_shared/pool.hpp"
 #include "oa/ui/placement_tools/move_formation.hpp"
@@ -638,8 +640,8 @@ struct MatchModel {
     /// The picture the processor keeps of it so drawn. It goes with `state`,
     /// back to the match's spare ones (Setup::pack_spare).
     std::unique_ptr<PackPicture> pack{};
-    /// The last frame drew it from a pack's model, so the game's own picture
-    /// of it was counted as drawn and was not.
+    /// The last frame drew it on the card, from a pack's model or its own, so
+    /// the game's own picture of it was counted as drawn and was not.
     bool own_picture_skipped{};
 
     /// Resolves the script's piece numbers and the owning model's local links,
@@ -761,6 +763,11 @@ struct Setup {
     std::vector<uint16_t> hot{};
     /// The units the last picture drew, which are the ones that get a shape mark.
     std::vector<uint16_t> drawn_units{};
+    /// Poses the units of a picture, several at once. It starts with the first
+    /// picture that has units enough, and is null where one thread does it all.
+    std::unique_ptr<oa::platform::job_pool::Pool> pose_pool{};
+    /// The models pose_pool poses, which holds its memory between pictures.
+    std::vector<const KingdomsUnit*> posing{};
     std::vector<sim::orders::PlotMark> radar{};
     data::defs_sides::SideTable sides{};
     data::defs_movement::MovementTable movement{};
@@ -840,6 +847,8 @@ struct Setup {
     uint64_t group_key_ms{};
     /// Show keys on buttons. Off draws the panels as they are.
     bool show_keys_on_buttons{false};
+    /// Build cards: the card beside the build picture under the pointer.
+    bool build_cards{false};
     /// Double-click selects the unit's type on screen, or across the map.
     oa::ui::engine_settings::DoubleClickSelects double_click_selects{
         oa::ui::engine_settings::DoubleClickSelects::on_screen
@@ -1118,10 +1127,15 @@ struct Setup {
     bool castle_check{};
     /// The same check uploaded every ground section, for a picture digest.
     bool castle_whole{};
-    /// OA_KINGDOMS_POINTER_CURSOR was 1 at setup: each pointer event names the cursor.
+    /// OA_KINGDOMS_POINTER_CURSOR was 1 at setup: each pointer event names the cursor,
+    /// and the card of a build picture is told.
     bool pointer_cursor_report{};
+    /// The build card drawn since the last picture was told, where that report asks for it.
+    std::string build_card_news{};
+    oa_ref32 gone_piece_picture{}; ///< the picture slot of a flying piece already replaced
     /// With OA_KINGDOMS_COMBAT set to 1, report weapon scripts and projectile launches.
     bool report_combat{};
+    std::array<uint64_t, OA_KINGDOMS_PLAYER_COUNT> shots_fired{}; ///< each seat's, for a bench
     /// The cursor picture that report named last: its sequence and frame.
     std::string reported_cursor;
     int32_t reported_cursor_frame{-1};
@@ -1235,6 +1249,9 @@ struct Setup {
     /// The run plays a number of ticks at any speed, so its finish wait is counted in them.
     bool counted_run{};
     bool presenting{};
+    /// Every picture of the next walk is the card's: nothing draws the
+    /// recorded battlefield with the processor, so no unit's picture is made.
+    bool card_alone{};
     std::optional<formats::gui::Widget> panel_root{};
     /// The panels of the last picture, each with the controls drawn on it.
     std::vector<formats::gui::Widget> drawn_panels{};
@@ -1899,6 +1916,21 @@ uint32_t send_roster(void* context);
 
 /// Rebinds all spans after a definition pass. Weapon slot zero is empty.
 void publish_types(Setup& setup);
+
+/// Returns what shares a battle's loading among the machine's processors.
+///
+/// Each job starts its threads and ends them with the job, so a battle that
+/// has loaded keeps none. The OA_DRAW_THREADS environment variable (1 to
+/// job_pool::max_threads) sets their number.
+///
+/// @return empty hooks where one thread does the work
+base::threads::PartsHooks load_parts();
+
+/// Returns the threads a battle's work is shared between, the calling one
+/// included: what OA_DRAW_THREADS says, or else what suits the machine.
+///
+/// @return threads, 1 where the calling thread does everything
+uint32_t battle_threads();
 
 /// Bind the class grids and the two shoreline lists to the same match.
 void bind_class_paths(Setup& setup);
@@ -2864,6 +2896,13 @@ void draw_whiteboard_marks(Setup& state);
 /// and it can draw on this machine.
 [[nodiscard]] bool turns_on_card(GroundPicture& picture);
 
+/// Tells whether the window presents the next frame through the device the
+/// live picture is drawn on, so that the picture stays there.
+///
+/// @param state the match
+/// @param picture its picture
+[[nodiscard]] bool follows_card(const Setup& state, const GroundPicture& picture);
+
 /// Finds where the turned view shows a map point (MatchCamera::screen_place),
 /// for a drawing hook whose context is the match.
 bool turned_place(Setup& state, const sim::map::CellPoint& point, present::core::PicturePoint& at);
@@ -2973,6 +3012,16 @@ void draw_shot_model(
 /// The script and the display refer to the same private vertex arrays. The
 /// preview unit instead names a model inside the flying piece cache.
 void bind_model_scene(Setup& setup);
+
+/// Finds the slot that holds a model's cached picture by the name the picture
+/// store keeps for it. The effect cache gives an old flying piece's storage to
+/// new ones without freeing its pictures, so the store may name a piece that
+/// is no longer there, and its slot's place may lie anywhere in a newer one:
+/// such a name finds an empty slot, which the store then leaves alone.
+/// @param[in,out] state the match
+/// @param link the slot's name: a fixed model's, or from flying_picture_base a flying piece's
+/// @return the slot; null when no fixed model has it
+[[nodiscard]] oa_ref32* model_picture_slot(Setup& state, oa_ref32 link) noexcept;
 
 /// Draw features from the terrain and animation pool populated during loading.
 void draw_feature(void* context, sim::map::MapPlot& plot, int32_t x, int32_t z);
@@ -3205,6 +3254,16 @@ enum class FactoryControl : uint8_t { repeat, pause };
 /// @return false when the hack is off, the match is watched or no factory is selected
 bool press_factory_control(Setup& state, FactoryControl control);
 
+/// Draws the card of the build picture under the pointer, over the row of
+/// pictures, while Build cards is on.
+///
+/// @param[in,out] state the match
+/// @param root the battle's panels
+/// @param[in,out] frame the picture the panels are drawn on
+void draw_build_card(
+    Setup& state, const formats::gui::Widget& root, present::surface::Frame& frame
+);
+
 /// Draws Repeat and Pause over the build pictures of a selected factory.
 ///
 /// @param[in,out] state the match, which keeps where they are
@@ -3395,6 +3454,15 @@ void write_recorded_scores(const Setup& state, std::ostream& out);
 /// @param[out] out battle report
 /// @return the problem, empty on success
 std::string run_bench(Setup& state, const oa::app::BattleBench& bench, std::ostream& out);
+
+/// Places the frame bench's two armies in the middle of a started match's
+/// map, the local player's in the north, each unit ordered to attack the one
+/// across from it.
+///
+/// @param[in,out] state the match, its two seats with room for the units
+/// @param per_side the units of each army
+/// @return why they could not be placed; empty when they were
+std::string stage_played_battle(Setup& state, uint32_t per_side);
 
 /// Writes the player rows the loading screen last drew.
 void report_loading_players(const formats::gui::Widget& panel, std::ostream& out);

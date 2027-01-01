@@ -589,7 +589,10 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
 
 } // namespace parallel_model_cards_detail
 
-/// Joins up to four immutable model bands after validating every layout once.
+/// The most bands one join takes.
+inline constexpr std::size_t most_joined_model_bands = 32;
+
+/// Joins immutable model bands after validating every layout once.
 ///
 /// The destination and each following band receive the same structural checks
 /// as the single-band join. All cumulative offsets and limits are proved before
@@ -600,25 +603,28 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
 ///
 /// @param[in,out] into the earlier records and destination
 /// @param bands the independent marker-free bands, in exact drawing order
-/// @param vertex_base their common first ordinary vertex in the destination pass
+/// @param vertex_bases each band's first ordinary vertex in the destination pass
 /// @return false without record changes for an unsafe batch; true after every band
 [[nodiscard]] inline bool append_parallel_model_card_bands(
-    ModelCards& into, std::span<const ModelCards* const> bands, std::size_t vertex_base
+    ModelCards& into,
+    std::span<const ModelCards* const> bands,
+    std::span<const std::size_t> vertex_bases
 ) {
     namespace detail = parallel_model_cards_detail;
-    constexpr std::size_t maximum_bands = 4;
     if (bands.empty())
         return true;
-    if (bands.size() > maximum_bands || !detail::layout_valid(into))
+    if (bands.size() > most_joined_model_bands || bands.size() != vertex_bases.size() ||
+        !detail::layout_valid(into))
         return false;
     auto size = detail::batch_size(into);
-    for (const auto* from : bands) {
+    for (std::size_t band = 0; band < bands.size(); ++band) {
+        const auto* const from = bands[band];
         if (from == nullptr || from == &into || !from->markers.empty() ||
             !from->marker_runs.empty() ||
             std::any_of(
                 from->units.begin(), from->units.end(), [](const auto& unit) { return unit.marker; }
             ) ||
-            !detail::layout_valid(*from) || !detail::include_band(size, *from, vertex_base))
+            !detail::layout_valid(*from) || !detail::include_band(size, *from, vertex_bases[band]))
             return false;
     }
     // Every possible allocation precedes the first record change.
@@ -639,9 +645,28 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
     into.units.reserve(size.units);
     into.casts.reserve(size.casts);
     into.cast_types.reserve(size.casts);
-    for (const auto* from : bands)
-        detail::append_prevalidated_band(into, *from, vertex_base);
+    for (std::size_t band = 0; band < bands.size(); ++band)
+        detail::append_prevalidated_band(into, *bands[band], vertex_bases[band]);
     return true;
+}
+
+/// Joins bands that list no ordinary vertices of their own, so that all of
+/// them begin at one vertex of the destination pass.
+///
+/// @param[in,out] into the earlier records and destination
+/// @param bands the independent marker-free bands, in exact drawing order
+/// @param vertex_base their common first ordinary vertex in the destination pass
+/// @return false without record changes for an unsafe batch; true after every band
+[[nodiscard]] inline bool append_parallel_model_card_bands(
+    ModelCards& into, std::span<const ModelCards* const> bands, std::size_t vertex_base
+) {
+    std::array<std::size_t, most_joined_model_bands> vertex_bases{};
+    if (bands.size() > vertex_bases.size())
+        return false;
+    vertex_bases.fill(vertex_base);
+    return append_parallel_model_card_bands(
+        into, bands, std::span<const std::size_t>(vertex_bases).first(bands.size())
+    );
 }
 
 } // namespace oa::app::renderer_live_scene

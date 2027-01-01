@@ -30,7 +30,7 @@ with one **Player** is unchanged.
 ## Enhanced Mode
 
 **Enhanced Mode** is a switch right of **SKIRMISH SETUP**, over the
-rules column, with the OA stamp at its left. It reads **Revision 1** or
+rules column, with the OA stamp at its left. It reads **Revision 2** or
 **Off**, and its green lamp is lit while it is on, its red lamp while it
 is off. It is the same setting as **Enhanced Mode** under Settings ›
 Engine Limits: turning either turns the other, and the choice is saved

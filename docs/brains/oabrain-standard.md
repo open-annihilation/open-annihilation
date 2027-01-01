@@ -756,7 +756,7 @@ sequence among themselves. They run in the order the events fired.
 | `onPathFailed` | A unit cannot find a path. | `unit` | The unit's owner. |
 | `onRadarLost` | A contact leaves the picture. | `contact` | After the queued events. Lost before gained for the same slot. |
 | `onRadarContact` | A contact enters the picture. | `contact` | The same pass. An allied unit is never a contact. |
-| `onAllianceChanged` | An alliance bit changes. | `player`, `allied` | Other players, in index order. |
+| `onAllianceChanged` | Another player becomes or stops being an ally, each having allied the other. | `player`, `allied` | Other players, in index order. |
 | `onPlayerDefeated` | A player stops participating. | `player` | Each such player. |
 | `onChat` | A chat line reached the seat. | `from`, `text`, `to` | `from` is the sender's index. `text` has no name head. `to` is `all`, `allies`, `enemies` or `me`. |
 | `onTick` | The end of the turn. | `tick` | `Game.tick`. |
@@ -1155,7 +1155,7 @@ Version 2 is `me.resources`. [7.5.1 The economy](#751-the-economy).
 | `me.refused_assignments` | Assignments the seat refused. |
 | `me.knowledge` | `tick`, `builders`, `base`, and `knowledge:owned(type)`. Nil when the record is not there. |
 | `me.builds_held_until` | The tick a capturing builder waits for. Nil when the seat was not given that call. 0 is a real tick. |
-| `me:allied(player)` | Whether that player is an ally. |
+| `me:allied(player)` | Whether that player is an ally: each has allied the other. |
 | `me:allies()` | The allied players. |
 | `me:players()` | The players in the game. `#me:players()` is how many. Each row has `player`, `name`, `side`, `team`, `allied`, `computer`, `alive`, `start`, `start_x`, `start_z` and `allies`. |
 | `me:units()`, `me:each_unit(fn)` | The seat's occupied slots, in slot order. `each_unit` takes the list before the first call. |
@@ -1644,7 +1644,7 @@ unit, and `shot_cost(weapon, slot)` the mana a shot costs that unit.
 | Call | What it gives |
 | --- | --- |
 | `seat.index()`, `seat.first_unit()`, `seat.last_unit()`, `seat.unit_count()` | The player's index, the first and last slot it may fill, and how many units it has. |
-| `seat.allied(0 to 10)` | Whether the seat is allied with that player. |
+| `seat.allied(0 to 10)` | Whether the seat is allied with that player: each has allied the other. |
 | `seat.player(0 to 9)` | A player's place: whether it is taken, its status, index, how many units it has, and first and last slot. |
 | `seat.pace()` | The share of its demand that the seat's mana covers. |
 | `seat.mana()`, `seat.setup_mana()` | Mana produced and requested a second, held, and the most it can hold: now, and when the seat was set up. |

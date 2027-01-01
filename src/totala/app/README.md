@@ -2961,8 +2961,12 @@ what only the game can do. `report_update_handoff` and
   would have begun on there: the frames
   are counted as used in the order it found them, its batches joined to
   the frame as its own emission would have joined them
-  (`take_emitted_ahead`), so the frame is again the same on any number of
-  threads;
+  (`take_emitted_ahead`), but for one that draws wholly outside the
+  battlefield, which is left out and only counts against the strip
+  budget, so the picture is again the same on any number of
+  threads, unless the camera moves: a body that stands still is then
+  taken moved by whole pixels, a few pixels of its edges differing until
+  the camera has stood for two frames;
   texture frames go on
   sprite pages on first sight in two variants, the image key transparent
   as in a cached image or a colour as in a flat draw; shadows go into a

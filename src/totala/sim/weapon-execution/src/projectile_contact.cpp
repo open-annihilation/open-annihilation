@@ -7,7 +7,9 @@
 #include "oa/core/unit_def.h"
 #include "oa/core/weapon_def.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 
 namespace oa::sim::weapon_execution {
 
@@ -125,7 +127,108 @@ struct ContactAccess {
     bool ignore_water() const { return ignore_surface; }
 };
 
+constexpr int32_t cell_shift = 20; // 16 whole units of 16.16
+constexpr int64_t cell_size = int64_t{1} << cell_shift;
+constexpr int32_t whole_shift = 16;
+
+/// Returns the point a share of the way along a step, kept inside a cell.
+///
+/// @param from start of the step
+/// @param step the step, by axis
+/// @param part numerator of the share
+/// @param whole its denominator, above 0
+/// @param cell_x cell column
+/// @param cell_z cell row
+/// @return the point, each axis rounded toward the start
+FixedVec3 along(
+    const FixedVec3& from,
+    const int64_t (&step)[3],
+    int64_t part,
+    int64_t whole,
+    int64_t cell_x,
+    int64_t cell_z
+) noexcept {
+    const auto inside = [](int64_t value, int64_t cell) {
+        return static_cast<int32_t>(
+            std::clamp(value, cell * cell_size, cell * cell_size + cell_size - 1)
+        );
+    };
+    return {
+        inside(from.x + step[0] * part / whole, cell_x),
+        static_cast<int32_t>(from.y + step[1] * part / whole),
+        inside(from.z + step[2] * part / whole, cell_z)
+    };
+}
+
 } // namespace
+
+std::optional<StepContact> feature_in_step(
+    const Projectile& shot,
+    const FixedVec3& from,
+    void* context,
+    int32_t (*top)(void* context, int32_t cell_x, int32_t cell_z)
+) noexcept {
+    const auto& to = shot.position;
+    int64_t cell_x = from.x >> cell_shift;
+    int64_t cell_z = from.z >> cell_shift;
+    const int64_t last_x = to.x >> cell_shift;
+    const int64_t last_z = to.z >> cell_shift;
+    if (cell_x == last_x && cell_z == last_z)
+        return std::nullopt;
+    const int64_t step[3] = {
+        int64_t{to.x} - from.x, int64_t{to.y} - from.y, int64_t{to.z} - from.z
+    };
+    const int64_t size_x = step[0] < 0 ? -step[0] : step[0];
+    const int64_t size_z = step[2] < 0 ? -step[2] : step[2];
+    // The way from the start to where the next column or row begins.
+    const auto way = [](int64_t start, int64_t cell, int64_t direction) {
+        return direction < 0 ? start - cell * cell_size + 1 : (cell + 1) * cell_size - start;
+    };
+    FixedVec3 enter = from;
+    for (bool first = true;; first = false) {
+        const bool last = cell_x == last_x && cell_z == last_z;
+        FixedVec3 leave = to;
+        int64_t next_x = cell_x;
+        int64_t next_z = cell_z;
+        if (!last) {
+            const int64_t way_x = way(from.x, cell_x, step[0]);
+            const int64_t way_z = way(from.z, cell_z, step[2]);
+            const bool more_x = cell_x != last_x;
+            const bool more_z = cell_z != last_z;
+            // Through a corner both change at once.
+            const bool cross_x = more_x && (!more_z || way_x * size_z <= way_z * size_x);
+            const bool cross_z = more_z && (!more_x || way_z * size_x <= way_x * size_z);
+            if (cross_x)
+                next_x += step[0] < 0 ? -1 : 1;
+            if (cross_z)
+                next_z += step[2] < 0 ? -1 : 1;
+            leave = cross_x ? along(from, step, way_x, size_x, next_x, next_z)
+                            : along(from, step, way_z, size_z, next_x, next_z);
+        }
+        const auto x = static_cast<int16_t>(cell_x);
+        const auto z = static_cast<int16_t>(cell_z);
+        if (shot.feature_cell_x != x || shot.feature_cell_z != z) {
+            const int32_t height =
+                top(context, static_cast<int32_t>(cell_x), static_cast<int32_t>(cell_z));
+            const bool below = (enter.y >> whole_shift) < height;
+            const bool ends_below = last && (to.y >> whole_shift) < height;
+            if (below && !first && !ends_below)
+                return StepContact{enter, x, z};
+            if (!below && !last && (leave.y >> whole_shift) < height) {
+                // The highest point whose whole height is below the top.
+                const int64_t under = (int64_t{height} << whole_shift) - 1;
+                return StepContact{
+                    along(from, step, from.y - under, -step[1], cell_x, cell_z), x, z
+                };
+            }
+        }
+        if (last)
+            return std::nullopt;
+        cell_x = next_x;
+        cell_z = next_z;
+        enter = leave;
+    }
+}
 
 const FeatureDef* plot_feature_def(const World& world, const MapPlot& plot) noexcept {
     if (world.feature_defs == nullptr)
@@ -172,7 +275,7 @@ bool passes_through(
     // A map's own shots have an owner past the last player.
     if (!through_allies || shot.owner_index >= OA_PLAYER_COUNT || owner >= OA_PLAYER_COUNT)
         return false;
-    return world.game.players[shot.owner_index].alliance[owner] != 0;
+    return world_players_allied(&world, shot.owner_index, owner);
 }
 
 ProjectileContact projectile_plot_contact(

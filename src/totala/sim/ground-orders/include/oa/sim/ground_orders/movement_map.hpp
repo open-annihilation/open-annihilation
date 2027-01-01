@@ -84,15 +84,18 @@ class MovementMapSampler {
     /// @return the two-bit class: 0 blocked, 1 slow or not clear, 3 clear
     virtual uint8_t classify_cell(int32_t x, int32_t z) = 0;
 
-    /// Classifies a single plot for the whole-map build.
+    /// Classifies a whole row of single plots for the whole-map build.
     ///
     /// Samplers that already hold one class per cell keep the default, which
-    /// forwards to classify_cell.
+    /// asks classify_cell for each.
     ///
-    /// @param x plot column
     /// @param z plot row
-    /// @return the two-bit class
-    virtual uint8_t classify_plot(int32_t x, int32_t z) { return classify_cell(x, z); }
+    /// @param[out] row the two-bit class of each plot, from column 0
+    virtual void classify_plot_row(int32_t z, std::span<uint8_t> row) {
+        int32_t x = 0;
+        for (auto& plot : row)
+            plot = classify_cell(x++, z);
+    }
 };
 
 /// Ticks a unit stands still before 3.1c's searches read it as a wall.

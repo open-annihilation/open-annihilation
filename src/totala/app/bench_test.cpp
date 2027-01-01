@@ -200,7 +200,7 @@ void started_rules_must_match_explicit_requests() {
 /// A revision is one this build plays and may be named only once. A feature
 /// list uses the flag's grammar, and the refusal names the line.
 void view_refuses_invalid_revisions_and_feature_lists() {
-    for (const std::string_view value : std::array<std::string_view, 5>{"0", "2", "-1", "1.5", "x"})
+    for (const std::string_view value : std::array<std::string_view, 5>{"0", "3", "-1", "1.5", "x"})
         OA_CHECK(
             refusal("enhanced_revision " + std::string(value)) ==
             "line 1: enhanced_revision takes a revision this build plays"

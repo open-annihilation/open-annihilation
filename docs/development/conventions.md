@@ -979,7 +979,7 @@ baseline in the same change, for the style rules with
 
 Every style rule but two is down to zero findings. What remains are the
 virtual functions (`tier-virtual`, 220) and heap containers
-(`tier-heap-container`, 168) of the core, base and simulation tiers, all of
+(`tier-heap-container`, 159) of the core, base and simulation tiers, all of
 them in shared or Total Annihilation code that predates the rule; Kingdoms has
 none:
 
@@ -987,13 +987,13 @@ none:
 |---|---|---|---|
 | `src/totala/sim/match-runtime` | 42 | 47 | the match's service, spawn, script and attack-order interfaces; the match's own unit, order, trace and ground-mission tables |
 | `src/totala/sim/unit-spawn` | 30 | 14 | the spawn and runtime-type hosts; the loaded types and legacy views |
-| `src/totala/sim/combat-state` | 16 | 17 | the spawn-geometry, target-search, intelligence and attack hosts; the weapon registry and projectile tables |
-| `src/sim/script-vm`, `src/sim/script-state` | 22 | 16 | the script machine's host; script stacks and threads |
-| `src/totala/sim/ground-orders` | 10 | 17 | the order and movement-map hosts; the path search's heap, trace and worker |
+| `src/totala/sim/combat-state` | 16 | 16 | the spawn-geometry, target-search, intelligence and attack hosts; the weapon registry and projectile tables |
+| `src/sim/script-vm`, `src/sim/script-state` | 22 | 13 | the script machine's host; script stacks and threads |
+| `src/totala/sim/ground-orders` | 10 | 14 | the order and movement-map hosts; the path search's heap, trace and worker |
 | `src/totala/sim/map-runtime` | 3 | 32 | the feature asset reader; feature, plot and height tables |
 | `src/totala/sim/simulation-state` | 19 | 0 | the order and unit update hosts |
 | `src/base/game-loop` | 15 | 0 | the loop's subsystem host |
-| other `src/sim` modules (unit-effects, unit-health, weapon-execution, visibility-state, unit-activation, model-runtime, scenario, spatial-state, unit-movement, world-environment, gameplay-input, unit-script, state-hash) | 63 | 27 | per-module hosts; sight patterns, model pieces, condition lists and small work lists |
+| other `src/sim` modules (unit-effects, unit-health, weapon-execution, visibility-state, unit-activation, model-runtime, scenario, spatial-state, unit-movement, world-environment, gameplay-input, unit-script, state-hash) | 63 | 21 | per-module hosts; sight patterns, model pieces, condition lists and small work lists |
 | `src/totala/data/campaign` | 0 | 2 | the campaign's asset lists |
 
 They go down module by module, each in a change of its own that keeps the

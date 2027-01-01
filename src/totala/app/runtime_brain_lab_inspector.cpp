@@ -58,9 +58,10 @@ constexpr std::array<NamedFlag, 10> kUnitFlags{{
 }};
 
 /// The bits of Unit.state_flags the inspector names.
-constexpr std::array<NamedFlag, 2> kStateFlags{{
+constexpr std::array<NamedFlag, 3> kStateFlags{{
     {OA_UNIT_STATE_ACTIVE, "active"},
     {OA_UNIT_STATE_CLOAKED, "cloaked"},
+    {OA_UNIT_STATE_RESTING, "resting"},
 }};
 
 /// The bits of Unit.build_flags the inspector names: the ones unit scripts

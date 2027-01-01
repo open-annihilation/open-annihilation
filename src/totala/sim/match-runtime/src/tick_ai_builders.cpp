@@ -35,6 +35,10 @@ void Match::destroy_player_units(uint8_t owner) {
 }
 
 bool Match::allied(uint8_t player, uint8_t other) const noexcept {
+    return declares_ally(player, other) && declares_ally(other, player);
+}
+
+bool Match::declares_ally(uint8_t player, uint8_t other) const noexcept {
     if (player >= player_alliances_.size() || other >= 10)
         return false;
     if (!player_alliances_[player])

@@ -377,6 +377,26 @@ class SpritePages {
     [[nodiscard]] FrameResult
     peek(uint64_t frame_id, DrawMode mode, ColourSet set = 0) const noexcept;
 
+    /// Returns the number the pages hold a frame under, for renew.
+    ///
+    /// @param frame_id the caller's number for the frame
+    /// @param mode how the frame is drawn
+    /// @param set the colour set it was decoded through
+    /// @return the number, or UINT32_MAX for a frame no page holds
+    [[nodiscard]] uint32_t
+    entry_of(uint64_t frame_id, DrawMode mode, ColourSet set = 0) const noexcept;
+
+    /// Finds a frame as find does, without a lookup where it is still held
+    /// under the number it was. One used already in the frame under way keeps
+    /// its place among the frames least recently used.
+    ///
+    /// @param[in,out] entry its number (entry_of), brought up to date
+    /// @param frame_id the caller's number for the frame
+    /// @param mode how the frame is drawn
+    /// @param set the colour set it was decoded through
+    /// @return the record, or not_held
+    FrameResult renew(uint32_t& entry, uint64_t frame_id, DrawMode mode, ColourSet set = 0);
+
     /// Drops every frame decoded through one colour set.
     ///
     /// @param set the colour set

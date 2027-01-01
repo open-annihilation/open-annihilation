@@ -1408,6 +1408,7 @@ void set_battle_camera(
     const bool fresh = !state.camera;
     state.group_keys_centre = choices.settings.group_keys_centre;
     state.show_keys_on_buttons = choices.settings.show_keys_on_buttons;
+    state.build_cards = choices.settings.build_cards;
     state.double_click_selects = choices.settings.double_click_selects;
     state.hud_scaling = choices.settings.hud_scaling;
     state.window_edge = choices.settings.window_edge;

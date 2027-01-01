@@ -5,6 +5,9 @@
 
 #include "oa/sim/spatial_state/spatial.hpp"
 
+#include <cstdint>
+#include <span>
+
 namespace oa::sim::spatial_state {
 
 // Movement-class fields the movement-cell classifiers read. The four slope
@@ -48,5 +51,15 @@ classify_movement_cell(const CellClassifier& movement, int32_t x, int32_t z, con
 /// @return 0 blocked or off the map, 1 within the maximum slope, 3 within the bad-slope limit
 [[nodiscard]] uint8_t
 classify_movement_plot(const CellClassifier& movement, int32_t x, int32_t z, const World& world);
+
+/// Classifies a row of plots from column 0, each as classify_movement_plot does.
+///
+/// @param movement movement class: water depths, slope bands and occupancy tick
+/// @param z plot row
+/// @param world world holding the plots, units and sea level
+/// @param[out] row the class of each plot; 0 for plots off the map
+void classify_movement_row(
+    const CellClassifier& movement, int32_t z, const World& world, std::span<uint8_t> row
+);
 
 } // namespace oa::sim::spatial_state

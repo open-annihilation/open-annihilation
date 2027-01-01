@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/sim/order_scheduler.hpp"
@@ -519,7 +520,7 @@ bool allied(const KingdomsUnit& unit, const KingdomsUnit& other, const FlightHoo
     const KingdomsPlayer& owner = player_of(unit.seat, hooks);
     if (owner.index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         missing("alliance");
-    return player_of(other.seat, hooks).allied[owner.index] != 0;
+    return seat_counts_ally(player_of(other.seat, hooks), owner.index);
 }
 
 int32_t engage_credit(

@@ -8,10 +8,12 @@
 // then whatever unit corpses and featuredead/reclamate/burnt links pull in.
 
 #include "oa/core/feature_def.h"
+#include "oa/core/map_plot.h"
 #include "oa/sim/map_runtime.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tnt.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -54,6 +56,9 @@ struct FeatureDefHost {
 
 struct FeatureDefTable {
     std::vector<FeatureDef> defs;
+    /// Bits 8 to 14 of each definition's height in its file, by index: FeatureDef.height keeps
+    /// the low 8 bits. 0 for a height below 0.
+    std::array<uint8_t, OA_PLOT_FEATURE_RESERVED> height_high{};
 };
 
 struct FeatureIndexResult {

@@ -5,6 +5,7 @@
 #include "oa/kingdoms/present/core/require_hook.hpp"
 #include "oa/kingdoms/ui/hud/order_marks.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/geometry.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
@@ -163,7 +164,7 @@ bool other_players_cues(const KingdomsGame& game, const KingdomsUnit& unit) {
         return false;
     if (game.local_seat >= OA_KINGDOMS_PLAYER_COUNT)
         return true;
-    return game.players[unit.seat_byte].allied[game.local_seat] == 0;
+    return !seat_counts_ally(game.players[unit.seat_byte], game.local_seat);
 }
 
 void render_draw_range_ring(

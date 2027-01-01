@@ -58,6 +58,22 @@ std::optional<double> after(const std::vector<std::string_view>& words, std::str
     return std::nullopt;
 }
 
+/// Returns the sum of the two sides' numbers after a word, written A+B.
+std::optional<double>
+both_sides(const std::vector<std::string_view>& words, std::string_view word) {
+    for (std::size_t index = 0; index + 1 < words.size(); ++index) {
+        if (words[index] != word)
+            continue;
+        const auto plus = words[index + 1].find('+');
+        if (plus == std::string_view::npos)
+            return std::nullopt;
+        const auto first = number_of(words[index + 1].substr(0, plus));
+        const auto second = number_of(words[index + 1].substr(plus + 1));
+        return first && second ? std::optional<double>(*first + *second) : std::nullopt;
+    }
+    return std::nullopt;
+}
+
 /// Returns a stage timer's name as a metric's: `stage.` and the name, each
 /// run of characters other than letters, digits and _ written as one _.
 std::string stage_metric(std::string_view name) {
@@ -150,6 +166,14 @@ void read_bench_output(std::string_view text, Run& played) {
             path_frames = after(words, "frames");
             fallback = after(words, "fallback");
             add(played.metrics, "turned_frames", after(words, "turned"));
+        } else if (tag == "COMBAT") {
+            // What the two armies did to each other through the span, each
+            // word's number a side: "shots 120+98".
+            for (const std::string_view field : {"shots", "damage", "deaths"})
+                add(played.metrics, "battle_" + std::string(field), both_sides(words, field));
+        } else if (tag == "COPIED") {
+            add(played.metrics, "upload_mb", after(words, "upload_mb"));
+            add(played.metrics, "readback_mb", after(words, "readback_mb"));
         } else if (tag == "MEASURE" && words.size() >= 2) {
             const std::string name = std::string(words[1]);
             if (name == "tick(per") {
@@ -249,7 +273,7 @@ void read_bench_output(std::string_view text, Run& played) {
         return;
     }
     if (*fallback > 0) {
-        played.reason = "the Full tier's card path did not draw " +
+        played.reason = "the renderer asked for did not draw " +
                         std::to_string(static_cast<int64_t>(*fallback)) + " of the " +
                         std::to_string(static_cast<int64_t>(*path_frames)) +
                         " frames: the game fell back";

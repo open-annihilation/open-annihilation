@@ -493,7 +493,7 @@ void Runtime::check_unit_shadow_switch(
             feature_table_, documents.value, kMetalPatch, &host
         );
         if (loaded.ok()) {
-            match_->adopt_feature_defs(feature_table_.defs);
+            match_->adopt_feature_defs(feature_table_.defs, feature_table_.height_high);
             patch_index = loaded.index;
         }
     }

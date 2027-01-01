@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // SDL output textures, viewport sizing and frame presentation.
+#include "oa/base/card_copies.hpp"
 #include "oa/app/startup/mod_install_watch.hpp"
 #include "window_live_size.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
@@ -17,6 +18,7 @@
 #include "oa/present/renderer/render_state.hpp"
 #include "render_run.hpp"
 #include "oa/app/shell/input_hints.hpp"
+#include "oa/app/shell/offscreen_window.hpp"
 #include "phone_hud.hpp"
 #include "touch_layer.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
@@ -594,6 +596,7 @@ void Runtime::upload_rgb24_frame(
         int pitch = 0;
         if (!SDL_LockTexture(texture, nullptr, &pixels, &pitch))
             throw_present_error("SDL_LockTexture");
+        oa::base::card_copies::sent(static_cast<std::size_t>(pitch) * source.height);
         (rgb565 ? convert_rgb24_rgb565 : convert_rgb24_xrgb)(
             source.rgb.data(),
             source.width,
@@ -651,6 +654,7 @@ void Runtime::upload_rgb24_frame(
         int pitch = 0;
         if (!SDL_LockTexture(texture, &rows, &pixels, &pitch))
             throw_present_error("SDL_LockTexture");
+        oa::base::card_copies::sent(static_cast<std::size_t>(pitch) * (end_row - first_row));
         const uint8_t* from = source.rgb.data() + static_cast<std::size_t>(first_row) * row_bytes;
         (rgb565 ? convert_rgb24_rgb565 : convert_rgb24_xrgb)(
             from,
@@ -1203,7 +1207,7 @@ void Runtime::finish_match_layers(
         throw PresentError("injected present error");
     if (render_fault_due(RenderFaultPoint::float_state))
         std::fesetround(FE_TOWARDZERO);
-    if (!SDL_RenderPresent(sdl_.renderer))
+    if (!finish_window_frame(sdl_.renderer))
         note_present_refused("SDL_RenderPresent");
     oa::base::float_precision::restore_program_float_control();
     phase_times_.present += elapsed_since(present_start);
@@ -1462,6 +1466,7 @@ void Runtime::present_software_cursor(bool match_layers) {
     int pitch = 0;
     if (!SDL_LockTexture(match_cursor_tex_, nullptr, &pixels, &pitch))
         return;
+    oa::base::card_copies::sent(static_cast<std::size_t>(pitch) * match_cursor_tex_h_);
     const auto& pal = match_palette_.size() >= 1024 ? match_palette_ : resources_.gui_palette;
     // Every pixel of the sprite is written: its palette colour where the
     // frame drew it, and a clear pixel elsewhere.
@@ -1901,7 +1906,7 @@ void Runtime::present_front_end() {
         throw PresentError("injected present error");
     if (render_fault_due(RenderFaultPoint::float_state))
         std::fesetround(FE_TOWARDZERO);
-    if (!SDL_RenderPresent(sdl_.renderer))
+    if (!finish_window_frame(sdl_.renderer))
         note_present_refused("SDL render");
     oa::base::float_precision::restore_program_float_control();
     const auto present_ns = static_cast<uint64_t>(elapsed_since(present_start));

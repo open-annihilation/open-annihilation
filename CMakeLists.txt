@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 cmake_minimum_required(VERSION 3.24)
-project(open_annihilation VERSION 0.9.15 LANGUAGES C CXX)
+project(open_annihilation VERSION 0.9.16 LANGUAGES C CXX)
 # The version's label. A build of a tree whose label is not empty is a
 # development build. The label is empty for a release, and for a build the
 # maintainer reviews as one; the commit after a release sets it back to "dev"
@@ -199,6 +199,7 @@ endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaOfflineGameTests.cmake")
 
 add_subdirectory(src/base/bytes)
+add_subdirectory(src/base/card-copies)
 add_subdirectory(src/base/fnv1a)
 add_subdirectory(src/base/game-loop)
 add_subdirectory(src/platform/preferences)
@@ -398,6 +399,7 @@ add_subdirectory(src/sim/trace)
 add_subdirectory(src/totala/sim/trace)
 add_subdirectory(src/totala/sim/state-hash)
 add_subdirectory(src/ui/label-table)
+add_subdirectory(src/ui/build-card)
 add_subdirectory(src/ui/megamap)
 add_subdirectory(src/ui/message-log)
 add_subdirectory(src/ui/range-rings)
@@ -631,6 +633,7 @@ add_library(oa-app-bench src/totala/app/bench.cpp)
 add_library(oa::app::bench ALIAS oa-app-bench)
 target_include_directories(oa-app-bench PUBLIC src/totala/app)
 target_link_libraries(oa-app-bench PUBLIC oa-data-enhanced-mode oa-present-card-scene-includes
+  oa-app-shell-includes oa-base-card-copies
   PRIVATE oa-platform-shims oa-options)
 if(BUILD_TESTING)
   oa_add_module_test(app-stage-view src/totala/app/stage_view_test.cpp
@@ -689,7 +692,8 @@ endif()
 # The experimental live camera and persistent GPU renderer are available in
 # normal builds; their native check remains part of OA_SELF_CHECKS.
 if(OA_BUILD_PLATFORM)
-  target_link_libraries(oa-app-renderer-effects PUBLIC SDL3::SDL3)
+  target_sources(oa-app-renderer-effects PRIVATE src/totala/app/renderer_effects_mesh.cpp)
+  target_link_libraries(oa-app-renderer-effects PUBLIC SDL3::SDL3 oa-present-card-scene-includes)
   # The scene's fragment stage as text, which a graphics pack's unit shader
   # is compiled inside (renderer_live_pack_shaders.hpp).
   set(oa_standard_unit_stage "${CMAKE_CURRENT_BINARY_DIR}/generated/standard_unit_stage.cpp")
@@ -746,6 +750,13 @@ if(OA_BUILD_PLATFORM)
     # The scene's terrain is held to the simulation's own ground.
     target_link_libraries(oa-app-renderer-live-scene-test PRIVATE oa-sim-unit-movement
       oa-app-ta-render-profile)
+    # The turned view's fog over a battle the match itself plays.
+    oa_add_module_test(app-renderer-live-sight src/totala/app/renderer_live_sight_test.cpp
+      src/totala/app/world_draws.cpp
+      PRIVATE oa-app-renderer-live oa-sim-match-runtime-test-battles oa-present-model oa-present-card-model
+        oa-sim-effect-particles oa-present-world-renderer oa-formats-gaf oa-present-shader-packs
+        oa-app-ta-render-profile oa-test-support oa-options)
+    set_tests_properties(app-renderer-live-sight PROPERTIES TIMEOUT 60)
     # The overlay is held to the painters' own blends and text.
     target_link_libraries(oa-app-renderer-live-overlay-test PRIVATE oa-present
       oa-ui-frontend-renderer)
@@ -781,7 +792,7 @@ if(OA_BUILD_PLATFORM)
   add_library(oa::app::card_transform ALIAS oa-app-card-transform)
   target_include_directories(oa-app-card-transform PUBLIC src/totala/app)
   target_link_libraries(oa-app-card-transform PUBLIC SDL3::SDL3 oa-formats-objects3d
-    PRIVATE oa-present-card-model oa-options)
+    PRIVATE oa-base-card-copies oa-present-card-model oa-options)
   if(BUILD_TESTING)
     # Every vertex the card places against rebuild_transforms, for synthetic
     # piece chains; Full 3D's self-check, passing and forced to fail; with
@@ -844,6 +855,10 @@ if(OA_BUILD_PLATFORM)
     # bands, so they stay with the game; what needs no game is tested in
     # src/present/card-scene.
     oa_add_module_test(app-full-effects src/totala/app/full_effects_test.cpp
+      PRIVATE oa-present-card-scene oa-app-renderer-effects oa-test-support oa-options)
+    # The same light and heat drawn by the card, held to the processor's, on
+    # the software renderer and, where there is one, on a graphics card.
+    oa_add_module_test(app-renderer-effects-mesh src/totala/app/renderer_effects_mesh_test.cpp
       PRIVATE oa-present-card-scene oa-app-renderer-effects oa-test-support oa-options)
     # The model stage on SDL's software renderer over a transparent target,
     # read back against the processor's raster of the same list drawn
@@ -1264,7 +1279,7 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/runtime_pointer_roles.cpp src/totala/app/ta_camera_adapter.cpp
   src/totala/app/runtime_selection.cpp src/totala/app/runtime_selection_shortcuts.cpp
   src/totala/app/runtime_view_panels.cpp src/totala/app/runtime_whiteboard.cpp src/totala/app/runtime_commander_placement.cpp
-  src/totala/app/runtime_megamap.cpp
+  src/totala/app/runtime_megamap.cpp src/totala/app/runtime_build_card.cpp
   src/totala/app/runtime_skirmish_host.cpp
   src/totala/app/runtime_skirmish_start.cpp src/totala/app/runtime_map_units.cpp src/totala/app/runtime_world_draw.cpp src/totala/app/world_bands.cpp src/totala/app/world_draws.cpp src/totala/app/runtime_benchmark.cpp src/totala/app/benchmark_thread_cpu.cpp src/totala/app/runtime_music.cpp
   src/totala/app/runtime_saveload.cpp src/totala/app/runtime_brain_saves.cpp src/totala/app/runtime_saves.cpp
@@ -1461,6 +1476,7 @@ set(oa_game_self_check_sources src/totala/app/runtime_checks.cpp src/totala/app/
   src/totala/app/runtime_key_editor_check.cpp
   src/totala/app/runtime_replay_viewer_check.cpp
   src/totala/app/runtime_keys_overlay_check.cpp
+  src/totala/app/runtime_build_cards_check.cpp
   src/totala/app/runtime_selection_keys_check.cpp
   src/totala/app/runtime_key_capture_check.cpp
   src/totala/app/runtime_key_share_check.cpp
@@ -1521,7 +1537,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-shell-capture oa-app-shell-web-link oa-app-shell-render-host
   oa-ui-frontend-renderer oa-ui-gui-input oa-ui-frontend-state oa-audio-sdl oa-audio-music-session oa-audio-unit-announcements
   oa-platform-preferences oa-app-command-line oa-formats-tnt oa-sim-unit-spawn-runtime oa-data-mission-types oa-data-limits oa-data-pe-icon oa-present-world-renderer oa-sim-combat-state oa-sim-match-runtime oa-sim-match-brains oa-sim-unit-effects oa-sim-map-runtime oa-base-game-loop oa-sim-gameplay-input oa-sim-sprite-animation oa-ui-screen-registry oa-options
-  oa-ui-hud oa-present-model oa-present-unit-playout oa-present-photo oa-present-picture-captions oa-ui-frontend oa-ui-campaign oa-sim-session oa-ui-console
+  oa-ui-build-card oa-ui-hud oa-present-model oa-present-unit-playout oa-present-photo oa-present-picture-captions oa-ui-frontend oa-ui-campaign oa-sim-session oa-ui-console
   oa-ui-services oa-sim-mission-units oa-sim-match-runtime-mission-units oa-sim-selection oa-sim-messages oa-sim-speed
   oa-data-campaign-assets oa-sim-profile oa-sim-state-hash oa-app-extensions
   oa-ui-engine-settings oa-platform-app-menu oa-platform-text-font oa-platform-job-pool
@@ -1906,6 +1922,12 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_still_view.py"
           $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
         set_tests_properties(native-live-still-view PROPERTIES TIMEOUT 600 PROCESSORS 12)
+        # Full 3D's light and heat are the card's work: no frame reads the
+        # battlefield back. Skips without a graphics card.
+        add_test(NAME native-card-effects COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_card_effects.py"
+          $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
+        set_tests_properties(native-card-effects PROPERTIES TIMEOUT 600 PROCESSORS 4 SKIP_RETURN_CODE 77)
         # What the player looks at stays in view when a turned view is moved
         # while its zoom still eases.
         add_test(NAME native-live-moving-view COMMAND ${Python3_EXECUTABLE}
@@ -2834,6 +2856,21 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_keys_overlay_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
         FIXTURES_REQUIRED keys-overlay-arranged)
+      # The build picture's card off and on, at 640x480 to 4K, in the
+      # modern fonts and in French, and a building that takes the time it gives.
+      set(oa_build_cards_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/build-cards")
+      file(MAKE_DIRECTORY "${oa_build_cards_dir}")
+      add_test(NAME build-cards-clean COMMAND "${CMAKE_COMMAND}" -E rm -f
+        "${oa_build_cards_dir}/build-cards.conf")
+      set_tests_properties(build-cards-clean PROPERTIES FIXTURES_SETUP build-cards-clean)
+      add_test(NAME native-build-cards COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-build-cards
+        --preferences-file "${oa_build_cards_dir}/build-cards.conf"
+        --user-folder "${oa_build_cards_dir}/Open Annihilation")
+      set_tests_properties(native-build-cards PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_build_cards_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+        FIXTURES_REQUIRED build-cards-clean)
       # 3.1c's Ctrl+letter keys, Ctrl+Shift+R and P, a group key and Primary+/,
       # each pressed as the system sends it: the selection each makes from
       # the units' Category words, the radar rings on the minimap and the
@@ -6312,6 +6349,14 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-hacks PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # Battles through trees, teeth and a wreck with three hacks on: a
+        # recording and a save end as the battle did, and two programs that
+        # play it against each other hold the same units.
+        add_test(NAME native-scenery-cover COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_scenery_cover.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-scenery-cover PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # Gunships past the map's edge: at View past the map's edge 50% a
         # click where one is drawn selects it, and a box dragged from past
         # the edge selects them with the aircraft near it on the map; at Off

@@ -13,7 +13,9 @@
 #include "oa/sim/unit_movement/terrain.hpp"
 
 #include <cstring>
+#include <limits>
 #include <optional>
+#include <span>
 
 namespace oa::sim::match_runtime {
 
@@ -50,13 +52,15 @@ bool spawner_keeps_aim(const oa::World& world, const oa::Projectile& shot, uint3
 /// @param world World whose FeatureDef table names the features.
 /// @param spatial The match's spatial state, whose canonical plots hold the words.
 /// @param index Plot to test.
+/// @param height_high What to add to the table's heights, in 256s by feature index; may be empty.
 /// @param[out] height The feature's height, set only on success.
 /// @return True when the plot holds a feature with a height.
 bool plot_feature_height(
     const oa::World& world,
     const sim::spatial_state::World& spatial,
     std::size_t index,
-    uint8_t& height
+    std::span<const uint8_t> height_high,
+    int32_t& height
 ) {
     const bool table = world.feature_defs != nullptr;
     auto origin = index;
@@ -85,7 +89,10 @@ bool plot_feature_height(
     // A continuation's word outside the table names no feature.
     if (word >= world.feature_def_count)
         return false;
+    constexpr int32_t high_step = 256;
     height = static_cast<uint8_t>(world.feature_defs[word].height);
+    if (word < height_high.size())
+        height += height_high[word] * high_step;
     return true;
 }
 
@@ -276,7 +283,7 @@ sim::unit_spawn::Slot* Match::projectile_source(const oa::Projectile& shot) {
     return index != 0 && index < slots_.size() ? &slots_[index] : nullptr;
 }
 
-void Match::detonate(oa::Projectile& shot, sim::unit_spawn::Slot* direct) {
+void Match::detonate(oa::Projectile& shot, sim::unit_spawn::Slot* direct, bool struck_feature) {
     auto& world = state();
     if (event_wanted<&EventHooks::shot_detonated>()) {
         const auto struck = direct != nullptr ? direct->unit_index : uint16_t{};
@@ -308,7 +315,7 @@ void Match::detonate(oa::Projectile& shot, sim::unit_spawn::Slot* direct) {
     else if (!sim::weapon_execution::silent_ownerless_shot(
                  shot, *weapon, rules_view().weapon(oa::oa_weapon_def_id(weapon))
              ))
-        detonate_area(shot, *definition, *weapon);
+        detonate_area(shot, *definition, *weapon, struck_feature);
 }
 
 /// The match's records, as the blast walk reads them.
@@ -462,7 +469,8 @@ struct Match::BlastAccess {
 void Match::detonate_area(
     oa::Projectile& shot,
     const sim::combat_state::WeaponDefinition& definition,
-    const oa::WeaponDef& weapon
+    const oa::WeaponDef& weapon,
+    bool struck_feature
 ) {
     namespace blast = sim::projectiles_shared;
     auto& world = state();
@@ -472,7 +480,9 @@ void Match::detonate_area(
     access.begin();
 
     const auto dealt = blast::walk_area(
-        access, static_cast<int32_t>(definition.areaofeffect >> 1), {.centre_always = false}
+        access,
+        static_cast<int32_t>(definition.areaofeffect >> 1),
+        {.centre_always = struck_feature}
     );
     // An interceptor's blast detonates every other live shot inside it, and
     // shares each one it set off once it has gone off here.
@@ -512,6 +522,48 @@ std::optional<std::size_t> Match::plot_index_under(int32_t x, int32_t z) const {
     return index;
 }
 
+bool Match::shot_feature_height(std::size_t index, int32_t& height) const {
+    const auto high = input_.feature_height_high;
+    return plot_feature_height(
+        state(),
+        spatial_,
+        index,
+        rules().weapons.feature_cover.enabled ? high : high.first(0),
+        height
+    );
+}
+
+bool Match::strike_feature_in_step(oa::Projectile& shot, const oa::FixedVec3& from) {
+    // A retired shot has gone off.
+    const auto* weapon = oa::world_weapon_def(&state(), shot.def);
+    if (weapon == nullptr || (weapon->flags & OA_WEAPON_FLAG_UNITS_ONLY) != 0 ||
+        (shot.flags & OA_PROJECTILE_FLAG_RETIRED) != 0)
+        return false;
+    const auto top = [](void* context, int32_t cell_x, int32_t cell_z) {
+        const auto& match = *static_cast<const Match*>(context);
+        constexpr auto none = std::numeric_limits<int32_t>::min();
+        const auto width = static_cast<int32_t>(match.spatial_.terrain_width);
+        const auto depth = static_cast<int32_t>(match.spatial_.terrain_height);
+        if (cell_x < 0 || cell_z < 0 || cell_x >= width || cell_z >= depth)
+            return none;
+        const auto index = static_cast<std::size_t>(cell_z) * static_cast<std::size_t>(width) +
+                           static_cast<std::size_t>(cell_x);
+        int32_t height = 0;
+        if (index >= match.spatial_.map_plots.size() || !match.shot_feature_height(index, height))
+            return none;
+        return sim::spatial_state::plot_low_height(match.spatial_, index) + height;
+    };
+    const auto met = sim::weapon_execution::feature_in_step(shot, from, this, top);
+    if (!met)
+        return false;
+    // A noexplode shot flies on from the feature at its next step.
+    shot.position = met->position;
+    shot.feature_cell_x = met->cell_x;
+    shot.feature_cell_z = met->cell_z;
+    detonate(shot, nullptr, true);
+    return true;
+}
+
 void Match::resolve_projectile_contact(oa::Projectile& shot) {
     auto& world = state();
     sim::weapon_execution::ContactPlot cell;
@@ -525,7 +577,7 @@ void Match::resolve_projectile_contact(oa::Projectile& shot) {
         cell.air_unit = plot.air;
         cell.high_height = sim::spatial_state::plot_high_height(spatial_, *index);
         cell.low_height = sim::spatial_state::plot_low_height(spatial_, *index);
-        cell.has_feature = plot_feature_height(world, spatial_, *index, cell.feature_height);
+        cell.has_feature = shot_feature_height(*index, cell.feature_height);
         under = &cell;
     }
     const auto contact = sim::weapon_execution::projectile_plot_contact(
@@ -549,6 +601,8 @@ void Match::resolve_projectile_contact(oa::Projectile& shot) {
         return;
     }
     case sim::weapon_execution::ContactKind::feature:
+        detonate(shot, nullptr, rules().weapons.feature_cover.enabled);
+        return;
     case sim::weapon_execution::ContactKind::ground:
     case sim::weapon_execution::ContactKind::water:
         detonate(shot, nullptr);
@@ -641,6 +695,7 @@ void Match::update_projectiles() {
     const auto tick = world.game.tick;
     const auto gravity = world.game.gravity;
     const auto sea = static_cast<int16_t>(world.game.sea_level);
+    const auto feature_cover = rules().weapons.feature_cover.enabled;
     const auto surface = [](void* context, int32_t x, int32_t z) {
         return static_cast<int32_t>(
             sim::unit_movement::surface_height(static_cast<Match*>(context)->terrain_, x, z)
@@ -656,6 +711,7 @@ void Match::update_projectiles() {
             return;
         }
         const auto flags = weapon->flags;
+        const auto from = shot.position;
         // A record with burst shots left is a spawner. It does not fly.
         if (shot.burst_remaining != 0) {
             Launcher launcher{*this, world, shot, *weapon};
@@ -785,7 +841,7 @@ void Match::update_projectiles() {
             move();
             break;
         }
-        if (collides)
+        if (collides && !(feature_cover && strike_feature_in_step(shot, from)))
             resolve_projectile_contact(shot);
         // The trail tail runs for every flying record the pass has not retired.
         if ((shot.flags & OA_PROJECTILE_FLAG_RETIRED) == 0)

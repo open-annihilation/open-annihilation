@@ -4,7 +4,7 @@
 // The skirmish setup's Enhanced Mode switch. It is drawn as the battle
 // room's switch is, in the setup's own art: a label "Enhanced Mode" over
 // one of the setup's on and off buttons, with the OA stamp, reading
-// "Revision 1" or "Off", its lamp green while On and red while Off. It
+// "Revision 2" or "Off", its lamp green while On and red while Off. It
 // stands right of SKIRMISH SETUP, in the title's strip, at the head of the
 // rules column (Commander to Difficulty): as large as the column's own
 // buttons, its edges theirs. Where a setup's own gadgets meet that place it

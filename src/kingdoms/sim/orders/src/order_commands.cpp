@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/sim/sight.hpp"
@@ -530,7 +531,7 @@ Decision resolve_once(
             const KingdomsPlayer* target_seat = player_of(*live, world);
             if (target_seat->index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
                 impossible("unit seat");
-            if (actor_seat->allied[target_seat->index] == 0 || actor_seat->units_live == 0 ||
+            if (!seat_counts_ally(*actor_seat, target_seat->index) || actor_seat->units_live == 0 ||
                 target_seat->units_live == 0)
                 hostile = true;
             else

@@ -4,7 +4,8 @@
 // A skirmish save uses the same accounts as a recorded skirmish, and Load
 // opens that file, including a side name written in another letter case.
 // A file that still carries a Resume account is refused, and so is one that asks
-// for more than a match holds or that the installed game cannot load. Two to eight players come back with their rules.
+// for more than a match holds or that the installed game cannot load. Two to eight players come back with their rules,
+// and the player's units in their groups.
 // Restart in a loaded battle begins the saved battle again.
 #include "campaign.hpp"
 #include "far_shot.hpp"
@@ -39,6 +40,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -1860,6 +1862,121 @@ void restart_loaded_skirmish(const std::filesystem::path& root) {
     }
 }
 
+/// The group of each living unit of the player's, by slot.
+std::map<uint16_t, int32_t> player_groups(const oa::kingdoms::app::Setup& match) {
+    std::map<uint16_t, int32_t> groups;
+    for (const auto& unit : match.slots)
+        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && unit.seat_byte == match.game.local_seat)
+            groups[unit.slot_index] = static_cast<int32_t>(unit.squad_index);
+    return groups;
+}
+
+/// Each of the player's units is listed under its own group and no other.
+void expect_groups_listed(const oa::kingdoms::app::Setup& match) {
+    std::map<int32_t, int32_t> members;
+    for (const auto& [slot, group] : player_groups(match))
+        if (group > 0)
+            ++members[group];
+    const auto& table = match.squads.at(match.game.local_seat);
+    for (std::size_t group = 1; group < table.size(); ++group)
+        OA_CHECK(
+            oa::kingdoms::sim::orders::squad_list_count(table[group]) ==
+            members[static_cast<int32_t>(group)]
+        );
+}
+
+/// The player's groups come back with a saved battle: a number of one digit and
+/// of two, a formation's mark, a unit in no group, one that changed group, and a
+/// unit placed where a member of a group died, which starts in none.
+void groups_come_back(const std::filesystem::path& root) {
+    namespace app = oa::kingdoms::app;
+    namespace units = oa::kingdoms::sim::core::units;
+    const auto save = root / "groups.tak";
+    std::map<uint16_t, int32_t> saved;
+    {
+        MenuPlay play;
+        OA_CHECK(play.start());
+        if (!play.run.battle)
+            return;
+        play.steps(2);
+        auto& match = *play.run.battle->state;
+        const auto seat = match.game.local_seat;
+        const auto monarch = *std::ranges::find_if(match.slots, [&](const auto& unit) {
+            return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && unit.seat_byte == seat;
+        });
+        // A walking fighter: the death of a monarch would end its player.
+        int32_t walker = 1;
+        while (walker < match.game.unit_def_count - 1) {
+            const auto& def = match.env.defs[walker];
+            if ((def.trait_flags & OA_KINGDOMS_TRAIT_ACCEPTED) != 0 && def.bmcode != 0 &&
+                def.build_list_b == 0 && def.weapon_1 != 0 && def.weapon_3 == 0 &&
+                (def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) == 0)
+                break;
+            ++walker;
+        }
+        const auto place = [&](int32_t right, uint16_t slot = 0) -> oa::kingdoms::KingdomsUnit& {
+            constexpr int32_t pixel = 1 << 16;
+            auto* placed = units::sim_place_unit(
+                match.env,
+                seat,
+                static_cast<uint32_t>(walker),
+                monarch.pos_x + right * pixel,
+                monarch.pos_y,
+                monarch.pos_z,
+                1,
+                1,
+                slot,
+                0,
+                0
+            );
+            OA_CHECK(placed != nullptr);
+            return placed == nullptr ? match.slots[0] : *placed;
+        };
+        const auto group = [&](oa::kingdoms::KingdomsUnit& unit, int32_t number) {
+            match.env.calls.assign_squad(match.env.calls.context, unit, number);
+        };
+        auto& first = place(64);
+        auto& formed = place(128);
+        auto& moved = place(192);
+        auto& gone = place(256);
+        place(-64);
+        group(first, 1);
+        group(formed, 12);
+        app::set_squad_formation(&match, &match.game.players[seat], 12, 1);
+        group(moved, 1);
+        group(moved, 9);
+        group(gone, 5);
+        const auto slot = gone.slot_index;
+        match.env.calls.send_unit_death(&match, gone, 0);
+        for (int step = 0; step < 60 && (gone.flags & OA_KINGDOMS_UNIT_ALIVE) != 0; ++step)
+            play.steps(1);
+        OA_CHECK((gone.flags & OA_KINGDOMS_UNIT_ALIVE) == 0);
+        expect_groups_listed(match);
+        OA_CHECK(place(256, slot).slot_index == slot);
+        saved = player_groups(match);
+        OA_CHECK(saved.size() == 6);
+        OA_CHECK(saved[first.slot_index] == 1);
+        OA_CHECK(saved[formed.slot_index] == 12);
+        OA_CHECK(saved[moved.slot_index] == 9);
+        OA_CHECK(saved[slot] == 0);
+        expect_groups_listed(match);
+        OA_CHECK(app::save_match(*play.run.battle, save.string().c_str()));
+    }
+    MenuPlay play;
+    OA_CHECK(play.open_room());
+    load_in_room(play, save);
+    OA_CHECK(play.run.showing_battle && play.run.battle);
+    if (!play.run.showing_battle || !play.run.battle)
+        return;
+    const auto& match = *play.run.battle->state;
+    OA_CHECK(player_groups(match) == saved);
+    expect_groups_listed(match);
+    const auto* player = &match.game.players[match.game.local_seat];
+    const auto& table = match.squads.at(match.game.local_seat);
+    OA_CHECK(oa::kingdoms::sim::ai::squads::sim_squad_field(player, 12, table) != 0);
+    OA_CHECK(oa::kingdoms::sim::ai::squads::sim_squad_field(player, 9, table) == 0);
+}
+
 /// The recorded Creon skirmish begins again on its own map with its monarch.
 void restart_recorded_creon() {
     const auto folder = recorded_saves();
@@ -2029,6 +2146,7 @@ int main() {
     map_stands_behind_boxes();
     for (const auto& crowd : crowds)
         players_come_back(root, crowd);
+    groups_come_back(root);
     refuse_crowded_saves(root);
     refuse_unloadable_saves(root);
     refuse_half_loaded_save(root);

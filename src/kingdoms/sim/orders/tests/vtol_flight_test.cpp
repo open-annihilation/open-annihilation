@@ -1232,6 +1232,7 @@ void check_weapons() {
     active->units[2].slot_index = 3;
     active->units[2].seat = 2;
     active->players[1].allied[1] = 1;
+    active->players[1].block_after_allied[1] = 1;
     order = cargo_order();
     order.state = 2;
     state = 1;
@@ -2059,6 +2060,7 @@ void check_seek() {
     active->units[5].flags = k_alive;
     active->units[5].seat = 2;
     active->players[1].allied[1] = 1;
+    active->players[1].block_after_allied[1] = 1;
     active->plant_visit = true;
     active->choose = 21;
     order = {};
@@ -2086,6 +2088,7 @@ void check_seek() {
     active->units[5].flags = k_alive;
     active->units[5].seat = 2;
     active->players[1].allied[1] = 1;
+    active->players[1].block_after_allied[1] = 1;
     active->plant_visit = true;
     active->choose = 0;
     order = {};
@@ -2105,6 +2108,7 @@ void check_seek() {
     active->units[5].flags = k_alive;
     active->units[5].seat = 2;
     active->players[1].allied[1] = 1;
+    active->players[1].block_after_allied[1] = 1;
     active->plant_visit = true;
     active->choose = 21;
     active->zero_script = true;
@@ -2228,6 +2232,7 @@ void check_stops() {
         sim_order_vtol_unload(craft(), order, 16, *game, state, store, active->hooks);
     });
     active->players[1].allied[1] = 1;
+    active->players[1].block_after_allied[1] = 1;
     GroundSearch search{craft(), store, active->hooks};
     store.visit_capacity = 1;
     sim_push_ground_unit(search, cargo_unit());
@@ -2238,6 +2243,7 @@ void check_stops() {
     oa::test::expect_abort([&] { sim_push_ground_unit(search, cargo_unit()); });
     active->players[0].index = 10;
     active->players[1].allied[10] = 1;
+    active->players[1].block_after_allied[10] = 1;
     sim_push_ground_unit(search, cargo_unit());
     OA_CHECK(store.visit_count == 1);
 }
@@ -2251,6 +2257,7 @@ void check_visitor() {
         candidate.flags = row.candidate_flags;
         active->players[0].index = row.seat_index;
         active->players[1].allied[2] = row.other_ally;
+        active->players[1].block_after_allied[2] = row.other_ally;
         active->ground_def.trait_flags = row.kind_traits;
         auto store = open_store();
         const bool self = row.visitor_excluded.buffer == ground_candidate;
@@ -2425,6 +2432,7 @@ void replay(const Case& row, const Change* changes, const Call* calls, Routine r
     if (w.plant_visit) {
         w.visitor_unit = &w.units[3];
         w.players[1].allied[1] = 1;
+        w.players[1].block_after_allied[1] = 1;
     }
     KingdomsOrder order{};
     order.state = row.order_state;

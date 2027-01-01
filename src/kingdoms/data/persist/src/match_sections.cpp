@@ -84,6 +84,8 @@ constexpr int32_t individual_mission = 1;
 constexpr int32_t named_mission = 2;
 constexpr uint8_t named_controller = 2;
 constexpr int32_t default_team = 4;
+constexpr uint8_t seat_status_computer = 2; ///< a computer player this machine plays
+constexpr uint8_t seat_status_remote = 3;   ///< a player of another machine
 constexpr float initial_pool_cap = 1.0f;
 constexpr uint32_t clock_bytes =
     offsetof(KingdomsGame, mission_end) - offsetof(KingdomsGame, last_clock);
@@ -112,6 +114,27 @@ uint8_t find_saved_side(const KingdomsGame& game, const char* name) {
 }
 
 /// Resolves the mission's rules for player names and teams.
+/// Marks each loaded seat's second alliance row, which the save does not
+/// keep: a seat counts as allied back when the other seat's saved row allies
+/// it, and at once for a computer seat, which allies back, or a remote seat,
+/// whose own row this machine did not keep.
+///
+/// @param[in,out] game match whose seats' first rows are loaded
+void mark_returned_alliances(KingdomsGame& game) {
+    auto& players = game.players;
+    for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+        auto& player = players[seat];
+        for (int other = 0; other < OA_KINGDOMS_PLAYER_COUNT; ++other) {
+            const auto& them = players[other];
+            const bool returns =
+                them.status == seat_status_computer || them.status == seat_status_remote;
+            const bool returned =
+                other == seat || them.allied[seat] != 0 || (returns && player.allied[other] != 0);
+            player.block_after_allied[other] = returned ? 1 : 0;
+        }
+    }
+}
+
 int32_t score_mission_kind(const KingdomsGame& game, const PlayerScoreHooks& hooks) {
     if (!hooks.mission_kind)
         not_implemented("mission_kind");
@@ -159,6 +182,7 @@ void save_read_player_scores(KingdomsGame& game, sb::Bank& bank, const PlayerSco
     sb::bank_blob_read(&bank, clock.data(), clock_bytes);
     game.pause_bit = static_cast<uint16_t>(game.pause_bit & ~OA_KINGDOMS_PAUSE_BIT);
 
+    bool without_teams = false;
     for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
         auto& player = game.players[seat];
         if (!open_player_account(bank, seat)) {
@@ -193,7 +217,8 @@ void save_read_player_scores(KingdomsGame& game, sb::Bank& bank, const PlayerSco
         const auto sharing = static_cast<uint32_t>(sb::bank_get_int(&bank, "AutoShareMana", 0));
         for (size_t other = 0; other < std::size(player.share_with); ++other)
             player.share_with[other] = (sharing >> other) & 1u;
-        if (score_mission_kind(game, hooks) != individual_mission) {
+        without_teams = score_mission_kind(game, hooks) == individual_mission;
+        if (!without_teams) {
             if (!hooks.set_team)
                 not_implemented("set_team");
             hooks.set_team(
@@ -203,6 +228,8 @@ void save_read_player_scores(KingdomsGame& game, sb::Bank& bank, const PlayerSco
             );
         }
     }
+    if (without_teams)
+        mark_returned_alliances(game);
 }
 
 void save_write_player_scores(

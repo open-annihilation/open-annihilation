@@ -67,6 +67,9 @@
 /* Bits of Unit.state_flags. */
 #define OA_UNIT_STATE_ACTIVE 0x01u /* Activate script state; radar, sonar and jammers run */
 #define OA_UNIT_STATE_CLOAKED 0x04u
+/* A metal maker its player left on that rests while the metal store is full
+   (economy.metal-maker-auto-stop); never set while the rule is off. */
+#define OA_UNIT_STATE_RESTING 0x80u
 
 /* Bits of Unit.build_flags, which unit scripts read and write. */
 #define OA_UNIT_BUILD_IN_BUILD_STANCE 0x01u

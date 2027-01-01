@@ -10,13 +10,15 @@
     tools/bench/suite_result.py --metrics fps,frame_p99_ms --runs RESULT.json
     tools/bench/suite_result.py --matrix [--labels A,B,...] RESULT.json RESULT.json ...
 
-`open-annihilation --benchmark-suite quick|full|SCENE,... --benchmark-out FILE`
+`open-annihilation --benchmark-suite quick|battle|full|SCENE,... --benchmark-out FILE`
 writes the file (docs/command-line.md#--benchmark-suite). One file prints the machine, the
 engine and a Markdown table of each scene's medians, with the spread of its
 runs; with --runs, each run's numbers too. Two files print each scene both
 have side by side, and the change from the first to the second: for a rate
 (fps, low1_fps, ticks_per_second) higher is better, for a time lower is
-better. --check only checks that every file is a well-formed result of
+better. It says so when the two were not played alike: one offscreen, at
+another window size, on another machine, or while the machine was busy. A file with battle scenes prints them a second time with
+each camera's renderers side by side. --check only checks that every file is a well-formed result of
 schema 1 and prints nothing else; any other run checks the same first.
 --matrix takes any number of files, one a machine, and prints one table: a
 row for each machine with its processor, cores, memory, graphics card and
@@ -38,6 +40,10 @@ KIND = "open-annihilation-benchmark-suite"
 # The metrics a table shows unless --metrics names others, by kind of scene.
 DRAWN = ("fps_min", "fps", "fps_max", "low1_fps", "frame_p50_ms", "frame_p99_ms", "work_p50_ms",
          "draw_p50_ms", "tick_ms")
+# The metrics that set a battle's renderers side by side, unless --metrics names others.
+RENDERERS = ("fps", "low1_fps", "frame_p50_ms", "frame_p99_ms", "work_p50_ms", "sim_mean_ms",
+             "draw_p50_ms", "present_p50_ms", "upload_mb", "readback_mb", "battle_shots",
+             "battle_damage", "battle_deaths")
 TICKS = ("tick_p50_ms", "tick_p99_ms", "over_budget_ticks", "ticks_per_second")
 # Metrics where a larger number is better.
 RATES = {"fps", "fps_min", "fps_max", "low1_fps", "ticks_per_second"}
@@ -145,8 +151,9 @@ def describe(result, label=""):
     if graphics:
         print(f"{' ' * len(label)}graphics: {graphics.get('adapter', '-')} "
               f"({graphics.get('driver', '-')}), {graphics.get('output', '-')} at "
-              f"{graphics.get('refresh', '-')} Hz; suite {result['suite']}, "
-              f"{result['runs']} run(s) a scene{', a check' if result['check'] else ''}; "
+              f"{graphics.get('refresh', '-')} Hz; {result.get('game', 'totala')} suite {result['suite']}, "
+              f"{result['runs']} run(s) a scene{', a check' if result['check'] else ''}"
+              f"{', offscreen' if result.get('offscreen') else ''}; "
               f"{result['started']} to {result['finished'] or '(unfinished)'}")
 
 
@@ -188,6 +195,53 @@ def table(result, names, runs):
                     print(f"| ticks {segment['from_tick']}–{segment['to_tick']} | | " +
                           " | ".join(shown(segment["metrics"].get(metric)) for metric in chosen)
                           + " |")
+
+
+def renderers(result, names):
+    """Prints each battle camera's renderers side by side, the first as the
+    measure of the others."""
+    cameras = {}
+    for scene in result["scenes"]:
+        renderer = scene.get("renderer", "")
+        if scene["kind"] == "battle" and renderer and scene["measured"]:
+            camera = scene["name"].removesuffix("-" + renderer)
+            cameras.setdefault(camera, []).append((renderer, scene["median"]))
+    for camera, played in cameras.items():
+        print()
+        print(f"| {camera} | " + " | ".join(renderer for renderer, _ in played) + " |")
+        print("|---|" + "---|" * len(played))
+        for metric in names or RENDERERS:
+            values = [median.get(metric) for _, median in played]
+            if all(value is None for value in values):
+                continue
+            cells = []
+            for index, value in enumerate(values):
+                cell = shown(value)
+                if metric == "fps" and index and value is not None and values[0]:
+                    cell += f" ({value / values[0]:.2f}x)"
+                cells.append(cell)
+            print(f"| {metric} | " + " | ".join(cells) + " |")
+
+
+def unlike(before, after):
+    """Says what makes two results' numbers no measure of their builds."""
+    if before.get("game", "totala") != after.get("game", "totala"):
+        raise Refused("the two files played different games")
+    for name, words in (("offscreen", "was presented offscreen"), ("check", "was a check")):
+        if before.get(name, False) != after.get(name, False):
+            print(f"Only the {'first' if before.get(name, False) else 'second'} {words}, so "
+                  f"their times do not compare.")
+    sizes = [result["settings"].get("resolution", "-") for result in (before, after)]
+    if sizes[0] != sizes[1]:
+        print(f"The files were played at {sizes[0]} and {sizes[1]}, so their times do not compare.")
+    if before["machine"] != after["machine"]:
+        print("The files come from different machines or systems.")
+    for label, result in (("first", before), ("second", after)):
+        busy = [scene["name"] for scene in result["scenes"]
+                if any(run["preflight"]["checked"] and not run["preflight"]["quiet"]
+                       for run in scene["runs"])]
+        if busy:
+            print(f"The {label}'s machine was busy for {', '.join(busy)}.")
 
 
 def compare(before, after, names):
@@ -308,9 +362,15 @@ def main():
     elif len(results) == 1:
         describe(results[0])
         table(results[0], names, arguments.runs)
+        renderers(results[0], names)
     else:
         describe(results[0], "before: ")
         describe(results[1], "after:  ")
+        try:
+            unlike(results[0], results[1])
+        except Refused as error:
+            print(f"suite_result: {error}", file=sys.stderr)
+            return 2
         compare(results[0], results[1], names)
     return 0
 

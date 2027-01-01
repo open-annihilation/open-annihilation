@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 
@@ -500,7 +501,7 @@ int32_t builder_rival_limit(const KingdomsPlayer& viewer, const KingdomsGame& ga
         if (player.index > k_skipped_seat_index) {
             invalid("alliance seat index");
         }
-        if (viewer.allied[player.index] != 0) {
+        if (seat_counts_ally(viewer, player.index)) {
             continue;
         }
         const int32_t limit = static_cast<int32_t>(player.unit_limit);

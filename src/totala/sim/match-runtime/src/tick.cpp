@@ -981,8 +981,12 @@ void Match::advance_path_search() {
 
 void Match::toggle_activation(uint16_t index, uint8_t mask) {
     auto& slot = slots_.at(index);
-    const bool turned_on = (slot.record.state_flags & mask) == 0;
-    set_activation(slot, mask, turned_on);
+    const bool rests = mask == OA_UNIT_STATE_ACTIVE && metal_maker_resting(index);
+    const bool turned_on = !rests && (slot.record.state_flags & mask) == 0;
+    if (mask == OA_UNIT_STATE_ACTIVE)
+        switch_unit(slot, turned_on);
+    else
+        set_activation(slot, mask, turned_on);
     report_activation(index, turned_on);
 }
 

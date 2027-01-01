@@ -376,6 +376,7 @@ void TickHost::kill_unit(oa::Unit& record, uint8_t kind) {
     auto& s = slot(u);
     // A dead factory keeps neither repeat nor pause. The slot may be used again.
     match.clear_factory_controls(s.unit_index);
+    match.clear_metal_maker(s.unit_index);
     if (!(u.flags & live_unit_flag))
         return;
     const bool commander = side_commander(match.state(), s.record);

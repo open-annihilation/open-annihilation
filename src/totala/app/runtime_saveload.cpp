@@ -968,7 +968,9 @@ persist::SaveHooks Runtime::SaveLoadState::make_hooks(Bindings* bindings) {
         const auto loaded = oa::sim::map_runtime::find_or_load_feature(
             runtime.feature_table_, b->state->feature_documents, name, &host
         );
-        runtime.match_->adopt_feature_defs(runtime.feature_table_.defs);
+        runtime.match_->adopt_feature_defs(
+            runtime.feature_table_.defs, runtime.feature_table_.height_high
+        );
         if (!loaded.ok()) {
             std::cerr << "saved feature '" << name << "': " << loaded.error->message << '\n';
             ++b->state->restore_failures;
@@ -986,7 +988,9 @@ persist::SaveHooks Runtime::SaveLoadState::make_hooks(Bindings* bindings) {
             std::cerr << "saved features: " << error->message << '\n';
             ++b->state->restore_failures;
         }
-        runtime.match_->adopt_feature_defs(runtime.feature_table_.defs);
+        runtime.match_->adopt_feature_defs(
+            runtime.feature_table_.defs, runtime.feature_table_.height_high
+        );
         b->state->feature_documents.clear();
     };
     hooks.place_feature = [](void* context,
@@ -1265,8 +1269,9 @@ oa::Unit* Runtime::restore_saved_unit(uint16_t id, persist::Bank* bank) {
         unit.sight_center_z = load_le16(record + r::sight_center_z);
         unit.footprint_x = static_cast<int16_t>(load_le16(record + r::footprint_x));
         unit.footprint_z = static_cast<int16_t>(load_le16(record + r::footprint_z));
-        unit.squad = static_cast<int32_t>(load_le32(record + r::squad));
-        match_->set_unit_squad(id, static_cast<uint32_t>(unit.squad));
+        // The new unit is in squad 0. The match moves it from that squad's list
+        // to the saved one's, and writes the number.
+        match_->set_unit_squad(id, load_le32(record + r::squad));
         unit.build_remaining = load_le_float(record + r::build_remaining);
         unit.damage_kind = record[r::damage_kind];
         unit.health_percent = record[r::health_percent];
@@ -2193,6 +2198,39 @@ void Runtime::give_saveload_orders() {
         );
 }
 
+void Runtime::give_saveload_groups() {
+    // The player's units in slot order fill groups 1 to 9 and "no group" in
+    // turn, so the save holds every number on units that walk, fly, build and
+    // are carried.
+    constexpr uint32_t group_numbers = 10;
+    uint32_t next = 1;
+    for (const auto& slot : match_->world().slots) {
+        if (slot.unit == nullptr || slot.record.type_index == 0 ||
+            (slot.record.flags & OA_UNIT_FLAG_LIVE) == 0 ||
+            slot.record.owner_index != match_local_player_)
+            continue;
+        match_->set_unit_squad(slot.unit_index, next);
+        next = (next + 1) % group_numbers;
+    }
+}
+
+void Runtime::print_saved_groups() const {
+    std::array<std::map<int32_t, uint32_t>, OA_PLAYER_COUNT> groups;
+    for (const auto& slot : match_->world().slots)
+        if (slot.unit != nullptr && slot.record.type_index != 0 &&
+            (slot.record.flags & OA_UNIT_FLAG_LIVE) != 0 && slot.record.owner_index < groups.size())
+            ++groups[slot.record.owner_index][slot.record.squad];
+    std::string line = "saveload: groups";
+    for (std::size_t player = 0; player < groups.size(); ++player)
+        for (const auto& [number, units] : groups[player]) {
+            const auto listed =
+                match_->squad_members(static_cast<uint8_t>(player), static_cast<uint32_t>(number));
+            line += ' ' + std::to_string(player) + '/' + std::to_string(number) + '=' +
+                    std::to_string(units) + ':' + std::to_string(listed.size());
+        }
+    std::printf("%s\n", line.c_str());
+}
+
 void Runtime::print_saved_orders() const {
     std::array<uint32_t, 256> counts{};
     uint32_t total = 0;
@@ -2428,6 +2466,8 @@ void Runtime::run_headless_saveload() {
             spawn_combat_armies(options_.combat_units);
         if (options_.give_orders)
             give_saveload_orders();
+        if (options_.give_orders && options_.save_after)
+            give_saveload_groups();
         if (!options_.stage_file.empty())
             apply_stage();
     }
@@ -2485,6 +2525,7 @@ void Runtime::run_headless_saveload() {
         live += slot.unit != nullptr && slot.record.type_index != 0 ? 1 : 0;
     print_saved_orders();
     print_saved_units();
+    print_saved_groups();
     print_saved_features();
     // The limit the match plays at, its setting as a save writes it, and the
     // run-wide limit a new skirmish would take.

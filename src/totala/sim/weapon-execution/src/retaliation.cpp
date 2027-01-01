@@ -140,8 +140,7 @@ retaliate(World& world, Unit& victim, Unit* attacker, const RetaliationHooks& ho
             (def->flags & (OA_UNIT_DEF_FLAG_HAS_WEAPONS | OA_UNIT_DEF_FLAG_KAMIKAZE)) != 0;
         const bool finished = victim.build_remaining == 0.0F;
         const bool allied = attacker_owner != nullptr && owner != nullptr &&
-                            attacker_owner->index < sizeof owner->alliance &&
-                            owner->alliance[attacker_owner->index] != 0;
+                            world_players_allied(&world, owner->index, attacker_owner->index);
         if (local && armed && finished && !allied) {
             bool has_head = false;
             const uint32_t head = head_flags(hooks, victim, &has_head);

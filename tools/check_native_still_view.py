@@ -11,7 +11,8 @@ pictures show the map's middle more than a screen pixel from where it was, or
 when the zoom never arrives.
 
 The Pass is wider than either window's battlefield, Canal Crossing is taller,
-and both are smaller than it when the whole map shows.
+and both are smaller than it when the whole map shows. Lava Highground's many
+tiles fill the room a tilted view has for them, and its zoom arrives too.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -43,6 +44,7 @@ def main(game, data):
     """Rest over every map in every window, twelve at once."""
     runs = [(name, window, look, held) for window in reversed(WINDOWS) for name in MAPS
             for look, held in LOOKS]
+    runs.append(("Lava Highground", WINDOWS[0], *LOOKS[0]))
     with ThreadPoolExecutor(max_workers=12) as pool:
         done = list(pool.map(lambda run: rest(game, data, *run), runs))
     for _, line in done:

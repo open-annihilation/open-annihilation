@@ -364,13 +364,13 @@ uint32_t TickHost::GroundMissions::be_carried() {
 
 uint32_t TickHost::GroundMissions::activate() {
     if (def().abilities & OA_UNIT_DEF_ABILITY_ON_OFFABLE)
-        host.match.set_activation(s, command::activation_state, true);
+        host.match.switch_unit(s, true);
     return ground::mission_done;
 }
 
 uint32_t TickHost::GroundMissions::deactivate() {
     if (def().abilities & OA_UNIT_DEF_ABILITY_ON_OFFABLE)
-        host.match.set_activation(s, command::activation_state, false);
+        host.match.switch_unit(s, false);
     return ground::mission_done;
 }
 

@@ -20,7 +20,7 @@ are independent and never enter this module.
 
 A profile that writes `setup.enhanced-mode: true` resolves to revision 1
 with `capacity` alone before match choices apply. The application's Enhanced
-Mode switch asks for Revision 1 explicitly for a new game; a save or
+Mode switch asks for the highest revision explicitly for a new game; a save or
 recording asks for the revision and features it holds.
 
 `resolve_profile` keeps existing settings, overrides and match choices,
@@ -71,8 +71,9 @@ Revision 1 holds seventeen features: `capacity`, `local_flow`,
 `occupancy_free_planning`, `steering_projection_reuse`,
 `exact_indexed_searches`, `wide_strike_recruits`, `paced_cohort_targets`,
 `dispatch_cohort_retention`, `counterflow_queue_escape`, `idle_goal_skip`
-and `static_interior_refresh_skip`. A new game with Enhanced Mode on plays
-it. The match stores a `Choice`: the revision and the feature set.
+and `static_interior_refresh_skip`. Revision 2 adds
+`metal_maker_auto_stop`. A new game with Enhanced Mode on plays the highest
+revision. The match stores a `Choice`: the revision and the feature set.
 `ai_strike_retarget` needs only `capacity`; the retarget table keeps its own
 count, so it does not need local flow.
 

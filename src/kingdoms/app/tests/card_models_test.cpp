@@ -199,6 +199,11 @@ struct Posed {
             const auto land = std::max<int32_t>(shot.sea, 0);
             hand_over(live->object.shadow, stand_x + shadow_east, (unit.pos_z >> 16) - (land >> 1));
         }
+        // What is being built and shows none of its body yet has no glow to draw.
+        KingdomsModelLayer unmade{};
+        painter.shimmer(unmade, 1);
+        painter.bind(unmade, 0, false);
+        OA_CHECK(!unmade.picture && !unmade.resource);
         painter.bounds(1);
         painter.layer(true, 1);
         painter.layer(false, 1);

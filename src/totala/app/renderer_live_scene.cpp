@@ -82,6 +82,9 @@ constexpr float fixed_scale = 65536.0F;
 constexpr float height_lift = 0.5F;
 /// Ceiling of the greatest TNT height projected into painted map rows.
 constexpr int32_t maximum_terrain_row_shift = 128;
+/// The least height a wall falls by whose face lends its art to the walls
+/// hidden from above (cliff_picture).
+constexpr int32_t minimum_cliff_drop = 4 * cell_edge;
 constexpr uint64_t hash_start = 14695981039346656037ULL;
 /// The multipliers and addend of the digest's rounds, odd numbers with
 /// their bits well spread (those of XXH64).
@@ -981,6 +984,7 @@ void begin_draw(Pass& pass, std::size_t draw) {
     list.draw_vertices = list.vertices.size();
     list.draw_translucent = list.translucent_vertices.size();
     list.draw_ranges = list.unit_ranges.size();
+    list.draw_checked = list.checked.size();
     mark_cards(list.cards);
 }
 
@@ -2051,12 +2055,16 @@ GroundPiece<Point> clip_ground_fixed(
     bool greater,
     bool elevation = false
 ) {
-    GroundPiece<Point> result{};
-    if (source.count == 0)
-        return result;
     const auto coordinate = [=](const Point& p) {
         return elevation ? p.height : horizontal ? p.x : p.y;
     };
+    // Most fragments lie wholly on the side that is kept, as they are.
+    const std::span corners(source.points.data(), source.count);
+    if (std::ranges::all_of(corners, [&](const Point& p) {
+            return greater ? coordinate(p) >= edge : coordinate(p) <= edge;
+        }))
+        return source;
+    GroundPiece<Point> result{};
     auto previous = source.points[source.count - 1];
     bool previous_inside = greater ? coordinate(previous) >= edge : coordinate(previous) <= edge;
     for (std::size_t index = 0; index < source.count; ++index) {
@@ -2137,6 +2145,19 @@ struct TerrainPlan {
     /// @return true when it may keep that square
     [[nodiscard]] bool keeps(uint64_t key, uint32_t edge) const {
         return exact && !holding ? edge == square(key) : edge >= least(key);
+    }
+
+    /// Tells whether a ground being drawn may take a tile as it is packed.
+    /// A moving camera's takes it at least as large as it packs a new one.
+    /// The view may have grown nearer since the tile was packed smaller, and
+    /// tiles like it, outgrowing their squares one after another, would each
+    /// have the whole ground drawn again in a frame of its own.
+    ///
+    /// @param key a tile key, as the terrain pass makes it
+    /// @param edge the edge of the square it is packed in
+    /// @return true when the ground may take it in that square
+    [[nodiscard]] bool takes(uint64_t key, uint32_t edge) const {
+        return keeps(key, edge) && (!holding || squares.empty() || edge >= packed(key));
     }
 };
 
@@ -2720,6 +2741,11 @@ constexpr float screen_ground_margin = 128;
 /// that ground while their pictures move no further (Scene::ground_vertices).
 constexpr float moving_ground_margin_share = 0.1F;
 
+/// The least of that margin drawn where the whole does not fit the frame's
+/// geometry budget (Scene::moving_margin_part); ground that leaves no room
+/// for this much is drawn no wider than the picture.
+constexpr float least_margin_part = 0.25F;
+
 /// Tells whether a box of ground lies wholly beyond the picture, more than
 /// margin pixels past one of its edges. Every triangle the terrain pass
 /// draws in the box lies inside it, so none of them would show. Without the
@@ -2958,15 +2984,50 @@ TerrainDemandKey terrain_demand_key(const Inputs& in, const TerrainCrop& crop) {
     };
 }
 
+/// Tells which tiles of one of the map's rows are black all over
+/// (wholly_black), where ground never mapped is black.
+///
+/// @param in the frame, whose mapping rule is on
+/// @param cells the fog of each of its sight cells (Scene::sight_fog)
+/// @param row the row of tiles
+/// @param[out] black a byte for each tile across: 1 for a black one
+void black_tiles(
+    const Inputs& in, std::span<const uint8_t> cells, uint32_t row, std::vector<uint8_t>& black
+) {
+    static_assert(tile_edge == present::world_renderer::fog_cell_pixels);
+    const std::size_t tiles = in.map->tile_width;
+    const auto width = static_cast<std::size_t>(std::max(in.sight.width, 0));
+    const auto height = static_cast<std::size_t>(std::max(in.sight.height, 0));
+    black.assign(tiles, 1);
+    if (width == 0 || row >= height)
+        return;
+    // A tile is black unless the fog shows some of it or of one beside it,
+    // and no ground is known past the sight's cells.
+    const std::size_t across = std::min(tiles, width);
+    for (std::size_t line = row - std::min(row, 1U); line < std::min<std::size_t>(row + 2, height);
+         ++line) {
+        const auto* fog = cells.data() + line * width;
+        constexpr auto unknown = static_cast<uint8_t>(Fog::black);
+        for (std::size_t column = 0; column < across; ++column)
+            black[column] &= static_cast<uint8_t>(fog[column] == unknown);
+        for (std::size_t column = 1; column < across; ++column)
+            black[column] &= static_cast<uint8_t>(fog[column - 1] == unknown);
+        for (std::size_t column = 0; column < std::min(across, width - 1); ++column)
+            black[column] &= static_cast<uint8_t>(fog[column + 1] == unknown);
+    }
+}
+
 /// Compares every owned height, tile and black-fog byte before a survey reuse.
 /// @param cache the retained survey and source bytes
 /// @param in the frame's current sources
+/// @param cells the fog of each of its sight cells (Scene::sight_fog)
 /// @param key the current scalar sources
 /// @param source_bytes the current source byte count
 /// @return true when the retained survey was measured from these exact sources
 bool terrain_demand_matches(
     const TerrainDemandCache& cache,
     const Inputs& in,
+    std::span<const uint8_t> cells,
     const TerrainDemandKey& key,
     std::size_t source_bytes
 ) {
@@ -2984,24 +3045,26 @@ bool terrain_demand_matches(
     const auto* black = cache.source.data() + heights + tile_bytes;
     if (!in.sight.mapping)
         return std::all_of(black, black + tiles, [](uint8_t value) { return value == 0; });
-    for (uint32_t row = 0; row < map.tile_height; ++row)
-        for (uint32_t column = 0; column < map.tile_width; ++column) {
-            const auto now = wholly_black(in.sight, column * tile_edge, row * tile_edge);
-            if (black[static_cast<std::size_t>(row) * map.tile_width + column] != uint8_t(now))
-                return false;
-        }
+    std::vector<uint8_t> now;
+    for (uint32_t row = 0; row < map.tile_height; ++row) {
+        black_tiles(in, cells, row, now);
+        if (!std::equal(now.begin(), now.end(), black + std::size_t{row} * map.tile_width))
+            return false;
+    }
     return true;
 }
 
 /// Retains one exact survey when its complete owned storage fits the limit.
 /// @param[in,out] cache the bounded survey storage
 /// @param in the frame's current sources
+/// @param cells the fog of each of its sight cells (Scene::sight_fog)
 /// @param key the scalar sources measured
 /// @param source_bytes the current source byte count
 /// @param demand the measured tile keys and depths
 void remember_terrain_demand(
     TerrainDemandCache& cache,
     const Inputs& in,
+    std::span<const uint8_t> cells,
     const TerrainDemandKey& key,
     std::size_t source_bytes,
     std::span<const TileDemand> demand
@@ -3029,11 +3092,13 @@ void remember_terrain_demand(
         auto* black = cache.source.data() + heights + tile_bytes;
         if (!in.sight.mapping)
             std::fill_n(black, tiles, uint8_t{0});
-        else
-            for (uint32_t row = 0; row < map.tile_height; ++row)
-                for (uint32_t column = 0; column < map.tile_width; ++column)
-                    black[static_cast<std::size_t>(row) * map.tile_width + column] =
-                        wholly_black(in.sight, column * tile_edge, row * tile_edge);
+        else {
+            std::vector<uint8_t> line;
+            for (uint32_t row = 0; row < map.tile_height; ++row) {
+                black_tiles(in, cells, row, line);
+                std::ranges::copy(line, black + std::size_t{row} * map.tile_width);
+            }
+        }
         cache.key = key;
         cache.valid = true;
     } catch (const std::bad_alloc&) {
@@ -3061,13 +3126,13 @@ terrain_demand(const Inputs& in, Scene& scene, uint64_t room, std::vector<TileDe
     const auto bytes = terrain_demand_source_bytes(*in.map);
     const auto key = terrain_demand_key(in, crop);
     auto& cache = scene.terrain_demand_cache;
-    if (bytes && terrain_demand_matches(cache, in, key, *bytes)) {
+    if (bytes && terrain_demand_matches(cache, in, scene.sight_fog, key, *bytes)) {
         ++scene.terrain_demand_hits;
         return cache.demand;
     }
     measured = measure_terrain_demand(in, room);
     if (bytes)
-        remember_terrain_demand(cache, in, key, *bytes, measured);
+        remember_terrain_demand(cache, in, scene.sight_fog, key, *bytes, measured);
     return measured;
 }
 
@@ -3116,16 +3181,104 @@ uint64_t planned_area(std::span<const TileDemand> demand, const TerrainPlan& pla
     return area;
 }
 
+/// The sight cells whose fog a ground drawn for a crop may read.
+struct FogReach {
+    int32_t left{};   ///< the first column
+    int32_t top{};    ///< the first row
+    int32_t right{};  ///< the column after the last
+    int32_t bottom{}; ///< the row after the last
+};
+
+/// Bounds the sight cells a ground reads the fog of (draw_ground_rows): those
+/// its painted points blend, as far above its rows as the greatest height
+/// lifts them, and those beside its tiles. The art of a bank is taken less
+/// than a tile from its painted point (bank_reach). One more square drawn
+/// far out and three tiles on every side leave room for both. Points past the
+/// grid read its last cells. The one tile a wall's art may be taken from
+/// (cliff_picture) can lie anywhere and is not counted.
+///
+/// @param source the ground's source, for its sight cells and its squares
+/// @param crop the crop it is drawn for
+/// @return the cells, none outside the grid
+FogReach fog_reach(const GroundSource& source, const std::array<int32_t, 4>& crop) {
+    constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
+    const int32_t beside = std::max(source.step, 1) * cell_edge + 3 * tile_edge + fog_edge;
+    const auto first = [&](int32_t place, int32_t cells) {
+        return std::clamp(std::max(place, 0) / fog_edge, 0, std::max(cells - 1, 0));
+    };
+    return {
+        first(crop[0] - beside, source.sight_width),
+        first(crop[1] - beside - maximum_terrain_row_shift, source.sight_height),
+        first(crop[2] + beside, source.sight_width) + 1,
+        first(crop[3] + beside, source.sight_height) + 1
+    };
+}
+
+/// What of a ground's source changed since the last frame.
+struct GroundChange {
+    bool ground{}; ///< what the last frame's ground reads (GroundSource::crop)
+    bool bands{};  ///< what the bands held read (DrawnBands::crop)
+};
+
+/// Makes the fog a ground is drawn from that of the frame's sight cells, and
+/// tells whether a ground drawn before would now be drawn otherwise. Fog that
+/// changes only where neither ground reads it leaves both as they were.
+///
+/// @param[in,out] source what the last frame's ground was drawn from, its
+///     sight cells already the frame's
+/// @param scene the frame's fog and the bands held
+/// @param picture_drawn the ground may show a wall's art (cliff_picture)
+/// @return what changed
+GroundChange note_ground_fog(GroundSource& source, const Scene& scene, bool picture_drawn) {
+    GroundChange changed;
+    const auto width = static_cast<std::size_t>(std::max(source.sight_width, 0));
+    if (source.fog.size() != scene.sight_fog.size()) {
+        source.fog = scene.sight_fog;
+        return {true, true};
+    }
+    if (width == 0)
+        return changed;
+    const auto ground = fog_reach(source, source.crop);
+    const auto bands = fog_reach(source, scene.drawn_bands.crop);
+    const auto height = static_cast<int32_t>(source.fog.size() / width);
+    for (int32_t row = 0; row < height; ++row) {
+        auto* kept = source.fog.data() + static_cast<std::size_t>(row) * width;
+        const auto* now = scene.sight_fog.data() + static_cast<std::size_t>(row) * width;
+        if (std::memcmp(kept, now, width) == 0)
+            continue;
+        const auto differs = [&](const FogReach& reach) {
+            return row >= reach.top && row < reach.bottom &&
+                   std::memcmp(
+                       kept + reach.left,
+                       now + reach.left,
+                       static_cast<std::size_t>(reach.right - reach.left)
+                   ) != 0;
+        };
+        changed.ground = changed.ground || differs(ground);
+        changed.bands = changed.bands || differs(bands);
+        // Only whether a cell is black decides the picture of the walls.
+        constexpr auto black = static_cast<uint8_t>(Fog::black);
+        if (picture_drawn && !(changed.ground && changed.bands) &&
+            !std::equal(kept, kept + width, now, [](uint8_t a, uint8_t b) {
+                return (a == black) == (b == black);
+            }))
+            changed = {true, true};
+        std::memcpy(kept, now, width);
+    }
+    return changed;
+}
+
 /// Makes source what the frame's ground is drawn from (GroundSource), but
 /// for the crop and the picture, which the terrain pass notes when it draws
 /// the ground (ground_covers).
 ///
 /// @param[in,out] source what the last frame's ground was drawn from
 /// @param in the frame
-/// @param scene the atlas
+/// @param scene the atlas, the frame's fog and the bands held
 /// @param step the height cells a side of each drawn square of ground
-/// @return true when it was already so
-bool note_ground_source(GroundSource& source, const Inputs& in, const Scene& scene, int32_t step) {
+/// @return what changed of what the grounds drawn before read
+GroundChange
+note_ground_source(GroundSource& source, const Inputs& in, const Scene& scene, int32_t step) {
     const auto& map = *in.map;
     bool same = true;
     const auto note = [&same](auto& kept, const auto& now) {
@@ -3185,24 +3338,11 @@ bool note_ground_source(GroundSource& source, const Inputs& in, const Scene& sce
             std::array<uint64_t, 3>{control.older_unit, control.vector_unit, control.arm_unit}
         );
     }
-    constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
-    const auto sight_cells = static_cast<std::size_t>(std::max(in.sight.width, 0)) *
-                             static_cast<std::size_t>(std::max(in.sight.height, 0));
-    if (source.fog.size() != sight_cells) {
-        source.fog.assign(sight_cells, std::numeric_limits<uint8_t>::max());
-        same = false;
-    }
-    for (int32_t row = 0; row < in.sight.height; ++row)
-        for (int32_t column = 0; column < in.sight.width; ++column) {
-            const auto fog =
-                static_cast<uint8_t>(fog_at(in.sight, column * fog_edge, row * fog_edge));
-            auto& kept = source.fog[static_cast<std::size_t>(row) * in.sight.width + column];
-            if (kept != fog) {
-                kept = fog;
-                same = false;
-            }
-        }
-    return same;
+    const bool picture_drawn =
+        step == 1 && source.highest - source.lowest >= minimum_cliff_drop &&
+        (hidden_faces(in.clip_projection) || hidden_faces(source.clip_projection));
+    const auto fog = note_ground_fog(source, scene, picture_drawn);
+    return {!same || fog.ground, !same || fog.bands};
 }
 
 /// The furthest, in a picture's pixels, that any ground the picture shows
@@ -3424,11 +3564,10 @@ bool ground_tiles_hold(const Inputs& in, const Scene& scene, const TerrainPlan& 
 /// peaks. Only explored artwork may be reused.
 std::optional<std::array<int32_t, 2>>
 cliff_picture(const GroundSource& source, const FogCells& fog) {
-    constexpr int32_t minimum_drop = 4 * cell_edge;
     if (!hidden_faces(source.clip_projection) || source.step != 1 ||
-        source.highest - source.lowest < minimum_drop)
+        source.highest - source.lowest < minimum_cliff_drop)
         return {};
-    int32_t best = minimum_drop - 1;
+    int32_t best = minimum_cliff_drop - 1;
     std::optional<std::array<int32_t, 2>> result;
     constexpr int32_t span = tile_cells;
     const auto width = static_cast<int32_t>(source.map_width);
@@ -3854,10 +3993,16 @@ void draw_ground_tiles(const GroundSource& source, const GroundPolygon& face, Em
     }
     for (int32_t ty = first_y; ty < last_y; ty += tile_edge)
         for (int32_t tx = first_x; tx < last_x; tx += tile_edge) {
-            auto clipped = clip_ground_fixed(face, true, float(tx), true);
-            clipped = clip_ground_fixed(clipped, true, float(tx + tile_edge), false);
-            clipped = clip_ground_fixed(clipped, false, float(ty), true);
-            clipped = clip_ground_fixed(clipped, false, float(ty + tile_edge), false);
+            // Only the tile's edges that the face crosses cut it.
+            auto clipped = face;
+            if (min_x < float(tx))
+                clipped = clip_ground_fixed(clipped, true, float(tx), true);
+            if (max_x > float(tx + tile_edge))
+                clipped = clip_ground_fixed(clipped, true, float(tx + tile_edge), false);
+            if (min_y < float(ty))
+                clipped = clip_ground_fixed(clipped, false, float(ty), true);
+            if (max_y > float(ty + tile_edge))
+                clipped = clip_ground_fixed(clipped, false, float(ty + tile_edge), false);
             emit_tile(clipped, tx, ty);
         }
 }
@@ -3983,6 +4128,50 @@ void place_in_square(
     vertex.terrain_size = static_cast<float>(rect.width / 2);
 }
 
+/// What bank_reach found for the corners of the ground's cells. Every corner
+/// is one of several triangles, in two rows of cells, and has the same reach
+/// in each.
+class BankReaches {
+  public:
+
+    /// Gives a point its bank's reach, as bank_reach does.
+    ///
+    /// @param source the ground
+    /// @param[in,out] point the point, with its place, height and no reach
+    /// @param z its place down the map
+    void reach(const GroundSource& source, GroundPoint& point, float z) {
+        if (kept_.empty())
+            kept_.resize(places);
+        constexpr uint32_t row_places = 1283; // spreads the rows, and is odd
+        const auto column = static_cast<uint32_t>(static_cast<int32_t>(point.x)) / half_cell;
+        const auto row = static_cast<uint32_t>(static_cast<int32_t>(z)) / half_cell;
+        Kept& kept = kept_[(column + row * row_places) % places];
+        if (!kept.held || kept.x != point.x || kept.z != z || kept.point.y != point.y ||
+            kept.point.height != point.height) {
+            kept = {point.x, z, point, true};
+            bank_reach(source, kept.point, z);
+        }
+        point.row_shift = kept.point.row_shift;
+        point.bank_offset = kept.point.bank_offset;
+        point.fine_shift = kept.point.fine_shift;
+        point.column_shift = kept.point.column_shift;
+    }
+
+  private:
+
+    static constexpr uint32_t places = 4096;
+    static constexpr uint32_t half_cell = cell_edge / 2;
+
+    struct Kept {
+        float x{};
+        float z{};
+        GroundPoint point{}; ///< the point with its reach
+        bool held{};
+    };
+
+    std::vector<Kept> kept_;
+};
+
 /// Emits a ground's terrain cells from its first painted row to before its
 /// end, with tile UVs and a separate fog material per cell, as the rows of
 /// the whole crop are drawn one after another: rows of whole tiles, or of
@@ -4055,6 +4244,7 @@ void draw_ground_rows(
     const float bottom_rim = turned && end >= painted_end - border
                                  ? rim_height(source.heights.size() - source.map_width)
                                  : 0;
+    BankReaches reaches;
     const auto emit = [&](std::span<const Vertex> polygon_corners, bool extension = false) {
         for (std::size_t corner = 1; corner + 1 < polygon_corners.size(); ++corner) {
             const std::array vertices{
@@ -4081,7 +4271,7 @@ void draw_ground_rows(
                 // the map boundary or continues onto the rim.
                 if (backs && !extension && !draw.cliff && source.step == 1 &&
                     point.y >= cell_edge && point.y <= painted_end - cell_edge) {
-                    bank_reach(source, point, v.z);
+                    reaches.reach(source, point, v.z);
                     bank |= point.row_shift > 0 || point.fine_shift > 0 || point.bank_offset != 0 ||
                             point.column_shift > 0;
                 }
@@ -4511,7 +4701,7 @@ class PackingTiles {
         auto& scene = scene_;
         auto cached = scene.terrain_materials.find(key);
         if (cached == scene.terrain_materials.end() ||
-            !plan_.keeps(key, cached->second.rectangle.width) ||
+            !plan_.takes(key, cached->second.rectangle.width) ||
             std::memcmp(cached->second.pixels.data(), pixels.data(), pixels.size()) != 0) {
             // The square it leaves is given back: nothing this pass has
             // drawn samples it, and the kept ground is drawn again.
@@ -4732,7 +4922,7 @@ AtlasRect pack_ground_tile(
     const auto fog = static_cast<Fog>(key % 3);
     auto cached = scene.terrain_materials.find(key);
     if (cached == scene.terrain_materials.end() ||
-        !plan.keeps(key, cached->second.rectangle.width) ||
+        !plan.takes(key, cached->second.rectangle.width) ||
         std::memcmp(cached->second.pixels.data(), pixels.data(), pixels.size()) != 0) {
         if (cached != scene.terrain_materials.end() && !scene.ground_kept) {
             give_back_terrain_square(scene, cached->second.rectangle);
@@ -5260,7 +5450,7 @@ void pack_ground_ahead(const Inputs& in, Scene& scene, const TerrainPlan& plan) 
                 const uint64_t key = ahead.order[ahead.tiles_packed];
                 const auto cached = scene.terrain_materials.find(key);
                 if (cached != scene.terrain_materials.end()) {
-                    if (plan.keeps(key, cached->second.rectangle.width) &&
+                    if (plan.takes(key, cached->second.rectangle.width) &&
                         art_holds(in, key, cached->second)) {
                         ++ahead.tiles_packed;
                         continue;
@@ -5471,13 +5661,15 @@ bool terrain(
         read_ground_tones(in, scene.ground_tones);
     auto& source = scene.ground_source;
     const auto crop = terrain_crop(in);
-    const bool same_source = note_ground_source(source, in, scene, step);
-    if (!same_source)
+    const auto change = note_ground_source(source, in, scene, step);
+    const bool same_source = !change.ground;
+    if (change.bands)
         scene.drawn_bands.held = false;
     const bool same_picture = ground_covers(source, in, crop, plan.holding);
     // A moving camera's ground reaches beyond the picture for the frames
     // after it.
-    const bool moving = plan.holding && widen && in.clip_width != 0 && in.clip_height != 0;
+    const bool moving = plan.holding && widen && scene.moving_margin_part != 0 &&
+                        in.clip_width != 0 && in.clip_height != 0;
     // The ground ahead is the kept ground's successor, drawn from the same.
     auto& ahead = scene.ground_ahead;
     if (ahead.active && (!moving || !drawn_alike(ahead.source, source)))
@@ -5540,7 +5732,7 @@ bool terrain(
     std::optional<TerrainCrop> widened;
     if (moving) {
         margin = static_cast<float>(std::max(in.clip_width, in.clip_height)) *
-                 moving_ground_margin_share;
+                 moving_ground_margin_share * scene.moving_margin_part;
         widened = widened_crop(in, margin);
     }
     if (!widened)
@@ -7227,12 +7419,12 @@ StandingAxes standing_axes(const std::array<float, 3>& view_direction) {
     return {right, up, toward};
 }
 
-/// Rejects the back of a model face, including opposite faces sharing one
-/// plane, from its corners' x, height and z.
+/// Finds the way a face of a model turns.
+///
+/// @param corners a face's corners, in the world
+/// @return its normal, of no set length, outward
 template <typename Corner>
-bool back_facing_corners(std::span<const Corner> corners, const std::array<float, 3>& view) {
-    if (view == std::array<float, 3>{})
-        return false;
+std::array<float, 3> corners_normal(std::span<const Corner> corners) {
     std::array<float, 3> normal{};
     for (std::size_t index = 0; index < corners.size(); ++index) {
         const auto& a = corners[index];
@@ -7241,8 +7433,33 @@ bool back_facing_corners(std::span<const Corner> corners, const std::array<float
         normal[1] += (a.z - b.z) * (a.x + b.x);
         normal[2] += (a.x - b.x) * (a.height + b.height);
     }
+    return normal;
+}
+
+/// Tells whether a face of a model turns its back to the camera.
+///
+/// @param normal the face's normal (corners_normal)
+/// @param view the camera's direction; all zero for none, which sees every face
+/// @return whether it does
+bool faces_away(const std::array<float, 3>& normal, const std::array<float, 3>& view) {
+    if (view == std::array<float, 3>{})
+        return false;
     // Source faces wind clockwise when seen from outside in world coordinates.
     return normal[0] * view[0] + normal[1] * view[1] + normal[2] * view[2] >= 0;
+}
+
+/// Compares two places in the atlas.
+///
+/// @return whether they are one
+bool same_rect(const AtlasRect& a, const AtlasRect& b) {
+    return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+}
+
+/// Rejects the back of a model face, including opposite faces sharing one
+/// plane, from its corners' x, height and z.
+template <typename Corner>
+bool back_facing_corners(std::span<const Corner> corners, const std::array<float, 3>& view) {
+    return faces_away(corners_normal(corners), view);
 }
 
 /// Rejects the back of a model face, including opposite faces sharing one plane.
@@ -10419,6 +10636,139 @@ class WornGlow {
     std::vector<Vertex> faces_{};
 };
 
+/// Finds the kept body of each standing lit model the frame draws, before
+/// the scene's passes run, so that each is touched by its own draw alone.
+/// One that moved, turned or changed its look starts again, and is kept once
+/// it has stood for a frame. Those no longer drawn are let go.
+///
+/// @param in the frame
+/// @param[in,out] scene the bodies (Scene::kept_bodies, Scene::kept_draws)
+void find_kept_bodies(const Inputs& in, Scene& scene) {
+    const auto& meshes = in.frame->meshes;
+    scene.kept_draws.assign(meshes.size(), nullptr);
+    const uint64_t frame = ++scene.kept_body_frame;
+    std::size_t held = 0;
+    for (const auto& [key, body] : scene.kept_bodies)
+        held += body.vertices.size();
+    const auto& policy = in.policy;
+    uint64_t look = mix_word(hash_start, scene.texture_width);
+    look = mix_word(look, scene.texture_height);
+    for (const float value : policy.light)
+        look = mix_word(look, std::bit_cast<uint32_t>(value));
+    look = mix_word(look, std::bit_cast<uint32_t>(policy.light_scale));
+    look = mix_word(look, static_cast<uint64_t>(policy.shading));
+    look = mix_word(look, static_cast<uint32_t>(policy.ambient));
+    look = mix_word(look, static_cast<uint32_t>(policy.zero_row));
+    look = mix_word(look, uint64_t{policy.texture_key} << 8U | policy.image_key);
+    look = mix_word(look, policy.textured_triangles);
+    look = mix_word(look, in.pack_faces_by_profile);
+    for (std::size_t index = 0; index < meshes.size(); ++index) {
+        const auto& mesh = meshes[index];
+        // What the camera, the build, the water or a glow changes is not kept.
+        if (!mesh.drawn || mesh.model == nullptr || mesh.model->owner.expired() || !mesh.lit ||
+            !(mesh.structure || mesh.scenery) || mesh.to_build != 0 || mesh.build || mesh.glow ||
+            mesh.cover != nullptr || mesh.silhouette || mesh.opacity || mesh.translucent)
+            continue;
+        const auto& colours = colours_of(scene, present::PictureUse::unit, mesh.colour_set);
+        uint64_t key = mix_word(hash_start, reinterpret_cast<uintptr_t>(mesh.model));
+        key = mix_word(key, mesh.id);
+        key = mix_word(key, static_cast<uint32_t>(mesh.position.x));
+        key = mix_word(key, static_cast<uint32_t>(mesh.position.y));
+        key = mix_word(key, static_cast<uint32_t>(mesh.position.z));
+        auto& body = scene.kept_bodies[key];
+        if (body.frame == frame)
+            continue;
+        uint64_t own_look = mix_word(look, colours.shade_source);
+        own_look = mix_word(own_look, colours.digest);
+        own_look = mix_word(
+            own_look,
+            uint64_t{mesh.layered} | uint64_t{mesh.image.deep} << 1U |
+                uint64_t{mesh.image.held} << 2U | uint64_t{mesh.still} << 3U |
+                uint64_t{mesh.piece_still} << 4U | uint64_t{mesh.team} << 8U
+        );
+        const auto pieces = present::scene::pieces_of(*in.frame, mesh);
+        bool same = !body.stale && body.model == mesh.model &&
+                    !body.owner.owner_before(mesh.model->owner) &&
+                    !mesh.model->owner.owner_before(body.owner) && body.look == own_look &&
+                    body.position.x == mesh.position.x && body.position.y == mesh.position.y &&
+                    body.position.z == mesh.position.z && body.pieces.size() == pieces.size();
+        std::size_t at = 0;
+        for (std::size_t piece = 0; same && piece < pieces.size(); ++piece) {
+            const auto& points = pieces[piece].points;
+            same = body.pieces[piece] ==
+                       KeptBody::Piece{
+                           pieces[piece].object,
+                           pieces[piece].flags,
+                           static_cast<uint32_t>(points.size())
+                       } &&
+                   std::ranges::equal(
+                       points,
+                       std::span(body.points).subspan(at, points.size()),
+                       [](const auto& a, const auto& b) {
+                           return a.x == b.x && a.y == b.y && a.z == b.z;
+                       }
+                   );
+            at += points.size();
+        }
+        if (!same) {
+            held -= body.vertices.size();
+            body.model = mesh.model;
+            body.owner = mesh.model->owner;
+            body.look = own_look;
+            body.position = mesh.position;
+            body.pieces.clear();
+            body.points.clear();
+            for (const auto& piece : pieces) {
+                body.pieces.push_back(
+                    {piece.object, piece.flags, static_cast<uint32_t>(piece.points.size())}
+                );
+                body.points.insert(body.points.end(), piece.points.begin(), piece.points.end());
+            }
+            body.faces.clear();
+            body.rows.clear();
+            body.vertices.clear();
+            body.faces_listed = 0;
+            body.stale = false;
+        }
+        body.stands = same;
+        body.records = held < kept_body_vertex_limit;
+        body.frame = frame;
+        scene.kept_draws[index] = body.stands ? &body : nullptr;
+    }
+    std::erase_if(scene.kept_bodies, [&](const auto& kept) { return kept.second.frame != frame; });
+    if (!in.models_on_card)
+        return;
+    // The faces cut since join the vertices the card keeps.
+    const auto unlist = [](KeptBody& body) {
+        body.faces_listed = 0;
+        for (auto& face : body.faces)
+            face.listed = renderer_live_gpu::CheckedVertices::sent;
+    };
+    std::size_t added = 0;
+    for (const auto& [key, body] : scene.kept_bodies)
+        added += body.vertices.size() - body.faces_listed;
+    if (scene.kept_vertices_revision == 0 ||
+        scene.kept_vertices.size() + added > kept_body_vertex_limit / 2 * 3) {
+        for (auto& [key, body] : scene.kept_bodies)
+            unlist(body);
+        scene.kept_vertices.clear();
+        scene.kept_vertices_revision = new_ground_revision();
+    }
+    for (auto& [key, body] : scene.kept_bodies) {
+        if (body.faces_listed == body.vertices.size())
+            continue;
+        for (auto& face : body.faces) {
+            if (!face.cut || face.listed != renderer_live_gpu::CheckedVertices::sent)
+                continue;
+            const auto from =
+                std::span(body.vertices).subspan(face.first_vertex, face.vertex_count);
+            face.listed = scene.kept_vertices.size();
+            scene.kept_vertices.insert(scene.kept_vertices.end(), from.begin(), from.end());
+        }
+        body.faces_listed = body.vertices.size();
+    }
+}
+
 /// Lists the animated model geometry, including owned GPU root recipes.
 ///
 /// @param in the frame
@@ -10607,6 +10957,8 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     );
             }
         };
+    // The rows the last face was cut into, for a body that keeps it.
+    std::vector<KeptBody::Row> cut_rows;
     // A textured face: each band drawn from its row's material.
     const auto shade_surface = [&](std::span<const Vertex> corners,
                                    const FacePicture& frame,
@@ -10615,11 +10967,12 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                                    bool keyed,
                                    auto emit) {
         // The face's rows' materials, each found once for the face.
+        cut_rows.clear();
         std::array<std::optional<AtlasRect>, renderer_model_shading::shade_rows> targets{};
         band_surface(corners, rows, [&](uint8_t row, std::span<Vertex> band) {
             auto& found = targets[row];
             if (!found)
-                found = shaded_texture(frame, row, keyed);
+                cut_rows.push_back({row, *(found = shaded_texture(frame, row, keyed))});
             const AtlasRect target = *found;
             for (auto& vertex : band) {
                 vertex.u += (float(target.x) - source.x) / pass.scene.texture_width;
@@ -10684,6 +11037,8 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             nanolathe_tints.push_back(in.team_glow != nullptr ? glow_tint(particle.color) : green);
         }
     }
+    uint32_t faces_copied = 0;
+    uint32_t faces_cut = 0;
     for (std::size_t draw_index = first; draw_index < last; ++draw_index) {
         // A nondrawn model changes only the retry snapshot. Keep the final
         // snapshot of this range; the next actual draw replaces earlier ones.
@@ -11179,6 +11534,47 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             }
         };
         const bool image = uses_model_image(drawn);
+        // The faces kept from the frames before, where the camera alone can
+        // have changed them: no light falls on them, and nothing cuts them.
+        KeptBody* kept =
+            draw_index < pass.scene.kept_draws.size() ? pass.scene.kept_draws[draw_index] : nullptr;
+        if (held_back || reflects || open_behind || ground_fog || !shade_ready || !image ||
+            !drawn.turned.empty())
+            kept = nullptr;
+        if (kept != nullptr && !nanolathe_lights.empty()) {
+            constexpr float none = std::numeric_limits<float>::infinity();
+            std::array low{none, none, none}, high{-none, -none, -none};
+            for (const auto& point : kept->points) {
+                const std::array at{
+                    x + point.x / fixed_scale, h + point.y / fixed_scale, z - point.z / fixed_scale
+                };
+                for (std::size_t axis = 0; axis < at.size(); ++axis) {
+                    low[axis] = std::min(low[axis], at[axis]);
+                    high[axis] = std::max(high[axis], at[axis]);
+                }
+            }
+            for (const auto& light : nanolathe_lights) {
+                float squared = 0;
+                for (std::size_t axis = 0; axis < light.size(); ++axis) {
+                    const float gap =
+                        std::max({0.0F, low[axis] - light[axis], light[axis] - high[axis]});
+                    squared += gap * gap;
+                }
+                if (squared < light_radius * light_radius)
+                    kept = nullptr;
+                if (kept == nullptr)
+                    break;
+            }
+        }
+        if (kept != nullptr && kept->brightness != brightness) {
+            for (auto& vertex : kept->vertices)
+                vertex.brightness = brightness;
+            kept->brightness = brightness;
+            kept->faces_listed = 0;
+            for (auto& face : kept->faces)
+                face.listed = renderer_live_gpu::CheckedVertices::sent;
+        }
+        std::size_t next_face = 0;
         std::optional<WornGlow> glow;
         if (mesh.glow && mesh.glow->pattern != nullptr)
             glow.emplace(in, pass, *mesh.glow, std::array{x, h, z}, brightness);
@@ -11203,10 +11599,69 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 drawn.unturned.empty()
                     ? points
                     : drawn.unturned[static_cast<std::size_t>(&piece - drawn.pieces.data())].points;
-            if (lit && !by_face)
-                present::gpu_world::vertex_normals(object, prepared, lit_points, normals);
+            bool normals_known = !lit || by_face;
 
             for (const auto& primitive : prepared.faces) {
+                const std::size_t face_index = next_face++;
+                if (kept != nullptr && face_index < kept->faces.size() &&
+                    kept->faces[face_index].faced) {
+                    const auto& face = kept->faces[face_index];
+                    const bool away = faces_away(face.normal, in.view_direction);
+                    const auto held_rows =
+                        std::span(kept->rows).subspan(face.first_row, face.row_count);
+                    if (away || face.cut) {
+                        // Its materials are asked for as when it is cut: one
+                        // facing away asks for its first corner's alone.
+                        bool there = true;
+                        if (face.textured) {
+                            const auto* frame =
+                                shown_picture(primitive, face.first_frame, mesh.team);
+                            there = frame != nullptr && frame->indices != nullptr;
+                            for (std::size_t row = 0;
+                                 there && row < (away ? std::size_t{1} : held_rows.size());
+                                 ++row)
+                                there = same_rect(
+                                    shaded_texture(*frame, held_rows[row].row, face.keyed),
+                                    held_rows[row].rect
+                                );
+                        } else {
+                            if (!white_material) {
+                                const std::array<uint8_t, 1> pixel{0};
+                                white_material =
+                                    material(pass, white_palette, 1, 1, pixel, {}, -1, Fog::seen);
+                            }
+                            there = same_rect(*white_material, held_rows.front().rect);
+                        }
+                        if (there) {
+                            if (away)
+                                continue;
+                            const auto from = std::span(kept->vertices)
+                                                  .subspan(face.first_vertex, face.vertex_count);
+                            auto& listed = listing(pass, from.size());
+                            constexpr auto sent = renderer_live_gpu::CheckedVertices::sent;
+                            auto* run = list.checked.size() > list.draw_checked
+                                            ? &list.checked.back()
+                                            : nullptr;
+                            if (run != nullptr &&
+                                run->first_vertex + run->vertex_count == listed.size() &&
+                                (run->kept_first == sent
+                                     ? face.listed == sent
+                                     : run->kept_first + run->vertex_count == face.listed))
+                                run->vertex_count += from.size();
+                            else
+                                list.checked.push_back({listed.size(), from.size(), face.listed});
+                            listed.insert(listed.end(), from.begin(), from.end());
+                            ++faces_copied;
+                            continue;
+                        }
+                        kept->stale = true;
+                        kept = nullptr;
+                    }
+                }
+                if (!normals_known) {
+                    present::gpu_world::vertex_normals(object, prepared, lit_points, normals);
+                    normals_known = true;
+                }
                 if (static_cast<int32_t>(primitive.primitive) == object.selection_primitive)
                     continue;
                 const auto& source = object.primitives.at(primitive.primitive);
@@ -11472,6 +11927,22 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     else
                         reflect_surface(corners);
                 }
+                const bool keeps = kept != nullptr && kept->records && !installed &&
+                                   (banded || split) && remaining == 0;
+                if (keeps) {
+                    if (kept->faces.size() <= face_index)
+                        kept->faces.resize(face_index + 1);
+                    auto& face = kept->faces[face_index];
+                    face = {};
+                    face.faced = true;
+                    face.textured = banded;
+                    face.first_frame = first_frame;
+                    face.keyed = keyed;
+                    face.normal = corners_normal(std::span<const Vertex>(corners));
+                    face.first_row = static_cast<uint32_t>(kept->rows.size());
+                    face.row_count = 1;
+                    kept->rows.push_back({static_cast<uint8_t>(banded ? shade_rows[0] : 0), rect});
+                }
                 if (remaining == 0 && back_facing(corners, in.view_direction)) {
                     if (!open_behind)
                         continue;
@@ -11518,7 +11989,9 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     else if (mesh.opacity)
                         vertex.opacity *= present::blend_strength(*mesh.opacity, in.blend_steps);
                 }
+                const std::size_t first_listed = list.vertices.size();
                 if (built > 0) {
+                    faces_cut += banded || split;
                     if (banded)
                         shade_surface(
                             corners, *texture_frame, rect, shade_rows, keyed, draw_surface
@@ -11527,6 +12000,26 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         split_surface(corners, shade_rows, draw_surface);
                     else
                         draw_surface(corners);
+                }
+                // One the card could not draw is not kept, and fails the frame.
+                if (keeps && renderer_live_gpu::drawable_vertices(
+                                 std::span(list.vertices).subspan(first_listed),
+                                 pass.scene.texture_width,
+                                 pass.scene.texture_height
+                             )) {
+                    auto& face = kept->faces[face_index];
+                    face.cut = true;
+                    if (banded) {
+                        kept->rows.insert(kept->rows.end(), cut_rows.begin(), cut_rows.end());
+                        face.row_count += static_cast<uint32_t>(cut_rows.size());
+                    }
+                    face.first_vertex = static_cast<uint32_t>(kept->vertices.size());
+                    face.vertex_count = static_cast<uint32_t>(list.vertices.size() - first_listed);
+                    kept->vertices.insert(
+                        kept->vertices.end(),
+                        list.vertices.begin() + static_cast<std::ptrdiff_t>(first_listed),
+                        list.vertices.end()
+                    );
                 }
                 if (remaining > 0)
                     nanoframe(
@@ -11578,6 +12071,8 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         if (!reflected_faces.empty())
             naval_reflection(in, pass, reflected_faces, reflection_budget);
     }
+    list.kept_faces_copied += faces_copied;
+    list.kept_faces_cut += faces_cut;
 }
 
 /// Draws canonical 3DO shots and their child pieces at their presented simulation depth.
@@ -14672,6 +15167,10 @@ void clear_list(PassList& list, std::size_t end) {
     list.drawn = 0;
     list.nano_particles = 0;
     list.lines = 0;
+    list.kept_faces_copied = 0;
+    list.kept_faces_cut = 0;
+    list.checked.clear();
+    list.draw_checked = 0;
     list.body_lod_counts = {};
     list.stopped = end;
     list.draw_vertices = 0;
@@ -14897,6 +15396,7 @@ void run_beside(Scene& scene, PassList& list, std::size_t end, bool timing, Draw
         list.vertices.resize(list.draw_vertices);
         list.translucent_vertices.resize(list.draw_translucent);
         list.unit_ranges.resize(list.draw_ranges);
+        list.checked.resize(list.draw_checked);
         unmark_cards(list.cards);
     } catch (...) {
         list.failure = std::current_exception();
@@ -14994,6 +15494,8 @@ class PassTimes {
             bench_timers::add_nanoseconds(Stage::foundations, passes.ground[band].nanoseconds);
         bench_timers::add_nanoseconds(Stage::foundations, foundations + ground_listing);
         add(Stage::models, passes.models);
+        for (const auto& band : passes.model_bands)
+            add(Stage::models, band);
         for (const auto& band : passes.marker_bands)
             add(Stage::models, band);
         add(Stage::projectiles, passes.projectiles);
@@ -15328,18 +15830,18 @@ void trim_parallel_model_lists(const ParallelModelRange& range, bool release = f
         const bool bounded =
             !release && holds(list.vertices) && holds(list.unit_ranges) && holds(list.used) &&
             holds(list.translucent_vertices) && holds(list.translucent_ranges) &&
-            holds(list.cut_vertices) && holds(cards.instances) && holds(cards.positions) &&
-            holds(cards.root_prefix_points) && holds(cards.root_prefix_poses) &&
-            holds(cards.root_prefix_recipes) && holds(cards.root_prefix_ranges) &&
-            holds(cards.root_prefix_slots) && holds(cards.piece_records) &&
-            holds(cards.placements) && holds(cards.placement_slots) && holds(cards.piece_frames) &&
-            holds(cards.textures) && holds(cards.slot_states) && holds(cards.tables) &&
-            holds(cards.indices) && holds(cards.runs) && holds(cards.listings) &&
-            holds(cards.listed) && holds(cards.groups) && holds(cards.units) &&
-            holds(cards.markers) && holds(cards.marker_runs) && holds(cards.casts) &&
-            holds(cards.cast_types) && holds(cards.cast_listed) && holds(cards.cast_groups) &&
-            holds(cards.poses) && holds(cards.pose_points) && holds(cards.pose_slots) &&
-            holds(cards.recent_poses);
+            holds(list.cut_vertices) && holds(list.checked) && holds(cards.instances) &&
+            holds(cards.positions) && holds(cards.root_prefix_points) &&
+            holds(cards.root_prefix_poses) && holds(cards.root_prefix_recipes) &&
+            holds(cards.root_prefix_ranges) && holds(cards.root_prefix_slots) &&
+            holds(cards.piece_records) && holds(cards.placements) && holds(cards.placement_slots) &&
+            holds(cards.piece_frames) && holds(cards.textures) && holds(cards.slot_states) &&
+            holds(cards.tables) && holds(cards.indices) && holds(cards.runs) &&
+            holds(cards.listings) && holds(cards.listed) && holds(cards.groups) &&
+            holds(cards.units) && holds(cards.markers) && holds(cards.marker_runs) &&
+            holds(cards.casts) && holds(cards.cast_types) && holds(cards.cast_listed) &&
+            holds(cards.cast_groups) && holds(cards.poses) && holds(cards.pose_points) &&
+            holds(cards.pose_slots) && holds(cards.recent_poses);
         if (!bounded)
             list = {};
     }
@@ -15457,6 +15959,81 @@ bool models_with_parallel_range(
     }
 }
 
+/// The models' draws in one band of them, where the drawing threads list
+/// them at once.
+constexpr std::size_t model_band_draws = 24;
+
+/// Tells how many bands the models are listed in.
+///
+/// @param in the frame
+/// @param scene the frame, its units' detail planned, and where there is any
+///     to choose, chosen within the frame's budget
+/// @param marker_bands the bands the strategic markers are listed in beside them
+/// @return the bands; one where the models are listed one after another
+std::size_t count_model_bands(const Inputs& in, const Scene& scene, std::size_t marker_bands) {
+    const auto& meshes = in.frame->meshes;
+    // Markers among the models' own draws share one fan.
+    if (in.pool == nullptr || in.pool->threads() < 2 ||
+        (marker_bands == 0 && !in.frame->unit_markers.empty()) ||
+        (scene.unit_detail_active &&
+         std::ranges::any_of(scene.unit_detail, [](const auto& unit) { return unit.marker; })))
+        return 1;
+    // The reflections of what floats share one allowance, in the draws' order.
+    for (const auto& mesh : meshes)
+        if (mesh.drawn && mesh.floats)
+            return 1;
+    return std::clamp<std::size_t>(meshes.size() / model_band_draws, 1, most_joined_model_bands);
+}
+
+/// Joins the bands of the models to the first, in their order, the cards
+/// they draw on the card with them.
+///
+/// @param[in,out] passes the lists, each band's draws all listed
+/// @return false where the cards do not join, with no list changed
+bool join_model_bands(PassLists& passes) {
+    auto& models = passes.models;
+    auto& bands = passes.model_bands;
+    std::array<const ModelCards*, most_joined_model_bands> cards{};
+    std::array<std::size_t, most_joined_model_bands> bases{};
+    std::size_t vertices = models.vertices.size();
+    for (std::size_t band = 0; band < bands.size(); ++band) {
+        cards[band] = &bands[band].cards;
+        bases[band] = vertices;
+        vertices += bands[band].vertices.size();
+    }
+    if (!append_parallel_model_card_bands(
+            models.cards,
+            std::span<const ModelCards* const>(cards).first(bands.size()),
+            std::span<const std::size_t>(bases).first(bands.size())
+        ))
+        return false;
+    for (std::size_t band = 0; band < bands.size(); ++band) {
+        const auto& from = bands[band];
+        const auto append = [](auto& into, const auto& ranges, std::size_t base) {
+            for (auto range : ranges) {
+                range.first_vertex += base;
+                into.push_back(range);
+            }
+        };
+        append(models.unit_ranges, from.unit_ranges, bases[band]);
+        append(models.checked, from.checked, bases[band]);
+        const std::size_t held = models.translucent_vertices.size();
+        append(models.translucent_ranges, from.translucent_ranges, held);
+        append(models.shaded_ranges, from.shaded_ranges, held);
+        models.translucent_vertices.insert(
+            models.translucent_vertices.end(),
+            from.translucent_vertices.begin(),
+            from.translucent_vertices.end()
+        );
+        models.drawn += from.drawn;
+        models.nano_particles += from.nano_particles;
+        models.kept_faces_copied += from.kept_faces_copied;
+        models.kept_faces_cut += from.kept_faces_cut;
+        add_body_counts(models.body_lod_counts, from.body_lod_counts);
+    }
+    return true;
+}
+
 /// Builds what the frame draws after its terrain: the cards laid on the
 /// ground, the units' shadows, the foundations, the models, the
 /// projectiles, the standing cards and the particles, each pass listing
@@ -15496,6 +16073,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     verify_preplanned_omissions(in, scene.card_types);
     verify_geometry_shadow_metadata(in, scene.card_types);
     plan_unit_detail(in, scene);
+    find_kept_bodies(in, scene);
     // The ordinary model pass packs a missing marker material in its
     // original order. Only its already persistent rectangle may be read
     // concurrently, after detail planning has kept the full-model policy.
@@ -15539,6 +16117,17 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     for (auto& band : passes.marker_bands)
         clear_list(band, 0);
     const auto models_end = marker_bands != 0 ? draws.meshes.size() : model_draws;
+    // The detail of units is chosen once the other passes are in: only then
+    // are its models' bands counted.
+    std::size_t model_bands =
+        scene.unit_detail_active ? 1 : count_model_bands(in, scene, marker_bands);
+    const auto model_band_end = [&](std::size_t band) {
+        return band + 1 == model_bands ? models_end
+                                       : draws.meshes.size() * (band + 1) / model_bands;
+    };
+    passes.model_bands.resize(model_bands - 1);
+    for (auto& band : passes.model_bands)
+        clear_list(band, 0);
     for (auto* list :
          {&passes.shadow_packing,
           &passes.effect_packing,
@@ -15780,7 +16369,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
                : band == stop_band ? stop_shadow
                                    : 0;
     };
-    constexpr uint32_t first_shadow_band = 4;
+    constexpr uint32_t first_model_band = 4;
+    const auto first_shadow_band = static_cast<uint32_t>(first_model_band + model_bands - 1);
     // The cards standing up's first band runs second and the cards laid on
     // the ground's third; the rest of each after the particles.
     const auto pass_bands =
@@ -15831,6 +16421,16 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     const auto ahead_draw = ahead_bands ? ground_draw(ahead.source) : GroundDraw{ahead.source};
     const std::size_t first_ahead = ahead.bands_drawn;
     const auto marker_control = base::float_precision::save_float_control();
+    const auto list_model_band = [&](uint32_t band) {
+        auto& list = band == 0 ? passes.models : passes.model_bands[band - 1];
+        const std::size_t end = model_band_end(band);
+        const auto previous = base::float_precision::save_float_control();
+        base::float_precision::restore_float_control(marker_control);
+        run_beside(scene, list, end, timing, [&](Pass& pass) {
+            models(in, pass, band == 0 ? 0 : model_band_end(band - 1), end);
+        });
+        base::float_precision::restore_float_control(previous);
+    };
     platform::job_pool::run_bands(in.pool, bands, [&](uint32_t band) {
         if (band >= first_listing_band) {
             list_ground_band(band - first_listing_band + 1);
@@ -15857,9 +16457,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         } else if (band == 0) {
             if (scene.unit_detail_active)
                 return;
-            run_beside(scene, passes.models, models_end, timing, [&](Pass& pass) {
-                models(in, pass, 0, models_end);
-            });
+            list_model_band(0);
         } else if (band == 1 || band >= first_standing_band) {
             const std::size_t index = band == 1 ? 0 : band - first_standing_band + 1;
             const std::size_t end = card_band_end(index);
@@ -15879,6 +16477,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
             });
             if (plotted && !list.failure)
                 cut_list(plots, list, timing);
+        } else if (band < first_shadow_band) {
+            list_model_band(band - first_model_band + 1);
         } else if (band < first_shadow_band + shadow_bands) {
             const std::size_t index = band - first_shadow_band;
             auto& list = passes.shadows[index];
@@ -16002,12 +16602,27 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     }
     const std::size_t models_first = listed;
     const auto take_models = [&] {
-        take_list(
-            scene, passes.models, models_end, listed, timing, [&](Pass& pass, std::size_t from) {
-                models(in, pass, from, models_end);
-            }
-        );
-        listed += passes.models.cards.vertices;
+        const std::size_t models_listed = listed;
+        for (std::size_t band = 0; band < model_bands; ++band) {
+            auto& list = band == 0 ? passes.models : passes.model_bands[band - 1];
+            const std::size_t end = model_band_end(band);
+            take_list(scene, list, end, listed, timing, [&](Pass& pass, std::size_t from) {
+                models(in, pass, from, end);
+            });
+            listed += list.cards.vertices;
+        }
+        // Cards past what one list of them may hold are listed again one
+        // after another, as far as it goes.
+        if (!join_model_bands(passes)) {
+            scene.model_work_counts.fallback_frames = 1;
+            for (auto& band : passes.model_bands)
+                clear_list(band, 0);
+            clear_list(passes.models, models_end);
+            listed = models_listed;
+            Pass pass{scene, passes.models, true, listed};
+            models(in, pass, 0, models_end);
+            listed += passes.models.vertices.size() + passes.models.cards.vertices;
+        }
         if (marker_bands != 0)
             passes.used.push_back({marker_digest, 1, 1, MaterialUseKind::palette});
         for (std::size_t band = 0; band < marker_bands; ++band) {
@@ -16085,19 +16700,28 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
             listed + scene.detail_water.size() + draws.unit_markers.size() * marker_vertices
         );
         const auto parallel = prepare_parallel_models(in, scene, timing);
-        run_beside(scene, passes.models, model_draws, timing, [&](Pass& pass) {
-            // Worker packets have joined and the other passes' geometry has
-            // finalized the physical-body budget. Only this ordered Enhanced
-            // model pass may now pack serial gap materials on the atlas owner.
-            auto ordered = pass;
-            if (in.body_lod_enabled) {
-                ordered.packing = true;
-                ordered.listed_before = listed;
-            }
-            (void)models_with_parallel_range(in, ordered, model_draws, parallel);
-        });
-        passes.models.nanoseconds += parallel.nanoseconds;
-        trim_parallel_model_lists(parallel);
+        if (parallel.bands == 0)
+            model_bands = count_model_bands(in, scene, marker_bands);
+        if (model_bands > 1) {
+            passes.model_bands.resize(model_bands - 1);
+            platform::job_pool::run_bands(
+                in.pool, static_cast<uint32_t>(model_bands), list_model_band
+            );
+        } else {
+            run_beside(scene, passes.models, model_draws, timing, [&](Pass& pass) {
+                // Worker packets have joined and the other passes' geometry has
+                // finalized the physical-body budget. Only this ordered Enhanced
+                // model pass may now pack serial gap materials on the atlas owner.
+                auto ordered = pass;
+                if (in.body_lod_enabled) {
+                    ordered.packing = true;
+                    ordered.listed_before = listed;
+                }
+                (void)models_with_parallel_range(in, ordered, model_draws, parallel);
+            });
+            passes.models.nanoseconds += parallel.nanoseconds;
+            trim_parallel_model_lists(parallel);
+        }
         take_models();
     } else {
         // With no eligible units the existing pass schedule is unchanged.
@@ -16125,10 +16749,17 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         shadows += passes.shadows[band].drawn;
     }
     join(passes.models.vertices);
+    for (const auto& band : passes.model_bands)
+        join(band.vertices);
     auto& on_card = passes.models.cards;
     for (auto range : passes.models.unit_ranges) {
         range.first_vertex += models_first;
         scene.unit_ranges.push_back(range);
+    }
+    scene.checked.clear();
+    for (auto run : passes.models.checked) {
+        run.first_vertex += models_first;
+        scene.checked.push_back(run);
     }
     uint32_t markers_drawn{};
     for (const auto& band : passes.marker_bands) {
@@ -16173,6 +16804,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         add_body_counts(scene.body_lod_counts, band.body_lod_counts);
     scene.sprite_count = ground_cards + standing_cards;
     scene.particle_count = passes.particles.drawn;
+    scene.kept_faces_copied = passes.models.kept_faces_copied;
+    scene.kept_faces_cut = passes.models.kept_faces_cut;
     scene.nano_particle_count = passes.particles.nano_particles;
     scene.line_count = passes.particles.lines;
     times.joining += pass_clock(timing) - start;
@@ -16187,6 +16820,9 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
 /// @param[in,out] scene the frame and the ground ahead
 void card_ground(Scene& scene) {
     scene.card_ground = {scene.terrain_vertex_count, scene.ground_revision};
+    scene.card_ground.checked = scene.checked;
+    scene.card_ground.kept = scene.kept_vertices;
+    scene.card_ground.kept_revision = scene.kept_vertices_revision;
     auto& ahead = scene.ground_ahead;
     if (!ahead.active || !ahead.placed || !ahead.cut)
         return;
@@ -16758,7 +17394,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         scene.camera_projection = inputs.clip_projection;
         scene.camera_width = inputs.clip_width;
         scene.camera_height = inputs.clip_height;
-        const bool holding = inputs.tiles_hold_while_moving && scene.camera_settling_frames != 0;
+        bool holding = inputs.tiles_hold_while_moving && scene.camera_settling_frames != 0;
         // Once a moving camera has packed the atlas, it holds what no
         // settled camera's would until it is next emptied.
         scene.moving_packing = scene.moving_packing || holding;
@@ -16817,6 +17453,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                 starting_room = by_rows;
         }
         bench_timers::Span surveying(bench_timers::Stage::survey);
+        renderer_live_sight::read_fog_cells(inputs.sight, scene.sight_fog);
         std::vector<TileDemand> measured_demand;
         const auto demand = terrain_demand(inputs, scene, starting_room, measured_demand);
         // A view whose terrain last had to halve its room, surveying as many
@@ -16979,8 +17616,14 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                     water_surface(inputs, scene);
                     water_disturbances(inputs, scene);
                 }
-                if (scene.vertices.size() + scene.cards.vertices > maximum_vertices)
+                const std::size_t listed = scene.vertices.size() + scene.cards.vertices;
+                if (listed > maximum_vertices)
                     throw GeometryFull();
+                // A frame with a third of the budget to spare has room for
+                // the next wider margin.
+                if (scene.moving_margin_part != 1 && listed < maximum_vertices / 3 * 2)
+                    scene.moving_margin_part =
+                        std::max(scene.moving_margin_part * 2, least_margin_part);
                 // Every other material this frame draws was packed into the
                 // emptied atlas, so their area is what they need.
                 if (emptied) {
@@ -17019,6 +17662,10 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                 // The ground beyond a moving camera's picture goes first.
                 if (widen && scene.ground_source.picture_margin != 0) {
                     widen = false;
+                    // The frames after this one try less of it.
+                    scene.moving_margin_part = scene.moving_margin_part > least_margin_part
+                                                   ? scene.moving_margin_part / 2
+                                                   : 0;
                     scene.ground_kept = false;
                     continue;
                 }
@@ -17032,8 +17679,24 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                 step *= 2;
             } catch (const AtlasFull& full) {
                 scene.ground_ahead.active = false;
-                scene.moving_packing = holding;
                 bench_timers::count_atlas_emptied();
+                // What a moving camera packs beyond a settled one's, its
+                // wider ground and the squares it holds, goes before the
+                // ground's detail and the pictures' do: an emptied atlas
+                // that could not hold it packs this frame as a settled
+                // camera's, so that a view always fits moving if it fits at
+                // rest.
+                if (holding && emptied) {
+                    holding = false;
+                    widen = false;
+                    scene.moving_packing = false;
+                    attempt = 0;
+                    room = starting_room;
+                    plan = plan_terrain(demand, room, holding);
+                    empty_atlas(scene, inputs.pool);
+                    continue;
+                }
+                scene.moving_packing = holding;
                 // Rows kept for the frame's own materials are given up once
                 // before the ground's squares are cut. A picture that missed,
                 // or the ground itself where those rows were what left it

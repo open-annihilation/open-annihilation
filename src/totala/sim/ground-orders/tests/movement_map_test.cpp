@@ -3,8 +3,13 @@
 
 #include "oa/sim/ground_orders/movement_map.hpp"
 
+#include "oa/sim/movement_grid.hpp"
+
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <random>
+#include <span>
 #include <vector>
 
 using namespace oa::sim::ground_orders;
@@ -66,6 +71,47 @@ void test_open_map_keeps_interior_clear() {
     for (uint32_t i = 0; i < 7; ++i)
         expected[i] = expected[42 + i] = expected[i * 7] = expected[i * 7 + 6] = 1;
     CHECK(matches(map, expected));
+}
+
+// The map's build, which goes by whole rows, holds what the build that goes
+// cell by cell, down each column last, makes of the same plots: footprints of
+// one plot, of several and wider than the map, and one without columns.
+void test_rows_build_the_same_map() {
+    std::minstd_rand random(16);
+    constexpr uint32_t width = 37;
+    for (const uint32_t height : {16U, 53U})
+        for (const int16_t footprint :
+             {int16_t{0}, int16_t{1}, int16_t{2}, int16_t{5}, int16_t{60}}) {
+            auto sampler = clear_grid(width, height);
+            for (auto& cell : sampler.cells)
+                if (const auto draw = random() % 12; draw < 3)
+                    cell = static_cast<uint8_t>(draw);
+            std::vector<uint8_t> expected(sampler.cells.size());
+            const auto across = static_cast<uint32_t>(footprint);
+            const auto down = across + 1;
+            std::vector<uint8_t> line(
+                oa::sim::movement_grid::line_size(width, height, across, down)
+            );
+            const auto place = [&](uint32_t x, uint32_t z) { return std::size_t{z} * width + x; };
+            oa::sim::movement_grid::rebuild(
+                width,
+                height,
+                across,
+                down,
+                3,
+                1,
+                line,
+                [&](uint32_t x, uint32_t z) { return sampler.cells[place(x, z)]; },
+                [&](uint32_t x, uint32_t z) { return expected[place(x, z)]; },
+                [&](uint32_t x, uint32_t z, uint8_t value, bool) { expected[place(x, z)] = value; }
+            );
+            MovementMap map(width, height, footprint, static_cast<int16_t>(down), sampler);
+            map.rebuild();
+            CHECK(matches(map, expected));
+            // Built over a grid already filled, it is the same.
+            map.rebuild();
+            CHECK(matches(map, expected));
+        }
 }
 
 // The grid packs sixteen rows per word: a 17-row map keeps its last row in a
@@ -138,7 +184,9 @@ void test_plot_sampler_is_separate() {
     struct SplitSampler : MovementMapSampler {
         uint8_t classify_cell(int32_t, int32_t) override { return 1; }
 
-        uint8_t classify_plot(int32_t, int32_t) override { return 3; }
+        void classify_plot_row(int32_t, std::span<uint8_t> row) override {
+            std::ranges::fill(row, uint8_t{3});
+        }
     } sampler;
 
     MovementMap map(3, 3, 1, 1, sampler);
@@ -266,6 +314,7 @@ void test_occupancy_rectangle_carries_footprint() {
 
 int main() {
     test_open_map_keeps_interior_clear();
+    test_rows_build_the_same_map();
     test_grid_bands_of_sixteen_rows();
     test_blocked_cell_degrades_neighbours();
     test_footprint_window_minimum();

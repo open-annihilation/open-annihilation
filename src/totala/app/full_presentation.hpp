@@ -14,6 +14,7 @@
 #pragma once
 
 #include "oa/app/runtime.hpp"
+#include "renderer_effects_mesh.hpp"
 
 #include "oa/present/card_scene/battle_stage.hpp"
 #include "oa/present/card_scene/full_fog.hpp"
@@ -323,7 +324,11 @@ struct Runtime::FullPresentation : full_supersampling::WorldTarget {
     /// none of it (note_full_world_covered); each canvas frame starts
     /// without.
     bool world_covered{};
-    /// Reused upload of the world after optional lighting and heat distortion.
+    /// The light and the heat as the card draws them.
+    full_effects::CardEffects card_effects;
+    renderer_effects_mesh::Scratch effects_scratch;
+    /// Reused upload of the world after the processor's lighting and heat
+    /// distortion, where no graphics card draws the frame.
     full_effects::Upload effects_upload;
     TiledTexture overlay_texture;
     std::vector<uint8_t> overlay; ///< ARGB8888 words, the battlefield's size

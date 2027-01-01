@@ -14,6 +14,7 @@ oa_add_module_library(oa-kingdoms-sim-movement src/flyers.cpp src/carry_links.cp
     oa::kingdoms::data::defs_movement
     oa::kingdoms::sim::map
     oa::data::save_bank
+    oa::base::threads
   PRIVATE
     oa::base::bytes
     oa::sim::movement_grid

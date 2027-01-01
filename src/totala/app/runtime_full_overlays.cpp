@@ -120,7 +120,8 @@ void cover_canvas_paint(
     // A quad of many pixels shades each channel through a table of its
     // levels, the same levels the pixel-by-pixel shading gives.
     const bool tabled = (right - left) * (bottom - top) >= table_shaded_pixels;
-    std::array<std::array<uint8_t, channel_levels>, 3> table{};
+    // Left unset for a smaller quad, such as a run of a letter's pixels.
+    std::array<std::array<uint8_t, channel_levels>, 3> table;
     if (tabled)
         for (std::size_t channel = 0; channel < 3; ++channel)
             for (std::size_t level = 0; level < channel_levels; ++level)

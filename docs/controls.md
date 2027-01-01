@@ -204,9 +204,11 @@ it.
 
 In a game you play alone, Tab (`select.next-primary`) makes the next
 selected unit primary. Shift+Tab goes back one. In a shared game Tab
-opens the allies menu (`game.team-menu`). H opens Share. Escape or a
-controller's B closes Share without giving anything away. The battle
-keeps running.
+opens the allies menu (`game.team-menu`). An alliance counts only once
+both players have allied each other: until the other player allies back,
+each side's units stay enemies to the other's, to attack and to fire back
+at. H opens Share. Escape or a controller's B closes Share without giving
+anything away. The battle keeps running.
 
 A white frame marks one button of the game menu, Resume as it opens. The
 arrow keys move the frame at once, and Space presses the button it is on.

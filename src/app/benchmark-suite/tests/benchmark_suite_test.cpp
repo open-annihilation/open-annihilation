@@ -95,19 +95,19 @@ void scenes_climb_the_counts() {
 void choices_of_scenes() {
     suite::Choice choice;
     std::string error;
-    OA_CHECK(suite::choose_scenes("quick", 0, choice, error));
+    OA_CHECK(suite::choose_scenes(suite::Game::totala, "quick", 0, choice, error));
     OA_CHECK(choice.suite == "quick" && choice.runs == 1 && choice.scenes.size() == 4);
-    OA_CHECK(suite::choose_scenes("full", 0, choice, error));
+    OA_CHECK(suite::choose_scenes(suite::Game::totala, "full", 0, choice, error));
     OA_CHECK(choice.suite == "full" && choice.runs == 3 && choice.scenes.size() == 25);
-    OA_CHECK(suite::choose_scenes("idle,overview-2000-r1", 5, choice, error));
+    OA_CHECK(suite::choose_scenes(suite::Game::totala, "idle,overview-2000-r1", 5, choice, error));
     OA_CHECK(choice.suite == "scenes" && choice.runs == 5 && choice.scenes.size() == 2);
     OA_CHECK(choice.scenes[0].name == "idle" && choice.scenes[1].name == "overview-2000-r1");
-    OA_CHECK(!suite::choose_scenes("overview-2000-r2", 0, choice, error));
+    OA_CHECK(!suite::choose_scenes(suite::Game::totala, "overview-2000-r2", 0, choice, error));
     OA_CHECK(error.find("not overview-2000-r2") != std::string::npos);
     OA_CHECK(error.find(" flyover-20000-r1") != std::string::npos);
-    OA_CHECK(!suite::choose_scenes("idle,idle", 0, choice, error));
+    OA_CHECK(!suite::choose_scenes(suite::Game::totala, "idle,idle", 0, choice, error));
     OA_CHECK(error == "--benchmark-suite names the scene idle twice");
-    OA_CHECK(!suite::choose_scenes("", 0, choice, error));
+    OA_CHECK(!suite::choose_scenes(suite::Game::totala, "", 0, choice, error));
 }
 
 /// The battle at every count: each side half the units, its commander
@@ -242,7 +242,13 @@ void run_command_lines() {
     suite::Choice choice;
     std::string error;
     OA_CHECK(
-        suite::choose_scenes("overview-2000-r1,overview-5000-off,ticks-10000-r1", 0, choice, error)
+        suite::choose_scenes(
+            suite::Game::totala,
+            "overview-2000-r1,overview-5000-off,ticks-10000-r1",
+            0,
+            choice,
+            error
+        )
     );
     const auto drawn =
         suite::run_arguments(choice.scenes[0], suite::run_files(choice.scenes[0], false), place);
@@ -407,6 +413,125 @@ void battle_reports_read_back() {
     OA_CHECK(!empty.measured && empty.reason == "the battle report is not JSON");
 }
 
+/// The Battle suite's armies stand face to face about the map's middle, every
+/// unit in its own place, CORE east of it and ARM west.
+void armies_stand_face_to_face() {
+    constexpr int32_t middle = 4'864;
+    for (const uint32_t units : {200U, 2'000U}) {
+        std::array<uint32_t, 2> placed{};
+        std::array<int32_t, 2> nearest{middle, middle};
+        std::set<std::pair<int32_t, int32_t>> points;
+        std::istringstream lines(suite::front_battle_stage(units));
+        std::string line;
+        while (std::getline(lines, line)) {
+            std::istringstream words(line);
+            std::string action;
+            words >> action;
+            if (action != "formation")
+                continue;
+            oa::app::StageFormation formation;
+            std::string error;
+            OA_CHECK(oa::app::read_stage_formation(words, formation, error));
+            placed[formation.player] += formation.count;
+            for (uint32_t index = 0; index < formation.count; ++index) {
+                const auto point = oa::app::formation_point(formation, index);
+                const int32_t east = formation.player == 0 ? point[0] - middle : middle - point[0];
+                OA_CHECK(east > 0);
+                nearest[formation.player] = std::min(nearest[formation.player], east);
+                OA_CHECK(points.insert({point[0], point[1]}).second);
+            }
+        }
+        OA_CHECK(placed[0] == units / 2 - 1 && placed[1] == units / 2 - 1);
+        OA_CHECK(nearest[0] == 120 && nearest[1] == 120);
+    }
+}
+
+/// The Battle suite is the same four scenes in both games, each played by its
+/// own renderer with the armies of its game; Kingdoms has no others.
+void battles_play_in_both_games() {
+    for (const auto game : {suite::Game::totala, suite::Game::kingdoms}) {
+        const bool kingdoms = game == suite::Game::kingdoms;
+        suite::Choice choice;
+        std::string error;
+        OA_CHECK(suite::choose_scenes(game, "battle", 0, choice, error));
+        OA_CHECK(choice.suite == "battle" && choice.runs == 1 && choice.game == game);
+        std::string names;
+        for (const auto& scene : choice.scenes)
+            names += scene.name + " ";
+        OA_CHECK(
+            names == "battle-top-software battle-top-hardware-2d battle-top-full-3d "
+                     "battle-turning-full-3d "
+        );
+        OA_CHECK(suite::choose_scenes(game, "overview-2000-r1", 0, choice, error) == !kingdoms);
+
+        const auto scenes = suite::battle_scenes(game);
+        const auto files = suite::run_files(scenes.front(), false);
+        const auto view = file(files, files.view);
+        OA_CHECK(view.find("measure_ticks 750\n") != std::string::npos);
+        OA_CHECK(view.find("turn_ticks") == std::string::npos);
+        OA_CHECK((view.find("units_per_side 1000\n") != std::string::npos) == kingdoms);
+        OA_CHECK((file(files, "battle.stage") == suite::front_battle_stage(2'000)) == !kingdoms);
+        OA_CHECK(
+            file(files, files.preferences).find("\"open-annihilation.renderer\" \"software\"") !=
+            std::string::npos
+        );
+        const auto turning = suite::run_files(scenes.back(), false);
+        OA_CHECK(file(turning, turning.view).find("turn_ticks 750\n") != std::string::npos);
+
+        suite::RunPlace place;
+        place.program = "open-annihilation";
+        place.folder = "run";
+        auto words = suite::run_arguments(scenes.front(), files, place);
+        OA_CHECK(after(words, "--game") == (kingdoms ? "kingdoms" : "totala"));
+        OA_CHECK(after(words, "--user-folder") == in(place.folder, "user"));
+        OA_CHECK(holds(words, "--renderer=software") && !holds(words, "--bench-offscreen"));
+        place.offscreen = true;
+        words = suite::run_arguments(scenes.front(), files, place);
+        OA_CHECK(holds(words, "--bench-offscreen"));
+
+        suite::Result result;
+        result.game = game;
+        result.offscreen = true;
+        suite::SceneResult played;
+        played.scene = scenes.front();
+        played.reason = "not played";
+        result.scenes = {played};
+        suite::Result read;
+        OA_CHECK(suite::read_result(suite::result_json(result), read, error));
+        OA_CHECK(read.game == game && read.offscreen && read.scenes.size() == 1);
+        OA_CHECK(read.scenes.size() == 1 && read.scenes[0].scene.name == "battle-top-software");
+    }
+    suite::Run run;
+    suite::read_bench_output(
+        std::string(kBenchLines) +
+            "bench: COMBAT tick 1350 shots 120+98 damage 4000+3100 deaths 9+14\n"
+            "bench: COPIED upload_mb 8.294 readback_mb 0.000 a frame\n",
+        run
+    );
+    OA_CHECK(metric(run.metrics, "battle_shots") == 218);
+    OA_CHECK(metric(run.metrics, "battle_damage") == 7'100);
+    OA_CHECK(metric(run.metrics, "battle_deaths") == 23);
+    OA_CHECK(metric(run.metrics, "upload_mb") == 8.294);
+    OA_CHECK(metric(run.metrics, "readback_mb") == 0);
+}
+
+/// A result from before the suite played two games has neither its game nor
+/// whether it was offscreen: it is Total Annihilation's, in a window.
+void older_results_still_read() {
+    suite::Result result;
+    std::string text = suite::result_json(result);
+    for (const std::string_view member : {"\"game\":\"totala\",", "\"offscreen\":false,"}) {
+        const auto at = text.find(member);
+        OA_CHECK(at != std::string::npos);
+        if (at != std::string::npos)
+            text.erase(at, member.size());
+    }
+    suite::Result read;
+    std::string error;
+    OA_CHECK(suite::read_result(text, read, error) && error.empty());
+    OA_CHECK(read.game == suite::Game::totala && !read.offscreen);
+}
+
 /// The median is the middle measured run's, or the mean of the middle two;
 /// runs that did not measure are left out, and none measured says why.
 void medians_of_measured_runs() {
@@ -526,5 +651,8 @@ int main() {
     battle_reports_read_back();
     medians_of_measured_runs();
     results_round_trip();
+    armies_stand_face_to_face();
+    battles_play_in_both_games();
+    older_results_still_read();
     return oa::test::check_exit_status();
 }

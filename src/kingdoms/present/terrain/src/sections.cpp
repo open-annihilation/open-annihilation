@@ -17,6 +17,8 @@
 #include <cstring>
 #include <string>
 #include <tuple>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace oa::kingdoms::present::terrain {
@@ -129,6 +131,92 @@ bool read_picture(
     }
     return false;
 }
+
+/// The ground pictures of a map, decoded several at a time in the order the
+/// graphic cells first name them.
+///
+/// The files are read in order on the calling thread and only their decoding
+/// is shared out. A picture that cannot be read or decoded here is left to
+/// read_picture at its turn, which tries its other file.
+class PicturesAhead {
+  public:
+
+    PicturesAhead(
+        const AssetStore& assets,
+        std::span<const KingdomsGraphicCell> cells,
+        const GroundPalette& palette,
+        const base::threads::PartsHooks& parts
+    )
+        : assets_(assets), cells_(cells), palette_(palette), parts_(parts) {}
+
+    /// Gives up the picture of a cell, reading it and those after it first
+    /// when it has not been read.
+    ///
+    /// @param index the cell whose picture is wanted
+    /// @param[out] sheet the picture
+    /// @return false when it was not decoded here
+    bool take(size_t index, GroundSheet& sheet) {
+        if (parts_.run == nullptr)
+            return false;
+        const auto name = cells_[index].texture_name;
+        if (!read_.contains(name))
+            decode_from(index);
+        const auto held = held_.find(name);
+        if (held == held_.end())
+            return false;
+        sheet = std::move(held->second);
+        held_.erase(held);
+        return true;
+    }
+
+  private:
+
+    struct Waiting {
+        uint32_t name{};
+        AssetData file{};
+        formats::jpeg::Decoded decoded{};
+    };
+
+    /// Reads and decodes the next pictures no cell before `index` names.
+    void decode_from(size_t index) {
+        std::vector<Waiting> waiting;
+        size_t stored = 0;
+        for (next_ = std::max(next_, index); next_ < cells_.size(); ++next_) {
+            if (held_.size() + waiting.size() >= pictures_ahead || stored >= picture_bytes_ahead)
+                break;
+            const auto name = cells_[next_].texture_name;
+            if (!read_.insert(name).second)
+                continue;
+            if (auto file =
+                    assets_.read_if_present(std::string(picture_stem(name).data()) + ".jpg")) {
+                stored += file->bytes.size();
+                waiting.push_back({name, std::move(*file), {}});
+            }
+        }
+        base::threads::run_parts(parts_, static_cast<uint32_t>(waiting.size()), [&](uint32_t part) {
+            auto& picture = waiting[part];
+            picture.decoded = formats::jpeg::decode(picture.file.bytes, palette_);
+            picture.file = {};
+        });
+        for (auto& picture : waiting) {
+            if (picture.decoded.error != formats::jpeg::Error::none)
+                continue;
+            GroundSheet sheet;
+            sheet.width = picture.decoded.picture.width;
+            sheet.height = picture.decoded.picture.height;
+            sheet.indices = std::move(picture.decoded.picture.pixels);
+            held_.emplace(picture.name, std::move(sheet));
+        }
+    }
+
+    const AssetStore& assets_;
+    std::span<const KingdomsGraphicCell> cells_;
+    const GroundPalette& palette_;
+    base::threads::PartsHooks parts_;
+    std::unordered_set<uint32_t> read_{};              ///< every picture tried so far
+    std::unordered_map<uint32_t, GroundSheet> held_{}; ///< decoded and not yet taken
+    size_t next_{};                                    ///< the first cell not looked at
+};
 
 /// Appends one section in the space reserved by the map owner.
 void append(SectionStorage storage, KingdomsTerrainTile tile) {
@@ -288,6 +376,7 @@ void render_load_terrain_section(
     if (cells > storage.cells.size() || cells > storage.texels.size() ||
         static_cast<size_t>(storage.set.count) > storage.sections.size())
         fail("incomplete terrain grids");
+    PicturesAhead ahead(assets, storage.cells.first(cells), palette, hooks.parts);
     uint16_t u_period{}, v_period{};
     const auto sections = [&] {
         return storage.sections.first(static_cast<size_t>(storage.set.count));
@@ -319,7 +408,9 @@ void render_load_terrain_section(
                 append(storage, {cell.texture_name, 0, 0, u_period, v_period, texture});
             } else {
                 GroundSheet sheet;
-                if (!read_picture(assets, stem.data(), palette, sheet))
+                // A backend that takes its own pictures rarely wants these.
+                if (!(dds == 0 && ahead.take(i, sheet)) &&
+                    !read_picture(assets, stem.data(), palette, sheet))
                     continue;
                 const auto surface =
                     indexed_picture(sheet.width, sheet.height, sheet.indices, images, access);

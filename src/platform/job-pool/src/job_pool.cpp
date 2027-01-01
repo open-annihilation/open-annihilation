@@ -122,4 +122,12 @@ void Pool::serve(void* argument) noexcept {
     pool.running_.fetch_sub(1);
 }
 
+base::threads::PartsHooks parts_hooks(Pool* pool) noexcept {
+    if (pool == nullptr || pool->threads() < 2)
+        return {};
+    return {pool, [](void* context, uint32_t parts, base::threads::PartEntry entry, void* job) {
+                static_cast<Pool*>(context)->run(parts, entry, job);
+            }};
+}
+
 } // namespace oa::platform::job_pool

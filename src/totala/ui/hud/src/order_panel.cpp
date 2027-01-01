@@ -224,7 +224,15 @@ SelectionSummary summarize_selection(
         if ((abilities & kAbilityMoveOrders) != 0)
             move = fold(move, standing_move_order(unit.flags), kStandingNone, kStandingMixed);
         if ((abilities & kAbilityOnOff) != 0)
-            onoff = fold(onoff, unit.state_flags & kUnitStateActive, kToggleNone, kToggleMixed);
+            onoff = fold(
+                onoff,
+                table.waits_switched_on != nullptr &&
+                        table.waits_switched_on(table.context, static_cast<uint16_t>(id))
+                    ? kUnitStateActive
+                    : unit.state_flags & kUnitStateActive,
+                kToggleNone,
+                kToggleMixed
+            );
         // A second cloaker always reports mixed, even when both agree.
         if ((abilities & kAbilityCloak) != 0)
             cloak = cloak == kToggleNone ? (unit.flags >> 11) & 1u : kToggleMixed;

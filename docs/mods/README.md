@@ -598,6 +598,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | Hack | Id | What it does | Games | Scope | Status |
 | --- | --- | --- | --- | --- | --- |
 | [Deterministic Wind](standard-hacks/economy.deterministic-wind.md) | `economy.deterministic-wind` | Wind changes come from one generator seeded the same on every machine. | Total Annihilation | sim | implemented |
+| [Metal Maker Auto Stop](standard-hacks/economy.metal-maker-auto-stop.md) | `economy.metal-maker-auto-stop` | Metal makers turn themselves off while the metal store is full, and on again once part of it is free. | Total Annihilation | sim | implemented |
 | [Statistics Exclude Shared Income](standard-hacks/economy.stats-exclude-shared-income.md) | `economy.stats-exclude-shared-income` | Resources received from allies no longer count as produced in the statistics. | Total Annihilation and Kingdoms | sim | implemented |
 
 ### Game Setup
@@ -606,7 +607,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | --- | --- | --- | --- | --- | --- |
 | [AI Player Names](standard-hacks/setup.ai-player-name-format.md) | `setup.ai-player-name-format` | Computer player names include the hosting player's name and slot. | Total Annihilation and Kingdoms | sim | implemented |
 | [Commander Warp](standard-hacks/setup.commander-warp.md) | `setup.commander-warp` | Adds an opt-in start in which the game waits while each player places their commander. | Total Annihilation | sim | implemented |
-| [Enhanced Mode](standard-hacks/setup.enhanced-mode.md) | `setup.enhanced-mode` | Records the Enhanced Mode revision and the features a match plays. Revision 1 is the set new games play when Enhanced Mode is on. Graphics settings remain independent. | Total Annihilation | sim | implemented |
+| [Enhanced Mode](standard-hacks/setup.enhanced-mode.md) | `setup.enhanced-mode` | Records the Enhanced Mode revision and the features a match plays. Revision 2 is the set new games play when Enhanced Mode is on. Graphics settings remain independent. | Total Annihilation | sim | implemented |
 | [Map Scripted Units](standard-hacks/setup.map-scripted-units.md) | `setup.map-scripted-units` | Maps may place units for each player at the start and at set times, with a neutral computer player for unowned ones. | Total Annihilation | sim | implemented |
 | [Prebuilt Base](standard-hacks/setup.recorder-prebuilt-base.md) | `setup.recorder-prebuilt-base` | Adds opt-in chat commands that build a prebuilt base for each player at the start. | Total Annihilation and Kingdoms | sim | implemented |
 | [Several Local AI Players](standard-hacks/setup.multiple-local-ai.md) | `setup.multiple-local-ai` | One machine may add several computer players to a multiplayer game. | Total Annihilation | sim | implemented |
@@ -683,6 +684,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Builder Patrol and Guard Options](standard-hacks/orders.con-patrol-guard-options.md) | `orders.con-patrol-guard-options` | Each player chooses what patrolling and guarding builders do, for each standing move order. | Total Annihilation and Kingdoms | sim | implemented |
 | [Factory Prequeue](standard-hacks/orders.factory-prequeue.md) | `orders.factory-prequeue` | Factories take builds and move orders while they are still being built. | Total Annihilation and Kingdoms | sim | implemented |
 | [Factory Repeat](standard-hacks/orders.factory-repeat.md) | `orders.factory-repeat` | Factories can repeat the units they build, and pause production without losing the unit they have started. | Total Annihilation and Kingdoms | sim | implemented |
+| [Factory Standing Orders](standard-hacks/orders.factory-standing-orders.md) | `orders.factory-standing-orders` | A captured factory starts with its own file's fire and move orders, and so do the units it builds. | Total Annihilation | sim | implemented |
 | [Fire While Building](standard-hacks/orders.weapons-free-while-busy.md) | `orders.weapons-free-while-busy` | A builder's weapons stay free to fire while it builds, repairs, reclaims or captures. | Total Annihilation and Kingdoms | sim | implemented |
 | [Ground Units Guard Aircraft](standard-hacks/orders.ground-guards-aircraft.md) | `orders.ground-guards-aircraft` | Ground units can be told to guard an aircraft, and help it build and repair. | Total Annihilation and Kingdoms | sim | implemented |
 | [Group Transport Orders](standard-hacks/orders.group-transport.md) | `orders.group-transport` | Several selected transports share out Load and Unload clicks, one unit and one drop site each. | Total Annihilation | sim | implemented |
@@ -793,6 +795,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [High-Arc Ballistics](standard-hacks/weapons.high-arc-ballistic.md) | `weapons.high-arc-ballistic` | Ballistic weapons fire on the high arc when the flat arc is below the barrel's minimum angle. | Total Annihilation | sim | implemented |
 | [Projectile Pool](standard-hacks/weapons.projectile-pool.md) | `weapons.projectile-pool` | Raises the number of shots that may be in flight at once. | Total Annihilation and Kingdoms | sim | implemented |
 | [Retarget Out of Range](standard-hacks/weapons.retarget-out-of-range.md) | `weapons.retarget-out-of-range` | A weapon drops a target that leaves its range and acquires a new one. | Total Annihilation and Kingdoms | sim | implemented |
+| [Scenery Stops Every Shot](standard-hacks/weapons.feature-cover.md) | `weapons.feature-cover` | A tree, rock or wreck in a shot's way always stops it and takes its damage. | Total Annihilation | sim | implemented |
 | [Shots Pass Through Allies](standard-hacks/weapons.allied-pass-through.md) | `weapons.allied-pass-through` | A player's shots fly through the units of allied players instead of exploding on them. | Total Annihilation | sim | implemented |
 | [Stacked Aircraft Damage](standard-hacks/weapons.stacked-aircraft-damage.md) | `weapons.stacked-aircraft-damage` | A blast hits aircraft stacked over one spot, not only one of them. | Total Annihilation and Kingdoms | sim | implemented |
 | [Timed Shell Detonation](standard-hacks/weapons.timed-shell-detonation.md) | `weapons.timed-shell-detonation` | A ballistic shell whose timer runs out explodes, unless its weapon opts out, instead of fizzling. | Total Annihilation | sim | implemented |

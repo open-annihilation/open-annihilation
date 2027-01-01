@@ -315,6 +315,27 @@ Setup rotation() {
     return setup;
 }
 
+// A unit is in one group at a time and listed under that one alone. It leaves the
+// group when it dies, and the next unit in its slot starts in no group.
+void a_reused_slot_starts_in_no_group() {
+    Fixture f;
+    const auto listed = [&](uint32_t group) {
+        const auto members = f.match->squad_members(0, group);
+        return std::vector<uint16_t>(members.begin(), members.end());
+    };
+    auto& first = f.spawn(0, walker, 14, 4);
+    const auto slot = first.unit_index;
+    f.match->set_unit_squad(slot, 3);
+    f.match->set_unit_squad(slot, 7);
+    CHECK(first.record.squad == 7 && listed(7) == std::vector{slot});
+    CHECK(listed(0).empty() && listed(3).empty());
+    f.match->teardown_dead_unit(first);
+    CHECK(listed(7).empty());
+    auto& next = f.spawn(0, walker, 14, 4);
+    CHECK(next.unit_index == slot && next.record.squad == 0);
+    CHECK(listed(0) == std::vector{slot} && listed(7).empty());
+}
+
 // units.id-reuse-delay through the match: a death leaves its place waiting,
 // and the waiting ticks are rule state the digest and saves carry.
 void slot_reuse_waits_in_the_match() {
@@ -697,6 +718,7 @@ void kickout_clears_the_turned_footprint() {
 } // namespace
 
 int main() {
+    a_reused_slot_starts_in_no_group();
     slot_reuse_waits_in_the_match();
     slots_go_round_in_the_match();
     every_player_reuses_places_at_the_limit();

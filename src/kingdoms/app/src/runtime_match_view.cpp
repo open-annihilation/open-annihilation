@@ -471,13 +471,11 @@ std::string step_battle(
         asked = ground->renderer();
     // The window's renderer is settled first: the card opens on it.
     if (ground && ground->card.follow)
-        ground->card.follow(
-            ground->card.context,
-            asked == Renderer::full_3d && state.camera && state.camera->turned()
-        );
+        ground->card.follow(ground->card.context, follows_card(state, *ground));
     const bool card = asked == Renderer::full_3d && ground->card.ready &&
                       ground->card.ready(ground->card.context);
     state.picture = card ? ground : nullptr;
+    state.card_alone = card;
     if (state.camera)
         state.camera->set_turned_drawable(card && turns_on_card(*ground));
     if (state.photo) {
@@ -614,6 +612,8 @@ std::string step_battle(
         return problem;
     if (!state.leader_board.news.empty())
         messages.push_back(std::exchange(state.leader_board.news, {}));
+    if (!state.build_card_news.empty())
+        messages.push_back(std::exchange(state.build_card_news, {}));
     if (state.frame_stats && !state.frame_stats->news.empty())
         messages.push_back(std::exchange(state.frame_stats->news, {}));
     // A zoom or a turn is named with its picture once it has come to rest.

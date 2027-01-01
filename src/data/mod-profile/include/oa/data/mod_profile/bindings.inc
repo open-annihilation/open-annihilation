@@ -78,6 +78,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.hack("orders.guard-stale-attacker", profile.rules.orders.guard_stale_attacker.enabled);
     visitor.hack("orders.factory-prequeue", profile.rules.orders.factory_prequeue.enabled);
     visitor.hack("orders.factory-repeat", profile.rules.orders.factory_repeat.enabled);
+    visitor.hack("orders.factory-standing-orders", profile.rules.orders.factory_standing_orders.enabled);
     visitor.hack("orders.patrol-reclaim-thresholds", profile.rules.orders.patrol_reclaim_thresholds.enabled);
     visitor.parameter("orders.patrol-reclaim-thresholds", "metal-percent", profile.rules.orders.patrol_reclaim_thresholds.metal_percent);
     visitor.parameter("orders.patrol-reclaim-thresholds", "energy-percent", profile.rules.orders.patrol_reclaim_thresholds.energy_percent);
@@ -103,6 +104,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("weapons.stacked-aircraft-damage", "extra-per-cell", profile.rules.weapons.stacked_aircraft_damage.extra_per_cell);
     visitor.hack("weapons.circular-interceptor-coverage", profile.rules.weapons.circular_interceptor_coverage.enabled);
     visitor.hack("weapons.allied-pass-through", profile.rules.weapons.allied_pass_through.enabled);
+    visitor.hack("weapons.feature-cover", profile.rules.weapons.feature_cover.enabled);
     visitor.hack("weapons.projectile-pool", profile.rules.weapons.projectile_pool.enabled);
     visitor.parameter("weapons.projectile-pool", "shots", profile.rules.weapons.projectile_pool.shots);
     visitor.parameter("weapons.projectile-pool", "explosions", profile.rules.weapons.projectile_pool.explosions);
@@ -131,6 +133,9 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.hack("economy.deterministic-wind", profile.rules.economy.deterministic_wind.enabled);
     visitor.parameter("economy.deterministic-wind", "rng", profile.rules.economy.deterministic_wind.rng);
     visitor.hack("economy.stats-exclude-shared-income", profile.rules.economy.stats_exclude_shared_income.enabled);
+    visitor.hack("economy.metal-maker-auto-stop", profile.rules.economy.metal_maker_auto_stop.enabled);
+    visitor.parameter("economy.metal-maker-auto-stop", "stop-percent", profile.rules.economy.metal_maker_auto_stop.stop_percent);
+    visitor.parameter("economy.metal-maker-auto-stop", "free-percent", profile.rules.economy.metal_maker_auto_stop.free_percent);
     visitor.hack("pathing.tadr", profile.rules.pathing.tadr.enabled);
     visitor.hack("scripts.clear-statics", profile.rules.scripts.clear_statics.enabled);
     visitor.hack("scripts.hardened-interpreter", profile.rules.scripts.hardened_interpreter.enabled);

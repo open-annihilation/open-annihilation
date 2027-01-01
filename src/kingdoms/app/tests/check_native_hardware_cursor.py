@@ -266,7 +266,7 @@ def cursor_in_settings(window):
                 shown.fail(f"the profile does not hold {value} for this game alone\n{text}")
 
         opened = run("Settings", [GEAR])
-        # The row is the page's last, below its first screenful.
+        # The row is near the page's end, below its first screenful.
         page = [*opened.press(interface), {"kind": "pointer_move", "x": 392, "y": 240}]
         page += [{"kind": "wheel", "dx": 0, "dy": -1}] * 40
         rows = run("User Interface", [GEAR, None, page])

@@ -219,7 +219,8 @@ if(BUILD_TESTING)
   add_test(NAME tools-oa-tool-mutator-diff COMMAND oa-tool-mutator-diff-test)
   set_tests_properties(tools-oa-tool-mutator-diff PROPERTIES TIMEOUT 60)
   oa_add_game_data_test(tools-oa-tool-mutator-diff-data oa-tool-mutator-diff-test --data)
-  set_tests_properties(tools-oa-tool-mutator-diff-data PROPERTIES TIMEOUT 300)
+  # About 95 s of one core, which a busy machine stretches past five minutes.
+  set_tests_properties(tools-oa-tool-mutator-diff-data PROPERTIES TIMEOUT 900)
 
   # An expansion packed and checked against the test table, and refused by
   # the commands, which use the built-in table.

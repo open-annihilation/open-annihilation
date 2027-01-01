@@ -111,6 +111,11 @@ struct BattleFrameHooks {
     void (*feature)(void*, sim::map::MapPlot&, int32_t x, int32_t z){};
     /// Draws the unit and its attached models. Null is fatal.
     void (*model)(void*, KingdomsUnit&){};
+    /// Poses units that are about to be drawn, just before the first of them
+    /// is. Each is posed as drawing it would pose it, so drawing them finds
+    /// nothing left to pose. A unit may be listed twice. Null leaves the work
+    /// to the drawing.
+    void (*pose)(void*, std::span<const KingdomsUnit* const> units){};
     /// Draws visible effects. Null is fatal.
     void (*effects)(void*){};
     /// Returns the current key state, nonzero for down. Null is fatal.

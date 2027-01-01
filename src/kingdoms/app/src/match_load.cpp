@@ -54,16 +54,20 @@
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
+#include "oa/platform/job_pool.hpp"
+#include "oa/platform/system.hpp"
 #include "oa/sim/ai_shared.hpp"
 #include "oa/ui/team_rules.hpp"
 
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <set>
@@ -633,11 +637,45 @@ void publish_types(Setup& setup) {
     shots.weapons = {setup.weapons.data(), static_cast<int32_t>(setup.weapons.size())};
 }
 
+namespace {
+
+/// Returns the threads a battle loads on, the calling one included.
+uint32_t load_threads() {
+    namespace job_pool = oa::platform::job_pool;
+    if (const auto text = oa::platform::environment_value("OA_DRAW_THREADS")) {
+        uint32_t threads = 0;
+        const auto* end = text->data() + text->size();
+        const auto read = std::from_chars(text->data(), end, threads);
+        if (read.ec == std::errc{} && read.ptr == end && threads >= 1 &&
+            threads <= job_pool::max_threads)
+            return threads;
+    }
+    return job_pool::default_threads(oa::platform::processor_count());
+}
+
+} // namespace
+
+uint32_t battle_threads() {
+    static const uint32_t threads = load_threads();
+    return threads;
+}
+
+base::threads::PartsHooks load_parts() {
+    static const uint32_t threads = battle_threads();
+    if (threads < 2)
+        return {};
+    return {nullptr, [](void*, uint32_t parts, base::threads::PartEntry entry, void* job) {
+                oa::platform::job_pool::Pool pool(std::min(threads, parts));
+                pool.run(parts, entry, job);
+            }};
+}
+
 void bind_class_paths(Setup& setup) {
     namespace movement = sim::movement;
     using MoveClass = data::defs_movement::MovementClass;
     auto& paths = setup.path_hooks;
     paths.context = &setup;
+    paths.parts = load_parts();
     paths.start_position = [](void* owner, uint32_t, movement::PathStartPosition* out, int32_t id) {
         sim::map::CellPoint point{};
         const auto found = scenario::sim_marker_point(match(owner).markers, point, id);
@@ -694,13 +732,16 @@ void bind_class_paths(Setup& setup) {
         const auto sites = active.sites.storage.first(static_cast<std::size_t>(active.sites.count));
         storage.sites.resize(sites.size());
         storage.groups.sites = storage.sites;
+        // Classes are refreshed at the same time, so each has its own border.
+        constexpr std::size_t border_cells = sim::orders::k_placement_cell_limit;
+        const auto border = std::make_unique_for_overwrite<uint32_t[]>(border_cells);
         sim::features::sim_cluster_shore_records(
             active.yard(storage),
             active.start_samples,
             sites,
             active.env.map,
             storage.groups,
-            active.border
+            {border.get(), border_cells}
         );
         storage.lists = {
             storage.groups.starts, storage.groups.sites.first(storage.groups.site_count)

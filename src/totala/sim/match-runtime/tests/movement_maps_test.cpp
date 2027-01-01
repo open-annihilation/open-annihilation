@@ -82,6 +82,8 @@ struct Fixture {
     // The features the match plays in place of the constructor's, when a
     // preparation sets them.
     std::optional<data::enhanced_mode::FeatureSet> prepared_features;
+    // Who builds the movement maps, when a preparation sets it.
+    base::threads::PartsHooks parts{};
     std::unique_ptr<sim::match_runtime::Match> match;
 
     explicit Fixture(
@@ -169,6 +171,7 @@ struct Fixture {
         };
         input.feature_defs = features;
         input.feature_plots = feature_plots;
+        input.parts = parts;
         const auto played = prepared_features.value_or(enhanced_features);
         oa::data::enhanced_mode::store_choice(
             input.rules.setup.enhanced_mode,
@@ -305,6 +308,30 @@ void building_walls_every_class_until_removed() {
     check_clear(f.class_map(kbot_class), 6, 15);
 }
 
+// The maps of a match whose classes are built as parts, here last to first,
+// hold what the maps built in order hold.
+void parts_build_the_same_maps() {
+    static uint32_t parts_run = 0;
+    const std::vector<std::array<int32_t, 2>> wall{{9, 9}, {10, 9}, {20, 25}};
+    Fixture in_order(wall);
+    Fixture as_parts(wall, 0, {}, [](Fixture& fixture) {
+        fixture.parts.run = [](void*, uint32_t parts, base::threads::PartEntry entry, void* job) {
+            parts_run += parts;
+            while (parts > 0)
+                entry(job, --parts);
+        };
+    });
+    CHECK(parts_run == 2);
+    for (const auto movement_class : {tank_class, kbot_class})
+        for (uint32_t z = 0; z < map_cells; ++z)
+            for (uint32_t x = 0; x < map_cells; ++x)
+                CHECK(
+                    as_parts.class_map(movement_class).cell(x, z) ==
+                    in_order.class_map(movement_class).cell(x, z)
+                );
+    CHECK(in_order.class_map(kbot_class).cell(9, 9) == 0);
+}
+
 // Feature placement and removal refresh every class. The checked anchors
 // stay below the top rows the map load voids.
 void features_refresh_every_class() {
@@ -330,8 +357,10 @@ struct PlotClassifier final : sim::ground_orders::MovementMapSampler {
         return sim::spatial_state::classify_movement_cell(movement, x, z, *world);
     }
 
-    uint8_t classify_plot(int32_t x, int32_t z) override {
-        return sim::spatial_state::classify_movement_plot(movement, x, z, *world);
+    void classify_plot_row(int32_t z, std::span<uint8_t> row) override {
+        int32_t x = 0;
+        for (auto& plot : row)
+            plot = sim::spatial_state::classify_movement_plot(movement, x++, z, *world);
     }
 };
 
@@ -1304,6 +1333,7 @@ void the_first_tick_runs_a_waiting_load_pass() {
 
 int main() {
     building_walls_every_class_until_removed();
+    parts_build_the_same_maps();
     features_refresh_every_class();
     persistent_search_matches_the_job_build();
     cached_planning_excludes_movement_objects_only_for_following_presets();

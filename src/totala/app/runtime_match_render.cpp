@@ -3,6 +3,7 @@
 
 // Composition of the match battlefield frame, and the groups of text it
 // lays over the backings painted with them (BackedText).
+#include "oa/base/card_copies.hpp"
 #include "oa/app/runtime.hpp"
 
 #include "oa/app/brain_lab_desk.hpp"
@@ -810,6 +811,9 @@ struct UnitPlanFrame {
     bool checked_integer_rotation{};
     /// The version-10 local GPU frame permits explicit unconsumed geometry obligations.
     bool defer_geometry{};
+    /// The graphics card draws the frame's list and its shadows from the
+    /// models' faces, so a unit on the ground needs no picture of itself.
+    bool card_draws_faces{};
     /// An explicit Enhanced Full prototype may draw owned Q30 root-prefix recipes.
     bool root_prefix_enabled{};
 };
@@ -1202,9 +1206,9 @@ void plan_model(
                           : model_render::ModelImagePlan::pixels;
     const bool verified_geometry_shadow =
         image_plan == model_render::ModelImagePlan::pixels &&
-        frame.shadow_type_supported != nullptr &&
+        (frame.card_draws_faces || frame.shadow_type_supported != nullptr) &&
         geometry_shadow_metadata_candidate(drawn, frame.sea_level) &&
-        frame.shadow_type_supported(frame.shadow_type_context, model);
+        (frame.card_draws_faces || frame.shadow_type_supported(frame.shadow_type_context, model));
     if (verified_geometry_shadow)
         image_plan = model_render::ModelImagePlan::metadata;
     const auto work_phase = image_plan == model_render::ModelImagePlan::metadata
@@ -3174,6 +3178,9 @@ bool Runtime::draw_match_surface() {
         frame_draws_.probe_unit,
         drawing.checked_integer_rotation,
         drawing.deferred_geometry,
+        card_world && !dots && !megamap_shown() && engine_settings().new_unit_shadows &&
+            unit_level == model_render::UnitSupersampling::off &&
+            !models.unit_plans.snapshot_unlinked_vertices,
         drawing.root_prefix && full_presentation() && geometry_shadow_metadata &&
             !options_.debug_order_lines && world_record.game.debug_overlay == 0 &&
             !models.preplanning_visibility.force_ordinary
@@ -4553,6 +4560,10 @@ bool Runtime::draw_match_surface() {
         draw_frame_stats();
     }
     draw_key_latch_chips();
+    {
+        const BackedText texts(*this);
+        draw_build_card();
+    }
     draw_hold_ring();
     draw_extension_overlay();
     // The hourglass, and the outcome or the paused title (a menu's hold or
@@ -4705,6 +4716,7 @@ bool Runtime::read_presented_world(renderer::Surface& world) {
         const RenderState state(drawn_on);
         state.use_window_pixels();
         const SurfaceOwner read(SDL_RenderReadPixels(drawn_on, &area), SDL_DestroySurface);
+        oa::base::card_copies::taken(static_cast<std::size_t>(area.w) * area.h * 4);
         rgb.reset(read ? SDL_ConvertSurface(read.get(), SDL_PIXELFORMAT_RGB24) : nullptr);
     }
     if (!rgb || rgb->w <= 0 || rgb->h <= 0)

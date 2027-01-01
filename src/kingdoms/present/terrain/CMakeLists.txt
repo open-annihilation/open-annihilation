@@ -3,7 +3,7 @@
 
 oa_add_module_library(oa-kingdoms-present-terrain include/oa/kingdoms/present/terrain.hpp
   include/oa/kingdoms/present/terrain/sections.hpp src/sections.cpp
-  PUBLIC oa-kingdoms-present-core oa-kingdoms-core-game oa-formats-tnt
+  PUBLIC oa-base-threads oa-kingdoms-present-core oa-kingdoms-core-game oa-formats-tnt
   PRIVATE oa-kingdoms-sim-scenario oa-formats-hpi oa-formats-jpeg oa-formats-palette-sets
     oa-options)
 

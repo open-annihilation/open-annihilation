@@ -535,7 +535,7 @@ Each of these takes effect at once.
   changes what a code would set. A count you already stored stays, including
   one outside 2 to 10, until you move the slider.
 - **Enhanced Mode**, Off or On, Off by default. On plays Enhanced Mode,
-  Revision 1, in skirmishes, campaigns and the battle rooms you host. The
+  Revision 2, in skirmishes, campaigns and the battle rooms you host. The
   skirmish setup's Enhanced Mode switch is the same setting: turning
   either turns the other. It applies from the next game and is locked
   during a match, and while `--enhanced-mode` or `--no-enhanced-mode`
@@ -1305,6 +1305,24 @@ kept when you press OK.
   effect with OK, and it is the same choice as Hardware Cursor on the Visual
   page of that game's own Options, kept as
   `RendererOptions\UseHardwareCursor`; neither game changes the other's.
+- <a id="build-cards"></a>**Build cards**, Off or On, Off by
+  default: a card beside the build picture under the pointer, at once and
+  without a click. It shows the unit's name, what the unit is for, its metal
+  and energy cost, or its mana cost in Kingdoms, and how long the selected
+  builder takes to build it by itself, in minutes and seconds, when nothing
+  runs short. What the unit is for is the game's own description in Total
+  Annihilation. In Kingdoms it is whether the unit builds or carries units
+  or produces mana, and its weapons; a unit that does none of these, such as
+  a wall, has no such line. The card stands right of the build pictures in
+  Total Annihilation and above them in Kingdoms, never over the picture
+  under the pointer, and is drawn in the game's own font at HUD scaling's
+  size. The line in the bottom bar stays as it is. No card shows with touch
+  controls. It takes effect as you switch it. The setting is
+  `open-annihilation.build-cards`.
+
+  ![The solar collector's build picture under the pointer, with Build cards Off on the left and On on the right, where a card gives its name, Produces Energy, Metal 145, Energy 760 and Build time 0:08.](images/settings/build-cards.png)
+
+  ![Build cards in Kingdoms: over the watch tower's build picture a card gives its name, Weapons: Arrow, Mana 2751 and Build time 0:30.](images/settings/build-cards-kingdoms.png)
 
 ## Accessibility
 

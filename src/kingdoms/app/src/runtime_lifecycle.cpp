@@ -354,6 +354,12 @@ bool create_game(void* context) {
         return show_message(runtime, {script.dialog, script.message, script.language}) &&
                draw_pointer(runtime);
     }
+    if (const auto* choice = runtime.ground.choice;
+        choice != nullptr && choice->bench && !choice->bench->map.empty()) {
+        if (auto problem = start_live_bench(runtime); !problem.empty())
+            return (fail(runtime, std::move(problem)), false);
+        return true;
+    }
     resume_switched_save(runtime);
     if (runtime.campaign_walk && !walk_campaigns(runtime))
         return false;

@@ -307,6 +307,28 @@ void test_build_button() {
     CHECK(!build_button_readout(*p.world.world, "CORBUILD", line, sizeof line, &description));
 }
 
+/// A build picture's card: the type its button names, the whole costs, and the
+/// builder's time, in which the work of a tick is a whole number.
+void test_build_card_figures() {
+    Panel p;
+    const auto& world = *p.world.world;
+    const UnitDef* lab = build_button_type(world, "armlab");
+    CHECK(lab != nullptr && unit_cost(*lab).metal == 605 && unit_cost(*lab).energy == 1130);
+    CHECK(build_button_type(world, "ARMNOTHING") == nullptr);
+    CHECK(build_button_type(world, nullptr) == nullptr);
+    UnitDef builder{};
+    UnitDef unit{};
+    unit.build_time = 3001;
+    CHECK(build_seconds(builder, unit) == 0);
+    // 89 a second is 2 a tick: 1501 ticks.
+    builder.worker_time = 89;
+    CHECK(build_seconds(builder, unit) == 50);
+    builder.worker_time = 30000;
+    CHECK(build_seconds(builder, unit) == 1);
+    unit.build_time = 0;
+    CHECK(build_seconds(builder, unit) == 0);
+}
+
 /// The build button's line, its description and the panel's name come in
 /// the language the unit texts are installed in, as the unit's file gives
 /// them there, and in the type's own words without a text in it.
@@ -570,6 +592,7 @@ int main() {
     test_kills_and_nothing();
     test_stockpile();
     test_build_button();
+    test_build_card_figures();
     test_names_in_a_language();
     test_feature();
     test_unit_info_subject();

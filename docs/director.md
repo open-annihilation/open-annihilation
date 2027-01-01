@@ -290,12 +290,12 @@ columns' values, the times in milliseconds of wall time:
 |---|---|
 | `sim_ms` | the match's ticks played for the frame, the simulation alone |
 | `capture_ms` | what the presentation notes after each of those ticks: the units' poses, shots and debris, the units of players this machine does not simulate, and the effects |
-| `plan_ms` | the frame's draw list: the planner, which poses each unit's model on the drawing threads, the HUD, the fog and the painters' layer; on the processor, the whole frame, and for a turned camera, the live renderer's frame |
-| `upload_ms` | on the card, the HUD's and the painters' layers uploaded |
-| `build_ms` | the card's frame laid out: the terrain's and the fog's quads |
+| `plan_ms` | the frame's draw list: the planner, which poses each unit's model on the drawing threads, the HUD, the fog and the painters' layer; on the processor, the whole frame, and for a turned camera, what of the live renderer's frame the columns below do not name |
+| `upload_ms` | on the card, the HUD's and the painters' layers uploaded; for a turned camera, the scene's check and its upload |
+| `build_ms` | the card's frame laid out: the terrain's and the fog's quads; for a turned camera, the scene's triangles |
 | `stage_ms` | the Full tier's model and sprite stages: every unit's, feature's and projectile's triangles, and their pages' texels uploaded |
 | `execute_ms` | the card's frame handed to SDL's renderer, which queues each draw |
-| `effects_ms` | the world effects over the card's picture; heat distortion reads the picture back, which waits for the card |
+| `effects_ms` | the light and the heat over the card's picture, laid out for the card to draw |
 | `finish_ms` | the rest of the Full tier's frame but its present: the zoomed-out picture moved onto the frame, the painters' layer and the HUD |
 | `flush_ms` | the frame's present, with what is laid over the card's picture then: SDL's renderer turning its queue into the card's commands, copying the queued vertices up and submitting the commands |
 | `gpu_ms` | the card waited for, by reading one pixel back: what the card has left to draw once the processor has submitted the frame |
@@ -307,6 +307,18 @@ columns' values, the times in milliseconds of wall time:
 | `uploaded_bytes` | bytes written to the card's pages and the painters' layer |
 | `units` | units the draw list drew |
 | `polygons` | polygons of models the model stage emitted as triangles |
+| `bodies_kept` | models whose triangles were taken from the frame before, as nothing about them had changed, moved with the camera where it moved by whole pixels |
+| `orders_found` | models whose polygons' drawing order was worked out, none being kept for their pose |
+| `world_reads` | times the battlefield was read back from the card for the processor to work on, which waits for the card: none, unless a graphics pack filters the picture |
+
+Software and Hardware 2D put a player's frame on screen through the card
+too. Where the script shows the interface (`showUx: true`), a render with
+`--frame-times` therefore presents those renderers' frames as well, to a
+picture of the card's in place of a window: `plan_ms` is then the processor
+drawing the frame, `upload_ms` the finished picture sent to the card and
+`flush_ms` the present. `--hardware-acceleration=basic` is taken by a
+render only with `--frame-times`, and needs the interface shown. Without
+the interface, Software's line is the processor's drawing alone.
 
 After the last frame, lines that begin with `#` give each column's mean,
 median, 95th and 99th percentile and largest value, then the frames and

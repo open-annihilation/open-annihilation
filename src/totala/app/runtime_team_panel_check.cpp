@@ -1410,7 +1410,7 @@ void Runtime::check_team_panels() {
             (me.alliance[computer] != 0) != was_allied, "the toggle did not change the alliance"
         );
         require(
-            match_->allied(local, computer) != was_allied,
+            match_->declares_ally(local, computer) != was_allied,
             "the simulation's alliance did not follow the toggle"
         );
         const auto allied = "ally " + std::to_string(local) + ">" + std::to_string(computer) + "=" +

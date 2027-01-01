@@ -318,6 +318,7 @@ void check_game_files_options(Options& options) {
         {options.check_key_share, "--check-key-share"},
         {options.check_key_views, "--check-key-views"},
         {options.check_keys_overlay, "--check-keys-overlay"},
+        {options.check_build_cards, "--check-build-cards"},
         {options.check_selection_keys, "--check-selection-keys"},
         {options.check_mutator_picker, "--check-mutator-picker"},
         {options.check_brain_picker, "--check-brain-picker"},
@@ -714,14 +715,15 @@ void check_director_options(Options& options) {
         );
     // A render's frames are the processor's, or those of a renderer that
     // draws the battlefield on the graphics card; Hardware 2D presents the
-    // processor's frames and draws none itself.
-    if (render && options.renderer &&
+    // processor's frames and draws none itself, so that only its times are
+    // of use.
+    if (render && options.renderer && options.director_frame_times.empty() &&
         oa::ui::engine_settings::renderer_info(*options.renderer).can.uses_card &&
         !oa::ui::engine_settings::renderer_info(*options.renderer).can.draws_on_card)
         throw std::runtime_error(
             "--render-script draws its frames on the processor, or on the graphics card with "
             "--renderer=full-3d (--hardware-acceleration=full); Hardware 2D draws no frames of "
-            "its own"
+            "its own, and is rendered only for --frame-times"
         );
     const char* run = "--render-script";
     if (generate)
@@ -849,6 +851,7 @@ void check_director_options(Options& options) {
         {options.check_key_share, "--check-key-share"},
         {options.check_key_views, "--check-key-views"},
         {options.check_keys_overlay, "--check-keys-overlay"},
+        {options.check_build_cards, "--check-build-cards"},
         {options.check_selection_keys, "--check-selection-keys"},
         {options.check_mutator_picker, "--check-mutator-picker"},
         {options.check_brain_picker, "--check-brain-picker"},
@@ -1015,6 +1018,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_key_share, "--check-key-share"},
             {options.check_key_views, "--check-key-views"},
             {options.check_keys_overlay, "--check-keys-overlay"},
+            {options.check_build_cards, "--check-build-cards"},
             {options.check_selection_keys, "--check-selection-keys"},
             {options.check_mutator_picker, "--check-mutator-picker"},
             {options.check_brain_picker, "--check-brain-picker"},
@@ -1216,6 +1220,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-key-share", &Options::check_key_share},
     {"--check-key-views", &Options::check_key_views},
     {"--check-keys-overlay", &Options::check_keys_overlay},
+    {"--check-build-cards", &Options::check_build_cards},
     {"--check-selection-keys", &Options::check_selection_keys},
     {"--check-mutator-button", &Options::check_mutator_button},
     {"--check-mutator-room", &Options::check_mutator_room},
@@ -1578,6 +1583,14 @@ take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--bench-shot") {
         options.bench_shot_file = path_from_utf8(option_value(cursor));
+        return true;
+    }
+    if (argument == "--bench-offscreen") {
+        options.bench_offscreen = true;
+        return true;
+    }
+    if (argument == "--benchmark-offscreen") {
+        options.benchmark_offscreen = true;
         return true;
     }
     if (argument == "--max-fps") {
@@ -2460,6 +2473,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-map-browser] [--check-key-editor] [--check-replay-viewer] "
                      "[--check-key-capture] "
                      "[--check-key-views] [--check-key-share] [--check-keys-overlay] "
+                     "[--check-build-cards] "
                      "[--check-selection-keys] "
                      "[--check-mutator-button] [--check-mutator-picker] "
                      "[--check-brain-picker] "
@@ -2501,10 +2515,10 @@ void write_startup_line(std::string_view text) {
                      "[--benchmark-warmup N] "
                      "[--enhanced-revision N] [--enhanced-features LIST] "
                      "[--benchmark-map NAME] [--benchmark-crossing NAME=X0,Z0,X1,Z1]...] "
-                     "[--benchmark FRAMES] [--bench FILE [--bench-shot FILE]] "
-                     "[--benchmark-suite quick|full|SCENE[,SCENE...] --benchmark-out FILE "
+                     "[--benchmark FRAMES] [--bench FILE [--bench-shot FILE] [--bench-offscreen]] "
+                     "[--benchmark-suite quick|battle|full|SCENE[,SCENE...] --benchmark-out FILE "
                      "[--benchmark-runs N] [--benchmark-resolution WxH] [--benchmark-shots DIR] "
-                     "[--benchmark-check]] "
+                     "[--benchmark-offscreen] [--benchmark-check]] "
                      "[--match-ticks N "
                      "[--frame-rate FPS [--frame-log FILE] [--scroll-camera] [--march] "
                      "[--follow] [--frame-clock MS]]] "
@@ -2598,8 +2612,6 @@ void write_startup_line(std::string_view text) {
             "--enhanced-features is for skirmishes, campaigns and benchmarks; a battle room plays "
             "a revision"
         );
-    // A revision below the highest is not a value the flag accepts while the
-    // highest revision is 1. The refusal stays for a later revision.
     if (battle_room && result.enhanced_revision &&
         *result.enhanced_revision < oa::data::enhanced_mode::highest_revision)
         throw std::runtime_error(
@@ -2678,7 +2690,12 @@ void write_startup_line(std::string_view text) {
             throw std::runtime_error("--benchmark-suite needs --benchmark-out FILE");
         oa::app::benchmark_suite::Choice choice;
         if (std::string error; !oa::app::benchmark_suite::choose_scenes(
-                result.benchmark_suite, result.benchmark_runs, choice, error
+                result.game == "kingdoms" ? oa::app::benchmark_suite::Game::kingdoms
+                                          : oa::app::benchmark_suite::Game::totala,
+                result.benchmark_suite,
+                result.benchmark_runs,
+                choice,
+                error
             ))
             throw std::runtime_error(error);
         for (const auto& [name, member] : kFlagOptions)
@@ -2709,11 +2726,12 @@ void write_startup_line(std::string_view text) {
                 );
     } else if (
         !result.benchmark_out.empty() || result.benchmark_runs != 0 || result.benchmark_check ||
-        !result.benchmark_resolution.empty() || !result.benchmark_shots.empty()
+        !result.benchmark_resolution.empty() || !result.benchmark_shots.empty() ||
+        result.benchmark_offscreen
     ) {
         throw std::runtime_error(
-            "--benchmark-out, --benchmark-runs, --benchmark-resolution, --benchmark-shots and "
-            "--benchmark-check need --benchmark-suite"
+            "--benchmark-out, --benchmark-runs, --benchmark-resolution, --benchmark-shots, "
+            "--benchmark-offscreen and --benchmark-check need --benchmark-suite"
         );
     }
     if (!result.battle_benchmark_report.empty()) {
@@ -3066,10 +3084,11 @@ void write_startup_line(std::string_view text) {
         result.check_game_restart || result.check_enhanced_mode || result.check_zoom_memory ||
         result.check_map_packs || result.check_map_browser || result.check_key_editor ||
         result.check_replay_viewer || result.check_key_capture || result.check_key_share ||
-        result.check_key_views || result.check_keys_overlay || result.check_mutator_button ||
-        result.check_mutator_room || result.check_brain_room || result.check_enhanced_room ||
-        result.check_guest_mutators || result.check_enhanced_skirmish ||
-        result.check_mutator_picker || result.check_brain_picker || result.check_picture_frames ||
+        result.check_key_views || result.check_keys_overlay || result.check_build_cards ||
+        result.check_mutator_button || result.check_mutator_room || result.check_brain_room ||
+        result.check_enhanced_room || result.check_guest_mutators ||
+        result.check_enhanced_skirmish || result.check_mutator_picker ||
+        result.check_brain_picker || result.check_picture_frames ||
         result.check_brain_seat_buttons || result.check_brain_campaign ||
         result.check_mutator_prompts || result.check_map_pack_lists ||
         result.check_mod_map_settings || result.check_map_side || result.check_largest_map ||
@@ -3128,13 +3147,18 @@ void write_startup_line(std::string_view text) {
     // player's frames are drawn and presented.
     if (!result.bench_file.empty()) {
         if (result.game == "kingdoms") {
-            if (!result.headless_check || !result.check_live_renderer ||
-                result.terrain_map.empty() || result.snapshot.empty() || result.match_ticks ||
-                !result.input_events.empty() ||
-                result.renderer != oa::ui::engine_settings::Renderer::full_3d)
+            // One that names its map plays in the window, as Total Annihilation's do.
+            const bool played = !check_run && !result.headless_check &&
+                                !result.check_live_renderer && result.terrain_map.empty() &&
+                                result.snapshot.empty() && !result.match_ticks &&
+                                result.input_events.empty() && !result.frame_limit;
+            if (!played &&
+                (!result.headless_check || result.terrain_map.empty() || result.snapshot.empty() ||
+                 result.match_ticks || !result.input_events.empty() || !result.renderer))
                 throw std::runtime_error(
-                    "A Kingdoms bench needs --headless-check --check-live-renderer "
-                    "--renderer=full-3d --terrain MAP --snapshot FILE and sets its own ticks."
+                    "A Kingdoms bench plays in the window on the map its file names, or needs "
+                    "--headless-check --renderer=NAME --terrain MAP --snapshot FILE and sets its "
+                    "own ticks."
                 );
         } else if (check_run)
             throw std::runtime_error("--bench plays in a window; it is not a check or benchmark");
@@ -3148,6 +3172,8 @@ void write_startup_line(std::string_view text) {
             result.seed = kFixedRandomSeed;
     } else if (!result.bench_shot_file.empty()) {
         throw std::runtime_error("--bench-shot needs --bench");
+    } else if (result.bench_offscreen) {
+        throw std::runtime_error("--bench-offscreen needs --bench");
     }
     if ((result.showcase_seconds || !result.showcase_tour.empty()) &&
         (result.showcase != Showcase::skirmish_battle || result.stage_file.empty() ||

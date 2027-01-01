@@ -421,7 +421,7 @@ void Runtime::prepare_library_map_preview_check() {
     std::string json = "{\"catalogue\":1,\"registry\":";
     json += json_string(kRegistry);
     json += ",\"sequence\":1,\"generated\":\"2026-10-01T00:00:00Z\","
-            "\"expires\":\"2027-01-01T00:00:00Z\",\"keys\":[{\"id\":";
+            "\"expires\":\"2099-01-01T00:00:00Z\",\"keys\":[{\"id\":";
     json += json_string(kKeyId);
     json += ",\"public\":";
     json += json_string(key_text);

@@ -333,6 +333,7 @@ void check_repairs() {
         KingdomsPlayer other{};
         other.index = c.other_index;
         owner.allied[3] = c.owner_allied;
+        owner.block_after_allied[3] = c.owner_allied;
         target.flags = c.target_flags;
         target.build_remaining = std::bit_cast<float>(c.target_build);
         target.health = c.target_health;
@@ -541,6 +542,7 @@ void check_choice() {
         static KingdomsPlayer seat{};
         seat.units_live = 1;
         seat.allied[0] = 1;
+        seat.block_after_allied[0] = 1;
         return &seat;
     };
     OrderTextHooks hooks{choice, game, view};
@@ -1182,6 +1184,7 @@ struct Fixture {
         definition.build_list_a = 2;
         seat.units_live = 1;
         seat.allied[0] = 1;
+        seat.block_after_allied[0] = 1;
         units[2].flags = 0x1000000;
         OrderChoiceHooks choice{};
         choice.context = this;

@@ -246,6 +246,36 @@ void ask_for_photo(const PhotoScene& photo, oa::app::LiveView& view) {
     view.photo.follows = photo.piece->follows;
 }
 
+/// What of the view from above the card scene cannot draw.
+struct AskedFromAbove {
+    bool pack{}; ///< a graphics pack may shade it
+    bool sea{};  ///< a water row is above 0
+    bool rows{}; ///< another row is not at Kingdoms' default
+
+    [[nodiscard]] bool any() const noexcept { return pack || sea || rows; }
+};
+
+/// Finds what the view from above asks of the live picture at its zoom.
+AskedFromAbove asked_from_above(const Setup& state, const oa::app::LivePictureHooks& live) {
+    const auto& camera = *state.camera;
+    const float zoom = camera.zoom();
+    const bool shaded = zoom > state.shaders_refused_zoom;
+    return {
+        .pack = live.shades != nullptr && shaded,
+        .sea = sea_asked(state) && zoom > state.water_refused_zoom,
+        .rows = shaded &&
+                oa::app::rows_need_live_picture({
+                    camera.new_unit_shadows(),
+                    explosion_flash_shown(state) != oa::ui::engine_settings::ExplosionFlash::full,
+                    camera.weapon_lighting() != 0,
+                    camera.heat_distortion() != 0,
+                    camera.smooth_fog(),
+                    camera.unit_marker_pixels(zoom) != 0.0F,
+                    camera.lighter_far_units(),
+                })
+    };
+}
+
 /// Has the live renderer's picture made of the frame just walked.
 ///
 /// @param[in,out] state the match
@@ -313,20 +343,7 @@ oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string&
         // above 0 is drawn by the live picture from above, which is what the
         // card scene cannot draw. With every row at Kingdoms' default and no
         // pack, the card scene draws this view.
-        const float zoom = state.camera->zoom();
-        const bool rows =
-            zoom > state.shaders_refused_zoom &&
-            oa::app::rows_need_live_picture({
-                state.camera->new_unit_shadows(),
-                explosion_flash_shown(state) != oa::ui::engine_settings::ExplosionFlash::full,
-                state.camera->weapon_lighting() != 0,
-                state.camera->heat_distortion() != 0,
-                state.camera->smooth_fog(),
-                state.camera->unit_marker_pixels(zoom) != 0.0F,
-                state.camera->lighter_far_units(),
-            });
-        const bool pack = live->shades != nullptr && zoom > state.shaders_refused_zoom;
-        const bool sea = sea_asked(state) && zoom > state.water_refused_zoom;
+        const auto [pack, sea, rows] = asked_from_above(state, *live);
         if ((!pack && !sea && !rows) || software.profile == nullptr ||
             software.profile->terrain == nullptr)
             return oa::app::LiveStop::none;
@@ -380,6 +397,8 @@ oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string&
     view.lighter_far_units = state.camera->lighter_far_units();
     view.supersample = picture.supersample;
     view.name = "kingdoms";
+    // From above, every picture keeps its tiles whole, as the card's own does.
+    view.follows_player = !turned.from_above && !state.photo;
     view.pack_effects = true;
     view.types = &types;
     lay_explosion_flash(software.world, explosion_flash_shown(state));
@@ -457,6 +476,16 @@ bool turns_on_card(GroundPicture& picture) {
         return false;
     auto& card = picture.card;
     return live->ready(live->context, card.host != nullptr ? card.host(card.context) : nullptr);
+}
+
+bool follows_card(const Setup& state, const GroundPicture& picture) {
+    if (picture.renderer() != oa::ui::engine_settings::Renderer::full_3d || !state.camera)
+        return false;
+    // The marks that stand in for colours are written into a picture in memory.
+    if (oa::present::colour_vision::shape_cues_active())
+        return false;
+    const auto* live = live_table(&picture);
+    return live != nullptr && (state.camera->turned() || asked_from_above(state, *live).any());
 }
 
 bool turned_place(Setup& state, const sim::map::CellPoint& point, present::core::PicturePoint& at) {

@@ -161,8 +161,10 @@ constexpr size_t none_spent = std::numeric_limits<size_t>::max();
 /// its emission (ModelStage::prepare_draws); a frame of fewer gathers each as
 /// it is emitted.
 constexpr size_t least_prepared_draws = 64;
-/// Model draws a drawing thread takes at a time in prepare_draws.
-constexpr size_t prepared_draws_a_run = 16;
+/// Model draws a drawing thread takes at a time in prepare_draws, emit_ahead
+/// and shadows_ahead: few, as one large model takes as long as many small ones
+/// and the frame waits for the last thread.
+constexpr size_t prepared_draws_a_run = 2;
 /// The empty map pixels kept round the plane a nanoframe's outline is
 /// found on, past the rows' last pixels the outline reaches.
 constexpr int32_t outline_plane_margin = 2;
@@ -785,6 +787,30 @@ struct HoleEdge {
     double offset{};
 };
 
+/// A convex polygon being clipped (clip_to_edge): the first `count` of its
+/// points, and the buffers the clipping works in, all of one size that only
+/// grows.
+struct PlaneClip {
+    std::vector<PlanePoint> points;
+    std::vector<PlanePoint> spare;
+    std::vector<double> sides; ///< each point's side of the edge
+    size_t count{};
+
+    /// Makes each buffer hold at least this many.
+    void make_room(size_t most) {
+        if (points.size() >= most)
+            return;
+        points.resize(most);
+        spare.resize(most);
+        sides.resize(most);
+    }
+
+    /// Returns the polygon's points.
+    [[nodiscard]] std::span<const PlanePoint> shape() const noexcept {
+        return {points.data(), count};
+    }
+};
+
 /// Scratch of the order a unit's depth plane gives its polygons, kept from
 /// unit to unit.
 struct PlaneOrderScratch {
@@ -803,12 +829,14 @@ struct PlaneOrderScratch {
     std::vector<uint8_t> placed;
     std::vector<PlanePoint> shared;
     std::vector<PlanePoint> clipped;
+    PlaneClip clip;
     std::vector<Polygon> ordered;
     std::vector<uint32_t> places; ///< each polygon's place in the drawing order
-    std::vector<DepthFace> earlier_faces;
-    std::vector<DepthFace> later_faces;
-    std::vector<PlanePoint> earlier_points;
-    std::vector<PlanePoint> later_points;
+    /// The faces of each polygon that has been asked for them (depth_faces):
+    /// how many, from which of `faces`.
+    std::vector<std::optional<std::pair<uint32_t, uint32_t>>> faces_of;
+    std::vector<DepthFace> faces;
+    std::vector<PlanePoint> face_points;
     std::vector<double> levels;
     /// The parts found to cut, each with the place of the polygon it cuts,
     /// and their points.
@@ -903,31 +931,49 @@ bool depth_at(
 /// Keeps the part of a convex polygon of plane points on the inner side of
 /// the line along an edge of a polygon of positive winding.
 ///
-/// @param shape the convex polygon's points, in their turn
+/// @param[in,out] clip the polygon, left as the part on that side, its
+///     points in the same turn, or nothing where that part has no area
 /// @param from the edge's first corner
 /// @param to its second
-/// @param[out] kept the part on that side, its points in the same turn
-void clip_to_edge(
-    std::span<const PlanePoint> shape,
-    const PlanePoint& from,
-    const PlanePoint& to,
-    std::vector<PlanePoint>& kept
-) {
-    kept.clear();
-    for (size_t m = 0; m < shape.size(); ++m) {
-        const PlanePoint& here = shape[m];
-        const PlanePoint& next = shape[(m + 1) % shape.size()];
-        const double here_side = edge_side(from, to, here);
-        const double next_side = edge_side(from, to, next);
-        if (here_side >= 0.0)
-            kept.push_back(here);
-        if ((here_side >= 0.0) != (next_side >= 0.0)) {
-            const double along = here_side / (here_side - next_side);
-            kept.push_back(
-                {here.x + along * (next.x - here.x), here.y + along * (next.y - here.y)}
-            );
+void clip_to_edge(PlaneClip& clip, const PlanePoint& from, const PlanePoint& to) {
+    const size_t count = clip.count;
+    const PlanePoint* const shape = clip.points.data();
+    double* const sides = clip.sides.data();
+    size_t inside = 0;
+    size_t within = 0;
+    for (size_t m = 0; m < count; ++m) {
+        sides[m] = edge_side(from, to, shape[m]);
+        inside += sides[m] >= 0.0 ? 1U : 0U;
+        within += sides[m] > 0.0 ? 1U : 0U;
+    }
+    // Most polygons lie wholly to one side of most edges.
+    if (inside == count)
+        return;
+    // One that only touches the line, as neighbouring faces do along the edge
+    // they share, has no area on the inner side.
+    if (within == 0) {
+        clip.count = 0;
+        return;
+    }
+    clip.make_room(2 * count);
+    const PlanePoint* const from_points = clip.points.data();
+    const double* const point_sides = clip.sides.data();
+    PlanePoint* next_point = clip.spare.data();
+    for (size_t m = 0; m < count; ++m) {
+        const size_t n = m + 1 < count ? m + 1 : 0;
+        const PlanePoint& here = from_points[m];
+        if (point_sides[m] >= 0.0)
+            *next_point++ = here;
+        if ((point_sides[m] >= 0.0) != (point_sides[n] >= 0.0)) {
+            const PlanePoint& next = from_points[n];
+            const double along = point_sides[m] / (point_sides[m] - point_sides[n]);
+            *next_point++ = {
+                here.x + along * (next.x - here.x), here.y + along * (next.y - here.y)
+            };
         }
     }
+    clip.count = static_cast<size_t>(next_point - clip.spare.data());
+    clip.points.swap(clip.spare);
 }
 
 /// Twice the signed area of a polygon of plane points, positive for
@@ -958,20 +1004,20 @@ bool shared_centre(
     PlaneOrderScratch& scratch,
     PlanePoint& centre
 ) {
-    auto& shared = scratch.shared;
-    auto& clipped = scratch.clipped;
-    shared.clear();
-    for (const Corner& corner : second)
-        shared.push_back(plane_point(corner, origin));
-    for (size_t k = 0; k < first.size() && !shared.empty(); ++k) {
+    PlaneClip& clip = scratch.clip;
+    clip.make_room(second.size());
+    clip.count = second.size();
+    std::ranges::transform(second, clip.points.begin(), [&](const Corner& corner) {
+        return plane_point(corner, origin);
+    });
+    for (size_t k = 0; k < first.size() && clip.count != 0; ++k) {
         clip_to_edge(
-            shared,
+            clip,
             plane_point(first[k], origin),
-            plane_point(first[(k + 1) % first.size()], origin),
-            clipped
+            plane_point(first[k + 1 < first.size() ? k + 1 : 0], origin)
         );
-        shared.swap(clipped);
     }
+    const std::span<const PlanePoint> shared = clip.shape();
     if (shared.size() < 3)
         return false;
     double twice_area = 0.0;
@@ -979,7 +1025,7 @@ bool shared_centre(
     double y_sum = 0.0;
     for (size_t m = 0; m < shared.size(); ++m) {
         const PlanePoint& here = shared[m];
-        const PlanePoint& next = shared[(m + 1) % shared.size()];
+        const PlanePoint& next = shared[m + 1 < shared.size() ? m + 1 : 0];
         const double cross = here.x * next.y - next.x * here.y;
         twice_area += cross;
         x_sum += (here.x + next.x) * cross;
@@ -1346,16 +1392,15 @@ void find_plane_order(
 ///
 /// @param corners the polygon's corners
 /// @param origin the corner the faces are placed from
-/// @param[out] faces its faces
-/// @param[out] points their corners
+/// @param[in,out] faces its faces, added to these
+/// @param[in,out] points their corners, added to these
 void depth_faces(
     std::span<const Corner> corners,
     const Corner& origin,
     std::vector<DepthFace>& faces,
     std::vector<PlanePoint>& points
 ) {
-    faces.clear();
-    points.clear();
+    const size_t first_face = faces.size();
     // The plane through three corners, as a face of them.
     const auto plane_of = [&](size_t a, size_t b, size_t c, DepthFace& face) {
         const PlanePoint pa = plane_point(corners[a], origin);
@@ -1375,7 +1420,7 @@ void depth_faces(
         DepthFace face;
         if (!plane_of(0, k, k + 1, face))
             continue;
-        if (faces.empty()) {
+        if (faces.size() == first_face) {
             bool flat = true;
             for (const Corner& corner : corners) {
                 const PlanePoint point = plane_point(corner, origin);
@@ -1384,7 +1429,7 @@ void depth_faces(
                 flat = flat && std::abs(off) <= depth_rounding_allowance;
             }
             if (flat) {
-                face.first_point = 0;
+                face.first_point = static_cast<uint32_t>(points.size());
                 face.point_count = static_cast<uint32_t>(corners.size());
                 for (const Corner& corner : corners)
                     points.push_back(plane_point(corner, origin));
@@ -1451,6 +1496,22 @@ void find_plane_cuts(
     auto& levels = scratch.levels;
     found.clear();
     points.clear();
+    // A polygon that meets several others has its faces found once.
+    scratch.faces_of.assign(count, std::nullopt);
+    scratch.faces.clear();
+    scratch.face_points.clear();
+    const auto find_faces = [&](uint32_t index) {
+        auto& faces = scratch.faces_of[index];
+        if (!faces) {
+            const auto first = static_cast<uint32_t>(scratch.faces.size());
+            depth_faces(corners_of(index), origin, scratch.faces, scratch.face_points);
+            faces = {static_cast<uint32_t>(scratch.faces.size()) - first, first};
+        }
+    };
+    const auto faces_of = [&](uint32_t index) {
+        const auto [faces, first] = *scratch.faces_of[index];
+        return std::span<const DepthFace>(scratch.faces).subspan(first, faces);
+    };
     for (const auto& [under, over] : scratch.edges) {
         const uint32_t earlier = std::min(under, over);
         const uint32_t later = std::max(under, over);
@@ -1470,33 +1531,34 @@ void find_plane_cuts(
         const double first_side = first == later ? 1.0 : -1.0;
         const bool first_shows_equal = (first == later) == (step == 0);
         const size_t cuts_before = found.size();
-        depth_faces(corners_of(earlier), origin, scratch.earlier_faces, scratch.earlier_points);
-        depth_faces(corners_of(later), origin, scratch.later_faces, scratch.later_points);
-        for (const DepthFace& earlier_face : scratch.earlier_faces) {
-            const std::span<const PlanePoint> earlier_points(
-                scratch.earlier_points.data() + earlier_face.first_point, earlier_face.point_count
-            );
-            for (const DepthFace& later_face : scratch.later_faces) {
+        find_faces(earlier);
+        find_faces(later);
+        const std::span<const PlanePoint> face_points(scratch.face_points);
+        for (const DepthFace& earlier_face : faces_of(earlier)) {
+            const auto earlier_points =
+                face_points.subspan(earlier_face.first_point, earlier_face.point_count);
+            for (const DepthFace& later_face : faces_of(later)) {
                 const auto later_points =
-                    std::span<const PlanePoint>(scratch.later_points)
-                        .subspan(later_face.first_point, later_face.point_count);
-                shared.assign(later_points.begin(), later_points.end());
-                for (size_t k = 0; k < earlier_points.size() && shared.size() >= 3; ++k) {
+                    face_points.subspan(later_face.first_point, later_face.point_count);
+                PlaneClip& clip = scratch.clip;
+                clip.make_room(later_points.size());
+                clip.count = later_points.size();
+                std::ranges::copy(later_points, clip.points.begin());
+                for (size_t k = 0; k < earlier_points.size() && clip.count >= 3; ++k) {
                     clip_to_edge(
-                        shared,
+                        clip,
                         earlier_points[k],
-                        earlier_points[(k + 1) % earlier_points.size()],
-                        clipped
+                        earlier_points[k + 1 < earlier_points.size() ? k + 1 : 0]
                     );
-                    shared.swap(clipped);
                 }
-                if (shared.size() < 3 || twice_plane_area(shared) < 2.0 * least_shared_area)
+                if (clip.count < 3 || twice_plane_area(clip.shape()) < 2.0 * least_shared_area)
                     continue;
+                const auto whole = clip.shape();
                 // The share is the first's where this level is not below 0;
                 // it runs straight across the share, so it is cut along a line.
                 levels.clear();
                 bool any = false;
-                for (const PlanePoint& point : shared) {
+                for (const PlanePoint& point : whole) {
                     const double rise =
                         depth_on(later_face, point) - depth_on(earlier_face, point) - margin;
                     levels.push_back(first_side * rise);
@@ -1505,15 +1567,15 @@ void find_plane_cuts(
                 if (!any)
                     continue;
                 clipped.clear();
-                for (size_t m = 0; m < shared.size(); ++m) {
-                    const size_t n = (m + 1) % shared.size();
+                for (size_t m = 0; m < whole.size(); ++m) {
+                    const size_t n = (m + 1) % whole.size();
                     if (levels[m] >= 0.0)
-                        clipped.push_back(shared[m]);
+                        clipped.push_back(whole[m]);
                     if ((levels[m] >= 0.0) != (levels[n] >= 0.0)) {
                         const double along = levels[m] / (levels[m] - levels[n]);
                         clipped.push_back(
-                            {shared[m].x + along * (shared[n].x - shared[m].x),
-                             shared[m].y + along * (shared[n].y - shared[m].y)}
+                            {whole[m].x + along * (whole[n].x - whole[m].x),
+                             whole[m].y + along * (whole[n].y - whole[m].y)}
                         );
                     }
                 }
@@ -2005,6 +2067,8 @@ struct PreparedModelDraw {
     const MeshDraw* draw{};      ///< the draw they were gathered for
     const gw::ModelMesh* mesh{}; ///< the mesh they were gathered from
     bool gathered{};             ///< `polygons` are the draw's
+    bool kept{};                 ///< what an earlier frame emitted for it is taken instead
+    bool hidden{};               ///< nothing of it can show, so it is not drawn
     GatheredPolygons polygons{}; ///< what the draw's gathering left
     uint64_t units{};            ///< ModelStageCounts::units the gathering added
     uint64_t carried{};          ///< ModelStageCounts::carried it added
@@ -2019,6 +2083,15 @@ struct PreparedModelDraw {
     uint64_t order_digest{};
     std::vector<int64_t> order_shape{};
     KeptPlaneOrder order{};
+
+    /// Tells whether a thread found that nothing of a draw can show.
+    ///
+    /// @param asked the draw
+    /// @param now the stage's frame
+    /// @return true when the draw is left out of that frame
+    [[nodiscard]] bool hides(const MeshDraw& asked, uint64_t now) const noexcept {
+        return hidden && frame == now && draw == &asked;
+    }
 };
 
 /// Thrown where a draw emitted ahead on a drawing thread (ModelStage::emit_ahead)
@@ -2027,6 +2100,34 @@ struct PreparedModelDraw {
 /// numbered or read, a mesh not yet built, a target or a shadow the stage
 /// keeps. The draw is then emitted at its place in the list's order.
 struct EmittedAheadRefused {};
+
+/// What a model is named by from one frame to the next, so that what was
+/// emitted for it in the last frame is found again (EmittedAhead::name).
+struct DrawName {
+    const void* pose{};
+    const void* model{};
+    uint32_t id{};
+
+    friend bool operator==(const DrawName&, const DrawName&) = default;
+};
+
+/// Hashes a DrawName.
+struct DrawNameHash {
+    size_t operator()(const DrawName& name) const noexcept {
+        return std::hash<const void*>{}(name.pose) ^ (std::hash<const void*>{}(name.model) << 1) ^
+               (size_t{name.id} << 20);
+    }
+};
+
+/// Where a draw lies on its target: its model's place in map pixels from the
+/// camera, and the target pixels the view is panned by.
+struct DrawPlace {
+    int32_t x{};
+    int32_t y{};
+    float pan_x{};
+    float pan_y{};
+    bool operator==(const DrawPlace&) const = default;
+};
 
 /// A frame a draw emitted ahead found on the pages without counting a use,
 /// which its place in the list's order finds again, counting it, before it
@@ -2038,16 +2139,52 @@ struct FoundFrameUse {
     gw::FrameRecord record{};  ///< where the frame was
     card::PageHandle handle{}; ///< the card's page the draw read it from
     uint32_t page_size{};      ///< that page's side
+    /// The pages' own number for it, which finds it again without a lookup
+    /// (SpritePages::renew).
+    uint32_t entry{std::numeric_limits<uint32_t>::max()};
+};
+
+/// The box round the vertices of a draw, in target pixels.
+struct PictureBox {
+    float left{};
+    float right{};
+    float top{};
+    float bottom{};
 };
 
 /// One model draw emitted on a drawing thread ahead of its place in the
 /// list (ModelStage::emit_ahead): its batches in a frame of their own, the
 /// vertices and indices counted from 0, which emit_draw takes at the draw's
-/// place when every frame the draw read is still where it was.
+/// place when every frame the draw read is still where it was. The next
+/// frame takes it once more where nothing it was made from has changed
+/// (ModelStage::Impl::reusable).
 struct EmittedAhead {
+    DrawName name{}; ///< the model it was emitted for
+    /// What it was made from beside the frame's own settings (describe_draw).
+    std::vector<uint32_t> made_from{};
+    uint64_t settings{};   ///< KeptSettings::number of the settings it was made under
+    DrawPlace place{};     ///< where it was emitted
+    FixedVector3 stands{}; ///< the model's place on the map then
+    /// Target pixels from there to where it is drawn now, as the camera moved.
+    float shift_x{};
+    float shift_y{};
+    int32_t top{};    ///< the topmost row it may reach, in map pixels from its place
+    int32_t bottom{}; ///< the lowest
+    /// None of it was left out for lying above or below the battlefield, so it
+    /// may be drawn elsewhere.
+    bool complete{};
+    PictureBox box{}; ///< the box round its vertices, where it was emitted
+    /// `batches` are the draw's as `made_from` and `settings` describe it, and
+    /// nothing in them changes with time.
+    bool kept{};
+    bool reused{};          ///< this frame takes what an earlier one emitted
+    bool timed{};           ///< the match's time shaped it
     uint64_t pass{};        ///< ModelStage::Impl::ahead_pass it was emitted in
     const MeshDraw* draw{}; ///< the draw
     bool ready{};           ///< the thread emitted it whole
+    /// It draws only outside the part of the target it keeps to, so its place
+    /// leaves it out of the frame (leaves_target).
+    bool unseen{};
     /// Emitted as if the frame had spent its budget for texture strips
     /// before it, which its place then must have.
     bool past_budget{};
@@ -2060,8 +2197,33 @@ struct EmittedAhead {
     /// place each would have begun on the page of the frame's last batch
     /// instead, where that is a page of the models.
     std::vector<card::PageHandle> entry_pages;
+    /// The page of the models the batch before the draw's first is expected to
+    /// be on, which its first shared run then begins on; a null handle where
+    /// that batch is expected on none of them.
+    card::PageHandle enters_on{};
+    /// The page its place did enter on, likewise, which the next frame's draw
+    /// here is expected to.
+    card::PageHandle entered{};
     /// The gathering it took (take_prepared), whose orders its place keeps.
     PreparedModelDraw* prepared{};
+};
+
+/// What every draw of a frame is made from alike: the view but for its camera,
+/// the inputs' rules and the stage's own state. Draws emitted under settings
+/// of another number are not taken again.
+struct KeptSettings {
+    std::vector<uint32_t> words{};
+    uint64_t number{1};
+    std::vector<uint32_t> scratch{}; ///< the next frame's words
+
+    /// Takes the frame's settings, `scratch`, and counts them where they are
+    /// not the last frame's.
+    void take() {
+        if (words == scratch)
+            return;
+        words.swap(scratch);
+        ++number;
+    }
 };
 
 /// One model's shadow of a frame's shadows (Emitter::shadows): the place of
@@ -2086,13 +2248,24 @@ struct StageColours {
     return polygon.texture != nullptr || polygon.colours != nullptr;
 }
 
+/// Tells whether the game draws a model by way of a picture of it, whose
+/// pixels the frame may leave undrawn.
+[[nodiscard]] bool has_picture(const MeshDraw& drawn) noexcept {
+    return drawn.image.indices != nullptr || drawn.image.held;
+}
+
+/// Tells whether that picture keeps a height for each pixel.
+[[nodiscard]] bool has_deep_picture(const MeshDraw& drawn) noexcept {
+    return drawn.image.depth != nullptr || (drawn.image.held && drawn.image.deep);
+}
+
 /// Tells whether a unit at half alpha is drawn solid on a target of its own
 /// and laid down once: a pack's model, whose light above its own colours can
 /// be added only over a solid body. A model that floats keeps its own draws,
 /// which the water mirrors.
 [[nodiscard]] bool laid_down_whole(const MeshDraw& drawn) noexcept {
     return drawn.translucent && !drawn.layered && !drawn.floats && drawn.model->from_pack &&
-           drawn.image.indices != nullptr && drawn.image.depth != nullptr;
+           has_picture(drawn) && has_deep_picture(drawn);
 }
 
 /// Returns the first of a texture's variants for the look of a polygon.
@@ -2258,6 +2431,22 @@ struct ModelStage::Impl {
     std::vector<ModelEmissionBuffers> thread_emission;
     /// The draws emit_ahead emitted, by their place in the list's models.
     std::vector<EmittedAhead> emitted_ahead;
+    /// What the last frame emitted ahead, by its own places, from which
+    /// prepare_draws hands each model its own again.
+    std::vector<EmittedAhead> emitted_before;
+    /// What the last frame emitted of the models' shadows, likewise.
+    std::vector<EmittedAhead> shadows_before;
+    /// The last frame's models by name, filled when one is not at the place
+    /// it was.
+    std::unordered_map<DrawName, size_t, DrawNameHash> before_by_name;
+    KeptSettings body_settings;
+    KeptSettings shadow_settings;
+    /// Counts what changes the stage's state that settings do not show: its
+    /// pages emptied, its colours or a mesh made again.
+    uint64_t kept_epoch{};
+    /// The places in the list's draws of every draw emitted ahead, now or in
+    /// an earlier frame.
+    std::vector<uint32_t> ahead_places;
     /// The places in the list's draws of the draws emit_ahead emits.
     std::vector<uint32_t> ahead_jobs;
     /// The frame's model shadows, in the order they are emitted.
@@ -2267,6 +2456,24 @@ struct ModelStage::Impl {
     std::vector<EmittedAhead> shadows_ahead;
     /// Counts emit_ahead's passes; a draw emitted in another is not taken.
     uint64_t ahead_pass{};
+    /// Where the last frame's camera was, with its part of a pixel, and the
+    /// frames since it moved.
+    DrawPlace camera{};
+    uint32_t frames_at_rest{};
+
+    /// Notes where the frame's camera is, and tells whether it moves: whether
+    /// it was elsewhere in either of the last two frames, as a slow one may
+    /// stand for a frame between two pixels.
+    ///
+    /// @param now where it is
+    /// @return true while it moves
+    [[nodiscard]] bool camera_moves(const DrawPlace& now) noexcept {
+        constexpr uint32_t resting = 2;
+        frames_at_rest = camera == now ? std::min(frames_at_rest + 1, resting) : 0;
+        camera = now;
+        return frames_at_rest < resting;
+    }
+
     /// emit_ahead's draws may be taken: from emit_ahead to drop_emitted_ahead.
     bool ahead_open{};
     /// The place in the list's draws from which the last frame had spent its
@@ -2275,6 +2482,27 @@ struct ModelStage::Impl {
     /// This frame's guess of that place, from the last frame's: the draws
     /// from it on are emitted ahead as past the budget.
     size_t budget_spent_from{none_spent};
+    /// The vertices and indices of the draws left out of this frame as out of
+    /// sight (EmittedAhead::unseen). They count against the strip budget, so
+    /// that it runs out at the same draw as if they were there.
+    size_t unseen_vertices{};
+    size_t unseen_indices{};
+
+    /// Tells whether a frame has spent its budget for texture strips
+    /// (most_strip_frame_vertices, most_strip_frame_indices) once it holds so
+    /// much more.
+    ///
+    /// @param frame the frame
+    /// @param vertices the vertices it is to take yet
+    /// @param indices the indices
+    /// @return true when it has
+    [[nodiscard]] bool budget_spent(
+        const card::CardFrame& frame, size_t vertices = 0, size_t indices = 0
+    ) const noexcept {
+        return frame.vertices.size() + unseen_vertices + vertices >= most_strip_frame_vertices ||
+               frame.indices.size() + unseen_indices + indices >= most_strip_frame_indices;
+    }
+
     /// The places in the list's models of the draws prepare_draws gathers.
     std::vector<uint32_t> prepared_jobs;
     std::vector<FixedVector3> points;
@@ -2291,6 +2519,36 @@ struct ModelStage::Impl {
         return set < colour_sets.size() ? colour_sets[set] : unset;
     }
 
+    /// Whether a page is one the models' pictures or shaded rows lie on.
+    ///
+    /// @param page the page
+    /// @return whether a slot of the models' pages holds it
+    [[nodiscard]] bool models_page(card::PageHandle page) const noexcept {
+        if (page == card::PageHandle{})
+            return false;
+        for (const auto* set : {&slots, &bright_slots, &shade_slots})
+            if (std::ranges::any_of(*set, [&](const PageSlot& slot) {
+                    return slot.handle == page;
+                }))
+                return true;
+        return false;
+    }
+
+    /// Whether a draw emitted ahead began as it would after a batch on a page.
+    ///
+    /// @param ahead the draw
+    /// @param last the page of the batch before it
+    /// @return false where its first shared runs would have begun on another page
+    [[nodiscard]] bool enters_as(const EmittedAhead& ahead, card::PageHandle last) const noexcept {
+        if (ahead.entry_pages.empty())
+            return true;
+        if (!models_page(last))
+            return ahead.enters_on == card::PageHandle{};
+        return std::ranges::all_of(ahead.entry_pages, [&](card::PageHandle page) {
+            return page == last;
+        });
+    }
+
     /// Forgets the pages' and meshes' state, keeping the executor's handles
     /// for close or upload to free.
     void forget_contents() {
@@ -2305,6 +2563,101 @@ struct ModelStage::Impl {
         body_mesh_bytes = 0;
         body_source_bytes = 0;
         ++body_frame;
+        ++kept_epoch;
+    }
+
+    /// Returns the solid page, or none where the card no longer holds it, so
+    /// that what was drawn from it is emitted again.
+    [[nodiscard]] card::PageHandle live_solid_page(const card::Executor& executor) const {
+        return solid_page != card::PageHandle{} && executor.page_alive(solid_page)
+                   ? solid_page
+                   : card::PageHandle{};
+    }
+
+    /// Hands a model what the last frame emitted for it, if it did.
+    ///
+    /// @param[in,out] before the last frame's
+    /// @param at the model's place this frame, where it is looked for first
+    /// @param name the model
+    /// @param[in,out] named whether before_by_name holds `before`
+    /// @param[in,out] now this frame's record, which takes the last one's, or
+    ///     is left with nothing to take
+    void hand_over(
+        std::vector<EmittedAhead>& before,
+        size_t at,
+        const DrawName& name,
+        bool& named,
+        EmittedAhead& now
+    ) {
+        size_t from = at;
+        if (at >= before.size() || before[at].name != name) {
+            if (!named) {
+                named = true;
+                before_by_name.clear();
+                for (size_t n = 0; n < before.size(); ++n)
+                    if (before[n].name != DrawName{})
+                        before_by_name.insert_or_assign(before[n].name, n);
+            }
+            const auto found = before_by_name.find(name);
+            from = found != before_by_name.end() ? found->second : before.size();
+        }
+        if (from < before.size() && before[from].name == name) {
+            std::swap(now, before[from]);
+            before[from].name = {};
+            before[from].kept = false;
+        } else {
+            now.kept = false;
+            now.name = name;
+            now.entered = {};
+        }
+        now.reused = false;
+    }
+
+    /// Tells whether what an earlier frame emitted for a draw is what this
+    /// one would emit: made from the same, at the same place. One that moved,
+    /// even by whole pixels, is emitted again: its corners round by where they
+    /// lie, and an edge through a sample's middle may then fall on its other
+    /// side. While the camera moves that is let be for a body that stands
+    /// still and moved by whole pixels of the target: a few pixels of its
+    /// edges may show what lies beside them until the camera rests
+    /// (camera_moves). Where it is not the same, the record is readied for the
+    /// draw to be emitted.
+    ///
+    /// @param[in,out] now the draw's record; its shift is set
+    /// @param[in,out] made_from what the draw is made from, which is taken
+    /// @param settings the number of the frame's settings
+    /// @param place where the draw lies
+    /// @param stands the model's place on the map, where it may be taken moved
+    /// @param scale target pixels to a map pixel
+    /// @return true when it is taken again
+    [[nodiscard]] static bool reusable(
+        EmittedAhead& now,
+        std::vector<uint32_t>& made_from,
+        uint64_t settings,
+        const DrawPlace& place,
+        const FixedVector3* stands = nullptr,
+        double scale = 1.0
+    ) {
+        now.reused = false;
+        if (now.kept && now.settings == settings && now.made_from == made_from) {
+            const double across = (double{place.pan_x} + scale * place.x) -
+                                  (double{now.place.pan_x} + scale * now.place.x);
+            const double down = (double{place.pan_y} + scale * place.y) -
+                                (double{now.place.pan_y} + scale * now.place.y);
+            now.reused = now.place == place ||
+                         (stands != nullptr && now.complete && now.stands.x == stands->x &&
+                          now.stands.y == stands->y && now.stands.z == stands->z &&
+                          std::floor(across) == across && std::floor(down) == down);
+            now.shift_x = now.reused ? static_cast<float>(across) : 0.0F;
+            now.shift_y = now.reused ? static_cast<float>(down) : 0.0F;
+        }
+        if (now.reused)
+            return true;
+        now.made_from.swap(made_from);
+        now.settings = settings;
+        now.place = place;
+        now.kept = false;
+        return false;
     }
 };
 
@@ -2407,40 +2760,321 @@ void free_pages(card::Executor& executor, std::vector<PageSlot>& slots) noexcept
 ///
 /// @param[in,out] impl the stage
 /// @param[in,out] prepared the gathering its draw took
-void keep_orders(ModelStage::Impl& impl, PreparedModelDraw& prepared) {
+/// @param[in,out] counts the stage's counts
+void keep_orders(ModelStage::Impl& impl, PreparedModelDraw& prepared, ModelStageCounts& counts) {
     if (prepared.found != nullptr) {
         FoundPlaneOrder& found = *prepared.found;
         if (!found.kept) {
             impl.kept_plane_orders.adopt(found.digest, found.shape, found.order);
             found.kept = true;
+            ++counts.orders_found;
         }
         prepared.found = nullptr;
     }
     if (prepared.order_found) {
         impl.kept_plane_orders.adopt(prepared.order_digest, prepared.order_shape, prepared.order);
         prepared.order_found = false;
+        ++counts.orders_found;
     }
 }
 
+/// Adds a value to what a draw is made from, as whole words.
+template <typename Value>
+void describe(std::vector<uint32_t>& words, const Value& value) {
+    static_assert(std::is_trivially_copyable_v<Value>);
+    std::array<uint32_t, (sizeof(Value) + sizeof(uint32_t) - 1) / sizeof(uint32_t)> parts{};
+    std::memcpy(parts.data(), &value, sizeof(Value));
+    words.insert(words.end(), parts.begin(), parts.end());
+}
+
+/// Tells whether a layered model lets what is under it through: it is drawn
+/// on a target the stage keeps, a picture at a time, so only at its place in
+/// the list's order.
+[[nodiscard]] bool mixes_layers(const MeshDraw& drawn) noexcept {
+    return drawn.layered && (drawn.opacity || drawn.translucent);
+}
+
+/// Lists everything the emission of a model's body or shadow reads of its
+/// draw but where it lies, in whole map pixels: its pieces as they are posed,
+/// its look, the pictures its running textures show, how high it stands where
+/// that shows, and the part of the target it keeps to.
+///
+/// @param in the frame's inputs
+/// @param drawn the draw, which carries nothing
+/// @param mesh its mesh
+/// @param shadow true for its shadow's emission
+/// @param scissor the part of the target over the map, for a draw that keeps to it
+/// @param[out] words what the draw is made from
+/// @param[out] top the topmost row its body may reach, in map pixels from its place
+/// @param[out] bottom the lowest
+void describe_draw(
+    const ModelFrameInputs& in,
+    const MeshDraw& drawn,
+    const gw::ModelMesh& mesh,
+    bool shadow,
+    const card::Rect& scissor,
+    std::vector<uint32_t>& words,
+    int32_t& top,
+    int32_t& bottom
+) {
+    words.clear();
+    top = std::numeric_limits<int32_t>::max();
+    bottom = std::numeric_limits<int32_t>::lowest();
+    describe(words, &mesh);
+    describe(words, drawn.model);
+    describe(words, drawn.model->objects.data());
+    describe(words, drawn.cover);
+    const auto& image = drawn.image;
+    uint32_t looks = 0;
+    for (const bool look :
+         {drawn.drawn,
+          drawn.still,
+          drawn.lit,
+          drawn.structure,
+          drawn.own,
+          drawn.digger,
+          drawn.translucent,
+          drawn.on_map,
+          drawn.scenery,
+          drawn.piece_still,
+          drawn.layered,
+          has_picture(drawn),
+          has_deep_picture(drawn),
+          image.current,
+          shadow,
+          drawn.build.has_value(),
+          drawn.build && drawn.build->scan.has_value(),
+          drawn.opacity.has_value(),
+          drawn.silhouette.has_value()})
+        looks = (looks << 1) | (look ? 1U : 0U);
+    words.push_back(looks);
+    words.push_back(
+        uint32_t{drawn.owner} | uint32_t{drawn.team} << 8 | uint32_t{drawn.colour_set} << 16 |
+        uint32_t{image.key} << 24
+    );
+    words.push_back(
+        uint32_t{drawn.opacity.value_or(0)} | uint32_t{drawn.silhouette.value_or(0)} << 8
+    );
+    if (drawn.build) {
+        const BuildBands& bands = *drawn.build;
+        words.push_back(
+            uint32_t{bands.band_low} | uint32_t{bands.band_end} << 8 | uint32_t{bands.outline} << 16
+        );
+        describe(words, bands.below);
+        describe(words, bands.band);
+        describe(words, bands.above);
+        if (bands.scan) {
+            describe(words, bands.scan->axis_x);
+            describe(words, bands.scan->axis_z);
+            describe(words, bands.scan->low);
+            describe(words, bands.scan->high);
+            words.push_back(bands.scan->colour);
+        }
+    }
+    if (shadow) {
+        words.push_back(static_cast<uint32_t>(drawn.shadow.shape));
+        describe(words, drawn.shadow.clear_up_to);
+    }
+    if (drawn.on_map)
+        describe(words, scissor);
+    // Where the sea cuts a layered model goes by its height above it.
+    if (drawn.layered)
+        describe(words, in.draws->view.sea_level);
+    int32_t lowest = std::numeric_limits<int32_t>::max();
+    for (const MeshPiece& piece : oa::present::scene::pieces_of(*in.draws, drawn)) {
+        words.push_back(piece.object);
+        words.push_back(piece.flags);
+        if ((piece.flags & piece_visible) == 0)
+            continue;
+        const size_t first = words.size();
+        static_assert(sizeof(FixedVector3) % sizeof(uint32_t) == 0);
+        words.push_back(static_cast<uint32_t>(piece.points.size()));
+        words.resize(first + 1 + piece.points.size() * (sizeof(FixedVector3) / sizeof(uint32_t)));
+        std::memcpy(words.data() + first + 1, piece.points.data(), piece.points.size_bytes());
+        for (const FixedVector3& point : piece.points) {
+            const int32_t row =
+                signed_high_word(wrap_sub(0, point.z)) - (signed_high_word(point.y) >> 1);
+            lowest = std::min(lowest, point.y);
+            top = std::min(top, row);
+            bottom = std::max(bottom, row);
+        }
+    }
+    if (std::ranges::any_of(mesh.textures, [](const gw::MeshTexture& texture) {
+            return texture.kind == gw::TextureKind::animated;
+        }))
+        for (const MeshObject& object : drawn.model->objects)
+            for (const MeshFace& face : object.faces)
+                if (face.cursor != nullptr)
+                    words.push_back(
+                        uint32_t{face.cursor->frame_index} |
+                        (face.cursor->sequence != nullptr ? 1U << 16 : 0U)
+                    );
+    if (shadow)
+        return;
+    // A picture's pieces are placed by the whole map pixel the model is on.
+    // Pieces drawn without one are floored after the model's place is added.
+    const FixedVector3& at = drawn.position;
+    if (!has_picture(drawn) || !has_deep_picture(drawn)) {
+        constexpr int32_t fraction = 0xffff;
+        describe(words, at.y);
+        words.push_back(static_cast<uint32_t>(at.x & fraction));
+        words.push_back(static_cast<uint32_t>(at.z & fraction));
+        return;
+    }
+    // Its height shows only where the sea reaches it.
+    const int32_t depth = in.draws->view.sea_level - signed_high_word(at.y);
+    words.push_back(static_cast<uint32_t>(std::max(depth, 0)));
+    const double foot = (double{static_cast<float>(lowest)} + at.y) / 65536.0;
+    if (in.water_shimmer > 0 && foot < double{in.water_sea_level} + 1.0)
+        describe(words, at.y);
+}
+
+/// Lists what every draw of a frame is emitted from alike (KeptSettings).
+///
+/// @param in the frame's inputs
+/// @param view the frame's view
+/// @param epoch ModelStage::Impl::kept_epoch
+/// @param solid the stage's solid page
+/// @param[out] words the settings
+void describe_frame(
+    const ModelFrameInputs& in,
+    const SceneView& view,
+    uint64_t epoch,
+    card::PageHandle solid,
+    std::vector<uint32_t>& words
+) {
+    words.clear();
+    describe(words, epoch);
+    describe(words, solid);
+    describe(words, view.origin_x);
+    describe(words, view.origin_y);
+    describe(words, view.scale);
+    describe(words, view.zoom);
+    describe(words, view.width);
+    describe(words, view.height);
+    describe(words, view.target);
+    describe(words, view.target_factor);
+    describe(words, in.water_shimmer);
+    describe(words, in.water_sea_level);
+    describe(words, in.draws->view.sea_level);
+    describe(words, in.draws->shadow_level);
+    describe(words, in.materials);
+    const oa::present::ModelPolicy& policy = in.policy;
+    describe(words, policy.light);
+    describe(words, policy.light_scale);
+    describe(words, policy.shading);
+    describe(words, policy.ambient);
+    describe(words, policy.zero_row);
+    describe(words, policy.unlit_texture_tie);
+    words.push_back(
+        uint32_t{policy.texture_key} | uint32_t{policy.image_key} << 8 |
+        uint32_t{policy.texture_inset} << 16 | uint32_t{in.blend_steps} << 24
+    );
+    uint32_t rules = 0;
+    for (const bool rule :
+         {view.truncate_geometry,
+          view.keeps_fractions,
+          in.moving_pieces_once_built,
+          in.new_unit_shadows,
+          in.share_solid_materials,
+          policy.sampled_at_corner,
+          policy.textured_triangles,
+          policy.faced_by_first_corners})
+        rules = (rules << 1) | (rule ? 1U : 0U);
+    words.push_back(rules);
+}
+
+/// Tells whether a draw of a list may be emitted ahead, and what was emitted
+/// for it taken again in a later frame.
+///
+/// @param lod whether the distance bodies are on
+/// @param inputs the frame's inputs
+/// @param view the frame's view
+/// @return false for the distance bodies, a draw whose heights are wanted and
+///     a photo tile
+[[nodiscard]] bool
+ahead_allowed(bool lod, const ModelFrameInputs& inputs, const SceneView& view) noexcept {
+    return !lod && inputs.vertex_heights == nullptr && view.strip_anchor_x == 0.0F &&
+           view.strip_anchor_y == 0.0F && view.tile_map_x == 0 && view.tile_map_y == 0;
+}
+
+/// Names each frame a draw found once, and marks what it emitted to be taken
+/// again in the next frame where nothing in it changes with time.
+///
+/// @param[in,out] ahead the draw, emitted whole
+void keep_emitted(EmittedAhead& ahead) {
+    const auto name_of = [](const FoundFrameUse& use) {
+        return std::tuple(use.set, use.colour_set, use.frame_id);
+    };
+    std::ranges::sort(ahead.found, {}, name_of);
+    const auto repeated = std::ranges::unique(ahead.found, {}, name_of);
+    ahead.found.erase(repeated.begin(), repeated.end());
+    // Past the strip budget a body out of sight is left out, which one that
+    // comes into sight must not be.
+    ahead.kept = !ahead.timed && !(ahead.past_budget && ahead.batches.batches.empty());
+}
+
+/// Finds the box round all that a draw emitted.
+///
+/// @param drawn its batches, in a frame of their own
+/// @return the box; one at no place for a draw of no vertices
+[[nodiscard]] PictureBox box_of(const card::CardFrame& drawn) noexcept {
+    if (drawn.vertices.empty())
+        return {};
+    const card::Vertex& first = drawn.vertices.front();
+    PictureBox box{first.x, first.x, first.y, first.y};
+    for (const card::Vertex& vertex : drawn.vertices) {
+        box.left = std::min(box.left, vertex.x);
+        box.right = std::max(box.right, vertex.x);
+        box.top = std::min(box.top, vertex.y);
+        box.bottom = std::max(box.bottom, vertex.y);
+    }
+    return box;
+}
+
+/// Tells whether all that a draw emitted lies, where it is drawn now, outside
+/// the part of the target each of its batches keeps to, so that none of it
+/// shows.
+///
+/// @param ahead what it emitted, with its box and its shift
+/// @return true when it does; false for a draw of no batches
+[[nodiscard]] bool leaves_target(const EmittedAhead& ahead) {
+    // Room for what the card draws of an edge beside its corners' places.
+    constexpr float margin = 2.0F;
+    if (ahead.batches.batches.empty() || ahead.batches.vertices.empty())
+        return false;
+    return std::ranges::all_of(ahead.batches.batches, [&](const card::Batch& batch) {
+        const card::Rect& kept = batch.scissor;
+        return batch.operation == card::Operation::draw && batch.scissored &&
+               (ahead.box.right + ahead.shift_x + margin < static_cast<float>(kept.x) ||
+                ahead.box.bottom + ahead.shift_y + margin < static_cast<float>(kept.y) ||
+                ahead.box.left + ahead.shift_x - margin > static_cast<float>(kept.x + kept.width) ||
+                ahead.box.top + ahead.shift_y - margin > static_cast<float>(kept.y + kept.height));
+    });
+}
+
 /// Joins to a frame the batches a drawing thread emitted into a frame of
-/// their own, as their own emission would have joined them there, and adds
-/// what they counted.
+/// their own, as their own emission would have joined them there.
 ///
 /// @param ahead what the thread emitted
 /// @param[in,out] frame the frame
-/// @param[in,out] counts the stage's counts
-/// @param[in,out] body the stage's body counts
-void append_ahead(
-    const EmittedAhead& ahead, card::CardFrame& frame, ModelStageCounts& counts, BodyLodCounts& body
-) {
+void append_batches(const EmittedAhead& ahead, card::CardFrame& frame) {
     const auto base = static_cast<card::Index>(frame.vertices.size());
     const auto first = static_cast<card::Index>(frame.indices.size());
     frame.vertices.insert(
         frame.vertices.end(), ahead.batches.vertices.begin(), ahead.batches.vertices.end()
     );
-    frame.indices.reserve(frame.indices.size() + ahead.batches.indices.size());
-    for (const card::Index index : ahead.batches.indices)
-        frame.indices.push_back(base + index);
+    if (ahead.shift_x != 0.0F || ahead.shift_y != 0.0F)
+        for (card::Vertex& vertex : std::span(frame.vertices).subspan(base)) {
+            vertex.x += ahead.shift_x;
+            vertex.y += ahead.shift_y;
+        }
+    frame.indices.resize(frame.indices.size() + ahead.batches.indices.size());
+    std::ranges::transform(
+        ahead.batches.indices, frame.indices.begin() + first, [base](card::Index index) {
+            return base + index;
+        }
+    );
     size_t from = 0;
     if (!ahead.batches.batches.empty() && !frame.batches.empty()) {
         // As the first batch would have joined the frame's last
@@ -2464,6 +3098,20 @@ void append_ahead(
         batch.first_index += first;
         frame.batches.push_back(batch);
     }
+}
+
+/// Joins to a frame what a drawing thread emitted, unless none of it shows
+/// there, and adds what it counted.
+///
+/// @param ahead what the thread emitted
+/// @param[in,out] frame the frame
+/// @param[in,out] counts the stage's counts
+/// @param[in,out] body the stage's body counts
+void append_ahead(
+    const EmittedAhead& ahead, card::CardFrame& frame, ModelStageCounts& counts, BodyLodCounts& body
+) {
+    if (!ahead.unseen)
+        append_batches(ahead, frame);
     const ModelStageCounts& added = ahead.counts;
     counts.units += added.units;
     counts.carried += added.carried;
@@ -2489,6 +3137,18 @@ void append_ahead(
     body.full_mesh_vertices += ahead.body_counts.full_mesh_vertices;
     body.body_lod_vertices += ahead.body_counts.body_lod_vertices;
     body.shadow_vertices += ahead.body_counts.shadow_vertices;
+}
+
+/// Tells whether a model draw casts the game's shadow at its own place in the
+/// list: with New unit shadows off every model does, and with it on one drawn
+/// before the list's ground pass, a 3D feature lying on the ground.
+///
+/// @param inputs the frame's inputs, with its draws
+/// @param entry one of their model draws
+/// @return false where the frame's shadows or a draw of its own cast it
+[[nodiscard]] bool shadow_in_place(const ModelFrameInputs& inputs, const WorldDraw& entry) {
+    return (!inputs.new_unit_shadows || before_ground_pass(*inputs.draws, entry)) &&
+           !inputs.draws->meshes[entry.index].shadow.placed;
 }
 
 class Emitter {
@@ -2588,6 +3248,60 @@ class Emitter {
     /// @param entry the draw
     void emit(const oa::present::scene::Draw& entry);
 
+    /// Returns the part of the battlefield over the map the view shows, which
+    /// a draw that lies on the map keeps to.
+    [[nodiscard]] const card::Rect& map_scissor() const noexcept { return map_scissor_; }
+
+    /// Returns where a model's body lies on the battlefield.
+    ///
+    /// @param drawn the model
+    /// @return its place, by whole map pixels
+    [[nodiscard]] DrawPlace place_of(const MeshDraw& drawn) const noexcept {
+        return {
+            signed_high_word(wrap_sub(drawn.position.x, camera_x_)),
+            signed_high_word(wrap_sub(drawn.position.z, camera_z_)) -
+                (signed_high_word(drawn.position.y) >> 1),
+            pan_x_,
+            pan_y_
+        };
+    }
+
+    /// Returns where the camera lies, as place_of counts from it.
+    [[nodiscard]] DrawPlace camera_place() const noexcept {
+        return {camera_x_, camera_z_, pan_x_, pan_y_};
+    }
+
+    /// Tells whether no row of a body lies above or below the battlefield,
+    /// with room for what a row's cuts reach past it.
+    ///
+    /// @param place where the body lies
+    /// @param top its topmost row from there, in map pixels
+    /// @param bottom its lowest
+    [[nodiscard]] bool rows_inside(const DrawPlace& place, int32_t top, int32_t bottom) const {
+        constexpr double margin = 2.0;
+        if (top > bottom)
+            return false;
+        const double scale = scale_;
+        const double first = origin_y_ + (double{1.0} * place.y + top - margin) * scale;
+        const double last = origin_y_ + (double{1.0} * place.y + bottom + margin) * scale;
+        return first >= scissor_.y && last <= double{1.0} * scissor_.y + scissor_.height;
+    }
+
+    /// Returns target pixels to a map pixel.
+    [[nodiscard]] float scale() const noexcept { return scale_; }
+
+    /// Emits a model draw's body alone, without a shadow it casts in its place.
+    ///
+    /// @param drawn the draw
+    void emit_body(const MeshDraw& drawn) { draw_model(drawn); }
+
+    /// Emits a model's shadow as the game casts it (New unit shadows Off):
+    /// the processor's silhouette as a frame on the texture pages, one quad
+    /// at the shadows' own darkness, over what the list drew before it.
+    ///
+    /// @param drawn the model's draw
+    void game_shadow_of_model(const MeshDraw& drawn);
+
     /// Admits current images for this view, then uploads each page once.
     void prepare_body_images();
 
@@ -2609,6 +3323,16 @@ class Emitter {
     /// @param drawn the draw
     void gather_prepared(const MeshDraw& drawn);
 
+    /// Tells whether a model of two pictures over one depth plane lies wholly
+    /// outside the view, and is then left out. Other models are left out only
+    /// once the frame's texture strips are spent (draw_model).
+    ///
+    /// @param drawn the draw
+    /// @return true when nothing of it can show
+    [[nodiscard]] bool layers_hidden(const MeshDraw& drawn) const noexcept {
+        return drawn.layered && !body_visible(drawn, body_canvas(drawn));
+    }
+
   private:
 
     /// The target and scissor of the battlefield's own batches.
@@ -2629,6 +3353,14 @@ class Emitter {
     /// @param surface the body's target and scissor
     /// @return true for possible visibility or a context that cannot be bounded here
     [[nodiscard]] bool body_visible(const MeshDraw& drawn, const Canvas& surface) const noexcept;
+
+    /// Returns the part of the battlefield a model's body is drawn into.
+    ///
+    /// @param drawn the draw
+    /// @return the battlefield, cut off where the map ends for a feature
+    [[nodiscard]] Canvas body_canvas(const MeshDraw& drawn) const noexcept {
+        return drawn.on_map ? on_map(battlefield()) : battlefield();
+    }
 
     /// Returns the battlefield as the bodies draw into it.
     [[nodiscard]] Canvas battlefield() const noexcept {
@@ -3039,10 +3771,6 @@ class Emitter {
     /// @return true when the threads emitted the frame's shadows
     bool
     shadows_ahead(const Canvas& surface, card::Blend blend, oa::platform::job_pool::Pool* pool);
-    /// Emits a model's shadow as the game casts it (New unit shadows Off):
-    /// the processor's silhouette as a frame on the texture pages, one quad
-    /// at the shadows' own darkness, over what the list drew before it.
-    void game_shadow_of_model(const MeshDraw& drawn);
     /// Emits a wreck, a heap or another dry 3D feature as the picture the game
     /// makes of it. The game smooths that picture from one twice the size, so
     /// that faces of a pixel or two still show as pieces of the heap; drawn
@@ -3162,9 +3890,7 @@ class Emitter {
     /// (most_strip_frame_vertices, most_strip_frame_indices). A draw emitted
     /// ahead as past the budget finds it spent from its first check.
     [[nodiscard]] bool strip_budget_left() const noexcept {
-        return (ahead_ == nullptr || !ahead_->past_budget) &&
-               frame_.vertices.size() < most_strip_frame_vertices &&
-               frame_.indices.size() < most_strip_frame_indices;
+        return (ahead_ == nullptr || !ahead_->past_budget) && !impl_.budget_spent(frame_);
     }
 
     /// Hands the draw back to its place in the list's order, where the
@@ -3229,6 +3955,9 @@ class Emitter {
     }
 
     std::optional<BodyPage> body_page_;
+    /// body_page_ is the page a draw emitted ahead is expected to enter on,
+    /// and nothing has been drawn from it yet.
+    bool entry_unread_{};
     PlacedFrame body_white_{};
     bool body_white_checked_{};
     /// The frames of the shade rows of the polygon being emitted (place_rows).
@@ -3325,7 +4054,13 @@ bool Emitter::found_ahead(
     out = {slots[page].handle, slots[page].size, result.record.rect};
     const uint8_t set = &pages == &pages_ ? 0 : &pages == &bright_pages_ ? 1 : 2;
     ahead_->found.push_back(
-        {set, frame_id, colour_set, result.record, slots[page].handle, slots[page].size}
+        {set,
+         frame_id,
+         colour_set,
+         result.record,
+         slots[page].handle,
+         slots[page].size,
+         pages.entry_of(frame_id, gw::DrawMode::opaque, colour_set)}
     );
     return true;
 }
@@ -3493,6 +4228,7 @@ void Emitter::prefer_body_page(card::PageHandle page) noexcept {
         const auto& slots = slot_set(set);
         for (uint32_t at = 0; at < slots.size(); ++at)
             if (slots[at].handle == page && page != card::PageHandle{}) {
+                entry_unread_ = false;
                 if (!body_page_ || body_page_->handle != page) {
                     body_white_ = {};
                     body_white_checked_ = false;
@@ -3504,6 +4240,10 @@ void Emitter::prefer_body_page(card::PageHandle page) noexcept {
 }
 
 bool Emitter::place_body_white(PlacedFrame& out) {
+    if (entry_unread_) {
+        entry_unread_ = false;
+        ahead_->entry_pages.push_back(body_page_ ? body_page_->handle : card::PageHandle{});
+    }
     if (!body_page_)
         return false;
     if (body_white_checked_) {
@@ -3560,15 +4300,19 @@ const gw::ModelMesh* Emitter::mesh_of(const MeshDraw& drawn) {
     if (drawn.model == nullptr)
         return nullptr;
     const Model& source = *drawn.model->model;
-    if (ahead_ != nullptr) {
+    if (ahead_ != nullptr || prepared_ != nullptr) {
         const auto known = impl_.meshes.find(&source);
         if (known == impl_.meshes.end() || known->second.owner.lock().get() != &source)
             throw EmittedAheadRefused{};
         return known->second.refused ? nullptr : &known->second.mesh;
     }
-    MeshEntry& entry = impl_.meshes[&source];
+    const auto [place, added] = impl_.meshes.try_emplace(&source);
+    MeshEntry& entry = place->second;
     const auto held = entry.owner.lock();
     if (held == nullptr || held.get() != &source) {
+        // Another model's mesh stood here, which draws may have been kept of.
+        if (!added)
+            ++impl_.kept_epoch;
         for (const auto& body : entry.body_meshes)
             impl_.body_mesh_bytes -= std::min(impl_.body_mesh_bytes, body.bytes);
         entry.body_meshes = {};
@@ -3653,8 +4397,8 @@ const BodySources* Emitter::body_sources(const MeshDraw& drawn, const gw::ModelM
 }
 
 bool Emitter::body_materials(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
-    const bool image = drawn.image.indices != nullptr;
-    const bool depth = drawn.image.depth != nullptr;
+    const bool image = has_picture(drawn);
+    const bool depth = has_deep_picture(drawn);
     for (const auto& state : oa::present::scene::pieces_of(*in_.draws, drawn)) {
         if ((state.flags & piece_visible) == 0)
             continue;
@@ -5827,6 +6571,8 @@ void Emitter::append_coat(
             );
     };
     if (polygon.water_geometry && in_.water_shimmer > 0) {
+        if (ahead_ != nullptr)
+            ahead_->timed = true;
         renderer_water_shading::split(
             vertices_,
             indices_,
@@ -6583,6 +7329,8 @@ void Emitter::emit_polygons(const Canvas& surface, size_t first, size_t end) {
     const bool entered = ahead_ != nullptr && in_.share_solid_materials && frame_.batches.empty();
     if (in_.share_solid_materials && !frame_.batches.empty())
         prefer_body_page(frame_.batches.back().page);
+    else if (entered)
+        prefer_body_page(ahead_->enters_on);
     if (in_.share_solid_materials && !body_page_)
         for (const auto& polygon : s_.polygons)
             if (pictured(polygon)) {
@@ -6594,8 +7342,9 @@ void Emitter::emit_polygons(const Canvas& surface, size_t first, size_t end) {
                     prefer_body_page(placed.page);
                 break;
             }
-    if (entered)
-        ahead_->entry_pages.push_back(body_page_ ? body_page_->handle : card::PageHandle{});
+    // Which page that is matters only to a polygon drawn from it before one
+    // that has a page of its own.
+    entry_unread_ = entered;
     for (size_t index = first; index < std::min(end, s_.polygons.size()); ++index)
         emit_polygon(surface, s_.polygons[index]);
 }
@@ -6756,14 +7505,14 @@ void Emitter::draw_model(const MeshDraw& drawn) {
     // A feature draws only over the map the view shows.
     if (drawn.on_map && !map_shown())
         return;
-    const Canvas canvas = drawn.on_map ? on_map(battlefield()) : battlefield();
+    const Canvas canvas = body_canvas(drawn);
     if (drawn.model == nullptr || !drawn.drawn)
         return;
     // Earlier bodies also advance the frame's texture-strip budget. Keep
     // that crossover unchanged: omitting them before it would give later
     // visible quads strips where the ordinary frame uses two triangles.
     const bool strip_budget_exhausted = !strip_budget_left();
-    if (strip_budget_exhausted && !body_visible(drawn, canvas))
+    if ((strip_budget_exhausted || drawn.layered) && !body_visible(drawn, canvas))
         return;
     const gw::ModelMesh* mesh = mesh_of(drawn);
     if (mesh == nullptr)
@@ -6784,7 +7533,7 @@ void Emitter::draw_model(const MeshDraw& drawn) {
     };
     if (!take_prepared(drawn, *mesh))
         gather_model(drawn, *mesh);
-    if (drawn.layered && (drawn.opacity || drawn.translucent)) {
+    if (mixes_layers(drawn)) {
         blend_layers(
             canvas,
             drawn.opacity ? oa::present::blend_strength(*drawn.opacity, in_.blend_steps)
@@ -6820,7 +7569,7 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
         gather_layers(drawn, mesh, image_placement);
         return;
     }
-    if (drawn.image.indices == nullptr) {
+    if (!has_picture(drawn)) {
         // No cached image: every visible piece flat, as draw_model draws it.
         add_unit_pieces(
             drawn,
@@ -6835,7 +7584,7 @@ void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
         );
         return;
     }
-    if (drawn.image.depth == nullptr) {
+    if (!has_deep_picture(drawn)) {
         // The image's cached pieces, blended whole when translucent; the
         // moving pieces flat over it; then the carried units flat.
         add_unit_pieces(
@@ -7031,8 +7780,8 @@ void Emitter::split_at_depth(int32_t threshold, bool leave_out) {
     // The plane holds a height floored, so what lies under a line a whole
     // height above the threshold is at it or below.
     const double line = threshold + 1;
-    auto& faces = s_.plane_order.earlier_faces;
-    auto& face_points = s_.plane_order.earlier_points;
+    auto& faces = s_.plane_order.faces;
+    auto& face_points = s_.plane_order.face_points;
     auto& result = s_.plane_order.ordered;
     auto& above = s_.cut_kept;
     auto& below = s_.cut_clears;
@@ -7079,6 +7828,8 @@ void Emitter::split_at_depth(int32_t threshold, bool leave_out) {
             continue;
         }
         const Corner origin = corners.front();
+        faces.clear();
+        face_points.clear();
         depth_faces(corners, origin, faces, face_points);
         pieces_of(polygon, s_.cut_left);
         above.clear();
@@ -7243,6 +7994,8 @@ PlaneCuts Emitter::depth_plane_cuts() {
 
 bool Emitter::prepare_start(const MeshDraw& drawn, PreparedModelDraw& prepared) {
     prepared.gathered = false;
+    prepared.kept = false;
+    prepared.hidden = false;
     prepared.found = nullptr;
     prepared.order_found = false;
     prepared.draw = nullptr;
@@ -7252,12 +8005,14 @@ bool Emitter::prepare_start(const MeshDraw& drawn, PreparedModelDraw& prepared) 
     if (impl_.body_lod_enabled || in_.vertex_heights != nullptr || in_.draws == nullptr ||
         (drawn.on_map && !map_shown()))
         return false;
-    if (drawn.model == nullptr || !drawn.drawn || !drawn.carried.empty() || drawn.floats)
+    if (drawn.model == nullptr || !drawn.drawn || drawn.floats)
         return false;
-    // The mesh is made here, before the threads read the stage's meshes.
+    // The meshes are made here, before the threads read the stage's meshes.
     const gw::ModelMesh* mesh = mesh_of(drawn);
     if (mesh == nullptr)
         return false;
+    for (const MeshDraw& child : drawn.carried)
+        (void)mesh_of(child);
     prepared.frame = impl_.frame;
     prepared.draw = &drawn;
     prepared.mesh = mesh;
@@ -7301,7 +8056,7 @@ bool Emitter::take_prepared(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
         ahead_->prepared = &prepared;
         return true;
     }
-    keep_orders(impl_, prepared);
+    keep_orders(impl_, prepared, counts_);
     return true;
 }
 
@@ -7510,12 +8265,19 @@ bool Emitter::aircraft_shadow(
         if (cached.page == card::PageHandle{})
             return false;
         const auto alpha = renderer_aircraft_shadow::soften(mask, width, height, radius);
-        std::vector<uint8_t> rgba(edge * edge * card::texel_bytes);
         const uint32_t columns = width + padding * 2, rows = height + padding * 2;
+        // The shadow alone is written, with a clear column and row past it
+        // where the page has them, which smoothing its edge reads; the rest
+        // of the page is never read.
+        const uint32_t across = std::min(columns + 1, edge), down = std::min(rows + 1, edge);
+        std::vector<uint8_t> rgba(std::size_t{across} * down * card::texel_bytes);
         for (uint32_t row = 0; row < rows; ++row)
             for (uint32_t col = 0; col < columns; ++col)
-                rgba[(row * edge + col) * card::texel_bytes + 3] = alpha[row * columns + col];
-        if (!executor_.update_page(cached.page, 0, nullptr, rgba.data(), edge * card::texel_bytes))
+                rgba[(row * across + col) * card::texel_bytes + 3] = alpha[row * columns + col];
+        const card::Rect written{0, 0, static_cast<int32_t>(across), static_cast<int32_t>(down)};
+        if (!executor_.update_page(
+                cached.page, 0, &written, rgba.data(), across * card::texel_bytes
+            ))
             return false;
         cached.width = width;
         cached.height = height;
@@ -7564,7 +8326,7 @@ void Emitter::shadow_of_model(
     const MeshDraw& drawn, const Canvas& surface, card::Blend blend, bool unfinished_pass
 ) {
     const bool leaning = drawn.shadow.shape == ShadowShape::leaning;
-    if (drawn.model == nullptr || !drawn.drawn || drawn.image.indices == nullptr ||
+    if (drawn.model == nullptr || !drawn.drawn || !has_picture(drawn) ||
         drawn.shadow.shape == ShadowShape::none)
         return;
     const gw::ModelMesh* mesh = mesh_of(drawn);
@@ -7877,9 +8639,28 @@ bool Emitter::shadows_ahead(
         in_.vertex_heights != nullptr || whole_photo_tile_ || jobs.size() < least_prepared_draws)
         return false;
     const oa::present::scene::Frame& list = *in_.draws;
+    impl_.shadow_settings.scratch.clear();
+    describe_frame(
+        in_,
+        view_,
+        impl_.kept_epoch,
+        impl_.live_solid_page(executor_),
+        impl_.shadow_settings.scratch
+    );
+    describe(impl_.shadow_settings.scratch, surface.target);
+    describe(impl_.shadow_settings.scratch, blend);
+    impl_.shadow_settings.take();
+    impl_.shadows_ahead.swap(impl_.shadows_before);
     auto& shadows = impl_.shadows_ahead;
     if (shadows.size() < jobs.size())
         shadows.resize(jobs.size());
+    bool named = false;
+    for (size_t at = 0; at < jobs.size(); ++at) {
+        const MeshDraw& drawn = list.meshes[list.draws[jobs[at].at].index];
+        impl_.hand_over(
+            impl_.shadows_before, at, {drawn.pose, drawn.model, drawn.id}, named, shadows[at]
+        );
+    }
     const uint32_t threads = std::min(pool->threads(), job_pool::max_threads);
     if (impl_.thread_scratch.size() < threads)
         impl_.thread_scratch.resize(threads);
@@ -7895,6 +8676,7 @@ bool Emitter::shadows_ahead(
             oa::base::float_precision::save_float_control();
         oa::base::float_precision::restore_float_control(control);
         std::string error;
+        std::vector<uint32_t> made_from;
         for (size_t first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed);
              first < jobs.size();
              first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed)) {
@@ -7903,6 +8685,32 @@ bool Emitter::shadows_ahead(
                 const MeshDraw& drawn = list.meshes[list.draws[jobs[at].at].index];
                 EmittedAhead& ahead = shadows[at];
                 ahead.ready = false;
+                const bool soft = drawn.shadow.softens && shadow_altitude(drawn) > 0;
+                const auto known = impl_.meshes.find(drawn.model->model);
+                if (!soft && known != impl_.meshes.end()) {
+                    describe_draw(
+                        in_,
+                        drawn,
+                        known->second.mesh,
+                        true,
+                        on_map(surface).scissor,
+                        made_from,
+                        ahead.top,
+                        ahead.bottom
+                    );
+                    made_from.push_back(jobs[at].unfinished_pass ? 1U : 0U);
+                    DrawPlace place = place_of(drawn);
+                    place.y = signed_high_word(wrap_sub(drawn.position.z, camera_z_)) -
+                              (drawn.shadow.ground >> 1);
+                    if (ModelStage::Impl::reusable(
+                            ahead, made_from, impl_.shadow_settings.number, place
+                        )) {
+                        ahead.ready = true;
+                        continue;
+                    }
+                }
+                ahead.kept = false;
+                ahead.timed = false;
                 ahead.past_budget = false;
                 ahead.batches.reset();
                 ahead.counts = {};
@@ -7911,7 +8719,7 @@ bool Emitter::shadows_ahead(
                 ahead.entry_pages.clear();
                 ahead.prepared = nullptr;
                 // An aircraft's soft shadow is made at its place alone.
-                if (drawn.shadow.softens && shadow_altitude(drawn) > 0)
+                if (soft)
                     continue;
                 error.clear();
                 try {
@@ -7939,6 +8747,7 @@ bool Emitter::shadows_ahead(
                     // A silhouette reads the solid page alone, which no
                     // other draw moves.
                     ahead.ready = error.empty() && ahead.found.empty() && ahead.entry_pages.empty();
+                    ahead.kept = ahead.ready && known != impl_.meshes.end();
                 } catch (...) {
                     // Refused, or failed as it would at its place: emitted there.
                     ahead.ready = false;
@@ -8024,6 +8833,8 @@ void Emitter::shadows(bool& through_target, oa::platform::job_pool::Pool* pool) 
         if (ahead && impl_.shadows_ahead[at].ready) {
             append_ahead(impl_.shadows_ahead[at], frame_, counts_, body_lod_counts_);
             ++counts_.shadows_ahead;
+            if (impl_.shadows_ahead[at].reused)
+                ++counts_.shadows_kept;
             continue;
         }
         const MeshDraw& drawn = in_.draws->meshes[draws[jobs[at].at].index];
@@ -8053,10 +8864,9 @@ void Emitter::emit(const WorldDraw& entry) {
         if (entry.index < list.meshes.size()) {
             // With New unit shadows on, a model drawn before the ground pass
             // casts the game's shadow too (shadows).
-            if ((!in_.new_unit_shadows || before_ground_pass(list, entry)) &&
-                !list.meshes[entry.index].shadow.placed)
+            if (shadow_in_place(in_, entry))
                 game_shadow_of_model(list.meshes[entry.index]);
-            draw_model(list.meshes[entry.index]);
+            emit_body(list.meshes[entry.index]);
         }
         break;
     case WorldDrawKind::model_shadow:
@@ -8140,6 +8950,7 @@ void ModelStage::set_colours(
             impl_->shade_pages.set_palette(palette, gamma, colour_set);
             impl_->body_images.set_palette(palette, gamma, colour_set);
             ++impl_->colour_revision;
+            ++impl_->kept_epoch;
         }
     }
     const bool shaded = colours.shade.size() >= static_cast<size_t>(oa::present::shade_table_size);
@@ -8148,6 +8959,7 @@ void ModelStage::set_colours(
         held.shade.assign(shade.begin(), shade.end());
         impl_->shade_pages.drop(colour_set);
         ++impl_->colour_revision;
+        ++impl_->kept_epoch;
     }
     const auto blue = colours.blue.size() >= OA_PALETTE_COLORS
                           ? colours.blue.first(OA_PALETTE_COLORS)
@@ -8156,6 +8968,7 @@ void ModelStage::set_colours(
         held.blue.assign(blue.begin(), blue.end());
         pages_.drop(colour_set);
         impl_->shade_pages.drop(colour_set);
+        ++impl_->kept_epoch;
     }
 }
 
@@ -8200,6 +9013,11 @@ void ModelStage::close(card::Executor& executor) noexcept {
     impl_->forget_contents();
     impl_->kept_plane_orders.clear();
     impl_->emission = {};
+    impl_->emitted_ahead = {};
+    impl_->emitted_before = {};
+    impl_->shadows_ahead = {};
+    impl_->shadows_before = {};
+    impl_->before_by_name = {};
 }
 
 void ModelStage::begin_frame() noexcept {
@@ -8209,6 +9027,8 @@ void ModelStage::begin_frame() noexcept {
     impl_->shade_pages.begin_frame();
     impl_->body_images.begin_frame();
     impl_->body_image_batch.reset();
+    impl_->unseen_vertices = 0;
+    impl_->unseen_indices = 0;
     ++impl_->aircraft_shadow_frame;
     impl_->body_lod_counts = {};
     if (++impl_->body_frame == 0) {
@@ -8259,10 +9079,15 @@ void ModelStage::prepare_draws(
     const oa::present::scene::Frame& list = *inputs.draws;
     auto& jobs = impl.prepared_jobs;
     jobs.clear();
+    const bool keeps = ahead_allowed(impl.body_lod_enabled, inputs, view);
+    bool camera_moves = false;
+    double scale = 1.0;
     {
         // Which draws the threads gather, their meshes made first, here.
         card::CardFrame unused;
         Emitter stage(impl, pages_, bright_pages_, counts_, error_, inputs, view, executor, unused);
+        camera_moves = impl.camera_moves(stage.camera_place());
+        scale = stage.scale();
         if (impl.prepared.size() < list.meshes.size())
             impl.prepared.resize(list.meshes.size());
         for (const WorldDraw& entry : list.draws) {
@@ -8274,6 +9099,33 @@ void ModelStage::prepare_draws(
                 continue;
             if (stage.prepare_start(list.meshes[entry.index], prepared))
                 jobs.push_back(entry.index);
+        }
+        if (keeps && jobs.size() >= least_prepared_draws) {
+            // Each model is handed what the last frame emitted for it, which
+            // the threads then find to be still what it would emit, or not.
+            impl.body_settings.scratch.clear();
+            describe_frame(
+                inputs,
+                view,
+                impl.kept_epoch,
+                impl.live_solid_page(executor),
+                impl.body_settings.scratch
+            );
+            impl.body_settings.take();
+            impl.emitted_ahead.swap(impl.emitted_before);
+            if (impl.emitted_ahead.size() < list.meshes.size())
+                impl.emitted_ahead.resize(list.meshes.size());
+            bool named = false;
+            for (const uint32_t at : jobs) {
+                const MeshDraw& drawn = list.meshes[at];
+                impl.hand_over(
+                    impl.emitted_before,
+                    at,
+                    {drawn.pose, drawn.model, drawn.id},
+                    named,
+                    impl.emitted_ahead[at]
+                );
+            }
         }
     }
     if (jobs.size() < least_prepared_draws)
@@ -8294,6 +9146,7 @@ void ModelStage::prepare_draws(
         ModelStageCounts counts;
         std::string error;
         card::CardFrame unused;
+        std::vector<uint32_t> made_from;
         for (size_t first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed);
              first < jobs.size();
              first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed)) {
@@ -8314,11 +9167,48 @@ void ModelStage::prepare_draws(
                         &prepared,
                         &impl.thread_scratch[band]
                     );
-                    thread.gather_prepared(list.meshes[jobs[at]]);
+                    const MeshDraw& drawn = list.meshes[jobs[at]];
+                    prepared.hidden = thread.layers_hidden(drawn);
+                    if (prepared.hidden)
+                        continue;
+                    if (keeps && !drawn.carried.empty()) {
+                        // What it is made from leaves out what it carries:
+                        // it is emitted every frame.
+                        EmittedAhead& ahead = impl.emitted_ahead[jobs[at]];
+                        ahead.made_from.clear();
+                        ahead.kept = false;
+                    } else if (keeps && !mixes_layers(drawn)) {
+                        EmittedAhead& ahead = impl.emitted_ahead[jobs[at]];
+                        describe_draw(
+                            inputs,
+                            drawn,
+                            *prepared.mesh,
+                            false,
+                            thread.map_scissor(),
+                            made_from,
+                            ahead.top,
+                            ahead.bottom
+                        );
+                        const DrawPlace place = thread.place_of(drawn);
+                        prepared.kept = Impl::reusable(
+                            ahead,
+                            made_from,
+                            impl.body_settings.number,
+                            place,
+                            camera_moves ? &drawn.position : nullptr,
+                            scale
+                        );
+                        if (prepared.kept) {
+                            ahead.unseen = leaves_target(ahead);
+                            continue;
+                        }
+                    }
+                    thread.gather_prepared(drawn);
                 } catch (...) {
                     // The draw gathers again as it is emitted, and fails there
                     // as it would have.
                     prepared.gathered = false;
+                    prepared.kept = false;
                     prepared.found = nullptr;
                     prepared.order_found = false;
                 }
@@ -8350,15 +9240,18 @@ void ModelStage::emit_ahead(
     impl.ahead_open = false;
     impl.budget_spent_from = impl.budget_spent_seen;
     impl.budget_spent_seen = none_spent;
+    impl.unseen_vertices = 0;
+    impl.unseen_indices = 0;
     if (++impl.ahead_pass == 0)
         impl.ahead_pass = 1;
     if (pool == nullptr || pool->threads() < 2 || inputs.draws == nullptr ||
-        impl.body_lod_enabled || inputs.vertex_heights != nullptr || view.strip_anchor_x != 0.0F ||
-        view.strip_anchor_y != 0.0F || view.tile_map_x != 0 || view.tile_map_y != 0)
+        !ahead_allowed(impl.body_lod_enabled, inputs, view))
         return;
     const oa::present::scene::Frame& list = *inputs.draws;
     if (impl.emitted_ahead.size() < list.meshes.size())
         impl.emitted_ahead.resize(list.meshes.size());
+    auto& places = impl.ahead_places;
+    places.clear();
     auto& jobs = impl.ahead_jobs;
     jobs.clear();
     for (size_t at = 0; at < list.draws.size(); ++at) {
@@ -8368,9 +9261,8 @@ void ModelStage::emit_ahead(
             continue;
         const MeshDraw& drawn = list.meshes[entry.index];
         const PreparedModelDraw& prepared = impl.prepared[entry.index];
-        if (!prepared.gathered || prepared.frame != impl.frame || prepared.draw != &drawn ||
-            drawn.layered ||
-            ((!inputs.new_unit_shadows || before_ground_pass(list, entry)) && !drawn.shadow.placed))
+        if ((!prepared.gathered && !prepared.kept) || prepared.frame != impl.frame ||
+            prepared.draw != &drawn || mixes_layers(drawn))
             continue;
         // A draw the list names twice is emitted ahead once, at its first place.
         EmittedAhead& ahead = impl.emitted_ahead[entry.index];
@@ -8378,11 +9270,20 @@ void ModelStage::emit_ahead(
             continue;
         ahead.pass = impl.ahead_pass;
         ahead.draw = &drawn;
+        places.push_back(static_cast<uint32_t>(at));
+        const bool past_budget = at >= impl.budget_spent_from;
+        if (prepared.kept && ahead.past_budget == past_budget) {
+            // A frame that refused this draw left where its preparation was; the list may have moved.
+            ahead.prepared = nullptr;
+            ahead.ready = true;
+            continue;
+        }
         ahead.ready = false;
-        ahead.past_budget = at >= impl.budget_spent_from;
+        ahead.enters_on = impl.models_page(ahead.entered) ? ahead.entered : card::PageHandle{};
+        ahead.past_budget = past_budget;
         jobs.push_back(static_cast<uint32_t>(at));
     }
-    if (jobs.size() < least_prepared_draws)
+    if (places.size() < least_prepared_draws)
         return;
     const uint32_t threads = std::min(pool->threads(), job_pool::max_threads);
     if (impl.thread_scratch.size() < threads)
@@ -8394,7 +9295,28 @@ void ModelStage::emit_ahead(
     // goes with its batches to its place.
     const auto control = oa::base::float_precision::save_float_control();
     std::atomic<size_t> next{0};
-    job_pool::run_bands(pool, threads, [&](uint32_t band) noexcept {
+    // An emission uses its draw's gathering up; one emitted once more gathers
+    // again first.
+    const auto gather = [&](PreparedModelDraw& prepared, const MeshDraw& drawn, uint32_t band) {
+        ModelStageCounts unread;
+        std::string error;
+        card::CardFrame unused;
+        Emitter thread(
+            impl,
+            pages_,
+            bright_pages_,
+            unread,
+            error,
+            inputs,
+            view,
+            executor,
+            unused,
+            &prepared,
+            &impl.thread_scratch[band]
+        );
+        thread.gather_prepared(drawn);
+    };
+    const auto emit_jobs = [&](uint32_t band) noexcept {
         const oa::base::float_precision::FloatControl kept =
             oa::base::float_precision::save_float_control();
         oa::base::float_precision::restore_float_control(control);
@@ -8406,14 +9328,22 @@ void ModelStage::emit_ahead(
             for (size_t at = first; at < end; ++at) {
                 const WorldDraw& entry = list.draws[jobs[at]];
                 EmittedAhead& ahead = impl.emitted_ahead[entry.index];
+                // What an earlier frame emitted may not fit this one's place in
+                // the list, and is then emitted again.
+                ahead.reused = false;
+                ahead.kept = false;
+                ahead.timed = false;
                 ahead.batches.reset();
                 ahead.counts = {};
                 ahead.body_counts = {};
                 ahead.found.clear();
+                ahead.unseen = false;
                 ahead.entry_pages.clear();
                 ahead.prepared = nullptr;
                 error.clear();
                 try {
+                    if (!impl.prepared[entry.index].gathered)
+                        gather(impl.prepared[entry.index], list.meshes[entry.index], band);
                     Emitter thread(
                         impl,
                         pages_,
@@ -8429,8 +9359,22 @@ void ModelStage::emit_ahead(
                         &impl.thread_emission[band],
                         &ahead
                     );
-                    thread.emit(entry);
+                    // What an earlier frame emitted elsewhere lies here from
+                    // now on.
+                    const MeshDraw& drawn = list.meshes[entry.index];
+                    ahead.place = thread.place_of(drawn);
+                    ahead.stands = drawn.position;
+                    ahead.shift_x = 0.0F;
+                    ahead.shift_y = 0.0F;
+                    ahead.complete = thread.rows_inside(ahead.place, ahead.top, ahead.bottom);
+                    // A shadow cast with the draw is emitted at its place.
+                    thread.emit_body(drawn);
                     ahead.ready = error.empty();
+                    if (ahead.ready) {
+                        keep_emitted(ahead);
+                        ahead.box = box_of(ahead.batches);
+                        ahead.unseen = leaves_target(ahead);
+                    }
                 } catch (...) {
                     // Refused, or failed as it would at its place: emitted there.
                     ahead.ready = false;
@@ -8438,7 +9382,50 @@ void ModelStage::emit_ahead(
             }
         }
         oa::base::float_precision::restore_float_control(kept);
-    });
+    };
+    if (!jobs.empty())
+        job_pool::run_bands(pool, threads, emit_jobs);
+    // A draw that began on another page than the draw listed just before it
+    // ends on is emitted once more, entering on that page, so that its place
+    // can take it (take_emitted_ahead). Where something else comes between,
+    // as its own shadow may, what the last frame entered on stands.
+    jobs.clear();
+    size_t before = list.draws.size();
+    card::PageHandle last{};
+    const auto leaves_no_batch = [&](const WorldDraw& entry) {
+        return entry.kind == WorldDrawKind::model && entry.index < list.meshes.size() &&
+               entry.index < impl.prepared.size() &&
+               impl.prepared[entry.index].hides(list.meshes[entry.index], impl.frame) &&
+               !shadow_in_place(inputs, entry);
+    };
+    for (const uint32_t at : places) {
+        while (size_t{at} > before + 1 && leaves_no_batch(list.draws[before + 1]))
+            ++before;
+        EmittedAhead& ahead = impl.emitted_ahead[list.draws[at].index];
+        if (ahead.ready && ahead.unseen) {
+            // Left out, it changes no page; the next follows what it did.
+            if (before != list.draws.size() && size_t{at} == before + 1 &&
+                !shadow_in_place(inputs, list.draws[at]))
+                before = at;
+            continue;
+        }
+        const bool follows = size_t{at} == before + 1 && !shadow_in_place(inputs, list.draws[at]);
+        const card::PageHandle enters_on = last;
+        before = ahead.ready && !ahead.batches.batches.empty() ? at : list.draws.size();
+        if (before == at)
+            last = ahead.batches.batches.back().page;
+        // One that was refused may have asked for what the page it began on
+        // lacks: it is tried once more on the one it does enter on.
+        if (!follows ||
+            (ahead.ready ? impl.enters_as(ahead, enters_on)
+                         : enters_on == ahead.enters_on || !impl.models_page(enters_on)))
+            continue;
+        ahead.enters_on = impl.models_page(enters_on) ? enters_on : card::PageHandle{};
+        jobs.push_back(at);
+    }
+    next.store(0);
+    if (!jobs.empty())
+        job_pool::run_bands(pool, threads, emit_jobs);
     impl.ahead_open = true;
 }
 
@@ -8458,41 +9445,28 @@ bool ModelStage::take_emitted_ahead(
         return false;
     EmittedAhead& ahead = impl.emitted_ahead[entry.index];
     const oa::present::scene::Frame& list = *inputs.draws;
+    // Its shared runs before its first batch would have begun on the page of
+    // the frame's last batch, where that is a page of the models. The next
+    // frame's emission starts from it, above all where this one's asked for
+    // another page and was refused.
+    const card::PageHandle last =
+        frame.batches.empty() ? card::PageHandle{} : frame.batches.back().page;
+    ahead.entered = last;
     if (!ahead.ready || ahead.pass != impl.ahead_pass || ahead.draw != &list.meshes[entry.index])
         return false;
     // Taken once; a second place of the same draw is emitted there.
     ahead.ready = false;
-    if (inputs.vertex_heights != nullptr ||
-        ((!inputs.new_unit_shadows || before_ground_pass(list, entry)) &&
-         !ahead.draw->shadow.placed))
+    if (inputs.vertex_heights != nullptr)
         return false;
     // Every check of the strip budget the draw made would have been made
     // with the frame's batches before it and gone the same way: all within
     // the budget, or all past it, as the frame only grows.
-    const bool spent = frame.vertices.size() >= most_strip_frame_vertices ||
-                       frame.indices.size() >= most_strip_frame_indices;
-    if (ahead.past_budget
-            ? !spent
-            : frame.vertices.size() + ahead.batches.vertices.size() >= most_strip_frame_vertices ||
-                  frame.indices.size() + ahead.batches.indices.size() >= most_strip_frame_indices)
+    const size_t vertices = ahead.batches.vertices.size();
+    const size_t indices = ahead.batches.indices.size();
+    if (ahead.past_budget ? !impl.budget_spent(frame) : impl.budget_spent(frame, vertices, indices))
         return false;
-    // Its shared runs before its first batch would have begun on the page of
-    // the frame's last batch, where that is a page of the models.
-    if (!ahead.entry_pages.empty() && !frame.batches.empty()) {
-        const card::PageHandle last = frame.batches.back().page;
-        const auto models_page = [&](const std::vector<PageSlot>& slots) {
-            return std::ranges::any_of(slots, [&](const PageSlot& slot) {
-                return slot.handle == last;
-            });
-        };
-        if (last != card::PageHandle{} &&
-            (models_page(impl.slots) || models_page(impl.bright_slots) ||
-             models_page(impl.shade_slots)) &&
-            std::ranges::any_of(ahead.entry_pages, [&](card::PageHandle page) {
-                return page != last;
-            }))
-            return false;
-    }
+    if (!ahead.unseen && !impl.enters_as(ahead, last))
+        return false;
     const auto pages_of = [&](uint8_t set) -> gw::SpritePages& {
         return set == 0 ? pages_ : set == 1 ? bright_pages_ : impl.shade_pages;
     };
@@ -8500,9 +9474,10 @@ bool ModelStage::take_emitted_ahead(
         return set == 0 ? impl.slots : set == 1 ? impl.bright_slots : impl.shade_slots;
     };
     // Every frame it found is where it found it, on the card's same page.
-    for (const FoundFrameUse& use : ahead.found) {
+    // Each counts as used on the way.
+    for (FoundFrameUse& use : ahead.found) {
         const gw::FrameResult now =
-            pages_of(use.set).peek(use.frame_id, gw::DrawMode::opaque, use.colour_set);
+            pages_of(use.set).renew(use.entry, use.frame_id, gw::DrawMode::opaque, use.colour_set);
         const gw::FrameRecord& was = use.record;
         const auto& slots = slots_of(use.set);
         if (now.status != gw::FrameStatus::ok || now.record.page != was.page ||
@@ -8512,12 +9487,17 @@ bool ModelStage::take_emitted_ahead(
             slots[now.record.page].size != use.page_size || !executor.page_alive(use.handle))
             return false;
     }
-    for (const FoundFrameUse& use : ahead.found)
-        (void)pages_of(use.set).find(use.frame_id, gw::DrawMode::opaque, use.colour_set);
     if (ahead.prepared != nullptr)
-        keep_orders(impl, *ahead.prepared);
+        keep_orders(impl, *ahead.prepared, counts_);
+    ahead.prepared = nullptr;
+    if (ahead.unseen) {
+        impl.unseen_vertices += vertices;
+        impl.unseen_indices += indices;
+    }
     append_ahead(ahead, frame, counts_, impl.body_lod_counts);
     ++counts_.emitted_ahead;
+    if (ahead.reused)
+        ++counts_.bodies_kept;
     return true;
 }
 
@@ -8530,8 +9510,7 @@ void ModelStage::emit_draw(
 ) {
     auto& impl = *impl_;
     if (impl.budget_spent_seen == none_spent && inputs.draws != nullptr &&
-        (frame.vertices.size() >= most_strip_frame_vertices ||
-         frame.indices.size() >= most_strip_frame_indices)) {
+        impl.budget_spent(frame)) {
         // Where the frame had spent its strip budget, for the next frame's
         // emit_ahead.
         const auto& draws = inputs.draws->draws;
@@ -8540,9 +9519,20 @@ void ModelStage::emit_draw(
             before(&entry, draws.data() + draws.size()))
             impl.budget_spent_seen = static_cast<size_t>(&entry - draws.data());
     }
-    if (take_emitted_ahead(inputs, entry, executor, frame))
-        return;
     Emitter emitter(*impl_, pages_, bright_pages_, counts_, error_, inputs, view, executor, frame);
+    if (impl.ahead_open && entry.kind == WorldDrawKind::model && inputs.draws != nullptr &&
+        entry.index < inputs.draws->meshes.size()) {
+        // The draw's own shadow first, where it casts one here, then its body.
+        const MeshDraw& drawn = inputs.draws->meshes[entry.index];
+        if (shadow_in_place(inputs, entry))
+            emitter.game_shadow_of_model(drawn);
+        if (entry.index < impl.prepared.size() &&
+            impl.prepared[entry.index].hides(drawn, impl.frame))
+            return;
+        if (!take_emitted_ahead(inputs, entry, executor, frame))
+            emitter.emit_body(drawn);
+        return;
+    }
     emitter.emit(entry);
 }
 

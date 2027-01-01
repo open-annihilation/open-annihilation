@@ -252,10 +252,7 @@ void LiveBattle::Parts::forget() {
     if (match == 0)
         return;
     held->full.scene = {};
-    held->projected.clear();
-    held->triangle_units.clear();
-    held->pick_blocks.clear();
-    held->picked_ground_revision = 0;
+    held->forget_picking();
     match = 0;
     drawn = false;
     sampled_sea = nullptr;
@@ -356,6 +353,8 @@ LiveStop LiveBattle::Parts::draw(
     inputs.pool = drawing_threads();
     inputs.nanolathe_lighting = false;
     inputs.tick = view.tick;
+    inputs.tiles_hold_while_moving = view.follows_player;
+    inputs.ground_holds_contained_views = view.follows_player;
     inputs.ground_picture = ground_picture(*terrain, lookup);
     inputs.pack_sprites = lookup != nullptr;
     inputs.pack_faces_by_profile = true;
@@ -408,11 +407,8 @@ LiveStop LiveBattle::Parts::draw(
     order.width = static_cast<uint32_t>(view.width);
     order.height = static_cast<uint32_t>(view.height);
     order.supersample = std::max<uint32_t>(view.supersample, 1);
-    order.pick = {
-        .shown = [](void*, uint16_t) { return true; },
-        .pool = inputs.pool,
-        .compact_coordinates = true
-    };
+    // The game finds its units on the map itself, and asks only for the ground.
+    order.pick = {.shown = nullptr, .pool = inputs.pool, .compact_coordinates = true};
     order.processor_may_draw = true;
     order.pack_shading = shading;
     order.scene_ready = [&](bool built, const SunLaid* laid, bool) {
@@ -441,6 +437,7 @@ LiveStop LiveBattle::Parts::draw(
     if (asked.settings.coloured_lighting || asked.settings.heat_sizzle)
         lights = weapon_sources(view, moved);
     parts.gpu.keep_on_card = window_presents && !shade_pack;
+    parts.gpu.pool = inputs.pool;
     renderer_live_gpu::Lights card_lights;
     card_lights.sources = lights;
     card_lights.settings = asked.settings;

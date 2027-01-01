@@ -59,6 +59,7 @@ void run_case(
     const SDL_FRect bounds{6, 4, 6, 6};
     {
         Upload upload;
+        const uint64_t reads_before = oa::app::full_effects::world_reads();
         const std::string error = compose(
             renderer,
             upload,
@@ -121,6 +122,10 @@ void run_case(
             {},
             nullptr,
             pass
+        );
+        // The count native-card-effects holds a battle to.
+        OA_CHECK(
+            oa::app::full_effects::world_reads() == reads_before + (pass == Pass::world ? 1 : 0)
         );
         OA_CHECK(error.empty());
         if (!error.empty())

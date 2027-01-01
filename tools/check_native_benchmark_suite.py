@@ -13,11 +13,13 @@ engine and the machine, and hold the four scenes in order, each with one
 run whose bench finished: its frame rate, its frame times and, for a
 fly-over, the tour's seven segments. The dummy driver draws on the
 processor, so each run must be either measured or not measured because the
-Full tier's card path did not draw its frames; never anything else. With
+renderer asked for did not draw its frames; never anything else. With
 --benchmark-shots each drawn run leaves the frame it presented once its
 span ended, a PNG of the window's size, as SCENE-1.png. A second suite plays a ticks scene with Enhanced Mode Off, through the suite's
 unit-limit profile and the battle report, and the frame bench's turning
-view, built into the game. A suite without --benchmark-out, or naming a
+view, built into the game. The Battle suite's four scenes then play, each
+by its own renderer, and say what the armies did and what each frame copied
+to the card. With --kingdoms only those are played, in that game. A suite without --benchmark-out, or naming a
 scene it does not know, is refused before it plays anything.
 """
 import json
@@ -31,14 +33,16 @@ import native_check
 from native_offline import RUNNER
 
 HERE = Path(__file__).resolve().parent
+BATTLE = ["battle-top-software", "battle-top-hardware-2d", "battle-top-full-3d",
+          "battle-turning-full-3d"]
 QUICK = ["overview-2000-r1", "overview-5000-r1", "flyover-2000-r1", "flyover-5000-r1"]
-FALLBACK = "the Full tier's card path did not draw"
+FALLBACK = "the renderer asked for did not draw"
 
 
-def suite(native, game_dir, workdir, name, scenes, *more):
+def suite(native, game_dir, workdir, name, scenes, *more, game="totala"):
     out = workdir / f"{name}.json"
     result = subprocess.run(
-        [*RUNNER, str(native), "--game-dir", str(game_dir), "--benchmark-suite", scenes,
+        [*RUNNER, str(native), "--game", game, "--game-dir", str(game_dir), "--benchmark-suite", scenes,
          "--benchmark-out", str(out), *more],
         cwd=workdir, env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
         timeout=1500, check=False, capture_output=True, text=True, errors="replace")
@@ -89,8 +93,44 @@ def check_run(result, scene, run, drawn):
         fail(result, f"{scene['name']} measured {metrics}")
 
 
+def check_battle(arguments, workdir, game):
+    """The Battle suite's scenes, each told by its own renderer."""
+    out, played = suite(arguments.native, arguments.game_dir, workdir, "battle", "battle",
+                        "--benchmark-check", game=game)
+    result = read(out, played)
+    if result["suite"] != "battle" or result["game"] != game or result["offscreen"]:
+        fail(played, "the result does not name the battle suite and its game")
+    if [scene["name"] for scene in result["scenes"]] != BATTLE:
+        fail(played, f"the result holds {[scene['name'] for scene in result['scenes']]}")
+    for scene in result["scenes"]:
+        run = scene["runs"][0]
+        check_run(played, scene, run, True)
+        if not scene["name"].endswith(scene["renderer"]):
+            fail(played, f"{scene['name']} was played by {scene['renderer']}")
+        for metric in ("battle_shots", "battle_damage", "battle_deaths", "upload_mb",
+                       "readback_mb"):
+            if metric not in run["metrics"]:
+                fail(played, f"{scene['name']} did not measure {metric}")
+        if not run["metrics"]["upload_mb"] > 0:
+            fail(played, f"{scene['name']} counted nothing copied to the card")
+    table = subprocess.run([sys.executable, str(HERE / "bench" / "suite_result.py"), str(out)],
+                           check=False, capture_output=True, text=True)
+    if table.returncode != 0 or "| battle-top | software " not in table.stdout:
+        fail(played, f"suite_result.py set no renderers side by side: {table.stdout}")
+    builds = subprocess.run([sys.executable, str(HERE / "bench" / "suite_result.py"), str(out),
+                             str(out)], check=False, capture_output=True, text=True)
+    if builds.returncode != 0 or "| battle-top-software | fps |" not in builds.stdout:
+        fail(played, f"suite_result.py did not compare the result with itself: {builds.stdout}")
+
+
 def main():
-    arguments = native_check.arguments(__doc__)
+    arguments = native_check.arguments(__doc__, kingdoms={
+        "action": "store_true", "help": "play Kingdoms' battle scenes alone"})
+    if arguments.kingdoms:
+        with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
+            check_battle(arguments, Path(scratch), "kingdoms")
+        print("benchmark suite check: Kingdoms played its four battle scenes")
+        return
 
     with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
@@ -131,6 +171,7 @@ def main():
         if result["scenes"][1]["pinned"].get("Total Annihilation|SkirmishMap") != \
                 "Lava Highground":
             fail(played, "the classic view did not play the frame bench's preferences")
+        check_battle(arguments, workdir, "totala")
         for line, expected in ((["--benchmark-suite", "quick"], "--benchmark-suite needs "
                                  "--benchmark-out FILE"),
                                (["--benchmark-suite", "overview-3000-r1", "--benchmark-out",
@@ -142,7 +183,7 @@ def main():
                     (workdir / "none.json").exists():
                 fail(refused, f"{' '.join(line)} was not refused")
     print(f"benchmark suite check: Quick wrote result schema 1 with its {len(QUICK)} scenes, "
-          f"and a ticks scene and the classic view played")
+          f"and a ticks scene, the classic view and the battles played")
 
 
 if __name__ == "__main__":

@@ -268,6 +268,7 @@ void check_area_effects(app::MatchWalk& state) {
     target.type_index = 4;
     target.pos_z = 0;
     game.players[0].allied[3] = 1;
+    game.players[0].block_after_allied[3] = 1;
     game.players[1].index = 3;
     rule.adjustment = 3.5f;
     rule.edge_effectiveness = 0.25f;

@@ -6,6 +6,8 @@
 
 #include "pixel_runs.hpp"
 
+#include "oa/base/card_copies.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -363,6 +365,7 @@ bool Executor::update_page(
         return fail("SDL_UpdateTexture of page level " + std::to_string(level));
     unflushed_update_bytes_ += row_bytes * static_cast<uint64_t>(written.height);
     counts_.uploaded_bytes += row_bytes * static_cast<uint64_t>(written.height);
+    oa::base::card_copies::sent(row_bytes * static_cast<uint64_t>(written.height));
     if (unflushed_update_bytes_ >= most_unflushed_update_bytes) {
         if (!SDL_FlushRenderer(renderer_))
             return fail("SDL_FlushRenderer after the pages' writes");

@@ -17,6 +17,7 @@
 #include "root_prefix_counts.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/shell/frame_pacing.hpp"
+#include "oa/app/shell/offscreen_window.hpp"
 
 #include "oa/core/unit.h"
 #include "oa/base/sha256.hpp"
@@ -309,15 +310,19 @@ void Runtime::play_bench() {
     // runner is not made the active program, and its window opens behind the
     // front program's windows. There a covered window gets its next drawable
     // back about once a second, and the frame waiting for it takes a second.
-    std::ignore = SDL_RaiseWindow(sdl_.window);
+    const bool offscreen = windows_offscreen();
+    if (!offscreen)
+        std::ignore = SDL_RaiseWindow(sdl_.window);
     bench::View view;
     if (std::string error; !bench::read_view(options_.bench_file, view, error))
         fail(error);
     if (std::string error;
         !bench::validate_rules_request(view, engine_settings().enhanced_mode, error))
         fail(error);
+    if (!view.map.empty())
+        fail("map is a Kingdoms bench's (--game kingdoms); this one takes a stage");
     if (view.require_gameplay &&
-        (options_.fixed_clock || options_.frame_rate || options_.frame_clock_ms ||
+        (offscreen || options_.fixed_clock || options_.frame_rate || options_.frame_clock_ms ||
          options_.headless_check || director_ || video_capture_ || capture_frame_ ||
          !options_.snapshot.empty() || !options_.capture_video.empty() || !options_.seed))
         fail("require_gameplay needs a real window, wall clock, explicit seed and no captures");
@@ -470,9 +475,9 @@ void Runtime::play_bench() {
                           bool) {
         ++static_cast<CombatCounts*>(context)->deaths[world.units[id].owner_index];
     };
-    const auto listener = view.require_gameplay ? match_->add_event_listener(events) : 0;
-    if (view.require_gameplay && listener == 0)
-        fail("could not install gameplay counters");
+    const auto listener = match_->add_event_listener(events);
+    if (listener == 0)
+        fail("could not install the battle's counters");
 
     struct ListenerGuard {
         decltype(match_)& current;
@@ -914,15 +919,29 @@ void Runtime::play_bench() {
     // covered or the system may have slowed.
     std::size_t away_frames = 0;
     std::size_t second_first = 0;
-    // Frames the requested path did not draw: not on the card, not the Full
-    // tier, or not turned when the view is.
+    // Frames the renderer asked for did not draw: another renderer's, or not
+    // turned when the view is.
     std::size_t fallback_frames = 0;
+    using Renderer = oa::ui::engine_settings::Renderer;
+    const Renderer asked = asked_renderer();
+    const bool asked_card = asked != Renderer::software;
+    const bool asked_full = asked == Renderer::full_3d;
     std::size_t turned_frames = 0;
     // The tour's place: the span's ticks, and the part of a tick the wall
     // clock has gone since the match's tick last changed, so that a slow
     // machine shows the same moment of the battle at each key, only later.
     uint32_t seen_tick = first_tick;
     double seen_tick_at = start;
+    const auto ticks_in = [&] {
+        const double at_frame = now();
+        if (match_timing_.tick != seen_tick) {
+            seen_tick = match_timing_.tick;
+            seen_tick_at = at_frame;
+        }
+        const double part =
+            std::clamp((at_frame - seen_tick_at) * frame_pacing::kTicksPerSecond, 0.0, 0.999);
+        return double(match_timing_.tick - first_tick) + part;
+    };
     for (;;) {
         const double elapsed = now() - start;
         if (elapsed >= view.measure_seconds ||
@@ -931,16 +950,12 @@ void Runtime::play_bench() {
             break;
         uint32_t segment = 0;
         if (view.tour.empty()) {
-            aim(view.yaw + view.turn_rate * elapsed);
+            constexpr double full_turn = 360;
+            aim(view.turn_ticks != 0 ? view.yaw + std::fmod(ticks_in(), view.turn_ticks) *
+                                                      full_turn / view.turn_ticks
+                                     : view.yaw + view.turn_rate * elapsed);
         } else {
-            const double at_frame = now();
-            if (match_timing_.tick != seen_tick) {
-                seen_tick = match_timing_.tick;
-                seen_tick_at = at_frame;
-            }
-            const double part =
-                std::clamp((at_frame - seen_tick_at) * frame_pacing::kTicksPerSecond, 0.0, 0.999);
-            const double at = double(match_timing_.tick - first_tick) + part;
+            const double at = ticks_in();
             place_view(tour_view(at));
             while (segment + 2 < view.tour.size() && view.tour[segment + 1].at <= at)
                 ++segment;
@@ -985,8 +1000,9 @@ void Runtime::play_bench() {
             const auto angles = live_camera_angles();
             const bool turned_wanted = angles[0] != 0 || angles[1] != 0;
             turned_frames += live_renderer_active();
-            fallback_frames += !accelerated_presentation() || !full_presentation() ||
-                               live_renderer_failed() || live_renderer_unavailable() ||
+            fallback_frames += accelerated_presentation() != asked_card ||
+                               full_presentation() != asked_full || live_renderer_failed() ||
+                               live_renderer_unavailable() ||
                                live_renderer_active() != turned_wanted;
         }
         {
@@ -1039,7 +1055,9 @@ void Runtime::play_bench() {
         }
         // A window that never had the focus lost none, so the focus is read
         // from the window itself.
-        if (window_away() || (SDL_GetWindowFlags(sdl_.window) & SDL_WINDOW_INPUT_FOCUS) == 0)
+        // No window is there to be away from offscreen.
+        if (!offscreen &&
+            (window_away() || (SDL_GetWindowFlags(sdl_.window) & SDL_WINDOW_INPUT_FOCUS) == 0))
             ++away_frames;
         const uint32_t span_ticks = match_timing_.tick - first_tick;
         if (!view.require_gameplay && !shot &&
@@ -1237,6 +1255,9 @@ void Runtime::play_bench() {
         turned_frames,
         fallback_frames
     );
+    std::printf("%s\n", bench::presented_line(label, offscreen).c_str());
+    std::printf("%s\n", bench::copied_line(samples.size()).c_str());
+    print_combat("COMBAT", combat_at_measure);
     for (std::size_t segment = 0; segment + 1 < view.tour.size(); ++segment) {
         std::vector<double> times;
         for (const auto& sample : samples)

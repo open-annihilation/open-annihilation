@@ -6,6 +6,7 @@
 // before each battle frame, since Settings may change it during a match.
 #pragma once
 
+#include "oa/app/shell/battle_bench.hpp"
 #include "oa/app/shell/live_picture.hpp"
 
 #include <cstdint>
@@ -17,19 +18,6 @@ enum class Renderer : uint8_t;
 } // namespace oa::ui::engine_settings
 
 namespace oa::app {
-
-/// A fixed number of battle pictures measured through the live renderer.
-struct BattleBench {
-    std::string label{};
-    uint32_t warmup_ticks{};
-    uint32_t warmup_frames{};
-    uint32_t frames{};
-    double yaw{}, pitch{}, zoom{}, turn_rate{}; ///< degrees, scale and degrees per second
-    /// Starts or clears the shared scene timers.
-    void (*reset)(bool on){};
-    /// Returns the stage lines including the desktop walk and the live draw, in nanoseconds.
-    std::string (*report)(uint32_t frames, uint64_t walk, uint64_t live){};
-};
 
 /// What the shell asks of the renderer that draws a battle.
 struct BattleRendererChoice {

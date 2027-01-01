@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/game_math/wrap.hpp"
 
@@ -513,7 +514,7 @@ bool credit_ready(
         missing("seat");
     if (other->index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         missing("seat alliance");
-    if (owner->allied[other->index] != 0)
+    if (seat_counts_ally(*owner, other->index))
         return false;
     if ((def.capability_flags & OA_KINGDOMS_CAP_WEAPON1) == 0)
         return false;

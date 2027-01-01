@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "seat_selection.hpp"
 
 #include "oa/base/game_math.hpp"
@@ -742,7 +743,7 @@ void sim_collect_units(
         KingdomsPlayer& owner = player_of(unit, hooks);
         if (owner.index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
             not_implemented("seat alliance");
-        if (local.allied[owner.index] != 0)
+        if (seat_counts_ally(local, owner.index))
             continue;
         if (need(hooks.unit_in_sight, "unit_in_sight")(hooks.context, &local, &unit) == 0)
             continue;

@@ -30,7 +30,8 @@ namespace runtime_calls {
 bool records_games(const Runtime& runtime) {
     if (!runtime.net_record.empty())
         return true;
-    if (runtime.headless)
+    // A bench measures the battle, not the writing of a file of it.
+    if (runtime.headless || runtime.live_bench)
         return false;
     return oa::app::replays_record_setting(
         prefs::load(runtime.preferences_file.value_or(prefs::default_file()))

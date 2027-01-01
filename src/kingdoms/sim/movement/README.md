@@ -15,6 +15,8 @@ Target `oa-kingdoms-sim-movement`, header `oa/kingdoms/sim/movement.hpp`, namesp
 - `fill_path_grid` fills that grid from the map plots. It is called on that class.
 - `refresh_move_class` refreshes one live class from the shoreline samples. It is called on that class. `sim_build_class_paths` makes this call only when the match has no mission script. `sim_refresh_movement_classes` makes it for every live class.
 
+A caller that sets `parts` has every grid allocated first, in order, and the classes then filled and refreshed at the same time, so those two hooks may write only what belongs to their class. The grids are the same either way.
+
 At the start of a match, `sim_latch_sample_heads` clears the start and sacred-site sample counts. Both lists keep their storage for the next map.
 
 The samples built from start positions are one list. The owner provides storage for ten samples, one per start position, and `sim_build_class_paths` appends those ten in the routine: it stores the sample at the count, then adds one. An append into a full list names that list and ends the program. The other list is the shoreline samples map-object placement appends and the build-candidate search reads. Placement is `net_place_map_object`, which belongs to the features module. It appends one sample for a feature whose sacred-site value is nonzero. A list with no room left ends the program. `sim_build_class_paths` does not append to that list. It walks the samples already there and refreshes each shore slot, reading the count again for every sample and the storage again after every shore walk.

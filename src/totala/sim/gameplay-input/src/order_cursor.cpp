@@ -313,8 +313,7 @@ OrderCursor order_cursor(
         const Player* actor_owner = world_unit_owner(&world, &actor);
         const Player* target_owner = world_unit_owner(&world, target);
         if (actor_owner != nullptr && target_owner != nullptr &&
-            target_owner->index < sizeof actor_owner->alliance &&
-            actor_owner->alliance[target_owner->index] != 0)
+            world_players_allied(&world, actor_owner->index, target_owner->index))
             allied = true;
         else
             enemy = true;
@@ -556,8 +555,7 @@ UnitOrder unit_order(
         const Player* actor_owner = world_unit_owner(&world, &actor);
         const Player* target_owner = world_unit_owner(&world, target);
         if (actor_owner != nullptr && target_owner != nullptr &&
-            target_owner->index < sizeof actor_owner->alliance &&
-            actor_owner->alliance[target_owner->index] != 0) {
+            world_players_allied(&world, actor_owner->index, target_owner->index)) {
             allied = true;
             enemy = false;
         }

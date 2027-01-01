@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/sim/movement/path_grids.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -91,6 +92,35 @@ void refresh_map_object_samples(PathShoreList& samples, const PathGridHooks& hoo
     }
 }
 
+/// Allocates the grid of every live class in order, then fills and refreshes
+/// them through the caller's parts, a class each.
+void build_together(
+    const KingdomsGame& game,
+    std::span<MoveClass, data::defs_movement::move_class_count> classes,
+    const PathGridHooks& hooks
+) {
+    const bool refresh = game.mission_script == 0;
+    if (hooks.allocate_path_grid == nullptr)
+        not_implemented("allocate_path_grid");
+    if (hooks.fill_path_grid == nullptr)
+        not_implemented("fill_path_grid");
+    if (refresh && hooks.refresh_move_class == nullptr)
+        not_implemented("refresh_move_class");
+    std::array<MoveClass*, data::defs_movement::move_class_count> live{};
+    uint32_t count = 0;
+    for (MoveClass& move_class : classes) {
+        if (move_class.name == 0)
+            continue;
+        hooks.allocate_path_grid(hooks.context, &move_class, game.map_tiles_x, game.map_tiles_y);
+        live[count++] = &move_class;
+    }
+    base::threads::run_parts(hooks.parts, count, [&](uint32_t index) {
+        hooks.fill_path_grid(hooks.context, live[index]);
+        if (refresh)
+            hooks.refresh_move_class(hooks.context, live[index]);
+    });
+}
+
 } // namespace
 
 void sim_latch_sample_heads(PathShoreList& starts, PathShoreList& sites) noexcept {
@@ -135,6 +165,11 @@ void sim_build_class_paths(
     refresh_map_object_samples(map_object_samples, hooks);
 
     store_progress(game, path_progress_start, divisor);
+    if (hooks.parts.run != nullptr && live > 1) {
+        build_together(game, classes, hooks);
+        game.path_setup_percent = path_progress_done;
+        return;
+    }
     int32_t numerator = path_progress_start;
     for (MoveClass& move_class : classes) {
         if (move_class.name == 0) {

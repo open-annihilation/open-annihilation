@@ -16,6 +16,20 @@ the overview and the fly-over at 2,000 and 5,000, `r1`. `choose_scenes`
 reads `--benchmark-suite`'s value; Quick plays one run, the rest three,
 unless `--benchmark-runs` says otherwise.
 
+`battle_scenes` is the Battle suite, the same four scenes in each game:
+1,000 a side seen from straight above by each renderer, and by Full 3D from
+a camera that turns once round the map's middle in the span's 750 ticks.
+Total Annihilation plays `front_battle_stage(2000)` on Painted Desert, whose
+open middle lets the armies meet along their whole front, 50 abreast and
+already in reach of each other, where the scaled battle's map has them meet
+on two narrow bridges; Kingdoms plays a view that
+names its map and the units a side, whose armies its own bench places
+(`stage_played_battle`). `read_bench_output` adds the COMBAT line's two
+sides together as `battle_shots`, `battle_damage` and `battle_deaths`, so a
+battle that stopped fighting shows. Battle waits
+`battle_quiet_wait_seconds` for a quiet machine and plays each scene once.
+With `offscreen`, each run gets `--bench-offscreen`.
+
 `battle_stage(units)` is the battle definition. Core Prime Industrial Area
 is 10,240 map pixels square, and the aligned patrol's 48-pixel grid (the
 battle benchmark's footprint-checked placement of 10,000 a side, which

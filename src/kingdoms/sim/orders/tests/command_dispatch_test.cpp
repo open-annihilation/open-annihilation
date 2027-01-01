@@ -440,6 +440,7 @@ void test_visits() {
         target.build_remaining = std::bit_cast<float>(c.target_build);
         KingdomsPlayer seats[6]{};
         seats[visit_owner].allied[3] = c.owner_allied;
+        seats[visit_owner].block_after_allied[3] = c.owner_allied;
         seats[visit_other].index = c.other_index;
         AreaRepair rules[2]{};
         rules[visit_rules] = {

@@ -38,6 +38,7 @@
 #include "oa/app/extension_list.hpp"
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/kept_window.hpp"
+#include "oa/app/shell/offscreen_window.hpp"
 #include "oa/app/game_files/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/game_starts.hpp"
@@ -218,6 +219,41 @@ void report_float_control_change(
     );
 }
 
+/// Plays the Benchmark Suite (--benchmark-suite) in either game: each run in
+/// a child process of this program, with its own preferences, data and log
+/// folders. This process opens no window and touches no game files.
+///
+/// @param parsed the command line, its game chosen
+/// @return the exit status
+int run_benchmark_suite(const Options& parsed) {
+    namespace suite = oa::app::benchmark_suite;
+    suite::Request request;
+    std::string refusal;
+    if (!suite::choose_scenes(
+            parsed.game == "kingdoms" ? suite::Game::kingdoms : suite::Game::totala,
+            parsed.benchmark_suite,
+            parsed.benchmark_runs,
+            request.choice,
+            refusal
+        ))
+        throw std::runtime_error(refusal);
+    if (!parsed.benchmark_resolution.empty())
+        request.choice.resolution = parsed.benchmark_resolution;
+    request.choice.shots = parsed.benchmark_shots;
+    request.choice.offscreen = parsed.benchmark_offscreen;
+    request.out = parsed.benchmark_out;
+    request.check = parsed.benchmark_check;
+    request.program = oa::platform::program_executable();
+    request.game_dir = parsed.game_dir;
+    request.mod_dir = parsed.mod_dir;
+#ifdef OA_ENGINE_VERSION
+    request.engine_version = OA_ENGINE_VERSION;
+#endif
+    request.engine_build = OA_ENGINE_BUILD;
+    request.version_line = running_engine_version_line();
+    return suite::run(request, std::cout);
+}
+
 /// Fills what the shell asks of the renderer of a game with a battle of its
 /// own, and takes the command line's words for it out of those the game
 /// checks. A run that draws no battle keeps the words, for the game to refuse.
@@ -242,11 +278,24 @@ bool battle_renderer_choice(
             throw std::runtime_error(error);
         constexpr uint32_t max_frames = 10000;
         constexpr uint32_t max_ticks = 100000;
-        if (!view.measure_frames || view.measure_frames > max_frames ||
-            view.warmup_frames > max_frames || view.warmup_ticks > max_ticks ||
-            !view.stage.empty() || !view.tour.empty() || !view.stage_timers ||
-            view.require_paused || view.require_gameplay)
-            throw std::runtime_error("The battle needs a timed, fixed-frame bench view.");
+        // A view that names its map plays in the game's window.
+        const bool played = !view.map.empty();
+        if (played == options.headless_check)
+            throw std::runtime_error(
+                "A Kingdoms bench view that names a map plays in the window; one that names none "
+                "is drawn with --headless-check."
+            );
+        if (played ? view.players != 2 || view.enhanced_revision || view.enhanced_features_named ||
+                         !view.units_per_side || view.turn_rate != 0 || view.require_paused ||
+                         view.require_gameplay
+                   : !view.measure_frames || view.measure_frames > max_frames ||
+                         view.warmup_frames > max_frames || view.warmup_ticks > max_ticks ||
+                         !view.stage.empty() || !view.tour.empty() || !view.stage_timers ||
+                         view.turn_ticks || view.require_paused || view.require_gameplay)
+            throw std::runtime_error(
+                "The battle needs a timed bench view: a map, units a side and ticks, or a fixed "
+                "number of frames."
+            );
         choice.bench = BattleBench{
             view.label,
             view.warmup_ticks,
@@ -265,12 +314,24 @@ bool battle_renderer_choice(
                 add_nanoseconds(Stage::match_live, live);
                 add_nanoseconds(Stage::live_total, live);
                 return bench::stage_lines(frames);
-            }
+            },
+            view.map,
+            view.units_per_side,
+            view.measure_ticks,
+            view.measure_seconds,
+            view.turn_ticks,
+            parsed.bench_shot_file,
+            bench::battle_span_lines
         };
-        constexpr uint32_t ticks_per_picture = 2;
-        options.match_ticks =
-            view.warmup_ticks + ticks_per_picture * (view.warmup_frames + view.measure_frames);
-        std::erase(options.command_words, "--bench");
+        if (!played) {
+            constexpr uint32_t ticks_per_picture = 2;
+            options.match_ticks =
+                view.warmup_ticks + ticks_per_picture * (view.warmup_frames + view.measure_frames);
+        }
+        std::erase_if(options.command_words, [](std::string_view word) {
+            return word == "--bench" || word == "--bench-shot" || word == "--bench-offscreen" ||
+                   word == "--max-fps" || word == "--log-dir";
+        });
     }
     const bool chapter = options.match_ticks && !options.input_events.empty();
     const bool playing =
@@ -2290,32 +2351,6 @@ int run_totala(const GameTurn& turn, TotalaProgram& program, Options parsed) {
             std::cout << running_engine_version_line() << '\n';
             return status;
         }
-        // --benchmark-suite plays each run in a child process of this
-        // program, with its own preferences, data and log folders; this
-        // process opens no window and touches no game files of its own.
-        if (!parsed.benchmark_suite.empty()) {
-            namespace suite = oa::app::benchmark_suite;
-            suite::Request request;
-            std::string refusal;
-            if (!suite::choose_scenes(
-                    parsed.benchmark_suite, parsed.benchmark_runs, request.choice, refusal
-                ))
-                throw std::runtime_error(refusal);
-            if (!parsed.benchmark_resolution.empty())
-                request.choice.resolution = parsed.benchmark_resolution;
-            request.choice.shots = parsed.benchmark_shots;
-            request.out = parsed.benchmark_out;
-            request.check = parsed.benchmark_check;
-            request.program = oa::platform::program_executable();
-            request.game_dir = parsed.game_dir;
-            request.mod_dir = parsed.mod_dir;
-#ifdef OA_ENGINE_VERSION
-            request.engine_version = OA_ENGINE_VERSION;
-#endif
-            request.engine_build = OA_ENGINE_BUILD;
-            request.version_line = running_engine_version_line();
-            return suite::run(request, std::cout);
-        }
         if (!parsed.check_content_copy.empty())
             return run_content_copy_check(parsed.check_content_copy);
         if (!parsed.check_installer.empty())
@@ -2529,6 +2564,10 @@ int main(int argc, char** argv) {
              !net.opened_launch_check_file.empty() || !net.play_demo.empty() ||
              parsed.print_profile || parsed.choose_game_dir))
             parsed.game = "totala";
+        if (!parsed.benchmark_suite.empty())
+            return run_benchmark_suite(parsed);
+        if (parsed.bench_offscreen)
+            keep_windows_offscreen();
         TotalaProgram program{
             .parsed = parsed,
             .extensions = extensions,

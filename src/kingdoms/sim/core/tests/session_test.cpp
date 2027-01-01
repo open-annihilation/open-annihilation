@@ -498,6 +498,7 @@ void check_leaves() {
         local.units_built = c.game_placed;
         local.unit_limit = c.game_limit;
         local.allied[9] = c.game_allied;
+        local.block_after_allied[9] = c.game_allied;
         hold.game.players[9].unit_limit = c.game_last;
         hold.game.players[10].unit_limit = c.game_extra;
         OA_CHECK(sim_local_has_no_enemy(hold.game) == c.result);
@@ -530,6 +531,7 @@ void check_leaves() {
     game.players[9].unit_limit = 0;
     game.players[3].unit_limit = 4;
     game.players[0].allied[3] = 1;
+    game.players[0].block_after_allied[3] = 1;
     OA_CHECK(sim_local_has_no_enemy(game) == 1u);
     // Units no player owns are nobody's to beat. A seat in the contest is.
     game.players[5].occupied = 1;
@@ -612,6 +614,7 @@ uint32_t active_enemy(
     game.players[seat].units_built = units_built;
     game.players[seat].unit_limit = limit;
     game.players[0].allied[seat] = allied;
+    game.players[0].block_after_allied[seat] = allied;
     return sim_no_active_enemy_after_warmup(game, seat_hooks());
 }
 

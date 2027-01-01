@@ -3,6 +3,7 @@
 
 #include "card_transform_gpu.hpp"
 
+#include "oa/base/card_copies.hpp"
 #include "oa/present/gpu_world/card_rotation.hpp"
 
 #include <algorithm>
@@ -271,6 +272,7 @@ bool CardTransformPass::prepare(
 void CardTransformPass::upload(SDL_GPUCopyPass* copy) {
     if (placement_bytes_ == 0)
         return;
+    oa::base::card_copies::sent(std::size_t{type_bytes_} + record_bytes_ + placement_bytes_);
     if (types_) {
         revision_ = next_revision_;
         type_words_ = next_type_words_;
@@ -356,6 +358,7 @@ bool CardTransformPass::place(
         const SDL_GPUBufferRegion source{own_output_, 0, static_cast<Uint32>(output_bytes)};
         const SDL_GPUTransferBufferLocation destination{download_, 0};
         SDL_DownloadFromGPUBuffer(copy, &source, &destination);
+        oa::base::card_copies::taken(output_bytes);
         SDL_EndGPUCopyPass(copy);
     }
     if (!submit_and_wait(device_, command, error))

@@ -107,7 +107,13 @@ oa::ui::hud::UnitTable Runtime::order_panel_table() {
         world.units,
         static_cast<uint16_t>(std::min<uint32_t>(world.unit_slot_count, 0xffffu)),
         world.unit_defs,
-        static_cast<int32_t>(world.unit_def_count)
+        static_cast<int32_t>(world.unit_def_count),
+        [](const void* context, uint16_t unit) {
+            return static_cast<const oa::sim::match_runtime::Match*>(context)->metal_maker_resting(
+                unit
+            );
+        },
+        match_.get()
     };
 }
 

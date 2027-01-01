@@ -56,6 +56,18 @@ whether a paused factory with an empty queue was left open. The unit record
 a 3.1c save writes is unchanged. With the hack off a save adds nothing, and
 a save from before this loads with both off.
 
+When Metal Maker Auto Stop is on, that part also keeps one byte for each unit
+slot and each player: which metal makers are resting, and whose store was
+full.
+
+The groups made with Ctrl and a digit are among them, in both games. A unit is
+in one group at a time, and its record in the save holds that group's number,
+so the group's key selects the same units after loading, and the number under
+their health bars is the same. A unit that died leaves its group, and a new
+unit starts in none. In TA: Kingdoms a group that moves in formation comes back
+as one. The number is part of the original games' own unit record, so keeping
+the groups adds nothing to the file.
+
 Shots in flight are not
 among them, as in 3.1c: shells, rockets, beams and missiles are gone when
 the game loads. A stockpiled round that is still in flight, a nuclear

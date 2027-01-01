@@ -270,7 +270,7 @@ def make_handler(state):
                 return
             answer = {
                 "download": download_id,
-                "expires": "2027-06-01T00:00:00Z",
+                "expires": "2099-01-01T00:00:00Z",
                 "url": f"{state.base}/v1/p/{digest}.{kind}",
             }
             self._send(201, json.dumps(answer), "application/json")

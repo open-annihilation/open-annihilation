@@ -93,6 +93,9 @@ struct Runtime::DirectorRender {
     /// The frames are drawn by the graphics card's Full tier
     /// (DirectorPresentation::full); the run manifest says so.
     bool full{};
+    /// The processor's frames are presented through the card for their times
+    /// (DirectorPresentation::presenter).
+    DirectorPresenter presenter{DirectorPresenter::none};
     /// The percent each effect is drawn at in place of the run's settings
     /// (--effect), in engine_settings::effect_sliders' order; unset for the
     /// settings'.
@@ -614,7 +617,13 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
     const DirectorSoundHooks sounds =
         render.mute ? DirectorSoundHooks{} : DirectorSoundHooks{&glue, SoundGlue::play};
     enter_director_mode(
-        {output_size.width, output_size.height, render.script->output.show_ux, true, render.full},
+        {output_size.width,
+         output_size.height,
+         render.script->output.show_ux,
+         true,
+         render.full,
+         false,
+         render.presenter},
         sounds
     );
     ScopeExit leave{[this]() noexcept { leave_director_mode(); }};
@@ -1123,6 +1132,20 @@ int Runtime::run_render_script() {
         render.mute = silent;
         render.full = options_.renderer &&
                       oa::ui::engine_settings::renderer_info(*options_.renderer).can.draws_on_card;
+        // The times of a renderer whose battlefield the processor draws
+        // include its presenting, which the interface is part of.
+        if (!render.full && !options_.director_frame_times.empty()) {
+            const bool card =
+                options_.renderer &&
+                oa::ui::engine_settings::renderer_info(*options_.renderer).can.uses_card;
+            if (script.output.show_ux)
+                render.presenter =
+                    card ? DirectorPresenter::hardware_2d : DirectorPresenter::software;
+            else if (card)
+                throw std::runtime_error(
+                    "Hardware 2D's frame times need the interface: set output.showUx to true"
+                );
+        }
         render.effects = options_.director_effects;
         render.frame_times = options_.director_frame_times;
         render.run.engine_version = OA_ENGINE_VERSION;

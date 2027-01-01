@@ -6,6 +6,7 @@
 #include "oa/app/shell/scaled_world.hpp"
 
 #include "oa/app/shell/xrgb_conversion.hpp"
+#include "oa/base/card_copies.hpp"
 
 #include <algorithm>
 #include <array>
@@ -22,6 +23,11 @@ namespace oa::app {
 
 void throw_present_error(const std::string& what) {
     throw PresentError(what + ": " + SDL_GetError());
+}
+
+void wait_for_card(SDL_GPUDevice* device) {
+    if (!SDL_WaitForGPUIdle(device))
+        throw_present_error("SDL_WaitForGPUIdle");
 }
 
 SDL_ScaleMode direct_scale_mode(render_policy::ScaleFilter filter) noexcept {
@@ -636,6 +642,13 @@ void TiledTexture::fail(const std::string& what) const {
     throw_texture_error(counts_ != nullptr, what + ": " + SDL_GetError());
 }
 
+void TiledTexture::count_copied(const SDL_Rect& part) const noexcept {
+    oa::base::card_copies::sent(
+        static_cast<std::size_t>(part.w) * static_cast<std::size_t>(part.h) *
+        SDL_BYTESPERPIXEL(format_)
+    );
+}
+
 void TiledTexture::update(
     const uint8_t* pixels, int pitch, int bytes_per_pixel, uint32_t first_row, uint32_t end_row
 ) {
@@ -657,6 +670,10 @@ void TiledTexture::update(
                                static_cast<std::ptrdiff_t>(part.x) * bytes_per_pixel;
         if (!SDL_UpdateTexture(piece.texture, &updated, first, pitch))
             fail("SDL_UpdateTexture");
+        oa::base::card_copies::sent(
+            static_cast<std::size_t>(part.width) * part.height *
+            static_cast<std::size_t>(bytes_per_pixel)
+        );
     }
 }
 
@@ -677,6 +694,10 @@ void TiledTexture::update_rect(
                                static_cast<std::ptrdiff_t>(part.x - rect.x) * bytes_per_pixel;
         if (!SDL_UpdateTexture(piece.texture, &updated, first, pitch))
             fail("SDL_UpdateTexture");
+        oa::base::card_copies::sent(
+            static_cast<std::size_t>(part.width) * part.height *
+            static_cast<std::size_t>(bytes_per_pixel)
+        );
     }
 }
 
@@ -711,6 +732,7 @@ void TiledTexture::upload_rgb24(
         int pitch = 0;
         if (!SDL_LockTexture(piece.texture, &locked, &pixels, &pitch))
             fail("SDL_LockTexture");
+        oa::base::card_copies::sent(static_cast<std::size_t>(part.width) * part.height * 4);
         // Converts the texels of a rectangle of the texture from the
         // picture's texels from (from_x, from_y) on.
         const auto convert = [&](const policy::TexelRect& texels,

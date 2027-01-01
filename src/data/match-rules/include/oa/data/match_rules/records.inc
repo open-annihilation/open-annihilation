@@ -382,6 +382,15 @@ struct OrdersFactoryRepeat {
     bool operator==(const OrdersFactoryRepeat&) const = default;
 };
 
+/// orders.factory-standing-orders: A factory that is captured, or given without its settings,
+/// starts with the fire and move orders in its own file, and hands those to every unit it builds
+/// (3.1c: it starts on Hold Fire and Hold Position, and so does all it builds).
+struct OrdersFactoryStandingOrders {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const OrdersFactoryStandingOrders&) const = default;
+};
+
 /// orders.patrol-reclaim-thresholds: Patrolling builders reclaim while a resource is below a share
 /// of storage that each player may set, with +setreclaimmetal and +setreclaimenergy, instead of
 /// 3.1c's fixed 20%; energy's share also decides when they stop repairing.
@@ -420,6 +429,7 @@ struct OrdersRules {
     OrdersGuardStaleAttacker guard_stale_attacker{};
     OrdersFactoryPrequeue factory_prequeue{};
     OrdersFactoryRepeat factory_repeat{};
+    OrdersFactoryStandingOrders factory_standing_orders{};
     OrdersPatrolReclaimThresholds patrol_reclaim_thresholds{};
     OrdersGroupTransport group_transport{};
     /// Compares every field.
@@ -601,6 +611,16 @@ struct WeaponsAlliedPassThrough {
     bool operator==(const WeaponsAlliedPassThrough&) const = default;
 };
 
+/// weapons.feature-cover: A feature in a shot's way always stops it and takes its damage, however
+/// fast or narrow the shot: trees, rocks, wrecks and dragon's teeth. An indestructible one stops
+/// the shot and takes none. In 3.1c a fast shot can pass through a feature, a narrow one stops and
+/// seldom hurts it, and one taller than 255 stands at its height less 256.
+struct WeaponsFeatureCover {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const WeaponsFeatureCover&) const = default;
+};
+
 /// weapons.projectile-pool: Shots that may be in flight at once, all players together: 3.1c's 300,
 /// up to 32,767. A weapon that finds no room does not fire. Explosion pictures shown at once rise
 /// from 300 too.
@@ -623,6 +643,7 @@ struct WeaponsRules {
     WeaponsStackedAircraftDamage stacked_aircraft_damage{};
     WeaponsCircularInterceptorCoverage circular_interceptor_coverage{};
     WeaponsAlliedPassThrough allied_pass_through{};
+    WeaponsFeatureCover feature_cover{};
     WeaponsProjectilePool projectile_pool{};
     /// Compares every field.
     bool operator==(const WeaponsRules&) const = default;
@@ -787,10 +808,24 @@ struct EconomyStatsExcludeSharedIncome {
     bool operator==(const EconomyStatsExcludeSharedIncome&) const = default;
 };
 
+/// economy.metal-maker-auto-stop: Buildings that turn energy into metal and can be switched off
+/// stop by themselves when their player's metal store is full, and start again once a share of it
+/// is free (3.1c: they go on using energy, and the metal is lost).
+struct EconomyMetalMakerAutoStop {
+    bool enabled{}; ///< the profile turns the hack on
+    /// stop-percent (percent); 3.1c: 100
+    int32_t stop_percent{100};
+    /// free-percent (percent); 3.1c: 10
+    int32_t free_percent{10};
+    /// Compares every field.
+    bool operator==(const EconomyMetalMakerAutoStop&) const = default;
+};
+
 /// The rules of every hack in area economy.
 struct EconomyRules {
     EconomyDeterministicWind deterministic_wind{};
     EconomyStatsExcludeSharedIncome stats_exclude_shared_income{};
+    EconomyMetalMakerAutoStop metal_maker_auto_stop{};
     /// Compares every field.
     bool operator==(const EconomyRules&) const = default;
 };
@@ -948,18 +983,19 @@ enum class SetupEnhancedModeFeatures : uint8_t {
     nearest_ground_stops, ///< nearest-ground-stops
     straight_shared_routes, ///< straight-shared-routes
     fitted_route_graph, ///< fitted-route-graph
+    metal_maker_auto_stop, ///< metal-maker-auto-stop
 };
 /// @return the number of SetupEnhancedModeFeatures values
-[[nodiscard]] constexpr size_t enum_size(SetupEnhancedModeFeatures) noexcept { return 38; }
+[[nodiscard]] constexpr size_t enum_size(SetupEnhancedModeFeatures) noexcept { return 39; }
 
 /// setup.enhanced-mode: Records the Enhanced Mode revision and the features a match plays. Revision
-/// 1 is the set new games play when Enhanced Mode is on. Graphics settings remain independent.
+/// 2 is the set new games play when Enhanced Mode is on. Graphics settings remain independent.
 struct SetupEnhancedMode {
     bool enabled{}; ///< the profile turns the hack on
     /// revision; 3.1c: 1
     int32_t revision{1};
     /// features; 3.1c: []
-    EnumSet<SetupEnhancedModeFeatures, 38> features{};
+    EnumSet<SetupEnhancedModeFeatures, 39> features{};
     /// Compares every field.
     bool operator==(const SetupEnhancedMode&) const = default;
 };

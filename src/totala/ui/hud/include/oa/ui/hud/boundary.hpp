@@ -57,6 +57,10 @@ struct UnitTable {
     uint16_t unit_count{};
     const UnitDef* defs{}; // indexed by Unit.type_index
     int32_t def_count{};
+    /// Tells whether a unit that is off is switched on and waits to start, as
+    /// a metal maker resting until the store has room; null for none.
+    bool (*waits_switched_on)(const void* context, uint16_t unit){};
+    const void* context{};
 };
 
 /// Looks up a unit's type through Unit.type_index.

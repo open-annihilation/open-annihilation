@@ -4,6 +4,7 @@
 // Player scores, unit state and radar image row order.
 
 #include "oa/kingdoms/data/persist.hpp"
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/sim/ai/squads.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
@@ -681,6 +682,13 @@ void test_score_load() {
         }
         OA_CHECK(account == std::size(accounts));
         save_read_player_scores(state.game, bank, state.hooks());
+        // The second alliance rows are rebuilt on load (test_returned_alliances).
+        for (size_t seat = 0; seat < std::size(state.game.players); ++seat)
+            std::memcpy(
+                expected.game.players[seat].block_after_allied,
+                state.game.players[seat].block_after_allied,
+                sizeof state.game.players[seat].block_after_allied
+            );
         OA_CHECK(std::memcmp(&state.game, &expected.game, sizeof state.game) == 0);
         OA_CHECK(std::memcmp(&state.info, &expected.info, sizeof state.info) == 0);
         OA_CHECK(std::memcmp(&state.pool, &expected.pool, sizeof state.pool) == 0);
@@ -722,6 +730,38 @@ void test_mana_recipients() {
     OA_CHECK(sb::bank_open_account(&bank, "Player0"));
     OA_CHECK(sb::bank_get_int(&bank, "AutoShareMana", 0) == 0);
     sb::bank_destroy(&bank);
+}
+
+/// Checks that a match without teams marks each seat's returned alliances on
+/// load, so a one-way alliance does not count and one with a computer does.
+void test_returned_alliances() {
+    ScoreState state{};
+    state.kind = 1;
+    auto& game = state.game;
+    for (uint8_t seat = 0; seat < 3; ++seat) {
+        game.players[seat].status = seat == 1 ? 2 : 1;
+        game.players[seat].index = seat;
+        game.players[seat].player_info = 1;
+        game.players[seat].float_object = 2;
+    }
+    // Reading opens the missing seats' accounts, so each round trip has a bank of its own.
+    const auto round_trip = [&] {
+        sb::Bank bank{};
+        OA_CHECK(sb::bank_reset(&bank));
+        save_write_player_scores(game, bank, state.hooks());
+        save_read_player_scores(game, bank, state.hooks());
+        sb::bank_destroy(&bank);
+    };
+    game.players[0].allied[1] = 1;
+    game.players[0].allied[2] = 1;
+    round_trip();
+    OA_CHECK(oa::kingdoms::seat_counts_ally(game.players[0], 1));
+    OA_CHECK(!oa::kingdoms::seat_counts_ally(game.players[0], 2));
+    OA_CHECK(!oa::kingdoms::seat_counts_ally(game.players[2], 0));
+    game.players[2].allied[0] = 1;
+    round_trip();
+    OA_CHECK(oa::kingdoms::seat_counts_ally(game.players[0], 2));
+    OA_CHECK(oa::kingdoms::seat_counts_ally(game.players[2], 0));
 }
 
 void test_score_save() {
@@ -1564,6 +1604,7 @@ int main() {
     test_score_load();
     test_score_save();
     test_mana_recipients();
+    test_returned_alliances();
     check_owner_bounds();
     unit_cases::check_reads();
     unit_cases::check_forged_count();

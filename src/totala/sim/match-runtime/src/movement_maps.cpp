@@ -4,10 +4,12 @@
 #include "tick_internal.hpp"
 #include "enhanced_state.hpp"
 
+#include "oa/base/threads/parts.hpp"
 #include "oa/data/enhanced_mode.hpp"
 
 #include <array>
 #include <cstdint>
+#include <span>
 
 namespace oa::sim::match_runtime {
 namespace {
@@ -57,8 +59,8 @@ uint8_t Match::MovementClassMap::classify_cell(int32_t x, int32_t z) {
     return sim::spatial_state::classify_movement_cell(classifier(), x, z, match->spatial_);
 }
 
-uint8_t Match::MovementClassMap::classify_plot(int32_t x, int32_t z) {
-    return sim::spatial_state::classify_movement_plot(classifier(), x, z, match->spatial_);
+void Match::MovementClassMap::classify_plot_row(int32_t z, std::span<uint8_t> row) {
+    sim::spatial_state::classify_movement_row(classifier(), z, match->spatial_, row);
 }
 
 void Match::build_movement_maps() {
@@ -96,8 +98,12 @@ void Match::build_movement_maps() {
         // units pass.
         if (settled_units_block(enhanced_features_))
             klass.map->set_history_ticks(settled_unit_ticks);
-        klass.map->rebuild();
     }
+    // Each class reads the plots, features and units, which nothing changes
+    // here, and writes only its own map.
+    base::threads::run_parts(input_.parts, static_cast<uint32_t>(count), [&](uint32_t index) {
+        movement_classes_[index].map->rebuild();
+    });
 }
 
 void Match::refresh_movement_maps(std::array<int16_t, 2> cell, std::array<int16_t, 2> footprint) {

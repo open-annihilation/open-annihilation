@@ -664,10 +664,11 @@ strings. `commander`, `builder`, `canmove`, `canattack` and `canfly` are
 booleans. `bmcode` is 0 for a structure. `minwaterdepth` is an `f32`.
 
 `me.player` is the seat. `me:each_unit` walks the seat's own units.
-`me:allied` answers another player. `me.seen` is the units the seat can
-know about. `game.starts` is `fixed` or `random`, the rule the match
-placed with. A campaign mission is fixed, and so is a match whose players
-were placed by the map's own units. `game.map:starts()` lists every start
+`me:allied` answers another player: an ally is a player each side has
+allied, and one allied only one way is still an enemy. `me.seen` is the
+units the seat can know about. `game.starts` is `fixed` or `random`, the
+rule the match placed with. A campaign mission is fixed, and so is a
+match whose players were placed by the map's own units. `game.map:starts()` lists every start
 position of the schema in play, in StartPos order: `index` from 1, `x` and
 `z` in world units, and the cell as `cx` and `cz`. `#me:players()` is how
 many players are in the game. A row's `start`, `start_x` and `start_z`

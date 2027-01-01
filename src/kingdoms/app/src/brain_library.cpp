@@ -11,7 +11,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/core/combat.h"
-#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/core/unit/motion.hpp"
 #include "oa/kingdoms/data/defs_units/categories.hpp"
@@ -701,7 +701,7 @@ bool ask_seat(void* context, int32_t code, GameCallFrame& frame) {
         int32_t other = 0;
         if (!caller.within(1, 0, OA_KINGDOMS_PLAYER_RECORD_COUNT - 1, other))
             return false;
-        frame.give_flag(player.allied[other] != 0);
+        frame.give_flag(seat_counts_ally(player, static_cast<uint32_t>(other)));
         return true;
     }
     case SeatCall::player: {

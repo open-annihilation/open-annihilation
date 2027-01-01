@@ -49,7 +49,7 @@ void header_names_every_column() {
     OA_CHECK(words.size() == 3 + oa::app::frame_time_part_count);
     OA_CHECK(words[0] == "frame" && words[1] == "tick" && words[2] == "ticks");
     OA_CHECK(words[3] == "sim_ms");
-    OA_CHECK(words.back() == "polygons");
+    OA_CHECK(words.back() == "world_reads");
     OA_CHECK(oa::app::frame_times_header().back() == '\n');
 }
 

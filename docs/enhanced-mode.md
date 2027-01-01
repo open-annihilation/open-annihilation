@@ -9,10 +9,10 @@ rules.
 
 Off plays as Total Annihilation 3.1c. The same profiles, the same
 simulation hash, the same saves and the same bytes on the wire. On plays
-Enhanced Mode, Revision 1, the set this release ships. 0.9.6 changed that
-set once, while Enhanced Mode had reached only the Testing channel
-([Revisions stay frozen](#revisions-stay-frozen)). A later release plays it
-as this one does.
+Enhanced Mode, Revision 2, the set 0.9.16 brought: Revision 1 and metal
+makers that turn themselves off while the metal store is full. Revision 1
+plays as it did ([Revisions stay frozen](#revisions-stay-frozen)), and
+saves, recordings and rooms that hold it keep it.
 
 Graphics settings are separate. Enhanced Mode does not pick a renderer,
 and players in one match may choose different graphics settings. Lighter
@@ -162,10 +162,21 @@ any wood: a goal across water could be sent to a shore point the grid did
 not join to the units, and every unit on that ground waited for a search of
 its own, walking straight at the goal, into cliffs and water, meanwhile.
 
+## Revision 2
+
+Revision 2 is Revision 1 with one feature more.
+
+**Metal makers stop on a full store.** A player's metal makers turn
+themselves off when the metal store is full, and on again once a tenth of
+it is free. One the player turned off stays off. It is the
+[economy.metal-maker-auto-stop](mods/standard-hacks/economy.metal-maker-auto-stop.md)
+hack at its default levels; a mod that turns the hack on itself keeps the
+levels it gives.
+
 ## Revisions stay frozen
 
-A revision is a fixed set of features. This build plays Off and Revision 1,
-and Revision 1 is the highest it plays. 0.9.6 changed Revision 1 once,
+A revision is a fixed set of features. This build plays Off, Revision 1 and
+Revision 2, and Revision 2 is the highest it plays. 0.9.6 changed Revision 1 once,
 while Enhanced Mode had been released only on the Testing channel
 ([Before 0.9.6](#before-096)). A machine from 0.9.3 to 0.9.5 still
 announces Revision 1 but plays the earlier set, so its simulation hash
@@ -177,7 +188,7 @@ what one of its features does means a new feature, with a new id, that only
 a later revision includes. An id is never reused. The code asks only
 whether a feature is on.
 
-A skirmish, a campaign or a benchmark may play Revision 1 with a feature
+A skirmish, a campaign or a benchmark may play a revision with a feature
 list: names, or `+name` and `-name` against the revision. The match records
 the set it actually plays. A name this build will not play is refused. A
 battle room plays a revision, the whole set, and refuses a feature list.
@@ -185,7 +196,7 @@ battle room plays a revision, the whole set, and refuses a feature list.
 ## Skirmish setup
 
 The skirmish setup has the switch too, right of SKIRMISH SETUP over the
-rules column, labelled Enhanced Mode, reading Revision 1 or Off. It is the
+rules column, labelled Enhanced Mode, reading Revision 2 or Off. It is the
 setting under Settings › Engine Limits: a press turns that setting and
 saves it, and Settings shows what the switch shows. Turning it off holds
 the unit limit to the highest one offered without Enhanced Mode, as
@@ -197,14 +208,15 @@ skirmish the setup starts records the mode it plays, as every match does.
 ## Battle rooms
 
 In a battle room the host decides. The switch sits in the strip right of
-BATTLE ROOM, labelled Enhanced Mode, and reads Revision 1 or Off. Where a
+BATTLE ROOM, labelled Enhanced Mode, and reads the room's revision or Off. Where a
 mod's room has its own buttons there, such as one for a random map, the
 switch stands in the nearest free space instead. It starts
 from the host's own setting. Every machine from Open Annihilation 0.9.3 on
 announces the highest revision it can play, whatever its own setting says.
 While the switch is on, the room plays the lowest of those revisions across
 every seated human and watcher. A computer player counts as the machine
-that runs it. A machine that announces none, 3.1c or Open Annihilation
+that runs it, so a room with a machine from before 0.9.16 plays Revision 1.
+A machine that announces none, 3.1c or Open Annihilation
 0.9.2 and older, makes the room Off, and the room names that player. A
 machine whose record has not arrived yet changes nothing and holds START.
 
@@ -249,7 +261,8 @@ bytes, little-endian, after its type word:
 | 12 | u32 | needed engine version, `major << 16 \| minor << 8 \| patch`, or 0 when unknown |
 
 Any other length is refused. This build writes `0.9.6` as `0x00000906`
-for Revision 1; recordings of 0.9.3 to 0.9.5 hold `0.9.3`, `0x00000903`.
+for Revision 1 and `0.9.16` as `0x00000910` for Revision 2; recordings of
+0.9.3 to 0.9.5 hold `0.9.3`, `0x00000903`.
 A recording without the sector plays with the mode off. Bit 63 would be
 feature 64, which does not fit the feature set, so a reader refuses it
 instead of dropping it.
@@ -266,7 +279,7 @@ is refused as unusable. A malformed account or sector is refused.
 Enhanced saves retain both the original participants and their physical
 unit-range order. Loading a network save therefore preserves ownership and
 unit IDs even when player slots were ordered differently between machines.
-A match with local traffic flow over shared routes, such as Revision 1,
+A match with local traffic flow over shared routes, such as Revision 1 and 2,
 saves five owner-local navigation tables: shared fields with the ground
 each player's units can reach and the crowds they are made round, the
 current static-map revision, temporary traffic heads, actual-progress
@@ -471,8 +484,8 @@ unsupported populations and maps without enough clear placement sites.
 See [the command-line reference](command-line.md) for all options and
 [the benchmark module](../src/app/battle-benchmark/README.md) for report
 fields and workload limits.
-Use `--enhanced-revision 1` or `--enhanced-features LIST` with Enhanced Mode
-to compare Revision 1 with a feature set on the same seed; LIST is feature
+Use `--enhanced-revision N` or `--enhanced-features LIST` with Enhanced Mode
+to compare a revision with a feature set on the same seed; LIST is feature
 names, or every item `+name` or `-name` applied to the revision, and the
 match records the set it plays. The report includes simulation phase timings
 and cumulative route, local-flow and targeting work; percentiles of individual

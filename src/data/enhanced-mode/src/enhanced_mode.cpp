@@ -57,7 +57,7 @@ constexpr FeatureInfo withdrawn_row(FeatureInfo row) noexcept {
 /// in capacity, the feature that sizes the Enhanced Mode state. The features
 /// Revision 1 left out are withdrawn in 0.9.3: their rows stay, so no id
 /// moves, and no release plays them.
-constexpr std::array<FeatureInfo, 38> feature_rows{{
+constexpr std::array<FeatureInfo, 39> feature_rows{{
     {capacity, "capacity", FeatureKind::capacity, {}, {}},
     {local_flow, "local_flow", FeatureKind::simulation, set_of({capacity}), {}},
     withdrawn_row(
@@ -273,6 +273,12 @@ constexpr std::array<FeatureInfo, 38> feature_rows{{
      FeatureKind::simulation,
      set_of({routes_fine_regions}),
      {}},
+    // Metal makers rest while their player's store is full.
+    {metal_maker_auto_stop,
+     "metal_maker_auto_stop",
+     FeatureKind::simulation,
+     set_of({capacity}),
+     {}},
 }};
 
 /// Every feature the table describes.
@@ -457,6 +463,11 @@ constexpr FeatureSet revision_1_features = set_of(
      fitted_route_graph}
 );
 
+/// Revision 2's features: Revision 1's, and metal makers that rest while the
+/// store is full. Frozen from 0.9.16: a later change is a new feature in a
+/// later revision.
+constexpr FeatureSet revision_2_features = revision_1_features.with(metal_maker_auto_stop);
+
 /// Tells whether a set holds only known features, every feature its
 /// features need, no two features that exclude each other, and capacity
 /// when it holds anything: the set feature_set_problem accepts and
@@ -477,11 +488,13 @@ constexpr bool closed_and_conflict_free(FeatureSet set) noexcept {
 }
 
 static_assert(closed_and_conflict_free(revision_1_features));
+static_assert(closed_and_conflict_free(revision_2_features));
 
 /// The features of each revision, by revision. Index 0 is Off.
 constexpr std::array<FeatureSet, highest_revision + 1> revision_sets{{
     {},
     revision_1_features,
+    revision_2_features,
 }};
 
 /// Tells whether no revision holds a withdrawn feature.
@@ -499,16 +512,17 @@ static_assert(revisions_hold_no_withdrawn());
 /// The first engine version of each feature, in id order. A new feature
 /// names its version here and nowhere else.
 constexpr std::array<const char*, feature_rows.size()> feature_engine_versions{{
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.6", "0.9.6", "0.9.6", "0.9.6",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",  "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",  "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",  "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.6", "0.9.6", "0.9.6", "0.9.6", "0.9.16",
 }};
 
 /// The first engine version of each revision. Index 0 is Off and has none.
 constexpr std::array<const char*, highest_revision + 1> revision_engine_versions{{
     nullptr,
     "0.9.6",
+    "0.9.16",
 }};
 
 /// Packs major.minor.patch. A part past 255, or any other shape, is 0.

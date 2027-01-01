@@ -10,6 +10,7 @@
 
 #include "oa/data/languages/unit_texts.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -232,6 +233,35 @@ const char* panel_stockpile_label(Localize localize, void* context) {
     return localized(localize, context, kStockpileLabel);
 }
 
+const UnitDef* build_button_type(const World& world, const char* button_name) {
+    if (button_name == nullptr)
+        return nullptr;
+    char name[kButtonUnitNameBytes + 1]{};
+    std::snprintf(name, sizeof name, "%s", button_name);
+    if (same_name(name, kBuildMenuButton))
+        return nullptr;
+    for (uint32_t index = 1; index < world.unit_def_count; ++index) {
+        char unit_name[sizeof world.unit_defs[index].unit_name + 1]{};
+        copy_field(unit_name, sizeof unit_name, world.unit_defs[index].unit_name);
+        if (unit_name[0] != '\0' && same_name(unit_name, name))
+            return &world.unit_defs[index];
+    }
+    return nullptr;
+}
+
+UnitCost unit_cost(const UnitDef& def) noexcept {
+    return {whole_cost(def.build_cost_metal), whole_cost(def.build_cost_energy)};
+}
+
+int32_t build_seconds(const UnitDef& builder, const UnitDef& def) noexcept {
+    constexpr int32_t ticks_a_second = 30;
+    const int32_t work = static_cast<int32_t>(static_cast<uint16_t>(builder.worker_time)) / 30;
+    if (work <= 0 || def.build_time <= 0)
+        return 0;
+    const int32_t ticks = def.build_time / work + (def.build_time % work != 0 ? 1 : 0);
+    return std::max((ticks + ticks_a_second / 2) / ticks_a_second, 1);
+}
+
 bool build_button_readout(
     const World& world,
     const char* button_name,
@@ -243,18 +273,11 @@ bool build_button_readout(
         *description = {};
     if (button_name == nullptr || name_line == nullptr || name_size == 0)
         return false;
-    char name[kButtonUnitNameBytes + 1]{};
-    std::snprintf(name, sizeof name, "%s", button_name);
-    uint32_t type = 0;
-    for (uint32_t index = 1; index < world.unit_def_count && type == 0; ++index) {
-        char unit_name[sizeof world.unit_defs[index].unit_name + 1]{};
-        copy_field(unit_name, sizeof unit_name, world.unit_defs[index].unit_name);
-        if (unit_name[0] != '\0' && same_name(unit_name, name))
-            type = index;
-    }
-    if (type == 0 || same_name(name, kBuildMenuButton))
+    const UnitDef* type = build_button_type(world, button_name);
+    if (type == nullptr)
         return false;
-    const UnitDef& def = world.unit_defs[type];
+    const UnitDef& def = *type;
+    const UnitCost cost = unit_cost(def);
     const std::string_view display = oa::data::languages::unit_display_name(def);
     std::snprintf(
         name_line,
@@ -262,8 +285,8 @@ bool build_button_readout(
         "%.*s  M:%d E:%d",
         static_cast<int>(display.size()),
         display.data(),
-        static_cast<int>(whole_cost(def.build_cost_metal)),
-        static_cast<int>(whole_cost(def.build_cost_energy))
+        static_cast<int>(cost.metal),
+        static_cast<int>(cost.energy)
     );
     if (description != nullptr)
         *description = oa::data::languages::unit_display_description(def);

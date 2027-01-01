@@ -457,6 +457,15 @@ copies the units' ground and air words into the `MapPlot` table: every plot on t
 state lists as written since (`written_occupants`), or every plot again when
 they come to an eighth of the map or the list lost some.
 
+## Alliances
+
+`configure_player_alliances` and `follow_player_alliances` keep each player's
+alliance row as that player declared it; `declares_ally` reads one row.
+`allied` counts two players as allies only when each row names the other, so
+a player allied one way stays an enemy to the target search, attack and
+guard orders, return fire, repair help and the computer players and brains.
+Allied vision and allied jammers still follow the declared row, one way.
+
 ## Outcomes
 
 Ordinary matches call `configure_outcomes` with the local player index, its

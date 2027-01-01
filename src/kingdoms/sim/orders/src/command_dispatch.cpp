@@ -4,6 +4,7 @@
 // Choosing and issuing commands, visiting repair targets and looking up damage.
 #include "oa/kingdoms/sim/orders/command_dispatch.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "seat_selection.hpp"
 
 #include "oa/base/game_math.hpp"
@@ -213,7 +214,7 @@ void sim_visit_repair_target(
     const auto index = entry(seats, target.seat - world.first_player_ref, "target owner").index;
     if (index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         not_implemented("alliance index");
-    if ((owner.allied[index] != 0) == (rules.enemies != 0))
+    if (seat_counts_ally(owner, index) == (rules.enemies != 0))
         return;
     if (visit.apply == 0) {
         ++visit.count;

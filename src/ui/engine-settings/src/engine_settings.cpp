@@ -1049,6 +1049,8 @@ EngineSettings read_settings(
         settings.cursor_size = cursor_size_from_text(found->second).value_or(settings.cursor_size);
     if (const auto number = stored_number(values, own(key::hardware_cursor)))
         settings.hardware_cursor = *number > 0;
+    if (const auto number = stored_number(values, key::build_cards))
+        settings.build_cards = *number > 0;
     for (const TextSwitch& entry : text_switches)
         if (const auto number = stored_number(values, own(entry.key)))
             settings.*entry.member = *number > 0;
@@ -1824,6 +1826,14 @@ void write_settings(
         switch_text(chosen.hardware_cursor),
         chosen.hardware_cursor != opened.hardware_cursor,
         chosen.hardware_cursor == defaults.hardware_cursor,
+        restored
+    );
+    store(
+        values,
+        key::build_cards,
+        switch_text(chosen.build_cards),
+        chosen.build_cards != opened.build_cards,
+        chosen.build_cards == defaults.build_cards,
         restored
     );
     store_word(

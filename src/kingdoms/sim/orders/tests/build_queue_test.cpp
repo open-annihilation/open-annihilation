@@ -1976,6 +1976,7 @@ struct WalkFixture {
         player.occupied = 1;
         player.status = c.player_status;
         player.allied[2] = c.player_allied;
+        player.block_after_allied[2] = c.player_allied;
         enemy.index = owner_index;
         game.map_tiles_x = 1;
         game.map_tiles_y = 1;

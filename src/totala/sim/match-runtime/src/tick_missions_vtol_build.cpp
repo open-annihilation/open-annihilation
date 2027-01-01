@@ -583,7 +583,9 @@ class TickHost::VtolBuildMissions {
                 const auto* other_def = self.def_of(other);
                 const auto* other_owner = oa::world_unit_owner(&self.world(), &other);
                 if (&other == &self.unit || !other_def || !other_owner ||
-                    search.owner->alliance[other_owner->index] == 0 ||
+                    !oa::world_players_allied(
+                        &self.world(), search.owner->index, other_owner->index
+                    ) ||
                     (other.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) != 1)
                     return;
                 const bool damaged = static_cast<uint32_t>(static_cast<int32_t>(other.health)) <

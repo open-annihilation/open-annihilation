@@ -6,6 +6,8 @@
 
 #include "window.hpp"
 
+#include "player_screen.hpp"
+
 #include "oa/ui/key_bindings/input.hpp"
 
 #include <stdexcept>
@@ -16,6 +18,11 @@ struct Window::Parts {};
 
 oa::ui::key_bindings::KeyboardMap player_keyboard() {
     return oa::ui::key_bindings::KeyboardMap::us();
+}
+
+std::unique_ptr<PlayerScreen> open_player_screen(std::string& error) {
+    error = "This build draws on no graphics device.";
+    return nullptr;
 }
 
 Window::Window() : parts_(std::make_unique<Parts>()) {
@@ -152,6 +159,10 @@ bool Window::start_copying(oa::ui::frontend_renderer::Surface*) {
 }
 
 void Window::stop_copying(const oa::ui::frontend_renderer::Surface*) {
+}
+
+bool Window::has_keyboard() const noexcept {
+    return true;
 }
 
 uint64_t Window::present_wait_ns() const noexcept {

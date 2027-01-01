@@ -16,6 +16,21 @@ depth under them where the graphics card cannot add its lights
 The battlefield's units are planned on it too, before the frame's draw list
 takes them (`plan_unit_draws`).
 
+A battle loads on the same threads. `parts_hooks(pool)` hands the pool to
+the modules below the platform layer as `oa::base::threads::PartsHooks`
+([threads](../../base/threads/README.md)):
+
+- `AssetStore::decode_on` decodes an archive file's 64 KiB chunks together.
+  Chunks are read in groups of at most 64 chunks and 4 MiB of stored bytes,
+  the only memory it takes beyond the file's own. A group that fails is
+  decoded again a chunk at a time, so a damaged file gives the error it
+  gives on one thread. A file of one chunk, which every file of a Kingdoms
+  archive is, decodes on the calling thread.
+- The match builds the map of each movement class as a part.
+- A Kingdoms battle decodes its ground pictures up to 16 at a time and
+  builds the grids of its movement classes together. It has no pool in
+  play: each of these jobs starts its threads and ends them.
+
 ## Results do not depend on the threads
 
 Each band writes only its own rows and reads nothing another band writes,

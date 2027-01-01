@@ -588,6 +588,13 @@ struct DemoSession {
 /// recorded player's economy records also give it income figures
 /// (demo_follow_economy), with a slot for the viewer or without.
 ///
+/// A commander the recording never creates, as some hold of a computer
+/// player, stands from the start where its first move begins, or where its
+/// first full record puts it when that comes before any move. The packets are
+/// read ahead for it, without moving the delivery. A recording that holds
+/// neither within two rounds of full records leaves it at the map's corner,
+/// and so does one this engine made.
+///
 /// @param[in,out] session Session holding a loaded playback; any previous binding is ended first.
 /// @param match Match runtime to drive.
 /// @param[out] error Reason for a failure.

@@ -34,6 +34,11 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/types.h>
+#include <unistd.h>
 #endif
 
 namespace oa {
@@ -238,15 +243,102 @@ std::vector<uint8_t> read_loose(const std::filesystem::path& path) {
     return bytes;
 }
 
+#if defined(_WIN32)
+/// An open file read at any offset.
+using ArchiveHandle = std::ifstream;
+
+/// Opens a file for binary reads.
+///
+/// @param path host path of the file
+/// @return the open file, or null when it cannot be opened
+std::unique_ptr<ArchiveHandle> open_archive_handle(const std::filesystem::path& path) {
+    auto stream = std::make_unique<std::ifstream>(path, std::ios::binary);
+    if (!*stream)
+        return nullptr;
+    return stream;
+}
+
+/// Reads file bytes from an offset.
+///
+/// @param[in,out] file the open file
+/// @param offset file offset of the first byte
+/// @param[out] output receives up to output.size() bytes
+/// @return the count read; short past the end of the file
+std::size_t read_handle_at(ArchiveHandle& file, uint64_t offset, std::span<uint8_t> output) {
+    file.clear();
+    file.seekg(static_cast<std::streamoff>(offset));
+    if (!file)
+        return 0;
+    file.read(reinterpret_cast<char*>(output.data()), static_cast<std::streamsize>(output.size()));
+    return static_cast<std::size_t>(file.gcount());
+}
+#else
+/// An open file read at any offset, straight into the caller's bytes: a
+/// stream would copy every entry through a buffer of a few kilobytes.
+struct ArchiveHandle {
+    int descriptor{-1};
+
+    /// Takes over an open file.
+    ///
+    /// @param opened the file's descriptor
+    explicit ArchiveHandle(int opened) noexcept : descriptor(opened) {}
+
+    ArchiveHandle(const ArchiveHandle&) = delete;
+    ArchiveHandle& operator=(const ArchiveHandle&) = delete;
+
+    /// Closes the file.
+    ~ArchiveHandle() { ::close(descriptor); }
+};
+
+/// Opens a file for binary reads.
+///
+/// @param path host path of the file
+/// @return the open file, or null when it cannot be opened
+std::unique_ptr<ArchiveHandle> open_archive_handle(const std::filesystem::path& path) {
+    int descriptor = -1;
+    do
+        descriptor = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    while (descriptor < 0 && errno == EINTR);
+    if (descriptor < 0)
+        return nullptr;
+    return std::make_unique<ArchiveHandle>(descriptor);
+}
+
+/// Reads file bytes from an offset.
+///
+/// @param file the open file
+/// @param offset file offset of the first byte
+/// @param[out] output receives up to output.size() bytes
+/// @return the count read; short past the end of the file
+std::size_t read_handle_at(ArchiveHandle& file, uint64_t offset, std::span<uint8_t> output) {
+    std::size_t done = 0;
+    while (done < output.size()) {
+        const auto got = ::pread(
+            file.descriptor,
+            output.data() + done,
+            output.size() - done,
+            static_cast<off_t>(offset + done)
+        );
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0)
+            break;
+        done += static_cast<std::size_t>(got);
+    }
+    return done;
+}
+#endif
+
 /// An archive file kept open for reads of its entries.
 class ArchiveFile final : public ArchiveSource {
   public:
 
     /// Takes over an open file.
     ///
-    /// @param stream the file, opened for binary reads
+    /// @param file the file, opened for binary reads
     /// @param size its size in bytes
-    ArchiveFile(std::ifstream stream, uint64_t size) : stream_(std::move(stream)), size_(size) {}
+    ArchiveFile(std::unique_ptr<ArchiveHandle> file, uint64_t size) noexcept
+        : file_(std::move(file)), size_(size) {}
 
     /// Returns the file's size when it was opened.
     ///
@@ -259,19 +351,12 @@ class ArchiveFile final : public ArchiveSource {
     /// @param[out] output receives up to output.size() bytes
     /// @return the count read; short past the end of the file
     std::size_t read_at(uint64_t offset, std::span<uint8_t> output) override {
-        stream_.clear();
-        stream_.seekg(static_cast<std::streamoff>(offset));
-        if (!stream_)
-            return 0;
-        stream_.read(
-            reinterpret_cast<char*>(output.data()), static_cast<std::streamsize>(output.size())
-        );
-        return static_cast<std::size_t>(stream_.gcount());
+        return read_handle_at(*file_, offset, output);
     }
 
   private:
 
-    std::ifstream stream_;
+    std::unique_ptr<ArchiveHandle> file_;
     uint64_t size_{};
 };
 
@@ -288,12 +373,12 @@ open_archive_file(const std::filesystem::path& path, std::string& reason) {
         reason = "cannot stat HPI archive '" + utf8_text(path) + "': " + status.message();
         return nullptr;
     }
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) {
+    auto file = open_archive_handle(path);
+    if (file == nullptr) {
         reason = "cannot open HPI archive '" + utf8_text(path) + "'";
         return nullptr;
     }
-    return std::make_unique<ArchiveFile>(std::move(stream), size);
+    return std::make_unique<ArchiveFile>(std::move(file), size);
 }
 
 struct LooseItem {
@@ -1965,6 +2050,10 @@ void AssetStore::observe_lookups(LookupObserver observer) noexcept {
     observer_ = observer;
 }
 
+void AssetStore::decode_on(base::threads::PartsHooks parts) noexcept {
+    decode_parts_ = parts;
+}
+
 void AssetStore::note_lookup(std::string_view name) const {
     if (observer_.looked_up != nullptr)
         observer_.looked_up(observer_.context, name);
@@ -2466,7 +2555,7 @@ std::optional<AssetData> AssetStore::read_present_skipping(
         return AssetData{read_loose(*path), *path, false};
     if (const auto found = archived_node(resource, skipped)) {
         const auto& mounted = mounts_[found->mount];
-        auto bytes = mounted.archive.read_node(found->node);
+        auto bytes = mounted.archive.read_node(found->node, decode_parts_);
         if (!bytes.ok())
             fail_entry_read(bytes.error, mounted.path, mounted.archive.nodes()[found->node]);
         return AssetData{std::move(*bytes.value), mounted.path, true};

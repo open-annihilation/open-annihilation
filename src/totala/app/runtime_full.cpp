@@ -532,6 +532,7 @@ void Runtime::free_full_match_textures() noexcept {
     full.frame = {};
     full.overlay_texture.reset();
     full.effects_upload.reset();
+    full.card_effects.reset();
     full.overlay = {};
     full.opaque_bands = {};
     full.uploaded_bands = {};
@@ -1884,7 +1885,28 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // card's own.
         if (render_fault_due(RenderFaultPoint::card))
             throw FullCardError(std::string(forced_card_failure));
-        if (!present_card(active_renderer(), full.executor, frame, full.final_target))
+        // A graphics card draws the light and the heat itself. The heat
+        // moves the world's pixels, so a frame it reaches is drawn into a
+        // texture it can read, unless it has a target of its own already.
+        // The face check looks at the processor's pass.
+        const bool card_effects =
+            !installed_face_check_ && full_effects::CardEffects::draws_with(sdl_.renderer);
+        const auto fits = [this](uint64_t bytes) { return accelerated_buffer_fits(bytes); };
+        SDL_Texture* const effects_world =
+            card_effects && !moved && match_effects_distort()
+                ? full.card_effects.begin_world(
+                      sdl_.renderer,
+                      {battlefield.x, battlefield.y, battlefield.width, battlefield.height},
+                      full.final_target,
+                      fits
+                  )
+                : nullptr;
+        if (!present_card(
+                active_renderer(),
+                full.executor,
+                frame,
+                effects_world != nullptr ? effects_world : full.final_target
+            ))
             throw_frame_failure(full.executor, "the frame");
         oa::base::float_precision::restore_program_float_control();
         full.execute_ns = nanoseconds_since(execute_start);
@@ -1947,7 +1969,48 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                     picture_mix(image.bytes.first(std::min(rows, image.bytes.size())));
             }
         };
-        if (want_match) {
+        const auto note_effects_failure = [&full](const std::string& failure) {
+            ++full.effects_skipped;
+            if (full.effects_failure_logged)
+                return;
+            full.effects_failure_logged = true;
+            std::cout << graphics_log_prefix << "full tier: " << failure
+                      << "; a frame whose effects pass fails is drawn without them\n"
+                      << std::flush;
+        };
+        // Heat that finds no target to read stays with the processor.
+        const bool drawn_by_card =
+            card_effects && !effects_fault && (moved || effects_world != nullptr || !distort);
+        if (effects_world != nullptr || (want_match && drawn_by_card)) {
+            const float shift_x = moved ? static_cast<float>(accelerated_.frame_shift[0]) : 0.0F;
+            const float shift_y = moved ? static_cast<float>(accelerated_.frame_shift[1]) : 0.0F;
+            const std::string failure = full.card_effects.draw(
+                sdl_.renderer,
+                {battlefield.x, battlefield.y, battlefield.width, battlefield.height},
+                moved ? full.executor.target_texture(full.moved_target) : nullptr,
+                moved ? full.moved_target_factor : 1U,
+                [&](const full_effects::Place& place, full_effects::CardMesh& mesh) {
+                    if (effects_fault) {
+                        mesh.clear();
+                        return;
+                    }
+                    lay_out_card_effects(
+                        place,
+                        shift_x,
+                        shift_y,
+                        static_cast<float>(photo_tile_row_) * place.scale_y,
+                        full.effects_scratch,
+                        mesh
+                    );
+                },
+                fits,
+                full.final_target,
+                effects_world != nullptr
+            );
+            if (!failure.empty())
+                note_effects_failure(failure);
+        }
+        if (want_match && !drawn_by_card) {
             const auto place = drawn_view_place();
             const float effect_zoom = match_zoom();
             float left = static_cast<float>(battlefield.width);
@@ -2019,15 +2082,8 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 );
             // A failed effects pass leaves the card's world as it drew it:
             // the frame goes on without the effects, and Full stays.
-            if (!failure.empty()) {
-                ++full.effects_skipped;
-                if (!full.effects_failure_logged) {
-                    full.effects_failure_logged = true;
-                    std::cout << graphics_log_prefix << "full tier: " << failure
-                              << "; a frame whose effects pass fails is drawn without them\n"
-                              << std::flush;
-                }
-            }
+            if (!failure.empty())
+                note_effects_failure(failure);
         }
         // The pack list covers the whole battlefield, whether or not heat
         // cropped a readback of its own sources.
@@ -2052,15 +2108,8 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 else
                     installed_effect_failure_.clear();
             }
-            if (!pack_failure.empty()) {
-                ++full.effects_skipped;
-                if (!full.effects_failure_logged) {
-                    full.effects_failure_logged = true;
-                    std::cout << graphics_log_prefix << "full tier: " << pack_failure
-                              << "; a frame whose effects pass fails is drawn without them\n"
-                              << std::flush;
-                }
-            }
+            if (!pack_failure.empty())
+                note_effects_failure(pack_failure);
         } else if (installed_face_check_) {
             installed_effect_failure_ = "the pack list was not bound";
         }

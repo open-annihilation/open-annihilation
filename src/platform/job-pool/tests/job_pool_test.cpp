@@ -115,6 +115,37 @@ void test_nested_job_runs_inline() {
     CHECK(all);
 }
 
+void test_parts_hooks() {
+    job_pool::Pool pool(4);
+    job_pool::Pool alone(1);
+    CHECK(job_pool::parts_hooks(nullptr).run == nullptr);
+    CHECK(job_pool::parts_hooks(&alone).run == nullptr);
+    for (job_pool::Pool* chosen : {&pool, &alone}) {
+        std::vector<uint32_t> written(37);
+        oa::base::threads::run_parts(
+            job_pool::parts_hooks(chosen),
+            static_cast<uint32_t>(written.size()),
+            [&](uint32_t part) { written[part] = part + 1; }
+        );
+        bool all = true;
+        for (uint32_t part = 0; part < written.size(); ++part)
+            all = all && written[part] == part + 1;
+        CHECK(all);
+        // Of several failures the lowest part's reaches the caller, and the
+        // pool goes on.
+        int32_t caught = -1;
+        try {
+            oa::base::threads::run_parts(job_pool::parts_hooks(chosen), 40, [](uint32_t part) {
+                if (part % 9 == 7)
+                    throw static_cast<int32_t>(part);
+            });
+        } catch (int32_t part) {
+            caught = part;
+        }
+        CHECK(caught == 7);
+    }
+}
+
 void test_pools_start_and_stop() {
     for (int round = 0; round < 20; ++round) {
         job_pool::Pool pool(3);
@@ -135,6 +166,7 @@ int main() {
     test_same_rows_at_every_thread_count();
     test_every_band_runs_once();
     test_nested_job_runs_inline();
+    test_parts_hooks();
     test_pools_start_and_stop();
     if (failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);

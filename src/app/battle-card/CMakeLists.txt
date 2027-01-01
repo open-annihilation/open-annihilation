@@ -9,7 +9,8 @@ if(OA_BUILD_PLATFORM)
   add_library(oa-app-battle-card src/battle_card.cpp)
   target_link_libraries(oa-app-battle-card PRIVATE oa-present-card oa-present-card-executor
     oa-app-shell-card-picture oa-app-shell-render-host oa-app-shell-render-policy
-    oa-base-float-precision oa-present-card-scene oa-present-gpu-world oa-present-scene oa-present-live-camera
+    oa-base-float-precision oa-platform-job-pool oa-platform-shims
+    oa-present-card-scene oa-present-gpu-world oa-present-scene oa-present-live-camera
     oa-ui-engine-settings SDL3::SDL3)
 else()
   add_library(oa-app-battle-card src/battle_card_none.cpp)

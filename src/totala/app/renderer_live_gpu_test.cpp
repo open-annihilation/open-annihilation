@@ -3,6 +3,7 @@
 
 // Exercise persistent GPU resources, atlas revisions, resizing and invalid input without a window.
 #include "renderer_live_gpu.hpp"
+#include "renderer_live_vertex_store.hpp"
 #include "live_scene_test_inputs.hpp"
 #include "renderer_live_scene.hpp"
 #include "renderer_live_picking.hpp"
@@ -507,6 +508,164 @@ void kept_ground_frames() {
     OA_CHECK(calls == 6);
 }
 
+/// Draw runs of the frame from the vertices the card keeps beside its ground:
+/// the picture is the one their own vertices give, they are sent once, and
+/// those added later are sent alone.
+void kept_vertices_frames() {
+    Context kept_context;
+    Context plain_context;
+    constexpr uint32_t atlas_width = 2;
+    // Texel 0 red, texel 1 green.
+    const std::vector<uint8_t> atlas{
+        full_channel, 0, 0, full_channel, 0, full_channel, 0, full_channel
+    };
+    const auto triangle = [](float x, float z, float u) {
+        return std::array<Vertex, 3>{{{x, 0, z, u, 0}, {x + 3, 0, z, u, 0}, {x, 0, z + 3, u, 0}}};
+    };
+    std::vector<Vertex> vertices;
+    for (const auto& part :
+         {triangle(0, 0, 0), triangle(4, 0, 1), triangle(0, 4, 1), triangle(4, 4, 0)})
+        vertices.insert(vertices.end(), part.begin(), part.end());
+    std::vector<uint8_t> kept_pixels;
+    std::vector<uint8_t> plain_pixels;
+    std::string error;
+    const auto draw = [&](Context& context, std::vector<uint8_t>& out, const KeptGround* ground) {
+        return render(
+            context,
+            vertices,
+            atlas,
+            atlas_width,
+            1,
+            1,
+            small_target,
+            small_target,
+            classic_projection,
+            out,
+            error,
+            1,
+            nullptr,
+            nullptr,
+            ground
+        );
+    };
+    std::vector<Vertex> held(vertices.begin() + 6, vertices.begin() + 9);
+    std::vector<CheckedVertices> runs{{6, 3, 0}};
+    KeptGround ground{3, 1};
+    ground.checked = runs;
+    ground.kept = held;
+    ground.kept_revision = 1;
+    const auto same = [&] {
+        OA_CHECK(draw(kept_context, kept_pixels, &ground) == Result::success);
+        OA_CHECK(draw(plain_context, plain_pixels, nullptr) == Result::success);
+        OA_CHECK(kept_pixels == plain_pixels);
+    };
+    same();
+    same();
+    // The card draws the run it holds, whatever the frame's own say.
+    const auto first = kept_pixels;
+    for (auto& vertex : std::span(vertices).subspan(6, 3))
+        vertex.u = 0;
+    OA_CHECK(draw(kept_context, kept_pixels, &ground) == Result::success);
+    OA_CHECK(kept_pixels == first);
+    // Those added since are sent, beside a larger frame too.
+    held.insert(held.end(), vertices.begin() + 6, vertices.begin() + 12);
+    ground.kept = held;
+    runs = {{6, 6, 3}};
+    ground.checked = runs;
+    same();
+    for (int more = 0; more < 8; ++more)
+        vertices.insert(vertices.end(), vertices.begin() + 3, vertices.begin() + 6);
+    same();
+    // Every one of the frame's is kept, in two runs the other way about.
+    vertices.resize(9);
+    runs = {{3, 3, 6}, {6, 3, 3}};
+    ground.checked = runs;
+    std::copy(held.begin() + 6, held.begin() + 9, vertices.begin() + 3);
+    std::copy(held.begin() + 3, held.begin() + 6, vertices.begin() + 6);
+    same();
+    // Another list is sent from its first.
+    for (auto& vertex : held)
+        vertex.u = 1;
+    for (auto& vertex : std::span(vertices).subspan(3))
+        vertex.u = 1;
+    ++ground.kept_revision;
+    same();
+    // A run that names no such place is drawn from the frame.
+    runs = {{3, 3, 9}, {6, 3, CheckedVertices::sent}};
+    ground.checked = runs;
+    same();
+}
+
+/// A list the card holds is sent once; one changed in the middle sends only
+/// the pieces about the change, and places are taken round and round without
+/// touching what the frame draws.
+void vertex_store_sends_changes() {
+    constexpr std::size_t triangles = 20000;
+    constexpr std::size_t room = triangles * 3 * 2;
+    std::vector<Vertex> list(triangles * 3);
+    for (std::size_t at = 0; at < list.size(); ++at)
+        list[at] = {float(at), 0, float(at % 97), 0, 0};
+    VertexStore store;
+    store.clear(room);
+    std::vector<Vertex> card(room);
+    // Draws lists in one frame and gives the vertices sent, or none where
+    // they do not fit; each is then read back from where it lies.
+    const auto draw = [&](std::initializer_list<const std::vector<Vertex>*> lists) {
+        store.begin_frame();
+        std::vector<VertexStore::List> drawn;
+        for (const auto* vertices : lists) {
+            std::vector<VertexStore::Piece> pieces;
+            store.find(nullptr, *vertices, pieces);
+            if (!store.place(*vertices, pieces, drawn.emplace_back()))
+                return ~std::size_t{};
+        }
+        std::size_t sent = 0;
+        for (const auto& copied : store.copies()) {
+            OA_CHECK(copied.place + copied.from.size() <= room);
+            std::copy(copied.from.begin(), copied.from.end(), card.begin() + copied.place);
+            sent += copied.from.size();
+        }
+        auto of = drawn.begin();
+        for (const auto* vertices : lists) {
+            std::vector<uint32_t> indices(vertices->size());
+            OA_CHECK(
+                VertexStore::write_indices(*of++, indices.data()) == indices.data() + indices.size()
+            );
+            for (std::size_t at = 0; at < indices.size(); ++at)
+                OA_CHECK(card[indices[at]].x == (*vertices)[at].x);
+        }
+        return sent;
+    };
+    OA_CHECK(draw({&list}) == list.size());
+    OA_CHECK(draw({&list}) == 0);
+    auto changed = list;
+    changed.insert(
+        changed.begin() + list.size() / 2 / 3 * 3,
+        {{-1, 0, 0, 0, 0}, {-2, 0, 0, 0, 0}, {-3, 0, 0, 0, 0}}
+    );
+    const auto sent = draw({&changed});
+    OA_CHECK(sent != 0 && sent < list.size() / 8);
+    OA_CHECK(draw({&list, &changed}) == 0);
+    // Others take the places of those no longer drawn.
+    for (int turn = 1; turn < 8; ++turn) {
+        auto other = list;
+        for (auto& vertex : other)
+            vertex.x += float(turn) * 100000;
+        OA_CHECK(draw({&other}) == other.size());
+        OA_CHECK(draw({&other}) == 0);
+    }
+    // Three lists at once do not fit, and a cleared store sends all again.
+    auto second = list;
+    auto third = list;
+    for (std::size_t at = 0; at < list.size(); ++at) {
+        second[at].x += 1000000;
+        third[at].x += 2000000;
+    }
+    OA_CHECK(draw({&list, &second, &third}) == ~std::size_t{});
+    store.clear(room);
+    OA_CHECK(draw({&list}) == list.size());
+}
+
 /// Send the next kept ground to the card a slice a frame while the kept
 /// ground draws, and take its buffer, unchecked and not sent again, in the
 /// frame whose kept ground has its revision; a slice that fails its check,
@@ -685,6 +844,8 @@ int persistent_frames() {
     OA_CHECK(scene.frame() == Result::success);
     atlas_row_updates();
     kept_ground_frames();
+    kept_vertices_frames();
+    vertex_store_sends_changes();
     kept_ground_sent_ahead();
     terrain_filtering();
     OA_CHECK(scene.pixels.size() == small_target * small_target * channels);
@@ -4099,6 +4260,7 @@ void scene_marker_readback() {
     fixture.draws.sprites.clear();
     fixture.draws.spatial_particles.clear();
     fixture.draws.projectiles.clear();
+    fixture.draws.projectile_rasters.clear();
     fixture.draws.models.resize(2);
     fixture.draws.stand_ins.clear();
     fixture.units[0].position = {13 * fixed / 2, 0, 21 * fixed / 2};

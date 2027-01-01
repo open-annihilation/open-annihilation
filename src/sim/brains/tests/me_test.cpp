@@ -1132,6 +1132,7 @@ void read_the_side(const std::string& script) {
     allies[computer] = 1;
     allies[0] = 1;
     fixture.match->configure_player_alliances(computer, allies);
+    fixture.match->configure_player_alliances(0, allies);
 
     arm_silo(fixture, placed.silo);
     oa::Unit* mover = oa::world_unit_at(&world, placed.mover);
@@ -1674,6 +1675,7 @@ void enable_watcher(Fixture& fixture) {
 void ally_computer_with_local(Fixture& fixture) {
     std::array<uint8_t, 10> own{};
     own[0] = 1;
+    own[computer] = 1;
     fixture.match->configure_player_alliances(0, own);
     std::array<uint8_t, 10> with_local{};
     with_local[computer] = 1;
@@ -1720,8 +1722,8 @@ end
 if rows[3].start ~= nil or rows[3].start_x ~= nil or rows[3].start_z ~= nil then
     error("watcher")
 end
-if #rows[1].allies ~= 0 or #rows[3].allies ~= 0 then
-    error("empty allies")
+if #rows[1].allies ~= 1 or rows[1].allies[1] ~= 1 or #rows[3].allies ~= 0 then
+    error("local allies")
 end
 if #rows[2].allies ~= 1 or rows[2].allies[1] ~= 0 then
     error("computer allies")
@@ -1897,9 +1899,9 @@ void fixed_starts_and_alliances() {
     run_chunk(*sandbox, read_fixed_starts);
     const uint64_t players = spent(*sandbox, "local rows = me:players()\n");
     const uint64_t quiet = spent(*sandbox, "local rows = 0\n");
-    // Three players. Ally lists are 0, 1 and 0: (3 + 1) + 1 + 2 + 1.
+    // Three players. Ally lists are 1, 1 and 0: (3 + 1) + 2 + 2 + 1.
     CHECK(players > quiet);
-    CHECK(players - quiet == 8);
+    CHECK(players - quiet == 9);
     const uint64_t starts = spent(*sandbox, "local rows = game.map:starts()\n");
     const uint64_t world = spent(*sandbox, "local rows = game.map.world\n");
     CHECK(starts > world);

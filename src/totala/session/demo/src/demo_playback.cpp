@@ -790,6 +790,223 @@ bool deliver_from(DemoPlayback* playback, uint64_t target) {
     return true;
 }
 
+/// Makes a playback of its own over a playback's recording, so reading its frames moves no delivery.
+///
+/// @param playback a loaded playback, its source set
+/// @return the second playback, before its first frame
+DemoPlayback reading_of(const DemoPlayback& playback) {
+    DemoPlayback reading;
+    reading.sender_ids = playback.sender_ids;
+    reading.unit_def_bits = playback.unit_def_bits;
+    reading.limits = playback.limits;
+    reading.demo.players = playback.demo.players;
+    auto source = std::make_shared<PlaybackSource>();
+    source->origin = playback.source->origin;
+    source->path = playback.source->path;
+    source->packets_at = playback.source->packets_at;
+    source->held = playback.source->held;
+    reading.source = std::move(source);
+    reading.frame_count = playback.frame_count;
+    return reading;
+}
+
+/// Tells whether this engine made a recording: its recorder's line starts with the engine's name.
+///
+/// @param recording the recording
+/// @return true when it did
+bool recorded_by_this_engine(const formats::tad::Demo& recording) {
+    const auto* sector =
+        formats::tad::find_sector(recording, formats::tad::SectorType::recorder_version);
+    return sector != nullptr &&
+           formats::tad::sector_text(*sector).starts_with("Open Annihilation ");
+}
+
+/// What the look ahead for one recorded player's commander has read so far.
+struct CommanderSearch {
+    uint32_t sender_id{};                ///< the player's net id
+    uint16_t slot{};                     ///< the unit slot the player's commander takes
+    uint16_t type{};                     ///< the type that revealed it; 0 before
+    bool searching{};                    ///< still without an answer
+    std::optional<FixedVec3> position{}; ///< the answer, when a record gave one
+};
+
+/// Reads one delta of a commander: where its first move starts is where it stood until then.
+///
+/// @param world the world whose unit table the types index
+/// @param[in,out] search the commander's search
+/// @param type the type the delta's entry names
+/// @param delta the delta
+void search_delta(
+    const World& world, CommanderSearch& search, uint16_t type, const netgame::UnitDelta& delta
+) {
+    const bool commander = (world.unit_defs[type].abilities & OA_UNIT_DEF_ABILITY_COMMANDER) != 0;
+    if (!commander || delta.movement != netgame::MovementClass::ground ||
+        (search.type != 0 && search.type != type)) {
+        search.searching = false;
+        return;
+    }
+    search.type = type;
+    if (delta.ground.count == 0)
+        return;
+    search.searching = false;
+    search.position = FixedVec3{
+        static_cast<int32_t>(delta.ground.points[0][0]) * (1 << 16),
+        0,
+        static_cast<int32_t>(delta.ground.points[0][1]) * (1 << 16)
+    };
+}
+
+/// Reads one unit state of a commander's owner.
+///
+/// @param world the world whose unit table the types index
+/// @param[in,out] search the commander's search
+/// @param bytes the record
+/// @param def_bits the width of a type in it
+void search_unit_state(
+    const World& world, CommanderSearch& search, std::span<const uint8_t> bytes, unsigned def_bits
+) {
+    struct Reading {
+        const World& world;
+        CommanderSearch& search;
+    } reading{world, search};
+
+    const netgame::UnitDeltaCodec codec{
+        &reading,
+        [](void* context, uint16_t unit, uint16_t type, netgame::BitReader* reader) {
+            auto& [known, sought] = *static_cast<Reading*>(context);
+            if (known.unit_defs == nullptr || type >= known.unit_def_count)
+                return netgame::WireError::unsupported_delta_layout;
+            netgame::UnitDelta delta{};
+            const auto error = netgame::read_unit_delta(
+                reader, netgame::movement_class_for_def(known.unit_defs[type]), &delta
+            );
+            // The commander is the first unit of its player's range.
+            if (error == netgame::WireError::ok && unit == 0 && sought.searching)
+                search_delta(known, sought, type, delta);
+            return error;
+        },
+        nullptr
+    };
+    auto body = std::make_unique<netgame::UnitStateBody>();
+    const bool read = netgame::decode_unit_state(
+                          bytes.data(), bytes.size(), {def_bits, false, &codec}, body.get()
+                      ) == netgame::WireError::ok;
+    if (!search.searching)
+        return;
+    if (!read) {
+        search.searching = false;
+        return;
+    }
+    if (!body->has_full_record ||
+        netgame::unit_state_full_record_slot(body->sender_tick, world.game.units_per_player) != 0)
+        return;
+    const netgame::FullUnitRecord& full = body->full;
+    if (full.unit_def_index == 0 && search.type == 0)
+        return;
+    search.searching = false;
+    if (full.attached || full.unit_def_index != search.type)
+        return;
+    search.position = FixedVec3{full.position[0], full.position[1], full.position[2]};
+}
+
+/// Stands each recorded player's empty commander slot where the recording first says it stood.
+///
+/// A computer player's commander has no create record in some recordings: a
+/// unit state with no move reveals it, and the unit then stands where its
+/// empty slot does, which is the map's corner. Its first move, or its first
+/// full record when that comes before any move, says where it stood until
+/// then. A commander the recording creates, one that dies, is carried or
+/// changes hands first, and one placed by nothing in the recording so far
+/// leave their slot alone, as does a recording this engine made, which plays
+/// back as it always has.
+///
+/// @param playback the loaded playback; its delivery is not moved
+/// @param[in,out] world the bound world, before its first tick
+void stand_revealed_commanders(const DemoPlayback& playback, World* world) {
+    if (playback.source == nullptr || world->units == nullptr ||
+        recorded_by_this_engine(playback.demo))
+        return;
+    std::vector<CommanderSearch> searches;
+    for (const Player& player : world->game.players) {
+        const PlayerSetupInfo* info = world_player_info(world, &player);
+        if (player.in_use == 0 || player.status != OA_PLAYER_STATUS_MIRRORED ||
+            player.first_unit == 0 ||
+            (info != nullptr && (info->options & OA_SETUP_OPTION_WATCHER) != 0))
+            continue;
+        const uint32_t slot = oa_unit_slot_from_ref(player.first_unit);
+        if (slot < world->unit_slot_count && world->units[slot].type_index == 0)
+            searches.push_back({player.player_id, static_cast<uint16_t>(slot), 0, true, {}});
+    }
+    // Each unit's full record comes once in units_per_player ticks, so two rounds hold one of
+    // every commander that stands from the start.
+    const uint32_t last_tick = 2u * world->game.units_per_player;
+    const auto stop_search = [&searches](uint16_t slot) {
+        for (CommanderSearch& search : searches)
+            search.searching = search.searching && search.slot != slot;
+    };
+    DemoPlayback reading = reading_of(playback);
+    while (std::ranges::any_of(searches, &CommanderSearch::searching)) {
+        const DemoFrame* frame = pending_frame(&reading);
+        if (frame == nullptr || frame->due_tick > last_tick)
+            break;
+        const auto own = std::ranges::find(
+            searches, playback.sender_ids[frame->sender], &CommanderSearch::sender_id
+        );
+        const auto unwrapped = oa::netgame::network::unwrap_frame(frame->datagram);
+        take_pending_frame(&reading);
+        if (!unwrapped.ok())
+            continue;
+        const std::span<const uint8_t> bytes(*unwrapped.value);
+        for (std::size_t at = netgame::frame_header_bytes; at < bytes.size();) {
+            const std::size_t length =
+                formats::tad::record_length(bytes.subspan(at), forms_for(playback.limits));
+            if (length == 0 || length > bytes.size() - at)
+                break;
+            const auto record = bytes.subspan(at, length);
+            at += length;
+            netgame::UnitCreatedRecord created{};
+            netgame::UnitKilledRecord killed{};
+            netgame::UnitLinkRecord link{};
+            netgame::UnitTransferRecord transfer{};
+            switch (static_cast<netgame::RecordType>(record[0])) {
+            case netgame::RecordType::unit_created:
+                if (netgame::decode_record(record.data(), length, &created) ==
+                    netgame::WireError::ok)
+                    stop_search(created.unit_index);
+                break;
+            case netgame::RecordType::unit_killed:
+                if (netgame::decode_record(record.data(), length, &killed) ==
+                    netgame::WireError::ok)
+                    stop_search(killed.unit_index);
+                break;
+            case netgame::RecordType::unit_link:
+                if (netgame::decode_record(record.data(), length, &link) == netgame::WireError::ok)
+                    stop_search(link.unit_index);
+                break;
+            case netgame::RecordType::unit_transfer:
+                if (netgame::decode_record(record.data(), length, &transfer) ==
+                    netgame::WireError::ok)
+                    stop_search(transfer.unit_index);
+                break;
+            case netgame::RecordType::unit_state:
+                if (own != searches.end() && own->searching)
+                    search_unit_state(*world, *own, record, playback.unit_def_bits);
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    for (const CommanderSearch& search : searches) {
+        if (!search.position)
+            continue;
+        const int32_t x = search.position->x >> 16;
+        const int32_t z = search.position->z >> 16;
+        if (x > 0 && x < world->game.map_pixel_width && z > 0 && z < world->game.map_pixel_height)
+            world->units[search.slot].position = *search.position;
+    }
+}
+
 /// Refuses a recording, after reading its packets through: a recording whose
 /// packets do not read, or a replay whose digest is not its description's,
 /// says so first, as a whole parse and a whole read would.
@@ -1170,19 +1387,7 @@ std::vector<DemoFrame> demo_frames(const DemoPlayback& playback) {
     std::vector<DemoFrame> frames;
     if (playback.source == nullptr)
         return frames;
-    // A playback of its own over the same recording, so this one's delivery is not moved.
-    DemoPlayback reading;
-    reading.sender_ids = playback.sender_ids;
-    reading.unit_def_bits = playback.unit_def_bits;
-    reading.limits = playback.limits;
-    reading.demo.players = playback.demo.players;
-    auto source = std::make_shared<PlaybackSource>();
-    source->origin = playback.source->origin;
-    source->path = playback.source->path;
-    source->packets_at = playback.source->packets_at;
-    source->held = playback.source->held;
-    reading.source = std::move(source);
-    reading.frame_count = playback.frame_count;
+    DemoPlayback reading = reading_of(playback);
     frames.reserve(playback.frame_count);
     while (frames.size() < playback.frame_count) {
         const DemoFrame* frame = pending_frame(&reading);
@@ -1198,18 +1403,7 @@ std::vector<DemoFrame> demo_frames_through(const DemoPlayback& playback, uint32_
     std::vector<DemoFrame> frames;
     if (playback.source == nullptr)
         return frames;
-    DemoPlayback reading;
-    reading.sender_ids = playback.sender_ids;
-    reading.unit_def_bits = playback.unit_def_bits;
-    reading.limits = playback.limits;
-    reading.demo.players = playback.demo.players;
-    auto source = std::make_shared<PlaybackSource>();
-    source->origin = playback.source->origin;
-    source->path = playback.source->path;
-    source->packets_at = playback.source->packets_at;
-    source->held = playback.source->held;
-    reading.source = std::move(source);
-    reading.frame_count = playback.frame_count;
+    DemoPlayback reading = reading_of(playback);
     while (frames.size() < playback.frame_count) {
         const DemoFrame* frame = pending_frame(&reading);
         if (frame == nullptr)
@@ -1553,6 +1747,7 @@ bool demo_session_begin(
     session->net.unicode_chat = session->unicode_chat;
     netgame::match::match_binding_install(&session->binding);
     netgame::match::net_match_enter_game(&session->net);
+    stand_revealed_commanders(session->playback, world);
     apply_recorded_cameras(session);
     session->tick_errors = 0;
     session->last_error.clear();

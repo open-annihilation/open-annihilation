@@ -408,8 +408,11 @@ void opponent_facings() {
     place(5, 1, 300, 120);
     place(9, 2, 140, 0);
     // The nearer enemy lies north; allied, the farther one east is faced.
+    // Allied one way, the nearer one is still an opponent.
     OA_CHECK(vr::opponent_facing(*world, 150, 100) == BuildFacing::north);
     world->game.players[0].alliance[2] = 1;
+    OA_CHECK(vr::opponent_facing(*world, 150, 100) == BuildFacing::north);
+    world->game.players[2].alliance[0] = 1;
     OA_CHECK(vr::opponent_facing(*world, 150, 100) == BuildFacing::east);
     // A watcher is no opponent.
     world->player_info[1].options = OA_SETUP_OPTION_WATCHER;

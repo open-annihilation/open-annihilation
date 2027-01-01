@@ -9,6 +9,7 @@
 #include "window.hpp"
 
 #include "device_events.hpp"
+#include "over_card.hpp"
 
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/game_window.hpp"
@@ -86,7 +87,7 @@ struct Window::Parts {
     /// The battle's card. It goes before the renderer it is open on.
     BattleCard card{};
     /// The packed frame over the card's picture.
-    oa::app::TiledTexture over_card{};
+    OverCard over_card{};
     uint32_t card_frames{}; ///< battle frames the card was given
     /// The window cannot present the turned view from the card in this run,
     /// so its pictures are read back.
@@ -145,17 +146,6 @@ struct Window::Parts {
     /// @param failure why it stops
     /// @param drop the same for the render policy
     void drop_card(const CardResult& failure, oa::app::render_policy::FullDrop drop);
-
-    /// Draws the card's picture and the packed frame over it.
-    ///
-    /// @param frame the packed frame
-    /// @param battle the battlefield in it
-    /// @param scale_mode how both are scaled to the window
-    void draw_over_card(
-        const oa::kingdoms::present::surface::Frame& frame,
-        const BattleShown& battle,
-        SDL_ScaleMode scale_mode
-    );
 
     /// Whether the pixel-art scale mode works, probed once on a renderer
     /// that is not SDL's software renderer.

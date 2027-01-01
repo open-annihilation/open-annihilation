@@ -117,7 +117,7 @@ void restore_orders(KingdomsUnit& unit, int32_t count, sb::Bank& bank, orders::O
 }
 
 void restore_squad(UnitSession& match, KingdomsUnit& unit, const SavedUnit& saved) {
-    constexpr uint32_t marked = 0x10;
+    constexpr uint32_t in_formation = 0x10;
     auto& calls = match.pool.calls;
     require(calls.assign_squad, "sim_assign_unit_squad")(
         calls.context, unit, static_cast<int32_t>(load_le32(saved.squad_index))
@@ -128,8 +128,8 @@ void restore_squad(UnitSession& match, KingdomsUnit& unit, const SavedUnit& save
     auto& table = match.squads[seat];
     const auto* player = &match.pool.game->players[seat];
     const auto index = static_cast<int32_t>(unit.squad_index);
-    if (load_le32(saved.extra_flags) & marked)
-        squads::sim_set_squad_mark(player, index, 1, table);
+    if (load_le32(saved.extra_flags) & in_formation)
+        squads::sim_set_squad_formation(player, index, 1, table);
     for (int32_t i = 0; i < static_cast<int32_t>(std::size(saved.squad_values)); ++i)
         squads::sim_set_squad_dword(
             player, index, i, static_cast<int32_t>(load_le32(saved.squad_values[i])), table

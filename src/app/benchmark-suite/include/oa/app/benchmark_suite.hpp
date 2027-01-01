@@ -29,6 +29,9 @@ inline constexpr uint32_t warmup_ticks = 600;
 inline constexpr std::string_view scene_resolution = "1920x1080";
 /// The map every scaled battle is played on, 10,240 map pixels square.
 inline constexpr std::string_view battle_map = "Core Prime Industrial Area";
+/// The map the Battle suite's battle is played on, 9,728 map pixels square
+/// with open ground in the middle, where the armies meet along their whole front.
+inline constexpr std::string_view front_battle_map = "Painted Desert";
 /// The most units a scaled battle holds, the two commanders among them.
 inline constexpr uint32_t most_battle_units = 20'000;
 /// The fewest units a scaled battle holds, the two commanders among them.
@@ -41,8 +44,17 @@ inline constexpr uint32_t rest_seconds = 10;
 /// The longest the pre-flight waits for a quiet machine before it plays the
 /// run anyway and marks it as played on a busy machine.
 inline constexpr uint32_t quiet_wait_seconds = 300;
+/// The same for the battle scenes alone, which are played often while the
+/// engine changes, mostly on a machine that is also building it.
+inline constexpr uint32_t battle_quiet_wait_seconds = 30;
 /// A busy process: one using more than this share of one core, in percent.
 inline constexpr double busy_process_percent = 20;
+
+/// The game a scene plays.
+enum class Game : uint8_t {
+    totala,  ///< Total Annihilation
+    kingdoms ///< Total Annihilation: Kingdoms
+};
 
 /// What a scene measures.
 enum class SceneKind : uint8_t {
@@ -51,7 +63,8 @@ enum class SceneKind : uint8_t {
     overview, ///< the whole battle, still, zoomed out
     flyover,  ///< a 60-second tour of the battle keyed to its ticks
     close,    ///< zoom 2 over the densest clash
-    idle      ///< the two commanders: the frame's fixed cost
+    idle,     ///< the two commanders: the frame's fixed cost
+    battle    ///< 1,000 units a side fighting, by one renderer and camera
 };
 
 /// The rules a scene plays by.
@@ -62,15 +75,25 @@ enum class Rules : uint8_t {
 
 /// One scene of the suite.
 struct Scene {
-    std::string name;   ///< its name on the command line and in the result file
-    SceneKind kind{};   ///< what it measures
-    uint32_t units{};   ///< the units of its battle, the commanders among them
-    Rules rules{};      ///< the rules it plays by
-    std::string view{}; ///< a classic scene's tools/bench view: low-across or turning
+    std::string name; ///< its name on the command line and in the result file
+    SceneKind kind{}; ///< what it measures
+    uint32_t units{}; ///< the units of its battle, the commanders among them
+    Rules rules{};    ///< the rules it plays by
+    /// A classic scene's tools/bench view, low-across or turning; a battle
+    /// scene's camera, top or turning.
+    std::string view{};
+    std::string renderer{"full-3d"}; ///< the renderer that draws it, as --renderer names it
+    Game game{};                     ///< the game it plays
 };
 
+/// Returns a game's name, as --game takes it: totala or kingdoms.
+///
+/// @param game the game
+/// @return its name
+[[nodiscard]] std::string_view game_name(Game game) noexcept;
+
 /// Returns a kind's name in the result file: ticks, classic, overview,
-/// flyover, close or idle.
+/// flyover, close, idle or battle.
 ///
 /// @param kind the kind
 /// @return its name
@@ -97,9 +120,26 @@ struct Scene {
 /// @return the scenes
 [[nodiscard]] std::vector<Scene> quick_scenes();
 
+/// Returns the battle group's scenes, the same four in either game: 1,000
+/// units a side fighting on one map from one seed, seen from straight above
+/// by Software, Hardware 2D and Full 3D, then by a camera that circles the
+/// battle once, which Full 3D alone draws.
+///
+/// @param game the game
+/// @return the scenes
+[[nodiscard]] std::vector<Scene> battle_scenes(Game game);
+
+/// Returns every scene a game has: the Full suite's and the battle group's
+/// in Total Annihilation, the battle group's in Kingdoms.
+///
+/// @param game the game
+/// @return the scenes
+[[nodiscard]] std::vector<Scene> known_scenes(Game game);
+
 /// What --benchmark-suite asked for.
 struct Choice {
-    std::string suite;         ///< quick, full, or scenes for a list of scenes
+    std::string suite;         ///< quick, battle, full, or scenes for a list of scenes
+    Game game{};               ///< the game every scene plays
     std::vector<Scene> scenes; ///< the scenes, in the order they play
     uint32_t runs{};           ///< the runs of each scene
     /// The drawn scenes' window, WIDTHxHEIGHT (--benchmark-resolution): one a
@@ -109,19 +149,25 @@ struct Choice {
     /// their span ended, as SCENE-RUN.png (--benchmark-shots); empty for
     /// none.
     std::filesystem::path shots;
+    /// The drawn scenes play with no window on the screen
+    /// (--benchmark-offscreen).
+    bool offscreen{};
 };
 
-/// Reads --benchmark-suite's value: quick, full, or scene names separated
-/// by commas.
+/// Reads --benchmark-suite's value: quick, battle, full, or scene names
+/// separated by commas. Kingdoms' suite is its battle group, by any of the
+/// three names.
 ///
+/// @param game the game to play
 /// @param request the value
 /// @param runs the runs of each scene --benchmark-runs asks for; 0 for the
-///        suite's own: one for Quick, three otherwise
+///        suite's own: one for Quick and the battle group, three otherwise
 /// @param[out] choice the scenes and their runs
 /// @param[out] error why the value is refused, naming the known scenes
 /// @return true when every name is a scene, none twice
-[[nodiscard]] bool
-choose_scenes(std::string_view request, uint32_t runs, Choice& choice, std::string& error);
+[[nodiscard]] bool choose_scenes(
+    Game game, std::string_view request, uint32_t runs, Choice& choice, std::string& error
+);
 
 /// Returns the battle every scaled scene plays, as a stage file's text: the
 /// battle definition, scaled to a count. Two armies face each other across
@@ -136,6 +182,14 @@ choose_scenes(std::string_view request, uint32_t runs, Choice& choice, std::stri
 ///        most_battle_units, even
 /// @return the stage's text, about 40 lines at 20,000 units
 [[nodiscard]] std::string battle_stage(uint32_t units);
+
+/// Returns the stage of the Battle suite's battle on front_battle_map: the
+/// two armies drawn up face to face across its middle, already in reach of
+/// each other, CORE (player 0) in the east and ARM (player 1) in the west.
+///
+/// @param units the units of both sides, the two commanders among them
+/// @return the stage file's text
+[[nodiscard]] std::string front_battle_stage(uint32_t units);
 
 /// The files one run of a scene plays from, and how it is played.
 struct RunFiles {
@@ -178,11 +232,12 @@ struct RunPlace {
     /// The file the bench writes the frame after its span to
     /// (--bench-shot); empty for none.
     std::filesystem::path shot;
+    bool offscreen{}; ///< no window is shown (Choice::offscreen)
 };
 
 /// Returns the command line of one run of a scene: the game with the run's
-/// files, its own data and log folders, the seed, and for a drawn scene
-/// Full 3D in a window of the place's resolution with no frame cap.
+/// files, its own data and log folders, the seed, and for a drawn scene its
+/// renderer in a window of the place's resolution with no frame cap.
 ///
 /// @param scene the scene
 /// @param files the run's files (run_files)
@@ -266,7 +321,9 @@ struct Machine {
 
 /// A whole suite's result: result schema 1.
 struct Result {
-    std::string suite;          ///< quick, full or scenes
+    std::string suite;          ///< quick, battle, full or scenes
+    Game game{};                ///< the game played; a file without one is Total Annihilation's
+    bool offscreen{};           ///< the drawn scenes showed no window
     bool check{};               ///< a check's run, whose numbers measure nothing
     uint32_t runs{};            ///< the runs of each scene
     std::string started;        ///< when it began, UTC, ISO 8601

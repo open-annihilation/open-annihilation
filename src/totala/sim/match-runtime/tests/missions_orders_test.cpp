@@ -1628,6 +1628,83 @@ void factory_move_hands_off() {
     CHECK(distance() < start);
 }
 
+// A captured factory and what it builds hold fire and position; under
+// orders.factory-standing-orders both have the orders in the factory's file.
+void factory_standing_orders_after_a_capture() {
+    constexpr uint32_t standing = OA_UNIT_FLAG_FIRE_ORDER_MASK | OA_UNIT_FLAG_MOVE_ORDER_MASK;
+    constexpr uint32_t definition_orders = 1u | (2u << OA_UNIT_DEF_FLAG_FIRE_ORDER_SHIFT);
+    constexpr uint32_t own_orders =
+        (1u << OA_UNIT_FLAG_MOVE_ORDER_SHIFT) | (2u << OA_UNIT_FLAG_FIRE_ORDER_SHIFT);
+    enum class Way : uint8_t { captured, given, given_with_settings };
+    const auto built_orders = [&](Fixture& f, uint16_t factory) -> std::optional<uint32_t> {
+        f.match->queue_factory_build(factory, tank_type, 1);
+        uint32_t clock = f.tick();
+        for (uint32_t i = 0; i < 900; ++i) {
+            f.match->simulation().tick = clock++;
+            f.match->tick();
+            for (auto& slot : f.match->world().slots)
+                if (slot.unit && slot.record.type_index == tank_type &&
+                    slot.record.build_remaining == 0.0F && !slot.record.attach_parent &&
+                    (!f.head(slot.unit_index) || f.head(slot.unit_index)->kind != get_built_kind))
+                    return slot.record.flags & standing;
+        }
+        return std::nullopt;
+    };
+
+    struct Case {
+        bool rule;
+        Way way;
+        uint32_t expected;
+    };
+
+    constexpr uint32_t roam_return_fire =
+        (2u << OA_UNIT_FLAG_MOVE_ORDER_SHIFT) | (1u << OA_UNIT_FLAG_FIRE_ORDER_SHIFT);
+    for (const Case& c :
+         {Case{false, Way::captured, 0},
+          Case{true, Way::captured, own_orders},
+          Case{true, Way::given, own_orders},
+          Case{true, Way::given_with_settings, roam_return_fire}}) {
+        data::match_rules::MatchRules rules;
+        rules.orders.factory_standing_orders.enabled = c.rule;
+        rules.sharing.keep_unit_states.enabled = c.way == Way::given_with_settings;
+        Fixture f(100, 1, rules);
+        std::array<uint8_t, 10> allies{};
+        allies[0] = 1;
+        f.match->configure_outcomes(0, allies, true);
+        f.match->state().unit_defs[factory_type].flags |= definition_orders;
+        auto& prize = f.spawn(1, factory_type, 100, 100);
+        auto& capturer = f.spawn(0, builder_type, 40, 40);
+        prize.record.flags = (prize.record.flags & ~standing) | roam_return_fire;
+        if (c.way == Way::captured)
+            f.match->capture_unit(prize, capturer);
+        else
+            f.match->transfer_unit(prize.unit_index, 0);
+        sim::unit_spawn::Slot* factory = nullptr;
+        for (auto& slot : f.match->world().slots)
+            if (slot.unit && slot.record.type_index == factory_type && slot.record.owner_index == 0)
+                factory = &slot;
+        CHECK(factory != nullptr);
+        CHECK((factory->record.flags & standing) == c.expected);
+        CHECK(built_orders(f, factory->unit_index) == c.expected);
+    }
+
+    // Only factories keep theirs: a captured tank starts on hold.
+    data::match_rules::MatchRules rules;
+    rules.orders.factory_standing_orders.enabled = true;
+    Fixture f(100, 1, rules);
+    f.match->state().unit_defs[tank_type].flags |= definition_orders;
+    auto& tank = f.spawn(1, tank_type, 100, 100);
+    auto& capturer = f.spawn(0, builder_type, 40, 40);
+    f.match->capture_unit(tank, capturer);
+    uint32_t taken = 0;
+    for (const auto& slot : f.match->world().slots)
+        if (slot.unit && slot.record.type_index == tank_type && slot.record.owner_index == 0) {
+            ++taken;
+            CHECK((slot.record.flags & standing) == 0);
+        }
+    CHECK(taken == 1);
+}
+
 void repair_orders() {
     Fixture f;
     auto& builder = f.spawn(0, builder_type, 100, 100);
@@ -2427,6 +2504,7 @@ int main() {
         queued_build_can_be_moved();
         factory_orders();
         factory_repeat_and_pause();
+        factory_standing_orders_after_a_capture();
         abandoned_frame_decays_away();
         unfinished_building_waits_and_a_builder_stops_the_decay();
         factory_queue_counts();

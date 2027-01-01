@@ -183,13 +183,16 @@ def paused_for(command, pair, side):
     """The host's Pause puts the word on this side's screen, the host's own or the guest's.
 
     That side takes its picture and leaves first, so nothing the other does
-    when a player leaves is in it.
+    when a player leaves is in it. Each side counts its own frames and a busy
+    computer draws one side's slower, so the guest gives the host's Pause far
+    more frames to come than the host gives its own. The pause never ends.
     """
     word = word_pixels(command)
     with tempfile.TemporaryDirectory(prefix="oa-kingdoms-pages-") as scratch:
         picture = Path(scratch) / "paused.ppm"
         lengths, arguments = [lan.MANY_FRAMES] * 2, [(), ()]
-        lengths[side], arguments[side] = lan.ACT + 600, ("--snapshot", str(picture))
+        lengths[side] = lan.ACT + (3000 if side else 600)
+        arguments[side] = ("--snapshot", str(picture))
 
         def taken(_host=None, _guest=None):
             return picture.is_file() and picture.stat().st_size > 640 * 480 * 3

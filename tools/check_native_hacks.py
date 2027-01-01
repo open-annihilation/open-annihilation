@@ -168,6 +168,14 @@ class Run:
             last = [line for line in lines if line.startswith('{"kind":"economy"')][-1]
         return next(player[1] for player in json.loads(last)["players"] if player[0] == slot)
 
+    def economy(self, slot):
+        """A player's export economy lines, one every 30 ticks: each the tick, then the metal
+        stored, held, made and used and the same four of energy."""
+        with open(self.folder / "export", encoding="utf-8") as lines:
+            found = [json.loads(line) for line in lines if line.startswith('{"kind":"economy"')]
+        return [(line["tick"], *player[1:]) for line in found
+                for player in line["players"] if player[0] == slot]
+
     @property
     def picture(self):
         return Picture(self.folder / "end.ppm")
@@ -451,6 +459,22 @@ def allied_pass_through(off, on):
     return f"the allied tanks lost {hurt[1]} with the hack and {hurt[0]} without"
 
 
+@scene("weapons.feature-cover", map="Greenhaven", ticks=200,
+       about="Light lasers reach three collectors through a row of trees only with the hack off.",
+       stage="console +nowisee\n" + "".join(
+           f"group g{i}\nplace 0 ARMLLT X+60 Z+{z} east\n"
+           f"group t{i}\nplace 1 ARMSOLAR X+230 Z+{z}\n"
+           + "".join(f"feature tree1 X+150 Z+{z + row}\n" for row in (-16, 0, 16))
+           for i, z in enumerate((90, 180, 270)))
+       + "group\n" + "".join(f"at 5 attack g{i} t{i}\n" for i in range(3)))
+def feature_cover(off, on):
+    lost = [[run.unit(n)[0].health - run.unit(n)[-1].health for n in (1, 3, 5)]
+            for run in (off, on)]
+    require(min(lost[0]) > 0, f"the collectors lost {lost[0]} with the hack off")
+    require(max(lost[1]) == 0, f"the collectors lost {lost[1]} with the hack on")
+    return f"the trees kept all three collectors whole with the hack; they lost {lost[0]} without"
+
+
 @scene("weapons.projectile-pool", "{shots: 3000}", map="Painted Desert", ticks=260,
        about="Two rocket batteries fill 3.1c's 300 shots, and pass them with the hack.",
        stage="console +nowisee\ngroup a\nformation 0 ARMMERL 220 X+0 Z+60 20 40\n"
@@ -605,6 +629,21 @@ def factory_prequeue(off, on):
     return f"the click gave {pressed[1]} with the hack and {pressed[0]} without"
 
 
+@scene("orders.factory-standing-orders", map="Slated Fate", side=1, colours=(9, 1), ticks=1900,
+       about="A Storm built by a captured kbot lab fires at a laser tower only with the hack.",
+       stage="group c\nplace 0 CORCOM X+90 Z+130\ngroup l\nplace 1 CORLAB X+230 Z+130\ngroup\n"
+             "at 5 select c\nat 6 arm capture\nat 7 hover l\nat 8 press left\n"
+             "at 472 pointer 770 430\nat 474 press left\nat 480 pointer 62 500\n"
+             "at 482 press left\nat 1600 pointer 764 545\nat 1602 press left\n"
+             "at 1608 pointer 62 282\nat 1610 press left\nat 1650 place 1 ARMLLT X+330 Z+460\n")
+def factory_standing_orders(off, on):
+    towers = [[unit.health for unit in run.unit(2)] for run in (off, on)]
+    hurt = [health[0] - min(health) for health in towers]
+    require(hurt[0] == 0, f"the tower lost {hurt[0]} health with the hack off")
+    require(hurt[1] > 0, "the tower was not fired at with the hack on")
+    return f"the tower lost {hurt[1]} health with the hack and none without"
+
+
 @scene("orders.factory-repeat", map="Slated Fate", side=1, colours=(9, 1), ticks=1700,
        about="With Repeat on, a kbot lab goes on past the one A.K. in its queue.",
        stage="group k\nplace 0 CORLAB X+230 Z+130\nqueue CORAK 1\ngroup\nat 5 select k\n"
@@ -622,6 +661,28 @@ def factory_repeat(off, on):
 
 # Where the second player starts on Greenhaven, on a 1280x960 window's minimap.
 ALLY_ON_MINIMAP = (230, 242)
+
+
+@scene("economy.metal-maker-auto-stop", ticks=390, zoom=2, camera=(20, -40),
+       about="Three metal makers rest while the metal store is full; one switched off stays off.",
+       stage="place 0 ARMMAKR X+150 Z+60\nplace 0 ARMMAKR X+210 Z+60\n"
+             "place 0 ARMMAKR X+150 Z+120\ngroup h\nplace 0 ARMMAKR X+210 Z+120\ngroup\n"
+             "at 120 deactivate h\nat 300 console +nometal\n")
+def metal_maker_auto_stop(off, on):
+    def energy(run, tick):
+        """The energy stored at a tick and what was used in the second before it."""
+        line = next(line for line in run.economy(0) if line[0] == tick)
+        return line[5], line[8]
+    kept, used = (tuple(energy(run, 270)[i] for run in (off, on)) for i in (0, 1))
+    require(used[0] > 0 and kept[0] < 100,
+            f"with the hack off {kept[0]:.0f} energy was left and {used[0]:.0f} was in use")
+    require(used[1] == 0 and kept[1] == 1000,
+            f"with the hack {kept[1]:.0f} energy was left and {used[1]:.0f} was in use")
+    # Spending the metal starts the three again, not the one switched off.
+    again = energy(on, 360)[1]
+    require(again == 180, f"{again:.0f} energy was in use once the store had room")
+    return (f"on a full store {kept[1]:.0f} energy was left with the hack and {kept[0]:.0f} "
+            f"without; with room, {again:.0f} a second went to three makers")
 
 
 @scene("sharing.give-commands", ticks=60, preferences=ALLIES,

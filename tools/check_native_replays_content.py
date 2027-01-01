@@ -153,7 +153,7 @@ def publish(tool, work):
         "registry": REGISTRY_ID,
         "sequence": 60,
         "generated": "2026-11-01T00:00:00Z",
-        "expires": "2027-11-01T00:00:00Z",
+        "expires": "2099-01-01T00:00:00Z",
         "keys": [{"id": KEY_ID, "public": public}],
         "releases": {
             "file": f"/v1/releases/{releases_sha}.json",

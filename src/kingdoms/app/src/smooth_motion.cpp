@@ -173,12 +173,14 @@ std::optional<std::size_t> claim_nearest(
 void copy_points(const MatchSoftware& software, const MeshDraw& mesh, SmoothPlace& place) {
     const auto& pieces = software.world.mesh_pieces;
     if (mesh.piece_count == 0 || mesh.first_piece > pieces.size() ||
-        mesh.piece_count > pieces.size() - mesh.first_piece)
+        mesh.piece_count > pieces.size() - mesh.first_piece) {
+        place.points.clear();
         return;
-    place.points.reserve(mesh.piece_count);
+    }
+    place.points.resize(mesh.piece_count);
     for (uint32_t index = 0; index < mesh.piece_count; ++index) {
         const MeshPiece& piece = pieces[mesh.first_piece + index];
-        place.points.emplace_back(piece.points.begin(), piece.points.end());
+        place.points[index].assign(piece.points.begin(), piece.points.end());
     }
 }
 
@@ -200,13 +202,18 @@ void copy_carried(const MeshDraw& mesh, std::vector<CarriedSpot>& out, int depth
 }
 
 /// Copies the units the walk recorded, one place a slot. Scenery is left out.
+///
+/// @param places an earlier copy no longer needed, whose memory is used again
 std::vector<SmoothPlace> read_units(
     const MatchSoftware& software,
     std::span<const KingdomsUnit> slots,
     PieceReader reader,
-    void* context
+    void* context,
+    std::vector<SmoothPlace> places
 ) {
-    std::vector<SmoothPlace> places(slots.size());
+    places.resize(slots.size());
+    for (SmoothPlace& place : places)
+        place.held = false;
     for (const MeshDraw& mesh : software.world.meshes) {
         if (mesh.scenery || mesh.id >= slots.size())
             continue;
@@ -225,7 +232,6 @@ std::vector<SmoothPlace> read_units(
         place.yz = mesh.turn.yz;
         place.carrier = unit.carrier;
         place.pieces.clear();
-        place.points.clear();
         place.carried.clear();
         if (reader != nullptr)
             reader(context, mesh.id, place.pieces);
@@ -434,7 +440,8 @@ void remember(
     void* context
 ) {
     const SmoothCorner corner = read_corner(software);
-    auto units = read_units(software, slots, reader, context);
+    auto units =
+        read_units(software, slots, reader, context, std::exchange(software.places_spare, {}));
     auto shots = read_shots(software, corner);
     auto sprites = read_sprites(software);
     auto debris = read_debris(software);
@@ -444,7 +451,8 @@ void remember(
     if (!same) {
         const uint32_t span = software.places_seen ? batch_ticks(software.places_tick, tick) : 0;
         if (span != 0) {
-            software.places_before = std::move(software.places_now);
+            software.places_spare =
+                std::exchange(software.places_before, std::exchange(software.places_now, {}));
             software.shots_before = std::move(software.shots_now);
             software.sprites_before = std::move(software.sprites_now);
             software.debris_before = std::move(software.debris_now);
@@ -459,6 +467,9 @@ void remember(
         }
         software.places_tick = tick;
     }
+    // Walked twice in one tick, the earlier copy is let go here instead.
+    if (!software.places_now.empty())
+        software.places_spare = std::move(software.places_now);
     software.places_now = std::move(units);
     software.shots_now = std::move(shots);
     software.sprites_now = std::move(sprites);

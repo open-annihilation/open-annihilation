@@ -66,6 +66,8 @@ struct BattleFrameStats {
     uint64_t frame_began_ns{}; ///< when the battle frame under way began; 0 between battles
     uint64_t tick_began_ns{};  ///< when the tick under way began; 0 between ticks
     uint64_t frame_ticks_ns{}; ///< how long the frame's ticks took so far
+    uint64_t drew_ns{};        ///< how long the last frame took to draw (note_stats_draw)
+    uint64_t presented_ns{};   ///< how long the last frame took to present, its wait left out
 };
 
 /// Takes the settings in effect: whether the panel shows and the span of its graph.

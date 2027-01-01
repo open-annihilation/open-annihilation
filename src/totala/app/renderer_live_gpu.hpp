@@ -8,6 +8,7 @@
 #include "renderer_water.hpp"
 
 #include "oa/formats/objects3d.hpp"
+#include "oa/platform/job_pool.hpp"
 #include "oa/present/shader_packs/unit_shading.hpp"
 
 #include <array>
@@ -110,6 +111,9 @@ struct RootPrefixDrawCounts {
 /// Own the persistent device, pipeline and frame resources; destroy before SDL quits.
 struct Context {
     struct State;
+    /// The drawing threads render() checks and copies a frame's vertices on;
+    /// none does both on the calling thread. Not kept by the context.
+    platform::job_pool::Pool* pool{};
     std::unique_ptr<State> state{};
     uint32_t actual_supersample{}; ///< successful last frame axis factor; zero before success
     /// The samples a pixel of the last frame that succeeded, before its
@@ -220,9 +224,28 @@ struct AtlasUpdate {
     std::vector<AtlasRegion> regions{};
 };
 
+/// A run of a frame's vertices that were found drawable (drawable_vertices)
+/// when they were made, and have been kept since.
+struct CheckedVertices {
+    /// The place of a run that is not among KeptGround::kept.
+    static constexpr std::size_t sent = ~std::size_t{};
+
+    std::size_t first_vertex{};
+    std::size_t vertex_count{};
+    /// Where the same vertices lie among KeptGround::kept, which the card
+    /// draws them from.
+    std::size_t kept_first{sent};
+};
+
+/// Tells whether render() can draw vertices with an atlas of this size, so
+/// that a scene that keeps them has them checked once (KeptGround::checked).
+bool drawable_vertices(
+    std::span<const Vertex> vertices, uint32_t texture_width, uint32_t texture_height
+) noexcept;
+
 /// The ground at the start of a frame's vertices that a scene keeps from
-/// frame to frame. render() keeps it in a buffer of its own on the card,
-/// checked and uploaded only when its revision changes.
+/// frame to frame. render() looks through it only when its revision changes,
+/// and then checks and sends only the parts the card does not hold.
 struct KeptGround {
     std::size_t vertex_count{}; ///< the frame's first vertices that are the ground
     /// Changes whenever those vertices may have changed, and is never the
@@ -230,8 +253,8 @@ struct KeptGround {
     /// not kept, checked and uploaded with the frame's other vertices.
     uint64_t revision{};
     /// The kept ground a later frame takes, sent to the card ahead of it a
-    /// slice a frame: render() checks each slice as it sends it into a
-    /// buffer of its own, and takes that buffer as the kept ground's,
+    /// slice a frame: render() checks what it sends of each slice, and takes
+    /// them together as the kept ground,
     /// unchecked and not sent again, in the first frame whose kept ground
     /// has its revision, its vertices and the atlas size its slices were
     /// checked against, once every slice has come in order. Its vertices,
@@ -240,6 +263,16 @@ struct KeptGround {
     uint64_t next_revision{}; ///< its revision; zero for none
     std::size_t next_first{}; ///< the first of its vertices to send this frame
     std::size_t next_count{}; ///< the vertices to send this frame
+    /// Runs after the ground that render() need not check again, in order
+    /// and apart from each other.
+    std::span<const CheckedVertices> checked{};
+    /// Vertices the card keeps from frame to frame beside the ground, for
+    /// the checked runs that name a place among them: only those added since
+    /// the last frame of the same revision are sent, and a run's own are not.
+    std::span<const Vertex> kept{};
+    /// Changes whenever vertices already given may have changed, and is never
+    /// the same for two different lists; zero for none.
+    uint64_t kept_revision{};
 };
 
 /// One in signed Q30, used by the root-prefix rotation coefficients.

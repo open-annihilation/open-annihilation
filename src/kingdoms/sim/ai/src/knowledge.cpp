@@ -4,6 +4,7 @@
 // Computer seats and local squad commands.
 #include "oa/kingdoms/sim/ai.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/sim/map/paths.hpp"
@@ -283,7 +284,7 @@ void sim_bucket_live_units(Knowledge& data) {
                 *required(required(hooks.owner, "unit_owner")(hooks.context, *u), "unit owner");
             const auto visible =
                 required(hooks.visible, "unit sight")(hooks.context, data.player, *u);
-            if (!data.player.allied[owner.index]) {
+            if (!seat_counts_ally(data.player, owner.index)) {
                 if (visible && !(u->flags & hidden_enemy))
                     append_unit(picture.primary, seat.opened, *u, "visible enemies");
                 if (u->flags & marked_enemy)

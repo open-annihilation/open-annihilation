@@ -378,7 +378,7 @@ def publish_catalogue(tool, serve_dir, key, passphrase, package, release,
     catalogue = json.loads(catalogue_path.read_text(encoding="utf-8"))
     catalogue["sequence"] = int(catalogue["sequence"]) + 1
     catalogue["generated"] = "2026-11-06T00:00:00Z"
-    catalogue["expires"] = "2027-11-06T00:00:00Z"
+    catalogue["expires"] = "2099-01-01T00:00:00Z"
     catalogue["packages"] = [
         {
             "kind": "expansion",

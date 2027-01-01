@@ -171,6 +171,15 @@ struct Source;
 struct Settings;
 } // namespace oa::app::renderer_effects
 
+namespace oa::app::renderer_effects_mesh {
+struct Scratch;
+} // namespace oa::app::renderer_effects_mesh
+
+namespace oa::app::full_effects {
+struct CardMesh;
+struct Place;
+} // namespace oa::app::full_effects
+
 namespace oa::app::renderer_water {
 struct Wind;
 class SurfaceCache;
@@ -318,6 +327,10 @@ struct BrainListHold;
 struct PackageReaders;
 enum class LayerAnswer : uint8_t;
 } // namespace oa::ui::oa_layer
+
+namespace oa::ui::build_card {
+struct Card; // oa/ui/build_card.hpp
+}
 
 namespace oa::app {
 
@@ -11225,6 +11238,15 @@ class Runtime final : public menu::Host,
     /// Throws std::runtime_error naming the first step that failed.
     void check_keys_overlay();
 
+    /// Runs --check-build-cards: a skirmish with the pointer over the
+    /// commander's build pictures, Build cards off and on at
+    /// 640x480, 1024x768, 1920x1080 and 3840x2160, in the modern fonts and in
+    /// French, and a solar collector built in the time its card gives. With
+    /// --snapshot it writes the pictures runtime_build_cards_check.cpp names.
+    ///
+    /// Throws std::runtime_error naming the first step that failed.
+    void check_build_cards();
+
     /// Runs --check-selection-keys: a skirmish with radar, sonar and jammer
     /// units, aircraft and armed kbots planted for the local player and a
     /// radar tower for the other. Each of 3.1c's Ctrl+letter keys, Ctrl+Shift+R
@@ -11856,6 +11878,24 @@ class Runtime final : public menu::Host,
         float scale_y,
         bool live,
         std::span<const renderer_effects::Source> projected
+    );
+    /// Lays out the collected sources' light and heat for the card to draw
+    /// over a classic battlefield, as compose_match_effect_pixels() draws
+    /// them on the processor.
+    ///
+    /// @param place the battlefield in the target it is drawn into
+    /// @param shift_x layout pixels the target is moved on by later
+    /// @param shift_y layout pixels the target is moved on by later
+    /// @param effect_row_offset rows before the area's first, for the heat's ripple
+    /// @param[in,out] scratch memory kept between frames
+    /// @param[out] mesh the triangles; empty where no effect reaches the area
+    void lay_out_card_effects(
+        const full_effects::Place& place,
+        float shift_x,
+        float shift_y,
+        float effect_row_offset,
+        renderer_effects_mesh::Scratch& scratch,
+        full_effects::CardMesh& mesh
     );
     /// Rasterizes visible scene surfaces and their camera depth for local effects.
     void live_scene_visibility(
@@ -15803,6 +15843,34 @@ class Runtime final : public menu::Host,
     ///
     /// [runtime_hud.cpp]
     void draw_key_badges();
+
+    /// Draws the card of the build picture under the pointer, beside the side
+    /// column, while Build cards is on: the unit's name, what it is
+    /// for, its costs and how long the selected builder takes.
+    /// Nothing is drawn over a paused menu, the unit info panel, the team
+    /// panel or a window, in photo mode or with touch controls.
+    ///
+    /// [runtime_build_card.cpp]
+    void draw_build_card();
+
+    /// Paints a card laid out.
+    ///
+    /// @param laid the card, in source pixels
+    /// @param font the font its texts were measured in
+    /// @param corner its corner, in canvas pixels
+    /// @param scale paint pixels to a source pixel
+    void paint_build_card(
+        const oa::ui::build_card::Card& laid,
+        const oa::formats::fnt::Font& font,
+        oa::ui::display_layout::Point corner,
+        int scale
+    );
+
+    /// Where draw_build_card drew last, in canvas pixels; empty when it drew
+    /// nothing.
+    std::optional<oa::ui::display_layout::Rect> build_card_place_;
+    /// The texts of the card drawn last, top to bottom, in the game's text.
+    std::vector<std::string> build_card_texts_;
 
     /// With `--trace-input`, writes the game's window as window_trace_line
     /// says on standard error: where it lies on its display, its state, how
@@ -21310,6 +21378,18 @@ class Runtime final : public menu::Host,
     /// missing.
     void give_saveload_orders();
 
+    /// Puts the local player's units into groups 1 to 9 and no group, in turn
+    /// by unit slot, so a save/load run saves every group number.
+    void give_saveload_groups();
+
+    /// Prints the group each live unit is in, so that a run shows which groups
+    /// a load brought back.
+    ///
+    /// The line "saveload: groups" gives player/number=units:listed for every
+    /// number a player's units have, 0 for no group: how many live units hold
+    /// the number, and how many the match lists under it. The two are equal.
+    void print_saved_groups() const;
+
     /// Gives the local player's units orders towards the mission's victory,
     /// for a headless campaign run with --give-orders.
     ///
@@ -26788,6 +26868,23 @@ class Runtime final : public menu::Host,
     // start-up for Options::draw_threads or the machine's default; null
     // when that is one thread, which draws them on the calling thread alone.
     std::unique_ptr<oa::platform::job_pool::Pool> draw_pool_;
+
+    /// Takes the game files' decoding off a pool before the pool ends.
+    struct DecodingOnPool {
+        oa::AssetStore* store{}; ///< files decoded on the pool; null before they are
+
+        DecodingOnPool() = default;
+        DecodingOnPool(const DecodingOnPool&) = delete;
+        DecodingOnPool& operator=(const DecodingOnPool&) = delete;
+
+        /// Leaves the store decoding on the thread that reads.
+        ~DecodingOnPool() {
+            if (store != nullptr)
+                store->decode_on({});
+        }
+    };
+
+    DecodingOnPool decode_on_pool_; ///< ends before draw_pool_, declared above
     /// The battlefield last filtered for a look, after the player's gamma.
     /// The card's picture is not this buffer, and a frame with no look does
     /// not fill it.

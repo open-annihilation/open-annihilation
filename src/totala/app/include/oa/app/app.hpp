@@ -341,6 +341,9 @@ struct Options : StartOptions {
     fs::path benchmark_shots{};
     /// The suite's short runs for the engine's checks (--benchmark-check).
     bool benchmark_check{};
+    /// The suite's drawn scenes play with no window on the screen
+    /// (--benchmark-offscreen).
+    bool benchmark_offscreen{};
     // --brain-match-millis N: real time one brain match seat's turn may run,
     // in milliseconds, from 1 through the 10 seconds a script phase may run.
     // Unset keeps the 250 milliseconds every other seat uses. It needs
@@ -790,6 +793,10 @@ struct Options : StartOptions {
     // the editor pausing the clock, order badges, help lines, the rotate
     // hint and a latched QUEUE chip. A scratch folder holds the own layout.
     bool check_keys_overlay = false;
+    // Hovers the commander's build pictures in a skirmish with Build cards
+    // off and on, at 640x480 to 3840x2160, and builds a solar
+    // collector in the time its card gives.
+    bool check_build_cards = false;
     // Presses 3.1c's Ctrl+letter keys in a skirmish as the system sends them,
     // and Primary+/, and requires the selection each one makes, the minimap's
     // radar rings after Ctrl+R, a stored group, when its key centres the view
@@ -1069,6 +1076,9 @@ struct Options : StartOptions {
     /// --bench-shot FILE: the frame the bench presents once its span has
     /// ended, as the player saw it, written as a PNG; empty for none.
     fs::path bench_shot_file;
+    /// --bench-offscreen: the bench plays in a window that is never shown
+    /// (offscreen_window.hpp).
+    bool bench_offscreen{};
     // The game switches: every argument that is not one of the options above.
     oa::app::command_line::Switches launch{};
 };

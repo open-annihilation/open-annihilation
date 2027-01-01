@@ -60,6 +60,21 @@ int main() {
         std::fprintf(stderr, "KingdomsGame field bytes misplaced\n");
         ++failures;
     }
+    // A seat counts another as an ally only when both its rows mark it.
+    oa::kingdoms::KingdomsPlayer seat{};
+    seat.index = 2;
+    seat.allied[2] = 1;
+    seat.allied[5] = 1;
+    if (oa::kingdoms::seat_counts_ally(seat, 5) || !oa::kingdoms::seat_counts_ally(seat, 2)) {
+        std::fprintf(stderr, "a one-way alliance counted, or the seat's own did not\n");
+        ++failures;
+    }
+    seat.block_after_allied[5] = 1;
+    if (!oa::kingdoms::seat_counts_ally(seat, 5) ||
+        oa::kingdoms::seat_counts_ally(seat, OA_KINGDOMS_PLAYER_RECORD_COUNT)) {
+        std::fprintf(stderr, "a returned alliance did not count, or a seat past the records did\n");
+        ++failures;
+    }
     game.local_player_index = 6;
     const auto* game_bytes = reinterpret_cast<const unsigned char*>(&game);
     if (game_bytes[0x2a42] != 6) {

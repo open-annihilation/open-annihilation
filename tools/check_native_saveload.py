@@ -18,6 +18,11 @@ keeps those orders, the transports still carrying their units. The save is
 named in Chinese (SAVE_NAME), so that it is written and loaded by a name
 outside any 8-bit code page.
 
+Run A also puts its player's units into groups 1 to 9 and no group in turn, so
+that some are on a unit that walks, flies, builds or is carried. The groups,
+the computer player's included, must load as they were saved, and every unit
+be listed under its own group alone.
+
 The digest covers each unit's record, economy, weapons, COB script state,
 movement state and saved orders, the map's metal, placing-player and sight
 words, the camera and the meteor state, and every run must report that the
@@ -105,6 +110,9 @@ CARRIED_MISSIONS = (
     ("Arm Campaign - Core Contingency ", 11, "Bears and transport ships"),
 )
 CARRIED_SAVE_TICK = 20
+GROUPS = re.compile(r"^saveload: groups((?: \d+/-?\d+=\d+:\d+)*)$", re.M)
+# The numbers the local player's units hold at the save: none and every group.
+SAVED_GROUPS = {f"0/{number}" for number in range(10)}
 LIMITS = re.compile(r"^saveload: units per player (\d+) setting (\d+) run-wide (\d+)$", re.M)
 # The limit a skirmish plays at while nothing else sets it.
 DEFAULT_UNIT_LIMIT = 250
@@ -290,6 +298,15 @@ def run(native, game_dir, profile, cwd, *extra):
     features = FEATURES.search(result.stdout)
     if features is None:
         raise SystemExit("no saveload features line in the output")
+    groups = GROUPS.search(result.stdout)
+    if groups is None:
+        raise SystemExit("no saveload groups line in the output")
+    numbers = dict(item.split("=") for item in groups.group(1).split())
+    for number, counts in numbers.items():
+        units, listed = counts.split(":")
+        if units != listed:
+            raise SystemExit(f"{units} units are in group {number} (player/group), and the match "
+                             f"lists {listed}")
     limits = LIMITS.search(result.stdout)
     if limits is None:
         raise SystemExit("no saveload unit limit line in the output")
@@ -300,7 +317,7 @@ def run(native, game_dir, profile, cwd, *extra):
         if int(count) != 0:
             raise SystemExit(f"{kind} dropped state of {count} unit parts")
     return (int(match.group(1)), int(match.group(2)), match.group(3), int(orders.group(1)),
-            missions, features.groups(), tuple(int(limit) for limit in limits.groups()))
+            missions, features.groups(), tuple(int(limit) for limit in limits.groups()), numbers)
 
 
 def check_full_disk(native, game_dir, profile, cwd, save):
@@ -480,7 +497,11 @@ def main():
         if int(saved[4]["BeCarried"]) < TRANSPORTED:
             raise SystemExit(f"run A saved {saved[4]['BeCarried']} carried units, not the "
                              f"{TRANSPORTED} aboard the Atlas and the transport ship")
+        if not SAVED_GROUPS <= saved[7].keys():
+            raise SystemExit(f"run A saved the groups {sorted(saved[7])}, not {sorted(SAVED_GROUPS)}")
         loaded = run(native, game_dir, profile, temporary, "--load", str(save), "--match-ticks", "0")
+        if loaded[7] != saved[7]:
+            raise SystemExit(f"the units were saved in groups {saved[7]} and load in {loaded[7]}")
         if loaded != saved:
             raise SystemExit(
                 f"loaded world differs: saved tick {saved[0]} units {saved[1]} digest {saved[2]} "
@@ -505,7 +526,7 @@ def main():
         print(f"saveload check: tick {SAVE_TICK} digest {saved[2]} with {saved[1]} units "
               f"({saved[4]['BeCarried']} carried), {saved[3]} orders and features {saved[5][6]} "
               f"({saved[5][2]} animating) matches after load; resumed to tick {resumed[0]} with "
-              f"{resumed[1]} units and {resumed[3]} orders")
+              f"{resumed[1]} units and {resumed[3]} orders; groups 1 to 9 came back")
         for campaign, mission, carriers in CARRIED_MISSIONS:
             carried_save = Path(temporary) / "savegame" / f"carried{mission}.sav"
             carried = run(native, game_dir, profile, temporary, "--campaign", campaign,

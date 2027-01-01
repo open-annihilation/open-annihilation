@@ -187,6 +187,9 @@ struct PlayerScoreHooks {
 /// @param[in,out] game match whose clock, players and linked resources are restored
 /// @param[in,out] bank bank containing the score accounts
 /// @param hooks required record access and diplomacy calls
+/// A match without teams also marks each seat's second alliance row, which
+/// the save does not keep, from the seats' saved rows (an alliance counts only
+/// once returned).
 /// @quirk A resource level above one replaces the cap with the loaded level.
 void save_read_player_scores(
     KingdomsGame& game, oa::data::save_bank::Bank& bank, const PlayerScoreHooks& hooks

@@ -47,7 +47,6 @@
 #include "oa/ui/unit_counters.hpp"
 
 #include <algorithm>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -349,10 +348,7 @@ BrainMatchSources brain_sources(Setup& setup) {
 void set_squad_formation(void* owner, KingdomsPlayer* player, int32_t number, int32_t value) {
     if (!player || !player->squads)
         return;
-    auto& rows = match(owner).squads.at(player->index);
-    auto copy = std::bit_cast<sim::orders::FormationSlots>(rows);
-    sim::orders::sim_set_slot_watched(player, number, value, copy.data());
-    rows = std::bit_cast<squads::SquadTable>(copy);
+    squads::sim_set_squad_formation(player, number, value, match(owner).squads.at(player->index));
 }
 
 oa_ref32 start_orders(void* context, KingdomsPlayer& player) {

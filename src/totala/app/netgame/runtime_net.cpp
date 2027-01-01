@@ -6893,7 +6893,7 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
                 "the host's alliance change did not reach the joiner"
             );
             require(
-                joiner_play.net_->binding.match->allied(
+                joiner_play.net_->binding.match->declares_ally(
                     static_cast<uint8_t>(client_host_slot), joiner_local.index
                 ) == (allied != 0),
                 "the joiner's simulation did not follow the host's alliance"

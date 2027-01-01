@@ -49,6 +49,7 @@ src/audio shared
 src/totala/audio totala
 src/base/bytes shared
 src/base/float-precision shared
+src/base/card-copies shared
 src/base/fnv1a shared
 src/base/game-loop shared
 src/base/game-math shared
@@ -271,6 +272,7 @@ src/totala/sim/visibility-state totala
 src/totala/sim/weapon-execution totala
 src/totala/sim/world-environment totala
 src/ui/brain-picker shared
+src/ui/build-card shared
 src/totala/ui/campaign totala
 src/totala/ui/console totala
 src/ui/decoded shared

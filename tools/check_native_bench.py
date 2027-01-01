@@ -52,6 +52,8 @@ REVISION_1 = (
     "steering_projection_reuse,exact_indexed_searches,wide_strike_recruits,paced_cohort_targets,"
     "dispatch_cohort_retention,counterflow_queue_escape,idle_goal_skip,settled_units_block,"
     "nearest_ground_stops,straight_shared_routes,fitted_route_graph")
+# Revision 2's, the set a battle with Enhanced Mode on plays.
+REVISION_2 = REVISION_1 + ",metal_maker_auto_stop"
 # Feature lists the paused loop asks for, each written as revision 1 plus an
 # absolute list: capacity alone, local flow over shared routes, and Revision 1
 # without one of its features.
@@ -120,6 +122,10 @@ DEVICE = re.compile(
     r"vsync -?\d+ max_fps \d+ vram_mb \d+ turned_vram_mb \d+ unified [01] driver=\S+ "
     r"turned_driver=\S+ adapter=.+ turned_adapter=.+$")
 PATH_LINE = re.compile(r"^bench: PATH label=\S+ frames (\d+) turned (\d+) fallback (\d+)$")
+PRESENTED = re.compile(r"^bench: PRESENTED label=\S+ \S.*$")
+COPIED = re.compile(rf"^bench: COPIED upload_mb {NUMBER} readback_mb {NUMBER} a frame$")
+COMBAT = re.compile(r"^bench: COMBAT tick \d+ shots \d+\+\d+ damage \d+\+\d+ deaths \d+\+\d+ "
+                    r"births \d+\+\d+$")
 SEGMENT = re.compile(
     rf"^bench: SEGMENT (\d+) ticks (\d+) to (\d+) frames (\d+) fps {NUMBER} low1_fps {NUMBER} "
     rf"p50 {NUMBER} p99 {NUMBER}$")
@@ -963,11 +969,13 @@ def check_lines(result, timers, revision=0, features="-", requested_revision=0,
     # What drew the span, the frames the requested path did not draw and a
     # tour's segments are read on their own (check_path_lines).
     for tag, pattern in (("bench: DEVICE", DEVICE), ("bench: PATH", PATH_LINE),
-                         ("bench: SEGMENT", SEGMENT)):
+                         ("bench: SEGMENT", SEGMENT), ("bench: PRESENTED", PRESENTED),
+                         ("bench: COPIED", COPIED), ("bench: COMBAT", COMBAT)):
         if any(not pattern.fullmatch(line) for line in lines if line.startswith(tag + " ")):
             fail(result, f"a {tag.split()[1]} line does not read")
     lines = [line for line in lines
-             if not line.startswith(("bench: DEVICE ", "bench: PATH ", "bench: SEGMENT "))]
+             if not line.startswith(("bench: DEVICE ", "bench: PATH ", "bench: SEGMENT ",
+                                     "bench: PRESENTED ", "bench: COPIED ", "bench: COMBAT "))]
     original = lines
     lines = check_render_work_records(result, lines)
     lines = check_scene_work_records(result, lines)
@@ -1243,7 +1251,7 @@ def main():
                     r"warmup_frames 2 verified_frames 3$", selected.stdout, re.M):
                 fail(selected, "the Enhanced paused span did not finish")
             if chosen == "on":
-                check_initial(selected, 1, REVISION_1)
+                check_initial(selected, 2, REVISION_2)
             elif chosen == "revision":
                 check_initial(selected, 1, REVISION_1, 1, "-")
             else:

@@ -1518,6 +1518,7 @@ bool Runtime::render_live_match_surface() {
             if (pack_grade && stay_on_card)
                 ++turned_pack_forced_reads_;
             parts.gpu.keep_on_card = stay_on_card && !pack_grade;
+            parts.gpu.pool = inputs.pool;
             typename Parts::DepthCue depth_cue{};
             int drawn_blur = 0;
             int drawn_haze = 0;
@@ -1636,6 +1637,10 @@ bool Runtime::render_live_match_surface() {
             };
             order.before_draw = add_to_picture;
             order.refuse_markers_once = &live.marker_failure_once;
+            // A photo's focus is picked from the picture before, once this
+            // one's scene is built.
+            if (photo_mode() && photo_ != nullptr)
+                live.settle_picking();
             const auto made = live.draw_picture(parts, order, error);
             const bool built = made.built;
             const auto result = made.result;
@@ -1710,6 +1715,8 @@ bool Runtime::render_live_match_surface() {
                         // optional allocation failure. Ordinary later invalidation
                         // and recovery remain at the first real effect query.
                         live.initial_ground_queries_attempted = true;
+                        if (check != nullptr)
+                            live.settle_picking();
                         const uint64_t before =
                             check != nullptr ? ground_query_frame_digest(parts, live) : 0;
                         if (check != nullptr) {
@@ -2049,6 +2056,7 @@ void Runtime::live_scene_visibility(
         (row_left.size() != height || row_right.size() != height))
         return;
     const bool bounded = !row_left.empty();
+    live_renderer_->settle_picking();
     const auto& live = *live_renderer_;
     live.turned([&](const auto& parts) {
         if (parts.scene.texture_width == 0 || parts.scene.texture_height == 0)

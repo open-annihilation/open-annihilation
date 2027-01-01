@@ -239,7 +239,7 @@ opponent_facing(const oa::World& world, int32_t site_x, int32_t site_z) noexcept
         if (const auto* info = oa::world_player_info(&world, &player);
             info != nullptr && (info->options & OA_SETUP_OPTION_WATCHER) != 0)
             continue;
-        if (local.alliance[index] != 0)
+        if (oa::world_players_allied(&world, local_index, index))
             continue;
         const oa::Unit* unit = oa::world_unit(&world, player.first_unit);
         if (unit == nullptr || unit->movement == 0 || static_cast<int16_t>(unit->type_index) <= 0)

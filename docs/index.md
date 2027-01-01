@@ -4,8 +4,8 @@ Every document in the repository, by what you want to do.
 
 ## Installing and playing
 
-- [enhanced-mode.md](enhanced-mode.md): Enhanced Mode, Off or Revision 1:
-  what the revision changes, the skirmish setup's switch, how a battle
+- [enhanced-mode.md](enhanced-mode.md): Enhanced Mode, Off, Revision 1 or 2:
+  what each revision changes, the skirmish setup's switch, how a battle
   room decides, and what a save and a recording keep.
 
 - [README.md](../README.md): what Open Annihilation is, multiplayer and

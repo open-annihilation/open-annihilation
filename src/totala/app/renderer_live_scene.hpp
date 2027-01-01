@@ -614,6 +614,12 @@ struct PassList {
     uint64_t nanoseconds{};
     uint64_t materials_packed{};
     uint64_t texels_packed{};
+    uint32_t kept_faces_copied{}; ///< faces of kept bodies copied (KeptBody)
+    uint32_t kept_faces_cut{};    ///< lit faces cut into their rows
+    /// The runs of the list copied from kept bodies, and how many there were
+    /// when its draw began.
+    std::vector<renderer_live_gpu::CheckedVertices> checked{};
+    std::size_t draw_checked{};
 };
 
 /// The memory the passes after the terrain run in, kept by the scene so
@@ -659,6 +665,9 @@ struct PassLists {
     /// passes are joined and so pack them.
     std::vector<MaterialUse> used{};
     PassList models{};
+    /// The models after the first band's, by band of their draws, where the
+    /// drawing threads list them at once; joined to models in their order.
+    std::vector<PassList> model_bands{};
     /// Consecutive strategic-marker ranges listed independently when their
     /// ordinary white material is already persistent. No source pointer is kept.
     std::vector<PassList> marker_bands{};
@@ -730,8 +739,75 @@ struct FrameColours {
     uint64_t shade_source{}; ///< the digest of the palette and table they were made from
 };
 
+/// The lit faces of a model that stands still, cut along its light's rows as
+/// the last frames drew them: a building is thousands of triangles, and only
+/// the faces turned to the camera change with it.
+struct KeptBody {
+    /// A row of the light's table and where the face's texture in it lies.
+    struct Row {
+        uint8_t row{};
+        AtlasRect rect{};
+    };
+
+    struct Face {
+        bool faced{};       ///< its normal is known, and its first row
+        bool cut{};         ///< its triangles are
+        bool textured{};    ///< it shows a texture, in rows; else one colour
+        bool first_frame{}; ///< of a running texture
+        bool keyed{};       ///< its texture's image key is clear
+        std::array<float, 3> normal{};
+        uint32_t first_row{}, row_count{};       ///< in rows
+        uint32_t first_vertex{}, vertex_count{}; ///< in vertices
+        /// Its place among Scene::kept_vertices, once there.
+        std::size_t listed{renderer_live_gpu::CheckedVertices::sent};
+    };
+
+    struct Piece {
+        uint32_t object{};
+        uint8_t flags{};
+        uint32_t points{}; ///< how many
+        bool operator==(const Piece&) const = default;
+    };
+
+    // What the faces were cut from.
+    const void* model{};
+    std::weak_ptr<const void> owner{};
+    oa::present::scene::FixedPoint position{};
+    std::vector<Piece> pieces{};
+    std::vector<oa::present::scene::FixedPoint> points{};
+    uint64_t look{}; ///< the digest of the colours, the light and the rest
+
+    uint64_t frame{};           ///< the last frame that drew it (Scene::kept_body_frame)
+    bool stands{};              ///< as it was in the frame before
+    bool records{};             ///< faces are added to it
+    bool stale{};               ///< a texture has moved in the atlas: it starts again
+    std::size_t faces_listed{}; ///< vertices whose faces have a place (Face::listed)
+    float brightness{1};        ///< its vertices'
+    std::vector<Face> faces{};
+    std::vector<Row> rows{};
+    std::vector<renderer_live_gpu::Vertex> vertices{};
+};
+
+/// The vertices all kept bodies together hold before no more are added.
+inline constexpr std::size_t kept_body_vertex_limit = 786432;
+
 /// Presentation geometry and cached pixels; no simulation state is retained.
 struct Scene {
+    /// The bodies kept (KeptBody), by their model and place, and the frame's
+    /// draws' own, null for a draw that keeps none.
+    std::unordered_map<uint64_t, KeptBody> kept_bodies{};
+    std::vector<KeptBody*> kept_draws{};
+    uint64_t kept_body_frame{};
+    /// The faces' vertices, as the card keeps them
+    /// (renderer_live_gpu::KeptGround::kept): added to while they have room,
+    /// then begun again.
+    std::vector<renderer_live_gpu::Vertex> kept_vertices{};
+    uint64_t kept_vertices_revision{};
+    uint32_t kept_faces_copied{}; ///< faces copied in the last frame
+    uint32_t kept_faces_cut{};    ///< and lit faces cut anew
+    /// The runs of the frame's vertices copied from them
+    /// (renderer_live_gpu::KeptGround::checked).
+    std::vector<renderer_live_gpu::CheckedVertices> checked{};
     std::vector<renderer_live_gpu::Vertex> vertices{};
     std::vector<UnitRange> unit_ranges{};
     std::vector<uint8_t> texture_rgba{};
@@ -824,6 +900,11 @@ struct Scene {
     /// The most squares of ground a frame draws before it draws them from
     /// fewer height samples: lowered when a frame's triangles do not fit.
     uint64_t terrain_square_limit{400'000};
+    /// How much of a moving camera's margin its ground is drawn with: halved
+    /// when a frame's triangles do not fit with it, down to none, and doubled
+    /// again once a frame leaves room, so that a full view is not built twice
+    /// every frame.
+    float moving_margin_part{1};
     /// The atlas area the terrain of the last frame that halved its room
     /// fitted in, and the number of tiles that frame surveyed: a frame that
     /// surveys as many plans its terrain in that room from the start, so
@@ -885,6 +966,9 @@ struct Scene {
     /// The ground was drawn this frame, and its coordinates are still to be
     /// copied, from it or from what the foundations' plots leave of it.
     bool ground_points_due{};
+    /// The fog of each of the frame's sight cells, as a build begins
+    /// (renderer_live_sight::read_fog_cells).
+    std::vector<uint8_t> sight_fog{};
     /// What the last frame's ground was drawn from.
     GroundSource ground_source{};
     GroundTones ground_tones{}; ///< the art of the map's banks, for ground_source

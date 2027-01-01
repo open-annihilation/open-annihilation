@@ -373,9 +373,15 @@ void owned_attack_target_rechecks_liveness_and_alliances() {
     std::array<uint8_t, OA_PLAYER_COUNT> allies{};
     allies[computer_player] = allies[enemy_player] = 1;
     battle.fixture.match->configure_player_alliances(computer_player, allies);
+    // Allied one way, the target is still an enemy's unit.
+    CHECK(battle.read() == battle.target);
+    battle.fixture.match->configure_player_alliances(enemy_player, allies);
     CHECK(battle.read() == 0);
     allies[enemy_player] = 0;
     battle.fixture.match->configure_player_alliances(computer_player, allies);
+    allies[enemy_player] = 1;
+    allies[computer_player] = 0;
+    battle.fixture.match->configure_player_alliances(enemy_player, allies);
     CHECK(battle.read() == battle.target);
     const auto generation = battle.fixture.match->runtime_state(battle.target).instance_generation;
     kill(

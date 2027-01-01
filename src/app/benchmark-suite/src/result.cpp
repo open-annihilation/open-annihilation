@@ -259,6 +259,10 @@ std::string result_json(const Result& result) {
     out.string(kResultKind);
     out.key("suite");
     out.string(result.suite);
+    out.key("game");
+    out.string(game_name(result.game));
+    out.key("offscreen");
+    out.boolean(result.offscreen);
     out.key("check");
     out.boolean(result.check);
     out.key("runs");
@@ -312,6 +316,8 @@ std::string result_json(const Result& result) {
         out.string(scene.scene.name);
         out.key("kind");
         out.string(kind_name(scene.scene.kind));
+        out.key("renderer");
+        out.string(scene.scene.kind == SceneKind::ticks ? "none" : scene.scene.renderer);
         out.key("units");
         out.integer(scene.scene.units);
         out.key("rules");
@@ -396,6 +402,15 @@ bool read_result(std::string_view text, Result& result, std::string& error) {
     if (reader.text(*document, "kind") != kResultKind && problem.empty())
         problem = "the result is not a Benchmark Suite's";
     out.suite = reader.text(*document, "suite");
+    // A file from before Kingdoms had the suite names neither.
+    if (const auto* game = document->find("game"); game != nullptr && game->string() != nullptr) {
+        if (*game->string() == game_name(Game::kingdoms))
+            out.game = Game::kingdoms;
+        else if (*game->string() != game_name(Game::totala))
+            problem = "the result names a game this build does not know: " + *game->string();
+    }
+    if (const auto* offscreen = document->find("offscreen"); offscreen != nullptr)
+        out.offscreen = offscreen->boolean().value_or(false);
     out.check = reader.boolean(*document, "check");
     out.runs = static_cast<uint32_t>(reader.number(*document, "runs"));
     out.started = reader.text(*document, "started");
@@ -420,7 +435,7 @@ bool read_result(std::string_view text, Result& result, std::string& error) {
     }
     out.graphics = reader.texts(*document, "graphics");
     out.settings = reader.texts(*document, "settings");
-    const auto known = full_scenes();
+    const auto known = known_scenes(out.game);
     if (const auto* scenes = reader.member(*document, "scenes", json::JsonType::array))
         for (const json::Json& item : scenes->elements()) {
             if (item.type() != json::JsonType::object) {

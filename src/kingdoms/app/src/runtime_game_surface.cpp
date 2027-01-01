@@ -1847,6 +1847,7 @@ void OaScreens::Parts::apply_rows(
             auto& state = *runtime.battle->state;
             state.group_keys_centre = chosen.group_keys_centre;
             state.show_keys_on_buttons = chosen.show_keys_on_buttons;
+            state.build_cards = chosen.build_cards;
             state.double_click_selects = chosen.double_click_selects;
             state.hud_scaling = chosen.hud_scaling;
             state.window_edge = chosen.window_edge;

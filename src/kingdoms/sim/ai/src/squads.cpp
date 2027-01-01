@@ -158,6 +158,18 @@ sim_squad_field(const KingdomsPlayer* seat, int32_t index, const SquadTable& tab
     return table[index].formation;
 }
 
+void sim_set_squad_formation(
+    const KingdomsPlayer* seat, int32_t index, int32_t value, SquadTable& table
+) noexcept {
+    if (!has_squad(seat, index))
+        return;
+    auto& squad = table[index];
+    if (squad.formation != value) {
+        squad.dirty = 1;
+        squad.formation = value;
+    }
+}
+
 void sim_set_squad_mark(
     const KingdomsPlayer* seat, int32_t index, int32_t value, SquadTable& table
 ) noexcept {

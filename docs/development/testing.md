@@ -497,6 +497,9 @@ effects and each frame's conversion for the window in bands on spare cores,
 and plans the frame's units there before its draw list takes them
 ([job pool](../../src/platform/job-pool/README.md)):
 up to four threads, one on a machine of one or two logical processors.
+The same threads decode large archive files and build the movement maps while
+a battle loads, and a Kingdoms battle starts as many for its ground pictures
+and movement grids.
 `OA_DRAW_THREADS` (1 to 32) sets the count for every run of the game a test
 starts, and `--draw-threads N` for one run; every count plans the same draw
 lists and draws the same frames, which `native-draw-threads`,
@@ -988,6 +991,16 @@ for each standard hack it knows, off and on from the same seed, and compares
 the two by the unit trace, the match export, the log and the last picture.
 [Checking a hack in the running game](../mods/hack-checks.md) says how to run
 it alone, what a pass means and how to add a scene.
+
+`native-scenery-cover` (`tools/check_native_scenery_cover.py`) fights through
+trees, dragon's teeth and a wreck with Scenery Stops Every Shot, Metal Maker
+Auto Stop and Factory Standing Orders on, and captures a kbot lab that then
+builds a kbot. A recording must play back to the battle's features, units and
+stores. A save made between two shots must load and play on to the player's
+units and the features of the battle that was never saved; one made with a
+shot in flight loses that shot, as in 3.1c, and must end the same way each
+time it is loaded. Two programs then play the battle against each other over
+127.0.0.1 and must end with the same units, standing orders and features.
 
 ### The automation endpoint
 
@@ -2121,6 +2134,11 @@ in those three states at those three sizes in both looks
 `photo-panel-<scene>.png`.
 `native-photo-capture-full` also sends F9 and Enter in one batch and requires
 the photo to be the size of the window and to match the next frozen frame.
+`native-build-cards` (`--check-build-cards`) points at the commander's build
+pictures with Build cards off and on at 640x480 to 4K, and has a
+solar collector built in the time its card gives.
+`native-kingdoms-build-cards` points at the king's in a Kingdoms battle.
+
 `native-keys-overlay` (`--check-keys-overlay`) checks the keys overlay in
 a skirmish, then the overlays' places. It scrolls Accessibility until Move
 overlays and Overlay places are on screen: colour, speech and the focus
@@ -2535,7 +2553,7 @@ laid out afresh, the room's own controls moved into that strip where some
 mods' GUIs put them, the switch elsewhere, still meeting
 no control nor Mutators, and back in the strip once the controls return
 (run with `--mod-dir`, a mod's own room is checked the same way); its
-automation text "Enhanced Mode · Revision 1" or "Enhanced Mode · off" and
+automation text "Enhanced Mode · Revision 2" or "Enhanced Mode · off" and
 its lamp read from each frame (green at a revision, red Off, blinking while
 a machine keeps the switch from playing, dark while a launch locks it); a
 seated 3.1c Visitor and an Open Annihilation Visitor without a revision
@@ -2550,17 +2568,17 @@ other part of the layer; its automation text, lamp (red Off, green On) and
 card; a press, Return, Space, the pad's A and a finger turning Settings'
 Enhanced Mode and saving it; Tab after Previous Menu and Up from Commander;
 Settings showing the switch's choice both ways; and a skirmish started On
-recording Revision 1 and one started Off recording 3.1c's rules.
+recording Revision 2 and one started Off recording 3.1c's rules.
 `native-enhanced-skirmish-locked` runs it with `--enhanced-mode`: the
 switch grayed on the run's choice, its card and description saying "Set on
 the command line", nothing saved. Each writes
 `enhanced-skirmish-<state>-<w>x<h>.png`.
 `native-net-room-enhanced` (`tools/check_native_room_enhanced.py`) runs a
 host and two guests as three programs: whatever the guests' own settings,
-all three play Revision 1, START waits for every hash, and both guests'
-recordings carry Revision 1's sector; a guest started with
+all three play Revision 2, START waits for every hash, and both guests'
+recordings carry Revision 2's sector; a guest started with
 `--presence-without-enhanced-mode` turns the room Off with a line naming
-it, its leaving brings Revision 1 back with one line, and a match it sits
+it, its leaving brings Revision 2 back with one line, and a match it sits
 in plays Off. `ui-multiplayer-room-enhanced` tests the room's resolution
 and its lines without a game.
 `native-net-guest-mutators` (`tools/check_native_guest_mutators.py`) runs

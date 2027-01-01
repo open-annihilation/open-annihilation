@@ -47,6 +47,7 @@
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/job_pool.hpp"
 #include "oa/present/gpu_world/face_textures.hpp"
 #include "oa/present/scene/picture_use.hpp"
 #include "oa/sim/sprite_animation.hpp"
@@ -172,7 +173,45 @@ struct MatchPainter : present::model::IndexedLayers {
     /// for a map feature's.
     const MatchPalette* colours{};
     const MatchPalette* building{};
-    bool doubled{}; ///< the cached pieces are drawn at twice the size and halved
+    bool doubled{};    ///< the cached pieces are drawn at twice the size and halved
+    bool mesh_alone{}; ///< the card draws the body from its mesh, so no picture of it is made
+
+    /// Tells whether a layer is one of the body's two whose picture nothing shows.
+    bool unmade(const KingdomsModelLayer& layer) const {
+        return mesh_alone && (&layer == &scene.layers.object.first_surface ||
+                              &layer == &scene.layers.object.second_surface);
+    }
+
+    /// Refreshes one body layer through the steps below.
+    void layer(bool cached, int32_t detail) {
+        present::model::ui_hud_draw_overlay_layer(*this, scene.layers, cached, detail);
+    }
+
+    /// The body's steps over the picture it was painted into, left out where
+    /// none was.
+    void copy_depth() const {
+        if (!mesh_alone)
+            IndexedLayers::copy_depth();
+    }
+
+    void mask(const KingdomsModelLayer& target, uint8_t value) const {
+        if (!unmade(target))
+            IndexedLayers::mask(target, value);
+    }
+
+    void tint(const KingdomsModelLayer& target, uint8_t threshold) const {
+        if (!unmade(target))
+            IndexedLayers::tint(target, threshold);
+    }
+
+    void erase(const KingdomsModelLayer& target, uint8_t threshold) const {
+        if (!unmade(target))
+            IndexedLayers::erase(target, threshold);
+    }
+
+    [[nodiscard]] bool pack(const KingdomsModelLayer& target) const {
+        return !unmade(target) && IndexedLayers::pack(target);
+    }
 
     /// Returns what the frame's draws need of a unit a pack gives the model
     /// of, noted the first time one of its layers is reached.
@@ -448,9 +487,11 @@ struct MatchPainter : present::model::IndexedLayers {
             }
             return;
         }
+        const auto& object = scene.layers.object;
+        if (unmade(layer))
+            return;
         const auto first = display.world.layers.size();
         IndexedLayers::quad(layer, at, alpha);
-        const auto& object = scene.layers.object;
         if (!display.deferred() ||
             (&layer != &object.first_surface && &layer != &object.second_surface))
             return;
@@ -831,13 +872,18 @@ void draw_match_model(void* context, present::model::ModelView view) {
     }
     // The game's own picture of a unit a pack gives the model of is not
     // shown, so it is neither painted nor handed to the display. A pack
-    // turned off during the battle leaves that picture to be made again.
-    if (drawn)
+    // turned off during the battle leaves that picture to be made again. The
+    // card draws the game's own model from its mesh as well. A unit under
+    // construction keeps its picture, whose shape its glow takes.
+    painter.mesh_alone = !drawn && live && active.picture && active.card_alone &&
+                         software.recording && unit.build_remaining == 0;
+    const bool unpainted = drawn || painter.mesh_alone;
+    if (unpainted)
         scene.layers.paint = scene.layers.upload = false;
     else if (live && live->own_picture_skipped)
         object.refresh_layers = 1;
     if (live)
-        live->own_picture_skipped = drawn != nullptr;
+        live->own_picture_skipped = unpainted;
     model::ui_hud_draw_overlay_scene(painter, scene, active.pace->refresh);
     // A model with nothing of its body to show is in the frame too.
     painter.record();
@@ -1281,6 +1327,87 @@ void draw_shot_model(
     software.backend.set_color8(old_key);
 }
 
+oa_ref32* model_picture_slot(Setup& state, oa_ref32 link) noexcept {
+    KingdomsModelObject* model{};
+    size_t position{};
+    oa_ref32* gone = nullptr;
+    if (link >= flying_picture_base) {
+        state.gone_piece_picture = 0;
+        gone = &state.gone_piece_picture;
+        auto& storage = *state.world_effects.manager;
+        for (const auto block : storage.pool.slots) {
+            if (!block)
+                continue;
+            const auto offset =
+                block + static_cast<oa_ref32>(offsetof(sim::script::calls::FlyingBlock, machine));
+            position = link - flying_picture_base - offset;
+            if (position < sizeof(KingdomsModelObject)) {
+                model = &storage.flying_block(storage.cache_base + offset).machine;
+                break;
+            }
+        }
+        if (!model)
+            return gone;
+    } else {
+        const auto slot = (link - 1) / sizeof(KingdomsModelObject);
+        position = (link - 1) % sizeof(KingdomsModelObject);
+        if (slot >= state.models.size() || !state.models[slot].state)
+            return nullptr;
+        model = &state.models[slot].state->object;
+    }
+    auto& object = *model;
+    for (auto* layer :
+         {&object.first_surface, &object.second_surface, &object.shadow, &object.build_shimmer}) {
+        const auto offset = reinterpret_cast<const uint8_t*>(&layer->picture) -
+                            reinterpret_cast<const uint8_t*>(&object);
+        if (position == static_cast<size_t>(offset))
+            return &layer->picture;
+    }
+    return gone;
+}
+
+namespace {
+
+/// Poses the units a picture is about to draw, several at once. Each ends as
+/// drawing it alone would leave it: a model's pose comes from its own unit and
+/// pieces only.
+void pose_units(void* context, std::span<const KingdomsUnit* const> units) {
+    // Fewer units are posed sooner than threads wake.
+    constexpr std::size_t enough = 16;
+    constexpr uint32_t most_threads = 8;
+    constexpr std::size_t band_units = 4;
+    auto& setup = display_match(context);
+    if (units.size() < enough)
+        return;
+    auto& posing = setup.posing;
+    posing.clear();
+    for (const auto* unit : units)
+        (void)present::model::visit_posed_units(
+            setup.scene, *unit, &posing, [](void* owner, const KingdomsUnit& posed) {
+                static_cast<std::vector<const KingdomsUnit*>*>(owner)->push_back(&posed);
+            }
+        );
+    // A row with more units than it holds lists some twice.
+    std::ranges::sort(posing);
+    const auto repeated = std::ranges::unique(posing);
+    posing.erase(repeated.begin(), repeated.end());
+    if (!setup.pose_pool)
+        setup.pose_pool = std::make_unique<oa::platform::job_pool::Pool>(
+            std::min(battle_threads(), most_threads)
+        );
+    const auto bands = static_cast<uint32_t>((posing.size() + band_units - 1) / band_units);
+    oa::platform::job_pool::run_bands(setup.pose_pool.get(), bands, [&](uint32_t band) {
+        const auto first = band * band_units;
+        const auto last = std::min(first + band_units, posing.size());
+        for (auto i = first; i < last; ++i) {
+            auto model = setup.scene.model(setup.scene.context, posing[i]->script_machine);
+            present::model::render_build_object_rotation(model.state, *posing[i], model.geometry);
+        }
+    });
+}
+
+} // namespace
+
 void bind_model_scene(Setup& setup) {
     namespace model = present::model;
     auto& scene = setup.scene;
@@ -1289,44 +1416,7 @@ void bind_model_scene(Setup& setup) {
     auto& cache = setup.active_types.pictures.memory;
     cache.context = &setup;
     cache.resolve_slot = [](void* context, oa_ref32 link) noexcept -> oa_ref32* {
-        auto& state = match(context);
-        KingdomsModelObject* model{};
-        size_t position{};
-        if (link >= flying_picture_base) {
-            auto& storage = *state.world_effects.manager;
-            for (const auto block : storage.pool.slots) {
-                if (!block)
-                    continue;
-                const auto offset =
-                    block +
-                    static_cast<oa_ref32>(offsetof(sim::script::calls::FlyingBlock, machine));
-                position = link - flying_picture_base - offset;
-                if (position < sizeof(KingdomsModelObject)) {
-                    model = &storage.flying_block(storage.cache_base + offset).machine;
-                    break;
-                }
-            }
-            if (!model)
-                return nullptr;
-        } else {
-            const auto slot = (link - 1) / sizeof(KingdomsModelObject);
-            position = (link - 1) % sizeof(KingdomsModelObject);
-            if (slot >= state.models.size() || !state.models[slot].state)
-                return nullptr;
-            model = &state.models[slot].state->object;
-        }
-        auto& object = *model;
-        for (auto* layer :
-             {&object.first_surface,
-              &object.second_surface,
-              &object.shadow,
-              &object.build_shimmer}) {
-            const auto offset = reinterpret_cast<const uint8_t*>(&layer->picture) -
-                                reinterpret_cast<const uint8_t*>(&object);
-            if (position == static_cast<size_t>(offset))
-                return &layer->picture;
-        }
-        return nullptr;
+        return model_picture_slot(match(context), link);
     };
     scene.unit = [](void* owner, oa_ref32 ref) -> const KingdomsUnit& {
         return *match(owner).pieces.hooks.unit_for_ref(owner, ref);
@@ -1383,6 +1473,8 @@ void bind_model_scene(Setup& setup) {
     setup.battle.hooks.model = [](void* context, KingdomsUnit& unit) {
         display_unit(display_match(context), unit);
     };
+    if (battle_threads() > 1)
+        setup.battle.hooks.pose = pose_units;
 }
 
 void draw_feature(void* context, sim::map::MapPlot& plot, int32_t x, int32_t z) {

@@ -5173,6 +5173,14 @@
 	it=Ripeti fabbrica;
 	}
 
+[Factory Standing Orders]
+	{
+	de=Grundbefehle der Fabriken;
+	fr=Ordres permanents des usines;
+	es=Órdenes permanentes de las fábricas;
+	it=Ordini permanenti delle fabbriche;
+	}
+
 [Holds a factory's production]
 	{
 	de=Hält die Produktion einer Fabrik an;
@@ -8805,6 +8813,14 @@
 	it=Potenziamento degli estrattori di metallo;
 	}
 
+[Metal Maker Auto Stop]
+	{
+	de=Automatischer Stopp der Metallerzeuger;
+	fr=Arrêt automatique des producteurs de métal;
+	es=Parada automática de los creadores de metal;
+	it=Arresto automatico dei produttori di metallo;
+	}
+
 [Mex snap radius]
 	{
 	de=Einrastradius für Metallextraktoren;
@@ -11995,6 +12011,14 @@
 	fr=Dispersion;
 	es=Dispersión;
 	it=Dispersione;
+	}
+
+[Scenery Stops Every Shot]
+	{
+	de=Landschaft stoppt jeden Schuss;
+	fr=Le décor arrête tous les tirs;
+	es=El escenario detiene todo disparo;
+	it=Lo scenario ferma ogni colpo;
 	}
 
 [Scheme]
@@ -20635,6 +20659,54 @@
 	fr=Comme dans le jeu;
 	es=Como en el juego;
 	it=Come nel gioco;
+	}
+
+[Build cards]
+	{
+	de=Baukarten;
+	fr=Fiches de construction;
+	es=Fichas de construcción;
+	it=Schede di costruzione;
+	}
+
+[Builds units]
+	{
+	de=Baut Einheiten;
+	fr=Construit des unités;
+	es=Construye unidades;
+	it=Costruisce unità;
+	}
+
+[Carries units]
+	{
+	de=Befördert Einheiten;
+	fr=Transporte des unités;
+	es=Transporta unidades;
+	it=Trasporta unità;
+	}
+
+[Produces mana]
+	{
+	de=Erzeugt Mana;
+	fr=Produit du mana;
+	es=Produce maná;
+	it=Produce mana;
+	}
+
+[Build time]
+	{
+	de=Bauzeit;
+	fr=Durée de construction;
+	es=Tiempo de construcción;
+	it=Tempo di costruzione;
+	}
+
+[Each unit's use, cost and build time.]
+	{
+	de=Zweck, Kosten und Bauzeit der Einheit.;
+	fr=Rôle, coût et durée de chaque unité.;
+	es=Uso, coste y tiempo de cada unidad.;
+	it=Uso, costo e tempo di ogni unità.;
 	}
 
 [Show keys on buttons]

@@ -116,6 +116,9 @@ void IndexedLayers::copy_shimmer() const {
 }
 
 void IndexedLayers::shimmer(const KingdomsModelLayer& target, uint32_t tick) const {
+    // A unit being built has no picture while none of its body is shown yet.
+    if (!target.picture)
+        return;
     const auto image = picture(target);
     render_build_shimmer(cache.record, &image, tick, pose.pixels);
 }
@@ -142,6 +145,8 @@ bool IndexedLayers::pack(const KingdomsModelLayer& target) const {
 }
 
 void IndexedLayers::bind(KingdomsModelLayer& target, oa_ref32 palette, bool packed) const {
+    if (!target.picture)
+        return;
     if (!upload)
         not_implemented("model layer upload");
     upload(context, target, palette, packed);

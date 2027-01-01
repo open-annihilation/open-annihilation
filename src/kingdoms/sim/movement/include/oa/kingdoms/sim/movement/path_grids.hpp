@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/base/threads/parts.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/data/defs_movement.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
@@ -122,6 +123,13 @@ struct PathGridHooks {
 
     /// Refreshes one live class from the shoreline samples. Must be set.
     void (*refresh_move_class)(void* context, data::defs_movement::MovementClass* move_class){};
+
+    /// Runs the grids' build, a part for each live class; empty hooks build
+    /// them in order on the calling thread. When set, every grid is allocated
+    /// first, in order, and then fill_path_grid and refresh_move_class are
+    /// called for different classes at the same time, so each may write only
+    /// what belongs to its class.
+    base::threads::PartsHooks parts{};
 };
 
 /// A shoreline-sample list. The owner provides the storage, and `count` is how

@@ -377,6 +377,8 @@ bool select_types(
         using enum defs::BehaviorKind;
         auto& state = match(owner);
         const auto kind = state.walk_state.spell_kind(behavior);
+        if (unit.seat_byte < state.shots_fired.size())
+            ++state.shots_fired[unit.seat_byte];
         if (kind == melee)
             return sim::combat::sim_launch_melee_shot(shot, unit, slot, state.announcements);
         const auto* definition = unit_definition(owner, unit);

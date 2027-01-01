@@ -10,6 +10,7 @@
 // result with any number of threads. A pool of one thread starts none and
 // runs the bands in order on the calling thread.
 
+#include "oa/base/threads/parts.hpp"
 #include "oa/platform/lock.hpp"
 
 #include <atomic>
@@ -138,5 +139,13 @@ void run_bands(Pool* pool, uint32_t bands, Band&& band) {
         const_cast<void*>(static_cast<const void*>(std::addressof(band)))
     );
 }
+
+/// Returns the hooks through which a layer below the platform runs a job's
+/// parts on a pool.
+///
+/// @param pool the pool, which outlives the hooks' use; null for none
+/// @return hooks that run the parts on the pool, or empty hooks, which keep
+///         them on the calling thread, without a pool or for one of one thread
+[[nodiscard]] base::threads::PartsHooks parts_hooks(Pool* pool) noexcept;
 
 } // namespace oa::platform::job_pool

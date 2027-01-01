@@ -1252,7 +1252,8 @@ std::string PictureCache::draw_label(
     int32_t y,
     int32_t slot,
     const char* text,
-    int32_t limit
+    int32_t limit,
+    const uint8_t (*colour)[3]
 ) {
     Drawing drawing(store, frame, *parts);
     if (slot == -1) {
@@ -1261,7 +1262,11 @@ std::string PictureCache::draw_label(
             return parts->problem;
         fonts::text_set_active_font(parts->handler, face);
     }
+    if (colour != nullptr)
+        parts->letters =
+            palette::EntryColour{kLetterEntry, (*colour)[0], (*colour)[1], (*colour)[2]};
     fonts::draw_text(parts->handler, parts->host, x, y, slot, text, limit);
+    parts->letters.reset();
     return parts->problem;
 }
 

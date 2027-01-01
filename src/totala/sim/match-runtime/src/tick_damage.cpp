@@ -411,13 +411,31 @@ void Match::transfer_unit(uint16_t unit, uint8_t new_owner, const TransferredUni
     hand_over(unit, new_owner, carried, rules().sharing.keep_unit_states.enabled);
 }
 
+namespace {
+
+/// @return true for a building that builds units: a factory
+bool factory(const oa::World& world, const oa::Unit& unit) noexcept {
+    const auto* def = oa::world_unit_def_of(&world, &unit);
+    return def != nullptr && (def->flags & OA_UNIT_DEF_FLAG_BUILDER) != 0 &&
+           (unit.flags & OA_UNIT_FLAG_BUILDING) != 0;
+}
+
+} // namespace
+
 void Match::hand_over(
     uint16_t unit, uint8_t new_owner, const TransferredUnit* carried, bool keep_settings
 ) {
     auto& original = slots_.at(unit);
     if (!original.unit || new_owner >= simulation_.players.size())
         return;
-    // Read before the captured event or the copy can change the record.
+    // Read before the captured event or the copy can change the record. A
+    // metal maker that rests, here or on its owner's machine, is switched on,
+    // and is handed over as such.
+    const auto states_before_handover = static_cast<uint8_t>(
+        metal_maker_resting(unit)
+            ? (original.record.state_flags & ~OA_UNIT_STATE_RESTING) | OA_UNIT_STATE_ACTIVE
+            : original.record.state_flags
+    );
     const uint8_t from = original.record.owner_index;
     auto& receiver = simulation_.players[new_owner];
     if (original.unit->owner == &receiver)
@@ -437,9 +455,8 @@ void Match::hand_over(
     if (keep_settings && carried != nullptr)
         settings = carried->settings;
     else if (keep_settings)
-        settings = UnitSettings{
-            original.unit->flags & unit_settings_order_mask, original.record.state_flags
-        };
+        settings =
+            UnitSettings{original.unit->flags & unit_settings_order_mask, states_before_handover};
     if (settings && !standing_orders_valid(settings->orders))
         settings.reset();
     if (simulated_here && receiver.status == OA_PLAYER_STATUS_MIRRORED) {
@@ -471,10 +488,10 @@ void Match::hand_over(
     if (!copy || !copy->unit)
         return;
     // The copy drops the standing move and fire orders it was created with, unless it keeps
-    // the old unit's settings.
+    // the old unit's settings, or is a factory that hands its own on to what it builds.
     if (settings)
         copy->unit->flags = (copy->unit->flags & ~unit_settings_order_mask) | settings->orders;
-    else
+    else if (!rules().orders.factory_standing_orders.enabled || !factory(state(), copy->record))
         copy->unit->flags &= ~(OA_UNIT_FLAG_MOVE_ORDER_MASK | OA_UNIT_FLAG_FIRE_ORDER_MASK);
     emit_event<&EventHooks::unit_given>(state(), unit, copy->unit_index, from, new_owner);
     if (carried != nullptr) {
@@ -498,7 +515,7 @@ void Match::hand_over(
                 copy->record.weapons[i].stockpile = original.record.weapons[i].stockpile;
         TickHost(*this).scaled_damage(nullptr, original, lethal_damage, captured);
     }
-    const uint8_t state = settings ? settings->state_flags : original.record.state_flags;
+    const uint8_t state = settings ? settings->state_flags : states_before_handover;
     set_activation(*copy, state, true);
     set_activation(*copy, static_cast<uint8_t>(~state), false);
 }

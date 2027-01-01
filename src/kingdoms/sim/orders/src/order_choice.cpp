@@ -4,6 +4,7 @@
 // Choosing the order script for a command.
 
 #include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/base/game_math/wrap.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/sim/sight.hpp"
@@ -285,7 +286,7 @@ void classify(State& state, uint32_t code) {
     const bool open = mine.occupied == 0 || mine.status != k_status_computer ||
                       code == k_guard_command || code == k_repair_command;
     const bool allied =
-        mine.allied[theirs.index] != 0 && mine.units_live != 0 && theirs.units_live != 0;
+        seat_counts_ally(mine, theirs.index) && mine.units_live != 0 && theirs.units_live != 0;
     if (open && allied)
         state.friendly = true;
     else

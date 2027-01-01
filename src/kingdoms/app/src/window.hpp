@@ -424,6 +424,9 @@ class Window {
     /// @param into the surface it was given
     void stop_copying(const oa::ui::frontend_renderer::Surface* into);
 
+    /// @return whether the window has the keyboard; true without a window
+    [[nodiscard]] bool has_keyboard() const noexcept;
+
     /// Returns how long the last present waited for the frame to be due.
     ///
     /// @return nanoseconds; 0 for a frame that was late

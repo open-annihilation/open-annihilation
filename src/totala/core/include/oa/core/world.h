@@ -519,6 +519,23 @@ inline const PlayerSetupInfo* world_player_info(const World* world, const Player
 inline const MapPlot* world_plot(const World* world, int32_t x, int32_t z) {
     return world_plot(const_cast<World*>(world), x, z);
 }
+
+/// Tells whether two players count as allies: each has allied the other.
+///
+/// A player who allies another without being allied back stays that other
+/// player's enemy, for orders, targets and return fire alike, on both sides.
+/// The alliance rows themselves keep what each player declared.
+///
+/// @param world World holding the game state
+/// @param first player index, 0..OA_PLAYER_COUNT-1
+/// @param second player index, 0..OA_PLAYER_COUNT-1
+/// @return true when each player's alliance row names the other; false for
+///         an index outside the ten player slots
+inline bool world_players_allied(const World* world, uint32_t first, uint32_t second) {
+    const Player* a = world_player(world, first);
+    const Player* b = world_player(world, second);
+    return a != nullptr && b != nullptr && a->alliance[second] != 0 && b->alliance[first] != 0;
+}
 } // namespace oa
 #endif
 

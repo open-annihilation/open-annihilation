@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/core.hpp"
 
+#include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/sim/health.hpp"
 #include "oa/kingdoms/sim/map/areas.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
@@ -396,7 +397,7 @@ uint32_t sim_local_has_no_enemy(const KingdomsGame& game) noexcept {
     for (int seat = 0; seat < seat_count; ++seat) {
         if (static_cast<uint8_t>(seat) == game.local_seat)
             continue;
-        if (local.allied[seat] != 0)
+        if (seat_counts_ally(local, static_cast<uint32_t>(seat)))
             continue;
         // Nobody has to beat the seat of the units no player owns.
         if (game.players[seat].occupied != 0 && game.players[seat].units_live == 0)
@@ -437,7 +438,7 @@ sim_no_active_enemy_after_warmup(const KingdomsGame& game, const SeatInfoHooks& 
             return 0;
         if (player.unit_limit == 0)
             continue;
-        if (local.allied[seat] == 0)
+        if (!seat_counts_ally(local, static_cast<uint32_t>(seat)))
             return 0;
     }
     return 1;
