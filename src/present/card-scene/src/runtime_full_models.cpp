@@ -2492,15 +2492,15 @@ struct ModelStage::Impl {
     /// (most_strip_frame_vertices, most_strip_frame_indices) once it holds so
     /// much more.
     ///
-    /// @param frame the frame
+    /// @param drawn the frame
     /// @param vertices the vertices it is to take yet
     /// @param indices the indices
     /// @return true when it has
     [[nodiscard]] bool budget_spent(
-        const card::CardFrame& frame, size_t vertices = 0, size_t indices = 0
+        const card::CardFrame& drawn, size_t vertices = 0, size_t indices = 0
     ) const noexcept {
-        return frame.vertices.size() + unseen_vertices + vertices >= most_strip_frame_vertices ||
-               frame.indices.size() + unseen_indices + indices >= most_strip_frame_indices;
+        return drawn.vertices.size() + unseen_vertices + vertices >= most_strip_frame_vertices ||
+               drawn.indices.size() + unseen_indices + indices >= most_strip_frame_indices;
     }
 
     /// The places in the list's models of the draws prepare_draws gathers.

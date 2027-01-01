@@ -729,13 +729,13 @@ void verify_part(
     std::vector<std::string> listed = map_pack::listed_files(read);
     const std::vector<std::string> pictures = map_pack::listed_pictures(read);
     listed.insert(listed.end(), pictures.begin(), pictures.end());
-    for (const std::string& path : listed)
+    for (const std::string& file : listed)
         if (std::none_of(
                 directory.entries.begin(),
                 directory.entries.end(),
-                [&path](const zip::StreamEntry& entry) { return entry.name == path; }
+                [&file](const zip::StreamEntry& entry) { return entry.name == file; }
             ))
-            throw Failure("the package is missing " + path);
+            throw Failure("the package is missing " + file);
 }
 
 /// Describes one map: its name, its file count and what it needs from the game.

@@ -1177,19 +1177,20 @@ void guards_forget_dead_attackers() {
         auto& guarded = f.spawn(0, tank_type, 140, 130);
         auto& enemy = f.spawn(1, tank_type, 200, 100);
         const auto place = enemy.unit_index;
+        const uint32_t remembered = rule ? 0U : place;
         guarded.record.last_attacker_id = place;
         guarded.record.last_attacker_owner = 1;
         enemy.record.last_attacker_id = place;
         auto& follow = f.match->issue_guard(guard.unit_index, guarded.unit_index, false);
         CHECK(step(*f.match, guard, follow) == 1);
         f.match->teardown_dead_unit(enemy, {runtime::DeathKind::weapon, 0, 0});
-        CHECK(guarded.record.last_attacker_id == (rule ? 0 : place));
+        CHECK(guarded.record.last_attacker_id == remembered);
         // Its last shot lands after it: the hit counts, the place is not remembered.
         const auto health = guarded.unit->health;
         f.match->apply_damage_event(guarded, &enemy, 1, weapon_hit, 0);
         CHECK(guarded.unit->health == health - 1);
-        CHECK(guarded.record.last_attacker_id == (rule ? 0 : place));
-        CHECK(enemy.record.last_attacker_id == (rule ? 0 : place));
+        CHECK(guarded.record.last_attacker_id == remembered);
+        CHECK(enemy.record.last_attacker_id == remembered);
         CHECK(guarded.record.last_attacker_owner == 1);
         // With no attacker remembered the notice stays.
         if (rule) {

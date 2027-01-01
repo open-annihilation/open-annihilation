@@ -3,6 +3,7 @@
 
 #include "oa/app/build_menu_pages.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/data/defs/files.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/ui/gui_layout.hpp"
@@ -54,7 +55,7 @@ struct HeldFile {
             return true;
         release();
         files = &from;
-        std::strncpy(path, name, sizeof path - 1);
+        oa::base::text::copy_terminated(path, name);
         bool archived = false;
         if (from.read(from.context, name, &data, &size, &archived) && data != nullptr && size != 0)
             return true;

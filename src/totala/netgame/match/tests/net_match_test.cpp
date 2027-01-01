@@ -4013,7 +4013,7 @@ void integrity_report_request_is_answered() {
     oa::base::text::copy_terminated(b.match->recorder.archive.name, "Mod.gp3");
     b.match->recorder.archive.crc = 0x1234abcd;
     b.chats.clear();
-    for (const uint8_t kind : {4, 4, 7}) {
+    for (const uint8_t kind : {uint8_t{4}, uint8_t{4}, uint8_t{7}}) {
         request[5] = kind;
         deliver_bytes(a, b, kA, request);
     }

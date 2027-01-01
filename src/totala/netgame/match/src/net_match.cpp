@@ -928,10 +928,12 @@ int32_t chat_broadcast_targets(World* world, uint32_t (&ids)[OA_PLAYER_COUNT]) {
             return is_remote(p) && p.reject_reason == 0 && p.machine_group != 0 &&
                    p.machine_group == seat->machine_group && !computer_player(world, p);
         });
+        if (person == std::ranges::end(world->game.players))
+            continue;
         // A person who is listed already has a copy of their own.
-        if (person != std::ranges::end(world->game.players) &&
-            std::ranges::find(targets, person->player_id) == targets.end())
-            id = person->player_id;
+        const uint32_t person_id = person->player_id;
+        if (std::ranges::find(targets, person_id) == targets.end())
+            id = person_id;
     }
     return count;
 }

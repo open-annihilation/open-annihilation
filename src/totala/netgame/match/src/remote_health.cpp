@@ -27,10 +27,10 @@ constexpr uint32_t smoke_percent = 66;
 
 int32_t most_health(const World& world, const Unit& unit) {
     const auto* def = world_unit_def_of(&world, &unit);
-    return def == nullptr ? 0
-                          : static_cast<int32_t>(
-                                std::min(def->max_damage, static_cast<uint32_t>(health_limit))
-                            );
+    if (def == nullptr)
+        return 0;
+    const uint32_t most = def->max_damage;
+    return static_cast<int32_t>(std::min(most, static_cast<uint32_t>(health_limit)));
 }
 
 /// Returns a unit that can be shown: created, not dying, and live or being built.

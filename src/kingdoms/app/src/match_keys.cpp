@@ -829,11 +829,12 @@ void BattleKeys::mark_kept() {
                 row.kept = row.kept || (held.step == input::Step::game && held.chord == row.chord);
     }
     for (auto& row : rows_)
-        if (row.capital)
-            row.kept =
-                std::ranges::any_of(rows_, [small = small_letter(row.chord)](const auto& one) {
-                    return one.chord == small && one.kept;
-                });
+        if (row.capital) {
+            const auto small = small_letter(row.chord);
+            row.kept = small && std::ranges::any_of(rows_, [&](const TableRow& one) {
+                           return one.chord == *small && one.kept;
+                       });
+        }
 }
 
 void BattleKeys::watch_rows(input::ResolverFacts& facts) {

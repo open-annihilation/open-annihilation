@@ -553,7 +553,8 @@ add_library(oa-app-build-menus src/totala/app/build_menu_pages.cpp)
 add_library(oa::app::build_menus ALIAS oa-app-build-menus)
 target_include_directories(oa-app-build-menus PUBLIC src/totala/app/include)
 target_compile_features(oa-app-build-menus PUBLIC cxx_std_20)
-target_link_libraries(oa-app-build-menus PUBLIC oa-data-defs oa-ui-gui-layout oa-ui-hud)
+target_link_libraries(oa-app-build-menus PUBLIC oa-data-defs oa-ui-gui-layout oa-ui-hud
+  PRIVATE oa-base-text)
 if(BUILD_TESTING)
   oa_add_module_test(app-build-menus src/totala/app/build_menu_pages_test.cpp
     PRIVATE oa-app-build-menus oa-base-text oa-test-support)

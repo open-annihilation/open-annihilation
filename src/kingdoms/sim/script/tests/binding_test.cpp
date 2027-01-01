@@ -243,10 +243,10 @@ struct Placement {
         std::memcpy(def.unitname, row.name, std::strlen(row.name) + 1);
         def.model = row.def_model;
         if (row.def_image.buffer == bind_image) {
-            auto loaded = program::cob_load_script_blob(file);
-            OA_CHECK(loaded.ok());
-            if (loaded.ok())
-                images[row.def_id] = std::move(*loaded.value);
+            auto script = program::cob_load_script_blob(file);
+            OA_CHECK(script.ok());
+            if (script.ok())
+                images[row.def_id] = std::move(*script.value);
             def.script = row.def_id + 1u;
         }
         object.draw_count = row.object_draws;

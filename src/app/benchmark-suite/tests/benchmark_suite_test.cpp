@@ -435,10 +435,12 @@ void armies_stand_face_to_face() {
             placed[formation.player] += formation.count;
             for (uint32_t index = 0; index < formation.count; ++index) {
                 const auto point = oa::app::formation_point(formation, index);
-                const int32_t east = formation.player == 0 ? point[0] - middle : middle - point[0];
+                const auto across = static_cast<int32_t>(point[0]);
+                const auto down = static_cast<int32_t>(point[1]);
+                const int32_t east = formation.player == 0 ? across - middle : middle - across;
                 OA_CHECK(east > 0);
                 nearest[formation.player] = std::min(nearest[formation.player], east);
-                OA_CHECK(points.insert({point[0], point[1]}).second);
+                OA_CHECK(points.insert({across, down}).second);
             }
         }
         OA_CHECK(placed[0] == units / 2 - 1 && placed[1] == units / 2 - 1);
