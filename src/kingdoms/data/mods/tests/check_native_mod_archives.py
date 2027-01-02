@@ -290,7 +290,7 @@ def main():
             beside = root / "install"
             beside.mkdir()
             for path in install.iterdir():
-                (beside / path.name).symlink_to(path)
+                native_offline.bring_in(path, beside / path.name)
             (beside / "zz unit data.hpi").write_bytes(
                 write_v2("units/ARAKING.fbi", changed, STAMP)
             )
