@@ -91,6 +91,11 @@ namespace {
 
 int failures = 0;
 
+/// How many tests share the offsets of the two checks that go down a whole
+/// page and lay it out again for every move of the pointer. Each runs as
+/// `--sweep N`, N from 1 (CMakeLists.txt).
+constexpr int32_t sweep_parts = 8;
+
 void check(bool condition, const char* expression, const char* file, int line) {
     if (condition)
         return;
@@ -3894,6 +3899,22 @@ constexpr int32_t fog_of_war_in_view = 1083;
 /// with their hints.
 constexpr int32_t zoomed_out_units_in_view = 662;
 
+/// Every part of Graphics apart and in its place every 18 pixels down the
+/// scroll under every lock: each row is taller than the step, so it is
+/// checked at several offsets.
+///
+/// @param part which share of the offsets to check, from 0 to sweep_parts - 1
+void the_graphics_page_keeps_its_parts_apart(int32_t part) {
+    settings::EngineSettings rendered{};
+    rendered.zoomed_out_units = settings::ZoomedOutUnits::rendered;
+    constexpr int32_t step = 18;
+    for (const auto& locks : lock_states()) {
+        settings::Dialog locked = graphics_page(rendered, locks);
+        for (int32_t scroll = part * step; scroll <= 1372; scroll += sweep_parts * step)
+            check_dialog_layout_at(locked, scroll);
+    }
+}
+
 void the_graphics_page_scrolls_its_rows() {
     settings::EngineSettings rendered{};
     rendered.zoomed_out_units = settings::ZoomedOutUnits::rendered;
@@ -4072,15 +4093,6 @@ void the_graphics_page_scrolls_its_rows() {
         CHECK(settings::dialog_key(keys, DialogKey::back_tab) == DialogAction::redraw);
         CHECK(keys.focused == control);
         CHECK(graphics_scroll(keys) == expected);
-    }
-
-    // Every part apart and in its place every 18 pixels down the scroll, the
-    // end included, under every lock: each row is taller than the step, so
-    // it is checked at several offsets.
-    for (const auto& locks : lock_states()) {
-        settings::Dialog locked = graphics_page(rendered, locks);
-        for (int32_t scroll = 0; scroll <= 1372; scroll += 18)
-            check_dialog_layout_at(locked, scroll);
     }
 
     // User Interface holds the rows that left Graphics, the Interface and
@@ -6766,18 +6778,12 @@ everything_open(oa::ui::kit::SizeClass size_class = oa::ui::kit::SizeClass::comp
     return dialog;
 }
 
-void the_open_list_keeps_its_parts_apart() {
+void the_open_list_keeps_its_rows_in_their_columns() {
     for (const auto size_class :
          {oa::ui::kit::SizeClass::compact, oa::ui::kit::SizeClass::regular}) {
-        settings::Dialog dialog = everything_open(size_class);
+        const settings::Dialog dialog = everything_open(size_class);
         const geometry::Sizes& sized = geometry::sizes_of(dialog);
         const auto open = geometry::open_rows(dialog);
-        const renderer::SourceRect face{
-            geometry::edge,
-            geometry::edge,
-            sized.dialog_width - 2 * geometry::edge,
-            sized.dialog_height - 2 * geometry::edge,
-        };
         // Every row in the section's columns; a control's focus outline
         // clear of the scroll bar.
         for (const auto& row : open.list.rows) {
@@ -6791,10 +6797,29 @@ void the_open_list_keeps_its_parts_apart() {
             if (row.kind == geometry::ListRowKind::slider)
                 CHECK(row.stops >= 1 && row.stop >= 0 && row.stop < row.stops);
         }
-        // At offsets through the whole list: every part inside the dialog
-        // and apart, every part over the list's view wholly in it, and each
-        // listed control pressed where it is drawn.
-        for (int32_t scroll = 0; scroll <= open.limit + 300; scroll += 300) {
+    }
+}
+
+/// At offsets through the whole list: every part inside the dialog and apart,
+/// every part over the list's view wholly in it, and each listed control
+/// pressed where it is drawn.
+///
+/// @param part which share of the offsets to check, from 0 to sweep_parts - 1
+void the_open_list_keeps_its_parts_apart(int32_t part) {
+    for (const auto size_class :
+         {oa::ui::kit::SizeClass::compact, oa::ui::kit::SizeClass::regular}) {
+        settings::Dialog dialog = everything_open(size_class);
+        const geometry::Sizes& sized = geometry::sizes_of(dialog);
+        const auto open = geometry::open_rows(dialog);
+        const renderer::SourceRect face{
+            geometry::edge,
+            geometry::edge,
+            sized.dialog_width - 2 * geometry::edge,
+            sized.dialog_height - 2 * geometry::edge,
+        };
+        constexpr int32_t step = 300;
+        for (int32_t scroll = part * step; scroll <= open.limit + step;
+             scroll += sweep_parts * step) {
             dialog.scroll[kDeveloperScroll] = std::min(scroll, open.limit);
             const auto parts = settings::dialog_layout(dialog);
             const renderer::SourceRect list_view = geometry::open_rows(dialog).area.view;
@@ -6810,12 +6835,12 @@ void the_open_list_keeps_its_parts_apart() {
                         CHECK(!overlap(parts[a].rect, parts[b].rect));
                     }
             }
-            for (const auto& part : parts) {
-                if (part.control == settings::no_control)
+            for (const auto& shown : parts) {
+                if (shown.control == settings::no_control)
                     continue;
-                const Point point = centre(part.rect);
+                const Point point = centre(shown.rect);
                 static_cast<void>(settings::dialog_pointer_move(dialog, point.x, point.y));
-                CHECK(dialog.hovered == part.control);
+                CHECK(dialog.hovered == shown.control);
             }
         }
     }
@@ -14152,7 +14177,15 @@ void return_on_a_drop_down_outlines_its_mark() {
 }
 
 int main(int argc, char** argv) {
-    if (oa::test::game_data_requested(argc, argv))
+    if (argc == 3 && std::string_view{argv[1]} == "--sweep") {
+        const int32_t part = std::atoi(argv[2]) - 1;
+        if (part < 0 || part >= sweep_parts) {
+            std::cerr << "--sweep takes a number from 1 to " << sweep_parts << '\n';
+            return 2;
+        }
+        the_graphics_page_keeps_its_parts_apart(part);
+        the_open_list_keeps_its_parts_apart(part);
+    } else if (oa::test::game_data_requested(argc, argv))
         fonts_load_and_every_text_fits_its_place();
     else {
         opening_shows_the_settings_in_effect();
@@ -14255,7 +14288,7 @@ int main(int argc, char** argv) {
               oa::ui::kit::SizeClass::large})
             developer_scrolls_as_one(size_class);
         summaries_break_into_lines_the_fonts_hold();
-        the_open_list_keeps_its_parts_apart();
+        the_open_list_keeps_its_rows_in_their_columns();
         the_developer_section_draws_its_parts();
         touch_is_listed_only_with_touch_controls();
         touch_shows_its_rows_and_their_values();

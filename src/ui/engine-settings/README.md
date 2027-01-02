@@ -1688,7 +1688,9 @@ system's questions, it hands launch files alone back to the opener of
 plain text and takes them back, the switches then show what the system
 reports, and a launch file the system kept is named in the hint's list;
 `ui-engine-settings-dialog` the dialog's layout (every part inside the
-panel and none overlapping), and at Regular and Large every section with
+panel and none overlapping; eight tests, `ui-engine-settings-dialog-sweep-1`
+to `-8`, share the offsets down Graphics and Developer Mode's open list), and
+at Regular and Large every section with
 Touch, Controller and Game files listed inside the dialog under every lock,
 its parts apart, each section's entry fitting its words, each control
 pressed where it is drawn, hints kept to their lines, Graphics showing more
