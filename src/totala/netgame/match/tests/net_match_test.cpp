@@ -5235,9 +5235,14 @@ void identity_digests_are_compared() {
     join(a, b);
     give_unit_blocks(a);
     give_unit_blocks(b);
-    // The unit numbers are the same on both.
-    std::swap(b.player(0).first_unit, b.player(1).first_unit);
-    std::swap(b.player(0).last_unit, b.player(1).last_unit);
+    // The unit numbers are the same on both. Swapped through copies: a
+    // player's fields are packed, and std::swap would refer to them unaligned.
+    const auto first_unit = b.player(0).first_unit;
+    const auto last_unit = b.player(0).last_unit;
+    b.player(0).first_unit = b.player(1).first_unit;
+    b.player(0).last_unit = b.player(1).last_unit;
+    b.player(1).first_unit = first_unit;
+    b.player(1).last_unit = last_unit;
     for (auto* m : {&a, &b}) {
         m->world->units[1].type_index = 1;
         m->world->units[11].type_index = 2;

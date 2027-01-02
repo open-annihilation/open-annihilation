@@ -490,7 +490,9 @@ bool replication_stand_commander(
         return false;
     const UnitDef& def = world->unit_defs[unit->type_index];
     unit->build_remaining = 0.0F;
-    unit->health = static_cast<int16_t>(std::min<uint32_t>(def.max_damage, INT16_MAX));
+    // A copy: std::min takes references, and the packed definition's fields need not be aligned.
+    const uint32_t full_health = def.max_damage;
+    unit->health = static_cast<int16_t>(std::min<uint32_t>(full_health, INT16_MAX));
     unit->flags |= OA_UNIT_FLAG_CONSTRUCTION_DIRTY;
     if ((def.flags & OA_UNIT_DEF_FLAG_ACTIVATE_WHEN_BUILT) != 0)
         toggle_state_flags(world, sim, unit, OA_UNIT_STATE_ACTIVE, true);
