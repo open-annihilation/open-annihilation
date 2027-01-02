@@ -11606,10 +11606,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 if (kept != nullptr && face_index < kept->faces.size() &&
                     kept->faces[face_index].faced) {
                     const auto& face = kept->faces[face_index];
-                    const bool away = faces_away(face.normal, in.view_direction);
+                    const bool turned_away = faces_away(face.normal, in.view_direction);
                     const auto held_rows =
                         std::span(kept->rows).subspan(face.first_row, face.row_count);
-                    if (away || face.cut) {
+                    if (turned_away || face.cut) {
                         // Its materials are asked for as when it is cut: one
                         // facing away asks for its first corner's alone.
                         bool there = true;
@@ -11618,7 +11618,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                                 shown_picture(primitive, face.first_frame, mesh.team);
                             there = frame != nullptr && frame->indices != nullptr;
                             for (std::size_t row = 0;
-                                 there && row < (away ? std::size_t{1} : held_rows.size());
+                                 there && row < (turned_away ? std::size_t{1} : held_rows.size());
                                  ++row)
                                 there = same_rect(
                                     shaded_texture(*frame, held_rows[row].row, face.keyed),
@@ -11633,7 +11633,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                             there = same_rect(*white_material, held_rows.front().rect);
                         }
                         if (there) {
-                            if (away)
+                            if (turned_away)
                                 continue;
                             const auto from = std::span(kept->vertices)
                                                   .subspan(face.first_vertex, face.vertex_count);

@@ -2159,17 +2159,18 @@ struct LanRoom::Room : MatchState {
     /// Counts who votes on a player: every person but one who stopped answering,
     /// and which of them the player allies both ways.
     votes::VoteElectorate voters(const votes::Vote& vote, uint8_t target) const {
-        votes::VoteElectorate out{};
+        votes::VoteElectorate electorate{};
         for (uint8_t seat = 0; seat < seat_limit; ++seat) {
             if ((seat != local && !other_person(seat)) || !game.players[seat].occupied ||
                 (seat == target && vote.flag == oa::netgame::vote_flag_timeout))
                 continue;
-            ++out.count;
+            ++electorate.count;
             if (seat != target && game.players[seat].allied[target] != 0 &&
                 game.players[target].allied[seat] != 0)
-                out.target_allies = static_cast<uint16_t>(out.target_allies | (1u << seat));
+                electorate.target_allies =
+                    static_cast<uint16_t>(electorate.target_allies | (1u << seat));
         }
-        return out;
+        return electorate;
     }
 
     /// Writes a line of the votes in the battle's messages and the log. A player types between
@@ -2266,13 +2267,13 @@ struct LanRoom::Room : MatchState {
                 vote = {};
                 continue;
             }
-            const auto result = votes::vote_tally(vote, voters(vote, target), now);
-            if (result == votes::VoteResult::open)
+            const auto verdict = votes::vote_tally(vote, voters(vote, target), now);
+            if (verdict == votes::VoteResult::open)
                 continue;
             const auto id = vote.target_id;
             const std::string name = game.players[target].name;
-            votes::vote_close(vote_board, vote, result, now);
-            const bool passed = result == votes::VoteResult::passed;
+            votes::vote_close(vote_board, vote, verdict, now);
+            const bool passed = verdict == votes::VoteResult::passed;
             vote_notice(name + (passed ? " rejected" : " stays in the game"));
             // The player's own machine leaves when another tells it to.
             if (passed && target != local)

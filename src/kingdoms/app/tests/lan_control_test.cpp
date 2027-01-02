@@ -37,6 +37,7 @@
 #include "oa/kingdoms/app/menu_input.hpp"
 
 #include "oa/base/bytes.hpp"
+#include "oa/base/text.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/content_digest.hpp"
 #include "oa/kingdoms/data/defs_units.hpp"
@@ -1046,7 +1047,7 @@ void test_votes_typed_between_steps(
 ) {
     ArmedFixture f(true, 100, 200, artwork, labels);
     f.room.vote_on_removals(60, 90);
-    std::strcpy(app::LoadProbe::game(f.room).players[1].name, "Bea");
+    oa::base::text::copy_terminated(app::LoadProbe::game(f.room).players[1].name, "Bea");
     const auto shown = [&] {
         std::vector<std::string> lines;
         for (const auto& chat : std::exchange(f.svc->chats, {}))
@@ -1723,7 +1724,7 @@ void test_loopback_map_download_over_wire() {
     guest.bind_transfer_store(nullptr, guest_dir);
     app::LoadProbe::prepare_mission(host);
     app::LoadProbe::prepare_mission(guest);
-    std::strcpy(host.state().selected.mission_name, "arena");
+    oa::base::text::copy_terminated(host.state().selected.mission_name, "arena");
 
     OA_CHECK(host.start_host());
     std::string host_err, guest_err;
@@ -4164,7 +4165,7 @@ void test_only_the_selected_map_is_sent(std::size_t asker, const std::string& pa
         for (std::size_t i = 0; i < 2; ++i) {
             auto& room = *pair.nodes[i]->room;
             room.bind_transfer_store(nullptr, root / std::to_string(i));
-            std::strcpy(room.state().selected.mission_name, "arena");
+            oa::base::text::copy_terminated(room.state().selected.mission_name, "arena");
             room.show_frames();
         }
         pair.load();

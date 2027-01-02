@@ -786,10 +786,10 @@ void a_letter_and_its_capital_are_one_key(const console::UnitKeys& table) {
     auto apart = std::make_unique<console::UnitKeys>();
     add(*apart, 'T', "TrackUnitReverse");
     add(*apart, 't', "TrackUnit");
-    Battle two(*apart, {{"camera.follow", "J"}});
-    OA_CHECK(two.press(letter('j')) == "TrackUnit");
-    OA_CHECK(two.press(letter('t')).empty());
-    OA_CHECK(two.press(letter('t'), Modifier::shift) == "TrackUnitReverse");
+    Battle split(*apart, {{"camera.follow", "J"}});
+    OA_CHECK(split.press(letter('j')) == "TrackUnit");
+    OA_CHECK(split.press(letter('t')).empty());
+    OA_CHECK(split.press(letter('t'), Modifier::shift) == "TrackUnitReverse");
 }
 
 /// The interface setting says which button gives orders until a layout does.

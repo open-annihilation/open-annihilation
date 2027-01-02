@@ -38,21 +38,24 @@ constexpr uint16_t face_south = 32768;
 /// @param x the map pixel across the middle of the gap
 /// @param z and down
 /// @param mage the unit type of the first army's rear rank
-/// @param files the units of a full rank
+/// @param rank_units the units of a full rank
 /// @param count the units of each army
 /// @return false when a unit could not be placed or ordered
-bool stage_armies(Setup& state, int32_t x, int32_t z, uint16_t mage, int32_t files, int32_t count) {
-    const int32_t ranks = (count + files - 1) / files;
+bool stage_armies(
+    Setup& state, int32_t x, int32_t z, uint16_t mage, int32_t rank_units, int32_t count
+) {
+    const int32_t rows = (count + rank_units - 1) / rank_units;
     const auto& game = state.game;
     const auto archer = mission_type(&state, "ARAARCH");
     const auto cannon = mission_type(&state, "ARACAN");
     const auto bow = mission_type(&state, "TARARCH");
     if (!archer || !cannon || !mage || !bow)
         return false;
-    for (int32_t row = 0; row < ranks; ++row) {
-        for (int32_t column = 0; column < std::min(files, count - row * files); ++column) {
+    for (int32_t row = 0; row < rows; ++row) {
+        for (int32_t column = 0; column < std::min(rank_units, count - row * rank_units);
+             ++column) {
             const auto place = [&](uint32_t seat, uint16_t type, int32_t direction) {
-                const auto across = x + column * spacing - (files - 1) * spacing / 2;
+                const auto across = x + column * spacing - (rank_units - 1) * spacing / 2;
                 const auto down = z + direction * (gap / 2 + row * spacing);
                 const sim::map::CellPoint point{across * pixel, 0, down * pixel};
                 const auto height = sim::map::map_ground_height(game, state.env.plots, point);
@@ -60,8 +63,8 @@ bool stage_armies(Setup& state, int32_t x, int32_t z, uint16_t mage, int32_t fil
                     state.env, seat, type, point.x, height * pixel, point.z, 1, 1, 0, 0, 0
                 );
             };
-            auto* first = place(0, row == ranks - 1 ? mage : bow, -1);
-            auto* second = place(1, row < ranks / 2 ? archer : cannon, 1);
+            auto* first = place(0, row == rows - 1 ? mage : bow, -1);
+            auto* second = place(1, row < rows / 2 ? archer : cannon, 1);
             if (!first || !second)
                 return false;
             first->heading = face_south;

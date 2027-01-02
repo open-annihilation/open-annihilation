@@ -128,10 +128,10 @@ std::string whole(float amount) {
 
 /// Writes a strength as a multiple of the type's own, such as `1.25`.
 ///
-/// @param scale the multiple
-std::string multiple(float scale) {
+/// @param strength the multiple
+std::string multiple(float strength) {
     std::array<char, 32> text{};
-    std::snprintf(text.data(), text.size(), "%.2f", static_cast<double>(scale));
+    std::snprintf(text.data(), text.size(), "%.2f", static_cast<double>(strength));
     return text.data();
 }
 
