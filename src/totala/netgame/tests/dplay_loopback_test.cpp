@@ -782,6 +782,7 @@ void a_flood_loses_nothing_and_keeps_nobody_waiting() {
     current_test = "a_flood_loses_nothing_and_keeps_nobody_waiting";
     constexpr uint32_t flood = 6000, quiet_words = 20;
     constexpr uint32_t longest_wait = 1000; // messages of the flood read before a quiet one
+    constexpr uint32_t flood_limit_ms = 8 * wait_limit_ms; // a busy machine took over 20 s
     Room room("Flood");
     CHECK(room.join("loud") && room.join("quiet"));
     if (room.players.size() != 3)
@@ -807,7 +808,7 @@ void a_flood_loses_nothing_and_keeps_nobody_waiting() {
     bool in_order = true;
     const auto start = std::chrono::steady_clock::now();
     while ((heard_loud < flood || heard_quiet < quiet_words) &&
-           elapsed_since(start) < 4 * wait_limit_ms) {
+           elapsed_since(start) < flood_limit_ms) {
         while (loud.next < flood && loud.say()) {
         }
         if (quiet.next < quiet_words && quiet.next == heard_quiet && quiet.say())

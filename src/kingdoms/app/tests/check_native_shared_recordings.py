@@ -25,7 +25,7 @@ import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
-from check_native_fark import Failure, expect, listed
+from check_native_fark import SCALE, Failure, expect, listed
 from check_native_library_actions import LIBRARY, activate, back, library_session, select_row, select_tab
 from check_native_recordings import NEWER, recorded_today
 import check_native_replays_core_prime as feed
@@ -178,7 +178,7 @@ def press(player, control):
 
 def wait_for(player, control, words=""):
     """Wait for the actual caption, including errors delivered by a worker."""
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 15 * SCALE
     while True:
         controls = listed(player.client)
         row = controls.get(LIBRARY + control)
