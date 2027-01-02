@@ -27,6 +27,8 @@ if(BUILD_TESTING)
         set_tests_properties(native-kingdoms-warroom-launch PROPERTIES TIMEOUT 1200 PROCESSORS 4)
       endif()
       oa_kingdoms_hosting_checks(native-kingdoms-warroom-launch)
+      # Its pairs play four at a time, each on an address of its own.
+      oa_kingdoms_more_addresses(native-kingdoms-warroom-launch 3)
     endif()
   endif()
 endif()

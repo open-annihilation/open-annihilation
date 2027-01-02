@@ -92,8 +92,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import queue
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
@@ -419,6 +421,20 @@ def side_command(
     return command
 
 
+OWN = threading.local()
+
+
+def take_address(free):
+    """Gives a worker the address its pairs play on, one pair after another."""
+    OWN.address = free.get_nowait()
+
+
+def places(pair, count):
+    """The addresses of a pair's players; off Linux all play on their worker's own."""
+    own = getattr(OWN, "address", None)
+    return (own,) * count if own else addresses(PAIRS.index(pair), count)
+
+
 class Side:
     def __init__(
         self, args, role, folder, replay, bind, ticks, frames, steps, headless, give_orders, seed, *,
@@ -490,7 +506,7 @@ def start_side(
     steps are pressed after those that ask for the battle.
     """
     number = ROLES.index(role)
-    binds = addresses(PAIRS.index(pair), max(2, number + 1))
+    binds = places(pair, max(2, number + 1))
     folder = Path(args.work) / pair / role
     folder.mkdir(parents=True, exist_ok=True)
     if pair == "live":
@@ -891,7 +907,7 @@ def play_live(args):
 
 def play_gathering(args):
     """Open Host while the gathering or the last public room is still on its way."""
-    bind = addresses(PAIRS.index("gathering"))[0]
+    bind = places("gathering", 2)[0]
     ok = True
     for label, delay, crusades, retry in (
         ("entered", 48, False, False), ("waiting", 120, False, False),
@@ -1499,9 +1515,18 @@ def main():
     for pair in chosen:
         shutil.rmtree(Path(args.work) / pair, ignore_errors=True)
     # Both overlay pairs' routes are their own processes' and each relay has
-    # its own port. Off Linux every pair shares one address, so they take turns.
-    at_once = len(chosen) if sys.platform.startswith("linux") else 1
-    with concurrent.futures.ThreadPoolExecutor(at_once) as pool:
+    # its own port. Off Linux a pair shares one address, so as many play at
+    # once as the build gave the check addresses.
+    more = [place for place in os.environ.get("OA_KINGDOMS_MORE_ADDRESSES", "").split(",") if place]
+    free, first, at_once = queue.SimpleQueue(), None, len(chosen)
+    if not sys.platform.startswith("linux"):
+        given = [*addresses(count=1), *more]
+        for place in given:
+            free.put(place)
+        first, at_once = take_address, len(given)
+    with concurrent.futures.ThreadPoolExecutor(
+        at_once, initializer=first, initargs=(free,)
+    ) as pool:
         runs = {pair: pool.submit(PLAYS[pair], args) for pair in chosen}
         held = {pair: run.result() for pair, run in runs.items()}
     print(
