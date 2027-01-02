@@ -31,6 +31,7 @@ import native_registry
 STEM = "00Glen"
 NAME = f"{STEM}@{MAPS}"
 TICKS = 3000
+WAIT = 20 * fark.SCALE  # seconds for a player's screen to change; more on a slow machine
 FIRST = key(1073741898, 74)  # Home
 ENTER = key(13, 40)
 STEPS = [None, PLAY_THE_MACHINE, FIRST]
@@ -103,7 +104,7 @@ def releases(game, folder, older, second):
             homes = {key: value for key, value in environment(user.parent).items()
                      if key in ("HOME", "CFFIXED_USER_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME")}
             player = room_player(cleanup, game, folder / name, user, "640x480", name, pair, homes=homes)
-            player.until(f"{name} room", lambda _: "oa.more-maps" in listed(player.client), seconds=20)
+            player.until(f"{name} room", lambda _: "oa.more-maps" in listed(player.client), seconds=WAIT)
             players.append(player)
         host, guest = players
 
@@ -122,16 +123,16 @@ def releases(game, folder, older, second):
             player.until(
                 "oa.library.refresh",
                 lambda _: listed(player.client).get("oa.library.refresh", {}).get("enabled"),
-                seconds=20,
+                seconds=WAIT,
             )
             # Settings opens the Library on its own tab. A player then chooses Maps.
             reveal_control(player, "oa.library.tab.maps", "oa.library.tab.")
             for control in (REFRESH, f"library.row.{packs.REGISTRY}.{MAPS}", UPDATE):
                 control = "oa." + control
-                player.until(control, lambda _: listed(player.client).get(control, {}).get("enabled"), seconds=20)
+                player.until(control, lambda _: listed(player.client).get(control, {}).get("enabled"), seconds=WAIT)
                 fark.hits.click_named(player.client, control)
             manifest = folder / name / "home" / older.name / "Maps" / MAPS / "oamap.yaml"
-            player.until(f"{name}'s update", lambda _: manifest.read_bytes() == second, seconds=20)
+            player.until(f"{name}'s update", lambda _: manifest.read_bytes() == second, seconds=WAIT)
             for _ in range(4):
                 if "oa.library" not in player.screen()["dialogs"]:
                     return
@@ -143,20 +144,20 @@ def releases(game, folder, older, second):
         host.key(74)  # Home
         host.click(502, 411)
         guest.click(*lan.JOIN_BUTTONS[-1])
-        host.until("a ready guest with the same release", lambda _: ready(), seconds=20)
+        host.until("a ready guest with the same release", lambda _: ready(), seconds=WAIT)
         fark.expect("line about the same release", line(None), None)
         update("host", host)
-        guest.until("line about another release", line, seconds=20)
+        guest.until("line about another release", line, seconds=WAIT)
         fark.expect("line", line(None), f"You have release 1 of {MAPS_NAME}; the host plays release 2.")
         host.game.take_output()
         before = len(host.game.lines)
         guest.click(*lan.JOIN_BUTTONS[-1])
         update("guest", guest)
-        guest.until("no line about the host's release", lambda _: not line(None), seconds=20)
+        guest.until("no line about the host's release", lambda _: not line(None), seconds=WAIT)
         host.game.take_output()
         fark.expect("ready with another release", ready_in(host.game.lines[before:]), False)
         guest.click(*lan.JOIN_BUTTONS[-1])
-        host.until("a ready guest with the new release", lambda _: ready(before), seconds=20)
+        host.until("a ready guest with the new release", lambda _: ready(before), seconds=WAIT)
     print("The guest was told of the host's release 2, and was ready again once it had that release.", flush=True)
 
 
