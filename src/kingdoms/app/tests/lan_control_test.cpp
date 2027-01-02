@@ -3914,9 +3914,17 @@ void test_open_room_outlives_a_bad_record() {
             (void)poll_rooms(nodes, [&, pass = 0]() mutable { return ++pass > 3; });
     }
     const auto last = "line " + std::to_string(kept_lines + 87);
-    OA_CHECK(poll_rooms(nodes, [&] {
-        return !host.chat_lines().empty() && host.chat_lines().back().text.ends_with(last);
-    }));
+    // A poll takes one message, and an idle room's poll waits for one, so a busy machine can need
+    // longer than one wait for all the lines. They only have to keep coming, to both who listen.
+    const auto newest = [](const app::LanRoom& room) {
+        return room.chat_lines().empty() ? std::string{} : room.chat_lines().back().text;
+    };
+    for (const app::LanRoom* listener : {&host, &bea}) {
+        for (auto heard = newest(*listener); !heard.ends_with(last); heard = newest(*listener))
+            if (!poll_rooms(nodes, [&] { return newest(*listener) != heard; }))
+                break;
+        OA_CHECK(newest(*listener).ends_with(last));
+    }
     OA_CHECK(host.chat_lines().size() == kept_lines);
 
     std::array<uint8_t, sizeof(units_ns::UnitSpawnMessage)> placement{spawn_type};
