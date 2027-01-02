@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -35,8 +36,143 @@ namespace keyframes = oa::session::keyframes;
 
 /// Forgets the saved bytes of ticks the reel has dropped.
 void drop_images(RecordingKeyframes& frames, const std::vector<uint32_t>& ticks) {
-    for (const uint32_t tick : ticks)
+    for (const uint32_t tick : ticks) {
         frames.images.erase(tick);
+        frames.moments.erase(tick);
+    }
+}
+
+/// The slots of the units a list names.
+KeptUnits keep_units(
+    const Setup& state,
+    const std::vector<KingdomsUnit*>& units,
+    const sim::orders::NearbyUnitList& list
+) {
+    KeptUnits slots;
+    for (int32_t index = 0; index < list.count; ++index)
+        slots.push_back(
+            static_cast<uint32_t>(units[static_cast<std::size_t>(index)] - state.slots.data())
+        );
+    return slots;
+}
+
+/// Names the kept units in a list again. The list has room for the whole pool.
+void restore_units(
+    Setup& state,
+    std::vector<KingdomsUnit*>& units,
+    sim::orders::NearbyUnitList& list,
+    const KeptUnits& slots
+) {
+    for (std::size_t index = 0; index < slots.size(); ++index)
+        units.at(index) = &state.slots[slots[index]];
+    list.count = static_cast<int32_t>(slots.size());
+}
+
+/// Copies what a computer player knows out of its storage.
+KeptSeatPicture keep_picture(const Setup& state, const SeatPictureStorage& from) {
+    const auto& picture = from.picture;
+    return {
+        .search = from.search,
+        .enemies = keep_units(state, from.enemies, picture.primary),
+        .marked = keep_units(state, from.marked, picture.second),
+        .allies = keep_units(state, from.allies, picture.third),
+        .yards = keep_units(state, from.yards, picture.yard),
+        .anchor = picture.anchor,
+        .stored_dword = picture.stored_dword,
+        .second_list_flag = picture.second_list_flag,
+        .build_dword = picture.build_dword,
+        .priorities = from.priorities,
+        .weight_percent = from.weight_percent,
+        .scores = from.scores,
+        .live = from.live,
+        .finished = from.finished,
+        .weight_locked = from.weight_locked,
+        .limits = from.limits,
+        .limit_locked = from.limit_locked,
+    };
+}
+
+/// Puts it back. The battle's spans point into the storage, so each table is
+/// written in place and keeps its size.
+void restore_picture(Setup& state, SeatPictureStorage& to, const KeptSeatPicture& kept) {
+    auto& picture = to.picture;
+    to.search = kept.search;
+    restore_units(state, to.enemies, picture.primary, kept.enemies);
+    restore_units(state, to.marked, picture.second, kept.marked);
+    restore_units(state, to.allies, picture.third, kept.allies);
+    restore_units(state, to.yards, picture.yard, kept.yards);
+    picture.anchor = kept.anchor;
+    picture.stored_dword = kept.stored_dword;
+    picture.second_list_flag = kept.second_list_flag;
+    picture.build_dword = kept.build_dword;
+    std::ranges::copy(kept.priorities, to.priorities.begin());
+    std::ranges::copy(kept.weight_percent, to.weight_percent.begin());
+    std::ranges::copy(kept.scores, to.scores.begin());
+    std::ranges::copy(kept.live, to.live.begin());
+    std::ranges::copy(kept.finished, to.finished.begin());
+    std::ranges::copy(kept.weight_locked, to.weight_locked.begin());
+    std::ranges::copy(kept.limits, to.limits.begin());
+    std::ranges::copy(kept.limit_locked, to.limit_locked.begin());
+}
+
+/// Calls `take` with the place of each unit in a squad. The store reserves
+/// far more places than it fills, so only the filled ones are kept.
+template <typename Squads, typename Take>
+void each_squad_unit(const Squads& seats, const Take& take) {
+    for (const auto& seat : seats)
+        for (const auto& squad : seat)
+            for (oa_ref32 at = squad.units_begin; at < squad.units_end; at += sizeof(oa_ref32))
+                take((at - 1) / sizeof(oa_ref32));
+}
+
+/// Copies what the saved game of this tick leaves out.
+KeptMoment keep_moment(const Setup& state) {
+    KeptMoment kept{
+        .generator = state.clock.generator,
+        .runtime_seed = state.runtime_seed,
+        .wind_next = state.game.wind_next,
+        .wind_x = state.game.wind_x,
+        .wind_y = state.game.wind_y,
+        .wind_speed = state.game.wind_speed,
+        .wind_dir = state.game.wind_dir,
+        .wind_changed = state.game.wind_changed,
+        .squads = state.squads,
+        .squad_units = {},
+        .order_tables = state.order_tables,
+        .order_stores = state.order_stores,
+    };
+    each_squad_unit(kept.squads, [&](std::size_t slot) {
+        kept.squad_units.push_back(state.member_slots.at(slot));
+    });
+    for (std::size_t seat = 0; seat < kept.pictures.size(); ++seat) {
+        kept.schedule_ticks[seat] = state.game.players[seat].schedule_tick;
+        if (state.knowledge[seat])
+            kept.pictures[seat] = keep_picture(state, state.picture_storage[seat]);
+    }
+    return kept;
+}
+
+/// The bytes a kept moment takes beside its saved game.
+std::size_t moment_bytes(const KeptMoment& kept) {
+    const auto held = [](const auto&... lists) { return (std::span(lists).size_bytes() + ...); };
+    std::size_t bytes = sizeof kept + held(kept.squad_units);
+    for (const auto& picture : kept.pictures)
+        if (picture)
+            bytes += held(
+                picture->enemies,
+                picture->marked,
+                picture->allies,
+                picture->yards,
+                picture->priorities,
+                picture->weight_percent,
+                picture->scores,
+                picture->live,
+                picture->finished,
+                picture->weight_locked,
+                picture->limits,
+                picture->limit_locked
+            );
+    return bytes;
 }
 
 /// Writes one whole file into `bytes`, replacing an earlier write.
@@ -120,14 +256,16 @@ void take_recording_keyframe(Setup& state, uint32_t tick) {
     }
 
     frames->images.insert_or_assign(tick, saved);
+    const auto& moment = frames->moments.insert_or_assign(tick, keep_moment(state)).first->second;
     frames->working.swap(saved);
     frames->working.clear();
     frames->reel.set_working_bytes(frames->working.capacity());
-    frames->reel.add(tick, frames->images.find(tick)->second.size());
+    frames->reel.add(tick, frames->images.find(tick)->second.size() + moment_bytes(moment));
     // The working buffer alone, before any kept moment, is the reel's budget.
     if (frames->reel.base_bytes() + frames->reel.working_bytes() > frames->reel.budget()) {
         frames->reel.forget(tick);
         frames->images.erase(tick);
+        frames->moments.erase(tick);
         frames->working.clear();
         frames->working.shrink_to_fit();
         frames->reel.set_working_bytes(0);
@@ -137,6 +275,34 @@ void take_recording_keyframe(Setup& state, uint32_t tick) {
             );
             frames->refused = true;
         }
+    }
+}
+
+void restore_recording_moment(Setup& state) {
+    const auto* frames = state.recording_keyframes.get();
+    if (frames == nullptr || !state.recorded || !state.resume_loaded)
+        return;
+    const auto found = frames->moments.find(state.game.sim_tick);
+    if (found == frames->moments.end())
+        return;
+    const KeptMoment& kept = found->second;
+    state.clock.generator = kept.generator;
+    state.runtime_seed = kept.runtime_seed;
+    state.game.wind_next = kept.wind_next;
+    state.game.wind_x = kept.wind_x;
+    state.game.wind_y = kept.wind_y;
+    state.game.wind_speed = kept.wind_speed;
+    state.game.wind_dir = kept.wind_dir;
+    state.game.wind_changed = kept.wind_changed;
+    state.squads = kept.squads;
+    auto unit = kept.squad_units.begin();
+    each_squad_unit(kept.squads, [&](std::size_t slot) { state.member_slots.at(slot) = *unit++; });
+    state.order_tables = kept.order_tables;
+    state.order_stores = kept.order_stores;
+    for (std::size_t seat = 0; seat < kept.pictures.size(); ++seat) {
+        state.game.players[seat].schedule_tick = kept.schedule_ticks[seat];
+        if (kept.pictures[seat] && state.knowledge[seat])
+            restore_picture(state, state.picture_storage[seat], *kept.pictures[seat]);
     }
 }
 

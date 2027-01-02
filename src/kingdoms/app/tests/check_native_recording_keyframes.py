@@ -5,8 +5,8 @@
 """A jump back in a Kingdoms recording continues from a kept moment.
 
 A skirmish recording and a network recording are each played straight to tick
-900, and again with a jump from tick 800 back to tick 500. The units at tick
-900 agree. The jump says which kept moment it restored, and the ticks it
+900, and again with a jump from tick 800 back to tick 500 and to tick 700. The
+units at tick 900 agree, whichever kept moment the jump continued from. Each jump says which kept moment it restored, and the ticks it
 simulated are only the ones after that moment.
 """
 
@@ -30,7 +30,8 @@ SCORE = re.compile(r"^Recorded score .*$", re.M)
 TICKS = re.compile(r"^Ticks run: (\d+) of (\d+)\.$", re.M)
 END = 900
 ARM = 800
-LAND = 500
+# Two landings with different kept moments before them.
+LANDS = (500, 700)
 
 
 def command_of(words):
@@ -45,8 +46,8 @@ def allowed_notice(line):
     )
 
 
-def play_recording(command, path, scratch, seek):
-    """Plays one recording to tick 900 and returns its text."""
+def play_recording(command, path, scratch, land):
+    """Plays one recording to tick 900, with a jump back to `land` if there is one, and returns its text."""
     args = [
         *command,
         "--play-demo",
@@ -56,8 +57,8 @@ def play_recording(command, path, scratch, seek):
         "--user-folder",
         str(scratch / "watch"),
     ]
-    if seek:
-        args += ["--replay-seek", f"{ARM}:{LAND}"]
+    if land is not None:
+        args += ["--replay-seek", f"{ARM}:{land}"]
     result = subprocess.run(
         args,
         capture_output=True,
@@ -79,19 +80,26 @@ def play_recording(command, path, scratch, seek):
 
 
 def same_ending(command, path, scratch):
-    """The straight ending and the ending after a jump back are the same battle."""
-    straight = play_recording(command, path, scratch, False)
+    """The straight ending and the ending after each jump back are the same battle."""
+    straight = play_recording(command, path, scratch, None)
     if JUMP.search(straight):
         sys.exit(f"{path.name} restored a moment without a jump\n{straight}")
     ran = TICKS.findall(straight)
     if not ran or ran[-1] != (str(END), str(END)):
         sys.exit(f"{path.name} did not play {END} ticks\n{straight}")
-    jumped = play_recording(command, path, scratch, True)
+    moments = {same_jump(command, path, scratch, straight, land) for land in LANDS}
+    if len(moments) != len(LANDS):
+        sys.exit(f"{path.name} restored only the kept moments {sorted(moments)}")
+
+
+def same_jump(command, path, scratch, straight, land):
+    """One jump back ends on the straight battle. Returns the tick it restored."""
+    jumped = play_recording(command, path, scratch, land)
     found = JUMP.findall(jumped)
     if len(found) != 1:
         sys.exit(f"{path.name} jumped {len(found)} times\n{jumped}")
     restored, target, simulated, _milliseconds = (int(part) for part in found[0])
-    if restored <= 0 or target != LAND or simulated != LAND - restored or simulated >= LAND:
+    if restored <= 0 or target != land or simulated != land - restored or simulated >= land:
         sys.exit(
             f"{path.name} restored tick {restored} and simulated {simulated} to reach {target}\n{jumped}"
         )
@@ -105,6 +113,7 @@ def same_ending(command, path, scratch):
         f"{path.name}: restored tick {restored}, simulated {simulated}, "
         f"{len(FINAL.findall(straight))} units agreed"
     )
+    return restored
 
 
 def record_skirmish(command, scratch):

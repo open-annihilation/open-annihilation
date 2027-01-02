@@ -3438,6 +3438,10 @@ std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput ou
 /// Saves this tick of a watched battle when the shared schedule asks for one.
 void take_recording_keyframe(Setup& state, uint32_t tick);
 
+/// Gives a watched battle that was restored from a kept moment what the
+/// saved game leaves out: the random numbers, the wind and the computer players' state.
+void restore_recording_moment(Setup& state);
+
 /// Saves each completed tick the schedule keeps, then drops the ones it does not.
 ///
 /// @param after the tick the battle had reached before this step

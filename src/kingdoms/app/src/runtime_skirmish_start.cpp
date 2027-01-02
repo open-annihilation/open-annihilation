@@ -1442,6 +1442,7 @@ std::string check_match(
                     player.body_tick = game.sim_tick;
             game.clock_accum = 0;
             game.tick_iterations = 0;
+            restore_recording_moment(*setup);
         }
         if (setup->recording_keyframes)
             take_recording_keyframe(*setup, game.sim_tick);
