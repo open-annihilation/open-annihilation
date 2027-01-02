@@ -343,6 +343,43 @@ struct GroundRecord {
 
 static_assert(std::is_trivially_copyable_v<GroundRecord>);
 
+// The bytes after a ground unit's pitch, its type's turn, its own turn and its movement's flags,
+// written zero: the record is made on the stack. Its fields and this padding fill it; a field
+// added to it goes in the sum below.
+using sim::ground_orders::MirroredNavigation;
+using GroundUnit = sim::unit_movement::Unit;
+using GroundType = sim::unit_movement::Type;
+using GroundMovement = sim::unit_movement::Movement;
+constexpr std::size_t ground_type_at =
+    offsetof(GroundRecord, geometry) + offsetof(GroundUnit, type);
+constexpr std::size_t ground_movement_at = offsetof(GroundRecord, movement);
+constexpr std::array<keyframe::Padding, 4> ground_padding{{
+    {offsetof(GroundRecord, geometry) + offsetof(GroundUnit, pitch) + sizeof(GroundUnit::pitch),
+     offsetof(GroundUnit, flags) - offsetof(GroundUnit, pitch) - sizeof(GroundUnit::pitch)},
+    {ground_type_at + offsetof(GroundType, maximum_turn) + sizeof(GroundType::maximum_turn),
+     offsetof(GroundType, flags) - offsetof(GroundType, maximum_turn) -
+         sizeof(GroundType::maximum_turn)},
+    {ground_movement_at + offsetof(GroundMovement, turn) + sizeof(GroundMovement::turn),
+     offsetof(GroundMovement, last_motion_tick) - offsetof(GroundMovement, turn) -
+         sizeof(GroundMovement::turn)},
+    {ground_movement_at + offsetof(GroundMovement, flags) + sizeof(GroundMovement::flags),
+     offsetof(GroundRecord, mirrored_navigation) - ground_movement_at -
+         offsetof(GroundMovement, flags) - sizeof(GroundMovement::flags)},
+}};
+static_assert(
+    sizeof(GroundUnit::position) + sizeof(GroundUnit::cell) + sizeof(GroundUnit::footprint) +
+        sizeof(GroundUnit::id) + sizeof(GroundUnit::heading) + sizeof(GroundUnit::pitch) +
+        sizeof(GroundUnit::flags) + sizeof(GroundType::maximum_speed) +
+        sizeof(GroundType::maximum_turn) + sizeof(GroundType::flags) +
+        sizeof(GroundMovement::velocity) + sizeof(GroundMovement::speed) +
+        sizeof(GroundMovement::turn) + sizeof(GroundMovement::last_motion_tick) +
+        sizeof(GroundMovement::flags) + sizeof(MirroredNavigation::goal) +
+        sizeof(MirroredNavigation::points) + sizeof(MirroredNavigation::count) +
+        sizeof(GroundRecord::previous_vector) + sizeof(GroundRecord::occupancy_changed_tick) +
+        keyframe::padding_bytes(ground_padding) ==
+    sizeof(GroundRecord)
+);
+
 /// The mirrored sightings of a player as stored: the counts that matter and the lists' fronts.
 ///
 /// The record is made on the stack, so it spells out its last bytes: as padding they held what the
@@ -559,7 +596,11 @@ const char* KeyframeAccess::write(const Match& match, keyframe::Writer* out) {
                 ground->previous_vector,
                 ground->occupancy_changed_tick
             };
-            out->value(record);
+            keyframe::write_records(
+                out,
+                std::span<const GroundRecord>(&record, 1),
+                std::span<const keyframe::Padding>(ground_padding)
+            );
         }
         if (scripted) {
             const auto exported = instance->script()->vm().export_state(

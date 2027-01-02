@@ -27,9 +27,10 @@ commander capture a kbot lab, which then builds a kbot.
    over 127.0.0.1, driven through the automation endpoint, each with shooters
    of its own; the host captures the guest's lab. At the end both hold the
    same units with the same places, build progress and standing orders; a
-   copy's health is one its owner's unit had within the last round of health
-   records. Both machines' recordings play back clean, each twice with one
-   trace stream, and end on the same features.
+   copy's health is one its owner's unit had within a round of health
+   records, or the other way round for a hit the copy took first. Both
+   machines' recordings play back clean, each twice with one trace stream,
+   and end on the same features.
 
 The scratch folder is removed whatever happens, so a second run starts as the
 first did.
@@ -173,9 +174,10 @@ def check_recording(args, root):
                           f"and its recording on {what(played, 'demo')}")
     jumped = play(args, root, "keyframe", "--play-demo", recording, "--demo-unit-table", "strict",
                   "--match-ticks", "9000", "--replay-keyframe-check", "150")
-    same = jumped.lines("keyframe check at 150: .*same$")
+    checks = jumped.lines("keyframe check at 150: ")
+    same = [line for line in checks if line.endswith("same")]
     if len(same) != 2 or jumped.features("demo") != played.features("demo"):
-        raise Failure(f"from a keyframe the recording ended elsewhere: {same}")
+        raise Failure(f"from a keyframe the recording ended elsewhere: {checks}")
     return f"recording: live and played back {live.features('skirmish')}"
 
 
@@ -293,6 +295,20 @@ def fight(host, guest):
     host.wait(2 * HEALTH_ROUND)
 
 
+def same_health(owned, copied, last, slot):
+    """Tells whether a unit and its copy differ by no more than what is still on its way.
+
+    The records that tell of the owner's health take up to a round, and an owner whose machine
+    is some ticks ahead tells of a later one. A hit made on the other machine shows there first,
+    and the owner's unit takes it some ticks later.
+    """
+    def held(side, until):
+        return {side[tick][slot]["health"] for tick in range(last - HEALTH_ROUND, until + 1)
+                if slot in side.get(tick, {})}
+    return (copied[last][slot]["health"] in held(owned, last + HEALTH_ROUND)
+            or owned[last][slot]["health"] in held(copied, last))
+
+
 def same_units(root):
     """Compares the two machines' units at the last tick both played; returns their count."""
     sides = [units_by_tick(root / f"{name}.units") for name in ("host", "guest")]
@@ -305,11 +321,10 @@ def same_units(root):
         if placed(unit) != placed(copy):
             raise Failure(f"unit {slot} is {placed(unit)} on the host and {placed(copy)} there")
         # Each machine numbers its own player 0, and a player's own machine decides its health.
-        owner, other = (sides[0], copy) if unit["owner"] == "0" else (sides[1], unit)
-        recent = {owner[tick][slot]["health"] for tick in range(last - HEALTH_ROUND, last + 1)
-                  if slot in owner.get(tick, {})}
-        if other["health"] not in recent:
-            raise Failure(f"unit {slot} has health {other['health']} and its owner's {recent}")
+        owned, copied = sides if unit["owner"] == "0" else sides[::-1]
+        if not same_health(owned, copied, last, slot):
+            raise Failure(f"unit {slot} has health {copied[last][slot]['health']} on the other "
+                          f"machine and {owned[last][slot]['health']} on its owner's")
     first = {slot for tick in range(1, 400) for slot in sides[0].get(tick, {})}
     built = [unit for slot, unit in sides[0][last].items()
              if slot not in first and unit["build"] == "0x00000000" and unit["owner"] == "0"]
