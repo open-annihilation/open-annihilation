@@ -55,9 +55,9 @@ def launch(command, home, script, extra, options):
     environment.pop("OA_KINGDOMS_JOIN_ADDRESS", None)
     environment.update(extra)
     frames = 28
-    # On macOS a .local lookup can still be waiting for multicast DNS.
+    # On macOS and Windows a .local lookup can still be waiting for multicast DNS.
     # Let the Join screen reach its three-second deadline even at 120 fps.
-    if "OA_KINGDOMS_JOIN_ADDRESS" in extra and sys.platform == "darwin":
+    if "OA_KINGDOMS_JOIN_ADDRESS" in extra and sys.platform in ("darwin", "win32"):
         frames += 3 * 120
     run = subprocess.run(
         [
