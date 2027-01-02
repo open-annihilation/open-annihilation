@@ -560,7 +560,8 @@ void check_mutator_games() {
         origin.sha256.emplace();
         origin.installed = "2026-12-31";
         origin.supported_games = std::move(games);
-        std::ofstream(folder / package_install::origin_file_name)
+        // A record's lines end in LF alone on every system.
+        std::ofstream(folder / package_install::origin_file_name, std::ios::binary)
             << package_install::origin_text(origin);
     };
     place("castles", {"kingdoms"});
@@ -573,8 +574,9 @@ void check_mutator_games() {
     opened.kind = package_install::OriginKind::file;
     opened.sha256.emplace().fill(7);
     opened.installed = "2026-12-31";
-    std::ofstream(user / "Mutators" / "opened" / package_install::origin_file_name)
-        << package_install::origin_text(opened);
+    std::ofstream(
+        user / "Mutators" / "opened" / package_install::origin_file_name, std::ios::binary
+    ) << package_install::origin_text(opened);
 
     content::RegistryView view;
     view.registry.descriptor.id = "fixture-core";

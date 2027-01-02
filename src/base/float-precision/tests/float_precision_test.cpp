@@ -55,7 +55,8 @@ namespace fp = oa::base::float_precision;
 
 #if defined(OA_TEST_VECTOR_UNIT) && (defined(__x86_64__) || defined(_M_X64))
 /// The vector unit's denormals-are-zero setting, which every x86-64
-/// processor has; some 32-bit x86 processors with SSE fault on it.
+/// processor has, though not every one keeps it; some 32-bit x86
+/// processors with SSE fault on it.
 constexpr unsigned int vector_denormals_are_zero = 0x0040U;
 #define OA_TEST_DENORMALS_ARE_ZERO 1
 #endif
@@ -379,10 +380,15 @@ void vector_unit_restored() {
 
 #if defined(OA_TEST_DENORMALS_ARE_ZERO)
     _mm_setcsr(start | vector_denormals_are_zero);
-    OA_CHECK(!fp::float_control_matches(saved));
-    fp::restore_float_control(saved);
-    OA_CHECK(fp::float_control_matches(saved));
-    OA_CHECK((_mm_getcsr() & vector_denormals_are_zero) == (start & vector_denormals_are_zero));
+    // Some processors drop the setting, which leaves nothing to restore.
+    if ((_mm_getcsr() & vector_denormals_are_zero) != 0U) {
+        OA_CHECK(!fp::float_control_matches(saved));
+        fp::restore_float_control(saved);
+        OA_CHECK(fp::float_control_matches(saved));
+        OA_CHECK((_mm_getcsr() & vector_denormals_are_zero) == (start & vector_denormals_are_zero));
+    } else {
+        std::puts("this processor keeps no denormals-are-zero setting: not checked");
+    }
 #endif
 
     // A raised flag is no change, and putting the settings back keeps it.

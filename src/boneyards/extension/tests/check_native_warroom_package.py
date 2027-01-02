@@ -171,7 +171,7 @@ def check(site):
             expect("package fetches", entry.fetched_count(), revision)
             expect("record", entry.recorded_package(site.folder), (digest, revision))
             expect("installed bytes", marker.read_text(), f"{revision}\n")
-            expect("installed servers", marker.with_name("server.byd").read_text(newline=""),
+            expect("installed servers", marker.with_name("server.byd").read_bytes().decode(),
                    servers(revision))
             source = f"War Room: using Boneyards version {revision} from {marker}"
             expect("War Room version and folder", source in output, True)
